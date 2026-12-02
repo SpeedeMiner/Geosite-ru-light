@@ -1832,3 +1832,7 @@ full:www.zaycev.fm
 full:zaycev.fm
 full:zaycev.net
 full:zeroplus.tv
+
+# 2026-12-02 weekly review: exact first-party endpoints, not full upstream suffixes.
+full:cian.tech
+full:lk.goodline.info
