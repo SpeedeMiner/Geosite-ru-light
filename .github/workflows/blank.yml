@@ -48,6 +48,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     outputs:
+      vpn_batches: ${{ steps.vpn_plan.outputs.batches }}
+      vpn_has_targets: ${{ steps.vpn_plan.outputs.has_targets }}
       review_pending: ${{ steps.semantic_gate.outputs.review_pending }}
       publish_allowed: ${{ steps.semantic_gate.outputs.publish_allowed }}
       candidate_sha: ${{ steps.release_bundle.outputs.candidate_sha }}
@@ -260,6 +262,19 @@ jobs:
             fi
           fi
 
+      - name: Plan weekly VPN evidence checks
+        id: vpn_plan
+        if: ${{ !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'automation/weekly-vpn-'))) }}
+        run: python3 tools/weekly_vpn_plan.py geosite_RU_semantic_delta.md tools/ru-geosite-filter/weekly_review.go weekly-vpn-plan
+      - name: Preserve weekly VPN plan
+        if: steps.vpn_plan.outcome == 'success'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: weekly-vpn-plan
+          path: weekly-vpn-plan/
+          if-no-files-found: error
+          retention-days: 30
+
       - name: Build and round-trip verify sing-box rule-sets
         if: steps.semantic_gate.outputs.publish_allowed == 'true'
         run: bash tools/build_geosite_srs.sh --dat "$OUTPUT_FILE"
@@ -432,6 +447,122 @@ jobs:
           ROLLING_SHA: ${{ needs.build.outputs.rolling_sha }}
           RECOVERY_SHA: ${{ needs.build.outputs.recovery_sha }}
         run: bash tools/publish_geosite_release.sh dist
+
+  weekly-vpn-measure:
+    # Review-only: read-only token, no release privileges, pinned existing VPN tools.
+    needs: build
+    if: ${{ !cancelled() && needs.build.outputs.vpn_has_targets == 'true' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'automation/weekly-vpn-'))) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        batch: ${{ fromJSON(needs.build.outputs.vpn_batches || '[]') }}
+    env:
+      AUDIT: .vpn-pilot/research/docs/research/2026-11-14-wide-post-v11-18/get-audit
+      BATCH: ${{ matrix.batch }}
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 88abab64aaaf994f8a332894fb2e822c445aa4fb
+          path: .vpn-pilot/audit
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: c84fc559733525194da3f899cc5b10bc8a1bdebf
+          path: .vpn-pilot/research
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: SpeedeMiner/Geoip-ru-server
+          ref: 30e797f05ddb8e38ccc2c44938b64846b4fce2fb
+          path: .vpn-pilot/upstream
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: SpeedeMiner/Geoip-ru-server
+          ref: 7eef1efcaafbdbe259f3aa4e56a07c38979afbfb
+          path: .vpn-pilot/geoip-release
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: weekly-vpn-plan
+          path: weekly-vpn-plan
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e
+        with:
+          go-version: '1.26.10'
+          cache: false
+      - name: Prepare existing verified VPN tools and inventory
+        run: |
+          set -euo pipefail
+          test -c /dev/net/tun
+          sudo timeout 120s apt-get -o Acquire::Retries=1 update
+          sudo timeout 90s apt-get -o Acquire::Retries=1 install -y --no-install-recommends openvpn iptables python3-venv
+          python3 -m venv "$RUNNER_TEMP/vpn-venv"
+          "$RUNNER_TEMP/vpn-venv/bin/python" -m pip install 'aiohttp==3.11.18' 'dnspython==2.7.0' 'publicsuffix2==2.20191221'
+          "$RUNNER_TEMP/vpn-venv/bin/python" -m unittest discover -s "$AUDIT" -p test_vpnobratno_get.py -q
+          (cd .vpn-pilot/geoip-release && sha256sum -c geoip_RU.dat.sha256sum)
+          (cd .vpn-pilot/upstream/.github/reachability/inventory && GOTOOLCHAIN=local go build -mod=mod -o "$RUNNER_TEMP/vpn-inventory" .)
+          "$RUNNER_TEMP/vpn-inventory" .vpn-pilot/geoip-release/geoip_RU.dat .vpn-pilot/inventory.tsv
+      - name: Measure DNS and HTTPS via two verified Russian ASNs
+        timeout-minutes: 10
+        run: |
+          set -euo pipefail
+          printf -v plan 'weekly-vpn-plan/batch-%03d.tsv' "$BATCH"
+          upstream="$PWD/.vpn-pilot/upstream/.github/reachability"
+          sudo env GITHUB_SHA="$GITHUB_SHA" GITHUB_RUN_ID="$GITHUB_RUN_ID" GITHUB_RUN_ATTEMPT="$GITHUB_RUN_ATTEMPT" PYTHONDONTWRITEBYTECODE=1 \
+            bash "$upstream/vpn_netns_exec.sh" -- timeout --signal=TERM --kill-after=6s 8m \
+              "$RUNNER_TEMP/vpn-venv/bin/python" -B .vpn-pilot/audit/tools/vpn_targeted_wrapper.py "$AUDIT/vpnobratno_get.py" "$plan" .vpn-pilot/inventory.tsv \
+                "$upstream" .vpn-pilot/reports/main --exits 2 --attempts 6 --connect-timeout 16
+      - name: Preserve VPN observations and exit evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: weekly-vpn-shard-${{ matrix.batch }}
+          path: |
+            .vpn-pilot/reports/**/vpnobratno-observations.jsonl
+            .vpn-pilot/reports/**/geosite-vpnobratno-summary.json
+            .vpn-pilot/reports/**/vpn_gate_summary.json
+            .vpn-pilot/reports/**/vpn_gate_providers.tsv
+            .vpn-pilot/reports/**/vpn_gate_measurements.jsonl
+          include-hidden-files: true
+          if-no-files-found: warn
+          retention-days: 30
+
+  weekly-vpn-collect:
+    needs: [build, weekly-vpn-measure]
+    if: ${{ !cancelled() && needs.build.outputs.vpn_has_targets == 'true' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'automation/weekly-vpn-'))) }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: weekly-vpn-plan
+          path: weekly-vpn-plan
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        continue-on-error: true
+        with:
+          pattern: weekly-vpn-shard-*
+          path: weekly-vpn-results
+      - name: Verify complete per-host evidence
+        run: |
+          set -o pipefail
+          python3 tools/weekly_vpn_collect.py weekly-vpn-plan weekly-vpn-results weekly-vpn-report.json | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: weekly-vpn-report
+          path: weekly-vpn-report.json
+          if-no-files-found: warn
+          retention-days: 30
 
   weekly-review:
     # Only trusted scheduled builds can invoke this write-capable job.
