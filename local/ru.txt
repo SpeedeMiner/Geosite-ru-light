@@ -84,6 +84,11 @@ domain:deviceinfo.me
 domain:myip.privex.io
 domain:address.computer
 
+# Preserve existing rolling-release coverage if external sources remove it.
+domain:meduza.io
+domain:newsru.com
+domain:thebell.io
+
 # Corporate and infrastructure domains outside compact RU/BY/KZ TLD roots.
 # These are domain suffixes, not ASN-derived or IP-wide rules.
 domain:ddos-guard.net
