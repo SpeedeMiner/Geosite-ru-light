@@ -77,6 +77,10 @@ func addRoot(site *router.GeoSite, seen map[string]bool, value string) bool {
 	}
 	if normalizeName(site.CountryCode) == "ru" {
 		value = normalizeName(value)
+		if reviewedWeeklyHeldRoots[value] {
+			fmt.Printf("NOTE: skipped reviewed weekly non-import RU suffix %s\n", value)
+			return false
+		}
 		if hosts := approvedExactByAncestor[value]; len(hosts) > 0 {
 			suppressedExactAncestors[value] = hosts
 			return false

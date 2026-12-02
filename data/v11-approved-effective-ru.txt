@@ -1670,3 +1670,20 @@ full:zeroplus.tv
 # 2026-12-02: exact first-party service hosts, reviewed independently.
 full:cian.tech
 full:lk.goodline.info
+
+# 2026-12-02 follow-up: exact first-party service hosts only.
+full:admkamyshin.info
+full:devmachine.ai
+full:kaspiysk.org
+full:murom.info
+full:new.barnaul.org
+full:novoshakhtinsk.org
+full:ntagil.org
+full:podryad.tv
+full:rubtsovsk.org
+full:trademc.org
+full:unitpay.money
+full:www.admkamyshin.info
+full:www.kaspiysk.org
+full:www.novoshakhtinsk.org
+full:yoomoney.com
