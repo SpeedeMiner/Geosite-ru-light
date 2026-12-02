@@ -1,0 +1,40 @@
+name: Weekly candidate evidence
+on:
+  push:
+    branches: [audit/weekly-candidate-probes-2026-12-02]
+    paths: [.github/workflows/weekly-candidate-evidence.yml]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: Probe HTTPS and DNS
+        run: |
+          cat > /tmp/probe.py <<'PY'
+          import concurrent.futures, socket, urllib.request, urllib.error, ssl, re, json, html
+          names = "admkamyshin.info amediateka.tech amocrm.com avito.io barnaul.org cabinet-web-service.com cdek.com cian.tech cloudpayments.com ddos-guard.com devmachine.ai dl-ru.hasslecdn.com dl.hasslecdn.com drweb.net dzen.com gamestores.app geomyip.com goodline.info gosuslugi.app hassle.online ip.admin.io.vn ip.api.skk.moe ip.teoh.io ip6.admin.io.vn ipshu.com ipv6-ip.hetzner.com ipwho.io ipwho.org ivicdn.com kaspiysk.org kchr.info khural.org launcher.hassle-games.com megafon.cloud mng.tl moscow.ovh mts.digital murom.info myip.ai myip.bg myip.com.au myip.foo myip.now myip.tech myip.world myip.ws myip.xyz nekudo.com novoshakhtinsk.org ntagil.org o7.com online-service-account.com oskol.city payselection.com podryad.tv redcom.net rt-english.com rubtsovsk.org rustore.app rutube.tv rzd.com sber.cloud service-account-online.com sinonim.org sobranie.info stormwall.network t-static-online.com tpay.me trademc.org unitpay.money variti.io variti.net vk-cdn.com vpnmentor.com wb.tech web-cabinet-online.com web-cabinet-service.com webbrowsertools.com wildberries.tech yadisk.cc yandex.am yandex.ge yandex.team yoomoney.com zsttk.net".split()
+          def probe(d):
+              out={"domain":d}
+              try:
+                  out["dns"]=sorted(set(x[4][0] for x in socket.getaddrinfo(d,443,type=socket.SOCK_STREAM)))[:6]
+              except Exception as e:
+                  out["dns_error"]=str(e)[:120]
+              try:
+                  req=urllib.request.Request("https://"+d+"/",headers={"User-Agent":"Mozilla/5.0"})
+                  try: response=urllib.request.urlopen(req,timeout=8)
+                  except urllib.error.HTTPError as e: response=e
+                  out["status"]=response.status
+                  out["url"]=response.geturl()
+                  out["server"]=response.headers.get("Server","")[:80]
+                  data=response.read(100000).decode("utf-8","replace")
+                  title=re.search(r"<title[^>]*>(.*?)</title",data,re.I|re.S)
+                  out["title"]=html.unescape(re.sub(r"\s+"," ",title.group(1))).strip()[:180] if title else ""
+                  out["parking"]=bool(re.search(r"domain.{0,50}(for sale|is parked)|this domain.{0,30}(sale|parked)|sedoparking|afternic",data,re.I))
+              except Exception as e: out["https_error"]=str(e)[:180]
+              return out
+          with concurrent.futures.ThreadPoolExecutor(max_workers=24) as pool:
+              for row in pool.map(probe,names): print(json.dumps(row,ensure_ascii=False),flush=True)
+          PY
+          python3 /tmp/probe.py
