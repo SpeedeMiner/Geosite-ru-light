@@ -1,0 +1,235 @@
+name: Scheduled coverage dry run
+on:
+  push:
+    branches: [audit/test-scheduled-ru-coverage]
+    paths: [.github/workflows/scheduled-coverage-dry-run.yml]
+env:
+  NUMBERED_RELEASE: v11.21
+  NUMBERED_DAT_SHA: 9ba9b99c015a131f813b376ff4aa55ee1ae6fcd62b12c946e52dfb8889294801
+  NUMBERED_RECOVERY_BASELINE: v11.20
+  NUMBERED_RELEASE_NOTES: docs/v11-21-reviewed-services.md
+
+jobs:
+  build:
+    # PR builds run all tests but never publish production artifacts.
+    if: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      review_pending: ${{ steps.semantic_gate.outputs.review_pending }}
+      publish_allowed: ${{ steps.semantic_gate.outputs.publish_allowed }}
+      candidate_sha: ${{ steps.release_bundle.outputs.candidate_sha }}
+      manifest_sha: ${{ steps.release_bundle.outputs.manifest_sha }}
+      bundle_name: ${{ steps.release_bundle.outputs.bundle_name }}
+      rolling_sha: ${{ steps.semantic_gate.outputs.rolling_sha }}
+      recovery_sha: ${{ steps.numbered_recovery.outputs.receipt_sha }}
+
+    permissions:
+      contents: read
+
+    env:
+      # Актуальная полная GeoSite-база runetfreedom
+      GEOSITE_URL: https://raw.githubusercontent.com/runetfreedom/russia-blocked-geosite/release/geosite.dat
+      GEOSITE_SHA_URL: https://raw.githubusercontent.com/runetfreedom/russia-blocked-geosite/release/geosite.dat.sha256sum
+
+      HYDRA_GEOSITE_URL: https://github.com/hydraponique/roscomvpn-geosite/releases/latest/download/geosite.dat
+      GRIMBIRD_GEOSITE_URL: https://raw.githubusercontent.com/GrimbirdUsers/ru-routing-dat/main/geosite.dat
+      MVR_GEOSITE_URL: https://raw.githubusercontent.com/mvrvntn/routing/release/geosite.dat
+      YULARZHI_GEOSITE_URL: https://github.com/Yularzhi/geosite_russia/releases/latest/download/geosite.dat
+      VPNYASHA_GEOSITE_URL: https://raw.githubusercontent.com/vpnyasha/geosite/main/geosite.dat
+      KIRILL_GEOSITE_URL: https://github.com/kirilllavrov/RU-domain-list-for-whitelist/releases/latest/download/dlc.dat
+      DIGNE_GEOSITE_URL: https://raw.githubusercontent.com/DigneZzZ/routing/main/v2ray/geosite.dat
+      DAVOYAN_LEGACY_URL: https://raw.githubusercontent.com/Davoyan/mihomo-rule-sets/main/domains/category-ru-legacy.txt
+
+      # Positive-only RU allow-pool enrichments. These are NOT refilter/block feeds.
+      W1ZARDZ_RU_DIRECT_URL: https://raw.githubusercontent.com/w1zardz/amnezia-vpn-russia-split-tunneling/master/dist/ru-direct-domains.txt
+      KYORESUAS_RU_STANDARD_URL: https://raw.githubusercontent.com/kyoresuas/ru-direct/release/ru-standard.domains.txt
+
+      INPUT_FILE: source-geosite.dat
+      HYDRA_INPUT_FILE: hydra-geosite.dat
+      GRIMBIRD_INPUT_FILE: grimbird-geosite.dat
+      MVR_INPUT_FILE: mvrvntn-geosite.dat
+      YULARZHI_INPUT_FILE: yularzhi-geosite.dat
+      VPNYASHA_INPUT_FILE: vpnyasha-geosite.dat
+      KIRILL_INPUT_FILE: kirill-geosite.dat
+      DIGNE_INPUT_FILE: digne-geosite.dat
+      DAVOYAN_LEGACY_INPUT_FILE: davoyan-category-ru-legacy.txt
+      W1ZARDZ_RU_DIRECT_INPUT_FILE: w1zardz-ru-direct-domains.txt
+      KYORESUAS_RU_STANDARD_INPUT_FILE: kyoresuas-ru-standard-domains.txt
+
+      # Shared by the filter and the semantic promotion gate.
+      RU_APPROVED_MANIFEST: ${{ github.workspace }}/data/v11-approved-effective-ru.txt
+      RU_REVIEW_DECISIONS: data/v11-external-domain-review.tsv
+      RELEASE_FLOOR_TAG: v11.5
+      RELEASE_FLOOR_SHA256: 9e13ae5da4122ea9567bb99c5c108503079083ed3eb5d7c97ca0f940ac9e068f
+      LOCAL_RU_INPUT_FILE: local/ru.txt
+      LOCAL_BLOCK_INPUT_FILE: local/block.txt
+
+      RU_SUPPRESSED_ROOTS_REPORT: geosite_RU_suppressed_roots.tsv
+      OUTPUT_FILE: geosite_RU.dat
+      CATEGORY_FILE: geosite_RU_categories.txt
+      HYDRA_APPEND_FILE: geosite_RU_hydra_appended_categories.txt
+      OUTPUT_SHA_FILE: geosite_RU.dat.sha256sum
+      NEW_SOURCES_REPORT_FILE: geosite_RU_new_sources.txt
+
+      # Sanity floor for the final RU pool.
+      MIN_RU_RULES: "800"
+
+    steps:
+      # ------------------------------------------------------------
+      # 1. Repository
+      # ------------------------------------------------------------
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Read reviewed source revisions
+        id: input_lock
+        run: echo "v2fly_ref=$(python3 tools/locked_geosite_inputs.py ref)" >> "$GITHUB_OUTPUT"
+
+      - name: Clone domain-list-community
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: v2fly/domain-list-community
+          ref: ${{ false && steps.input_lock.outputs.v2fly_ref || '' }}
+          path: domain-list-community
+          fetch-depth: 1
+          persist-credentials: false
+
+      # ------------------------------------------------------------
+      # 3. Setup Go according to current domain-list-community
+      # ------------------------------------------------------------
+      - name: Setup Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+
+      # ------------------------------------------------------------
+      # 4. Fetch sources. Only successful main builds seed future caches.
+      # ------------------------------------------------------------
+      - name: Restore last known-good Tier-2 source snapshots
+        if: true
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        continue-on-error: true
+        with:
+          path: .geosite-source-cache
+          key: geosite-tier2-v1-${{ hashFiles('tools/fetch_geosite_sources.py') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            geosite-tier2-v1-${{ hashFiles('tools/fetch_geosite_sources.py') }}-
+      - name: Materialize reviewed GeoSite inputs
+        if: false
+        run: |
+          set -euo pipefail
+          python3 tools/locked_geosite_inputs.py materialize
+
+      - name: Discover changes in live sources
+        if: true
+        id: source_downloads
+        run: |
+          set -euo pipefail
+          python3 tools/fetch_geosite_sources.py
+          python3 tools/locked_geosite_inputs.py discovery-report "$(git -C domain-list-community rev-parse HEAD)"
+
+      # ------------------------------------------------------------
+      # 6. Compile and unit-test the RU GeoSite tool
+      # ------------------------------------------------------------
+      - name: Compile and test RU GeoSite filter
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          python3 -m unittest discover -s tools -p 'test_*.py'
+          go test ./...
+          go build -o /tmp/ru-geosite-filter ./tools/ru-geosite-filter
+          go build -o /tmp/geosite-delta ./tools/geosite-delta
+          echo "Filter compiled and policy-tested successfully."
+
+      - name: Build and validate lightweight DAT
+        run: bash tools/build_geosite_dat.sh /tmp/ru-geosite-filter
+
+      # ------------------------------------------------------------
+      # 9. Calculate checksum
+      # ------------------------------------------------------------
+      - name: Generate SHA256
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          sha256sum "$OUTPUT_FILE" > "$OUTPUT_SHA_FILE"
+          cat "$OUTPUT_SHA_FILE"
+
+      - name: Upload validated input for corporate audit
+        if: github.event_name == 'pull_request' || true
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        continue-on-error: true
+        with:
+          name: geosite-corporate-audit-input
+          retention-days: 2
+          if-no-files-found: error
+          path: |
+            geosite_RU.dat
+            geosite_RU.dat.sha256sum
+
+      # ------------------------------------------------------------
+      # 9b. Reproducible semantic delta against the currently published DAT.
+      # ------------------------------------------------------------
+      - name: Audit semantic DAT delta against release
+        id: semantic_gate
+        # Fail closed before production publication, not just in PR builds.
+        if: github.event_name == 'pull_request' || true
+        env:
+          LIVE_SOURCES_FRESH: ${{ steps.source_downloads.outputs.all_tier2_fresh }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fL --retry 3 --connect-timeout 15 --max-time 90 \
+            "https://github.com/${GITHUB_REPOSITORY}/releases/download/latest-optimized/geosite_RU.dat" \
+            -o /tmp/geosite-ru-released.dat
+          test -s /tmp/geosite-ru-released.dat
+          # Verify the published reference asset against its own checksum.
+          # A stale/mismatched release reference must not authorize publishing.
+          curl -fL --retry 3 --connect-timeout 15 --max-time 90 \
+            "https://github.com/${GITHUB_REPOSITORY}/releases/download/latest-optimized/geosite_RU.dat.sha256sum" \
+            -o /tmp/geosite-ru-released.dat.sha256sum
+          RELEASE_SHA="$(awk 'NR==1{print $1}' /tmp/geosite-ru-released.dat.sha256sum)"
+          test -n "$RELEASE_SHA"
+          ACTUAL_SHA="$(sha256sum /tmp/geosite-ru-released.dat | awk '{print $1}')"
+          test "$RELEASE_SHA" = "$ACTUAL_SHA" || { echo "ERROR: published DAT checksum differs from published SHA256" >&2; exit 1; }
+          [[ "$ACTUAL_SHA" =~ ^[0-9a-f]{64}$ ]]
+          echo "rolling_sha=$ACTUAL_SHA" >> "$GITHUB_OUTPUT"
+
+          # Independently lock the audited v11.5 bytes. The rolling reference
+          # still detects losses from any later, reviewed additions.
+          curl -fL --retry 3 --connect-timeout 15 --max-time 90 \
+            "https://github.com/${GITHUB_REPOSITORY}/releases/download/$RELEASE_FLOOR_TAG/geosite_RU.dat" \
+            -o /tmp/geosite-ru-release-floor.dat
+          printf '%s  %s\n' "$RELEASE_FLOOR_SHA256" /tmp/geosite-ru-release-floor.dat | sha256sum --check --strict
+          RESULT=0
+          /tmp/geosite-delta release-check \
+            /tmp/geosite-ru-released.dat /tmp/geosite-ru-release-floor.dat \
+            "$OUTPUT_FILE" geosite_RU_semantic_delta.md "$RU_APPROVED_MANIFEST" "$RU_REVIEW_DECISIONS" || RESULT=$?
+          if [ "$GITHUB_EVENT_NAME" = pull_request ] && [ -s geosite_RU_semantic_delta.md ]; then
+            cp geosite_RU_semantic_delta.md geosite_RU_production_preflight.md
+          fi
+          if [ "$RESULT" = 3 ] && [ "schedule" = schedule ]; then
+            test -s geosite_RU_semantic_delta.md
+            echo "review_pending=true" >> "$GITHUB_OUTPUT"
+            echo "### New RU rules need manual approval. Publication skipped." >> "$GITHUB_STEP_SUMMARY"
+          elif [ "$RESULT" != 0 ]; then
+            exit "$RESULT"
+          else
+            test -s geosite_RU_semantic_delta.md
+            if [ "schedule" = schedule ] && [ "$LIVE_SOURCES_FRESH" != true ]; then
+              echo "### Not all live sources were freshly verified. Publication skipped." >> "$GITHUB_STEP_SUMMARY"
+            else
+              echo "publish_allowed=true" >> "$GITHUB_OUTPUT"
+            fi
+          fi
+
+
+      - name: Print semantic comparison
+        if: always()
+        run: |
+          if test -f geosite_RU_semantic_delta.md; then cat geosite_RU_semantic_delta.md; fi
