@@ -1666,3 +1666,7 @@ full:www.zaycev.fm
 full:zaycev.fm
 full:zaycev.net
 full:zeroplus.tv
+
+# 2026-12-02: exact first-party service hosts, reviewed independently.
+full:cian.tech
+full:lk.goodline.info
