@@ -325,6 +325,12 @@ jobs:
             cycle="$(python3 tools/weekly_run.py "${created:0:10}")"
             echo "cycle_date=$cycle" >> "$GITHUB_OUTPUT"
             args=(--unknown docs/ru-audit-unknown-2026-11-25.txt --published-dat /tmp/geosite-ru-released.dat --cycle-date "$cycle")
+          elif [[ "$GITHUB_EVENT_NAME" == pull_request && "$GITHUB_HEAD_REF" == feat/daily-full-pipeline ]]; then
+            # Read-only full-sized plan from the actual UTC creation date.
+            created="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --jq '.created_at')"
+            cycle="${created:0:10}"
+            echo "cycle_date=$cycle" >> "$GITHUB_OUTPUT"
+            args=(--unknown docs/ru-audit-unknown-2026-11-25.txt --published-dat /tmp/geosite-ru-released.dat --cycle-date "$cycle")
           elif [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
             args=(--pilot-limit 4)
           fi
@@ -579,7 +585,7 @@ jobs:
           set -euo pipefail
           args=()
           if [[ ( "$GITHUB_EVENT_NAME" == schedule || "$FULL_WEEKLY_RUN" == true ) && "$LIVE_FRESH" == true ]]; then args+=(--fresh); fi
-          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+          if [[ "$GITHUB_EVENT_NAME" == pull_request && "$GITHUB_HEAD_REF" != feat/daily-full-pipeline ]]; then
             args+=(--pilot)
             if [[ "$GITHUB_HEAD_REF" == feat/vpn-classifier-calibration-canary ]]; then args+=(--calibration-pilot); fi
             if [[ "$GITHUB_HEAD_REF" == feat/utls-russian-trusted-ca ]]; then args+=(--russian-ca-pilot); fi

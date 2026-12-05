@@ -220,3 +220,16 @@ group remains serialized; do not cancel an in-progress publication.
   committed operations in the same cycle. Failed evidence pipeline never
   authorizes apply. `AUTOPROMOTION_MODE` remains dry-run; no protected
   routing data, TLS policy, canary or GeoIP repository changes.
+
+### Final pre-merge hardening
+
+A completed daily measurement seals non-archive candidate membership in the
+state JSON (maximum 40). Same-day manual reruns can refresh evidence for that
+set, not advance another 40 names; a new UTC day releases the selection.
+Failed/incomplete measurements never write state, and retry attempts still have
+the per-run cap. Archive membership is excluded from other discovery lanes
+even on days when that archive partition is not selected.
+The dedicated same-repository daily PR audit runs the real bounded 9-day
+rotation and candidate planner using the read-only validated state snapshot.
+It measures the full daily batch budget, never impersonates a scheduled event,
+and cannot write state, update review drafts or publish.

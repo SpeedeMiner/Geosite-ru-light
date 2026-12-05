@@ -28,3 +28,22 @@ class ResearchQueueTest(unittest.TestCase):
         self.assertEqual(sum(r["cohort"]=="weekly_unknown" for r in out["targets"]),37)
         self.assertIn(candidates[-1]["host"],{r["host"] for r in out["targets"]})
         self.assertEqual(len(out["research_queue"]),60)
+
+    def test_same_day_lock_and_off_rotation_archive(self):
+        def row(h):
+            return dict(host=h,cohort="weekly_hold",type="domain",rule=h)
+        candidates=[f"h{i:02}.example.net" for i in range(80)]
+        manifest={"cycle_key":"2026-12-08","targets":[row(h) for h in candidates[:40]],"base_candidates":[row(h) for h in candidates],
+                  "archive_hosts":["archive.example.net"]}
+        cats={"RU":{"domain_suffix":["ru"]}}
+        first=augment(manifest,cats,{},set(),{"domains":{}},{})
+        names=[r["host"] for r in first["targets"]]
+        state={"domains":{h:{"cycle_key":"2026-12-08"} for h in names},
+               "daily_plan":{"cycle_key":"2026-12-08","candidates":names}}
+        new={h:{"reasons":["corporate_san_or_seed"]} for h in ("archive.example.net","new.example.net")}
+        second=augment(manifest,cats,{},set(),state,new)
+        self.assertEqual([r["host"] for r in second["targets"]],names)
+        self.assertNotIn("archive.example.net",second["research_queue"])
+        self.assertIn("new.example.net",second["deferred_candidates"])
+        tomorrow=augment(dict(manifest,cycle_key="2026-12-09"),cats,{},set(),state,new)
+        self.assertNotEqual([r["host"] for r in tomorrow["targets"]],names)

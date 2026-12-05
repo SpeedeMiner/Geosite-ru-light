@@ -6,7 +6,7 @@ import json
 import re
 import time
 from pathlib import Path
-from weekly_vpn_plan import valid_host, compacted
+from weekly_vpn_plan import valid_host, compacted, DAILY_CANDIDATE_CAP, DAILY_PLAN_CAP
 from weekly_vpn_classify import SUCCESS, FAILURE, PROHIBITED, DEGRADED
 from weekly_run import weekly_report, ANCHOR
 
@@ -23,6 +23,15 @@ def validate(state):
         raise ValueError("invalid quarantine schema")
     if len(state["domains"])>20000:
         raise ValueError("quarantine state size limit")
+    lock=state.get("daily_plan")
+    if lock is not None:
+        if not isinstance(lock,dict) or not isinstance(lock.get("candidates"),list):
+            raise ValueError("invalid daily plan lock")
+        date.fromisoformat(lock["cycle_key"])
+        names=lock["candidates"]
+        if (len(names)>DAILY_CANDIDATE_CAP or len(names)!=len(set(names))
+                or any(not valid_host(h) or compacted(h) for h in names)):
+            raise ValueError("invalid daily candidate membership")
     for host,row in state["domains"].items():
         if (not valid_host(host) or compacted(host) or row.get("domain")!=host
                 or row.get("rule_type") not in ("full:","domain:")
@@ -80,6 +89,19 @@ def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,cloc
     if len(rows)!=report["targets"] or len({r["host"] for r in rows})!=len(rows):
         raise ValueError("report partition mismatch")
     out=json.loads(json.dumps(state))
+    if daily:
+        candidates=sorted(r["host"] for r in rows if r.get("cohort")!="weekly_unknown")
+        if len(candidates)>DAILY_CANDIDATE_CAP or len(rows)>DAILY_PLAN_CAP:
+            raise ValueError("daily evidence exceeds plan cap")
+        lock=out.get("daily_plan",{})
+        if lock.get("cycle_key")==week.isoformat():
+            if not set(candidates)<=set(lock["candidates"]):
+                raise ValueError("same-day report expands candidate membership")
+        elif lock and date.fromisoformat(lock["cycle_key"])>week:
+            raise ValueError("stale daily report")
+        else:
+            out["daily_plan"]=dict(cycle_key=week.isoformat(),candidates=candidates)
+        out["schema_version"]=2
     changed=[]
     for r in rows:
         host=r["host"]
@@ -223,7 +245,7 @@ def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,cloc
                     row["quarantine_status"]="ready_for_unregistered_exclusion"
                 if host not in changed:
                     changed.append(host)
-    if changed and "research_queue" in report:
+    if (changed or (daily and out.get("daily_plan")!=state.get("daily_plan"))) and "research_queue" in report:
         queue=report["research_queue"]
         if not isinstance(queue,dict) or len(queue)>2000 or any(not valid_host(h) or compacted(h) for h in queue):
             raise ValueError("invalid durable research queue")

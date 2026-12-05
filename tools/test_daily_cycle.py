@@ -73,3 +73,16 @@ class DailyCycleTests(unittest.TestCase):
             with patch("apply_auto_promotion.git",side_effect=[path,json.dumps(receipt),commit]):
                 with self.assertRaisesRegex(ValueError,"incomplete main -> state"):
                     reconcile_receipts("a"*40,{"domains":{}})
+
+    def test_daily_membership_cannot_expand_on_rerun(self):
+        first=daily(DAY,1)
+        s,_=update(empty(),first,registry("registered"))
+        self.assertEqual(s["daily_plan"],{"cycle_key":DAY.isoformat(),"candidates":["example.com"]})
+        replay=daily(DAY,2,hour="02:00:00")
+        replay["rows"][0]["host"]="other.example.net"
+        with self.assertRaisesRegex(ValueError,"expands candidate membership"):
+            update(s,replay,registry("registered"))
+        next_day=daily(DAY+timedelta(days=1),3)
+        next_day["rows"][0]["host"]="other.example.net"
+        s,_=update(s,next_day,registry("registered"))
+        self.assertEqual(s["daily_plan"]["candidates"],["other.example.net"])

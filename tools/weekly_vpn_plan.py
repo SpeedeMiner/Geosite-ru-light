@@ -80,7 +80,7 @@ def rotation(snapshot, rules, cycle_date):
     return targets, dict(day=day, partition=index, partitions=count,
                          snapshot_size=len(hosts), selected=selected, no_longer_explicit=absent)
 
-def make_plan(report, held, out, unknown=(), rotation_info=None, cycle_date=None, pilot_limit=None):
+def make_plan(report, held, out, unknown=(), rotation_info=None, cycle_date=None, pilot_limit=None, archive_hosts=()):
     targets, skipped = {}, []
     for line in parse_delta(report):
         match = RULE.fullmatch(line)
@@ -97,6 +97,9 @@ def make_plan(report, held, out, unknown=(), rotation_info=None, cycle_date=None
             continue
         targets.setdefault(host, dict(cohort="weekly_hold", type="domain", rule=host, host=host,
                                      url="https://" + host + "/", markers="", source="reviewed hold list"))
+    if cycle_date:
+        for host in archive_hosts:
+            targets.pop(host,None)
     for host, kind in unknown:
         if not valid_host(host) or compacted(host) or kind not in ("full", "domain"):
             raise ValueError("invalid UNKNOWN rotation target")
@@ -137,7 +140,7 @@ def make_plan(report, held, out, unknown=(), rotation_info=None, cycle_date=None
                     full_weekly_run=manual_full(),
                     cycle_key=cycle_date.isoformat() if cycle_date else None, targets=rows,
                     skipped=skipped, pilot_omitted=pilot_omitted, batch_count=len(batches), rotation=rotation_info,
-                    base_candidates=base_candidates)
+                    base_candidates=base_candidates,archive_hosts=sorted(set(archive_hosts)))
     (out / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     return batches
 
@@ -154,12 +157,14 @@ def main():
     options = [a.unknown, a.published_dat, a.cycle_date]
     if any(options) and not all(options):
         p.error("UNKNOWN rotation requires snapshot, published DAT and cycle date")
-    unknown, info = [], None
+    unknown, info, archive_hosts = [], None, []
     if all(options):
         from build_geosite_srs import parse_dat
-        unknown, info = rotation(a.unknown.read_text(encoding="utf-8"),
+        archive=a.unknown.read_text(encoding="utf-8")
+        archive_hosts=[h.strip() for h in archive.splitlines() if h.strip() and not h.lstrip().startswith("#")]
+        unknown, info = rotation(archive,
                                  parse_dat(a.published_dat)["RU"], a.cycle_date)
-    batches = make_plan(a.report.read_text(encoding="utf-8"), held_roots(a.held.read_text(encoding="utf-8")), a.output, unknown, info, a.cycle_date, a.pilot_limit)
+    batches = make_plan(a.report.read_text(encoding="utf-8"), held_roots(a.held.read_text(encoding="utf-8")), a.output, unknown, info, a.cycle_date, a.pilot_limit, archive_hosts)
     with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
         f.write("batches=" + json.dumps(batches) + "\n")
         f.write("has_targets=" + str(bool(batches)).lower() + "\n")
