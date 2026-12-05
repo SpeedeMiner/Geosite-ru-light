@@ -1,0 +1,82 @@
+name: Read-only full domain parking audit
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    branches: [main]
+    paths:
+      - 'tools/audit_domain_parking.py'
+      - 'tools/test_audit_domain_parking.py'
+      - 'tools/audit_parking_followup.py'
+      - 'internal/ruretired/**'
+      - '.github/workflows/domain-parking-audit.yml'
+permissions:
+  contents: read
+jobs:
+  audit:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Read lock revision
+        id: lock
+        run: echo "ref=$(python3 tools/locked_geosite_inputs.py ref)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: v2fly/domain-list-community
+          ref: ${{ steps.lock.outputs.ref }}
+          path: domain-list-community
+          persist-credentials: false
+      - name: Materialize and verify locked sources
+        run: |
+          set -euo pipefail
+          PYTHONPATH=tools python3 -c 'from locked_geosite_inputs import read_lock,verify_tree,materialize,offline_sources; from geosite_input_archive import verify_data_tree; from pathlib import Path; lock=read_lock(); verify_tree(lock); verify_data_tree(lock,Path("domain-list-community")); materialize(lock,offline_sources(lock))'
+          CATEGORY_FILE=audit-selected.txt HYDRA_APPEND_FILE=audit-hydra.txt python3 tools/build_ru_category_manifest.py
+      - name: Fetch rolling DAT and immutable quarantine snapshot
+        run: |
+          set -euo pipefail
+          base="https://github.com/$GITHUB_REPOSITORY/releases/download/latest-optimized"
+          curl -fsSL --retry 3 --max-time 90 "$base/geosite_RU.dat" -o audit-release.dat
+          curl -fsSL --retry 3 --max-time 90 "$base/geosite_RU.dat.sha256sum" -o audit-release.sha256
+          checksum="$(awk 'NR==1{print $1}' audit-release.sha256)"
+          [[ "$checksum" =~ ^[0-9a-f]{64}$ ]]
+          printf '%s  %s\n' "$checksum" audit-release.dat | sha256sum --check --strict
+          curl -fsSL --retry 3 --max-time 90 "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/74dfb87332537f6105995b1674be823a16e82789/data/domain-verification-state.json" -o audit-state.json
+          command -v dig || (sudo apt-get update && sudo apt-get install -y dnsutils)
+      - name: Test and audit all explicit published hosts and state
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s tools -p test_audit_domain_parking.py
+          python3 tools/audit_domain_parking.py audit-release.dat parking-evidence --state audit-state.json --locked-sources
+          cat parking-evidence/report.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: domain-parking-evidence
+          path: parking-evidence/
+          if-no-files-found: warn
+
+  expiry-followup:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Install registration tools
+        run: |
+          command -v dig || (sudo apt-get update && sudo apt-get install -y dnsutils)
+          python3 -m venv "$RUNNER_TEMP/parking-registry"
+          "$RUNNER_TEMP/parking-registry/bin/pip" install 'dnspython==2.7.0' 'publicsuffix2==2.20191221'
+      - name: Confirm expiry candidates independently
+        run: |
+          "$RUNNER_TEMP/parking-registry/bin/python" tools/audit_parking_followup.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: parking-expiry-followup
+          path: parking-followup.json
+          if-no-files-found: error
