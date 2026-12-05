@@ -1,0 +1,78 @@
+# Pipeline modernization — staged implementation
+
+Scope: preserve all 18 categories, names, rolling tag and CDN branch. Do not
+probe inside compacted roots, add KZ/BY, change RU-BLOCKED, or generate client
+profiles. No changes to Geoip-ru-server.
+
+## Stage 1
+Golden assertions (39 positive + 35 negative) run against parsed DAT and the
+actual decompiled RU SRS/MRS. Existing complete round-trip checks remain.
+Post-publish verifies all 43 release assets and all 38 CDN files using the
+sealed build manifest, not a manifest downloaded from the mutable CDN.
+Delivery mismatch fails the post-publish job; no blind rollback. Scheduled
+failures create/update an issue. Normal semantic review skips are not failures.
+
+## Stage 2a — bounded UNKNOWN rotation
+
+Scheduled runs select one of nine stable partitions of the 327-name archived
+snapshot (36–37 names per Monday; existing 20-host matrix shards). Use the
+run creation date so a rerun does not advance the partition. Preserve published
+exact/suffix types; report names no longer explicitly present. Reject compacted
+roots. This is observation-only; no failure counter or auto-deletion is enabled.
+
+## Stage 3a — corporate upstream snapshot
+
+Resolve the highest published rolling client version >=41 through GitHub tag
+refs. Verify both corporate assets against the same release metadata (ID, size,
+SHA-256), re-read metadata after downloading, validate schemas, and retain an
+upstream receipt. No hard-coded v41 asset checksums and no changes to GeoIP.
+This remains review-only; CT expansion is not implemented.
+
+## Later stages — proposed acceptance policy, not implemented here
+* uTLS Chrome and HTTP/2 with verified hostname, CA validation, bounded
+  redirects and no fallback to insecure TLS; compare two distinct verified
+  RU ASNs. Record protocol, DNS, response fingerprints, location, run/attempt.
+* Require two complete RU-ASN observations in each of two consecutive cycles,
+  no known block/challenge/parking/redirect to error, valid DNS/TLS and a
+  documented routing reason. INFRA_EXPECTED requires positive service
+  identity and expected endpoint behavior, not merely a certificate or 403.
+  Foreign legal ownership alone is not a negative decision.
+* Rotate 40 of the archived UNKNOWN names per weekly cycle (stable cursor).
+  Three consecutive complete failures through two ASNs plus authoritative
+  non-registration at the registrable-domain level, independent registry
+  RDAP/WHOIS and parent DNS evidence; no deletion from timeout or partial run.
+  Recheck the existing coverage gate before any reviewed exclusion.
+* CT and SAN are discovery evidence only. Query bounded known seed names and
+  validated corporate ASN metadata; avoid broad unbounded IP sweeps.
+  Verify GeoIP source release identity, digest and schema together; record
+  the exact upstream version and provenance before using evidence.
+* Promotion: exact hosts only by default. Five verified siblings may produce
+  a suffix proposal, never automatic wildcard expansion based on count alone.
+  Store auditable observations and deterministic decision receipts; verify
+  them in an isolated read-only gate before a trusted write job updates the
+  local list and approved manifest, then rebuild and verify the release.
+  Keep all ambiguous, geo/WAF blocked and inconsistent cases in quarantine.
+* DigneZzZ: compare effective coverage and protected categories with and
+  without the source for current locked AND fresh inputs before changing its
+  mandatory status. Historical zero unique contribution is not sufficient.
+
+No production publication or policy change is authorized by this Stage 1 PR
+until CI is green and it is merged through the ordinary process.
+
+## Stage 1 pre-merge hardening
+
+- Delivery uses independent per-channel retry schedules. CDN attempts start
+  at offsets 0, 15, 45, 105, 195, 315, 435 and 555 seconds (9m15s).
+  Already verified assets are not retried. Both channels use the original
+  sealed manifest and bounded 15-second requests; the job has 15 minutes.
+- The post-publish job requires successful build and publish on main, never PR.
+- The schedule alert is failure-only (not skipped/review-pending), with
+  issues: write. No alert is emitted for normal semantic review by itself.
+- The VPN shard limit remains 20, below the pinned 24-worker batch capacity.
+  A runner-side check rejects oversize/empty shards. Preparation is capped
+  at 8 minutes, measurement at 10 (inner timeout 8), job at 25. A 193-host
+  scenario (85 delta + 71 held + 37 UNKNOWN) produces 10 shards, 3 waves at
+  max-parallel 4. Live VPN availability is not guaranteed by these bounds.
+- Corporate metadata requests use GITHUB_TOKEN or GH_TOKEN, only for the
+  fixed API host without redirects; assets remain anonymous. Token is
+  passed on stdin to curl, never in the URL, argv or receipts.

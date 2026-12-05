@@ -4,6 +4,7 @@
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -110,6 +111,11 @@ def compile_and_check(compiler, work, category, expected):
             observed = [observed]
         if not isinstance(observed, list) or sorted(observed) != hosts:
             raise ValueError(f"{name}: {field} changed after decompilation")
+    if category == "RU" and os.environ.get("GEOSITE_ROUTING_ASSERTIONS"):
+        from routing_assertions import check
+        observed = {field: [hosts] if isinstance(hosts, str) else hosts
+                    for field, hosts in rule.items()}
+        check(os.environ["GEOSITE_ROUTING_ASSERTIONS"], observed, name)
     print(f"{name}: {len(expected.get('domain', []))} exact, "
           f"{len(expected.get('domain_suffix', []))} suffix")
 

@@ -2,6 +2,7 @@
 """Export the validated GeoSite Light DAT as mihomo domain rule-sets."""
 
 import argparse
+import os
 from pathlib import Path
 import subprocess
 import tempfile
@@ -66,7 +67,17 @@ def compile_and_check(compiler, work, category, expected):
         raise ValueError(f"empty or missing MRS asset: {name}")
     # With format mrs the official four-argument CLI writes text implicitly.
     subprocess.run([compiler, "convert-ruleset", "domain", "mrs", binary, decoded], check=True)
-    check_round_trip(name, expected, decoded.read_text(encoding="utf-8"))
+    decoded_text = decoded.read_text(encoding="utf-8")
+    check_round_trip(name, expected, decoded_text)
+    if category == "RU" and os.environ.get("GEOSITE_ROUTING_ASSERTIONS"):
+        from routing_assertions import check
+        observed = {EXACT: [], SUFFIX: []}
+        for line in decoded_text.splitlines():
+            if line.startswith("+."):
+                observed[SUFFIX].append(line[2:])
+            else:
+                observed[EXACT].append(line)
+        check(os.environ["GEOSITE_ROUTING_ASSERTIONS"], observed, name)
     decoded.unlink()
     print(f"{name}: {len(expected.get(EXACT, []))} exact, {len(expected.get(SUFFIX, []))} suffix")
 

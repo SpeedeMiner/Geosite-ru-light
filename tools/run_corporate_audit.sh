@@ -10,19 +10,11 @@ input="${1:-.corporate-audit-input}"
 
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
-base=https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41
 fetch() {
   curl -fsSL --retry 1 --connect-timeout 12 --max-time 30 --max-filesize 2097152 "$1" -o "$2"
 }
-fetch "$base/geoip_RU_company_asn_core_bgp_prefixes.txt" "$tmp/core.txt"
-fetch "$base/geoip_RU_company_asn_policy.tsv" "$tmp/policy.tsv"
-(
-  cd "$tmp"
-  sha256sum --check --strict <<'CHECKSUMS'
-4ca5332c4eb6b89ebfe3ecc0f6093a1d89681c39d145e568e127f8f1867f7e1e  core.txt
-8a8026834fa309e7a2545fb866194a8713b4764ed8c8e79085abf293cfa3893b  policy.tsv
-CHECKSUMS
-)
+rm -f geosite_RU_geoip_upstream.json
+python3 tools/fetch_geoip_corporate.py "$tmp" geosite_RU_geoip_upstream.json
 
 go build -o "$tmp/geosite-delta" ./tools/geosite-delta
 inventory=()

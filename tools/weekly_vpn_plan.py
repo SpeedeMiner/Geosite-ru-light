@@ -2,6 +2,7 @@
 """Generate a bounded, evidence-only VPN plan from the current RU semantic delta."""
 import argparse
 import csv
+from datetime import date
 import json
 import os
 import re
@@ -11,6 +12,9 @@ HEADER = re.compile(r"^## RU — added effective rules \((\d+)\)$", re.M)
 RULE = re.compile(r"^- `(domain|full):([^`]+)`$")
 LABEL = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
 BATCH_SIZE = 20
+ROTATION_MAX = 40
+ROTATION_ANCHOR = date(2026, 12, 7)
+COMPACT_ROOTS = set('ru su by kz xn--90ais xn--80ao21a xn--p1ai moscow tatar xn--80adxhks xn--p1acf xn--d1acj3b xn--c1avg xn--j1aef xn--80aswg xn--80asehdb yandex sber'.split())
 
 def valid_host(host):
     return (len(host) <= 253 and "." in host and
@@ -42,11 +46,44 @@ def held_roots(source):
         raise ValueError("duplicate held suffix")
     return result
 
-def make_plan(report, held, out):
+def compacted(host):
+    return host.rsplit(".", 1)[-1] in COMPACT_ROOTS
+
+def rotation(snapshot, rules, cycle_date):
+    """Stable nine-week rotation, preserving the original published rule type."""
+    hosts = [line.strip() for line in snapshot.splitlines()
+             if line.strip() and not line.lstrip().startswith("#")]
+    if not hosts or len(hosts) != len(set(hosts)):
+        raise ValueError("empty or duplicate UNKNOWN snapshot")
+    if any(not valid_host(host) or compacted(host) for host in hosts):
+        raise ValueError("UNKNOWN snapshot includes invalid or compacted hostname")
+    # Keep the same partition even when a reviewed name is no longer published.
+    hosts.sort()
+    count = (len(hosts) + ROTATION_MAX - 1) // ROTATION_MAX
+    week = (cycle_date - ROTATION_ANCHOR).days // 7
+    if week < 0:
+        raise ValueError("rotation date predates anchor")
+    index = week % count
+    selected = hosts[index::count]
+    exact, suffix = set(rules.get("domain", [])), set(rules.get("domain_suffix", []))
+    targets, absent = [], []
+    for host in selected:
+        if host in exact:
+            kind = "full"
+        elif host in suffix:
+            kind = "domain"
+        else:
+            absent.append(host)
+            continue
+        targets.append((host, kind))
+    return targets, dict(week=week, partition=index, partitions=count,
+                         snapshot_size=len(hosts), selected=selected, no_longer_explicit=absent)
+
+def make_plan(report, held, out, unknown=(), rotation_info=None):
     targets, skipped = {}, []
     for line in parse_delta(report):
         match = RULE.fullmatch(line)
-        if not match or not valid_host(match[2]):
+        if not match or not valid_host(match[2]) or compacted(match[2]):
             skipped.append(line)
             continue
         kind, host = match.groups()
@@ -55,8 +92,15 @@ def make_plan(report, held, out):
         targets[host] = dict(cohort="weekly_delta", type=kind, rule=host, host=host,
                              url="https://" + host + "/", markers="", source="current semantic delta")
     for host in held:
+        if compacted(host):
+            continue
         targets.setdefault(host, dict(cohort="weekly_hold", type="domain", rule=host, host=host,
                                      url="https://" + host + "/", markers="", source="reviewed hold list"))
+    for host, kind in unknown:
+        if not valid_host(host) or compacted(host) or kind not in ("full", "domain"):
+            raise ValueError("invalid UNKNOWN rotation target")
+        targets.setdefault(host, dict(cohort="weekly_unknown", type=kind, rule=host, host=host,
+                                     url="https://" + host + "/", markers="", source="archived UNKNOWN rotation"))
     rows = [targets[h] for h in sorted(targets)]
     if len(rows) > 256 * BATCH_SIZE:
         raise ValueError("too many candidates for Actions matrix; no silent truncation")
@@ -71,7 +115,7 @@ def make_plan(report, held, out):
             writer.writerows(rows[start:start+BATCH_SIZE])
     manifest = dict(source_run=os.environ.get("GITHUB_RUN_ID"), source_sha=os.environ.get("GITHUB_SHA"),
                     source_attempt=os.environ.get("GITHUB_RUN_ATTEMPT"), targets=rows,
-                    skipped=skipped, batch_count=len(batches))
+                    skipped=skipped, batch_count=len(batches), rotation=rotation_info)
     (out / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     return batches
 
@@ -80,8 +124,19 @@ def main():
     p.add_argument("report", type=Path)
     p.add_argument("held", type=Path)
     p.add_argument("output", type=Path)
+    p.add_argument("--unknown", type=Path)
+    p.add_argument("--published-dat", type=Path)
+    p.add_argument("--cycle-date", type=date.fromisoformat)
     a = p.parse_args()
-    batches = make_plan(a.report.read_text(encoding="utf-8"), held_roots(a.held.read_text(encoding="utf-8")), a.output)
+    options = [a.unknown, a.published_dat, a.cycle_date]
+    if any(options) and not all(options):
+        p.error("UNKNOWN rotation requires snapshot, published DAT and cycle date")
+    unknown, info = [], None
+    if all(options):
+        from build_geosite_srs import parse_dat
+        unknown, info = rotation(a.unknown.read_text(encoding="utf-8"),
+                                 parse_dat(a.published_dat)["RU"], a.cycle_date)
+    batches = make_plan(a.report.read_text(encoding="utf-8"), held_roots(a.held.read_text(encoding="utf-8")), a.output, unknown, info)
     with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
         f.write("batches=" + json.dumps(batches) + "\n")
         f.write("has_targets=" + str(bool(batches)).lower() + "\n")
