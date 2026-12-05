@@ -6,6 +6,8 @@ on:
     paths:
       - 'tools/audit_domain_parking.py'
       - 'tools/test_audit_domain_parking.py'
+      - 'tools/audit_parking_followup.py'
+      - 'internal/ruretired/**'
       - '.github/workflows/domain-parking-audit.yml'
 permissions:
   contents: read

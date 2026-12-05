@@ -61,7 +61,7 @@ var excludedRUPositiveDomains = map[string]bool{
 // These domains and their subdomains must not be routed by geosite:RU.
 func forbiddenSubtreeInRU(typ router.Domain_Type, value string) string {
 	name := normalizeName(value)
-	for _, apex := range append(append([]string{"4pda.to", "habr.com"}, ruunregistered.Names()...), ruretired.ICQNames()...) {
+	for _, apex := range append(append([]string{"4pda.to", "habr.com"}, ruunregistered.Names()...), ruretired.ExcludedNames()...) {
 		if name == apex || strings.HasSuffix(name, "."+apex) ||
 			typ == router.Domain_RootDomain && strings.HasSuffix(apex, "."+name) {
 			return apex

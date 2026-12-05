@@ -76,3 +76,46 @@ No routing change, auto-promotion, publication, or quarantine state write is aut
 - `domain:xn--80aqcf7a6do.com`
 
 Evidence: [audit artifact](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/47557302532/artifacts/15948711590), [original CI](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/47557302457).
+
+## Repeated network and registry review (runs 47558305977 / 47558306024)
+
+Both jobs succeeded; the ICQ-only build produced 4,551 RU rules, 18 categories,
+160 Python tests and 222 DAT/SRS/MRS golden assertions. No additions.
+
+The repeated 5,720-target audit identified the same five strict HTTPS expiry
+pages; all seven follow-up names are explicit published RU suffix rules with
+no explicit published child rules, and none is in the local lists or approved
+manifest. Registry RDAP returns 200 for all seven: this is a parked/expired
+service decision, **not** non-registration. The user requested removal of
+confirmed parking/expiry outside the compact roots, even before deletion
+from the registry.
+
+| Rule | Evidence from second pass | Decision |
+|---|---|---|
+| domain:showmyip.biz | HTTPS 200 on apex/www; 104.219.250.37 and 203.161.32.252; Parity lander SOA, mail has same A records, no MX | exclude |
+| domain:showmyip.live | same Parity evidence | exclude |
+| domain:showmyip.site | same Parity evidence | exclude |
+| domain:whoer.live | same Parity evidence | exclude |
+| domain:t-atm.org | HTTPS 200, title Истёк срок регистрации домена, 193.17.93.93; www/mail NXDOMAIN, no apex MX | exclude |
+| domain:xn--b1aechhj6bof8g5a.site (взятькредит.site) | explicit user-supplied expiry page, DNS SERVFAIL, NS ns1/ns2.expired.reg.ru, RDAP 200 | exclude |
+| domain:xn--d1abkf4ap.fun (кредит.fun) | DNS SERVFAIL, same registrar expiry delegation and RDAP 200; no web response confirmed | exclude based on explicit registrar expiry delegation |
+
+The two finance IDNs appear in selected Runetfreedom category-ru,
+category-bank-ru and tbank-ru and Yularzhi category-ru. The new inventory
+also checks selected locked source inputs, including generated v2fly corporate
+rules, for explicit hidden children under all seven parking candidates. Any
+unreviewed explicit source child blocks the audit. The policy does not
+enumerate arbitrary unseen subdomains; t-atm.org has DNS nameserver labels,
+not separate published routing rules. The exclusion is based on the published
+routing scope and the observed parked state. Revisit if legitimate service
+returns. The two Reg.ru IDNs were not independently fetched by HTTPS.
+No inference of retirement is made from TLS failure, WAF, generic lander
+path, timeout or shared parking IP alone.
+
+The reviewed loss policy is narrowly typed: 53 ICQ + 7 parking/expiry
+RootDomain rules only. U-label aliases are rejected on import but do not
+authorize additional semantic losses. Expected RU: 4,544. Other categories,
+18 compact roots, preexisting unregistered list, approved Full hosts and
+client profiles remain unchanged. metricreport.ispsystem.net is retained.
+
+Follow-up: https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/47558305977/artifacts/15948314788

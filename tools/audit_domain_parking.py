@@ -28,6 +28,10 @@ xn--80aqcf7a6do.com
 xn--b1aechhj6bof8g5a.site
 xn--d1abkf4ap.fun""".split()
 NEEDLES = set(EXAMPLES) | {"icq.com", "icq.net"}
+# Reviewed parking candidates; keep the alias inventory separate from retirement.
+EXPIRY_CANDIDATES = ["showmyip.biz","showmyip.live","showmyip.site","t-atm.org","whoer.live","xn--b1aechhj6bof8g5a.site","xn--d1abkf4ap.fun"]
+PARKING_IPS = {"104.219.250.37", "203.161.32.252", "193.17.93.93"}
+PARKING_DNS_SUFFIXES = ("lander.d.parity.domains", "expired.reg.ru")
 PARK_HOSTS = ("sedoparking.com", "parkingcrew.net", "bodis.com", "domainmarket.com",
               "hugedomains.com", "above.com", "parklogic.com", "undeveloped.com")
 MARKERS = {
@@ -93,7 +97,7 @@ def allowed_url(url):
 
 def dns(host):
     result = []
-    for kind in ("A", "AAAA"):
+    for kind in ("A", "AAAA", "NS"):
         try:
             proc = subprocess.run(["dig", "+time=2", "+tries=1", "+noall", "+answer",
                                    "+comments", host, kind], capture_output=True,
@@ -108,6 +112,22 @@ def dns(host):
             if len(cells) == 5 and cells[3] in ("A", "AAAA") and public(cells[4]):
                 ips.append(cells[4])
     return list(dict.fromkeys(ips)), result
+
+
+def dns_parking_signals(ips, evidence):
+    result = []
+    for ip in sorted(set(ips) & PARKING_IPS):
+        result.append({"id": "known_parking_ip", "excerpt": ip})
+    for item in evidence:
+        for line in item.get("output", "").splitlines():
+            cells = line.split()
+            if len(cells) >= 5 and cells[3] in ("NS", "SOA"):
+                ns = cells[4].lower().rstrip(".")
+                if any(under(ns, root) for root in PARKING_DNS_SUFFIXES):
+                    marker = {"id": "registrar_parking_dns", "excerpt": ns}
+                    if marker not in result:
+                        result.append(marker)
+    return result
 
 
 class Page(HTMLParser):
@@ -212,6 +232,9 @@ def probe(host):
                     break
                 seen.add(url)
                 ips, evidence = dns(target)
+                signals = dns_parking_signals(ips, evidence)
+                if signals:
+                    row.setdefault("dns_parking_signals", []).extend(signals)
                 if not ips:
                     row["hops"].append({"url": url, "dns": evidence})
                     row["status"] = "DNS_UNCONFIRMED"
@@ -275,6 +298,26 @@ def inventory(dat, state=None):
     return targets, skipped, cats
 
 
+def source_rule_host(line):
+    """Normalize only explicit textual host/suffix rules, never regex or keyword."""
+    name = line.split("#", 1)[0].strip()
+    if not name:
+        return ""
+    name = name.lstrip("- ").split()[0]
+    for prefix in ("domain:", "full:", "DOMAIN-SUFFIX,", "DOMAIN-FULL,", "DOMAIN,"):
+        if name.lower().startswith(prefix.lower()):
+            name = name[len(prefix):].split(",", 1)[0]
+            break
+    name = name.removeprefix("+.").removeprefix("*.").removeprefix(".")
+    name = ascii_host(name)
+    return name if valid_host(name) else ""
+
+
+def source_candidate(name):
+    host = ascii_host(name)
+    return alias_candidate(name) or any(under(host, root) for root in EXPIRY_CANDIDATES)
+
+
 def source_matches(lock_path, selected_path, hydra_path):
     lock = json.loads(lock_path.read_text())
     selected = {tuple(x.strip().lower().split("|", 1)) for x in selected_path.read_text().splitlines()
@@ -295,7 +338,7 @@ def source_matches(lock_path, selected_path, hydra_path):
                     else:
                         d = dict(fields(value, {1: 0, 2: 2, 3: 2}))
                         name = d.get(2, b"").decode("utf-8")
-                        if alias_candidate(name):
+                        if source_candidate(name):
                             rows.append((name, d.get(1, 0)))
                 for name, typ in rows:
                     hits.append({"source": source["name"], "revision": source["revision"], "category": cat,
@@ -304,10 +347,18 @@ def source_matches(lock_path, selected_path, hydra_path):
                                  "selected_hydra": (source["name"], cat) in hydra})
         else:
             for number, line in enumerate(path.read_text(encoding="utf-8-sig").splitlines(), 1):
-                name = line.split("#", 1)[0].strip()
-                if alias_candidate(name):
+                name = source_rule_host(line)
+                if name and source_candidate(name):
                     hits.append({"source": source["name"], "revision": source["revision"],
-                                 "line": number, "raw": line})
+                                 "line": number, "raw": line, "domain": name,
+                                 "selected_ru": True})
+    for path in (Path("v2fly-corporate-extra-domains.txt"), Path("local/ru.txt"),
+                 Path("local/block.txt"), Path("data/v11-approved-effective-ru.txt")):
+        for number, line in enumerate(path.read_text(encoding="utf-8-sig").splitlines(), 1):
+            name = source_rule_host(line)
+            if name and source_candidate(name):
+                hits.append({"source": str(path), "line": number, "raw": line, "domain": name,
+                             "selected_ru": path.name != "block.txt"})
     return hits
 
 
@@ -344,6 +395,19 @@ def main():
         raise RuntimeError("git grep failed")
     (args.output / "repo-matches.txt").write_text(repo_hits.stdout)
     (args.output / "source-matches.json").write_text(json.dumps(hits, ensure_ascii=False, indent=2))
+    # A compacted published suffix may hide source children. Review the actual
+    # selected input rules independently before a parking exclusion is accepted.
+    children = []
+    for hit in hits:
+        name = ascii_host(hit.get("domain", ""))
+        if not (hit.get("selected_ru") or hit.get("selected_hydra")) or not valid_host(name):
+            continue
+        for apex in EXPIRY_CANDIDATES:
+            if name != apex and under(name, apex):
+                children.append({"apex": apex, "domain": name, "source": hit["source"],
+                                 "category": hit.get("category")})
+                add_rule(targets, skipped, name, "SOURCE", "probe", hit["source"])
+    (args.output / "expiry-source-children.json").write_text(json.dumps(children, ensure_ascii=False, indent=2))
     names = sorted(targets)
     # Record known explicit child hosts, not a claim that all children have been discovered.
     descendants = defaultdict(list)
@@ -367,7 +431,7 @@ def main():
             row["recommendation"] = recommendation(row, targets[host])
             counts[row["status"]] += 1
             stream.write(json.dumps(row, ensure_ascii=False) + "\n")
-            if row["alias_candidate"] or row["status"] != "RESPONDED":
+            if row["alias_candidate"] or row["status"] != "RESPONDED" or row.get("dns_parking_signals"):
                 suspect.append(row)
             if sum(counts.values()) % 100 == 0:
                 stream.flush()
@@ -376,7 +440,9 @@ def main():
                "categories": {cat: sum(map(len, rules.values())) for cat, rules in cats.items()},
                "targets": len(names), "probed": sum(counts.values()), "statuses": dict(counts),
                "skipped": skipped, "source_matches": len(hits),
-               "state_included": bool(args.state), "automatic_removals": 0}
+               "state_included": bool(args.state), "automatic_removals": 0,
+               "expiry_source_children": children,
+               "dns_parking_candidates": [r["domain"] for r in suspect if r.get("dns_parking_signals")]}
     if summary["probed"] != summary["targets"]:
         raise RuntimeError("incomplete target accounting")
     (args.output / "summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2))
@@ -389,11 +455,19 @@ def main():
     lines += ["", "## Alias candidates and page signals", "",
               "| Domain | Status | HTTP | Recommendation |", "|---|---|---|---|"]
     for row in suspect:
-        if row["alias_candidate"] or row["recommendation"] != "retain_or_recheck":
+        if row["alias_candidate"] or row["recommendation"] != "retain_or_recheck" or row.get("dns_parking_signals"):
             hop = row["hops"][-1] if row["hops"] else {}
             lines.append(f"| {row['domain']} | {row['status']} | {hop.get('http', '-')} | {row['recommendation']} |")
     (args.output / "report.md").write_text("\n".join(lines) + "\n")
     print(json.dumps({k: v for k, v in summary.items() if k != "skipped"}, ensure_ascii=False))
+    # Refuse to approve this review if a previously unreviewed explicit child
+    # appears in the selected input lists. No arbitrary subdomain enumeration.
+    # www/mail were explicitly checked in the completed follow-up for all seven.
+    reviewed_children = {(root, label + "." + root)
+                         for root in EXPIRY_CANDIDATES for label in ("www", "mail")}
+    unexpected = [c for c in children if (c["apex"], c["domain"]) not in reviewed_children]
+    if unexpected:
+        raise RuntimeError("unreviewed source child under a proposed exclusion: " + json.dumps(unexpected))
 
 
 if __name__ == "__main__":

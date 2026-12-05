@@ -29,7 +29,7 @@ func verifyRoutingDecisions(ru rules, reviews map[string]reviewDecision) error {
 	if conflict := rejectedSubtreeConflict(ru, excludedHabrApex); conflict != "" {
 		return fmt.Errorf("%s no-DIRECT subtree policy violated: %s", excludedHabrApex, conflict)
 	}
-	if err := verifyRetiredICQ(ru); err != nil {
+	if err := verifyRetiredServices(ru); err != nil {
 		return err
 	}
 	for domain, review := range reviews {
@@ -139,11 +139,11 @@ func approvedBlockAddition(old, now rules) bool {
 	return maps.Equal(old.full, full)
 }
 
-// The explicit ICQ policy must also hold after rolling publication.
-func verifyRetiredICQ(ru rules) error {
-	for _, apex := range ruretired.ICQNames() {
+// Reviewed exclusions must also hold after rolling publication.
+func verifyRetiredServices(ru rules) error {
+	for _, apex := range ruretired.ExcludedNames() {
 		if conflict := rejectedSubtreeConflict(ru, apex); conflict != "" {
-			return fmt.Errorf("retired ICQ RU exclusion %s violated: %s", apex, conflict)
+			return fmt.Errorf("retired or parked RU exclusion %s violated: %s", apex, conflict)
 		}
 	}
 	return nil
@@ -167,7 +167,7 @@ func verifyCategoryTransition(old, now map[string]rules, addedRU, lostRU, change
 		return &upstreamDrift{fmt.Sprintf("unreviewed protected category changes: %s", strings.Join(changed, ", "))}
 	}
 	// Approve only reviewed, typed losses; keep all other transition checks.
-	if err := verifyRetiredICQ(now["RU"]); err != nil {
+	if err := verifyRetiredServices(now["RU"]); err != nil {
 		return err
 	}
 	// Reject restored coverage even after rolling incorporates the losses.
@@ -177,7 +177,7 @@ func verifyCategoryTransition(old, now map[string]rules, addedRU, lostRU, change
 		}
 	}
 	for _, rule := range lostRU {
-		allowed := rule == "domain:"+excludedHabrApex || ruretired.ICQSuffixLossAllowed(rule) ||
+		allowed := rule == "domain:"+excludedHabrApex || ruretired.SuffixLossAllowed(rule) ||
 			(strings.HasPrefix(rule, "domain:") && ruunregistered.Contains(strings.TrimPrefix(rule, "domain:"))) ||
 			(strings.HasPrefix(rule, "full:") && ruunregistered.FullLossAllowed(strings.TrimPrefix(rule, "full:")))
 		if !allowed || (rule == "domain:"+excludedHabrApex && rejectedSubtreeConflict(now["RU"], excludedHabrApex) != "") {

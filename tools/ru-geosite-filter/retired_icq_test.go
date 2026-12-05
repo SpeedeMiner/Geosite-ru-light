@@ -21,7 +21,7 @@ func TestRetiredICQCannotBeReimported(t *testing.T) {
 			}
 		}
 	}
-	for _, host := range []string{"noticq.com", "icqexample.com", "mail.ru", "ru", "icq.ru", "vk.com", "xn--d1abkf4ap.fun"} {
+	for _, host := range []string{"noticq.com", "icqexample.com", "mail.ru", "ru", "icq.ru", "vk.com", "other-credit.fun"} {
 		if forbiddenSubtreeInRU(router.Domain_RootDomain, host) != "" {
 			t.Fatal("unrelated or compacted rule forbidden:", host)
 		}
