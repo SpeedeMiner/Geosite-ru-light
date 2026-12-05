@@ -217,6 +217,19 @@ func reportExternalCandidates(input, path, reviewPath string, categories map[str
   return nil
 }
 func main(){
+  if len(os.Args)==4 && os.Args[1]=="research-feed" {
+    cats,err:=decode(os.Args[2]);if err!=nil{panic(err)}
+    ru,ok:=cats["CATEGORY-RU"];if !ok{panic("research feed missing category-ru")}
+    seen:=map[string]bool{}
+    for _,names:=range []map[string]bool{ru.roots,ru.full}{
+      for name:=range names{if validDiscoveryDomain(name){seen[name]=true}}
+    }
+    out:=make([]string,0,len(seen))
+    for name:=range seen{out=append(out,name)}
+    sort.Strings(out)
+    if err:=os.WriteFile(os.Args[3],[]byte(strings.Join(out,"\n")+"\n"),0644);err!=nil{panic(err)}
+    return
+  }
   if len(os.Args)>1 && os.Args[1]=="release-check" {
     if len(os.Args)!=8 {
       fmt.Fprintln(os.Stderr,"usage: geosite-delta release-check rolling.dat locked.dat candidate.dat report.md approvals.txt decisions.tsv")

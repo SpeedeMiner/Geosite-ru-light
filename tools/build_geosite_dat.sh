@@ -10,7 +10,8 @@ export RU_SUPPRESSED_ROOTS_REPORT="${RU_SUPPRESSED_ROOTS_REPORT:-geosite_RU_supp
 output="${OUTPUT_FILE:-geosite_RU.dat}"
 new_sources="${NEW_SOURCES_REPORT_FILE:-geosite_RU_new_sources.txt}"
 merged="$(mktemp)"
-trap 'rm -f "$merged"' EXIT
+research_only_placeholder="$(mktemp)"
+trap 'rm -f "$merged" "$research_only_placeholder"' EXIT
 
 python3 tools/build_ru_category_manifest.py
 test -s "$CATEGORY_FILE"
@@ -26,7 +27,7 @@ cat "${LOCAL_RU_INPUT_FILE:-local/ru.txt}" v2fly-corporate-extra-domains.txt > "
   "${YULARZHI_INPUT_FILE:-yularzhi-geosite.dat}" \
   "${VPNYASHA_INPUT_FILE:-vpnyasha-geosite.dat}" \
   "${KIRILL_INPUT_FILE:-kirill-geosite.dat}" \
-  "${DIGNE_INPUT_FILE:-digne-geosite.dat}" \
+  "$research_only_placeholder" \
   "${DAVOYAN_LEGACY_INPUT_FILE:-davoyan-category-ru-legacy.txt}" \
   "$CATEGORY_FILE" "$HYDRA_APPEND_FILE" "$merged" \
   "${LOCAL_BLOCK_INPUT_FILE:-local/block.txt}" \

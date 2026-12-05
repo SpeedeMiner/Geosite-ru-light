@@ -48,7 +48,7 @@ def run(filter_bin,delta_bin,baseline,mode):
     if set(original)!=CATEGORIES:
         raise ValueError("baseline category contract changed")
     inputs={s.name:s.output.resolve() for s in sources()}
-    if set(inputs)!=set(DAT_NAMES+TEXT_NAMES):
+    if set(inputs)!=set(DAT_NAMES+TEXT_NAMES)-{"digne"}:
         raise ValueError("unrecognized production source inventory")
     manifest=Path(os.environ["CATEGORY_FILE"]).resolve()
     hydra=Path(os.environ["HYDRA_APPEND_FILE"]).resolve()
@@ -64,6 +64,8 @@ def run(filter_bin,delta_bin,baseline,mode):
         # The builder requires a category-ru record in runetfreedom and
         # nonempty text sources. A category with zero domains and a hostname
         # under the already-mandatory .ru compact root introduce no coverage.
+        research_only=tmp/"research-only-placeholder.dat"
+        research_only.touch()
         no_dat=tmp/"empty-category-ru.dat"
         no_dat.write_bytes(field(1,field(1,b"category-ru")))
         no_text=tmp/"empty-positive.txt"
@@ -76,7 +78,7 @@ def run(filter_bin,delta_bin,baseline,mode):
             merged.write_bytes((b"" if omit=="local" else local.read_bytes())+b"\n"+
                                (b"" if omit=="v2fly" else v2fly.read_bytes()))
             output=tmp/"candidate.dat"
-            dats=[str(no_dat if omit==name=="runetfreedom" else inputs[name]) for name in DAT_NAMES]
+            dats=[str(no_dat if omit==name=="runetfreedom" else research_only if name=="digne" else inputs[name]) for name in DAT_NAMES]
             texts=[str(no_text if omit==name else inputs[name]) for name in TEXT_NAMES]
             args=dats+[texts[0],str(selected),str(hydra),str(merged),str(block),
                        texts[1],texts[2],str(tmp/"new-sources.txt"),str(output)]

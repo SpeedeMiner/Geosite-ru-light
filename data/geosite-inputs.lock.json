@@ -92,16 +92,6 @@
       "size": 375933
     },
     {
-      "name": "digne",
-      "output": "digne-geosite.dat",
-      "repository": "DigneZzZ/routing",
-      "revision": "0dd4a18e4400fe69955151acbcdc7388848f9250",
-      "asset": null,
-      "url": "https://raw.githubusercontent.com/DigneZzZ/routing/0dd4a18e4400fe69955151acbcdc7388848f9250/v2ray/geosite.dat",
-      "sha256": "e8c8c74e4d9d989940a38780f4bf640c5dcc25f8c982c712b3aaccf5be268ca6",
-      "size": 623906
-    },
-    {
       "name": "davoyan",
       "output": "davoyan-category-ru-legacy.txt",
       "repository": "Davoyan/mihomo-rule-sets",

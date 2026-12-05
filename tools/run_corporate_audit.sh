@@ -18,14 +18,25 @@ python3 tools/fetch_geoip_corporate.py "$tmp" geosite_RU_geoip_upstream.json
 
 go build -o "$tmp/geosite-delta" ./tools/geosite-delta
 inventory=()
+: > "$tmp/research-inventory.txt"
 if fetch https://raw.githubusercontent.com/w1zardz/amnezia-vpn-russia-split-tunneling/master/data/external-candidates.json "$tmp/inventory.json" &&
   "$tmp/geosite-delta" discovery-inventory "$tmp/inventory.json" "$input/geosite_RU.dat" \
     data/v11-external-domain-review.tsv "$tmp/unreviewed.txt"; then
-  inventory=(--inventory "$tmp/unreviewed.txt")
+  cat "$tmp/unreviewed.txt" >> "$tmp/research-inventory.txt"
 else
   echo "Optional external inventory unavailable; processing the curated HTTPS seeds only." >&2
 fi
 
+# DigneZzZ is now advisory. Its failure cannot reduce production coverage.
+if curl -fsSL --connect-timeout 4 --max-time 15 --max-filesize 16777216 \
+  https://raw.githubusercontent.com/DigneZzZ/routing/main/v2ray/geosite.dat -o "$tmp/digne.dat" &&
+  "$tmp/geosite-delta" research-feed "$tmp/digne.dat" "$tmp/digne.txt"; then
+  cat "$tmp/digne.txt" >> "$tmp/research-inventory.txt"
+else
+  echo "Optional Digne research feed unavailable" >&2
+fi
+sort -u "$tmp/research-inventory.txt" -o "$tmp/research-inventory.txt"
+inventory=(--inventory "$tmp/research-inventory.txt")
 timeout 185s python3 tools/discover_corporate_domains.py \
   --seeds data/corporate_discovery_seeds.tsv --core-prefixes "$tmp/core.txt" \
   --asn-policy "$tmp/policy.tsv" --timeout 3 --max-candidates 200 --max-dns 60 \

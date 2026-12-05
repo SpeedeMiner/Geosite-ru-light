@@ -244,10 +244,6 @@ excluded_external_count += add_external_categories("kirill", {
     "category-ru",
 })
 
-excluded_external_count += add_external_categories("digne", {
-    "category-ru",
-})
-
 excluded_external_count += add_external_categories("grimbird", {
     "category-ru-whitelist",
     "ozon",
