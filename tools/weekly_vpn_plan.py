@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Generate a bounded, evidence-only VPN plan from the current RU semantic delta."""
 import argparse
+from weekly_run import manual_full
 import csv
 from datetime import date, timedelta
 import json
@@ -121,6 +122,7 @@ def make_plan(report, held, out, unknown=(), rotation_info=None, cycle_date=None
             writer.writerows(rows[start:start+BATCH_SIZE])
     manifest = dict(source_run=os.environ.get("GITHUB_RUN_ID"), source_sha=os.environ.get("GITHUB_SHA"),
                     source_attempt=os.environ.get("GITHUB_RUN_ATTEMPT"), event=os.environ.get("GITHUB_EVENT_NAME"),
+                    full_weekly_run=manual_full(),
                     week_key=(cycle_date-timedelta(days=cycle_date.weekday())).isoformat() if cycle_date else None, targets=rows,
                     skipped=skipped, pilot_omitted=pilot_omitted, batch_count=len(batches), rotation=rotation_info)
     (out / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")

@@ -171,12 +171,12 @@ def update_branch(base, tip, report):
 
 
 def publish(path):
+    from weekly_run import weekly_context
     repo = os.environ["GITHUB_REPOSITORY"]
     base = os.environ["GITHUB_SHA"]
     server = os.environ["GITHUB_SERVER_URL"].rstrip("/")
     run_id = os.environ["GITHUB_RUN_ID"]
-    if (os.environ.get("GITHUB_EVENT_NAME") != "schedule"
-            or os.environ.get("GITHUB_REF") != "refs/heads/main"):
+    if not weekly_context():
         raise RuntimeError("weekly write is allowed only from the main schedule")
     if not re.fullmatch(r"[\w.-]+/[\w.-]+", repo) or not re.fullmatch(r"[0-9a-f]{40}", base):
         raise RuntimeError("invalid GitHub repository or revision")

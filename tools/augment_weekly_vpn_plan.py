@@ -13,6 +13,7 @@ import re
 from build_geosite_srs import parse_dat
 from routing_assertions import matches
 from weekly_vpn_plan import valid_host, compacted, BATCH_SIZE
+from weekly_run import weekly_report, manual_full
 from persist_domain_verification import REF, remote_sha, git, load_state, BOT, MESSAGE
 
 MAX_QUEUE=2000
@@ -138,7 +139,9 @@ def main():
     categories=parse_dat(a.dat)
     reviews=read_reviews(Path("data/v11-external-domain-review.tsv"))
     excluded=excluded_names()
-    state,tip=snapshot() if manifest["event"]=="schedule" else ({"domains":{}},None)
+    if manifest.get("event")!=os.environ.get("GITHUB_EVENT_NAME") or bool(manifest.get("full_weekly_run"))!=manual_full():
+        raise ValueError("weekly mode provenance mismatch")
+    state,tip=snapshot() if weekly_report(manifest) else ({"domains":{}},None)
     from build_domain_research_queue import corporate_candidates
     new={}
     proof=None

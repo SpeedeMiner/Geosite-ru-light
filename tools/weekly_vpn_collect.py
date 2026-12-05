@@ -99,6 +99,7 @@ def collect(plan, results):
                          utls_complete=complete, contradictory=complete and len(values)>1,
                          last_checked_at=max((r.get('observed_at','') for r in new.values()), default='')))
     return dict(schema_version=2,event=manifest.get("event"),week_key=manifest.get("week_key"),
+                full_weekly_run=manifest.get("full_weekly_run",False),
                 research_queue=manifest.get("research_queue",{}),state_tip=manifest.get("state_tip"),
                 utls_complete=sum(r["utls_complete"] for r in rows),
                 source_run=manifest["source_run"], source_sha=manifest["source_sha"],
@@ -116,6 +117,12 @@ def main():
     report = collect(a.plan, a.results)
     a.output.write_text(json.dumps(report, indent=2) + "\n")
     print(f'VPN evidence: {report["complete"]}/{report["targets"]} hosts with two verified distinct RU ASNs; skipped={len(report["skipped"])} integrity_errors={len(report["errors"])}')
+    from collections import Counter
+    for cohort in sorted({r["cohort"] for r in report["rows"]}):
+        rows=[r for r in report["rows"] if r["cohort"]==cohort]
+        print("VPN_COHORT "+json.dumps(dict(cohort=cohort,count=len(rows),
+              verdicts=dict(Counter(r["verdict"] for r in rows)),
+              asns=sorted({a for r in rows for a in r["distinct_asns"]})),sort_keys=True))
     if report["complete"] != report["targets"] or report["utls_complete"] != report["targets"] or report["errors"] or report["skipped"]:
         raise SystemExit(1)
 if __name__ == "__main__":
