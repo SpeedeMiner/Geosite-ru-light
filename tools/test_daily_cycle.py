@@ -52,11 +52,11 @@ class DailyCycleTests(unittest.TestCase):
             r["source_sha"]="a"*40
             r["rows"][0].update(cycle_evidence=cycle(i)["asns"],direct_reasons=["trusted_external_ru_feed"])
             s,_=update(s,r,registry("registered"))
-        p=plan(s,categories(),{},set(),set(),{},(DAY+timedelta(days=1)).isoformat(),daily=True)
+        p=plan(s,categories(),{},set(),set(),{},(DAY+timedelta(days=1)).isoformat(),daily=True,root_for=lambda h:h)
         self.assertEqual(len(p["promotions"]),1)
         self.assertIn("cycle_key",p)
         s["domains"]["example.com"]["success_receipts"][0]["checked_at"]=DAY.isoformat()+"T23:00:00+00:00"
-        self.assertFalse(plan(s,categories(),{},set(),set(),{},(DAY+timedelta(days=1)).isoformat(),daily=True)["promotions"])
+        self.assertFalse(plan(s,categories(),{},set(),set(),{},(DAY+timedelta(days=1)).isoformat(),daily=True,root_for=lambda h:h)["promotions"])
 
     def test_receipt_reconciliation_daily_and_legacy(self):
         import json
