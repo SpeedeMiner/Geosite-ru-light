@@ -55,3 +55,26 @@ jobs:
           name: domain-parking-evidence
           path: parking-evidence/
           if-no-files-found: warn
+
+  expiry-followup:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Install registration tools
+        run: |
+          command -v dig || (sudo apt-get update && sudo apt-get install -y dnsutils)
+          python3 -m venv "$RUNNER_TEMP/parking-registry"
+          "$RUNNER_TEMP/parking-registry/bin/pip" install 'dnspython==2.7.0' 'publicsuffix2==2.20191221'
+      - name: Confirm expiry candidates independently
+        run: |
+          "$RUNNER_TEMP/parking-registry/bin/python" tools/audit_parking_followup.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: parking-expiry-followup
+          path: parking-followup.json
+          if-no-files-found: error

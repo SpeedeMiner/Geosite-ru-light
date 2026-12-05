@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/SpeedeMiner/Geosite-ru-light/internal/ruretired"
 	"github.com/SpeedeMiner/Geosite-ru-light/internal/ruunregistered"
 )
 
@@ -27,6 +28,9 @@ func verifyRoutingDecisions(ru rules, reviews map[string]reviewDecision) error {
 	}
 	if conflict := rejectedSubtreeConflict(ru, excludedHabrApex); conflict != "" {
 		return fmt.Errorf("%s no-DIRECT subtree policy violated: %s", excludedHabrApex, conflict)
+	}
+	if err := verifyRetiredICQ(ru); err != nil {
+		return err
 	}
 	for domain, review := range reviews {
 		isRU := covered(ru, domain, false)
@@ -135,6 +139,16 @@ func approvedBlockAddition(old, now rules) bool {
 	return maps.Equal(old.full, full)
 }
 
+// The explicit ICQ policy must also hold after rolling publication.
+func verifyRetiredICQ(ru rules) error {
+	for _, apex := range ruretired.ICQNames() {
+		if conflict := rejectedSubtreeConflict(ru, apex); conflict != "" {
+			return fmt.Errorf("retired ICQ RU exclusion %s violated: %s", apex, conflict)
+		}
+	}
+	return nil
+}
+
 func verifyCategoryTransition(old, now map[string]rules, addedRU, lostRU, changed []string) error {
 	if _, ok := old["RU"]; !ok {
 		return fmt.Errorf("comparison base is missing RU")
@@ -152,16 +166,18 @@ func verifyCategoryTransition(old, now map[string]rules, addedRU, lostRU, change
 		!(len(changed) == 1 && changed[0] == "BLOCK" && approvedBlockAddition(old["BLOCK"], now["BLOCK"])) {
 		return &upstreamDrift{fmt.Sprintf("unreviewed protected category changes: %s", strings.Join(changed, ", "))}
 	}
-	// Approved RU losses are limited to the existing Habr exclusion and the
-	// reviewed, time-sensitive unregistered list. Reject restored coverage even
-	// after the rolling release already incorporates these losses.
+	// Approve only reviewed, typed losses; keep all other transition checks.
+	if err := verifyRetiredICQ(now["RU"]); err != nil {
+		return err
+	}
+	// Reject restored coverage even after rolling incorporates the losses.
 	for _, apex := range ruunregistered.Names() {
 		if conflict := rejectedSubtreeConflict(now["RU"], apex); conflict != "" {
 			return fmt.Errorf("unregistered RU exclusion %s violated: %s", apex, conflict)
 		}
 	}
 	for _, rule := range lostRU {
-		allowed := rule == "domain:"+excludedHabrApex ||
+		allowed := rule == "domain:"+excludedHabrApex || ruretired.ICQSuffixLossAllowed(rule) ||
 			(strings.HasPrefix(rule, "domain:") && ruunregistered.Contains(strings.TrimPrefix(rule, "domain:"))) ||
 			(strings.HasPrefix(rule, "full:") && ruunregistered.FullLossAllowed(strings.TrimPrefix(rule, "full:")))
 		if !allowed || (rule == "domain:"+excludedHabrApex && rejectedSubtreeConflict(now["RU"], excludedHabrApex) != "") {

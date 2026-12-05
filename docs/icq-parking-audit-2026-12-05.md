@@ -7,3 +7,72 @@ The isolated PR workflow validates the rolling checksum, materializes verified l
 A timeout, certificate failure, restricted response, empty page, or generic lander alone is not proof of retirement. Even a strong parking/expiry marker is a candidate for separate review; a suffix must be checked for active descendants and shared infrastructure. The audit does not establish registration expiry through RDAP, nor comprehensively enumerate unseen descendants. The initial inventory uses one GitHub runner vantage; regional/VPN confirmation and registry-level evidence are required before disputed removals.
 
 No routing change, auto-promotion, publication, or quarantine state write is authorized by this stage. Existing normal PR CI remains required. Results will be in the PR Actions artifact; an incomplete run must not be interpreted as a full audit.
+
+## Completed first pass: run 47557302532
+
+- 5,720/5,720 unique scheduled targets attempted; 18 categories, RU 4,604.
+- 53 published ICQ suffixes, all present in selected Runetfreedom mailru/category-ru/mailru-group and Yularzhi category-ru; 48 use 178.237.20.20 with hostname mismatch, two return strict 200 (icq.com / icq.im), two recursive NXDOMAIN (icq.lt / icqmail.net), icqmail.com redirects to www.mail.ru. No explicit children of those 53 in the published DAT.
+- icq.net is not published and not found in locked sources; retain its existing HOLD, not an exclusion approval.
+- ads.icq.com occurs in selected inputs and is covered by icq.com; icq.ru is within the intentionally compacted ru root and remains untouched.
+- 469 source occurrences include unselected categories; do not treat them as 469 effective rules.
+- Five expiry pages (strict HTTPS 200): showmyip.biz, showmyip.live, showmyip.site, t-atm.org, whoer.live. Two submitted finance IDNs timed out in recursive DNS; no deletion authority. metricreport.ispsystem.net has a weak default-nginx signal, not retirement proof.
+- The ICQ exception is independent of unregistered-domain policy, exact suffix inventory only; it permits exactly 53 typed losses and blocks restored subtree coverage. No substring matching or BLOCK additions. Expected RU count with identical inputs: 4,551.
+- Expiry candidates remain unchanged pending independent follow-up. The first-pass result is from a single runner, not proof of universal reachability.
+
+### Reviewed ICQ suffix inventory
+
+- `domain:goicq.org`
+- `domain:icq-download.com`
+- `domain:icq-mobile.com`
+- `domain:icq-online.com`
+- `domain:icq-phone.com`
+- `domain:icq-phone.org`
+- `domain:icq.asia`
+- `domain:icq.at`
+- `domain:icq.biz`
+- `domain:icq.com`
+- `domain:icq.de`
+- `domain:icq.eu`
+- `domain:icq.fr`
+- `domain:icq.im`
+- `domain:icq.lt`
+- `domain:icq.mobi`
+- `domain:icq.org`
+- `domain:icq.sg`
+- `domain:icq2mobile.com`
+- `domain:icq5.com`
+- `domain:icqanywhere.com`
+- `domain:icqbrasil.com`
+- `domain:icqbrazil.com`
+- `domain:icqchat.com`
+- `domain:icqflirting.com`
+- `domain:icqgame.com`
+- `domain:icqgames.com`
+- `domain:icqkids.com`
+- `domain:icqmail.com`
+- `domain:icqmail.net`
+- `domain:icqonline.com`
+- `domain:icqpassword.com`
+- `domain:icqpeople.com`
+- `domain:icqservers.com`
+- `domain:icqservice.com`
+- `domain:icqsupportteam.com`
+- `domain:icqsystem.com`
+- `domain:icqsystems.com`
+- `domain:icqtoday.com`
+- `domain:icqtutor.com`
+- `domain:icqvideo.com`
+- `domain:mailicq.org`
+- `domain:mirandaicq.com`
+- `domain:mobile-icq.com`
+- `domain:mobileicq.com`
+- `domain:xn-----6kc7adj0c9esa.com`
+- `domain:xn----7sbaba0dc6cdn7cxcj.com`
+- `domain:xn----7sbabae2a0bnvtsfr4loc.com`
+- `domain:xn----7sbbab6bregnh7b8if5b.com`
+- `domain:xn----7sbbamm1bv2bh7i.com`
+- `domain:xn----8sbaroledu6bi7j.com`
+- `domain:xn----8sbeoy5bze.com`
+- `domain:xn--80aqcf7a6do.com`
+
+Evidence: [audit artifact](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/47557302532/artifacts/15948711590), [original CI](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/47557302457).
