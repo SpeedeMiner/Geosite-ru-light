@@ -20,6 +20,14 @@ run creation date so a rerun does not advance the partition. Preserve published
 exact/suffix types; report names no longer explicitly present. Reject compacted
 roots. This is observation-only; no failure counter or auto-deletion is enabled.
 
+## Stage 3a — corporate upstream snapshot
+
+Resolve the highest published rolling client version >=41 through GitHub tag
+refs. Verify both corporate assets against the same release metadata (ID, size,
+SHA-256), re-read metadata after downloading, validate schemas, and retain an
+upstream receipt. No hard-coded v41 asset checksums and no changes to GeoIP.
+This remains review-only; CT expansion is not implemented.
+
 ## Later stages — proposed acceptance policy, not implemented here
 * uTLS Chrome and HTTP/2 with verified hostname, CA validation, bounded
   redirects and no fallback to insecure TLS; compare two distinct verified

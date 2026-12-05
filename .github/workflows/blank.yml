@@ -667,6 +667,7 @@ jobs:
             geosite_RU_discovery_raw.tsv
             geosite_RU_discovery_review_queue.tsv
             geosite_RU_discovery_status.json
+            geosite_RU_geoip_upstream.json
             data/corporate_discovery_seeds.tsv
 
   post-publish:
