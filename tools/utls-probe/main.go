@@ -251,7 +251,10 @@ func (e engine) probeHTTPS(ctx context.Context,host string)Result{
  root,err:=publicsuffix.EffectiveTLDPlusOne(host)
  if (!validHost(host)&&!(e.canary&&canaryHosts[host]))||err!=nil{r.Error="invalid_target";return r}
  seen:=map[string]bool{}
- for i:=0;i<4;i++{
+ // Permit at most two extra hops only after crossing into the approved RU
+ // redirect scope. The original per-domain HTTPS deadline is unchanged.
+ for i:=0;i<6;i++{
+  if i>=4&&!r.RedirectVerified{r.Error="redirect_limit";return r}
   r.FinalURL=u.String()
   if seen[r.FinalURL]{r.Error="redirect_loop";return r};seen[r.FinalURL]=true
   h:=e.hop(ctx,u);r.Hops=append(r.Hops,h)

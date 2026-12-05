@@ -2,7 +2,12 @@ package main
 
 import (
  "context"
+ "crypto/ed25519"
+ "crypto/rand"
+ "crypto/tls"
  "crypto/x509"
+ "crypto/x509/pkix"
+ "math/big"
  "net"
  "net/http"
  "net/http/httptest"
@@ -68,4 +73,28 @@ func TestApprovedRedirectRuleBoundaries(t *testing.T){
  for _,host:=range []string{"notru.com","sub.api.example.net","service.example.com.evil.net"}{
   if redirectCovered(host,rules){t.Fatal(host)}
  }
+}
+
+func TestVerifiedCrossSiteRedirectFiveTransitions(t *testing.T){
+ pub,priv,err:=ed25519.GenerateKey(rand.Reader);if err!=nil{t.Fatal(err)}
+ cert:=&x509.Certificate{SerialNumber:big.NewInt(1),Subject:pkix.Name{CommonName:"test"},
+  DNSNames:[]string{"example.com","service.example.net"},NotBefore:time.Now().Add(-time.Hour),NotAfter:time.Now().Add(time.Hour),
+  KeyUsage:x509.KeyUsageDigitalSignature,ExtKeyUsage:[]x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},BasicConstraintsValid:true,IsCA:true}
+ der,err:=x509.CreateCertificate(rand.Reader,cert,cert,pub,priv);if err!=nil{t.Fatal(err)}
+ root,err:=x509.ParseCertificate(der);if err!=nil{t.Fatal(err)}
+ s:=httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
+  if r.Host=="example.com"{http.Redirect(w,r,"https://service.example.net/one",301);return}
+  next:=map[string]string{"/one":"/two","/two":"/three","/three":"/four","/four":"/final"}[r.URL.Path]
+  if next!=""{http.Redirect(w,r,next,302);return}
+  w.Write([]byte("verified content"))
+ }))
+ s.EnableHTTP2=true;s.TLS=&tls.Config{Certificates:[]tls.Certificate{{Certificate:[][]byte{der},PrivateKey:priv}}}
+ s.StartTLS();defer s.Close()
+ roots:=x509.NewCertPool();roots.AddCert(root)
+ e:=engine{roots:roots,resolve:func(context.Context,string)([]netip.Addr,error){return []netip.Addr{netip.MustParseAddr("8.8.8.8")},nil},
+ dial:func(ctx context.Context,_ string)(net.Conn,error){return (&net.Dialer{}).DialContext(ctx,"tcp",s.Listener.Addr().String())}}
+ ctx,cancel:=context.WithTimeout(context.Background(),5*time.Second);defer cancel()
+ if r:=e.probe(ctx,"example.com");r.Error!="redirect_unverified"{t.Fatalf("unexpected unapproved redirect: %+v",r)}
+ e.redirectRules=map[string]bool{"domain:example.net":true}
+ if r:=e.probe(ctx,"example.com");r.Error!=""||len(r.Hops)!=6||!r.RedirectVerified||r.Hops[5].Status!=200||!r.Hops[5].Verified{t.Fatalf("approved redirect: %+v",r)}
 }

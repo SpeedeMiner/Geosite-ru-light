@@ -41,11 +41,51 @@ ERROR_PAGE = re.compile(r"^(?:access denied|forbidden|service unavailable|bad ga
 BLOCK_PATH = re.compile(r"(?:^|/)(?:blocked|unavailable|geo(?:-?blocked|-?restriction)?|access-denied|country-blocked)(?:/|$)",re.I)
 SERVICE_CODES = {400,401,403,404,405,421,426}
 
+def verified_truncated_document(h,final_url):
+    """Head-only sample of a real document, not a generic empty HTML shell.
+
+    Only called for a followed, approved cross-domain HTTPS redirect.
+    Require matching canonical and OpenGraph URLs, a meaningful title and
+    description, and an explicit truncation flag from the Go reader.
+    """
+    if h.get("truncated") is not True or "html" not in str((h.get("headers") or {}).get("content-type","")).lower():
+        return False
+    from html.parser import HTMLParser
+    class Head(HTMLParser):
+        def __init__(self):
+            super().__init__();self.fields={}
+        def handle_starttag(self,tag,attrs):
+            a=dict(attrs)
+            if tag=="meta":
+                key=a.get("property") or a.get("name")
+                if key in {"og:url","og:title","description","og:description"}:
+                    self.fields[key]=a.get("content","")
+            elif tag=="link" and "canonical" in (a.get("rel") or "").lower().split():
+                self.fields["canonical"]=a.get("href","")
+    p=Head()
+    try:
+        p.feed(str(h.get("body_sample",""))[:32768])
+        def identity(value):
+            u=urlsplit(value)
+            if u.scheme!="https" or not u.hostname or u.username or u.password or u.port not in (None,443):
+                return None
+            return u.hostname,(u.path or "/").rstrip("/") or "/"
+        final=identity(final_url)
+        title=str(h.get("title","")).strip()
+        description=p.fields.get("description") or p.fields.get("og:description") or ""
+        return bool(final and identity(p.fields.get("canonical",""))==final
+                    and identity(p.fields.get("og:url",""))==final
+                    and len(title)>=12 and not ERROR_PAGE.search(title)
+                    and p.fields.get("og:title","").strip()==title
+                    and len(description.strip())>=30)
+    except (ValueError,TypeError,AttributeError):
+        return False
+
 def classify(evidence):
     if not isinstance(evidence, dict):
         return "UNKNOWN", "missing_evidence"
     hops = evidence.get("hops")
-    if not isinstance(hops, list) or not hops or len(hops)>4:
+    if not isinstance(hops, list) or not hops or len(hops)>(6 if evidence.get("redirect_verified") is True else 4):
         return "UNKNOWN", "missing_hops"
     for h in hops:
         if not isinstance(h, dict):
@@ -81,11 +121,13 @@ def classify(evidence):
     if evidence.get("error") or h.get("error"):
         error=str(evidence.get("error") or h.get("error"))
         if error=="tls_cert_invalid":
-            return "HTTPS_INVALID",error
+            return "HTTPS_INVALID",("redirect_target_tls_cert_invalid" if len(hops)>1 else error)
         if error=="https_to_http_downgrade":
             return "HTTPS_DOWNGRADE",error
         diag=evidence.get("http80") or {}
         if error in {"tcp_refused","tls_not_tls"} and type(diag.get("http")) is int and 100<=diag["http"]<=599 and not diag.get("error"):
+            if 300<=diag["http"]<400 and str(diag.get("location","")).lower().startswith("https://"):
+                return "UNKNOWN","http_upgrade_without_working_https"
             return "HTTP_ONLY","plaintext_http_without_https"
         return ("DEAD" if error=="tcp_refused" else "UNKNOWN"), error
     if not all(x.get("tls_verified") is True and x.get("tcp") is True and x.get("tls") is True for x in hops):
@@ -124,7 +166,7 @@ def classify(evidence):
     service_identity=(ru_core and (service_hint or service_san)) or (structured and (service_hint or service_san))
     expected_status=status in {400,404,405,421,426} and service_identity
     if (evidence.get("redirect_verified") is True and len(hops)>1 and
-            200<=status<300 and contentful(body,ctype) and not ERROR_PAGE.search(title) and not structured):
+            200<=status<300 and (contentful(body,ctype) or verified_truncated_document(h,evidence.get("final_url",""))) and not ERROR_PAGE.search(title) and not structured):
         return "INFRA_EXPECTED","corporate_https_redirect"
     if (status in SERVICE_CODES or status==204 or (200<=status<300 and not body)) and (grpc or auth or (structured and ru_core and status!=403) or (structured and service_san and status!=403) or empty_service or expected_status):
         return "INFRA_EXPECTED", "protocol_service_identity"

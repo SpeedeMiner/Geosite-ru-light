@@ -73,3 +73,28 @@ class ClassifierTest(unittest.TestCase):
         self.assertEqual(classify(ev)[0],"INFRA_EXPECTED")
         ev["hops"][0]["http"]=403
         self.assertEqual(classify(ev)[0],"UNKNOWN")
+
+    def test_truncated_real_redirect_document_not_empty_shell(self):
+        title="ТВ Онлайн: смотреть прямой эфир RUTUBE"
+        url="https://rutube.ru/feeds/live/"
+        body='<html><head><title>'+title+'</title><meta name="description" content="ТВ онлайн: все видео онлайн в хорошем качестве бесплатно."><meta property="og:title" content="'+title+'"><meta property="og:url" content="'+url+'"><link rel="canonical" href="'+url+'">'
+        ev=evidence(301,headers={"location":url})
+        ev.update(host="rutube.tv",redirect_verified=True,final_url=url)
+        h=evidence(200,body,title=title,headers={"content-type":"text/html"})["hops"][0]
+        h["truncated"]=True;ev["hops"].append(h)
+        self.assertEqual(classify(ev),("INFRA_EXPECTED","corporate_https_redirect"))
+        h["truncated"]=False
+        self.assertEqual(classify(ev)[0],"UNKNOWN")
+        h["truncated"]=True
+        h["body_sample"]=body.replace(url,"https://parking.example.net/")
+        self.assertEqual(classify(ev)[0],"UNKNOWN")
+        h["body_sample"]=body+"<script>var __jhash_='test'</script>"
+        self.assertEqual(classify(ev)[0],"GEO_OR_WAF_BLOCKED")
+
+    def test_http_upgrade_is_not_http_only_and_destination_cert_reason(self):
+        ev=evidence(error="tcp_refused");ev["http80"]={"http":301,"location":"https://example.com/"}
+        self.assertEqual(classify(ev),("UNKNOWN","http_upgrade_without_working_https"))
+        ev=evidence(301,headers={"location":"https://example.net/"})
+        ev["hops"].append(dict(tcp=True,tls_verified=False,error="tls_cert_invalid"))
+        ev["error"]="tls_cert_invalid"
+        self.assertEqual(classify(ev),("HTTPS_INVALID","redirect_target_tls_cert_invalid"))
