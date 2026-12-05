@@ -9,6 +9,20 @@ from ipaddress import ip_address
 from weekly_vpn_classify import classify
 from pathlib import Path
 
+def inconsistent_infra(records):
+    """A matching label is insufficient if protocol or redirect targets differ."""
+    from urllib.parse import urlsplit
+    signatures=[]
+    for record in records:
+        obs=record["evidence"]
+        verdict,reason=classify(obs)
+        if verdict!="INFRA_EXPECTED":
+            return False
+        target=urlsplit(obs.get("final_url","")).hostname if reason=="corporate_https_redirect" else None
+        signatures.append((reason,obs["hops"][-1].get("http"),target))
+    return bool(signatures) and (len(set(signatures))>1 or
+        any(reason=="corporate_https_redirect" and not target for reason,_,target in signatures))
+
 def collect(plan, results):
     manifest = json.loads((plan / "manifest.json").read_text())
     expected = {r["host"]: r for r in manifest["targets"]}
@@ -99,13 +113,9 @@ def collect(plan, results):
         verdicts = {a:classify(r["evidence"])[0] for a,r in new.items()}
         complete = len(new)>=2 and len({r["vpn_exit_ip"] for r in new.values()})>=2
         values = set(verdicts.values())
-        redirect_values=[r["evidence"].get("final_url") for r in new.values()
-                         if classify(r["evidence"])[1]=="corporate_https_redirect"]
-        if redirect_values:
-            from urllib.parse import urlsplit
-            if len(redirect_values)!=len(new) or len({urlsplit(v).hostname for v in redirect_values})!=1:
-                values.add("UNKNOWN")
-                verdicts={a:"UNKNOWN" for a in verdicts}
+        inconsistent=complete and inconsistent_infra(new.values())
+        if inconsistent:
+            values.add("UNKNOWN")
         verdict = next(iter(values)) if complete and len(values)==1 else next((v for v in ("PARKED","HTTPS_INVALID","HTTP_ONLY","HTTPS_DOWNGRADE","GEO_OR_WAF_BLOCKED") if complete and v in values),"UNKNOWN")
         proof={}
         if complete:
@@ -129,7 +139,7 @@ def collect(plan, results):
                          distinct_asns=sorted(by_asn), valid_http_asns=replies, available_asns=available,
                          rule_type=expected[host]["type"], verdict=verdict,
                          legacy_verdict="UNKNOWN" if verdict in PROHIBITED else {"INFRA_EXPECTED":"INFRASTRUCTURE"}.get(verdict,verdict), asn_verdicts=verdicts,
-                         utls_complete=complete, contradictory=complete and len(values)>1,
+                         utls_complete=complete, contradictory=complete and (len(values)>1 or inconsistent),
                          last_checked_at=max((r.get('observed_at','') for r in new.values()), default='')))
     return dict(schema_version=2,event=manifest.get("event"),week_key=manifest.get("week_key"),
                 full_weekly_run=manifest.get("full_weekly_run",False),

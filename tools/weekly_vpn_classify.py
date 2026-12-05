@@ -116,17 +116,17 @@ def classify(evidence):
     host=str(evidence.get("host",""))
     service_hint=host.split(".",1)[0] in {"api","cdn","static","assets","media","auth","push","grpc"}
     service_type=ctype.startswith(("application/json","application/grpc","application/octet-stream","image/","text/css","application/javascript"))
-    empty_service=not body and service_hint and service_type and ru_core
+    empty_service=not body and service_hint and service_type and ru_core and status!=403
     # Same-host SAN proves control, not ownership. Core + service-specific
     # SAN is a separate signal for a generic service status, but never for 403.
     sans={str(s).lower() for s in h.get("san",[]) if isinstance(s,str)}
     service_san=any(s.startswith(("api.","cdn.","static.","assets.","auth.","pay.","push.","grpc.")) and s.endswith("."+host) for s in sans)
-    service_identity=ru_core and (service_hint or service_san)
+    service_identity=(ru_core and (service_hint or service_san)) or (structured and (service_hint or service_san))
     expected_status=status in {400,404,405,421,426} and service_identity
     if (evidence.get("redirect_verified") is True and len(hops)>1 and
             200<=status<300 and contentful(body,ctype) and not ERROR_PAGE.search(title) and not structured):
         return "INFRA_EXPECTED","corporate_https_redirect"
-    if (status in SERVICE_CODES or status==204 or (200<=status<300 and not body)) and (grpc or auth or (structured and ru_core) or empty_service or expected_status):
+    if (status in SERVICE_CODES or status==204 or (200<=status<300 and not body)) and (grpc or auth or (structured and ru_core and status!=403) or (structured and service_san and status!=403) or empty_service or expected_status):
         return "INFRA_EXPECTED", "protocol_service_identity"
     if 200<=status<300 and contentful(body,ctype) and not ERROR_PAGE.search(title) and not structured:
         return "ALIVE_RU", "verified_nonempty_content"

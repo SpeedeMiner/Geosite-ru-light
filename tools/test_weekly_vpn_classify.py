@@ -10,7 +10,7 @@ class ClassifierTest(unittest.TestCase):
     def test_positive_and_generic(self):
         self.assertEqual(classify(evidence())[0],"ALIVE_RU")
         self.assertEqual(classify(evidence(401,"",headers={"www-authenticate":"Bearer"}))[0],"INFRA_EXPECTED")
-        self.assertEqual(classify(evidence(403,'{"error":"forbidden"}',headers={"content-type":"application/json"},ru=True))[0],"INFRA_EXPECTED")
+        self.assertEqual(classify(evidence(403,'{"error":"forbidden"}',headers={"content-type":"application/json"},ru=True))[0],"UNKNOWN")
         self.assertEqual(classify(evidence(403,"Forbidden",ru=True))[0],"UNKNOWN")
         self.assertEqual(classify(evidence(404,"not found",headers={"cf-ray":"test"}))[0],"UNKNOWN")
         self.assertEqual(classify(evidence(200,"",headers={"content-type":"application/grpc","grpc-status":"12"}))[0],"INFRA_EXPECTED")
@@ -66,3 +66,10 @@ class ClassifierTest(unittest.TestCase):
         self.assertEqual(classify(redirect),("INFRA_EXPECTED","corporate_https_redirect"))
         redirect["hops"][-1]["body_sample"]="this domain is parked"
         self.assertEqual(classify(redirect)[0],"PARKED")
+
+    def test_non_core_verified_api_shape(self):
+        ev=evidence(404,'{"error":"missing_resource"}',headers={"content-type":"text/plain"})
+        ev["host"]="api.example.com"
+        self.assertEqual(classify(ev)[0],"INFRA_EXPECTED")
+        ev["hops"][0]["http"]=403
+        self.assertEqual(classify(ev)[0],"UNKNOWN")

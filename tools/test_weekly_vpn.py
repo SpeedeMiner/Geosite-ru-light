@@ -90,3 +90,11 @@ class WeeklyVPNTest(unittest.TestCase):
             self.assertEqual(max(sizes), BATCH_SIZE)
             self.assertEqual(min(sizes), 13)
             self.assertLessEqual(BATCH_SIZE, 24)
+
+    def test_infra_signature_conflict(self):
+        from weekly_vpn_collect import inconsistent_infra
+        from test_weekly_vpn_classify import evidence
+        a=evidence(404,'{"error":"missing"}',ru=True)
+        b=evidence(405,'{"error":"method"}',ru=True)
+        self.assertTrue(inconsistent_infra([{"evidence":a},{"evidence":b}]))
+        self.assertFalse(inconsistent_infra([{"evidence":a},{"evidence":a}]))

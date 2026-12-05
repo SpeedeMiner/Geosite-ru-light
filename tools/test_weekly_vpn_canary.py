@@ -16,3 +16,8 @@ class CanaryTests(unittest.TestCase):
         report=evaluate({h:good for h in CONTROLS})
         self.assertTrue(valid_receipt({"pre":report,"post":report}))
         self.assertFalse(valid_receipt({"pre":report,"post":evaluate({})}))
+
+    def test_200_challenges_and_parking_never_count(self):
+        for body in ("<script>var __jhash_='test'</script>","this domain is parked","<html><body></body></html>"):
+            obs={"hops":[{"tcp":True,"tls":True,"tls_verified":True,"http":200,"body_sample":body}]}
+            self.assertEqual(evaluate({h:obs for h in CONTROLS})["status"],"VPN_EXIT_DEGRADED")

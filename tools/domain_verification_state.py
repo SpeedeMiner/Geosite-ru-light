@@ -94,7 +94,7 @@ def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,cloc
                         and week-date.fromisoformat(prior["last_week_key"])==timedelta(days=interval))
         good=prior["consecutive_success_cycles"] if continuous else 0
         bad=prior["consecutive_failure_cycles"] if continuous else 0
-        if len(values)>1 or values & PROHIBITED:
+        if len(values)>1 or values & PROHIBITED or r.get("contradictory") is True:
             good=bad=0
             status="quarantined"
             verdict=next((v for v in ("PARKED","HTTPS_INVALID","HTTP_ONLY","HTTPS_DOWNGRADE","GEO_OR_WAF_BLOCKED") if v in values),"UNKNOWN")
@@ -114,6 +114,8 @@ def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,cloc
         # Old counters alone cannot authorize automatic changes.
         if early:
             row["early_rehearsal"]=True
+        if source=="unknown_rotation" and values in ({"PARKED"},{"HTTP_ONLY"}) and not r.get("contradictory"):
+            row["manual_removal_review"]=True
         proof=r.get("cycle_evidence") or {}
         cycle=dict(run_id=run,source_sha=report.get("source_sha"),week_key=week.isoformat(),
                    verdict=verdict,asns=proof,reasons=r.get("direct_reasons",[]),
@@ -173,6 +175,9 @@ def report_text(state,changed):
     for host in sorted(changed):
         r=state["domains"][host]
         lines.append(f'| {host} | {r["source"]} | {r["last_status"]} | {r["consecutive_success_cycles"]} | {r["consecutive_failure_cycles"]} | {r["quarantine_status"]}' + (" (registration queued)" if r.get("registration_pending") else "") + " |")
+    lines.extend(["","## Manual-only removal review"])
+    manual=[h for h in changed if state["domains"][h].get("manual_removal_review")]
+    lines.extend([f"- {h}: {state['domains'][h]['last_status']} (no automatic exclusion)" for h in sorted(manual)] or ["None"])
     lines.extend(["", f"Deferred registration checks: {sum(r.get('registration_pending') is True for r in state['domains'].values())}"])
     if not changed:
         lines.insert(5,"| — | — | No new cycles (idempotent) | — | — | — |")
