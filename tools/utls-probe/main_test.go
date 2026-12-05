@@ -30,7 +30,7 @@ func TestALPNAndSAN(t *testing.T){
   e:=localEngine(t,h2,func(w http.ResponseWriter,r *http.Request){w.Header().Set("Content-Type","text/html");w.Write([]byte("<title>Test</title>content"))})
   ctx,cancel:=context.WithTimeout(context.Background(),4*time.Second)
   r:=e.probe(ctx,"example.com");cancel()
-  if r.Error!=""||len(r.Hops)!=1||!r.Hops[0].Verified||r.Hops[0].Status!=200||r.Hops[0].Title!="Test"||len(r.Hops[0].SAN)==0{t.Fatalf("%+v",r)}
+  if r.Error!=""||len(r.Hops)!=1||!r.Hops[0].Verified||r.Hops[0].TrustStore!="system"||r.Hops[0].Status!=200||r.Hops[0].Title!="Test"||len(r.Hops[0].SAN)==0{t.Fatalf("%+v",r)}
   if (r.Hops[0].ALPN=="h2")!=h2{t.Fatalf("ALPN: %s",r.Hops[0].ALPN)}
  }
 }
@@ -99,4 +99,15 @@ func TestVerifiedCrossSiteRedirectFiveTransitions(t *testing.T){
  if r:=e.probe(ctx,"example.com");r.Error!="redirect_unverified"{t.Fatalf("unexpected unapproved redirect: %+v",r)}
  e.redirectRules=map[string]bool{"domain:example.net":true}
  if r:=e.probe(ctx,"example.com");r.Error!=""||len(r.Hops)!=6||!r.RedirectVerified||r.Hops[5].Status!=200||!r.Hops[5].Verified{t.Fatalf("approved redirect: %+v",r)}
+}
+
+func TestFixedCanaryScope(t *testing.T) {
+ if len(canaryHosts)!=5{t.Fatal("expected five controls")}
+ for _,h:=range []string{"www.cbr.ru","www.rambler.ru","lenta.ru","www.interfax.ru","www.nalog.gov.ru"}{
+  if !canaryHosts[h]{t.Fatal("missing control",h)}
+ }
+ for _,h:=range []string{"www.rbc.ru","mail.ru","www.rt.ru","rutube.ru","web.max.ru","ozon.ru","www.kommersant.ru","www.gismeteo.ru","www.vedomosti.ru","www.gazeta.ru","evil.ru","www.lenta.ru","127.0.0.1"}{
+  if canaryHosts[h]{t.Fatal("unexpected control",h)}
+ }
+ if !canaryAliases["www.lenta.ru"]||!canaryAliases["nalog.gov.ru"]||canaryAliases["evil.ru"]{t.Fatal("alias scope")}
 }

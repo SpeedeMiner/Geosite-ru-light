@@ -32,7 +32,9 @@ import (
 
 const bodyLimit = 32768
 var label = regexp.MustCompile("^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$")
-var canaryHosts = map[string]bool{"example.com":true,"www.iana.org":true,"www.cloudflare.com":true,"www.cbr.ru":true,"www.rbc.ru":true}
+var canaryHosts = map[string]bool{"www.cbr.ru":true,"www.rambler.ru":true,"lenta.ru":true,"www.interfax.ru":true,"www.nalog.gov.ru":true}
+// Explicit same-site canonical aliases only; never another registrable domain.
+var canaryAliases = map[string]bool{"cbr.ru":true,"rambler.ru":true,"www.lenta.ru":true,"interfax.ru":true,"nalog.gov.ru":true}
 var compact = strings.Fields("ru su by kz xn--90ais xn--80ao21a xn--p1ai moscow tatar xn--80adxhks xn--p1acf xn--d1acj3b xn--c1avg xn--j1aef xn--80aswg xn--80asehdb yandex sber local localhost internal arpa")
 var excluded = []netip.Prefix{netip.MustParsePrefix("100.64.0.0/10"),netip.MustParsePrefix("192.0.0.0/24"),netip.MustParsePrefix("192.0.2.0/24"),netip.MustParsePrefix("198.18.0.0/15"),netip.MustParsePrefix("198.51.100.0/24"),netip.MustParsePrefix("203.0.113.0/24"),netip.MustParsePrefix("240.0.0.0/4"),netip.MustParsePrefix("2001:db8::/32"),netip.MustParsePrefix("64:ff9b::/96"),netip.MustParsePrefix("2002::/16")}
 
@@ -70,6 +72,7 @@ type Hop struct {
  TCP bool `json:"tcp"`
  TLS bool `json:"tls"`
  Verified bool `json:"tls_verified"`
+ TrustStore string `json:"tls_trust_store,omitempty"`
  ALPN string `json:"alpn"`
  Protocol string `json:"protocol,omitempty"`
  SAN []string `json:"san,omitempty"`
@@ -103,6 +106,7 @@ type engine struct {
  resolve func(context.Context,string)([]netip.Addr,error)
  dial func(context.Context,string)(net.Conn,error)
  roots *x509.CertPool
+ russianRoots *x509.CertPool
  prefixes []prefix
 }
 func classifyError(stage string,err error)string{
@@ -151,11 +155,24 @@ func (e engine) hop(ctx context.Context,u *url.URL) (h Hop) {
  if raw==nil{if tried==0{h.Error="dns_no_public_address"}else{h.Error=classifyError("tcp",err)};return}
  defer raw.Close();h.TCP=true
  if deadline,ok:=ctx.Deadline();ok{raw.SetDeadline(deadline)}
- conn:=utls.UClient(raw,&utls.Config{ServerName:u.Hostname(),RootCAs:e.roots,MinVersion:utls.VersionTLS12},utls.HelloChrome_Auto)
- if err=conn.HandshakeContext(ctx);err!=nil{h.Error=classifyError("tls",err);return}
+ // The mandatory callback replaces the default verifier for this connection
+ // only. No HTTP is sent unless full chain verification succeeds.
+ store:=""
+ verificationFailed:=false
+ conn:=utls.UClient(raw,&utls.Config{ServerName:u.Hostname(),MinVersion:utls.VersionTLS12,
+  InsecureSkipVerify:true, // Required for the two isolated verification passes below.
+  VerifyConnection:func(st utls.ConnectionState)error{
+   var verifyErr error
+   store,verifyErr=verifyTLSChain(st.PeerCertificates,u.Hostname(),e.roots,e.russianRoots,time.Now())
+   verificationFailed=verifyErr!=nil
+   return verifyErr
+  }},utls.HelloChrome_Auto)
+ if err=conn.HandshakeContext(ctx);err!=nil{
+  if verificationFailed{h.Error="tls_cert_invalid"}else{h.Error=classifyError("tls",err)};return
+ }
  st:=conn.ConnectionState();h.TLS=true;h.ALPN=st.NegotiatedProtocol
- if len(st.PeerCertificates)==0||len(st.VerifiedChains)==0||st.PeerCertificates[0].VerifyHostname(u.Hostname())!=nil{h.Error="tls_cert_invalid";return}
- leaf:=st.PeerCertificates[0];h.Verified=true;h.SAN=leaf.DNSNames;h.Subject=leaf.Subject.String();h.Issuer=leaf.Issuer.String()
+ if len(st.PeerCertificates)==0||store==""{h.Error="tls_cert_invalid";return}
+ leaf:=st.PeerCertificates[0];h.Verified=true;h.TrustStore=store;h.SAN=leaf.DNSNames;h.Subject=leaf.Subject.String();h.Issuer=leaf.Issuer.String()
  req,err:=http.NewRequestWithContext(ctx,"GET",u.String(),nil);if err!=nil{h.Error="http_error";return}
  req.Header.Set("User-Agent","Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36")
  req.Header.Set("Accept","*/*");req.Header.Set("Accept-Encoding","identity")
@@ -273,7 +290,7 @@ func (e engine) probeHTTPS(ctx context.Context,host string)Result{
   cross:=other!=root
   approved:=redirectCovered(target,e.redirectRules)
   if e.canary{
-   if cross||!canaryHosts[target]{r.Error="redirect_unverified";return r}
+   if cross||(!canaryHosts[target]&&!canaryAliases[target]){r.Error="redirect_unverified";return r}
   }else{
    if (!validHost(target)&&!approved)||(cross&&!approved){r.Error="redirect_unverified";return r}
    if cross{r.RedirectVerified=true}
@@ -309,7 +326,8 @@ func run()error{
   }
  }
  resolver:=&net.Resolver{PreferGo:true,Dial:func(ctx context.Context,network,address string)(net.Conn,error){return d.DialContext(ctx,network,address)}}
- en:=engine{canary:*control,redirectRules:redirects,resolve:func(ctx context.Context,h string)([]netip.Addr,error){ips,err:=resolver.LookupNetIP(ctx,"ip",h+".");if isNotFound(err)&&confirmNXDOMAIN(ctx,d,h){return nil,errNXDOMAIN};return ips,err},dial:func(ctx context.Context,a string)(net.Conn,error){return d.DialContext(ctx,"tcp",a)},prefixes:prefixes}
+ russianRoots,e:=loadRussianRoots();if e!=nil{return e}
+ en:=engine{russianRoots:russianRoots,canary:*control,redirectRules:redirects,resolve:func(ctx context.Context,h string)([]netip.Addr,error){ips,err:=resolver.LookupNetIP(ctx,"ip",h+".");if isNotFound(err)&&confirmNXDOMAIN(ctx,d,h){return nil,errNXDOMAIN};return ips,err},dial:func(ctx context.Context,a string)(net.Conn,error){return d.DialContext(ctx,"tcp",a)},prefixes:prefixes}
  jobs:=make(chan string,len(names));for _,h:=range names{jobs<-h};close(jobs)
  results:=make(chan Result,len(names));var wg sync.WaitGroup
  for i:=0;i<*workers;i++{wg.Add(1);go func(){defer wg.Done();for h:=range jobs{ctx,cancel:=context.WithTimeout(context.Background(),*timeout);results<-en.probe(ctx,h);cancel()}}()}

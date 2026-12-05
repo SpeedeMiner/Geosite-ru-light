@@ -6,7 +6,7 @@ import json
 import hashlib
 from weekly_vpn_classify import SUCCESS, PROHIBITED, DEGRADED
 from ipaddress import ip_address
-from weekly_vpn_classify import classify
+from weekly_vpn_classify import classify, valid_tls_trust
 from pathlib import Path
 
 def inconsistent_infra(records):
@@ -69,6 +69,12 @@ def collect(plan, results):
                             if not valid_receipt(r.get("canary")):
                                 raise ValueError("VPN_EXIT_DEGRADED or missing canary proof")
                         obs = r.get("evidence")
+                        if manifest.get("tls_trust_store_required"):
+                            if not isinstance(obs,dict) or not all(isinstance(h,dict) and valid_tls_trust(h,required=True) for h in obs.get("hops",[])):
+                                raise ValueError("missing or invalid TLS trust store")
+                            final=(obs.get("hops") or [{}])[-1]
+                            if r.get("tls_trust_store")!=final.get("tls_trust_store"):
+                                raise ValueError("TLS trust store receipt mismatch")
                         if (not isinstance(obs,dict) or obs.get("host") != host or
                                 classify(obs)[0] != r.get("verdict") or
                                 r.get("observed_at") != obs.get("observed_at") or
@@ -89,6 +95,7 @@ def collect(plan, results):
     rows = []
     from collections import Counter
     protocols=Counter()
+    trust_stores=Counter()
     core=None
     if manifest.get("core_snapshot"):
         from augment_weekly_vpn_plan import core_snapshot
@@ -110,6 +117,8 @@ def collect(plan, results):
             for hop in record["evidence"].get("hops",[]):
                 if hop.get("tls_verified") is True:
                     protocols[hop.get("alpn") or "not_negotiated"]+=1
+                    if hop.get("tls_trust_store"):
+                        trust_stores[hop["tls_trust_store"]]+=1
         verdicts = {a:classify(r["evidence"])[0] for a,r in new.items()}
         complete = len(new)>=2 and len({r["vpn_exit_ip"] for r in new.values()})>=2
         values = set(verdicts.values())
@@ -137,6 +146,7 @@ def collect(plan, results):
                          cycle_evidence=proof,direct_reasons=sorted(set(reasons)),
                          research=expected[host].get("research"),core_snapshot=core,
                          distinct_asns=sorted(by_asn), valid_http_asns=replies, available_asns=available,
+                         tls_trust_store={a:[{"url":h.get("url"),"tls_trust_store":h.get("tls_trust_store"),"tls_verified":h.get("tls_verified"),"error":h.get("error")} for h in r["evidence"].get("hops",[])] for a,r in new.items()},
                          rule_type=expected[host]["type"], verdict=verdict,
                          legacy_verdict="UNKNOWN" if verdict in PROHIBITED else {"INFRA_EXPECTED":"INFRASTRUCTURE"}.get(verdict,verdict), asn_verdicts=verdicts,
                          utls_complete=complete, contradictory=complete and (len(values)>1 or inconsistent),
@@ -144,7 +154,7 @@ def collect(plan, results):
     return dict(schema_version=2,event=manifest.get("event"),week_key=manifest.get("week_key"),
                 full_weekly_run=manifest.get("full_weekly_run",False),
                 research_queue=manifest.get("research_queue",{}),state_tip=manifest.get("state_tip"),
-                tls_verified_hop_alpn=dict(protocols),
+                tls_verified_hop_alpn=dict(protocols),tls_verified_hop_trust_store=dict(trust_stores),
                 utls_complete=sum(r["utls_complete"] for r in rows),
                 source_run=manifest["source_run"], source_sha=manifest["source_sha"],
                 source_attempt=manifest["source_attempt"], targets=len(expected),
@@ -162,6 +172,11 @@ def main():
     a.output.write_text(json.dumps(report, indent=2) + "\n")
     print(f'VPN evidence: {report["complete"]}/{report["targets"]} hosts with two verified distinct RU ASNs; skipped={len(report["skipped"])} integrity_errors={len(report["errors"])}')
     print("VPN_PROTOCOLS "+json.dumps(report["tls_verified_hop_alpn"],sort_keys=True))
+    print("VPN_TLS_TRUST_STORES "+json.dumps(report["tls_verified_hop_trust_store"],sort_keys=True))
+    if report["event"]=="pull_request" and {r["host"] for r in report["rows"]}=={"online-service-account.com","nspk.com","ok.games"}:
+        for row in report["rows"]:
+            print("VPN_TLS_PILOT "+json.dumps({k:row[k] for k in ("host","verdict","asn_verdicts","tls_trust_store")},sort_keys=True))
+        print("VPN_TLS_EXPECTATIONS "+json.dumps({"online-service-account.com":"INFRA_EXPECTED","nspk.com":"ALIVE_RU","ok.games":"HTTPS_INVALID"},sort_keys=True))
     from collections import Counter
     for cohort in sorted({r["cohort"] for r in report["rows"]}):
         rows=[r for r in report["rows"] if r["cohort"]==cohort]
