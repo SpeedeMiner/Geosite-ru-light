@@ -36,10 +36,10 @@ func verifyRoutingDecisions(ru rules, reviews map[string]reviewDecision) error {
 			return fmt.Errorf("rejected external domain %s is unexpectedly covered by RU", domain)
 		}
 		if review.status == "hold" && isRU {
-			return fmt.Errorf("external domain %s is on HOLD pending routing approval but has RU coverage", domain)
+			return &upstreamDrift{fmt.Sprintf("external domain %s is on HOLD pending routing approval but has RU coverage", domain)}
 		}
 		if review.status == "confirmed" && !isRU {
-			return fmt.Errorf("confirmed candidate %s is missing from RU", domain)
+			return &upstreamDrift{fmt.Sprintf("confirmed candidate %s is missing from RU", domain)}
 		}
 	}
 	if covered(ru, "stream.kick.com", false) {
@@ -266,7 +266,22 @@ func checkLiveRelease(paths []string) error {
 	}
 	reviews, e := loadReviewDecisions(paths[5])
 	if e != nil { return e }
-	if e = verifyRoutingDecisions(now["RU"], reviews); e != nil { return e }
+	// The isolated candidate may conflict with HOLD or lose a confirmed rule.
+	// Report every such conflict, but do not use candidate bytes for research.
+	// Explicit reject/exclusion policy and malformed input remain hard errors.
+	strictReviews := make(map[string]reviewDecision)
+	var ledgerConflicts []string
+	for host, decision := range reviews {
+		if decision.status == "hold" && covered(now["RU"], host, false) {
+			ledgerConflicts = append(ledgerConflicts, "HOLD coverage: "+host)
+		} else if decision.status == "confirmed" && !covered(now["RU"], host, false) {
+			ledgerConflicts = append(ledgerConflicts, "confirmed coverage lost: "+host)
+		} else {
+			strictReviews[host] = decision
+		}
+	}
+	sort.Strings(ledgerConflicts)
+	if e = verifyRoutingDecisions(now["RU"], strictReviews); e != nil { return e }
 	for _, apex := range ruunregistered.Names() {
 		if conflict := rejectedSubtreeConflict(now["RU"], apex); conflict != "" {
 			return fmt.Errorf("unregistered RU exclusion %s violated: %s", apex, conflict)
@@ -278,6 +293,9 @@ func checkLiveRelease(paths []string) error {
 	report, e := os.OpenFile(paths[3], os.O_APPEND|os.O_WRONLY, 0600)
 	if e != nil { return e }
 	_, e = fmt.Fprintf(report, "\n## Blocked upstream drift — review only\n\nPublication denied: %s. Research and format assertions use the independently approved published DAT.\n", drift.reason)
+	if e == nil && len(ledgerConflicts) > 0 {
+		_, e = fmt.Fprintf(report, "\nAdditional ledger conflicts: %s.\n", strings.Join(ledgerConflicts, "; "))
+	}
 	closeErr := report.Close()
 	if e != nil { return e }
 	if closeErr != nil { return closeErr }

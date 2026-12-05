@@ -256,13 +256,14 @@ func TestLiveReviewOnlyDrift(t *testing.T) {
 		raw,err:=proto.Marshal(&router.GeoSiteList{Entry:sites});if err!=nil{t.Fatal(err)}
 		write(n,string(raw))
 	}
-	write("decisions.tsv","4pda.to\treject\tuser rule\nwww.4pda.to\treject\tuser rule\n")
+	write("decisions.tsv","4pda.to\treject\tuser rule\nwww.4pda.to\treject\tuser rule\nheld.example\thold\tevidence\n")
 	write("approved.txt","full:keep.example\n")
 	makeDat("floor.dat",[]string{"keep.example","lost.example"},"old.example",false)
 	makeDat("rolling.dat",[]string{"keep.example","lost.example"},"old.example",false)
 	args:=[]string{path("rolling.dat"),path("floor.dat"),path("candidate.dat"),path("delta.md"),path("approved.txt"),path("decisions.tsv")}
 	for _,tc:=range []struct{name string;ru []string;epic string;missing,review bool}{
-		{"protected plus loss",[]string{"keep.example","new.example"},"new.example",false,true},
+		{"protected plus loss",[]string{"keep.example","new.example","held.example"},"new.example",false,true},
+		{"hold only",[]string{"keep.example","lost.example","held.example"},"old.example",false,true},
 		{"loss only",[]string{"keep.example"},"old.example",false,true},
 		{"missing category",[]string{"keep.example"},"new.example",true,false},
 		{"forbidden",[]string{"keep.example","4pda.to"},"new.example",false,false},
