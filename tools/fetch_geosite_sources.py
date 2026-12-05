@@ -34,7 +34,6 @@ def sources():
         ("yularzhi", "YULARZHI_GEOSITE_URL", "YULARZHI_INPUT_FILE", 2),
         ("vpnyasha", "VPNYASHA_GEOSITE_URL", "VPNYASHA_INPUT_FILE", 2),
         ("kirill", "KIRILL_GEOSITE_URL", "KIRILL_INPUT_FILE", 2),
-        ("digne", "DIGNE_GEOSITE_URL", "DIGNE_INPUT_FILE", 2),
         ("davoyan", "DAVOYAN_LEGACY_URL", "DAVOYAN_LEGACY_INPUT_FILE", 2),
         ("w1zardz", "W1ZARDZ_RU_DIRECT_URL", "W1ZARDZ_RU_DIRECT_INPUT_FILE", 2),
         ("kyoresuas", "KYORESUAS_RU_STANDARD_URL", "KYORESUAS_RU_STANDARD_INPUT_FILE", 2),

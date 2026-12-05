@@ -1,0 +1,50 @@
+import unittest
+from corporate_ct import parse_ct
+from discover_corporate_domains import normalize_domain,is_target,discover
+
+class CTTest(unittest.TestCase):
+    def test_exact_seed_and_wildcards(self):
+        rows=[{"name_value":"seed.example.com\napi.example.net\n*.wild.example.net\nbad.local"},
+              {"name_value":"unrelated.example.com\nother.example.net"},
+              {"name_value":"*.seed.example.com\nnot-proven.example.net"}]
+        self.assertEqual(parse_ct(rows,"seed.example.com",normalize_domain),["api.example.net","bad.local"])
+        self.assertFalse(is_target("bad.local"))
+        self.assertFalse(is_target("test.moscow"))
+        self.assertFalse(is_target("forum.4pda.to"))
+    def test_only_verified_seed_and_bounded(self):
+        calls=[]
+        def probe(host,timeout):
+            if host=="failed.example.net": raise OSError("offline")
+            return [host],{},b""
+        def ct(seed):
+            calls.append(seed)
+            return [{"name_value":seed+"\napi.example.net\nwww.habr.com\nx.ru"}]
+        rows,errors,success,total=discover([("X","seed.example.com"),("Y","failed.example.net")],
+                 [],{},1,10,0,probe=probe,ct_query=ct,max_ct=6)
+        self.assertEqual(calls,["seed.example.com"])
+        self.assertEqual(next(r for r in rows if r["domain"]=="api.example.net")["signals"],"CT_SAN")
+        self.assertFalse(any(r["domain"] in ("www.habr.com","x.ru") for r in rows))
+
+    def test_http_errors_and_timeouts_retain_verified_san(self):
+        import subprocess
+        from unittest.mock import patch
+        from corporate_ct import query_ct
+        def probe(host,timeout):
+            return [host,"san.example.net"],{},b""
+        for failure in (429,502,503,"timeout","network"):
+            with self.subTest(failure=failure):
+                if failure=="timeout":
+                    mock=patch("corporate_ct.subprocess.run",side_effect=subprocess.TimeoutExpired("curl",10))
+                elif failure=="network":
+                    mock=patch("corporate_ct.subprocess.run",return_value=subprocess.CompletedProcess([],28,b"\n000",b"timeout"))
+                else:
+                    mock=patch("corporate_ct.subprocess.run",return_value=subprocess.CompletedProcess([],22,("\n"+str(failure)).encode(),b"error"))
+                with mock:
+                    rows,errors,success,total=discover([("X","seed.example.com")],[],{},1,10,0,
+                                                      probe=probe,ct_query=query_ct,max_ct=6)
+                self.assertEqual(success,1)
+                self.assertIn("san.example.net",{r["domain"] for r in rows})
+                self.assertEqual(len(errors),1)
+                self.assertTrue(errors[0]["error"].startswith("CT: "))
+                if isinstance(failure,int):
+                    self.assertIn(str(failure),errors[0]["error"])

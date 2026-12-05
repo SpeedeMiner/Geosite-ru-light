@@ -147,3 +147,12 @@ until CI is green and it is merged through the ordinary process.
   Preserve all completed observations and keep unscheduled tail pending.
   Prepare step 10min, push 5min, job 20min. Tests include an actual missing
   branch and missing seed, same-week idempotence, and mocked budget expiry.
+
+## Stage 3 pre-merge audit (2026-12-05)
+
+- Live PR pilot 47527064870: 27 candidates queued, 4/4 measured on two independent verified RU ASNs (12389, 8416), zero skipped/integrity errors, namespace cleanup_failed=0 and host firewall restored. Pilot is not a full measurement of all 27.
+- Repository variable `AUTOPROMOTION_MODE`: only the exact value `apply` opts in on trusted main schedule/manual dispatch with evidence gate. Missing, empty, or any other value is dry-run. PRs never write regardless of the variable; manual input cannot bypass emergency pause. Schedule with no quarantine result can reconcile only, not apply.
+- **GITHUB_TOKEN push recursion trap:** the same auto-promotion job now seals the exact 43-file validated DAT/SRS/MRS bundle before changing refs; after successful main and state pushes it invokes the existing rolling publisher with the new main SHA, then verifies all 43 Release + 38 CDN downloads against the sealed manifest. No dependency on an on:push event or separate token. Failure is fatal and the bundle/report remain artifacts; manual workflow_dispatch with promotion_publish_only=true is the recovery lane after verifying state/main alignment. No automatic rollback. Numbered releases are never touched by auto-promotion.
+- Reconcile every existing main receipt against terminal state rows and its introducing commit before candidate selection, including empty plans and newer state tips. Any partial transaction fails the job, triggering schedule-alert. Normal dry-run/no-op and successful cap review do not fail. An actual failure to create the cap review is an operational failure, not a successful safety cap.
+- CT errors (429/502/503/network/deadline/malformed JSON) are per-seed warnings with bounded 10s query and six queries total; retain independently verified seed/SAN results, rank CT-only below SAN and record warnings in status, report and summary. No retries that could consume the build budget.
+- Historical internal/ruunregistered/domains.go restored byte-for-byte; separate empty typed Full-loss registry in full_losses.go. No routing rules changed by this PR; state JSON is removed from main, initialized only on bot-owned state branch.

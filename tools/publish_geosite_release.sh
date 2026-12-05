@@ -36,7 +36,7 @@ sha256sum --check --strict geosite_RU.dat.sha256sum
 # This check is local and precedes any release API call. The read-only
 # build job must have rehearsed recovery for these exact numbered bytes.
 # Scheduled builds only publish rolling; they never create or edit numbered assets.
-if [[ "$GITHUB_EVENT_NAME" != schedule && -n "${NUMBERED_RELEASE:-}" ]]; then
+if [[ "$GITHUB_EVENT_NAME" != schedule && "${GEOSITE_ROLLING_ONLY:-false}" != true && -n "${NUMBERED_RELEASE:-}" ]]; then
   [[ "$NUMBERED_RELEASE" =~ ^v[0-9]+[.][0-9]+([.][0-9]+)?$ ]]
   [[ "${NUMBERED_DAT_SHA:-}" =~ ^[0-9a-f]{64}$ ]]
   if [[ "$CANDIDATE_SHA" == "$NUMBERED_DAT_SHA" ]]; then
@@ -68,7 +68,7 @@ published_dat="$(asset_digest geosite_RU.dat)"
 
 # Publish a numbered snapshot from the same verified bundle. Subsequent runs
 # verify its pinned DAT without trying to replace it with a newer rolling DAT.
-if [[ "$GITHUB_EVENT_NAME" != schedule && -n "${NUMBERED_RELEASE:-}" ]]; then
+if [[ "$GITHUB_EVENT_NAME" != schedule && "${GEOSITE_ROLLING_ONLY:-false}" != true && -n "${NUMBERED_RELEASE:-}" ]]; then
   [[ "$NUMBERED_RELEASE" =~ ^v[0-9]+[.][0-9]+([.][0-9]+)?$ ]]
   [[ "$NUMBERED_DAT_SHA" =~ ^[0-9a-f]{64}$ ]]
   numbered_id() {

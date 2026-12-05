@@ -18,7 +18,10 @@ from pathlib import Path
 import re
 import socket
 import ssl
+import subprocess
 from urllib.parse import urlsplit
+from weekly_vpn_plan import COMPACT_ROOTS
+from corporate_ct import query_ct, parse_ct, MAX_QUERIES, CTUnavailable
 
 CORE_CLASS = "CORE_CORPORATE"
 IP_ORIGINS = re.compile(r"\bAS(\d+)\b", re.IGNORECASE)
@@ -80,7 +83,7 @@ def candidate_domain(raw: str) -> str | None:
 
 
 def is_target(name: str) -> bool:
-    return name.rsplit(".", 1)[-1] not in EXCLUDED_TLDS
+    return name.rsplit(".", 1)[-1] not in (EXCLUDED_TLDS | COMPACT_ROOTS) and not any(name==x or name.endswith("."+x) for x in ("habr.com","4pda.to"))
 
 
 def read_policy(path: Path) -> dict[int, tuple[str, str]]:
@@ -247,10 +250,11 @@ def core_matches(ips: list[str], prefixes, policy) -> tuple[list[str], list[str]
 
 def discover(seeds, prefixes, policy, timeout: float, max_candidates: int,
              max_dns: int, probe=probe_seed, resolver=public_dns_ips,
-             inventory=(), max_inventory_dns=0, workers=1):
+             inventory=(), max_inventory_dns=0, workers=1, ct_query=None, max_ct=0):
     discovered: dict[str, dict[str, set[str]]] = {}
     errors: list[dict[str, str]] = []
     successes = 0
+    ct_seeds = []
     def inspect(item):
         group, seed = item
         try:
@@ -267,6 +271,8 @@ def discover(seeds, prefixes, policy, timeout: float, max_candidates: int,
             continue
         sans, headers, body = fetched
         successes += 1
+        if is_target(seed):
+            ct_seeds.append((group,seed))
         evidence = []
         for domain in sans[:100]:
             name = candidate_domain(domain)
@@ -290,11 +296,33 @@ def discover(seeds, prefixes, policy, timeout: float, max_candidates: int,
             cell["signals"].add(kind)
             cell["seeds"].add(seed + " (" + group + ")")
             cell["evidence"].add(detail)
+    # Only successful, exact curated seeds are eligible for CT. The fixed
+    # six-query budget is independent of number of returned names.
+    if ct_query and max_ct:
+        def ct_inspect(item):
+            group,seed=item
+            try:
+                return group,seed,parse_ct(ct_query(seed),seed,normalize_domain),None
+            except (OSError,ValueError,TimeoutError,subprocess.SubprocessError) as exc:
+                detail=str(exc) if isinstance(exc,CTUnavailable) else type(exc).__name__
+                return group,seed,[],detail
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            ct_results=list(pool.map(ct_inspect,ct_seeds[:max_ct]))
+        for group,seed,names,error in ct_results:
+            if error:
+                errors.append({"seed":seed,"error":"CT: "+error})
+            for name in names:
+                if not is_target(name):
+                    continue
+                cell=discovered.setdefault(name,{"signals":set(),"seeds":set(),"evidence":set()})
+                cell["signals"].add("CT_SAN")
+                cell["seeds"].add(seed+" ("+group+")")
+                cell["evidence"].add("CT co-SAN with exact verified seed "+seed)
     # Prioritize site-declared dependencies and independent seed corroboration
     # over single-cert co-tenancy. No threshold makes a candidate "approved".
     def rank(item):
         name, data = item
-        weights = {"CSP": 5, "HTML_PRECONNECT": 4, "CSP_REPORT_ONLY": 2, "TLS_SAN": 1}
+        weights = {"CSP": 5, "HTML_PRECONNECT": 4, "CSP_REPORT_ONLY": 2, "TLS_SAN": 1, "CT_SAN": 0}
         return (-max(weights[x] for x in data["signals"]), -len(data["seeds"]), name)
     eligible = sorted({name for name in inventory if is_target(name)})
     eligible = [name for name in eligible if name not in discovered]
@@ -339,10 +367,11 @@ def main() -> int:
     ap.add_argument("--inventory", type=Path)
     ap.add_argument("--max-inventory-dns", type=int, default=25)
     ap.add_argument("--workers", type=int, default=4)
+    ap.add_argument("--max-ct",type=int,default=0)
     args = ap.parse_args()
     if (not 1 <= args.timeout <= 10 or not 1 <= args.max_candidates <= 500
             or not 0 <= args.max_dns <= 200 or not 0 <= args.max_inventory_dns <= 60
-            or not 1 <= args.workers <= 4):
+            or not 1 <= args.workers <= 4 or not 0 <= args.max_ct <= MAX_QUERIES):
         ap.error("discovery budget outside allowed bounds")
     inventory = set()
     if args.inventory:
@@ -357,7 +386,7 @@ def main() -> int:
                                                args.max_candidates, args.max_dns,
                                                inventory=inventory,
                                                max_inventory_dns=args.max_inventory_dns,
-                                               workers=args.workers)
+                                               workers=args.workers, ct_query=query_ct, max_ct=args.max_ct)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     with args.output.open("w", encoding="utf-8", newline="") as stream:
         writer = csv.DictWriter(stream, fieldnames=FIELDS, delimiter="\t", lineterminator="\n")
@@ -382,6 +411,7 @@ def main() -> int:
         "inventory_dns_checked": sum(row["signals"] == "EXTERNAL_INVENTORY" for row in rows),
         "dns_checked": sum(row["dns_checked"] == "yes" for row in rows),
         "errors": errors,
+        "ct_warnings": [row for row in errors if row["error"].startswith("CT: ")],
         "limits": {"max_candidates": args.max_candidates, "max_dns": args.max_dns,
                    "max_inventory_dns": args.max_inventory_dns, "workers": args.workers},
     }

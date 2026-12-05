@@ -52,7 +52,7 @@ def verify(item):
         except (OSError, subprocess.SubprocessError):
             return False
 
-def verify_channel(jobs, offsets, *, check=verify, clock=time.monotonic, sleep=time.sleep):
+def verify_channel(jobs, offsets, *, check=verify, clock=time.monotonic, sleep=time.sleep, channel="delivery"):
     pending = list(jobs)
     started = clock()
     with concurrent.futures.ThreadPoolExecutor(max_workers=MAX_WORKERS) as pool:
@@ -64,7 +64,7 @@ def verify_channel(jobs, offsets, *, check=verify, clock=time.monotonic, sleep=t
                 sleep(delay)
             results = list(pool.map(check, pending))
             pending = [item for item, ok in zip(pending, results) if not ok]
-            print(f"Delivery retry offset={offset}s: {len(pending)} pending", flush=True)
+            print(f"Delivery {channel} attempt={offsets.index(offset)+1} offset={offset}s: {len(pending)} pending", flush=True)
     return [url for url, _ in pending]
 
 def main():
@@ -79,8 +79,8 @@ def main():
     cdn_jobs = [(f"{cdn}/{name}", value) for name, value in entries.items() if CDN.fullmatch(name)]
     # Independent channels: a slow CDN must not postpone release verification.
     with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
-        release_result = pool.submit(verify_channel, release_jobs, RELEASE_RETRIES)
-        cdn_result = pool.submit(verify_channel, cdn_jobs, CDN_RETRIES)
+        release_result = pool.submit(verify_channel, release_jobs, RELEASE_RETRIES, channel="GitHub Releases")
+        cdn_result = pool.submit(verify_channel, cdn_jobs, CDN_RETRIES, channel="jsDelivr CDN")
         failed = release_result.result() + cdn_result.result()
     total = len(release_jobs) + len(cdn_jobs)
     summary = f"Delivery verification: {total-len(failed)}/{total} downloads matched sealed SHA-256."

@@ -15,21 +15,34 @@ fetch() {
 }
 rm -f geosite_RU_geoip_upstream.json
 python3 tools/fetch_geoip_corporate.py "$tmp" geosite_RU_geoip_upstream.json
+cp "$tmp/core.txt" core.txt
+cp "$tmp/policy.tsv" policy.tsv
 
 go build -o "$tmp/geosite-delta" ./tools/geosite-delta
 inventory=()
+: > "$tmp/research-inventory.txt"
 if fetch https://raw.githubusercontent.com/w1zardz/amnezia-vpn-russia-split-tunneling/master/data/external-candidates.json "$tmp/inventory.json" &&
   "$tmp/geosite-delta" discovery-inventory "$tmp/inventory.json" "$input/geosite_RU.dat" \
     data/v11-external-domain-review.tsv "$tmp/unreviewed.txt"; then
-  inventory=(--inventory "$tmp/unreviewed.txt")
+  cat "$tmp/unreviewed.txt" >> "$tmp/research-inventory.txt"
 else
   echo "Optional external inventory unavailable; processing the curated HTTPS seeds only." >&2
 fi
 
-timeout 150s python3 tools/discover_corporate_domains.py \
+# DigneZzZ is now advisory. Its failure cannot reduce production coverage.
+if curl -fsSL --connect-timeout 4 --max-time 15 --max-filesize 16777216 \
+  https://raw.githubusercontent.com/DigneZzZ/routing/main/v2ray/geosite.dat -o "$tmp/digne.dat" &&
+  "$tmp/geosite-delta" research-feed "$tmp/digne.dat" "$tmp/digne.txt"; then
+  cat "$tmp/digne.txt" >> "$tmp/research-inventory.txt"
+else
+  echo "Optional Digne research feed unavailable" >&2
+fi
+sort -u "$tmp/research-inventory.txt" -o "$tmp/research-inventory.txt"
+inventory=(--inventory "$tmp/research-inventory.txt")
+timeout 210s python3 tools/discover_corporate_domains.py \
   --seeds data/corporate_discovery_seeds.tsv --core-prefixes "$tmp/core.txt" \
   --asn-policy "$tmp/policy.tsv" --timeout 3 --max-candidates 200 --max-dns 60 \
-  --max-inventory-dns 25 --workers 4 "${inventory[@]}" \
+  --max-inventory-dns 25 --workers 4 --max-ct 6 "${inventory[@]}" \
   --output geosite_RU_discovery_raw.tsv --status geosite_RU_discovery_status.json
 
 "$tmp/geosite-delta" discovery-review geosite_RU_discovery_raw.tsv "$input/geosite_RU.dat" \
@@ -42,12 +55,20 @@ from pathlib import Path
 
 status = json.loads(Path("geosite_RU_discovery_status.json").read_text())
 state = status["collection_state"]
+report = Path("geosite_RU_discovered_candidates.md")
+title, rest = report.read_text().split("\n", 1)
+warnings = status.get("ct_warnings", [])
+if warnings:
+    note = ("**CT unavailable for " + str(len(warnings)) +
+            " seed queries; verified SAN/seed and other observations retained.**")
+    rest = note + "\n\n" + rest
+    for warning in warnings:
+        print("::warning::" + warning["seed"] + ": " + warning["error"])
 if state != "complete":
-    report = Path("geosite_RU_discovered_candidates.md")
-    title, rest = report.read_text().split("\n", 1)
     successes = status["seeds_successful"]
     total = status["seeds_configured"]
     note = (f"**Collection incomplete. {successes}/{total} curated HTTPS seeds returned "
             "verified metadata. An empty queue is not evidence of complete coverage.**")
-    report.write_text(f"{title}\n\n{note}\n{rest}")
+    rest = note + "\n\n" + rest
+report.write_text(f"{title}\n\n{rest}")
 PYCODE

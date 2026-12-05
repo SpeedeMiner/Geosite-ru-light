@@ -11,7 +11,7 @@ from weekly_vpn_classify import SUCCESS, FAILURE
 
 SOURCE={"weekly_unknown":"unknown_rotation","weekly_delta":"external_candidate",
         "weekly_hold":"external_candidate","corporate_audit":"corporate_audit"}
-STATES={"active","quarantined","ready_for_promotion","ready_for_unregistered_exclusion"}
+STATES={"active","quarantined","ready_for_promotion","ready_for_unregistered_exclusion","promoted","excluded"}
 VERDICTS=SUCCESS|FAILURE|{"GEO_OR_WAF_BLOCKED","INFRASTRUCTURE","UNREGISTERED"}
 
 def empty():
@@ -78,6 +78,8 @@ def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,cloc
         prior=out["domains"].get(host)
         if prior and (prior["last_run_id"]==run or date.fromisoformat(prior["last_week_key"])>=week):
             continue
+        if prior and prior["quarantine_status"] in ("promoted","excluded"):
+            continue
         source=SOURCE[r["cohort"]]
         # A missed expected cycle or a changed rule/cohort invalidates a streak.
         interval=63 if source=="unknown_rotation" else 7
@@ -101,6 +103,18 @@ def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,cloc
                  consecutive_success_cycles=good,consecutive_failure_cycles=bad,
                  last_run_id=run,last_week_key=week.isoformat(),last_status=verdict,
                  last_asns=asns,last_checked_at=checked.isoformat(),quarantine_status=status)
+        # New stage-3 receipts preserve bounded evidence across cycles.
+        # Old counters alone cannot authorize automatic changes.
+        proof=r.get("cycle_evidence") or {}
+        cycle=dict(run_id=run,source_sha=report.get("source_sha"),week_key=week.isoformat(),
+                   verdict=verdict,asns=proof,reasons=r.get("direct_reasons",[]),
+                   research=r.get("research"),core_snapshot=r.get("core_snapshot"))
+        if good:
+            previous=prior.get("success_receipts",[]) if continuous and prior else []
+            row["success_receipts"]=(previous+[cycle])[-2:]
+        if bad:
+            previous=prior.get("failure_receipts",[]) if continuous and prior else []
+            row["failure_receipts"]=(previous+[cycle])[-3:]
         out["domains"][host]=row
         changed.append(host)
         if bad>=3:
@@ -126,12 +140,18 @@ def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,cloc
             for host,result in zip(wave,pool.map(registration,wave)):
                 row=out["domains"][host]
                 row["registration"]=result
+                row["registration_checked_week"]=week.isoformat()
                 row["registration_pending"]=False
                 if result.get("status")=="unregistered":
                     row["last_status"]="UNREGISTERED"
                     row["quarantine_status"]="ready_for_unregistered_exclusion"
                 if host not in changed:
                     changed.append(host)
+    if changed and "research_queue" in report:
+        queue=report["research_queue"]
+        if not isinstance(queue,dict) or len(queue)>2000 or any(not valid_host(h) or compacted(h) for h in queue):
+            raise ValueError("invalid durable research queue")
+        out["research_queue"]=queue
     validate(out)
     return out,changed
 

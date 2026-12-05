@@ -216,6 +216,50 @@ def publish(path):
     print(url)
 
 
+def publish_promotion_cap(path, base):
+    """A separate report-only Draft PR; never write main or state on cap."""
+    global BRANCH, BRANCH_REF, REPORT, TITLE, COMMIT_MESSAGE, MARKER
+    if (os.environ.get("GITHUB_REF")!="refs/heads/main" or
+            os.environ.get("GITHUB_EVENT_NAME") not in ("schedule","workflow_dispatch") or
+            base!=os.environ.get("GITHUB_SHA") or remote_sha("refs/heads/main")!=base):
+        raise RuntimeError("cap review is restricted to current trusted main")
+    repo=os.environ["GITHUB_REPOSITORY"]
+    if not re.fullmatch(r"[\w.-]+/[\w.-]+",repo):
+        raise ValueError("invalid repository")
+    raw=Path(path).read_bytes()
+    if len(raw)>MAX_REPORT_BYTES:
+        raise ValueError("cap report too large")
+    report=raw.decode("utf-8")
+    if not report.startswith("# Auto-promotion review\n") or "Safety cap exceeded: True" not in report:
+        raise ValueError("not a blocked promotion report")
+    old=(BRANCH,BRANCH_REF,REPORT,TITLE,COMMIT_MESSAGE,MARKER)
+    try:
+        BRANCH="auto/promotion-cap-review"
+        BRANCH_REF="refs/heads/"+BRANCH
+        REPORT="reviews/auto-promotion-cap.md"
+        TITLE="Review auto-promotion safety cap"
+        COMMIT_MESSAGE="chore: refresh auto-promotion safety cap report"
+        MARKER="<!-- geosite-auto-promotion-cap -->"
+        pr=lookup_pr(repo)
+        tip=remote_sha(BRANCH_REF)
+        if pr and pr["headRefOid"]!=tip:
+            raise RuntimeError("cap draft and report branch out of sync")
+        commit=update_branch(base,tip,report)
+        body=MARKER+"\nSafety cap exceeded. This PR contains only the report; no rules or state were applied.\n\n"
+        body+=f"[Full report](https://github.com/{repo}/blob/{commit}/{REPORT})\n\n"
+        body+=report[:MAX_BODY_CHARS-len(body)]
+        if pr:
+            if body.strip()!=pr["body"].strip():
+                wait_for_draft_head(repo,pr,commit)
+                gh("api","--method","PATCH",f"repos/{repo}/pulls/{pr['number']}",
+                   "--input","-",input_text=json.dumps({"body":body}))
+            return pr["url"]
+        return gh("pr","create","--repo",repo,"--base","main","--head",BRANCH,
+                  "--title",TITLE,"--draft","--body-file","-",input_text=body)
+    finally:
+        BRANCH,BRANCH_REF,REPORT,TITLE,COMMIT_MESSAGE,MARKER=old
+
+
 if __name__ == "__main__":
     try:
         publish(sys.argv[1])

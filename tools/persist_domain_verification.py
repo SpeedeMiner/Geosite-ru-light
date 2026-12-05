@@ -81,6 +81,8 @@ def prepare(report_path,out,summary,receipt):
     if remote_sha("refs/heads/main")!=base:
         raise ValueError("main advanced during run")
     tip=remote_sha(REF)
+    if "state_tip" in report and report["state_tip"]!=tip:
+        raise ValueError("state changed after effective VPN planning")
     if tip:
         git("fetch","--no-tags","origin",REF,remote=True)
         if git("rev-parse","FETCH_HEAD")!=tip:

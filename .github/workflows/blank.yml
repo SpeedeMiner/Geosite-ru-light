@@ -7,6 +7,11 @@ concurrency:
 
 on:
   workflow_dispatch:
+    inputs:
+      promotion_publish_only:
+        description: 'Publish a validated auto-promotion commit; skip promotion and VPN'
+        type: boolean
+        default: false
   pull_request:
     types: [opened, synchronize, reopened, labeled]
     branches:
@@ -51,6 +56,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     outputs:
+      live_fresh: ${{ steps.source_downloads.outputs.all_tier2_fresh }}
       vpn_batches: ${{ steps.vpn_plan.outputs.batches }}
       vpn_has_targets: ${{ steps.vpn_plan.outputs.has_targets }}
       review_pending: ${{ steps.semantic_gate.outputs.review_pending }}
@@ -121,6 +127,13 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+
+      - name: Report configured promotion mode (read-only)
+        env:
+          AUTOPROMOTION_MODE: ${{ vars.AUTOPROMOTION_MODE }}
+        run: |
+          if [[ "$AUTOPROMOTION_MODE" == apply ]]; then echo "AUTOPROMOTION configured=apply"; else echo "AUTOPROMOTION configured=dry-run"; fi
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then echo "AUTOPROMOTION effective=dry-run (PR has no write lane)"; fi
 
       - name: Read reviewed source revisions
         id: input_lock
@@ -200,7 +213,7 @@ jobs:
           cat "$OUTPUT_SHA_FILE"
 
       - name: Upload validated input for corporate audit
-        if: github.event_name == 'pull_request' || github.event_name == 'schedule'
+        if: github.event_name == 'pull_request' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         continue-on-error: true
         with:
@@ -269,7 +282,7 @@ jobs:
 
       - name: Plan weekly VPN evidence checks
         id: vpn_plan
-        if: ${{ !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (startsWith(github.head_ref, 'automation/weekly-vpn-') || contains(github.event.pull_request.labels.*.name, 'vpn-live-test')))) }}
+        if: ${{ !cancelled() && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && !inputs.promotion_publish_only) || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (startsWith(github.head_ref, 'automation/weekly-vpn-') || contains(github.event.pull_request.labels.*.name, 'vpn-live-test')))) }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -356,6 +369,26 @@ jobs:
             geosite_RU_inputs.json
             geosite_RU_suppressed_roots.tsv
             data/v11-approved-effective-ru.txt
+
+      - name: Measure locked source attribution
+        if: github.event_name == 'pull_request'
+        timeout-minutes: 5
+        run: python3 tools/audit_source_attribution.py /tmp/ru-geosite-filter /tmp/geosite-delta "$OUTPUT_FILE" locked geosite_RU_source_attribution_locked.json
+
+      - name: Measure isolated live source attribution
+        if: github.event_name == 'pull_request'
+        timeout-minutes: 8
+        continue-on-error: true
+        run: bash tools/audit_live_source_attribution.sh
+
+      - name: Upload source attribution receipts
+        if: github.event_name == 'pull_request' && !cancelled()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: geosite-source-attribution
+          path: geosite_RU_source_attribution_*.json
+          if-no-files-found: error
+          retention-days: 30
 
       - name: Upload PR candidate DAT and audit report
         if: ${{ !cancelled() && github.event_name == 'pull_request' }}
@@ -471,10 +504,57 @@ jobs:
           RECOVERY_SHA: ${{ needs.build.outputs.recovery_sha }}
         run: bash tools/publish_geosite_release.sh dist
 
+
+  weekly-vpn-plan:
+    needs: [build, corporate-audit]
+    if: ${{ !cancelled() && needs.build.outputs.vpn_batches != '' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && !inputs.promotion_publish_only) || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (startsWith(github.head_ref, 'automation/weekly-vpn-') || contains(github.event.pull_request.labels.*.name, 'vpn-live-test')))) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      batches: ${{ steps.plan.outputs.batches }}
+      has_targets: ${{ steps.plan.outputs.has_targets }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: weekly-vpn-plan
+          path: base-plan
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: geosite-corporate-audit-input
+          path: candidate
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        continue-on-error: true
+        with:
+          name: geosite-ru-corporate-domain-discovery
+          path: corporate
+      - name: Merge validated candidate queue into VPN plan
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LIVE_FRESH: ${{ needs.build.outputs.live_fresh }}
+        run: |
+          set -euo pipefail
+          args=()
+          if [[ "$GITHUB_EVENT_NAME" == schedule && "$LIVE_FRESH" == true ]]; then args+=(--fresh); fi
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then args+=(--pilot); fi
+          python3 tools/augment_weekly_vpn_plan.py base-plan candidate/geosite_RU.dat effective-plan --corporate corporate "${args[@]}"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: weekly-vpn-effective-plan
+          path: effective-plan/
+          if-no-files-found: error
+          retention-days: 30
+
   weekly-vpn-measure:
     # Review-only: read-only token, no release privileges, pinned existing VPN tools.
-    needs: build
-    if: ${{ !cancelled() && needs.build.outputs.vpn_has_targets == 'true' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (startsWith(github.head_ref, 'automation/weekly-vpn-') || contains(github.event.pull_request.labels.*.name, 'vpn-live-test')))) }}
+    needs: [build, weekly-vpn-plan]
+    if: ${{ !cancelled() && needs.weekly-vpn-plan.outputs.has_targets == 'true' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && !inputs.promotion_publish_only) || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (startsWith(github.head_ref, 'automation/weekly-vpn-') || contains(github.event.pull_request.labels.*.name, 'vpn-live-test')))) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     permissions:
@@ -483,7 +563,7 @@ jobs:
       fail-fast: false
       max-parallel: 4
       matrix:
-        batch: ${{ fromJSON(needs.build.outputs.vpn_batches || '[]') }}
+        batch: ${{ fromJSON(needs.weekly-vpn-plan.outputs.batches || '[]') }}
     env:
       AUDIT: .vpn-pilot/research/docs/research/2026-11-14-wide-post-v11-18/get-audit
       BATCH: ${{ matrix.batch }}
@@ -511,7 +591,7 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
-          name: weekly-vpn-plan
+          name: weekly-vpn-effective-plan
           path: weekly-vpn-plan
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e
         with:
@@ -541,8 +621,10 @@ jobs:
           rows="$(awk 'END { print NR-1 }' "$plan")"
           [[ "$rows" =~ ^[0-9]+$ ]] && (( rows >= 1 && rows <= 20 ))
           upstream="$PWD/.vpn-pilot/upstream/.github/reachability"
+          prefixes="$PWD/.vpn-pilot/geoip-release/geoip_RU_company_asn_core_bgp_prefixes.txt"
+          if [[ -s weekly-vpn-plan/core.txt ]]; then prefixes="$PWD/weekly-vpn-plan/core.txt"; fi
           sudo env GITHUB_SHA="$GITHUB_SHA" GITHUB_RUN_ID="$GITHUB_RUN_ID" GITHUB_RUN_ATTEMPT="$GITHUB_RUN_ATTEMPT" PYTHONDONTWRITEBYTECODE=1 \
-            UTLS_PROBE="$RUNNER_TEMP/utls-probe" UTLS_RU_PREFIXES="$PWD/.vpn-pilot/geoip-release/geoip_RU_company_asn_core_bgp_prefixes.txt" \
+            UTLS_PROBE="$RUNNER_TEMP/utls-probe" UTLS_RU_PREFIXES="$prefixes" \
             bash "$upstream/vpn_netns_exec.sh" -- timeout --signal=TERM --kill-after=6s 8m \
               "$RUNNER_TEMP/vpn-venv/bin/python" -B tools/weekly_vpn_utls.py "$AUDIT/vpnobratno_get.py" "$plan" .vpn-pilot/inventory.tsv \
                 "$upstream" .vpn-pilot/reports/main --exits 2 --attempts 6 --connect-timeout 16
@@ -562,8 +644,8 @@ jobs:
           retention-days: 30
 
   weekly-vpn-collect:
-    needs: [build, weekly-vpn-measure]
-    if: ${{ !cancelled() && needs.build.outputs.vpn_has_targets == 'true' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (startsWith(github.head_ref, 'automation/weekly-vpn-') || contains(github.event.pull_request.labels.*.name, 'vpn-live-test')))) }}
+    needs: [build, weekly-vpn-plan, weekly-vpn-measure]
+    if: ${{ !cancelled() && needs.weekly-vpn-plan.outputs.has_targets == 'true' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && !inputs.promotion_publish_only) || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (startsWith(github.head_ref, 'automation/weekly-vpn-') || contains(github.event.pull_request.labels.*.name, 'vpn-live-test')))) }}
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -573,7 +655,7 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
-          name: weekly-vpn-plan
+          name: weekly-vpn-effective-plan
           path: weekly-vpn-plan
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         continue-on-error: true
@@ -712,7 +794,7 @@ jobs:
         run: |
           if [ "$AUDIT_OUTCOME" = success ]; then
             echo "### Corporate discovery (review only)" >> "$GITHUB_STEP_SUMMARY"
-            grep -E '^Observed:|^\*\*Collection incomplete' geosite_RU_discovered_candidates.md >> "$GITHUB_STEP_SUMMARY"
+            grep -E '^Observed:|^\*\*Collection incomplete|^\*\*CT unavailable' geosite_RU_discovered_candidates.md >> "$GITHUB_STEP_SUMMARY"
           else
             echo "### Corporate discovery unavailable" >> "$GITHUB_STEP_SUMMARY"
             echo "No successful review report was generated. See this job's logs." >> "$GITHUB_STEP_SUMMARY"
@@ -731,6 +813,8 @@ jobs:
             geosite_RU_discovery_review_queue.tsv
             geosite_RU_discovery_status.json
             geosite_RU_geoip_upstream.json
+            core.txt
+            policy.tsv
             data/corporate_discovery_seeds.tsv
 
   post-publish:
@@ -753,8 +837,108 @@ jobs:
           BUNDLE_SHA: ${{ needs.build.outputs.manifest_sha }}
         run: python3 tools/verify_geosite_distribution.py dist/release-bundle.sha256sum
 
+
+  auto-promotion:
+    # PRs have no write lane. A default run is dry-run even on trusted main.
+    needs: [build, publish, post-publish, weekly-vpn-quarantine]
+    if: ${{ always() && !cancelled() && github.ref == 'refs/heads/main' && needs.build.result == 'success' && ((needs.publish.result == 'success' && needs.post-publish.result == 'success') || (needs.publish.result == 'skipped' && needs.post-publish.result == 'skipped')) && ((github.event_name == 'schedule' && (needs.weekly-vpn-quarantine.result == 'success' || needs.weekly-vpn-quarantine.result == 'skipped')) || (github.event_name == 'workflow_dispatch' && !inputs.promotion_publish_only)) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      # Актуальная полная GeoSite-база runetfreedom
+      GEOSITE_URL: https://raw.githubusercontent.com/runetfreedom/russia-blocked-geosite/release/geosite.dat
+      GEOSITE_SHA_URL: https://raw.githubusercontent.com/runetfreedom/russia-blocked-geosite/release/geosite.dat.sha256sum
+
+      HYDRA_GEOSITE_URL: https://github.com/hydraponique/roscomvpn-geosite/releases/latest/download/geosite.dat
+      GRIMBIRD_GEOSITE_URL: https://raw.githubusercontent.com/GrimbirdUsers/ru-routing-dat/main/geosite.dat
+      MVR_GEOSITE_URL: https://raw.githubusercontent.com/mvrvntn/routing/release/geosite.dat
+      YULARZHI_GEOSITE_URL: https://github.com/Yularzhi/geosite_russia/releases/latest/download/geosite.dat
+      VPNYASHA_GEOSITE_URL: https://raw.githubusercontent.com/vpnyasha/geosite/main/geosite.dat
+      KIRILL_GEOSITE_URL: https://github.com/kirilllavrov/RU-domain-list-for-whitelist/releases/latest/download/dlc.dat
+      DIGNE_GEOSITE_URL: https://raw.githubusercontent.com/DigneZzZ/routing/main/v2ray/geosite.dat
+      DAVOYAN_LEGACY_URL: https://raw.githubusercontent.com/Davoyan/mihomo-rule-sets/main/domains/category-ru-legacy.txt
+
+      # Positive-only RU allow-pool enrichments. These are NOT refilter/block feeds.
+      W1ZARDZ_RU_DIRECT_URL: https://raw.githubusercontent.com/w1zardz/amnezia-vpn-russia-split-tunneling/master/dist/ru-direct-domains.txt
+      KYORESUAS_RU_STANDARD_URL: https://raw.githubusercontent.com/kyoresuas/ru-direct/release/ru-standard.domains.txt
+
+      INPUT_FILE: source-geosite.dat
+      HYDRA_INPUT_FILE: hydra-geosite.dat
+      GRIMBIRD_INPUT_FILE: grimbird-geosite.dat
+      MVR_INPUT_FILE: mvrvntn-geosite.dat
+      YULARZHI_INPUT_FILE: yularzhi-geosite.dat
+      VPNYASHA_INPUT_FILE: vpnyasha-geosite.dat
+      KIRILL_INPUT_FILE: kirill-geosite.dat
+      DIGNE_INPUT_FILE: digne-geosite.dat
+      DAVOYAN_LEGACY_INPUT_FILE: davoyan-category-ru-legacy.txt
+      W1ZARDZ_RU_DIRECT_INPUT_FILE: w1zardz-ru-direct-domains.txt
+      KYORESUAS_RU_STANDARD_INPUT_FILE: kyoresuas-ru-standard-domains.txt
+
+      # Shared by the filter and the semantic promotion gate.
+      RU_APPROVED_MANIFEST: ${{ github.workspace }}/data/v11-approved-effective-ru.txt
+      RU_REVIEW_DECISIONS: data/v11-external-domain-review.tsv
+      RELEASE_FLOOR_TAG: v11.5
+      RELEASE_FLOOR_SHA256: 9e13ae5da4122ea9567bb99c5c108503079083ed3eb5d7c97ca0f940ac9e068f
+      LOCAL_RU_INPUT_FILE: local/ru.txt
+      LOCAL_BLOCK_INPUT_FILE: local/block.txt
+
+      RU_SUPPRESSED_ROOTS_REPORT: geosite_RU_suppressed_roots.tsv
+      OUTPUT_FILE: geosite_RU.dat
+      CATEGORY_FILE: geosite_RU_categories.txt
+      HYDRA_APPEND_FILE: geosite_RU_hydra_appended_categories.txt
+      OUTPUT_SHA_FILE: geosite_RU.dat.sha256sum
+      NEW_SOURCES_REPORT_FILE: geosite_RU_new_sources.txt
+
+      # Sanity floor for the final RU pool.
+      MIN_RU_RULES: "800"
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: ${{ github.sha }}
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Prepare promotion validation dependencies and DAT anchors
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/promotion"
+          "$RUNNER_TEMP/promotion/bin/pip" install 'publicsuffix2==2.20191221'
+          for tag in latest-optimized "$RELEASE_FLOOR_TAG"; do
+            curl -fsSL --retry 2 --connect-timeout 10 --max-time 60 "https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/geosite_RU.dat" -o "$RUNNER_TEMP/$tag.dat"
+          done
+          curl -fsSL --retry 2 --connect-timeout 10 --max-time 30 "https://github.com/$GITHUB_REPOSITORY/releases/download/latest-optimized/geosite_RU.dat.sha256sum" -o "$RUNNER_TEMP/rolling.sha"
+          read -r sha _ < "$RUNNER_TEMP/rolling.sha"
+          [[ "$sha" =~ ^[0-9a-f]{64}$ ]]
+          printf '%s  %s\n' "$sha" "$RUNNER_TEMP/latest-optimized.dat" | sha256sum -c --strict
+          printf '%s  %s\n' "$RELEASE_FLOOR_SHA256" "$RUNNER_TEMP/$RELEASE_FLOOR_TAG.dat" | sha256sum -c --strict
+      - name: Plan and validate exact promotion
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_PROMPT_DISABLED: "1"
+          GIT_TERMINAL_PROMPT: "0"
+          AUTOPROMOTION_MODE: ${{ vars.AUTOPROMOTION_MODE }}
+          PROMOTION_EVIDENCE_READY: ${{ github.event_name == 'workflow_dispatch' || needs.weekly-vpn-quarantine.result == 'success' }}
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/promotion/bin/python" tools/apply_auto_promotion.py "$RUNNER_TEMP/latest-optimized.dat" "$RUNNER_TEMP/$RELEASE_FLOOR_TAG.dat" promotion-report
+          cat promotion-report/auto-promotion.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: auto-promotion-review
+          path: promotion-report/
+          if-no-files-found: warn
+          retention-days: 30
+
   schedule-alert:
-    needs: [build, publish, post-publish, weekly-vpn-measure, weekly-vpn-collect, weekly-vpn-quarantine]
+    needs: [build, publish, post-publish, weekly-vpn-plan, weekly-vpn-measure, weekly-vpn-collect, weekly-vpn-quarantine, auto-promotion]
     if: ${{ always() && github.event_name == 'schedule' && contains(needs.*.result, 'failure') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -768,13 +952,15 @@ jobs:
           BUILD_RESULT: ${{ needs.build.result }}
           PUBLISH_RESULT: ${{ needs.publish.result }}
           DELIVERY_RESULT: ${{ needs.post-publish.result }}
+          PLAN_RESULT: ${{ needs.weekly-vpn-plan.result }}
           VPN_RESULT: ${{ needs.weekly-vpn-measure.result }}
           COLLECT_RESULT: ${{ needs.weekly-vpn-collect.result }}
           QUARANTINE_RESULT: ${{ needs.weekly-vpn-quarantine.result }}
+          PROMOTION_RESULT: ${{ needs.auto-promotion.result }}
         run: |
           set -euo pipefail
           title="Scheduled GeoSite pipeline failure"
-          body="$(printf 'Run: %s/%s/actions/runs/%s (attempt %s)\n\nBuild: %s\nPublish: %s\nDelivery: %s\nVPN: %s\nCollector: %s\nQuarantine: %s\n' "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$BUILD_RESULT" "$PUBLISH_RESULT" "$DELIVERY_RESULT" "$VPN_RESULT" "$COLLECT_RESULT" "$QUARANTINE_RESULT")"
+          body="$(printf 'Run: %s/%s/actions/runs/%s (attempt %s)\n\nBuild: %s\nPublish: %s\nDelivery: %s\nVPN plan: %s\nVPN: %s\nCollector: %s\nQuarantine: %s\nAuto-promotion: %s\n' "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$BUILD_RESULT" "$PUBLISH_RESULT" "$DELIVERY_RESULT" "$PLAN_RESULT" "$VPN_RESULT" "$COLLECT_RESULT" "$QUARANTINE_RESULT" "$PROMOTION_RESULT")"
           issue="$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --limit 100 --search "$title in:title" --json number,title --jq '.[] | select(.title == "Scheduled GeoSite pipeline failure") | .number' | head -n 1)"
           if [[ -n "$issue" ]]; then
             gh issue comment "$issue" --repo "$GITHUB_REPOSITORY" --body "$body"

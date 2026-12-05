@@ -1,0 +1,171 @@
+"""Merge trusted research observations into the bounded weekly VPN plan.
+
+The queue is data only; neither a CT co-SAN nor feed membership authorizes RU.
+"""
+import argparse
+import csv
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+
+from build_geosite_srs import parse_dat
+from routing_assertions import matches
+from weekly_vpn_plan import valid_host, compacted, BATCH_SIZE
+from persist_domain_verification import REF, remote_sha, git, load_state, BOT, MESSAGE
+
+MAX_QUEUE=2000
+MAX_NEW=40
+FIELDS=["cohort","type","rule","host","url","markers","source"]
+ALLOWED_REASONS={"corporate_san_or_seed","trusted_external_ru_feed","direct_traffic_candidate","ru_asn_ip"}
+
+def excluded_names(root=Path(".")):
+    text=(root/"internal/ruunregistered/domains.go").read_text()
+    block=text.split("var domains = [...]string{",1)[1].split("}",1)[0]
+    return {"habr.com","4pda.to","stream.kick.com"}|set(re.findall(r'"([^"]+)"',block))
+
+def traffic_candidates(root=Path(".")):
+    path=root/"data/auto-direct-traffic-candidates.tsv"
+    result={}
+    if not path.is_file():
+        return result
+    for raw in path.read_text().splitlines():
+        if not raw.strip() or raw.lstrip().startswith("#"):
+            continue
+        host,rationale=raw.split("\t",1)
+        if not valid_host(host) or compacted(host) or len(rationale.strip())<10 or host in result:
+            raise ValueError("invalid documented DIRECT traffic candidate")
+        result[host]=rationale.strip()
+    return result
+
+def read_reviews(path):
+    result={}
+    for line in path.read_text().splitlines():
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        host,status,_=line.split("\t",2)
+        result[host]=status
+    return result
+
+def forbidden(host,categories,reviews,excluded):
+    return (not valid_host(host) or compacted(host) or reviews.get(host) in {"hold","reject"}
+            or any(host==x or host.endswith("."+x) for x in excluded)
+            or any(matches(host,rules) for cat,rules in categories.items() if cat!="RU"))
+
+def snapshot():
+    tip=remote_sha(REF)
+    if not tip:
+        return {"schema_version":1,"domains":{}},None
+    git("fetch","--no-tags","origin",REF,remote=True)
+    if git("rev-parse","FETCH_HEAD")!=tip:
+        raise ValueError("state branch moved")
+    if git("show","-s","--format=%ae%n%s",tip)!=BOT+"\n"+MESSAGE:
+        raise ValueError("untrusted state tip")
+    if git("diff","--name-only",tip+"^",tip)!="data/domain-verification-state.json":
+        raise ValueError("unexpected state branch diff")
+    return load_state(tip,existing_branch=True),tip
+
+def core_snapshot(folder):
+    if not folder:
+        return None
+    names={"geoip_RU_company_asn_core_bgp_prefixes.txt":"core.txt",
+           "geoip_RU_company_asn_policy.tsv":"policy.tsv"}
+    receipt=folder/"geosite_RU_geoip_upstream.json"
+    if not receipt.is_file():
+        return None
+    proof=json.loads(receipt.read_text())
+    if proof.get("repository")!="SpeedeMiner/Geoip-ru-server" or not re.fullmatch(r"latest-geoip-client-v[0-9]+",proof.get("tag","")):
+        raise ValueError("invalid GeoIP receipt")
+    from discover_corporate_domains import read_policy,read_core_prefixes
+    for name,file in names.items():
+        data=(folder/file).read_bytes()
+        asset=proof["assets"][name]
+        if len(data)!=asset["size"] or hashlib.sha256(data).hexdigest()!=asset["sha256"]:
+            raise ValueError("corporate prefix digest mismatch")
+    prefixes=read_core_prefixes(folder/"core.txt",read_policy(folder/"policy.tsv"))
+    if len(prefixes)!=proof["validated_core_prefixes"]:
+        raise ValueError("corporate prefix count mismatch")
+    return proof
+
+def augment(manifest,categories,reviews,excluded,state,new,*,fresh=False,pilot=False):
+    queue=dict(state.get("research_queue",{}))
+    if not isinstance(queue,dict) or len(queue)>MAX_QUEUE:
+        raise ValueError("invalid research backlog")
+    queue.update(new)
+    targets={row["host"]:dict(row) for row in manifest["targets"]}
+    queue={h:m for h,m in queue.items()
+           if not forbidden(h,categories,reviews,excluded)
+           and (h in targets or not matches(h,categories["RU"]))}
+    if len(queue)>MAX_QUEUE:
+        raise ValueError("research backlog cap; review before expanding")
+    domains=state["domains"]
+    def rank(host):
+        prior=domains.get(host,{})
+        # Give a successful first observation its next consecutive week;
+        # otherwise oldest/unmeasured candidate first.
+        return (0 if prior.get("consecutive_success_cycles")==1 else 1,
+                prior.get("last_week_key",""),host)
+    selected=sorted(queue,key=rank)[:(2 if pilot else MAX_NEW)]
+    if pilot and selected:
+        targets=dict(list(sorted(targets.items()))[:max(0,4-len(selected))])
+    for host in selected:
+        if targets.get(host,{}).get("cohort")=="weekly_unknown":
+            continue
+        metadata=queue[host]
+        targets[host]=dict(cohort="corporate_audit",type="full",rule=host,host=host,
+                           url="https://"+host+"/",markers="",source="corporate research queue",
+                           direct_reasons=metadata["reasons"],research=metadata)
+    for host,row in targets.items():
+        if row["cohort"]=="weekly_delta" and fresh and not forbidden(host,categories,reviews,excluded):
+            row["direct_reasons"]=["trusted_external_ru_feed"]
+        else:
+            row.setdefault("direct_reasons",[])
+    out=dict(manifest,targets=[targets[h] for h in sorted(targets)],research_queue=queue,
+             batch_count=(len(targets)+BATCH_SIZE-1)//BATCH_SIZE)
+    return out
+
+def main():
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("base",type=Path);p.add_argument("dat",type=Path);p.add_argument("output",type=Path)
+    p.add_argument("--corporate",type=Path);p.add_argument("--fresh",action="store_true")
+    p.add_argument("--pilot",action="store_true")
+    a=p.parse_args()
+    manifest=json.loads((a.base/"manifest.json").read_text())
+    for key,var in (("source_run","GITHUB_RUN_ID"),("source_sha","GITHUB_SHA"),("source_attempt","GITHUB_RUN_ATTEMPT")):
+        if str(manifest.get(key))!=os.environ.get(var):
+            raise ValueError("base plan provenance mismatch")
+    categories=parse_dat(a.dat)
+    reviews=read_reviews(Path("data/v11-external-domain-review.tsv"))
+    excluded=excluded_names()
+    state,tip=snapshot() if manifest["event"]=="schedule" else ({"domains":{}},None)
+    from build_domain_research_queue import corporate_candidates
+    new={}
+    proof=None
+    if a.corporate and (a.corporate/"geosite_RU_discovery_review_queue.tsv").is_file():
+        proof=core_snapshot(a.corporate)
+        if proof is not None:
+            new=corporate_candidates(a.corporate/"geosite_RU_discovery_review_queue.tsv")
+    for host,rationale in traffic_candidates().items():
+        new[host]={"reasons":["direct_traffic_candidate"],"signals":["DOCUMENTED_DIRECT"],"seeds":[],"evidence":rationale}
+    out=augment(manifest,categories,reviews,excluded,state,new,fresh=a.fresh,pilot=a.pilot)
+    out["state_tip"]=tip
+    out["core_snapshot"]=proof
+    a.output.mkdir()
+    if proof:
+        (a.output/"core.txt").write_bytes((a.corporate/"core.txt").read_bytes())
+        (a.output/"policy.tsv").write_bytes((a.corporate/"policy.tsv").read_bytes())
+        (a.output/"geosite_RU_geoip_upstream.json").write_text(json.dumps(proof))
+    for i in range(out["batch_count"]):
+        rows=out["targets"][i*BATCH_SIZE:(i+1)*BATCH_SIZE]
+        with (a.output/f"batch-{i:03d}.tsv").open("w",newline="") as stream:
+            writer=csv.DictWriter(stream,fieldnames=FIELDS,delimiter="\t",extrasaction="ignore")
+            writer.writeheader();writer.writerows(rows)
+    (a.output/"manifest.json").write_text(json.dumps(out,indent=2,sort_keys=True)+"\n")
+    with open(os.environ["GITHUB_OUTPUT"],"a") as f:
+        f.write("batches="+json.dumps(list(range(out["batch_count"])))+"\n")
+        f.write("has_targets="+str(bool(out["targets"])).lower()+"\n")
+    print(f"RESEARCH_QUEUE new={len(new)} pending={len(out['research_queue'])} vpn_targets={len(out['targets'])}")
+
+if __name__=="__main__":
+    main()

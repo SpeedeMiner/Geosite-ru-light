@@ -155,7 +155,7 @@ func strongerDiscoveryEvidence(row discoveredDomainRow) bool {
 		return true
 	}
 	for _, signal := range strings.Split(row.Signals, ",") {
-		if signal == "TLS_SAN" {
+		if signal == "TLS_SAN" || signal == "CT_SAN" {
 			return true
 		}
 	}
@@ -233,7 +233,7 @@ func filterDiscoveryCandidates(rows []discoveredDomainRow, ru, block rules, revi
 		"priority_review": 0, "weak_external_dependencies": 0}
 	for _, row := range rows {
 		counts["observed"]++
-		if excluded4PDASubtree(row.Domain) {
+		if excluded4PDASubtree(row.Domain) || row.Domain == "habr.com" || strings.HasSuffix(row.Domain, ".habr.com") {
 			counts["4pda_excluded"]++
 			continue
 		}
