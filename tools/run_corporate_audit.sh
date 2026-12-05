@@ -39,7 +39,7 @@ else
 fi
 sort -u "$tmp/research-inventory.txt" -o "$tmp/research-inventory.txt"
 inventory=(--inventory "$tmp/research-inventory.txt")
-timeout 185s python3 tools/discover_corporate_domains.py \
+timeout 210s python3 tools/discover_corporate_domains.py \
   --seeds data/corporate_discovery_seeds.tsv --core-prefixes "$tmp/core.txt" \
   --asn-policy "$tmp/policy.tsv" --timeout 3 --max-candidates 200 --max-dns 60 \
   --max-inventory-dns 25 --workers 4 --max-ct 6 "${inventory[@]}" \
@@ -55,12 +55,20 @@ from pathlib import Path
 
 status = json.loads(Path("geosite_RU_discovery_status.json").read_text())
 state = status["collection_state"]
+report = Path("geosite_RU_discovered_candidates.md")
+title, rest = report.read_text().split("\n", 1)
+warnings = status.get("ct_warnings", [])
+if warnings:
+    note = ("**CT unavailable for " + str(len(warnings)) +
+            " seed queries; verified SAN/seed and other observations retained.**")
+    rest = note + "\n\n" + rest
+    for warning in warnings:
+        print("::warning::" + warning["seed"] + ": " + warning["error"])
 if state != "complete":
-    report = Path("geosite_RU_discovered_candidates.md")
-    title, rest = report.read_text().split("\n", 1)
     successes = status["seeds_successful"]
     total = status["seeds_configured"]
     note = (f"**Collection incomplete. {successes}/{total} curated HTTPS seeds returned "
             "verified metadata. An empty queue is not evidence of complete coverage.**")
-    report.write_text(f"{title}\n\n{note}\n{rest}")
+    rest = note + "\n\n" + rest
+report.write_text(f"{title}\n\n{rest}")
 PYCODE

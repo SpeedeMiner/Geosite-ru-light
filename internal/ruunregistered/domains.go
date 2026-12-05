@@ -52,19 +52,3 @@ func Contains(name string) bool {
 	}
 	return false
 }
-
-// Full losses need separate typed approval; the historical registry only
-// authorizes RootDomain losses. Auto-promotion records exact Full exclusions
-// here after independent cycle evidence and registry proof, before validation.
-var autoVerifiedFullLosses = [...]string{
-}
-
-// FullLossAllowed is deliberately not equivalent to Contains.
-func FullLossAllowed(name string) bool {
-	for _, domain := range autoVerifiedFullLosses {
-		if domain == name && Contains(name) {
-			return true
-		}
-	}
-	return false
-}

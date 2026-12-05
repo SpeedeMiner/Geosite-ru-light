@@ -8,17 +8,24 @@ MAX_QUERIES=6
 MAX_BYTES=2*1024*1024
 MAX_NAMES=100
 
+class CTUnavailable(ValueError):
+    """Safe diagnostic: no remote body, no URL or token in warnings."""
+
 def query_ct(seed):
     # No arbitrary organization query or broad wildcard search. Only a
     # verified curated seed is sent to the fixed public CT endpoint.
     url="https://crt.sh/?"+urlencode({"q":seed,"output":"json"})
     result=subprocess.run(["curl","-q","--fail","--silent","--show-error","--proto","=https",
                            "--noproxy","*","--connect-timeout","3","--max-time","8",
-                           "--max-filesize",str(MAX_BYTES),url],
-                          capture_output=True,check=True,timeout=10)
-    if len(result.stdout)>MAX_BYTES:
-        raise ValueError("CT response too large")
-    return json.loads(result.stdout)
+                           "--max-filesize",str(MAX_BYTES),"--write-out","\n%{http_code}",url],
+                          capture_output=True,check=False,timeout=10)
+    body,sep,status=result.stdout.rpartition(b"\n")
+    if result.returncode or status!=b"200":
+        code=status.decode("ascii") if re.fullmatch(rb"[0-9]{3}",status) else "000"
+        raise CTUnavailable("HTTP "+code if code!="000" else "curl exit "+str(result.returncode))
+    if not sep or len(body)>MAX_BYTES:
+        raise CTUnavailable("response too large or missing status")
+    return json.loads(body)
 
 def parse_ct(rows,seed,normalize):
     if not isinstance(rows,list):

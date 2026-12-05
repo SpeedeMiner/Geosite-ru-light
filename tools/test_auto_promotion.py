@@ -132,11 +132,15 @@ class PromotionTest(unittest.TestCase):
                      patch("apply_auto_promotion.parse_dat",return_value=categories()), \
                      patch("apply_auto_promotion.load",return_value={"must_match_ru":[]}), \
                      patch("apply_auto_promotion.plan",return_value=proposal(s)), \
-                     patch("apply_auto_promotion.validate_build",return_value="d"*64):
+                     patch("apply_auto_promotion.validate_build",return_value="d"*64), \
+                     patch("apply_auto_promotion.seal_bundle",return_value="f"*64), \
+                     patch("apply_auto_promotion.publish_validated") as publish:
                     execute(rolling,floor,root/"dry",False)
                     self.assertEqual(remote_sha(MAIN),base)
                     self.assertEqual(remote_sha(REF),tip)
+                    publish.assert_not_called()
                     execute(rolling,floor,root/"apply",True)
+                    publish.assert_called_once()
                     main=remote_sha(MAIN);state_tip=remote_sha(REF)
                     self.assertNotEqual(main,base);self.assertNotEqual(state_tip,tip)
                     import json
@@ -145,5 +149,55 @@ class PromotionTest(unittest.TestCase):
                     self.assertEqual(recorded["domains"]["api.example.net"]["quarantine_status"],"promoted")
                     self.assertIn("full:api.example.net",git("show",main+":local/ru.txt"))
                     self.assertEqual(git("diff","--name-only",tip,state_tip),"data/domain-verification-state.json")
+                    from apply_auto_promotion import reconcile_receipts
+                    reconcile_receipts(main,recorded)
+                    with self.assertRaisesRegex(ValueError,"incomplete main -> state"):
+                        reconcile_receipts(main,s)
+                    with patch.dict(os.environ,{"GITHUB_SHA":main}), patch("apply_auto_promotion.snapshot",return_value=(s,state_tip)), \
+                         patch("apply_auto_promotion.plan",side_effect=AssertionError("must detect partial before planning")):
+                        with self.assertRaisesRegex(ValueError,"incomplete main -> state"):
+                            execute(rolling,floor,root/"partial",False)
             finally:
                 os.chdir(old)
+
+    def test_mode_fail_closed(self):
+        from apply_auto_promotion import effective_mode
+        for value in (None,"","dry-run","true","APPLY","apply ","unknown"):
+            self.assertEqual(effective_mode(value,"schedule",MAIN),"dry-run")
+        for event in ("pull_request","push","pull_request_target"):
+            self.assertEqual(effective_mode("apply",event,MAIN),"dry-run")
+        self.assertEqual(effective_mode("apply","schedule","refs/heads/feature"),"dry-run")
+        self.assertEqual(effective_mode("apply","schedule",MAIN,False),"dry-run")
+        self.assertEqual(effective_mode("apply","schedule",MAIN),"apply")
+        self.assertEqual(effective_mode("apply","workflow_dispatch",MAIN),"apply")
+
+    def test_same_run_publication_binds_new_main_and_seal(self):
+        from apply_auto_promotion import publish_validated
+        receipt={"applied_state_commit":TIP,"validated_dat_sha256":"d"*64,
+                 "validated_bundle_sha256":"e"*64,"rolling_sha256":"f"*64}
+        with patch.dict(os.environ,{"GITHUB_REF":MAIN,"GITHUB_EVENT_NAME":"schedule"}), \
+             patch("apply_auto_promotion.remote_sha",side_effect=lambda ref:{MAIN:NEW,REF:TIP}[ref]), \
+             patch("apply_auto_promotion.command") as command:
+            publish_validated(Path("/work"),Path("/report"),receipt,NEW)
+            self.assertEqual(command.call_count,2)
+            self.assertEqual(command.call_args_list[0].args[0][:2],["bash","tools/publish_geosite_release.sh"])
+            self.assertEqual(command.call_args_list[1].args[0][:2],["python3","tools/verify_geosite_distribution.py"])
+            for call in command.call_args_list:
+                env=call.args[2]
+                self.assertEqual(env["GITHUB_SHA"],NEW)
+                self.assertEqual(env["BUNDLE_SHA"],"e"*64)
+                self.assertEqual(env["GEOSITE_ROLLING_ONLY"],"true")
+            command.reset_mock()
+            command.side_effect=RuntimeError("publish failure")
+            with self.assertRaisesRegex(RuntimeError,"publish failure"):
+                publish_validated(Path("/work"),Path("/report"),receipt,NEW)
+            self.assertEqual(command.call_count,1)
+
+    def test_schedule_alert_and_cap_contract(self):
+        workflow=(Path(__file__).resolve().parents[1]/".github/workflows/blank.yml").read_text()
+        alert=workflow.split("  schedule-alert:\n",1)[1]
+        self.assertIn("auto-promotion]",alert.split("    if:",1)[0])
+        self.assertIn("contains(needs.*.result, 'failure')",alert)
+        self.assertNotIn("gh workflow run blank.yml",workflow)
+        self.assertIn("vars.AUTOPROMOTION_MODE",workflow)
+        self.assertNotIn("inputs.auto_promotion_apply",workflow)

@@ -24,3 +24,27 @@ class CTTest(unittest.TestCase):
         self.assertEqual(calls,["seed.example.com"])
         self.assertEqual(next(r for r in rows if r["domain"]=="api.example.net")["signals"],"CT_SAN")
         self.assertFalse(any(r["domain"] in ("www.habr.com","x.ru") for r in rows))
+
+    def test_http_errors_and_timeouts_retain_verified_san(self):
+        import subprocess
+        from unittest.mock import patch
+        from corporate_ct import query_ct
+        def probe(host,timeout):
+            return [host,"san.example.net"],{},b""
+        for failure in (429,502,503,"timeout","network"):
+            with self.subTest(failure=failure):
+                if failure=="timeout":
+                    mock=patch("corporate_ct.subprocess.run",side_effect=subprocess.TimeoutExpired("curl",10))
+                elif failure=="network":
+                    mock=patch("corporate_ct.subprocess.run",return_value=subprocess.CompletedProcess([],28,b"\n000",b"timeout"))
+                else:
+                    mock=patch("corporate_ct.subprocess.run",return_value=subprocess.CompletedProcess([],22,("\n"+str(failure)).encode(),b"error"))
+                with mock:
+                    rows,errors,success,total=discover([("X","seed.example.com")],[],{},1,10,0,
+                                                      probe=probe,ct_query=query_ct,max_ct=6)
+                self.assertEqual(success,1)
+                self.assertIn("san.example.net",{r["domain"] for r in rows})
+                self.assertEqual(len(errors),1)
+                self.assertTrue(errors[0]["error"].startswith("CT: "))
+                if isinstance(failure,int):
+                    self.assertIn(str(failure),errors[0]["error"])

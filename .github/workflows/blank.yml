@@ -8,10 +8,6 @@ concurrency:
 on:
   workflow_dispatch:
     inputs:
-      auto_promotion_apply:
-        description: 'Apply validated promotion (default dry-run)'
-        type: boolean
-        default: false
       promotion_publish_only:
         description: 'Publish a validated auto-promotion commit; skip promotion and VPN'
         type: boolean
@@ -131,6 +127,13 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+
+      - name: Report configured promotion mode (read-only)
+        env:
+          AUTOPROMOTION_MODE: ${{ vars.AUTOPROMOTION_MODE }}
+        run: |
+          if [[ "$AUTOPROMOTION_MODE" == apply ]]; then echo "AUTOPROMOTION configured=apply"; else echo "AUTOPROMOTION configured=dry-run"; fi
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then echo "AUTOPROMOTION effective=dry-run (PR has no write lane)"; fi
 
       - name: Read reviewed source revisions
         id: input_lock
@@ -791,7 +794,7 @@ jobs:
         run: |
           if [ "$AUDIT_OUTCOME" = success ]; then
             echo "### Corporate discovery (review only)" >> "$GITHUB_STEP_SUMMARY"
-            grep -E '^Observed:|^\*\*Collection incomplete' geosite_RU_discovered_candidates.md >> "$GITHUB_STEP_SUMMARY"
+            grep -E '^Observed:|^\*\*Collection incomplete|^\*\*CT unavailable' geosite_RU_discovered_candidates.md >> "$GITHUB_STEP_SUMMARY"
           else
             echo "### Corporate discovery unavailable" >> "$GITHUB_STEP_SUMMARY"
             echo "No successful review report was generated. See this job's logs." >> "$GITHUB_STEP_SUMMARY"
@@ -838,13 +841,12 @@ jobs:
   auto-promotion:
     # PRs have no write lane. A default run is dry-run even on trusted main.
     needs: [build, publish, post-publish, weekly-vpn-quarantine]
-    if: ${{ always() && !cancelled() && github.ref == 'refs/heads/main' && needs.build.result == 'success' && ((needs.publish.result == 'success' && needs.post-publish.result == 'success') || (needs.publish.result == 'skipped' && needs.post-publish.result == 'skipped')) && ((github.event_name == 'schedule' && needs.weekly-vpn-quarantine.result == 'success') || (github.event_name == 'workflow_dispatch' && !inputs.promotion_publish_only)) }}
+    if: ${{ always() && !cancelled() && github.ref == 'refs/heads/main' && needs.build.result == 'success' && ((needs.publish.result == 'success' && needs.post-publish.result == 'success') || (needs.publish.result == 'skipped' && needs.post-publish.result == 'skipped')) && ((github.event_name == 'schedule' && (needs.weekly-vpn-quarantine.result == 'success' || needs.weekly-vpn-quarantine.result == 'skipped')) || (github.event_name == 'workflow_dispatch' && !inputs.promotion_publish_only)) }}
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     permissions:
       contents: write
       pull-requests: write
-      actions: write
     env:
       # Актуальная полная GeoSite-база runetfreedom
       GEOSITE_URL: https://raw.githubusercontent.com/runetfreedom/russia-blocked-geosite/release/geosite.dat
@@ -921,16 +923,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_PROMPT_DISABLED: "1"
           GIT_TERMINAL_PROMPT: "0"
-          ENABLE_APPLY: ${{ (github.event_name == 'schedule' && vars.GEOSITE_AUTO_PROMOTION_ENABLED == 'true') || (github.event_name == 'workflow_dispatch' && inputs.auto_promotion_apply) }}
+          AUTOPROMOTION_MODE: ${{ vars.AUTOPROMOTION_MODE }}
+          PROMOTION_EVIDENCE_READY: ${{ github.event_name == 'workflow_dispatch' || needs.weekly-vpn-quarantine.result == 'success' }}
         run: |
           set -euo pipefail
-          mode=--dry-run
-          if [[ "$ENABLE_APPLY" == true ]]; then mode=--apply; fi
-          "$RUNNER_TEMP/promotion/bin/python" tools/apply_auto_promotion.py "$RUNNER_TEMP/latest-optimized.dat" "$RUNNER_TEMP/$RELEASE_FLOOR_TAG.dat" promotion-report "$mode"
+          "$RUNNER_TEMP/promotion/bin/python" tools/apply_auto_promotion.py "$RUNNER_TEMP/latest-optimized.dat" "$RUNNER_TEMP/$RELEASE_FLOOR_TAG.dat" promotion-report
           cat promotion-report/auto-promotion.md >> "$GITHUB_STEP_SUMMARY"
-          if [[ "$ENABLE_APPLY" == true ]] && python3 -c 'import json,sys;sys.exit(not json.load(open("promotion-report/auto-promotion.json")).get("applied_state_commit"))'; then
-            gh workflow run blank.yml --ref main -f promotion_publish_only=true
-          fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
@@ -954,6 +952,7 @@ jobs:
           BUILD_RESULT: ${{ needs.build.result }}
           PUBLISH_RESULT: ${{ needs.publish.result }}
           DELIVERY_RESULT: ${{ needs.post-publish.result }}
+          PLAN_RESULT: ${{ needs.weekly-vpn-plan.result }}
           VPN_RESULT: ${{ needs.weekly-vpn-measure.result }}
           COLLECT_RESULT: ${{ needs.weekly-vpn-collect.result }}
           QUARANTINE_RESULT: ${{ needs.weekly-vpn-quarantine.result }}
@@ -961,7 +960,7 @@ jobs:
         run: |
           set -euo pipefail
           title="Scheduled GeoSite pipeline failure"
-          body="$(printf 'Run: %s/%s/actions/runs/%s (attempt %s)\n\nBuild: %s\nPublish: %s\nDelivery: %s\nVPN: %s\nCollector: %s\nQuarantine: %s\nAuto-promotion: %s\n' "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$BUILD_RESULT" "$PUBLISH_RESULT" "$DELIVERY_RESULT" "$VPN_RESULT" "$COLLECT_RESULT" "$QUARANTINE_RESULT" "$PROMOTION_RESULT")"
+          body="$(printf 'Run: %s/%s/actions/runs/%s (attempt %s)\n\nBuild: %s\nPublish: %s\nDelivery: %s\nVPN plan: %s\nVPN: %s\nCollector: %s\nQuarantine: %s\nAuto-promotion: %s\n' "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$BUILD_RESULT" "$PUBLISH_RESULT" "$DELIVERY_RESULT" "$PLAN_RESULT" "$VPN_RESULT" "$COLLECT_RESULT" "$QUARANTINE_RESULT" "$PROMOTION_RESULT")"
           issue="$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --limit 100 --search "$title in:title" --json number,title --jq '.[] | select(.title == "Scheduled GeoSite pipeline failure") | .number' | head -n 1)"
           if [[ -n "$issue" ]]; then
             gh issue comment "$issue" --repo "$GITHUB_REPOSITORY" --body "$body"

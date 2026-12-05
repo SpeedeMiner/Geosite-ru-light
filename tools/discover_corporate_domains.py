@@ -21,7 +21,7 @@ import ssl
 import subprocess
 from urllib.parse import urlsplit
 from weekly_vpn_plan import COMPACT_ROOTS
-from corporate_ct import query_ct, parse_ct, MAX_QUERIES
+from corporate_ct import query_ct, parse_ct, MAX_QUERIES, CTUnavailable
 
 CORE_CLASS = "CORE_CORPORATE"
 IP_ORIGINS = re.compile(r"\bAS(\d+)\b", re.IGNORECASE)
@@ -304,7 +304,8 @@ def discover(seeds, prefixes, policy, timeout: float, max_candidates: int,
             try:
                 return group,seed,parse_ct(ct_query(seed),seed,normalize_domain),None
             except (OSError,ValueError,TimeoutError,subprocess.SubprocessError) as exc:
-                return group,seed,[],type(exc).__name__
+                detail=str(exc) if isinstance(exc,CTUnavailable) else type(exc).__name__
+                return group,seed,[],detail
         with ThreadPoolExecutor(max_workers=workers) as pool:
             ct_results=list(pool.map(ct_inspect,ct_seeds[:max_ct]))
         for group,seed,names,error in ct_results:
@@ -321,7 +322,7 @@ def discover(seeds, prefixes, policy, timeout: float, max_candidates: int,
     # over single-cert co-tenancy. No threshold makes a candidate "approved".
     def rank(item):
         name, data = item
-        weights = {"CSP": 5, "HTML_PRECONNECT": 4, "CSP_REPORT_ONLY": 2, "TLS_SAN": 1, "CT_SAN": 1}
+        weights = {"CSP": 5, "HTML_PRECONNECT": 4, "CSP_REPORT_ONLY": 2, "TLS_SAN": 1, "CT_SAN": 0}
         return (-max(weights[x] for x in data["signals"]), -len(data["seeds"]), name)
     eligible = sorted({name for name in inventory if is_target(name)})
     eligible = [name for name in eligible if name not in discovered]
@@ -410,6 +411,7 @@ def main() -> int:
         "inventory_dns_checked": sum(row["signals"] == "EXTERNAL_INVENTORY" for row in rows),
         "dns_checked": sum(row["dns_checked"] == "yes" for row in rows),
         "errors": errors,
+        "ct_warnings": [row for row in errors if row["error"].startswith("CT: ")],
         "limits": {"max_candidates": args.max_candidates, "max_dns": args.max_dns,
                    "max_inventory_dns": args.max_inventory_dns, "workers": args.workers},
     }

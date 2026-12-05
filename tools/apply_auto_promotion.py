@@ -12,6 +12,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import shutil
 import tempfile
 
 from augment_weekly_vpn_plan import snapshot, excluded_names, read_reviews, forbidden, traffic_candidates
@@ -29,6 +30,7 @@ OID=re.compile(r"[0-9a-f]{40}")
 LOCAL="local/ru.txt"
 APPROVED="data/v11-approved-effective-ru.txt"
 UNREGISTERED="internal/ruunregistered/domains.go"
+FULL_LOSSES="internal/ruunregistered/full_losses.go"
 RECEIPT_DIR="data/auto-promotion-receipts"
 MAIN="refs/heads/main"
 
@@ -231,12 +233,42 @@ def apply_files(root,receipt):
             values=sorted(set(old)|set(names))
             return before+anchor+"".join('\t"'+h+'",\n' for h in values)+"}\n"+after
         text=append_names(path.read_text(),"var domains = [...]string{\n",[x["host"] for x in removes])
-        text=append_names(text,"var autoVerifiedFullLosses = [...]string{\n",[x["host"] for x in removes if x["rule"].startswith("full:")])
         path.write_text(text)
+        typed=root/FULL_LOSSES
+        typed.write_text(append_names(typed.read_text(),"var autoVerifiedFullLosses = [...]string{\n",
+                         [x["host"] for x in removes if x["rule"].startswith("full:")]))
 
 def trusted():
     return (os.environ.get("GITHUB_REF")=="refs/heads/main" and
             os.environ.get("GITHUB_EVENT_NAME") in {"schedule","workflow_dispatch"})
+
+def effective_mode(value,event,ref,evidence_ready=True):
+    # Exact opt-in only. No manual input can override the repository pause.
+    return ("apply" if value=="apply" and ref==MAIN and
+            event in {"schedule","workflow_dispatch"} and evidence_ready else "dry-run")
+
+def reconcile_receipts(base,state):
+    """Check every committed receipt before choosing candidates, even no-op.
+
+    A newer quarantine tip must not hide a partially committed older plan.
+    Applied rows are terminal and retain their exact main commit identity.
+    """
+    paths=git("ls-tree","-r","--name-only",base,"--",RECEIPT_DIR).splitlines()
+    for path in paths:
+        if not re.fullmatch(re.escape(RECEIPT_DIR)+r"/[0-9a-f]{40}\.json",path):
+            raise ValueError("unexpected promotion receipt path; manual reconciliation required")
+        record=json.loads(git("show",base+":"+path))
+        tip=Path(path).stem
+        commit=git("log","-1","--format=%H",base,"--",path)
+        if (record.get("schema_version")!=1 or record.get("state_tip")!=tip or
+                record.get("dry_run") is not False or record.get("validation")!="full_build_and_semantic_gate_passed"
+                or not SHA.fullmatch(str(record.get("validated_dat_sha256",""))) or not OID.fullmatch(commit)):
+            raise ValueError("invalid main promotion receipt; manual reconciliation required: "+path)
+        for key,status in (("promotions","promoted"),("exclusions","excluded")):
+            for op in record[key]:
+                row=state["domains"].get(op["host"],{})
+                if row.get("quarantine_status")!=status or row.get("applied_commit")!=commit:
+                    raise ValueError("incomplete main -> state promotion; manual reconciliation required: "+path+" "+op["host"])
 
 def state_commit(tip,state):
     with tempfile.TemporaryDirectory(prefix="geosite-promotion-index-") as d:
@@ -312,6 +344,45 @@ def validate_build(root,rolling,floor,manifest):
     command(["bash","tools/build_geosite_mrs.sh","--dat","geosite_RU.dat"],root,env)
     return sha256((root/"geosite_RU.dat").read_bytes()).hexdigest()
 
+def seal_bundle(root,output,expected):
+    """Preserve exact validated bytes, with the same order as normal publish."""
+    from verify_geosite_distribution import manifest
+    dat=root/"geosite_RU.dat"
+    if sha256(dat.read_bytes()).hexdigest()!=expected:
+        raise ValueError("validated DAT changed before sealing")
+    (root/"geosite_RU.dat.sha256sum").write_text(expected+"  geosite_RU.dat\n")
+    names=["geosite_RU.dat","geosite_RU.dat.sha256sum","geosite_RU_categories.txt",
+           "geosite_RU_hydra_appended_categories.txt","geosite_RU_new_sources.txt"]
+    for fmt in ("srs","mrs"):
+        names+=subprocess.check_output(["python3",f"tools/build_geosite_{fmt}.py","verify-assets",
+                                        "--dat","geosite_RU.dat"],cwd=root,text=True,timeout=30).splitlines()
+    bundle=output/"validated-bundle"
+    bundle.mkdir()
+    for name in names:
+        if not re.fullmatch(r"geosite_[A-Za-z0-9_.-]+",name):
+            raise ValueError("unexpected bundle asset")
+        src=root/name
+        if not src.is_file() or src.is_symlink() or not src.stat().st_size:
+            raise ValueError("missing or invalid bundle asset "+name)
+        shutil.copyfile(src,bundle/name)
+    seal=bundle/"release-bundle.sha256sum"
+    seal.write_text("".join(sha256((bundle/name).read_bytes()).hexdigest()+"  "+name+"\n" for name in names))
+    checksum=sha256(seal.read_bytes()).hexdigest()
+    manifest(seal,checksum)
+    return checksum
+
+def publish_validated(work,output,receipt,commit):
+    """GITHUB_TOKEN pushes do not trigger push workflows. Publish here."""
+    if not trusted() or remote_sha(MAIN)!=commit or remote_sha(REF)!=receipt["applied_state_commit"]:
+        raise ValueError("refs changed before promotion publication")
+    bundle=output/"validated-bundle"
+    env=dict(os.environ,GITHUB_SHA=commit,CANDIDATE_SHA=receipt["validated_dat_sha256"],
+             BUNDLE_SHA=receipt["validated_bundle_sha256"],ROLLING_SHA=receipt["rolling_sha256"],
+             GEOSITE_ROLLING_ONLY="true")
+    command(["bash","tools/publish_geosite_release.sh",str(bundle)],work,env,timeout=900)
+    command(["python3","tools/verify_geosite_distribution.py",str(bundle/"release-bundle.sha256sum")],
+            work,env,timeout=900)
+
 def execute(rolling,floor,output,apply=False):
     if apply and not trusted():
         raise ValueError("PR and other refs are dry-run only")
@@ -319,6 +390,7 @@ def execute(rolling,floor,output,apply=False):
     base=remote_sha(MAIN)
     if trusted() and base!=os.environ.get("GITHUB_SHA"):
         raise ValueError("main changed since workflow start")
+    reconcile_receipts(base,state)
     root=Path.cwd()
     from discover_corporate_domains import load_seeds
     seeds={h for _,h in load_seeds(root/"data/corporate_discovery_seeds.tsv")}
@@ -357,6 +429,7 @@ def execute(rolling,floor,output,apply=False):
             path.parent.mkdir(parents=True,exist_ok=True)
             path.write_text(json.dumps(receipt,sort_keys=True,indent=2)+"\n")
             receipt["validated_dat_sha256"]=validate_build(work,rolling,floor,path)
+            receipt["validated_bundle_sha256"]=seal_bundle(work,output,receipt["validated_dat_sha256"])
             receipt["validation"]="full_build_and_semantic_gate_passed"
             path.write_text(json.dumps(receipt,sort_keys=True,indent=2)+"\n")
             save()
@@ -366,7 +439,7 @@ def execute(rolling,floor,output,apply=False):
             if not trusted() or remote_sha(MAIN)!=base or remote_sha(REF)!=tip:
                 raise ValueError("refs changed before validated commit")
             expected={LOCAL,APPROVED,str(path.relative_to(work))}
-            if receipt["exclusions"]: expected.add(UNREGISTERED)
+            if receipt["exclusions"]: expected.update({UNREGISTERED,FULL_LOSSES})
             # Stage only known paths, then verify the complete staged diff.
             def wg(*args,env=None):
                 return subprocess.check_output(["git","-C",str(work),*args],env=env,text=True).strip()
@@ -382,7 +455,12 @@ def execute(rolling,floor,output,apply=False):
             save()
             receipt["applied_state_commit"]=push_transaction(base,tip,commit,state,receipt)
             save()
-            print("AUTO_PROMOTION applied "+commit)
+            receipt["publication"]="pending"
+            save()
+            publish_validated(work,output,receipt,commit)
+            receipt["publication"]="verified"
+            save()
+            print("AUTO_PROMOTION applied and delivered "+commit)
         finally:
             git("worktree","remove","--force",str(work))
 
@@ -392,4 +470,9 @@ if __name__=="__main__":
     modes=p.add_mutually_exclusive_group()
     modes.add_argument("--dry-run",action="store_true");modes.add_argument("--apply",action="store_true")
     a=p.parse_args()
-    execute(a.rolling.resolve(),a.floor.resolve(),a.output.resolve(),a.apply)
+    mode=effective_mode(os.getenv("AUTOPROMOTION_MODE"),os.getenv("GITHUB_EVENT_NAME"),
+                        os.getenv("GITHUB_REF"),os.getenv("PROMOTION_EVIDENCE_READY")=="true")
+    if a.apply and mode!="apply":
+        raise ValueError("explicit apply denied by repository variable, event, ref or evidence gate")
+    print("AUTO_PROMOTION mode="+("dry-run" if a.dry_run else mode))
+    execute(a.rolling.resolve(),a.floor.resolve(),a.output.resolve(),not a.dry_run and mode=="apply")
