@@ -53,7 +53,7 @@ class PromotionTest(unittest.TestCase):
         self.assertTrue(proposal(s)["blocked_by_cap"])
         self.assertEqual(proposal(s)["suffix_proposals"][0]["rule"],"domain:example.net")
     def test_registry_exclusion_needs_all_proof(self):
-        h="expired.example.net";s=state(h);r=s["domains"][h];c=categories();c["RU"]["domain"]=[h]
+        h="expired-example.net";s=state(h);r=s["domains"][h];c=categories();c["RU"]["domain"]=[h]
         cycles=[cycle(i,False,63) for i in range(3)]
         for i,x in enumerate(cycles):x["week_key"]=(WEEK-timedelta(days=63*(2-i))).isoformat()
         r.update(source="unknown_rotation",rule_type="full:",last_run_id="3",last_status="UNREGISTERED",
@@ -93,3 +93,57 @@ class PromotionTest(unittest.TestCase):
         with patch.dict(os.environ,{"GITHUB_REF":MAIN,"GITHUB_EVENT_NAME":"schedule"}):
             self.assertEqual(push_transaction(BASE,TIP,NEW,s,receipt,get_ref=refs.get,push_git=push,make_state=make),"e"*40)
         self.assertEqual(calls,[MAIN,REF])
+
+    def test_real_git_transaction_and_dry_run(self):
+        import subprocess
+        from unittest.mock import patch
+        from apply_auto_promotion import execute, state_commit, git
+        with TemporaryDirectory() as tmp:
+            root=Path(tmp);remote=root/"remote.git";work=root/"work"
+            def run(*args,cwd=None):
+                return subprocess.check_output(["git",*args],cwd=cwd,text=True,stderr=subprocess.STDOUT).strip()
+            run("init","--bare",str(remote));work.mkdir()
+            run("init","-b","main",cwd=work)
+            run("config","user.email","fixture@example.com",cwd=work)
+            run("config","user.name","fixture",cwd=work)
+            for name,content in {
+                "local/ru.txt":"# seed\n",
+                "data/v11-approved-effective-ru.txt":"# seed\n",
+                "data/v11-external-domain-review.tsv":"# none\n",
+                "data/corporate_discovery_seeds.tsv":"Example\tseed.example.net\n",
+                "internal/ruunregistered/domains.go":"package ruunregistered\nvar domains = [...]string{\n}\nvar autoVerifiedFullLosses = [...]string{\n}\n",
+                "tests/routing_assertions.yaml":"{}"
+            }.items():
+                path=work/name;path.parent.mkdir(parents=True,exist_ok=True);path.write_text(content)
+            run("add",".",cwd=work);run("commit","-m","base",cwd=work)
+            base=run("rev-parse","HEAD",cwd=work)
+            run("remote","add","origin",str(remote),cwd=work);run("push","origin","main",cwd=work)
+            s=state("api.example.net")
+            old=os.getcwd()
+            try:
+                os.chdir(work)
+                from apply_auto_promotion import remote_sha
+                tip=state_commit(base,s)
+                run("push","origin",tip+":"+REF,cwd=work)
+                rolling=root/"rolling.dat";floor=root/"floor.dat"
+                rolling.write_bytes(b"rolling");floor.write_bytes(b"floor")
+                with patch.dict(os.environ,{"GITHUB_REF":MAIN,"GITHUB_EVENT_NAME":"schedule","GITHUB_SHA":base}), \
+                     patch("apply_auto_promotion.snapshot",return_value=(s,tip)), \
+                     patch("apply_auto_promotion.parse_dat",return_value=categories()), \
+                     patch("apply_auto_promotion.load",return_value={"must_match_ru":[]}), \
+                     patch("apply_auto_promotion.plan",return_value=proposal(s)), \
+                     patch("apply_auto_promotion.validate_build",return_value="d"*64):
+                    execute(rolling,floor,root/"dry",False)
+                    self.assertEqual(remote_sha(MAIN),base)
+                    self.assertEqual(remote_sha(REF),tip)
+                    execute(rolling,floor,root/"apply",True)
+                    main=remote_sha(MAIN);state_tip=remote_sha(REF)
+                    self.assertNotEqual(main,base);self.assertNotEqual(state_tip,tip)
+                    import json
+                    recorded=json.loads(git("show",state_tip+":data/domain-verification-state.json"))
+                    self.assertEqual(recorded["domains"]["api.example.net"]["applied_commit"],main)
+                    self.assertEqual(recorded["domains"]["api.example.net"]["quarantine_status"],"promoted")
+                    self.assertIn("full:api.example.net",git("show",main+":local/ru.txt"))
+                    self.assertEqual(git("diff","--name-only",tip,state_tip),"data/domain-verification-state.json")
+            finally:
+                os.chdir(old)

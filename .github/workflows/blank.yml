@@ -928,7 +928,7 @@ jobs:
           if [[ "$ENABLE_APPLY" == true ]]; then mode=--apply; fi
           "$RUNNER_TEMP/promotion/bin/python" tools/apply_auto_promotion.py "$RUNNER_TEMP/latest-optimized.dat" "$RUNNER_TEMP/$RELEASE_FLOOR_TAG.dat" promotion-report "$mode"
           cat promotion-report/auto-promotion.md >> "$GITHUB_STEP_SUMMARY"
-          if [[ "$ENABLE_APPLY" == true ]] && python3 -c 'import json;assert json.load(open("promotion-report/auto-promotion.json")).get("applied_state_commit")'; then
+          if [[ "$ENABLE_APPLY" == true ]] && python3 -c 'import json,sys;sys.exit(not json.load(open("promotion-report/auto-promotion.json")).get("applied_state_commit"))'; then
             gh workflow run blank.yml --ref main -f promotion_publish_only=true
           fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

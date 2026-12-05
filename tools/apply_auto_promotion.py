@@ -230,7 +230,174 @@ def apply_files(root,receipt):
         if len(old)!=len([l for l in entries.splitlines() if l.strip()]):
             raise ValueError("unexpected exclusion registry format")
         values=sorted(set(old)|{x["host"] for x in removes})
-        path.write_text(before+anchor+"".join('\t"'+h+'",\n' for h in values)+"}\n"+after)
+        text=before+anchor+"".join('\t"'+h+'",\n' for h in values)+"}\n"+after
+        exact_anchor="var autoVerifiedFullLosses = [...]string{\n"
+        before,body=text.split(exact_anchor,1)
+        entries,after=body.split("}\n",1)
+        old=re.findall(r'^\s*"([^"]+)",\s*
+
+def trusted():
+    return (os.environ.get("GITHUB_REF")=="refs/heads/main" and
+            os.environ.get("GITHUB_EVENT_NAME") in {"schedule","workflow_dispatch"})
+
+def state_commit(tip,state):
+    with tempfile.TemporaryDirectory(prefix="geosite-promotion-index-") as d:
+        env=dict(os.environ,GIT_INDEX_FILE=str(Path(d)/"index"),
+                 GIT_AUTHOR_NAME="github-actions[bot]",GIT_AUTHOR_EMAIL=BOT,
+                 GIT_COMMITTER_NAME="github-actions[bot]",GIT_COMMITTER_EMAIL=BOT)
+        git("read-tree",tip,env=env)
+        blob=git("hash-object","-w","--stdin",input_text=json.dumps(state,sort_keys=True,indent=2)+"\n",env=env)
+        git("update-index","--add","--cacheinfo",f"100644,{blob},{STATE}",env=env)
+        tree=git("write-tree",env=env)
+        commit=git("commit-tree",tree,"-p",tip,"-m",MESSAGE,env=env)
+    if git("diff","--name-only",tip,commit)!=STATE:
+        raise ValueError("state update changed unexpected files")
+    return commit
+
+def mark_applied(state,receipt,commit):
+    updated=json.loads(json.dumps(state))
+    for key,status in (("promotions","promoted"),("exclusions","excluded")):
+        for item in receipt[key]:
+            row=updated["domains"][item["host"]]
+            if digest(row)!=item["state_row_sha256"]:
+                raise ValueError("state evidence changed before marking")
+            row.update(quarantine_status=status,applied_commit=commit,
+                       applied_at=datetime.now(timezone.utc).isoformat())
+    return validate(updated)
+
+def push_transaction(base,tip,commit,state,receipt,*,get_ref=remote_sha,push_git=git,make_state=state_commit):
+    if not trusted():
+        raise ValueError("writes permitted only on trusted main schedule/dispatch")
+    if get_ref(MAIN)!=base or get_ref(REF)!=tip:
+        raise ValueError("main or state moved before promotion")
+    # Main first. A rejected main push never creates an applied state commit.
+    push_git("push","origin",f"{commit}:{MAIN}",remote=True)
+    if get_ref(MAIN)!=commit or get_ref(REF)!=tip:
+        raise ValueError("main push unconfirmed or state moved; receipt in main permits manual reconciliation")
+    new_state=mark_applied(state,receipt,commit)
+    state_sha=make_state(tip,new_state)
+    if get_ref(MAIN)!=commit or get_ref(REF)!=tip:
+        raise ValueError("refs moved after main; state not marked")
+    push_git("push","origin",f"{state_sha}:{REF}",remote=True)
+    if get_ref(REF)!=state_sha:
+        raise ValueError("state push not visible")
+    return state_sha
+
+def command(args,cwd,env,timeout=300):
+    subprocess.run(args,cwd=cwd,env=env,check=True,timeout=timeout)
+
+def validate_build(root,rolling,floor,manifest):
+    env=dict(os.environ, GOWORK="off", GOTOOLCHAIN="local",
+             RU_APPROVED_MANIFEST=str(root/APPROVED),RU_SUPPRESSED_ROOTS_REPORT="geosite_RU_suppressed_roots.tsv",
+             GEOSITE_ROUTING_ASSERTIONS=str(root/"tests/routing_assertions.yaml"))
+    # Relative output paths belong to the isolated worktree, never the runner's
+    # production artifacts. Lock materialization uses the configured sources.
+    env["OUTPUT_FILE"]="geosite_RU.dat"
+    env["CATEGORY_FILE"]="geosite_RU_categories.txt"
+    env["HYDRA_APPEND_FILE"]="geosite_RU_hydra_appended_categories.txt"
+    env["NEW_SOURCES_REPORT_FILE"]="geosite_RU_new_sources.txt"
+    revision=subprocess.check_output(["python3","tools/locked_geosite_inputs.py","ref"],cwd=root,text=True).strip()
+    command(["git","clone","--no-checkout","--filter=blob:none","https://github.com/v2fly/domain-list-community.git","domain-list-community"],root,env,120)
+    command(["git","-C","domain-list-community","checkout","--detach",revision],root,env,120)
+    command(["python3","tools/locked_geosite_inputs.py","materialize"],root,env,240)
+    command(["python3","-m","unittest","discover","-s","tools","-p","test_*.py"],root,env)
+    command(["go","test","./..."],root,env)
+    command(["go","test","-mod=readonly","./..."],root/"tools/utls-probe",env)
+    command(["go","build","-o",".promotion-filter","./tools/ru-geosite-filter"],root,env)
+    command(["go","build","-o",".promotion-delta","./tools/geosite-delta"],root,env)
+    command(["bash","tools/build_geosite_dat.sh","./.promotion-filter"],root,env)
+    command(["./.promotion-delta","release-check",str(rolling),str(floor),"geosite_RU.dat",
+             "promotion-semantic.md",APPROVED,"data/v11-external-domain-review.tsv"],root,env)
+    command(["./.promotion-delta","promotion-check",str(rolling),"geosite_RU.dat",str(manifest)],root,env)
+    command(["python3","tools/routing_assertions.py","--dat","geosite_RU.dat"],root,env)
+    command(["bash","tools/build_geosite_srs.sh","--dat","geosite_RU.dat"],root,env)
+    command(["bash","tools/build_geosite_mrs.sh","--dat","geosite_RU.dat"],root,env)
+    return sha256((root/"geosite_RU.dat").read_bytes()).hexdigest()
+
+def execute(rolling,floor,output,apply=False):
+    if apply and not trusted():
+        raise ValueError("PR and other refs are dry-run only")
+    state,tip=snapshot()
+    base=remote_sha(MAIN)
+    if trusted() and base!=os.environ.get("GITHUB_SHA"):
+        raise ValueError("main changed since workflow start")
+    root=Path.cwd()
+    from discover_corporate_domains import load_seeds
+    seeds={h for _,h in load_seeds(root/"data/corporate_discovery_seeds.tsv")}
+    now=datetime.now(timezone.utc).date()
+    week=(now-timedelta(days=now.weekday())).isoformat()
+    receipt=plan(state,parse_dat(rolling),read_reviews(root/"data/v11-external-domain-review.tsv"),
+                 excluded_names(root),seeds,traffic_candidates(root),week,
+                 golden=load(root/"tests/routing_assertions.yaml")["must_match_ru"])
+    receipt.update(base_main=base,state_tip=tip,state_sha256=digest(state),
+                   rolling_sha256=sha256(rolling.read_bytes()).hexdigest(),dry_run=not apply)
+    output.mkdir(parents=True,exist_ok=True)
+    report=output/"auto-promotion.json"
+    summary=output/"auto-promotion.md"
+    def save():
+        report.write_text(json.dumps(receipt,sort_keys=True,indent=2)+"\n")
+        summary.write_text(report_text(receipt))
+    save()
+    if receipt["blocked_by_cap"]:
+        if apply:
+            from publish_weekly_review import publish_promotion_cap
+            publish_promotion_cap(summary,base)
+        return
+    if not receipt["promotions"] and not receipt["exclusions"]:
+        print("AUTO_PROMOTION no eligible changes; no refs written")
+        return
+    if not tip:
+        raise ValueError("nonempty plan without state tip")
+    with tempfile.TemporaryDirectory(prefix="geosite-promotion-worktree-") as directory:
+        work=Path(directory)/"checkout"
+        git("worktree","add","--detach",str(work),base)
+        try:
+            apply_files(work,receipt)
+            path=work/RECEIPT_DIR/(tip+".json")
+            path.parent.mkdir(parents=True,exist_ok=True)
+            path.write_text(json.dumps(receipt,sort_keys=True,indent=2)+"\n")
+            receipt["validated_dat_sha256"]=validate_build(work,rolling,floor,path)
+            receipt["validation"]="full_build_and_semantic_gate_passed"
+            path.write_text(json.dumps(receipt,sort_keys=True,indent=2)+"\n")
+            save()
+            if not apply:
+                print("AUTO_PROMOTION dry-run validated; no refs written")
+                return
+            if not trusted() or remote_sha(MAIN)!=base or remote_sha(REF)!=tip:
+                raise ValueError("refs changed before validated commit")
+            expected={LOCAL,APPROVED,str(path.relative_to(work))}
+            if receipt["exclusions"]: expected.add(UNREGISTERED)
+            # Stage only known paths, then verify the complete staged diff.
+            def wg(*args,env=None):
+                return subprocess.check_output(["git","-C",str(work),*args],env=env,text=True).strip()
+            wg("add","--",*sorted(expected))
+            actual=set(wg("diff","--cached","--name-only").splitlines())
+            if not actual<=expected or str(path.relative_to(work)) not in actual:
+                raise ValueError("unexpected promotion staged diff")
+            env=dict(os.environ,GIT_AUTHOR_NAME="github-actions[bot]",GIT_AUTHOR_EMAIL=BOT,
+                     GIT_COMMITTER_NAME="github-actions[bot]",GIT_COMMITTER_EMAIL=BOT)
+            wg("commit","-m","chore: apply verified domain promotion "+tip[:12],env=env)
+            commit=wg("rev-parse","HEAD")
+            receipt["applied_commit"]=commit
+            save()
+            receipt["applied_state_commit"]=push_transaction(base,tip,commit,state,receipt)
+            save()
+            print("AUTO_PROMOTION applied "+commit)
+        finally:
+            git("worktree","remove","--force",str(work))
+
+if __name__=="__main__":
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("rolling",type=Path);p.add_argument("floor",type=Path);p.add_argument("output",type=Path)
+    modes=p.add_mutually_exclusive_group()
+    modes.add_argument("--dry-run",action="store_true");modes.add_argument("--apply",action="store_true")
+    a=p.parse_args()
+    execute(a.rolling.resolve(),a.floor.resolve(),a.output.resolve(),a.apply)
+,entries,re.M)
+        if len(old)!=len([l for l in entries.splitlines() if l.strip()]):
+            raise ValueError("unexpected typed loss registry format")
+        values=sorted(set(old)|{x["host"] for x in removes if x["rule"].startswith("full:")})
+        path.write_text(before+exact_anchor+"".join('\t"'+h+'",\n' for h in values)+"}\n"+after)
 
 def trusted():
     return (os.environ.get("GITHUB_REF")=="refs/heads/main" and
