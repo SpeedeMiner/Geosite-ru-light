@@ -1,10 +1,10 @@
 """Bounded positive HTTPS controls; failures are exit diagnostics, not domain evidence."""
 import json
-from weekly_vpn_classify import classify
+from weekly_vpn_classify import classify, valid_tls_trust
 
 # Independent operators; no enumeration of compacted zones. Explicit controls
 # only, never candidates. Require three of five with verified expected status.
-CONTROLS={"example.com":200,"www.iana.org":200,"www.cloudflare.com":200,"www.cbr.ru":200,"www.rbc.ru":200}
+CONTROLS={"www.rbc.ru":200,"www.cbr.ru":200,"mail.ru":200,"www.rambler.ru":200,"www.rt.ru":200}
 MIN_PASS=3
 
 def evaluate(observations):
@@ -14,9 +14,10 @@ def evaluate(observations):
         hops=obs.get("hops") or []
         last=hops[-1] if hops else {}
         ok=(not obs.get("error") and bool(hops) and
-            all(h.get("tls_verified") is True and h.get("tcp") is True and h.get("tls") is True for h in hops)
+            all(h.get("tls_verified") is True and h.get("tcp") is True and h.get("tls") is True and valid_tls_trust(h,required=True) for h in hops)
             and last.get("http")==expected and classify(obs)[0]=="ALIVE_RU")
-        rows[host]={"ok":bool(ok),"http":last.get("http"),"error":obs.get("error") or last.get("error"),"verdict":classify(obs)[0]}
+        verdict,reason=classify(obs)
+        rows[host]={"ok":bool(ok),"http":last.get("http"),"error":obs.get("error") or last.get("error"),"verdict":verdict,"reason":reason}
     passed=sum(r["ok"] for r in rows.values())
     return {"status":"HEALTHY" if passed>=MIN_PASS else "VPN_EXIT_DEGRADED","passed":passed,"controls":rows}
 

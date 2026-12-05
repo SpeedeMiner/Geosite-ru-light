@@ -32,7 +32,9 @@ import (
 
 const bodyLimit = 32768
 var label = regexp.MustCompile("^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$")
-var canaryHosts = map[string]bool{"example.com":true,"www.iana.org":true,"www.cloudflare.com":true,"www.cbr.ru":true,"www.rbc.ru":true}
+var canaryHosts = map[string]bool{"www.rbc.ru":true,"www.cbr.ru":true,"mail.ru":true,"www.rambler.ru":true,"www.rt.ru":true}
+// Explicit same-site canonical aliases only; never another registrable domain.
+var canaryAliases = map[string]bool{"rbc.ru":true,"cbr.ru":true,"www.mail.ru":true,"rambler.ru":true,"rt.ru":true}
 var compact = strings.Fields("ru su by kz xn--90ais xn--80ao21a xn--p1ai moscow tatar xn--80adxhks xn--p1acf xn--d1acj3b xn--c1avg xn--j1aef xn--80aswg xn--80asehdb yandex sber local localhost internal arpa")
 var excluded = []netip.Prefix{netip.MustParsePrefix("100.64.0.0/10"),netip.MustParsePrefix("192.0.0.0/24"),netip.MustParsePrefix("192.0.2.0/24"),netip.MustParsePrefix("198.18.0.0/15"),netip.MustParsePrefix("198.51.100.0/24"),netip.MustParsePrefix("203.0.113.0/24"),netip.MustParsePrefix("240.0.0.0/4"),netip.MustParsePrefix("2001:db8::/32"),netip.MustParsePrefix("64:ff9b::/96"),netip.MustParsePrefix("2002::/16")}
 
@@ -288,7 +290,7 @@ func (e engine) probeHTTPS(ctx context.Context,host string)Result{
   cross:=other!=root
   approved:=redirectCovered(target,e.redirectRules)
   if e.canary{
-   if cross||!canaryHosts[target]{r.Error="redirect_unverified";return r}
+   if cross||(!canaryHosts[target]&&!canaryAliases[target]){r.Error="redirect_unverified";return r}
   }else{
    if (!validHost(target)&&!approved)||(cross&&!approved){r.Error="redirect_unverified";return r}
    if cross{r.RedirectVerified=true}

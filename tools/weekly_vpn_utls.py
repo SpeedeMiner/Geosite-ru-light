@@ -8,6 +8,7 @@ import sys
 from ipaddress import ip_address
 from weekly_vpn_classify import classify
 from weekly_vpn_canary import check
+from weekly_vpn_admission import install_admission_gate, validate_batch
 from weekly_vpn_plan import valid_host, compacted, BATCH_SIZE
 
 def measure(rows, binary, prefixes, tun):
@@ -76,34 +77,33 @@ def main():
     def attach(transport,rows,observations_path,exclude_asns=(),tls_compare=None,primary_timeout=None):
         skipped=original_attach(transport,rows,observations_path,exclude_asns,tls_compare,primary_timeout)
         wait=transport.wait_for_tunnel
-        active={"tun":None,"metadata":None,"pre":None}
+        active={"tun":None,"batch":None}
+        accepted_ips=set()
         def capture(*args,**kwargs):
-            active.update(tun=None,metadata=None,pre=None)
+            active.update(tun=None,batch=None)
             active["tun"]=adapter.tunnel_interface(wait(*args,**kwargs))
             return active["tun"]
         transport.wait_for_tunnel=capture
-        # The pinned adapter admits an ASN inside network_info before the
-        # max-server quota is consumed. Check before that admission.
-        lookup=transport.ip_metadata
-        origin=transport.network_info
-        def metadata(*args,**kwargs):
-            info=lookup(*args,**kwargs)
-            active["metadata"]=info
-            return info
-        def checked_origin(address):
-            info=active["metadata"]
-            if info and address==info.get("ip") and info.get("country")=="RU" and active["tun"]:
-                try:
-                    pre=check(lambda names:probe_names(names,binary,prefixes,active["tun"],canary=True),
-                              info.get("asn"),"pre")
-                except (ValueError,OSError,subprocess.SubprocessError) as exc:
-                    raise transport.ProbeError("VPN_EXIT_DEGRADED pre: "+type(exc).__name__) from exc
-                if pre["status"]!="HEALTHY":
-                    raise transport.ProbeError("VPN_EXIT_DEGRADED pre")
-                active["pre"]=pre
-            return origin(address)
-        transport.ip_metadata=metadata
-        transport.network_info=checked_origin
+
+        def admit(exit_info):
+            # The pinned upstream has already corroborated country, address
+            # and ASN and the original adapter has rejected duplicate ASNs.
+            asn=int(exit_info.get("asn") or 0)
+            address=ip_address(exit_info["ip"])
+            if (not active["tun"] or exit_info.get("country")!="RU" or exit_info.get("asn_conflict") is not False
+                    or asn<=0 or asn in exclude_asns or exit_info.get("verified_by_sources",0)<2
+                    or address.version!=4 or not address.is_global or address.is_multicast
+                    or str(address) in accepted_ips):
+                raise transport.ProbeError("VPN exit verification failed")
+            try:
+                observations,pre,post=validate_batch(
+                    asn,lambda names:probe_names(names,binary,prefixes,active["tun"],canary=True),
+                    lambda:measure(rows,binary,prefixes,active["tun"]),check)
+            except (ValueError,OSError,subprocess.SubprocessError) as exc:
+                raise transport.ProbeError(str(exc)) from exc
+            active["batch"]=(asn,str(address),observations,pre,post)
+
+        install_admission_gate(transport,admit)
         upstream_run=transport.run
         def budget(config):
             config.request_timeout=30
@@ -112,23 +112,11 @@ def main():
         def batch_target(target,exit_info,_networks,timeout):
             asn=int(exit_info.get("asn") or 0)
             address=ip_address(exit_info["ip"])
-            if (not active["tun"] or exit_info.get("country")!="RU" or exit_info.get("asn_conflict") is not False
-                    or asn<=0 or asn in exclude_asns or exit_info.get("verified_by_sources",0)<2
-                    or address.version!=4 or not address.is_global or address.is_multicast):
-                raise transport.ProbeError("VPN exit verification failed")
-            try:
-                observations=measure(rows,binary,prefixes,active["tun"])
-            except (ValueError,OSError,subprocess.SubprocessError) as exc:
-                raise transport.ProbeError("uTLS probe failed: "+type(exc).__name__) from exc
-            if not active["pre"] or active["pre"]["status"]!="HEALTHY":
-                raise transport.ProbeError("VPN_EXIT_DEGRADED missing pre-check")
-            try:
-                post=check(lambda names:probe_names(names,binary,prefixes,active["tun"],canary=True),asn,"post")
-            except (ValueError,OSError,subprocess.SubprocessError) as exc:
-                raise transport.ProbeError("VPN_EXIT_DEGRADED post: "+type(exc).__name__) from exc
-            if post["status"]!="HEALTHY":
-                # No domain observations are committed from this exit.
-                raise transport.ProbeError("VPN_EXIT_DEGRADED post")
+            batch=active["batch"]
+            if batch is None or batch[:2]!=(asn,str(address)):
+                raise transport.ProbeError("missing admitted uTLS batch")
+            _,_,observations,pre,post=batch
+            active["batch"]=None
             answered=0
             with observations_path.open("a",encoding="utf-8") as stream:
                 for row in rows:
@@ -144,9 +132,10 @@ def main():
                         verified_by_sources=exit_info["verified_by_sources"],engine="utls-chrome",
                         state="available" if verdict=="ALIVE_RU" else verdict,http=status,tls_verify_result=tls,
                         curl_exit=0 if ok else -1,observed_at=obs["observed_at"],http_method="GET",
-                        verdict=verdict,reason=reason,tls_trust_store=hop.get("tls_trust_store"),evidence=obs,canary={"pre":active["pre"],"post":post},source_run=os.environ.get("GITHUB_RUN_ID"),
+                        verdict=verdict,reason=reason,tls_trust_store=hop.get("tls_trust_store"),evidence=obs,canary={"pre":pre,"post":post},source_run=os.environ.get("GITHUB_RUN_ID"),
                         source_sha=os.environ.get("GITHUB_SHA"),source_attempt=os.environ.get("GITHUB_RUN_ATTEMPT"))
                     stream.write(json.dumps(record,ensure_ascii=False)+"\n")
+            accepted_ips.add(str(address))
             print("UTLS_BATCH",json.dumps({"requested":len(rows),"completed":len(observations),"http":answered,"asn":asn}),flush=True)
             return {"SOURCE":"vpn_gate","OBSERVED_AT":transport.utc_now(),"TARGET_ID":target["id"],
                 "TARGET_DOMAIN":target["domain"],"DNS_A_RESULT":"BATCH","DNS_A_ADDRESSES":"",
