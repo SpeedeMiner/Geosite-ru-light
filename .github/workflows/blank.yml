@@ -357,6 +357,26 @@ jobs:
             geosite_RU_suppressed_roots.tsv
             data/v11-approved-effective-ru.txt
 
+      - name: Measure locked source attribution
+        if: github.event_name == 'pull_request'
+        timeout-minutes: 5
+        run: python3 tools/audit_source_attribution.py /tmp/ru-geosite-filter /tmp/geosite-delta "$OUTPUT_FILE" locked geosite_RU_source_attribution_locked.json
+
+      - name: Measure isolated live source attribution
+        if: github.event_name == 'pull_request'
+        timeout-minutes: 8
+        continue-on-error: true
+        run: bash tools/audit_live_source_attribution.sh
+
+      - name: Upload source attribution receipts
+        if: github.event_name == 'pull_request' && !cancelled()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: geosite-source-attribution
+          path: geosite_RU_source_attribution_*.json
+          if-no-files-found: error
+          retention-days: 30
+
       - name: Upload PR candidate DAT and audit report
         if: ${{ !cancelled() && github.event_name == 'pull_request' }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
