@@ -1,5 +1,7 @@
 # Pipeline modernization — staged implementation
 
+**Current cadence:** daily UTC after this change is merged. The earlier weekly stages below are historical; the daily contract at the end supersedes their intervals and limits.
+
 Scope: preserve all 18 categories, names, rolling tag and CDN branch. Do not
 probe inside compacted roots, add KZ/BY, change RU-BLOCKED, or generate client
 profiles. No changes to Geoip-ru-server.
@@ -162,3 +164,59 @@ until CI is green and it is merged through the ordinary process.
 Explicit `workflow_dispatch` input `full_weekly_run=true` on main runs live sources, corporate audit, full VPN matrix, state-only persistence, weekly review, gated rolling delivery and failure alerts. Mutually exclusive with promotion_publish_only. Auto-promotion forced dry-run even if the repository variable says apply. The rehearsal never publishes a changed DAT; normal schedule policy remains unchanged. Ordinary manual dispatch remains locked. Actual event and manual mode are retained in evidence; never spoof GITHUB_EVENT_NAME. Initial Dec 5–6 rehearsal uses Dec 7 slot 0 and marks early observations, which the real Monday run can replace without double credit; early receipts cannot authorize promotion. Later manual runs use current UTC week. State branch push never triggers main. The dated launch workflow is a one-time dispatch restricted to the exact pre-merge main SHA and first run attempt; it can be removed after use.
 
 First live dispatch [47531139341](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/47531139341) fetched all ten external sources fresh, then exposed test environment contamination: job-wide GEOSITE_ROLLING_ONLY bypassed the numbered-recovery test. Scope the flag to the actual publisher, sanitize fixture environment, add explicit manual rolling-only and equal/different-DAT gate tests, and skip dependent planning/audit when the build prerequisite failed. Re-arm the dated one-shot launcher only for the corrective merge; no rule files changed.
+
+
+## Daily full pipeline (proposed change)
+
+Schedule: `0 0 * * *` (00:00 UTC / 05:00 UTC+5). The existing
+`full_weekly_run` dispatch input remains the compatible name for a manual
+full daily run on main, always dry-run for promotion. Ordinary dispatch and
+read-only PR pilots retain their existing isolation. The global concurrency
+group remains serialized; do not cancel an in-progress publication.
+
+* Cycle identity is the UTC run-creation date (`cycle_key`). Daily receipts
+  contain the actual UTC observation time. No second credit on the same UTC
+  day; a newer observation replaces the current day's evidence using a
+  bounded snapshot of the preceding credited cycle. A new credited day
+  requires >=20 hours since the preceding credited observation. Two
+  consecutive days plus all existing independent proof and DIRECT reasons
+  are required for exact additions. Conflicts and missed cycles reset
+  streaks.
+* State readers accept schema 1 and 2, with `last_week_key` fallback.
+  The actual pre-change branch contains 146 schema-1 rows keyed 2026-12-07;
+  the collected evidence report is schema 2. Untouched rows stay intact.
+  When first observed daily, the complete old row is retained as
+  `legacy_weekly` and daily credit starts afresh; early weekly rehearsal
+  receipts cannot authorize daily promotion. No state branch is changed by
+  this PR. Applied terminal rows are never replaced.
+* Archived UNKNOWN uses the same sorted 327-name partition membership:
+  nine groups of 36–37, one daily, no probes under compacted roots. Three
+  consecutive failures span only 18 days between first and third;
+  conservatively require a fourth 9-day confirmation and at least 27
+  elapsed days before registry verification/exclusion. DNS/RDAP/WHOIS
+  proof requirements and manual-only parking/HTTP-only policy unchanged.
+  Registry budget remains 40 names / 360 seconds / 4 workers, no second
+  drain on the same UTC day.
+* Maximum 40 non-archive measurements (delta, hold and corporate combined)
+  plus up to 40 archived names, max 80 targets / four 20-host shards, at
+  most four parallel jobs. Up to 20 slots prioritize yesterday's first
+  success, the remainder oldest/unmeasured; omitted current delta/hold
+  remain in base-plan metadata and are recomputed on subsequent runs,
+  corporate candidates remain in the durable bounded research queue.
+  No silent approval of deferred candidates. Daily SAN collection is
+  unchanged. CT exact verified eligible seed names are deterministically
+  hash-sorted into seven balanced weekday shards of the configured list;
+  each seed is eligible on one weekday, <=6 requests and <=22 seconds
+  additional CT time, no retries for 429/502/503/timeouts. SAN survives
+  unavailable CT. The corporate job stays capped at 8 minutes.
+* Existing report branch and Draft PR identity retained. An identical
+  semantic report reuses the prior commit even after unrelated main
+  changes and does not update the PR body/run link. Actual changes update
+  the same bot-owned draft; human edits fail closed. Scheduled failures
+  or cancellations trigger a single incident issue lane; normal review,
+  no-op dry-run and successful safety-cap review are not errors.
+* Auto-promotion uses daily receipts and reconciles legacy and daily
+  transaction receipts before planning. 50/20 cap includes already
+  committed operations in the same cycle. Failed evidence pipeline never
+  authorizes apply. `AUTOPROMOTION_MODE` remains dry-run; no protected
+  routing data, TLS policy, canary or GeoIP repository changes.

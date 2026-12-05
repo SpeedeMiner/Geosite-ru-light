@@ -115,6 +115,17 @@ class ReviewWriterTest(unittest.TestCase):
         self.assertIn("different.example.net", self.pr["body"])
         self.assertIn("actions/runs/43", self.pr["body"])
 
+    def test_unchanged_delta_across_daily_main_updates_is_noop(self):
+        first=self.publish()
+        body=self.pr["body"]
+        self.commit_main("unrelated next day source change")
+        self.env["GITHUB_SHA"]=weekly.git("rev-parse","HEAD")
+        self.env["GITHUB_RUN_ID"]="99"
+        self.assertEqual(self.publish(),first)
+        self.assertEqual(self.pr["body"],body)
+        self.assertEqual(self.requests.count(("pr","create")),1)
+        self.assertNotIn(("api","--method","PATCH"),self.requests)
+
     def test_human_changes_and_non_schedule_do_not_mutate(self):
         first = self.publish()
         self.pr["draft"] = False

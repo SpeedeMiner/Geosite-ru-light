@@ -203,7 +203,7 @@ def report_text(receipt):
     for row in receipt["promotions"]:
         lines.append(f"| Add | {row['rule']} | {', '.join(row['reasons'])} |")
     for row in receipt["exclusions"]:
-        lines.append(f"| Exclude | {row['rule']} | Three independent cycles + DNS and registry |")
+        lines.append(f"| Exclude | {row['rule']} | Independent cycles + DNS and registry |")
     lines.extend(["","## Suffix proposals — never automatic"])
     for row in receipt["suffix_proposals"]:
         lines.append(f"- {row['rule']}: {len(row['full_hosts'])} full hosts")
@@ -263,6 +263,7 @@ def reconcile_receipts(base,state):
     A newer quarantine tip must not hide a partially committed older plan.
     Applied rows are terminal and retain their exact main commit identity.
     """
+    usage={}
     paths=git("ls-tree","-r","--name-only",base,"--",RECEIPT_DIR).splitlines()
     for path in paths:
         if not re.fullmatch(re.escape(RECEIPT_DIR)+r"/[0-9a-f]{40}\.json",path):
@@ -274,11 +275,16 @@ def reconcile_receipts(base,state):
                 record.get("dry_run") is not False or record.get("validation")!="full_build_and_semantic_gate_passed"
                 or not SHA.fullmatch(str(record.get("validated_dat_sha256",""))) or not OID.fullmatch(commit)):
             raise ValueError("invalid main promotion receipt; manual reconciliation required: "+path)
+        key_date=record.get("cycle_key") or record.get("week_key")
+        date.fromisoformat(key_date)
+        counts=usage.setdefault(key_date,{"promotions":0,"exclusions":0})
         for key,status in (("promotions","promoted"),("exclusions","excluded")):
+            counts[key]+=len(record[key])
             for op in record[key]:
                 row=state["domains"].get(op["host"],{})
                 if row.get("quarantine_status")!=status or row.get("applied_commit")!=commit:
                     raise ValueError("incomplete main -> state promotion; manual reconciliation required: "+path+" "+op["host"])
+    return usage
 
 def state_commit(tip,state):
     with tempfile.TemporaryDirectory(prefix="geosite-promotion-index-") as d:
@@ -401,7 +407,7 @@ def execute(rolling,floor,output,apply=False):
     base=remote_sha(MAIN)
     if trusted() and base!=os.environ.get("GITHUB_SHA"):
         raise ValueError("main changed since workflow start")
-    reconcile_receipts(base,state)
+    usage=reconcile_receipts(base,state)
     root=Path.cwd()
     from discover_corporate_domains import load_seeds
     seeds={h for _,h in load_seeds(root/"data/corporate_discovery_seeds.tsv")}
@@ -410,6 +416,11 @@ def execute(rolling,floor,output,apply=False):
     receipt=plan(state,parse_dat(rolling),read_reviews(root/"data/v11-external-domain-review.tsv"),
                  excluded_names(root),seeds,traffic_candidates(root),week,
                  golden=load(root/"tests/routing_assertions.yaml")["must_match_ru"],daily=True)
+    consumed=usage.get(week,{"promotions":0,"exclusions":0})
+    receipt["previous_cycle_usage"]=consumed
+    receipt["blocked_by_cap"]=bool(receipt["blocked_by_cap"] or
+        len(receipt["promotions"])+consumed["promotions"]>PROMOTE_CAP or
+        len(receipt["exclusions"])+consumed["exclusions"]>EXCLUDE_CAP)
     receipt.update(base_main=base,state_tip=tip,state_sha256=digest(state),
                    rolling_sha256=sha256(rolling.read_bytes()).hexdigest(),dry_run=not apply)
     output.mkdir(parents=True,exist_ok=True)

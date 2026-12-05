@@ -57,3 +57,19 @@ class DailyCycleTests(unittest.TestCase):
         self.assertIn("cycle_key",p)
         s["domains"]["example.com"]["success_receipts"][0]["checked_at"]=DAY.isoformat()+"T23:00:00+00:00"
         self.assertFalse(plan(s,categories(),{},set(),set(),{},(DAY+timedelta(days=1)).isoformat(),daily=True)["promotions"])
+
+    def test_receipt_reconciliation_daily_and_legacy(self):
+        import json
+        from unittest.mock import patch
+        from apply_auto_promotion import reconcile_receipts,RECEIPT_DIR
+        tip="b"*40;commit="c"*40;path=RECEIPT_DIR+"/"+tip+".json"
+        state={"domains":{"example.com":{"quarantine_status":"promoted","applied_commit":commit}}}
+        for field in ("cycle_key","week_key"):
+            receipt={"schema_version":1,field:DAY.isoformat(),"state_tip":tip,"dry_run":False,
+                "validation":"full_build_and_semantic_gate_passed","validated_dat_sha256":"d"*64,
+                "promotions":[{"host":"example.com"}],"exclusions":[]}
+            with patch("apply_auto_promotion.git",side_effect=[path,json.dumps(receipt),commit]):
+                self.assertEqual(reconcile_receipts("a"*40,state)[DAY.isoformat()],{"promotions":1,"exclusions":0})
+            with patch("apply_auto_promotion.git",side_effect=[path,json.dumps(receipt),commit]):
+                with self.assertRaisesRegex(ValueError,"incomplete main -> state"):
+                    reconcile_receipts("a"*40,{"domains":{}})
