@@ -26,10 +26,10 @@ else
   echo "Optional external inventory unavailable; processing the curated HTTPS seeds only." >&2
 fi
 
-timeout 150s python3 tools/discover_corporate_domains.py \
+timeout 185s python3 tools/discover_corporate_domains.py \
   --seeds data/corporate_discovery_seeds.tsv --core-prefixes "$tmp/core.txt" \
   --asn-policy "$tmp/policy.tsv" --timeout 3 --max-candidates 200 --max-dns 60 \
-  --max-inventory-dns 25 --workers 4 "${inventory[@]}" \
+  --max-inventory-dns 25 --workers 4 --max-ct 6 "${inventory[@]}" \
   --output geosite_RU_discovery_raw.tsv --status geosite_RU_discovery_status.json
 
 "$tmp/geosite-delta" discovery-review geosite_RU_discovery_raw.tsv "$input/geosite_RU.dat" \
