@@ -168,7 +168,7 @@ def plan(state,categories,reviews,banned,seeds,traffic,week,*,root_for=registrab
             cycles=streak(row,"failure_receipts",3,63,FAILURE,False)
             kind=row["rule_type"]
             if (row["source"]!="unknown_rotation" or row["consecutive_failure_cycles"]<3 or
-                    row["last_status"]!="UNREGISTERED" or not cycles or not registration_proof(host,row,week)):
+                    row["last_status"]!="UNREGISTERED" or not cycles or root_for(host)!=host or not registration_proof(host,row,week)):
                 holds.append({"host":host,"reason":"missing_three_cycles_or_registry_proof"});continue
             if ((kind=="full:" and host not in full) or (kind=="domain:" and host not in roots) or
                     any(x!=host and x.endswith("."+host) for x in full|roots) or
@@ -352,6 +352,8 @@ def execute(rolling,floor,output,apply=False):
         try:
             apply_files(work,receipt)
             path=work/RECEIPT_DIR/(tip+".json")
+            if path.exists():
+                raise ValueError("promotion receipt already exists; reconcile main and state before retry")
             path.parent.mkdir(parents=True,exist_ok=True)
             path.write_text(json.dumps(receipt,sort_keys=True,indent=2)+"\n")
             receipt["validated_dat_sha256"]=validate_build(work,rolling,floor,path)
