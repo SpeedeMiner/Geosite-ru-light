@@ -62,6 +62,7 @@ jobs:
 
     permissions:
       contents: read
+      actions: read
 
     env:
       # Актуальная полная GeoSite-база runetfreedom
@@ -267,7 +268,16 @@ jobs:
       - name: Plan weekly VPN evidence checks
         id: vpn_plan
         if: ${{ !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'automation/weekly-vpn-'))) }}
-        run: python3 tools/weekly_vpn_plan.py geosite_RU_semantic_delta.md tools/ru-geosite-filter/weekly_review.go weekly-vpn-plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          args=()
+          if [[ "$GITHUB_EVENT_NAME" == schedule ]]; then
+            created="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --jq '.created_at')"
+            args=(--unknown docs/ru-audit-unknown-2026-11-25.txt --published-dat /tmp/geosite-ru-released.dat --cycle-date "${created:0:10}")
+          fi
+          python3 tools/weekly_vpn_plan.py geosite_RU_semantic_delta.md tools/ru-geosite-filter/weekly_review.go weekly-vpn-plan "${args[@]}"
       - name: Preserve weekly VPN plan
         if: steps.vpn_plan.outcome == 'success'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

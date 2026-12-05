@@ -12,6 +12,14 @@ sealed build manifest, not a manifest downloaded from the mutable CDN.
 Delivery mismatch fails the post-publish job; no blind rollback. Scheduled
 failures create/update an issue. Normal semantic review skips are not failures.
 
+## Stage 2a — bounded UNKNOWN rotation
+
+Scheduled runs select one of nine stable partitions of the 327-name archived
+snapshot (36–37 names per Monday; existing 20-host matrix shards). Use the
+run creation date so a rerun does not advance the partition. Preserve published
+exact/suffix types; report names no longer explicitly present. Reject compacted
+roots. This is observation-only; no failure counter or auto-deletion is enabled.
+
 ## Later stages — proposed acceptance policy, not implemented here
 * uTLS Chrome and HTTP/2 with verified hostname, CA validation, bounded
   redirects and no fallback to insecure TLS; compare two distinct verified
