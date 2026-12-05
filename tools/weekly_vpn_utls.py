@@ -1,0 +1,98 @@
+#!/usr/bin/env python3
+"""Invoke the Go probe only during a verified RU OpenVPN tunnel callback."""
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+from ipaddress import ip_address
+from weekly_vpn_classify import classify
+from weekly_vpn_plan import valid_host, compacted, BATCH_SIZE
+
+def measure(rows, binary, prefixes, tun):
+    names = [row["host"] for row in rows]
+    if (not 1 <= len(names) <= BATCH_SIZE or len(set(names)) != len(names)
+            or any(not valid_host(h) or compacted(h) for h in names)
+            or any(row["url"] != "https://"+row["host"]+"/" for row in rows)):
+        raise ValueError("invalid measurement shard")
+    run = subprocess.run([str(binary), "--interface", tun, "--timeout", "12s",
+                          "--concurrency", "20", "--ru-prefixes", str(prefixes)],
+                         input=json.dumps(names), text=True, capture_output=True, timeout=26, check=True)
+    obs = [json.loads(line) for line in run.stdout.splitlines()]
+    if len(obs)!=len(names) or {o["host"] for o in obs}!=set(names):
+        raise ValueError("Go probe result partition mismatch")
+    return {o["host"]:o for o in obs}
+
+def main():
+    adapter_path = Path(sys.argv[1]).resolve()
+    binary = Path(os.environ["UTLS_PROBE"]).resolve()
+    prefixes = Path(os.environ["UTLS_RU_PREFIXES"]).resolve()
+    if not binary.is_file() or not os.access(binary,os.X_OK) or not prefixes.is_file():
+        raise ValueError("probe binary or prefix snapshot unavailable")
+    sys.path.insert(0,str(adapter_path.parent))
+    import vpnobratno_get as adapter
+    adapter.MAX_TARGETS=BATCH_SIZE
+    original_catalogue=adapter.catalogue
+    original_attach=adapter.attach
+    def one_control(rows):
+        catalogue=original_catalogue(rows)
+        catalogue["targets"]=catalogue["targets"][:1]
+        return catalogue
+    def attach(transport,rows,observations_path,exclude_asns=(),tls_compare=None,primary_timeout=None):
+        skipped=original_attach(transport,rows,observations_path,exclude_asns,tls_compare,primary_timeout)
+        wait=transport.wait_for_tunnel
+        active={"tun":None}
+        def capture(*args,**kwargs):
+            active["tun"]=None
+            active["tun"]=adapter.tunnel_interface(wait(*args,**kwargs))
+            return active["tun"]
+        transport.wait_for_tunnel=capture
+        upstream_run=transport.run
+        def budget(config):
+            config.request_timeout=30
+            return upstream_run(config)
+        transport.run=budget
+        def batch_target(target,exit_info,_networks,timeout):
+            asn=int(exit_info.get("asn") or 0)
+            address=ip_address(exit_info["ip"])
+            if (not active["tun"] or exit_info.get("country")!="RU" or exit_info.get("asn_conflict") is not False
+                    or asn<=0 or asn in exclude_asns or exit_info.get("verified_by_sources",0)<2
+                    or address.version!=4 or not address.is_global or address.is_multicast):
+                raise transport.ProbeError("VPN exit verification failed")
+            try:
+                observations=measure(rows,binary,prefixes,active["tun"])
+            except (ValueError,OSError,subprocess.SubprocessError) as exc:
+                raise transport.ProbeError("uTLS probe failed: "+type(exc).__name__) from exc
+            answered=0
+            with observations_path.open("a",encoding="utf-8") as stream:
+                for row in rows:
+                    obs=observations[row["host"]]
+                    verdict,reason=classify(obs)
+                    hop=obs["hops"][-1] if obs.get("hops") else {}
+                    status=hop.get("http")
+                    tls=0 if hop.get("tls_verified") is True else None
+                    ok=bool(status and tls==0)
+                    answered+=ok
+                    record=dict(host=row["host"],url=row["url"],rule=row["rule"],type=row["type"],
+                        vpn_country="RU",vpn_asn=asn,vpn_exit_ip=str(address),asn_conflict=False,
+                        verified_by_sources=exit_info["verified_by_sources"],engine="utls-chrome",
+                        state="available" if verdict=="ALIVE_RU" else verdict,http=status,tls_verify_result=tls,
+                        curl_exit=0 if ok else -1,observed_at=obs["observed_at"],http_method="GET",
+                        verdict=verdict,reason=reason,evidence=obs,source_run=os.environ.get("GITHUB_RUN_ID"),
+                        source_sha=os.environ.get("GITHUB_SHA"),source_attempt=os.environ.get("GITHUB_RUN_ATTEMPT"))
+                    stream.write(json.dumps(record,ensure_ascii=False)+"\n")
+            print("UTLS_BATCH",json.dumps({"requested":len(rows),"completed":len(observations),"http":answered,"asn":asn}),flush=True)
+            return {"SOURCE":"vpn_gate","OBSERVED_AT":transport.utc_now(),"TARGET_ID":target["id"],
+                "TARGET_DOMAIN":target["domain"],"DNS_A_RESULT":"BATCH","DNS_A_ADDRESSES":"",
+                "DNS_AAAA_RESULT":"BATCH","DNS_AAAA_ADDRESSES":"",
+                "HTTPS_RESULT":"HTTP_RESPONSE" if answered else "INCONCLUSIVE","HTTP_STATUS":"",
+                "EXIT_IP":str(address),"EXIT_COUNTRY":"RU","EXIT_ASN":asn,"EXIT_ORG":exit_info.get("org","")}
+        transport.test_target=batch_target
+        return skipped
+    adapter.catalogue=one_control
+    adapter.attach=attach
+    sys.argv=[str(adapter_path),*sys.argv[2:]]
+    return adapter.main()
+
+if __name__=="__main__":
+    raise SystemExit(main())

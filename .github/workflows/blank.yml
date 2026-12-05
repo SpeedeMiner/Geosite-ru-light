@@ -179,6 +179,7 @@ jobs:
 
           python3 -m unittest discover -s tools -p 'test_*.py'
           go test ./...
+          (cd tools/utls-probe && go test -mod=readonly ./...)
           go build -o /tmp/ru-geosite-filter ./tools/ru-geosite-filter
           go build -o /tmp/geosite-delta ./tools/geosite-delta
           echo "Filter compiled and policy-tested successfully."
@@ -487,8 +488,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: 88abab64aaaf994f8a332894fb2e822c445aa4fb
-          path: .vpn-pilot/audit
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -528,6 +527,8 @@ jobs:
           (cd .vpn-pilot/geoip-release && sha256sum -c geoip_RU.dat.sha256sum)
           (cd .vpn-pilot/upstream/.github/reachability/inventory && GOTOOLCHAIN=local go build -mod=mod -o "$RUNNER_TEMP/vpn-inventory" .)
           "$RUNNER_TEMP/vpn-inventory" .vpn-pilot/geoip-release/geoip_RU.dat .vpn-pilot/inventory.tsv
+          (cd tools/utls-probe && GOTOOLCHAIN=local go build -mod=readonly -o "$RUNNER_TEMP/utls-probe" .)
+          test -s .vpn-pilot/geoip-release/geoip_RU_company_asn_core_bgp_prefixes.txt
       - name: Measure DNS and HTTPS via two verified Russian ASNs
         timeout-minutes: 10
         run: |
@@ -538,8 +539,9 @@ jobs:
           [[ "$rows" =~ ^[0-9]+$ ]] && (( rows >= 1 && rows <= 20 ))
           upstream="$PWD/.vpn-pilot/upstream/.github/reachability"
           sudo env GITHUB_SHA="$GITHUB_SHA" GITHUB_RUN_ID="$GITHUB_RUN_ID" GITHUB_RUN_ATTEMPT="$GITHUB_RUN_ATTEMPT" PYTHONDONTWRITEBYTECODE=1 \
+            UTLS_PROBE="$RUNNER_TEMP/utls-probe" UTLS_RU_PREFIXES="$PWD/.vpn-pilot/geoip-release/geoip_RU_company_asn_core_bgp_prefixes.txt" \
             bash "$upstream/vpn_netns_exec.sh" -- timeout --signal=TERM --kill-after=6s 8m \
-              "$RUNNER_TEMP/vpn-venv/bin/python" -B .vpn-pilot/audit/tools/vpn_targeted_wrapper.py "$AUDIT/vpnobratno_get.py" "$plan" .vpn-pilot/inventory.tsv \
+              "$RUNNER_TEMP/vpn-venv/bin/python" -B tools/weekly_vpn_utls.py "$AUDIT/vpnobratno_get.py" "$plan" .vpn-pilot/inventory.tsv \
                 "$upstream" .vpn-pilot/reports/main --exits 2 --attempts 6 --connect-timeout 16
       - name: Preserve VPN observations and exit evidence
         if: always()
