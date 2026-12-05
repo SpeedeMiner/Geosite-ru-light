@@ -2,8 +2,10 @@ import hashlib
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
+import subprocess
 
-from fetch_geoip_corporate import REPO, NAMES, select_tag, release_assets, fetch
+from fetch_geoip_corporate import REPO, NAMES, select_tag, release_assets, fetch, api, download
 
 class GeoIPCorporateFetchTest(unittest.TestCase):
     def test_version_order(self):
@@ -57,3 +59,30 @@ class GeoIPCorporateFetchTest(unittest.TestCase):
         release["assets"][0]["digest"] = None
         with self.assertRaises(ValueError):
             release_assets(release, tag)
+
+    @patch("fetch_geoip_corporate.subprocess.run")
+    def test_api_auth_scoped_and_not_in_argv(self, run):
+        run.return_value = subprocess.CompletedProcess([], 0, stdout=b"[]")
+        for env, expected in [({"GITHUB_TOKEN": "ghs_first", "GH_TOKEN": "ghs_second"}, b"Authorization: Bearer ghs_first\n"),
+                              ({"GH_TOKEN": "ghs_second"}, b"Authorization: Bearer ghs_second\n"),
+                              ({"GITHUB_TOKEN": "v1.test-token"}, b"Authorization: Bearer v1.test-token\n"),
+                              ({}, None)]:
+            with patch.dict("os.environ", env, clear=True):
+                self.assertEqual(api("git/matching-refs/tags/latest-geoip-client-v"), [])
+                args, kwargs = run.call_args
+                self.assertEqual(kwargs["input"], expected)
+                self.assertEqual(args[0][-1], f"https://api.github.com/repos/{REPO}/git/matching-refs/tags/latest-geoip-client-v")
+                self.assertNotIn("-L", args[0])
+                self.assertNotIn("ghs_first", " ".join(args[0]))
+                self.assertNotIn("ghs_second", " ".join(args[0]))
+                download("https://github.com/example/asset", Path("fixture"))
+                args, kwargs = run.call_args
+                self.assertNotIn("--header", args[0])
+                self.assertNotIn("input", kwargs)
+
+    @patch("fetch_geoip_corporate.subprocess.run")
+    def test_api_rejects_header_injection(self, run):
+        with patch.dict("os.environ", {"GITHUB_TOKEN": "token\nInjected: yes"}, clear=True):
+            with self.assertRaises(ValueError):
+                api("git/matching-refs/tags/latest-geoip-client-v")
+        run.assert_not_called()

@@ -8,6 +8,7 @@ reject races rather than silently accepting mixed revisions.
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -22,10 +23,20 @@ LIMIT = 2 * 1024 * 1024
 
 def api(path):
     url = f"https://api.github.com/repos/{REPO}/{path}"
-    # No credentials or redirect following are required for public API metadata.
-    result = subprocess.run(["curl", "-fsS", "--retry", "2", "--connect-timeout", "10",
-                             "--max-time", "20", "--max-filesize", "8388608", url],
-                            check=True, capture_output=True)
+    # Send credentials only to the fixed API origin, never to asset downloads.
+    # Pass the header on stdin, not on the command line; do not follow redirects.
+    token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
+    args = ["curl", "-fsS", "--retry", "2", "--connect-timeout", "10",
+            "--max-time", "20", "--max-filesize", "8388608",
+            "--header", "Accept: application/vnd.github+json",
+            "--header", "X-GitHub-Api-Version: 2022-11-28"]
+    header = None
+    if token:
+        if not re.fullmatch(r"[A-Za-z0-9._~+/\-]+=*", token):
+            raise ValueError("invalid GitHub API token format")
+        args += ["--header", "@-"]
+        header = f"Authorization: Bearer {token}\n".encode("ascii")
+    result = subprocess.run(args + [url], input=header, check=True, capture_output=True)
     return json.loads(result.stdout)
 
 def select_tag(refs):

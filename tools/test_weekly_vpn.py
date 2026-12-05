@@ -2,7 +2,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
-from weekly_vpn_plan import make_plan, parse_delta, held_roots, rotation, ROTATION_ANCHOR
+from weekly_vpn_plan import make_plan, parse_delta, held_roots, rotation, ROTATION_ANCHOR, BATCH_SIZE
 from datetime import timedelta
 from weekly_vpn_collect import collect
 
@@ -70,3 +70,23 @@ class WeeklyVPNTest(unittest.TestCase):
             self.assertEqual(data["targets"][0]["cohort"], "weekly_unknown")
             self.assertEqual(data["targets"][0]["type"], "full")
             self.assertEqual(data["rotation"]["partition"], 0)
+
+    def test_mixed_weekly_plan_respects_shard_budget(self):
+        import csv
+        delta = [f"delta{i}.example.net" for i in range(85)]
+        held = [f"held{i}.example.org" for i in range(71)]
+        unknown = [(f"unknown{i}.example.com", "full") for i in range(37)]
+        report = "## RU — added effective rules (85)\n" + "\n".join(
+            f"- `full:{host}`" for host in delta)
+        with tempfile.TemporaryDirectory() as tmp:
+            plan = Path(tmp) / "plan"
+            batches = make_plan(report, held, plan, unknown)
+            self.assertEqual(len(batches), 10)
+            sizes = []
+            for batch in batches:
+                with (plan / f"batch-{batch:03d}.tsv").open(newline="") as stream:
+                    sizes.append(len(list(csv.DictReader(stream, delimiter="\t"))))
+            self.assertEqual(sum(sizes), 193)
+            self.assertEqual(max(sizes), BATCH_SIZE)
+            self.assertEqual(min(sizes), 13)
+            self.assertLessEqual(BATCH_SIZE, 24)

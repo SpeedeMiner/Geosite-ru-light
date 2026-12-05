@@ -35,21 +35,37 @@ def manifest(path, expected_sha):
         raise ValueError("release artifact contract changed")
     return entries
 
+# Absolute offsets from each channel's first attempt. Only failed assets
+# are retried. A shared schedule avoids multiplying the sleep by worker waves.
+RELEASE_RETRIES = (0, 15, 45, 90)
+CDN_RETRIES = (0, 15, 45, 105, 195, 315, 435, 555)
+MAX_WORKERS = 16
+
 def verify(item):
     url, expected = item
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "asset"
-        for attempt in range(4):
-            try:
-                subprocess.run(["curl", "-fsSL", "--connect-timeout", "8", "--max-time", "20",
-                                "--max-filesize", "2097152", "-o", str(path), url], check=True)
-                if digest(path) == expected:
-                    return None
-            except (OSError, subprocess.SubprocessError):
-                pass
-            if attempt < 3:
-                time.sleep(5 * (attempt + 1))
-    return url
+        try:
+            subprocess.run(["curl", "-fsSL", "--connect-timeout", "8", "--max-time", "15",
+                            "--max-filesize", "2097152", "-o", str(path), url], check=True)
+            return digest(path) == expected
+        except (OSError, subprocess.SubprocessError):
+            return False
+
+def verify_channel(jobs, offsets, *, check=verify, clock=time.monotonic, sleep=time.sleep):
+    pending = list(jobs)
+    started = clock()
+    with concurrent.futures.ThreadPoolExecutor(max_workers=MAX_WORKERS) as pool:
+        for offset in offsets:
+            if not pending:
+                break
+            delay = started + offset - clock()
+            if delay > 0:
+                sleep(delay)
+            results = list(pool.map(check, pending))
+            pending = [item for item, ok in zip(pending, results) if not ok]
+            print(f"Delivery retry offset={offset}s: {len(pending)} pending", flush=True)
+    return [url for url, _ in pending]
 
 def main():
     import sys
@@ -59,11 +75,15 @@ def main():
         raise ValueError("invalid repository")
     release = f"https://github.com/{repo}/releases/download/latest-optimized"
     cdn = f"https://cdn.jsdelivr.net/gh/{repo}@release"
-    jobs = [(f"{release}/{name}", value) for name, value in entries.items()]
-    jobs += [(f"{cdn}/{name}", value) for name, value in entries.items() if CDN.fullmatch(name)]
-    with concurrent.futures.ThreadPoolExecutor(max_workers=12) as pool:
-        failed = [url for url in pool.map(verify, jobs) if url]
-    summary = f"Delivery verification: {len(jobs)-len(failed)}/{len(jobs)} downloads matched sealed SHA-256."
+    release_jobs = [(f"{release}/{name}", value) for name, value in entries.items()]
+    cdn_jobs = [(f"{cdn}/{name}", value) for name, value in entries.items() if CDN.fullmatch(name)]
+    # Independent channels: a slow CDN must not postpone release verification.
+    with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+        release_result = pool.submit(verify_channel, release_jobs, RELEASE_RETRIES)
+        cdn_result = pool.submit(verify_channel, cdn_jobs, CDN_RETRIES)
+        failed = release_result.result() + cdn_result.result()
+    total = len(release_jobs) + len(cdn_jobs)
+    summary = f"Delivery verification: {total-len(failed)}/{total} downloads matched sealed SHA-256."
     print(summary)
     with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as out:
         out.write(summary + "\n")

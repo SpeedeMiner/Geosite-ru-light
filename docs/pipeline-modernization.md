@@ -58,3 +58,21 @@ This remains review-only; CT expansion is not implemented.
 
 No production publication or policy change is authorized by this Stage 1 PR
 until CI is green and it is merged through the ordinary process.
+
+## Stage 1 pre-merge hardening
+
+- Delivery uses independent per-channel retry schedules. CDN attempts start
+  at offsets 0, 15, 45, 105, 195, 315, 435 and 555 seconds (9m15s).
+  Already verified assets are not retried. Both channels use the original
+  sealed manifest and bounded 15-second requests; the job has 15 minutes.
+- The post-publish job requires successful build and publish on main, never PR.
+- The schedule alert is failure-only (not skipped/review-pending), with
+  issues: write. No alert is emitted for normal semantic review by itself.
+- The VPN shard limit remains 20, below the pinned 24-worker batch capacity.
+  A runner-side check rejects oversize/empty shards. Preparation is capped
+  at 8 minutes, measurement at 10 (inner timeout 8), job at 25. A 193-host
+  scenario (85 delta + 71 held + 37 UNKNOWN) produces 10 shards, 3 waves at
+  max-parallel 4. Live VPN availability is not guaranteed by these bounds.
+- Corporate metadata requests use GITHUB_TOKEN or GH_TOKEN, only for the
+  fixed API host without redirects; assets remain anonymous. Token is
+  passed on stdin to curl, never in the URL, argv or receipts.
