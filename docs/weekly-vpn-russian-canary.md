@@ -16,7 +16,9 @@ research adapter. The local fail-closed admission hook inserts one callback
 after corroborated exit metadata but before the quota increment, bounded by
 the existing attempt/run deadline with four seconds reserved for the cached
 target callback. Rejected post-canary attempts consume attempt budget, not
-the two-exit quota, and their observations never reach the output. The original
-adapter continues to reject repeated ASNs. No upstream repository edits, no
+the two-exit quota, and their observations never reach the output. The local admission gate now rejects excluded or already accepted ASNs/IPs;
+no early reservation by the research adapter is installed. A failed pre/post
+canary leaves both unreserved, allowing another endpoint in that ASN to be
+tried, but two accepted exits must be distinct. No upstream repository edits, no
 network isolation changes and no increased attempt or run budgets. A complete
 negative batch on two healthy exits remains valid evidence.

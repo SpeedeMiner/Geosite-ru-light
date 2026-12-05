@@ -6,6 +6,8 @@ Insert exactly one bounded callback at that point in its in-memory function;
 never modify the checked-out upstream, firewall, routes or time budgets.
 A changed source layout fails closed rather than silently accepting exits.
 """
+from collections import Counter
+from ipaddress import ip_address
 import inspect
 import textwrap
 
@@ -48,3 +50,30 @@ def validate_batch(asn,probe,scan,check):
     # No observations leave this function if either canary fails, including
     # a negative-only batch: HTTP success is not a condition of admission.
     return observations,pre,post
+
+class ExitAdmission:
+    """Only healthy, complete batches reserve a public RU exit IP and ASN."""
+
+    def __init__(self, excluded=()):
+        self.excluded=frozenset(int(asn) for asn in excluded)
+        self.asns=set()
+        self.ips=set()
+        self.skipped=Counter()
+
+    def measure(self, info, probe, scan, check):
+        asn=int(info.get("asn") or 0)
+        address=ip_address(info["ip"])
+        if (info.get("country")!="RU" or info.get("asn_conflict") is not False
+                or asn<=0 or info.get("verified_by_sources",0)<2
+                or address.version!=4 or not address.is_global or address.is_multicast):
+            raise ValueError("VPN exit verification failed")
+        if asn in self.excluded or asn in self.asns or str(address) in self.ips:
+            self.skipped[asn]+=1
+            raise ValueError(f"GeoSite exit AS{asn} excluded or already accepted")
+        observations,pre,post=validate_batch(asn,probe,scan,check)
+        # Failed attempts reserve neither ASN nor IP. A subsequent VPN
+        # endpoint in the same ASN may be retried; two accepted exits must
+        # still have distinct ASN and IP. Upstream quota follows this gate.
+        self.asns.add(asn)
+        self.ips.add(str(address))
+        return asn,str(address),observations,pre,post

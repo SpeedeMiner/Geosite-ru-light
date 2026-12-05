@@ -8,7 +8,7 @@ import sys
 from ipaddress import ip_address
 from weekly_vpn_classify import classify
 from weekly_vpn_canary import check
-from weekly_vpn_admission import install_admission_gate, validate_batch
+from weekly_vpn_admission import install_admission_gate, ExitAdmission
 from weekly_vpn_plan import valid_host, compacted, BATCH_SIZE
 
 def measure(rows, binary, prefixes, tun):
@@ -69,16 +69,16 @@ def main():
     import vpnobratno_get as adapter
     adapter.MAX_TARGETS=BATCH_SIZE
     original_catalogue=adapter.catalogue
-    original_attach=adapter.attach
     def one_control(rows):
         catalogue=original_catalogue(rows)
         catalogue["targets"]=catalogue["targets"][:1]
         return catalogue
     def attach(transport,rows,observations_path,exclude_asns=(),tls_compare=None,primary_timeout=None):
-        skipped=original_attach(transport,rows,observations_path,exclude_asns,tls_compare,primary_timeout)
+        # Do not install the research adapter's early ASN reservation.
+        # Its pinned main still validates the upstream hashes and namespace.
+        admission=ExitAdmission(exclude_asns)
         wait=transport.wait_for_tunnel
         active={"tun":None,"batch":None}
-        accepted_ips=set()
         def capture(*args,**kwargs):
             active.update(tun=None,batch=None)
             active["tun"]=adapter.tunnel_interface(wait(*args,**kwargs))
@@ -86,22 +86,17 @@ def main():
         transport.wait_for_tunnel=capture
 
         def admit(exit_info):
-            # The pinned upstream has already corroborated country, address
-            # and ASN and the original adapter has rejected duplicate ASNs.
-            asn=int(exit_info.get("asn") or 0)
-            address=ip_address(exit_info["ip"])
-            if (not active["tun"] or exit_info.get("country")!="RU" or exit_info.get("asn_conflict") is not False
-                    or asn<=0 or asn in exclude_asns or exit_info.get("verified_by_sources",0)<2
-                    or address.version!=4 or not address.is_global or address.is_multicast
-                    or str(address) in accepted_ips):
+            # The upstream has reconciled metadata and RIPEstat origins
+            # before this hook. Reject invalid metadata and duplicates
+            # here, not during network_info (which is too early).
+            if not active["tun"]:
                 raise transport.ProbeError("VPN exit verification failed")
             try:
-                observations,pre,post=validate_batch(
-                    asn,lambda names:probe_names(names,binary,prefixes,active["tun"],canary=True),
+                active["batch"]=admission.measure(
+                    exit_info,lambda names:probe_names(names,binary,prefixes,active["tun"],canary=True),
                     lambda:measure(rows,binary,prefixes,active["tun"]),check)
-            except (ValueError,OSError,subprocess.SubprocessError) as exc:
+            except (KeyError,TypeError,ValueError,OSError,subprocess.SubprocessError) as exc:
                 raise transport.ProbeError(str(exc)) from exc
-            active["batch"]=(asn,str(address),observations,pre,post)
 
         install_admission_gate(transport,admit)
         upstream_run=transport.run
@@ -135,7 +130,6 @@ def main():
                         verdict=verdict,reason=reason,tls_trust_store=hop.get("tls_trust_store"),evidence=obs,canary={"pre":pre,"post":post},source_run=os.environ.get("GITHUB_RUN_ID"),
                         source_sha=os.environ.get("GITHUB_SHA"),source_attempt=os.environ.get("GITHUB_RUN_ATTEMPT"))
                     stream.write(json.dumps(record,ensure_ascii=False)+"\n")
-            accepted_ips.add(str(address))
             print("UTLS_BATCH",json.dumps({"requested":len(rows),"completed":len(observations),"http":answered,"asn":asn}),flush=True)
             return {"SOURCE":"vpn_gate","OBSERVED_AT":transport.utc_now(),"TARGET_ID":target["id"],
                 "TARGET_DOMAIN":target["domain"],"DNS_A_RESULT":"BATCH","DNS_A_ADDRESSES":"",
@@ -143,7 +137,7 @@ def main():
                 "HTTPS_RESULT":"HTTP_RESPONSE" if answered else "INCONCLUSIVE","HTTP_STATUS":"",
                 "EXIT_IP":str(address),"EXIT_COUNTRY":"RU","EXIT_ASN":asn,"EXIT_ORG":exit_info.get("org","")}
         transport.test_target=batch_target
-        return skipped
+        return admission.skipped
     adapter.finish_code=finish_evidence_code
     adapter.catalogue=one_control
     adapter.attach=attach
