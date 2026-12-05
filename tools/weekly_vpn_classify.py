@@ -1,5 +1,6 @@
 """Conservative classification of bounded uTLS evidence; no rule authorization."""
 import re
+import unicodedata
 from urllib.parse import urlsplit
 
 TLS_TRUST_STORES = frozenset(("system","russian_trusted_ca"))
@@ -68,7 +69,7 @@ def verified_truncated_document(h,final_url):
             a=dict(attrs)
             if tag=="meta":
                 key=a.get("property") or a.get("name")
-                if key in {"og:url","og:title","description","og:description"}:
+                if key in {"og:url","og:title","og:site_name","description","og:description"}:
                     self.fields[key]=a.get("content","")
             elif tag=="link" and "canonical" in (a.get("rel") or "").lower().split():
                 self.fields["canonical"]=a.get("href","")
@@ -83,10 +84,28 @@ def verified_truncated_document(h,final_url):
         final=identity(final_url)
         title=str(h.get("title","")).strip()
         description=p.fields.get("description") or p.fields.get("og:description") or ""
+        og_title=p.fields.get("og:title","").strip()
+        # SEO and social titles may differ (as on the captured T-Bank
+        # homepage). The alternative requires both titles to explicitly
+        # identify the same independently declared brand, two substantive
+        # descriptions, and an actually full-sized truncated sample.
+        def normalized(value):
+            return re.sub(r"[^\w]+"," ",unicodedata.normalize("NFKC",value).casefold()).strip()
+        brand=normalized(p.fields.get("og:site_name",""))
+        def branded(value):
+            value=normalized(value)
+            return bool(brand and value.startswith(brand+" ") and len(value)>len(brand)+8)
+        consistent_titles=(og_title==title or (
+            len(brand.replace(" ",""))>=4 and branded(title) and branded(og_title)
+            and len(og_title)>=12 and not ERROR_PAGE.search(og_title)
+            and len(p.fields.get("description","").strip())>=30
+            and len(p.fields.get("og:description","").strip())>=30
+            and len(str(h.get("body_sample","")).encode("utf-8"))>=32000
+        ))
         return bool(final and identity(p.fields.get("canonical",""))==final
                     and identity(p.fields.get("og:url",""))==final
                     and len(title)>=12 and not ERROR_PAGE.search(title)
-                    and p.fields.get("og:title","").strip()==title
+                    and consistent_titles
                     and len(description.strip())>=30)
     except (ValueError,TypeError,AttributeError):
         return False

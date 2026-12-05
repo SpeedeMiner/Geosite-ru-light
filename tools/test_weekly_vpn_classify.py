@@ -135,3 +135,44 @@ class ClassifierTest(unittest.TestCase):
         self.assertEqual(classify(ev)[0],"UNKNOWN")
         h["tls_trust_store"]=[]
         self.assertEqual(classify(ev)[0],"UNKNOWN")
+
+    def test_captured_tbank_truncated_head_distinct_brand_titles(self):
+        # Metadata shape from run 47544087534, AS12389. The real response
+        # ended inside CSS, not a visible body or a generic SPA shell.
+        url="https://www.tbank.ru/"
+        title="Т-Банк — Кредитные и дебетовые карты, кредиты для бизнеса и физических лиц | Тинькофф"
+        og="Т‑Банк — финансовые услуги для физических и юридических лиц"
+        head=('<!DOCTYPE html><html lang="ru"><head><title>'+title+'</title>'
+              '<meta property="og:title" content="'+og+'">'
+              '<meta property="og:site_name" content="Т‑Банк">'
+              '<meta property="og:description" content="Лучший банк 2024 года по версии Банки.ру. Входит в топ-5 лучших цифровых банков мира в 2025 году">'
+              '<meta name="description" content="Оформление онлайн и бесплатная доставка: кредитные и дебетовые карты, кредиты и другие услуги">'
+              '<link rel="canonical" href="https://www.tbank.ru">'
+              '<meta property="og:url" content="https://www.tbank.ru"><style>')
+        body=head+"a"* (32768-len(head.encode("utf-8")))
+        ev=evidence(301,headers={"location":"https://www.online-service-account.com/"})
+        ev.update(host="online-service-account.com",redirect_verified=True,final_url=url)
+        ev["hops"][0]["tls_trust_store"]="system"
+        ev["hops"].append(evidence(307,headers={"location":url})["hops"][0])
+        ev["hops"][1]["tls_trust_store"]="system"
+        h=evidence(200,body,title=title,headers={"content-type":"text/html"})["hops"][0]
+        h.update(truncated=True,tls_trust_store="russian_trusted_ca",url=url)
+        ev["hops"].append(h)
+        self.assertEqual(classify(ev),("INFRA_EXPECTED","corporate_https_redirect"))
+        for changed in (body.replace("Т‑Банк — финансовые","Другая компания — финансовые"),
+                        body.replace('content="Т‑Банк"','content="Другой сайт"'),
+                        body.replace('href="https://www.tbank.ru"','href="https://example.net"'),
+                        body.replace('property="og:description"','property="other"'),
+                        head):
+            h["body_sample"]=changed
+            self.assertEqual(classify(ev)[0],"UNKNOWN")
+        h["body_sample"]=body.replace("<style>","<script>var __jhash_='test'</script><style>")
+        self.assertEqual(classify(ev)[0],"GEO_OR_WAF_BLOCKED")
+        h["body_sample"]=body.replace("<style>","this domain is parked<style>")
+        self.assertEqual(classify(ev)[0],"PARKED")
+        h["body_sample"]=body;h["truncated"]=False
+        self.assertEqual(classify(ev)[0],"UNKNOWN")
+        h["truncated"]=True;ev["redirect_verified"]=False
+        self.assertEqual(classify(ev)[0],"UNKNOWN")
+        ev.update(host="fp.hybrid.ai",hops=[dict(h,body_sample="<html><body></body></html>")])
+        self.assertEqual(classify(ev)[0],"UNKNOWN")

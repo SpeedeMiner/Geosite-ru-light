@@ -176,6 +176,7 @@ def main():
     if report["event"]=="pull_request" and {r["host"] for r in report["rows"]}=={"online-service-account.com","nspk.com","ok.games"}:
         for row in report["rows"]:
             print("VPN_TLS_PILOT "+json.dumps({k:row[k] for k in ("host","verdict","asn_verdicts","tls_trust_store")},sort_keys=True))
+        print("VPN_TLS_EXPECTATIONS "+json.dumps({"online-service-account.com":"INFRA_EXPECTED","nspk.com":"ALIVE_RU","ok.games":"HTTPS_INVALID"},sort_keys=True))
     from collections import Counter
     for cohort in sorted({r["cohort"] for r in report["rows"]}):
         rows=[r for r in report["rows"] if r["cohort"]==cohort]
