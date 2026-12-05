@@ -49,7 +49,6 @@ on:
 # Change these together in the PR preparing the next numbered release.
 env:
   FULL_WEEKLY_RUN: ${{ (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main') }}
-  GEOSITE_ROLLING_ONLY: ${{ (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main')) }}
   NUMBERED_RELEASE: v11.21
   NUMBERED_DAT_SHA: 9ba9b99c015a131f813b376ff4aa55ee1ae6fcd62b12c946e52dfb8889294801
   NUMBERED_RECOVERY_BASELINE: v11.20
@@ -204,7 +203,7 @@ jobs:
         run: |
           set -euo pipefail
 
-          python3 -m unittest discover -s tools -p 'test_*.py'
+          env -u FULL_WEEKLY_RUN -u GEOSITE_ROLLING_ONLY -u WEEKLY_CYCLE_DATE python3 -m unittest discover -s tools -p 'test_*.py'
           go test ./...
           (cd tools/utls-probe && go test -mod=readonly ./...)
           go build -o /tmp/ru-geosite-filter ./tools/ru-geosite-filter
@@ -297,7 +296,7 @@ jobs:
 
       - name: Plan weekly VPN evidence checks
         id: vpn_plan
-        if: ${{ !cancelled() && ((github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main')) || (github.event_name == 'workflow_dispatch' && !inputs.promotion_publish_only) || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (startsWith(github.head_ref, 'automation/weekly-vpn-') || contains(github.event.pull_request.labels.*.name, 'vpn-live-test')))) }}
+        if: ${{ !cancelled() && steps.semantic_gate.outcome == 'success' && ((github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main')) || (github.event_name == 'workflow_dispatch' && !inputs.promotion_publish_only) || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (startsWith(github.head_ref, 'automation/weekly-vpn-') || contains(github.event.pull_request.labels.*.name, 'vpn-live-test')))) }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -519,6 +518,7 @@ jobs:
           BUNDLE_SHA: ${{ needs.build.outputs.manifest_sha }}
           ROLLING_SHA: ${{ needs.build.outputs.rolling_sha }}
           RECOVERY_SHA: ${{ needs.build.outputs.recovery_sha }}
+          GEOSITE_ROLLING_ONLY: ${{ (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main')) }}
         run: bash tools/publish_geosite_release.sh dist
 
 
@@ -774,7 +774,7 @@ jobs:
   corporate-audit:
     # This job consumes an artifact. No build or publishing step depends on it.
     needs: build
-    if: ${{ !cancelled() && (github.event_name == 'pull_request' || (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main'))) }}
+    if: ${{ !cancelled() && needs.build.result == 'success' && (github.event_name == 'pull_request' || (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main'))) }}
     runs-on: ubuntu-latest
     timeout-minutes: 8
     permissions:

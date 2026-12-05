@@ -1,6 +1,7 @@
 """Exercise the actual workflow gate without downloading fixtures or publishing."""
 from pathlib import Path
 import os
+import hashlib
 import subprocess
 import tempfile
 import textwrap
@@ -26,12 +27,16 @@ class WeeklyReleaseGateTest(unittest.TestCase):
         fake.write_text("#!/bin/sh\nprintf 'semantic delta\\n' > \"$5\"\nexit \"$GATE_RESULT\"\n")
         fake.chmod(0o700)
 
-    def gate(self, event, result, freshness, full=False):
+    def gate(self, event, result, freshness, full=False, identical=True):
         output = self.cwd / "output"
         summary = self.cwd / "summary"
         for path in (output, summary):
             path.write_text("")
+        fixture = self.cwd / "fixture.dat"
+        fixture.write_bytes(b"candidate")
+        actual = hashlib.sha256(fixture.read_bytes() if identical else b"rolling").hexdigest()
         env = dict(os.environ, GITHUB_EVENT_NAME=event, LIVE_SOURCES_FRESH=freshness,
+                   ACTUAL_SHA=actual,
                    FULL_WEEKLY_RUN="true" if full else "false",
                    GATE_RESULT=str(result), GITHUB_OUTPUT=str(output), GITHUB_STEP_SUMMARY=str(summary),
                    OUTPUT_FILE="fixture.dat", RU_APPROVED_MANIFEST="approved.txt",
@@ -58,6 +63,8 @@ class WeeklyReleaseGateTest(unittest.TestCase):
         self.assertEqual(self.gate("workflow_dispatch",3,"true",True)[:2],(0,"review_pending=true\n"))
         self.assertEqual(self.gate("workflow_dispatch",0,"false",True)[:2],(0,""))
         self.assertEqual(self.gate("workflow_dispatch",1,"true",True)[:2],(1,""))
+        self.assertEqual(self.gate("workflow_dispatch",0,"true",True)[:2],(0,"publish_allowed=true\n"))
+        self.assertEqual(self.gate("workflow_dispatch",0,"true",True,False)[:2],(0,""))
 
     def test_hard_failure_never_publishes(self):
         self.assertEqual(self.gate("schedule", 1, "true")[:2], (1, ""))
