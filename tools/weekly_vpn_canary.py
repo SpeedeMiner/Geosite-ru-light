@@ -2,9 +2,9 @@
 import json
 
 # Independent operators; no enumeration of compacted zones. Explicit controls
-# only, never candidates. Require two of four with verified expected status.
-CONTROLS={"example.com":200,"www.iana.org":200,"www.wikipedia.org":200,"www.cloudflare.com":200}
-MIN_PASS=2
+# only, never candidates. Require three of five with verified expected status.
+CONTROLS={"example.com":200,"www.iana.org":200,"www.cloudflare.com":200,"www.cbr.ru":200,"www.rbc.ru":200}
+MIN_PASS=3
 
 def evaluate(observations):
     rows={}
@@ -23,3 +23,16 @@ def check(probe,asn,phase):
     report=evaluate(probe(list(CONTROLS)))
     print("VPN_CANARY "+json.dumps(dict(report,asn=asn,phase=phase),sort_keys=True),flush=True)
     return report
+
+def valid_receipt(receipt):
+    if not isinstance(receipt,dict):return False
+    for phase in ("pre","post"):
+        row=receipt.get(phase)
+        if not isinstance(row,dict) or row.get("status")!="HEALTHY":return False
+        controls=row.get("controls")
+        if not isinstance(controls,dict) or set(controls)!=set(CONTROLS):return False
+        if any(not isinstance(v,dict) or type(v.get("ok")) is not bool for v in controls.values()):return False
+        passed=sum(v["ok"] for v in controls.values())
+        if passed<MIN_PASS or row.get("passed")!=passed:return False
+        if any(v["ok"] and (v.get("http")!=CONTROLS[h] or v.get("error")) for h,v in controls.items()):return False
+    return True

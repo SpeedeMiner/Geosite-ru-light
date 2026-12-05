@@ -18,9 +18,12 @@ def measure(rows, binary, prefixes, tun):
         raise ValueError("invalid measurement shard")
     return probe_names(names,binary,prefixes,tun)
 
-def probe_names(names,binary,prefixes,tun):
-    run = subprocess.run([str(binary), "--interface", tun, "--timeout", "12s",
-                          "--concurrency", "20", "--ru-prefixes", str(prefixes)],
+def probe_names(names,binary,prefixes,tun,canary=False):
+    args=[str(binary), "--interface", tun, "--timeout", "6s" if canary else "15s",
+          "--concurrency", "20", "--ru-prefixes", str(prefixes)]
+    if canary:
+        args.append("--canary")
+    run = subprocess.run(args,
                          input=json.dumps(names), text=True, capture_output=True, timeout=26, check=True)
     obs = [json.loads(line) for line in run.stdout.splitlines()]
     if len(obs)!=len(names) or {o["host"] for o in obs}!=set(names):
@@ -89,7 +92,7 @@ def main():
             info=active["metadata"]
             if info and address==info.get("ip") and info.get("country")=="RU" and active["tun"]:
                 try:
-                    pre=check(lambda names:probe_names(names,binary,prefixes,active["tun"]),
+                    pre=check(lambda names:probe_names(names,binary,prefixes,active["tun"],canary=True),
                               info.get("asn"),"pre")
                 except (ValueError,OSError,subprocess.SubprocessError) as exc:
                     raise transport.ProbeError("VPN_EXIT_DEGRADED pre: "+type(exc).__name__) from exc
@@ -118,7 +121,7 @@ def main():
             if not active["pre"] or active["pre"]["status"]!="HEALTHY":
                 raise transport.ProbeError("VPN_EXIT_DEGRADED missing pre-check")
             try:
-                post=check(lambda names:probe_names(names,binary,prefixes,active["tun"]),asn,"post")
+                post=check(lambda names:probe_names(names,binary,prefixes,active["tun"],canary=True),asn,"post")
             except (ValueError,OSError,subprocess.SubprocessError) as exc:
                 raise transport.ProbeError("VPN_EXIT_DEGRADED post: "+type(exc).__name__) from exc
             if post["status"]!="HEALTHY":

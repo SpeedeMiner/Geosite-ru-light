@@ -117,3 +117,13 @@ class QuarantineTest(unittest.TestCase):
         with patch("check_domain_registration.REQUEST_TIMEOUT",0.02):
             with self.assertRaises(TimeoutError):
                 slow()
+
+class DegradedTests(unittest.TestCase):
+    def test_preserves_streak(self):
+        from copy import deepcopy
+        week=date(2026,12,7)
+        state,_=update(empty(),report(week,101,{"1":"ALIVE_RU","2":"ALIVE_RU"},"weekly_delta"),registry("registered"))
+        previous=deepcopy(state)
+        state,changed=update(state,report(week+timedelta(days=7),102,{"1":"ALIVE_RU","2":"VPN_EXIT_DEGRADED"},"weekly_delta"),registry("registered"))
+        self.assertEqual(state,previous)
+        self.assertFalse(changed)

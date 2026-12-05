@@ -8,6 +8,7 @@ import (
  "net/http/httptest"
  "net/netip"
  "testing"
+ "syscall"
  "time"
 )
 
@@ -45,4 +46,16 @@ func TestRedirectAndBoundedBody(t *testing.T){
 func TestScope(t *testing.T){
  for _,h:=range []string{"a.ru","a.xn--p1ai","a.su","a.kz","localhost","8.8.8.8"}{if validHost(h){t.Fatal(h)}}
  for _,s:=range []string{"127.0.0.1","10.0.0.1","198.18.0.1","::1","fc00::1"}{if public(netip.MustParseAddr(s)){t.Fatal(s)}}
+}
+
+func TestHTTPDiagnosticAndDowngrade(t *testing.T){
+ s:=httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){w.WriteHeader(200)}));defer s.Close()
+ e:=engine{resolve:func(context.Context,string)([]netip.Addr,error){return []netip.Addr{netip.MustParseAddr("8.8.8.8")},nil},
+ dial:func(ctx context.Context,addr string)(net.Conn,error){_,port,_:=net.SplitHostPort(addr);if port=="443"{return nil,syscall.ECONNREFUSED};return (&net.Dialer{}).DialContext(ctx,"tcp",s.Listener.Addr().String())}}
+ ctx,cancel:=context.WithTimeout(context.Background(),4*time.Second);defer cancel()
+ result:=e.probe(ctx,"example.com")
+ if result.Error!="tcp_refused"||result.HTTP80==nil||result.HTTP80.Status!=200{t.Fatalf("%+v",result)}
+ e=localEngine(t,true,func(w http.ResponseWriter,r *http.Request){http.Redirect(w,r,"http://example.com/",302)})
+ result=e.probe(ctx,"example.com")
+ if result.Error!="https_to_http_downgrade"{t.Fatalf("%+v",result)}
 }

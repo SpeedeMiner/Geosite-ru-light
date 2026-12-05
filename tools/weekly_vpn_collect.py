@@ -4,7 +4,7 @@ import argparse
 import csv
 import json
 import hashlib
-from weekly_vpn_classify import SUCCESS
+from weekly_vpn_classify import SUCCESS, PROHIBITED, DEGRADED
 from ipaddress import ip_address
 from weekly_vpn_classify import classify
 from pathlib import Path
@@ -40,6 +40,10 @@ def collect(plan, results):
                     if asn in evidence[host]:
                         raise ValueError("duplicate host/ASN observation")
                     if r.get("engine") == "utls-chrome":
+                        if manifest.get("canary_required"):
+                            from weekly_vpn_canary import valid_receipt
+                            if not valid_receipt(r.get("canary")):
+                                raise ValueError("VPN_EXIT_DEGRADED or missing canary proof")
                         obs = r.get("evidence")
                         if (not isinstance(obs,dict) or obs.get("host") != host or
                                 classify(obs)[0] != r.get("verdict") or
@@ -79,7 +83,7 @@ def collect(plan, results):
         verdicts = {a:classify(r["evidence"])[0] for a,r in new.items()}
         complete = len(new)>=2 and len({r["vpn_exit_ip"] for r in new.values()})>=2
         values = set(verdicts.values())
-        verdict = next(iter(values)) if complete and len(values)==1 else "GEO_OR_WAF_BLOCKED" if complete and "GEO_OR_WAF_BLOCKED" in values else "UNKNOWN"
+        verdict = next(iter(values)) if complete and len(values)==1 else next((v for v in ("PARKED","HTTPS_INVALID","HTTP_ONLY","HTTPS_DOWNGRADE","GEO_OR_WAF_BLOCKED") if complete and v in values),"UNKNOWN")
         proof={}
         if complete:
             for asn,record in new.items():
@@ -101,7 +105,7 @@ def collect(plan, results):
                          research=expected[host].get("research"),core_snapshot=core,
                          distinct_asns=sorted(by_asn), valid_http_asns=replies, available_asns=available,
                          rule_type=expected[host]["type"], verdict=verdict,
-                         legacy_verdict={"INFRA_EXPECTED":"INFRASTRUCTURE","GEO_OR_WAF_BLOCKED":"UNKNOWN"}.get(verdict,verdict), asn_verdicts=verdicts,
+                         legacy_verdict="UNKNOWN" if verdict in PROHIBITED else {"INFRA_EXPECTED":"INFRASTRUCTURE"}.get(verdict,verdict), asn_verdicts=verdicts,
                          utls_complete=complete, contradictory=complete and len(values)>1,
                          last_checked_at=max((r.get('observed_at','') for r in new.values()), default='')))
     return dict(schema_version=2,event=manifest.get("event"),week_key=manifest.get("week_key"),

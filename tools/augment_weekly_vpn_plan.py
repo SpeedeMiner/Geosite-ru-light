@@ -152,6 +152,7 @@ def main():
     for host,rationale in traffic_candidates().items():
         new[host]={"reasons":["direct_traffic_candidate"],"signals":["DOCUMENTED_DIRECT"],"seeds":[],"evidence":rationale}
     out=augment(manifest,categories,reviews,excluded,state,new,fresh=a.fresh,pilot=a.pilot)
+    out["canary_required"]=True
     out["state_tip"]=tip
     out["core_snapshot"]=proof
     a.output.mkdir()
