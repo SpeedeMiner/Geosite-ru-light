@@ -102,11 +102,11 @@ func TestVerifiedCrossSiteRedirectFiveTransitions(t *testing.T){
 }
 
 func TestCanaryDiagnosticScope(t *testing.T) {
- for _,h:=range []string{"rutube.ru","web.max.ru","ozon.ru","lenta.ru","www.interfax.ru","www.kp.ru"} {
+ for _,h:=range []string{"lenta.ru","www.interfax.ru","www.kommersant.ru","www.gismeteo.ru","www.vedomosti.ru","www.gazeta.ru","www.nalog.gov.ru"} {
   if canaryInput(h,false)||!canaryInput(h,true){t.Fatal("diagnostic scope",h)}
  }
  for _,h:=range []string{"evil.ru","max.ru","www.ozon.ru","127.0.0.1"}{
   if canaryInput(h,true){t.Fatal("unexpected input",h)}
  }
- if canaryRedirect("www.ozon.ru",false)||!canaryRedirect("www.ozon.ru",true)||canaryRedirect("evil.ru",true){t.Fatal("diagnostic alias scope")}
+ if canaryRedirect("www.lenta.ru",false)||!canaryRedirect("www.lenta.ru",true)||canaryRedirect("evil.ru",true){t.Fatal("diagnostic alias scope")}
 }

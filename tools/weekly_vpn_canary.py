@@ -7,7 +7,7 @@ from weekly_vpn_classify import classify, valid_tls_trust
 # only, never candidates. Require three of five with verified expected status.
 CONTROLS={"www.rbc.ru":200,"www.cbr.ru":200,"mail.ru":200,"www.rambler.ru":200,"www.rt.ru":200}
 MIN_PASS=3
-DIAGNOSTIC_CANDIDATES=("www.cbr.ru","www.rambler.ru","rutube.ru","web.max.ru","ozon.ru","lenta.ru","www.interfax.ru","www.kp.ru")
+DIAGNOSTIC_CANDIDATES=("www.cbr.ru","www.rambler.ru","lenta.ru","www.interfax.ru","www.kommersant.ru","www.gismeteo.ru","www.vedomosti.ru","www.gazeta.ru","www.nalog.gov.ru")
 
 def evaluate(observations):
     return evaluate_controls(observations,CONTROLS)

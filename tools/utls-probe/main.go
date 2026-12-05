@@ -36,8 +36,8 @@ var canaryHosts = map[string]bool{"www.rbc.ru":true,"www.cbr.ru":true,"mail.ru":
 // Explicit same-site canonical aliases only; never another registrable domain.
 var canaryAliases = map[string]bool{"rbc.ru":true,"cbr.ru":true,"www.mail.ru":true,"rambler.ru":true,"rt.ru":true}
 // Diagnostic candidates are never ordinary canary inputs.
-var diagnosticHosts = map[string]bool{"rutube.ru":true,"web.max.ru":true,"ozon.ru":true,"lenta.ru":true,"www.interfax.ru":true,"www.kp.ru":true}
-var diagnosticAliases = map[string]bool{"www.rutube.ru":true,"www.ozon.ru":true,"www.lenta.ru":true,"interfax.ru":true,"kp.ru":true}
+var diagnosticHosts = map[string]bool{"lenta.ru":true,"www.interfax.ru":true,"www.kommersant.ru":true,"www.gismeteo.ru":true,"www.vedomosti.ru":true,"www.gazeta.ru":true,"www.nalog.gov.ru":true}
+var diagnosticAliases = map[string]bool{"www.lenta.ru":true,"interfax.ru":true,"kommersant.ru":true,"gismeteo.ru":true,"vedomosti.ru":true,"gazeta.ru":true,"nalog.gov.ru":true}
 func canaryInput(host string, diagnostic bool) bool {
  return canaryHosts[host] || (diagnostic && diagnosticHosts[host])
 }

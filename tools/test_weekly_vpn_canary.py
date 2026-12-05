@@ -42,4 +42,4 @@ class CanaryTests(unittest.TestCase):
         self.assertFalse(valid_receipt({"pre":report,"post":report}))
         self.assertEqual(len(calls),2)
         self.assertEqual(set(calls[0]),set(CONTROLS)|set(DIAGNOSTIC_CANDIDATES))
-        self.assertEqual(sum(str(c.args[0]).startswith("VPN_CANARY_CANDIDATE ") for c in printed.call_args_list),16)
+        self.assertEqual(sum(str(c.args[0]).startswith("VPN_CANARY_CANDIDATE ") for c in printed.call_args_list),2*len(DIAGNOSTIC_CANDIDATES))
