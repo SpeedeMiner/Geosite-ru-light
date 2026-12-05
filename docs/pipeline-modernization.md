@@ -130,3 +130,20 @@ until CI is green and it is merged through the ordinary process.
 - Preserve the old aggregate status and expose `legacy_verdict` (including
   INFRASTRUCTURE). Empty service responses require a service-shaped host,
   service content type and a CORE prefix, or explicit protocol identity.
+
+### Stage 2 pre-merge safeguards
+
+- Scheduled failure alerts include quarantine job outcome; skipped jobs and
+  successful no-op writes are not failures.
+- State writes remain deliberately schedule-only on main, with report event,
+  run ID, attempt and SHA checked. Manual dispatch and PRs are read-only.
+  No remote branch: use the current main as the parent; absent seed file
+  initializes an empty schema. Never silently reset lost historical state.
+  The build push trigger is restricted to main.
+- Registry HTTP and WHOIS have a seven-second hard request deadline;
+  DNS uses 2s resolver timeout/4s lifetime and 3s direct query limits.
+  Each domain subprocess has 45s hard deadline; total registration budget
+  360s, four workers in waves, admitting a wave only with >=47s remaining.
+  Preserve all completed observations and keep unscheduled tail pending.
+  Prepare step 10min, push 5min, job 20min. Tests include an actual missing
+  branch and missing seed, same-week idempotence, and mocked budget expiry.

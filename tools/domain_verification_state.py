@@ -4,6 +4,7 @@ from datetime import date, datetime, timedelta
 from concurrent.futures import ThreadPoolExecutor
 import json
 import re
+import time
 from pathlib import Path
 from weekly_vpn_plan import valid_host, compacted
 from weekly_vpn_classify import SUCCESS, FAILURE
@@ -38,7 +39,12 @@ def validate(state):
         datetime.fromisoformat(row["last_checked_at"].replace("Z","+00:00"))
     return state
 
-def update(state,report,registration,workers=4):
+REGISTRATION_DOMAIN_TIMEOUT = 45
+REGISTRATION_BUDGET = 360
+
+def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,clock=time.monotonic):
+    if workers<1 or workers>4 or budget<0:
+        raise ValueError("invalid registration budget")
     # A complete trusted schedule run only. No credit from a manual run,
     # incomplete result matrix, or old aiohttp artifacts.
     validate(state)
@@ -107,16 +113,25 @@ def update(state,report,registration,workers=4):
                 r["consecutive_failure_cycles"]>=3 and r["quarantine_status"]=="quarantined"),
                key=lambda h:(out["domains"][h]["source"]!="unknown_rotation",
                              out["domains"][h]["last_week_key"],h))[:40] if changed else []
+    # Submit only one bounded wave at a time. Reserve the full per-domain
+    # deadline plus a small margin before launching any additional work.
+    # The production callback is a subprocess with a hard 45s timeout.
+    # Never enqueue the entire backlog in an executor.
+    deadline=clock()+budget
     with ThreadPoolExecutor(max_workers=workers) as pool:
-        for host,result in zip(due,pool.map(registration,due)):
-            row=out["domains"][host]
-            row["registration"]=result
-            row["registration_pending"]=False
-            if result.get("status")=="unregistered":
-                row["last_status"]="UNREGISTERED"
-                row["quarantine_status"]="ready_for_unregistered_exclusion"
-            if host not in changed:
-                changed.append(host)
+        for start in range(0,len(due),workers):
+            if deadline-clock()<REGISTRATION_DOMAIN_TIMEOUT+2:
+                break
+            wave=due[start:start+workers]
+            for host,result in zip(wave,pool.map(registration,wave)):
+                row=out["domains"][host]
+                row["registration"]=result
+                row["registration_pending"]=False
+                if result.get("status")=="unregistered":
+                    row["last_status"]="UNREGISTERED"
+                    row["quarantine_status"]="ready_for_unregistered_exclusion"
+                if host not in changed:
+                    changed.append(host)
     validate(out)
     return out,changed
 
@@ -128,6 +143,7 @@ def report_text(state,changed):
     for host in sorted(changed):
         r=state["domains"][host]
         lines.append(f'| {host} | {r["source"]} | {r["last_status"]} | {r["consecutive_success_cycles"]} | {r["consecutive_failure_cycles"]} | {r["quarantine_status"]}' + (" (registration queued)" if r.get("registration_pending") else "") + " |")
+    lines.extend(["", f"Deferred registration checks: {sum(r.get('registration_pending') is True for r in state['domains'].values())}"])
     if not changed:
-        lines.append("| — | — | No new cycles (idempotent) | — | — | — |")
+        lines.insert(5,"| — | — | No new cycles (idempotent) | — | — | — |")
     return "\n".join(lines)+"\n"

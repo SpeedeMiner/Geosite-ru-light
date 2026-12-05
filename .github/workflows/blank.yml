@@ -598,7 +598,7 @@ jobs:
     needs: [build, weekly-vpn-measure, weekly-vpn-collect]
     if: github.event_name == 'schedule' && github.ref == 'refs/heads/main' && needs.weekly-vpn-measure.result == 'success' && needs.weekly-vpn-collect.result == 'success'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     permissions:
       contents: write
     steps:
@@ -612,11 +612,12 @@ jobs:
           name: weekly-vpn-report
           path: .quarantine
       - name: Install bounded registration dependencies
+        timeout-minutes: 2
         run: |
           python3 -m venv "$RUNNER_TEMP/registration"
           "$RUNNER_TEMP/registration/bin/pip" install 'dnspython==2.7.0' 'publicsuffix2==2.20191221'
       - name: Prepare quarantine state and registration evidence
-        timeout-minutes: 12
+        timeout-minutes: 10
         env:
           GH_TOKEN: ${{ github.token }}
           GH_PROMPT_DISABLED: "1"
@@ -625,6 +626,7 @@ jobs:
           "$RUNNER_TEMP/registration/bin/python" tools/persist_domain_verification.py prepare .quarantine/weekly-vpn-report.json .quarantine/state.json .quarantine/receipt.json --summary .quarantine/weekly-quarantine-report.md
           cat .quarantine/weekly-quarantine-report.md >> "$GITHUB_STEP_SUMMARY"
       - name: Persist state only
+        timeout-minutes: 5
         env:
           GH_TOKEN: ${{ github.token }}
           GH_PROMPT_DISABLED: "1"
@@ -752,7 +754,7 @@ jobs:
         run: python3 tools/verify_geosite_distribution.py dist/release-bundle.sha256sum
 
   schedule-alert:
-    needs: [build, publish, post-publish, weekly-vpn-measure, weekly-vpn-collect]
+    needs: [build, publish, post-publish, weekly-vpn-measure, weekly-vpn-collect, weekly-vpn-quarantine]
     if: ${{ always() && github.event_name == 'schedule' && contains(needs.*.result, 'failure') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -768,10 +770,11 @@ jobs:
           DELIVERY_RESULT: ${{ needs.post-publish.result }}
           VPN_RESULT: ${{ needs.weekly-vpn-measure.result }}
           COLLECT_RESULT: ${{ needs.weekly-vpn-collect.result }}
+          QUARANTINE_RESULT: ${{ needs.weekly-vpn-quarantine.result }}
         run: |
           set -euo pipefail
           title="Scheduled GeoSite pipeline failure"
-          body="$(printf 'Run: %s/%s/actions/runs/%s (attempt %s)\n\nBuild: %s\nPublish: %s\nDelivery: %s\nVPN: %s\nCollector: %s\n' "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$BUILD_RESULT" "$PUBLISH_RESULT" "$DELIVERY_RESULT" "$VPN_RESULT" "$COLLECT_RESULT")"
+          body="$(printf 'Run: %s/%s/actions/runs/%s (attempt %s)\n\nBuild: %s\nPublish: %s\nDelivery: %s\nVPN: %s\nCollector: %s\nQuarantine: %s\n' "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$BUILD_RESULT" "$PUBLISH_RESULT" "$DELIVERY_RESULT" "$VPN_RESULT" "$COLLECT_RESULT" "$QUARANTINE_RESULT")"
           issue="$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --limit 100 --search "$title in:title" --json number,title --jq '.[] | select(.title == "Scheduled GeoSite pipeline failure") | .number' | head -n 1)"
           if [[ -n "$issue" ]]; then
             gh issue comment "$issue" --repo "$GITHUB_REPOSITORY" --body "$body"

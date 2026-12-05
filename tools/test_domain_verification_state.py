@@ -76,3 +76,44 @@ class QuarantineTest(unittest.TestCase):
         s,_=update(s,next_run,absent)
         self.assertEqual(len(calls),41)
         self.assertEqual(sum(r["quarantine_status"]=="ready_for_unregistered_exclusion" for r in s["domains"].values()),41)
+
+    def test_wall_clock_budget_keeps_unsubmitted_tail(self):
+        week=date(2026,12,7);v={"1":"UNKNOWN","2":"UNKNOWN"}
+        s=empty();calls=[]
+        def raw(i):
+            data=report(week+timedelta(days=7*i),i+1,v,"weekly_delta")
+            row=data["rows"][0]
+            data["rows"]=[dict(row,host=f"host{n}.example.com") for n in range(9)]
+            data["targets"]=data["utls_complete"]=9
+            return data
+        for i in range(2):
+            s,_=update(s,raw(i),registry("registered"))
+        # First wave admitted, second would exceed remaining 47s reserve.
+        ticks=iter([0,0,15])
+        def absent(host):
+            calls.append(host)
+            return {"status":"unregistered"}
+        s,changed=update(s,raw(2),absent,budget=60,clock=lambda:next(ticks))
+        self.assertEqual(len(calls),4)
+        self.assertEqual(len(changed),9)
+        self.assertEqual(sum(r.get("registration_pending",False) for r in s["domains"].values()),5)
+        self.assertEqual(sum(r["quarantine_status"]=="ready_for_unregistered_exclusion" for r in s["domains"].values()),4)
+        before=s
+        s,changed=update(s,raw(2),absent)
+        self.assertEqual(s,before);self.assertEqual(changed,[]);self.assertEqual(len(calls),4)
+        # Following week, omit previous candidates so only deferred tail drains.
+        next_run=report(week+timedelta(days=21),4,v,"weekly_delta")
+        s,_=update(s,next_run,absent)
+        self.assertEqual(len(calls),9)
+        self.assertEqual(sum(r.get("registration_pending",False) for r in s["domains"].values()),0)
+
+    def test_registry_request_has_hard_deadline(self):
+        from unittest.mock import patch
+        from check_domain_registration import request_deadline
+        import time
+        @request_deadline
+        def slow():
+            time.sleep(1)
+        with patch("check_domain_registration.REQUEST_TIMEOUT",0.02):
+            with self.assertRaises(TimeoutError):
+                slow()

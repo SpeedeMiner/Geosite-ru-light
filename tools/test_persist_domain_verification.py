@@ -11,6 +11,12 @@ from datetime import date
 
 class PersistenceTest(unittest.TestCase):
     def test_real_git_branch_write_idempotence_and_scope(self):
+        self.exercise_bootstrap(True)
+
+    def test_bootstrap_without_seed_file_or_remote_branch(self):
+        self.exercise_bootstrap(False)
+
+    def exercise_bootstrap(self, seeded):
         old=os.getcwd()
         with tempfile.TemporaryDirectory() as tmp:
             top=Path(tmp)
@@ -25,11 +31,13 @@ class PersistenceTest(unittest.TestCase):
                 run("config","user.email","fixture@example.com")
                 run("config","user.name","fixture")
                 path=Path(STATE);path.parent.mkdir()
-                path.write_text('{"schema_version":1,"domains":{}}\n')
+                if seeded:
+                    path.write_text('{"schema_version":1,"domains":{}}\n')
                 Path("protected.txt").write_text("unchanged\n")
                 run("add",".");run("commit","-m","base")
                 base=run("rev-parse","HEAD")
                 run("remote","add","origin",str(remote));run("push","origin","main")
+                self.assertEqual(run("ls-remote","origin",REF),"")
                 raw=report(date(2026,12,7),1,{"1":"ALIVE_RU","2":"ALIVE_RU"},"weekly_delta")
                 raw.update(source_sha=base,source_attempt="1")
                 rp=top/"report.json";rp.write_text(json.dumps(raw))
@@ -45,6 +53,7 @@ class PersistenceTest(unittest.TestCase):
                     prepare(rp,out,summary,receipt);push(rp,out,receipt)
                     self.assertEqual(run("ls-remote","origin",REF).split()[0],tip)
                     self.assertEqual(json.loads(receipt.read_text())["changed"],0)
+                    self.assertEqual(json.loads(run("show",tip+":"+STATE))["domains"]["example.com"]["consecutive_success_cycles"],1)
                 with patch.dict(os.environ,dict(env,GITHUB_EVENT_NAME="pull_request")):
                     with self.assertRaises(ValueError):prepare(rp,out,summary,receipt)
             finally:

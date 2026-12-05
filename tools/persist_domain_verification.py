@@ -9,7 +9,7 @@ import re
 import subprocess
 import tempfile
 import sys
-from domain_verification_state import update, validate, report_text
+from domain_verification_state import update, validate, report_text, empty, REGISTRATION_DOMAIN_TIMEOUT
 
 REF="refs/heads/automation/domain-verification-state"
 STATE="data/domain-verification-state.json"
@@ -20,7 +20,7 @@ def git(*args,env=None,input_text=None,remote=False,missing=False):
     command=["git"]
     if remote:
         command+=["-c","credential.helper=","-c","credential.helper=!gh auth git-credential"]
-    result=subprocess.run(command+list(args),env=env,input=input_text,text=True,capture_output=True,timeout=90)
+    result=subprocess.run(command+list(args),env=env,input=input_text,text=True,capture_output=True,timeout=30)
     if missing and result.returncode==2:
         return ""
     if result.returncode:
@@ -37,7 +37,8 @@ def remote_sha(ref):
     return sha
 
 def context(report):
-    if os.environ.get("GITHUB_EVENT_NAME")!="schedule" or os.environ.get("GITHUB_REF")!="refs/heads/main":
+    if (os.environ.get("GITHUB_EVENT_NAME")!="schedule" or report.get("event")!="schedule"
+            or os.environ.get("GITHUB_REF")!="refs/heads/main"):
         raise ValueError("state writes restricted to trusted main schedule")
     for key,env in (("source_run","GITHUB_RUN_ID"),("source_sha","GITHUB_SHA"),("source_attempt","GITHUB_RUN_ATTEMPT")):
         if str(report.get(key))!=os.environ.get(env):
@@ -53,13 +54,26 @@ def bounded_check(host):
     env={k:v for k,v in os.environ.items() if k not in ("GH_TOKEN","GITHUB_TOKEN","GH_ENTERPRISE_TOKEN","GITHUB_ENTERPRISE_TOKEN")}
     try:
         result=subprocess.run([sys.executable,str(Path(__file__).with_name("check_domain_registration.py")),host],
-                              capture_output=True,text=True,check=True,timeout=45,env=env)
+                              capture_output=True,text=True,check=True,timeout=REGISTRATION_DOMAIN_TIMEOUT,env=env)
         data=json.loads(result.stdout)
         if not isinstance(data,dict) or data.get("status") not in ("registered","unregistered","inconclusive"):
             raise ValueError("invalid registration report")
         return data
     except (OSError,ValueError,subprocess.SubprocessError):
         return {"status":"inconclusive","reason":"registration_deadline_or_error"}
+
+def load_state(revision, *, existing_branch=False):
+    # Distinguish a missing blob from a broken Git read or malformed JSON.
+    # A new branch may start from a main without the seed file. Never erase
+    # historical state if a previously initialized branch lost its file.
+    entry=git("ls-tree",revision,"--",STATE)
+    if not entry:
+        if existing_branch and git("log","-1","--format=%H",revision,"--",STATE):
+            raise ValueError("existing state branch lost historical state")
+        return empty()
+    if not re.fullmatch(r"100644 blob [0-9a-f]{40}\t"+re.escape(STATE),entry):
+        raise ValueError("unexpected state file type")
+    return validate(json.loads(git("show",revision+":"+STATE)))
 
 def prepare(report_path,out,summary,receipt):
     report=json.loads(report_path.read_text())
@@ -76,7 +90,7 @@ def prepare(report_path,out,summary,receipt):
         if git("diff","--name-only",tip+"^",tip)!=STATE:
             raise ValueError("state branch changed other files")
     prior=tip or base
-    previous=validate(json.loads(git("show",prior+":"+STATE)))
+    previous=load_state(prior,existing_branch=bool(tip))
     next_state,changed=update(previous,report,bounded_check)
     data=json.dumps(next_state,indent=2,sort_keys=True)+"\n"
     out.write_text(data)

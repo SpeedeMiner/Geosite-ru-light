@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Fail-closed registry-level checks. No exclusion from recursive NXDOMAIN alone."""
-from dataclasses import dataclass, asdict
+from functools import wraps
+import signal
 from functools import lru_cache
 from ipaddress import ip_address
 import json
@@ -13,6 +14,25 @@ from urllib.request import build_opener, ProxyHandler, HTTPRedirectHandler, Requ
 
 from weekly_vpn_plan import valid_host, compacted
 
+REQUEST_TIMEOUT=7
+
+def request_deadline(func):
+    # Registry CLI runs in a dedicated Linux subprocess, on its main thread.
+    # Socket inactivity timeouts alone do not bound slow trickle responses or
+    # blocking getaddrinfo. SIGALRM covers the entire request including DNS.
+    @wraps(func)
+    def bounded(*args,**kwargs):
+        def expired(signum,frame):
+            raise TimeoutError("registry request deadline")
+        previous=signal.signal(signal.SIGALRM,expired)
+        signal.setitimer(signal.ITIMER_REAL,REQUEST_TIMEOUT)
+        try:
+            return func(*args,**kwargs)
+        finally:
+            signal.setitimer(signal.ITIMER_REAL,0)
+            signal.signal(signal.SIGALRM,previous)
+    return bounded
+
 class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self, *args, **kwargs):
         return None
@@ -21,6 +41,7 @@ def public_address(value):
     addr=ip_address(value)
     return addr.is_global and not addr.is_multicast and not addr.is_reserved
 
+@request_deadline
 def read_https(url, limit=1048576):
     u=urlsplit(url)
     if u.scheme!="https" or not u.hostname or u.username or u.password or u.port not in (None,443):
@@ -29,7 +50,7 @@ def read_https(url, limit=1048576):
     opener=build_opener(ProxyHandler({}),NoRedirect())
     req=Request(url,headers={"Accept":"application/rdap+json, application/json","User-Agent":"Geosite-registration-audit/1"})
     try:
-        with opener.open(req,timeout=7) as reply:
+        with opener.open(req,timeout=REQUEST_TIMEOUT) as reply:
             data=reply.read(limit+1)
             if len(data)>limit:
                 raise ValueError("registry response too large")
@@ -136,6 +157,7 @@ def rdap(root, services):
             pass
     return {"status":"inconclusive"}
 
+@request_deadline
 def whois_query(server,name):
     # Fixed IANA bootstrap or its delegated registry. No proxy and no private destinations.
     if not re.fullmatch(r"[a-z0-9.-]{1,253}",server):
@@ -146,7 +168,7 @@ def whois_query(server,name):
             continue
         sock=socket.socket(item[0],item[1],item[2])
         try:
-            sock.settimeout(4)
+            sock.settimeout(REQUEST_TIMEOUT)
             sock.connect(item[4])
             sock.sendall((name+"\r\n").encode("ascii"))
             data=bytearray()
