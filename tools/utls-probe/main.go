@@ -1,0 +1,222 @@
+// Linux-only probe: ordinary system DNS configuration, optionally bound to
+// the verified OpenVPN device for both DNS and HTTPS. Never uses proxies.
+package main
+
+import (
+ "bufio"
+ "context"
+ "crypto/x509"
+ "encoding/json"
+ "errors"
+ "flag"
+ "fmt"
+ "io"
+ "net"
+ "net/http"
+ "net/netip"
+ "net/url"
+ "os"
+ "regexp"
+ "sort"
+ "strings"
+ "sync"
+ "syscall"
+ "time"
+
+ utls "github.com/refraction-networking/utls"
+ "golang.org/x/net/html"
+ "golang.org/x/net/http2"
+ "golang.org/x/net/publicsuffix"
+ "golang.org/x/sys/unix"
+)
+
+const bodyLimit = 32768
+var label = regexp.MustCompile("^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$")
+var compact = strings.Fields("ru su by kz xn--90ais xn--80ao21a xn--p1ai moscow tatar xn--80adxhks xn--p1acf xn--d1acj3b xn--c1avg xn--j1aef xn--80aswg xn--80asehdb yandex sber local localhost internal arpa")
+var excluded = []netip.Prefix{netip.MustParsePrefix("100.64.0.0/10"),netip.MustParsePrefix("192.0.0.0/24"),netip.MustParsePrefix("192.0.2.0/24"),netip.MustParsePrefix("198.18.0.0/15"),netip.MustParsePrefix("198.51.100.0/24"),netip.MustParsePrefix("203.0.113.0/24"),netip.MustParsePrefix("240.0.0.0/4"),netip.MustParsePrefix("2001:db8::/32"),netip.MustParsePrefix("64:ff9b::/96"),netip.MustParsePrefix("2002::/16")}
+
+func validHost(s string) bool {
+ p:=strings.Split(s,".")
+ if len(p)<2||len(s)>253||net.ParseIP(s)!=nil{return false}
+ for _,v:=range p{if !label.MatchString(v){return false}}
+ for _,v:=range compact{if p[len(p)-1]==v{return false}}
+ return strings.Trim(p[len(p)-1],"0123456789")!=""
+}
+func public(ip netip.Addr) bool {
+ ip=ip.Unmap()
+ if !ip.IsGlobalUnicast()||ip.IsPrivate()||ip.IsLoopback()||ip.IsLinkLocalUnicast(){return false}
+ for _,p:=range excluded{if p.Contains(ip){return false}}
+ return true
+}
+type prefix struct{ p netip.Prefix; origin string }
+func readPrefixes(path string)([]prefix,error){
+ if path==""{return nil,nil}
+ f,e:=os.Open(path);if e!=nil{return nil,e};defer f.Close()
+ var out []prefix
+ s:=bufio.NewScanner(io.LimitReader(f,2<<20))
+ for s.Scan(){l:=strings.TrimSpace(s.Text());if l==""||strings.HasPrefix(l,"#"){continue}
+  p,annotation,_:=strings.Cut(l,"#");n,e:=netip.ParsePrefix(strings.TrimSpace(p));if e!=nil{return nil,e}
+  out=append(out,prefix{n.Masked(),strings.TrimSpace(annotation)})
+ }
+ if e:=s.Err();e!=nil{return nil,e};if len(out)==0{return nil,errors.New("empty core prefix list")};return out,nil
+}
+type Hop struct {
+ URL string `json:"url"`
+ IPv4 []string `json:"ipv4"`
+ IPv6 []string `json:"ipv6"`
+ RUPrefixes map[string][]string `json:"ru_prefixes"`
+ IP string `json:"ip,omitempty"`
+ TCP bool `json:"tcp"`
+ TLS bool `json:"tls"`
+ Verified bool `json:"tls_verified"`
+ ALPN string `json:"alpn"`
+ Protocol string `json:"protocol,omitempty"`
+ SAN []string `json:"san,omitempty"`
+ Subject string `json:"subject,omitempty"`
+ Issuer string `json:"issuer,omitempty"`
+ Status int `json:"http,omitempty"`
+ Headers map[string]string `json:"headers,omitempty"`
+ Body string `json:"body_sample,omitempty"`
+ Title string `json:"title,omitempty"`
+ Truncated bool `json:"truncated"`
+ Error string `json:"error,omitempty"`
+}
+type Result struct {
+ Host string `json:"host"`
+ Hops []Hop `json:"hops"`
+ FinalURL string `json:"final_url"`
+ Error string `json:"error,omitempty"`
+ ObservedAt string `json:"observed_at"`
+}
+type engine struct {
+ resolve func(context.Context,string)([]netip.Addr,error)
+ dial func(context.Context,string)(net.Conn,error)
+ roots *x509.CertPool
+ prefixes []prefix
+}
+func classifyError(stage string,err error)string{
+ var dns *net.DNSError
+ var ne net.Error
+ timeout:=errors.Is(err,context.DeadlineExceeded)||errors.As(err,&ne)&&ne.Timeout()
+ if stage=="dns"{
+  if timeout{return "dns_timeout"}
+  if errors.As(err,&dns)&&dns.IsNotFound{return "dns_nxdomain"}
+  return "dns_error"
+ }
+ if stage=="tls"{
+  var invalid x509.CertificateInvalidError;var authority x509.UnknownAuthorityError;var hostname x509.HostnameError
+  if errors.As(err,&invalid)||errors.As(err,&authority)||errors.As(err,&hostname){return "tls_cert_invalid"}
+  return "tls_handshake_failed"
+ }
+ if timeout{return stage+"_timeout"}
+ if stage=="tcp"&&errors.Is(err,syscall.ECONNRESET){return "tcp_reset"}
+ if stage=="tcp"&&errors.Is(err,syscall.ECONNREFUSED){return "tcp_refused"}
+ return stage+"_error"
+}
+func title(body string)string{
+ z:=html.NewTokenizer(strings.NewReader(body))
+ for {t:=z.Next();if t==html.ErrorToken{return ""};if t==html.StartTagToken{n,_:=z.TagName();if string(n)=="title"&&z.Next()==html.TextToken{return strings.TrimSpace(string(z.Text()))}}}
+}
+func (e engine) hop(ctx context.Context,u *url.URL) (h Hop) {
+ h=Hop{URL:u.String(),IPv4:[]string{},IPv6:[]string{},RUPrefixes:map[string][]string{}}
+ ips,err:=e.resolve(ctx,u.Hostname())
+ if err!=nil{h.Error=classifyError("dns",err);return}
+ sort.SliceStable(ips,func(i,j int)bool{return ips[i].Is4()&&!ips[j].Is4()})
+ for _,ip:=range ips{ip=ip.Unmap();s:=ip.String();if ip.Is4(){h.IPv4=append(h.IPv4,s)}else{h.IPv6=append(h.IPv6,s)}
+  for _,p:=range e.prefixes{if p.p.Contains(ip){h.RUPrefixes[s]=append(h.RUPrefixes[s],p.p.String()+" "+p.origin)}}
+ }
+ var raw net.Conn
+ tried:=0
+ for _,ip:=range ips{
+  if !public(ip)||tried>=4{continue};tried++
+  dialCtx,cancel:=context.WithTimeout(ctx,3*time.Second)
+  raw,err=e.dial(dialCtx,net.JoinHostPort(ip.String(),"443"));cancel()
+  if err==nil{h.IP=ip.String();break}
+ }
+ if raw==nil{if tried==0{h.Error="dns_no_public_address"}else{h.Error=classifyError("tcp",err)};return}
+ defer raw.Close();h.TCP=true
+ if deadline,ok:=ctx.Deadline();ok{raw.SetDeadline(deadline)}
+ conn:=utls.UClient(raw,&utls.Config{ServerName:u.Hostname(),RootCAs:e.roots,MinVersion:utls.VersionTLS12},utls.HelloChrome_Auto)
+ if err=conn.HandshakeContext(ctx);err!=nil{h.Error=classifyError("tls",err);return}
+ st:=conn.ConnectionState();h.TLS=true;h.ALPN=st.NegotiatedProtocol
+ if len(st.PeerCertificates)==0||len(st.VerifiedChains)==0||st.PeerCertificates[0].VerifyHostname(u.Hostname())!=nil{h.Error="tls_cert_invalid";return}
+ leaf:=st.PeerCertificates[0];h.Verified=true;h.SAN=leaf.DNSNames;h.Subject=leaf.Subject.String();h.Issuer=leaf.Issuer.String()
+ req,err:=http.NewRequestWithContext(ctx,"GET",u.String(),nil);if err!=nil{h.Error="http_error";return}
+ req.Header.Set("User-Agent","Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36")
+ req.Header.Set("Accept","*/*");req.Header.Set("Accept-Encoding","identity")
+ var resp *http.Response
+ switch h.ALPN{
+ case "h2":
+  tr:=&http2.Transport{DisableCompression:true,MaxHeaderListSize:65536}
+  cc,x:=tr.NewClientConn(conn);if x!=nil{h.Error=classifyError("http",x);return}
+  defer cc.Close();resp,err=cc.RoundTrip(req)
+ case "","http/1.1":
+  req.Close=true
+  if err=req.Write(conn);err==nil{resp,err=http.ReadResponse(bufio.NewReader(conn),req)}
+ default:h.Error="unsupported_alpn";return
+ }
+ if err!=nil{h.Error=classifyError("http",err);return}
+ defer resp.Body.Close();h.Status=resp.StatusCode;h.Protocol=resp.Proto;h.Headers=map[string]string{}
+ for k,v:=range resp.Header{key:=strings.ToLower(k);switch{
+ case key=="server"||key=="location"||key=="cf-ray"||key=="cf-mitigated"||key=="content-type"||key=="www-authenticate"||key=="grpc-status"||strings.HasPrefix(key,"x-qrator-")||strings.HasPrefix(key,"x-ddos-guard")||strings.HasPrefix(key,"x-stormwall"):
+  val:=strings.Join(v,", ");if len(val)>2048{val=val[:2048]};h.Headers[key]=val
+ }}
+ b,err:=io.ReadAll(io.LimitReader(resp.Body,bodyLimit+1));if len(b)>bodyLimit{b=b[:bodyLimit];h.Truncated=true}
+ h.Body=strings.ToValidUTF8(string(b),"");h.Title=title(h.Body)
+ if err!=nil{h.Error=classifyError("http",err)}
+ return
+}
+func (e engine) probe(ctx context.Context,host string)Result{
+ r:=Result{Host:host,ObservedAt:time.Now().UTC().Format(time.RFC3339),Hops:[]Hop{}}
+ u:=&url.URL{Scheme:"https",Host:host,Path:"/"}
+ root,err:=publicsuffix.EffectiveTLDPlusOne(host)
+ if !validHost(host)||err!=nil{r.Error="invalid_target";return r}
+ seen:=map[string]bool{}
+ for i:=0;i<4;i++{
+  r.FinalURL=u.String()
+  if seen[r.FinalURL]{r.Error="redirect_loop";return r};seen[r.FinalURL]=true
+  h:=e.hop(ctx,u);r.Hops=append(r.Hops,h)
+  if h.Error!=""{r.Error=h.Error;return r}
+  loc:=h.Headers["location"]
+  if h.Status<300||h.Status>=400||loc==""{return r}
+  next,err:=u.Parse(loc)
+  if err!=nil{r.Error="redirect_invalid";return r}
+  next.Fragment=""
+  other,x:=publicsuffix.EffectiveTLDPlusOne(next.Hostname())
+  if next.Scheme!="https"||next.User!=nil||(next.Port()!=""&&next.Port()!="443")||!validHost(next.Hostname())||x!=nil||other!=root{r.Error="redirect_unverified";return r}
+  u=next
+ }
+ r.Error="redirect_limit";return r
+}
+func run()error{
+ input:=flag.String("input","-","JSON array of DNS names, or stdin")
+ timeout:=flag.Duration("timeout",12*time.Second,"total deadline per domain")
+ workers:=flag.Int("concurrency",20,"parallel probes")
+ path:=flag.String("ru-prefixes","","validated corporate core prefixes")
+ iface:=flag.String("interface","","bind DNS and TCP to this network interface")
+ flag.Parse()
+ if *workers<1||*workers>24||*timeout<time.Second||*timeout>25*time.Second{return errors.New("invalid concurrency or timeout")}
+ var rd io.Reader=os.Stdin
+ if *input!="-"{f,e:=os.Open(*input);if e!=nil{return e};defer f.Close();rd=f}
+ var names []string
+ dec:=json.NewDecoder(io.LimitReader(rd,65536));if e:=dec.Decode(&names);e!=nil{return e}
+ if len(names)<1||len(names)>20{return errors.New("expected 1–20 names")}
+ seen:=map[string]bool{};for _,h:=range names{if !validHost(h)||seen[h]{return errors.New("invalid or duplicate target")};seen[h]=true}
+ prefixes,e:=readPrefixes(*path);if e!=nil{return e}
+ d:=&net.Dialer{}
+ if *iface!=""{
+  if _,e:=net.InterfaceByName(*iface);e!=nil{return e}
+  d.Control=func(network,address string,c syscall.RawConn)error{
+   var bind error
+   if e:=c.Control(func(fd uintptr){bind=unix.SetsockoptString(int(fd),unix.SOL_SOCKET,unix.SO_BINDTODEVICE,*iface)});e!=nil{return e};return bind
+  }
+ }
+ resolver:=&net.Resolver{PreferGo:true,Dial:func(ctx context.Context,network,address string)(net.Conn,error){return d.DialContext(ctx,network,address)}}
+ en:=engine{resolve:func(ctx context.Context,h string)([]netip.Addr,error){return resolver.LookupNetIP(ctx,"ip",h+".")},dial:func(ctx context.Context,a string)(net.Conn,error){return d.DialContext(ctx,"tcp",a)},prefixes:prefixes}
+ jobs:=make(chan string,len(names));for _,h:=range names{jobs<-h};close(jobs)
+ results:=make(chan Result,len(names));var wg sync.WaitGroup
+ for i:=0;i<*workers;i++{wg.Add(1);go func(){defer wg.Done();for h:=range jobs{ctx,cancel:=context.WithTimeout(context.Background(),*timeout);results<-en.probe(ctx,h);cancel()}}()}
+ wg.Wait();close(results)
+ enc:=json.NewEncoder(os.Stdout);for r:=range results{if e:=enc.Encode(r);e!=nil{return e}};return nil
+}
+func main(){if e:=run();e!=nil{fmt.Fprintln(os.Stderr,e);os.Exit(1)}}

@@ -1,0 +1,48 @@
+package main
+
+import (
+ "context"
+ "crypto/x509"
+ "net"
+ "net/http"
+ "net/http/httptest"
+ "net/netip"
+ "testing"
+ "time"
+)
+
+func localEngine(t *testing.T,h2 bool,handler http.HandlerFunc)engine{
+ t.Helper()
+ s:=httptest.NewUnstartedServer(handler);s.EnableHTTP2=h2;s.StartTLS();t.Cleanup(s.Close)
+ roots:=x509.NewCertPool();roots.AddCert(s.Certificate())
+ return engine{roots:roots,resolve:func(context.Context,string)([]netip.Addr,error){return []netip.Addr{netip.MustParseAddr("8.8.8.8")},nil},
+ dial:func(ctx context.Context,_ string)(net.Conn,error){return (&net.Dialer{}).DialContext(ctx,"tcp",s.Listener.Addr().String())}}
+}
+func TestALPNAndSAN(t *testing.T){
+ for _,h2:=range []bool{true,false}{
+  e:=localEngine(t,h2,func(w http.ResponseWriter,r *http.Request){w.Header().Set("Content-Type","text/html");w.Write([]byte("<title>Test</title>content"))})
+  ctx,cancel:=context.WithTimeout(context.Background(),4*time.Second)
+  r:=e.probe(ctx,"example.com");cancel()
+  if r.Error!=""||len(r.Hops)!=1||!r.Hops[0].Verified||r.Hops[0].Status!=200||r.Hops[0].Title!="Test"||len(r.Hops[0].SAN)==0{t.Fatalf("%+v",r)}
+  if (r.Hops[0].ALPN=="h2")!=h2{t.Fatalf("ALPN: %s",r.Hops[0].ALPN)}
+ }
+}
+func TestInvalidCertAndTimeout(t *testing.T){
+ e:=localEngine(t,true,func(w http.ResponseWriter,r *http.Request){time.Sleep(200*time.Millisecond);w.Write([]byte("ok"))})
+ ctx,cancel:=context.WithTimeout(context.Background(),2*time.Second)
+ r:=e.probe(ctx,"other.example.net");cancel()
+ if r.Error!="tls_cert_invalid"{t.Fatalf("%+v",r)}
+ ctx,cancel=context.WithTimeout(context.Background(),100*time.Millisecond)
+ r=e.probe(ctx,"example.com");cancel()
+ if r.Error!="http_timeout"{t.Fatalf("%+v",r)}
+}
+func TestRedirectAndBoundedBody(t *testing.T){
+ e:=localEngine(t,true,func(w http.ResponseWriter,r *http.Request){if r.URL.Path=="/"{http.Redirect(w,r,"/next",302);return};w.Write(make([]byte,bodyLimit+100))})
+ ctx,cancel:=context.WithTimeout(context.Background(),3*time.Second);defer cancel()
+ r:=e.probe(ctx,"example.com")
+ if r.Error!=""||len(r.Hops)!=2||!r.Hops[1].Truncated||len(r.Hops[1].Body)>bodyLimit{t.Fatalf("redirect/body: %s %d",r.Error,len(r.Hops))}
+}
+func TestScope(t *testing.T){
+ for _,h:=range []string{"a.ru","a.xn--p1ai","a.su","a.kz","localhost","8.8.8.8"}{if validHost(h){t.Fatal(h)}}
+ for _,s:=range []string{"127.0.0.1","10.0.0.1","198.18.0.1","::1","fc00::1"}{if public(netip.MustParseAddr(s)){t.Fatal(s)}}
+}
