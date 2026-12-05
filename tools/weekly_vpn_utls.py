@@ -7,7 +7,7 @@ import subprocess
 import sys
 from ipaddress import ip_address
 from weekly_vpn_classify import classify
-from weekly_vpn_canary import check, check_diagnostic
+from weekly_vpn_canary import check
 from weekly_vpn_admission import install_admission_gate, validate_batch
 from weekly_vpn_plan import valid_host, compacted, BATCH_SIZE
 
@@ -19,13 +19,11 @@ def measure(rows, binary, prefixes, tun):
         raise ValueError("invalid measurement shard")
     return probe_names(names,binary,prefixes,tun)
 
-def probe_names(names,binary,prefixes,tun,canary=False,diagnostic=False):
+def probe_names(names,binary,prefixes,tun,canary=False):
     args=[str(binary), "--interface", tun, "--timeout", "6s" if canary else "15s",
           "--concurrency", "20", "--ru-prefixes", str(prefixes)]
     if canary:
         args.append("--canary")
-        if diagnostic:
-            args.append("--canary-diagnostic")
     elif os.environ.get("UTLS_REDIRECT_RULES"):
         args.extend(["--redirect-rules",os.environ["UTLS_REDIRECT_RULES"]])
     run = subprocess.run(args,
@@ -62,8 +60,6 @@ def finish_evidence_code(upstream_status, summary, requested_exits, requested_ur
     return 0 if len(asns) == requested_exits else 2
 
 def main():
-    diagnostic=(os.environ.get("GITHUB_EVENT_NAME")=="pull_request" and
-                os.environ.get("GITHUB_HEAD_REF")=="feat/utls-russian-trusted-ca")
     adapter_path = Path(sys.argv[1]).resolve()
     binary = Path(os.environ["UTLS_PROBE"]).resolve()
     prefixes = Path(os.environ["UTLS_RU_PREFIXES"]).resolve()
@@ -101,8 +97,8 @@ def main():
                 raise transport.ProbeError("VPN exit verification failed")
             try:
                 observations,pre,post=validate_batch(
-                    asn,lambda names:probe_names(names,binary,prefixes,active["tun"],canary=True,diagnostic=diagnostic),
-                    lambda:measure(rows,binary,prefixes,active["tun"]),check_diagnostic if diagnostic else check)
+                    asn,lambda names:probe_names(names,binary,prefixes,active["tun"],canary=True),
+                    lambda:measure(rows,binary,prefixes,active["tun"]),check)
             except (ValueError,OSError,subprocess.SubprocessError) as exc:
                 raise transport.ProbeError(str(exc)) from exc
             active["batch"]=(asn,str(address),observations,pre,post)

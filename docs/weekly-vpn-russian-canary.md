@@ -1,8 +1,11 @@
 # Russian canary and post-canary admission
 
-Fixed controls: www.rbc.ru, www.cbr.ru, mail.ru, www.rambler.ru, www.rt.ru.
-They are intended as independent domestic operators, not guarantees of
-availability or ASN diversity on every DNS snapshot. Only explicitly listed
+Fixed controls: www.cbr.ru, www.rambler.ru, lenta.ru, www.interfax.ru,
+www.nalog.gov.ru. Run 47548223169 observed 5/5 twice on AS12389 and AS41344,
+0/5 twice on AS6856 (diagnostic samples, not admission receipts).
+Rambler and Lenta share observed destination AS24638: its failure leaves
+three other independent observed networks; success only on AS24638 gives
+2/5 and is rejected. Destination routing may change over time. Only explicitly listed
 same-site canonical aliases may be followed. Each control must have strict
 verified TLS, trust-store provenance, contentful HTTP 200 and no blocker or
 parking markers. The threshold is 3/5 before AND after a measured batch.

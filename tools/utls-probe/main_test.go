@@ -101,12 +101,13 @@ func TestVerifiedCrossSiteRedirectFiveTransitions(t *testing.T){
  if r:=e.probe(ctx,"example.com");r.Error!=""||len(r.Hops)!=6||!r.RedirectVerified||r.Hops[5].Status!=200||!r.Hops[5].Verified{t.Fatalf("approved redirect: %+v",r)}
 }
 
-func TestCanaryDiagnosticScope(t *testing.T) {
- for _,h:=range []string{"lenta.ru","www.interfax.ru","www.kommersant.ru","www.gismeteo.ru","www.vedomosti.ru","www.gazeta.ru","www.nalog.gov.ru"} {
-  if canaryInput(h,false)||!canaryInput(h,true){t.Fatal("diagnostic scope",h)}
+func TestFixedCanaryScope(t *testing.T) {
+ if len(canaryHosts)!=5{t.Fatal("expected five controls")}
+ for _,h:=range []string{"www.cbr.ru","www.rambler.ru","lenta.ru","www.interfax.ru","www.nalog.gov.ru"}{
+  if !canaryHosts[h]{t.Fatal("missing control",h)}
  }
- for _,h:=range []string{"evil.ru","max.ru","www.ozon.ru","127.0.0.1"}{
-  if canaryInput(h,true){t.Fatal("unexpected input",h)}
+ for _,h:=range []string{"www.rbc.ru","mail.ru","www.rt.ru","rutube.ru","web.max.ru","ozon.ru","www.kommersant.ru","www.gismeteo.ru","www.vedomosti.ru","www.gazeta.ru","evil.ru","www.lenta.ru","127.0.0.1"}{
+  if canaryHosts[h]{t.Fatal("unexpected control",h)}
  }
- if canaryRedirect("www.lenta.ru",false)||!canaryRedirect("www.lenta.ru",true)||canaryRedirect("evil.ru",true){t.Fatal("diagnostic alias scope")}
+ if !canaryAliases["www.lenta.ru"]||!canaryAliases["nalog.gov.ru"]||canaryAliases["evil.ru"]{t.Fatal("alias scope")}
 }

@@ -32,18 +32,9 @@ import (
 
 const bodyLimit = 32768
 var label = regexp.MustCompile("^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$")
-var canaryHosts = map[string]bool{"www.rbc.ru":true,"www.cbr.ru":true,"mail.ru":true,"www.rambler.ru":true,"www.rt.ru":true}
+var canaryHosts = map[string]bool{"www.cbr.ru":true,"www.rambler.ru":true,"lenta.ru":true,"www.interfax.ru":true,"www.nalog.gov.ru":true}
 // Explicit same-site canonical aliases only; never another registrable domain.
-var canaryAliases = map[string]bool{"rbc.ru":true,"cbr.ru":true,"www.mail.ru":true,"rambler.ru":true,"rt.ru":true}
-// Diagnostic candidates are never ordinary canary inputs.
-var diagnosticHosts = map[string]bool{"lenta.ru":true,"www.interfax.ru":true,"www.kommersant.ru":true,"www.gismeteo.ru":true,"www.vedomosti.ru":true,"www.gazeta.ru":true,"www.nalog.gov.ru":true}
-var diagnosticAliases = map[string]bool{"www.lenta.ru":true,"interfax.ru":true,"kommersant.ru":true,"gismeteo.ru":true,"vedomosti.ru":true,"gazeta.ru":true,"nalog.gov.ru":true}
-func canaryInput(host string, diagnostic bool) bool {
- return canaryHosts[host] || (diagnostic && diagnosticHosts[host])
-}
-func canaryRedirect(host string, diagnostic bool) bool {
- return canaryInput(host,diagnostic) || canaryAliases[host] || (diagnostic && diagnosticAliases[host])
-}
+var canaryAliases = map[string]bool{"cbr.ru":true,"rambler.ru":true,"www.lenta.ru":true,"interfax.ru":true,"nalog.gov.ru":true}
 var compact = strings.Fields("ru su by kz xn--90ais xn--80ao21a xn--p1ai moscow tatar xn--80adxhks xn--p1acf xn--d1acj3b xn--c1avg xn--j1aef xn--80aswg xn--80asehdb yandex sber local localhost internal arpa")
 var excluded = []netip.Prefix{netip.MustParsePrefix("100.64.0.0/10"),netip.MustParsePrefix("192.0.0.0/24"),netip.MustParsePrefix("192.0.2.0/24"),netip.MustParsePrefix("198.18.0.0/15"),netip.MustParsePrefix("198.51.100.0/24"),netip.MustParsePrefix("203.0.113.0/24"),netip.MustParsePrefix("240.0.0.0/4"),netip.MustParsePrefix("2001:db8::/32"),netip.MustParsePrefix("64:ff9b::/96"),netip.MustParsePrefix("2002::/16")}
 
@@ -111,7 +102,6 @@ type HTTPDiagnostic struct {
 }
 type engine struct {
  canary bool
- diagnostic bool
  redirectRules map[string]bool
  resolve func(context.Context,string)([]netip.Addr,error)
  dial func(context.Context,string)(net.Conn,error)
@@ -276,7 +266,7 @@ func (e engine) probeHTTPS(ctx context.Context,host string)Result{
  r:=Result{Host:host,ObservedAt:time.Now().UTC().Format(time.RFC3339),Hops:[]Hop{}}
  u:=&url.URL{Scheme:"https",Host:host,Path:"/"}
  root,err:=publicsuffix.EffectiveTLDPlusOne(host)
- if (!validHost(host)&&!(e.canary&&canaryInput(host,e.diagnostic)))||err!=nil{r.Error="invalid_target";return r}
+ if (!validHost(host)&&!(e.canary&&canaryHosts[host]))||err!=nil{r.Error="invalid_target";return r}
  seen:=map[string]bool{}
  // Permit at most two extra hops only after crossing into the approved RU
  // redirect scope. The original per-domain HTTPS deadline is unchanged.
@@ -300,7 +290,7 @@ func (e engine) probeHTTPS(ctx context.Context,host string)Result{
   cross:=other!=root
   approved:=redirectCovered(target,e.redirectRules)
   if e.canary{
-   if cross||!canaryRedirect(target,e.diagnostic){r.Error="redirect_unverified";return r}
+   if cross||(!canaryHosts[target]&&!canaryAliases[target]){r.Error="redirect_unverified";return r}
   }else{
    if (!validHost(target)&&!approved)||(cross&&!approved){r.Error="redirect_unverified";return r}
    if cross{r.RedirectVerified=true}
@@ -316,17 +306,15 @@ func run()error{
  path:=flag.String("ru-prefixes","","validated corporate core prefixes")
  redirectFile:=flag.String("redirect-rules","","approved RU full/domain rules for redirect targets only")
  control:=flag.Bool("canary",false,"only allow fixed positive controls")
- diagnostic:=flag.Bool("canary-diagnostic",false,"allow fixed diagnostic candidates, only with --canary")
  iface:=flag.String("interface","","bind DNS and TCP to this network interface")
  flag.Parse()
- if *diagnostic&&!*control{return errors.New("diagnostic mode requires --canary")}
  if *workers<1||*workers>24||*timeout<time.Second||*timeout>25*time.Second{return errors.New("invalid concurrency or timeout")}
  var rd io.Reader=os.Stdin
  if *input!="-"{f,e:=os.Open(*input);if e!=nil{return e};defer f.Close();rd=f}
  var names []string
  dec:=json.NewDecoder(io.LimitReader(rd,65536));if e:=dec.Decode(&names);e!=nil{return e}
  if len(names)<1||len(names)>20{return errors.New("expected 1–20 names")}
- seen:=map[string]bool{};for _,h:=range names{if ((!*control&&!validHost(h))||(*control&&!canaryInput(h,*diagnostic)))||seen[h]{return errors.New("invalid or duplicate target")};seen[h]=true}
+ seen:=map[string]bool{};for _,h:=range names{if ((!*control&&!validHost(h))||(*control&&!canaryHosts[h]))||seen[h]{return errors.New("invalid or duplicate target")};seen[h]=true}
  prefixes,e:=readPrefixes(*path);if e!=nil{return e}
  redirects,e:=readRedirectRules(*redirectFile);if e!=nil{return e}
  d:=&net.Dialer{}
@@ -339,7 +327,7 @@ func run()error{
  }
  resolver:=&net.Resolver{PreferGo:true,Dial:func(ctx context.Context,network,address string)(net.Conn,error){return d.DialContext(ctx,network,address)}}
  russianRoots,e:=loadRussianRoots();if e!=nil{return e}
- en:=engine{russianRoots:russianRoots,canary:*control,diagnostic:*diagnostic,redirectRules:redirects,resolve:func(ctx context.Context,h string)([]netip.Addr,error){ips,err:=resolver.LookupNetIP(ctx,"ip",h+".");if isNotFound(err)&&confirmNXDOMAIN(ctx,d,h){return nil,errNXDOMAIN};return ips,err},dial:func(ctx context.Context,a string)(net.Conn,error){return d.DialContext(ctx,"tcp",a)},prefixes:prefixes}
+ en:=engine{russianRoots:russianRoots,canary:*control,redirectRules:redirects,resolve:func(ctx context.Context,h string)([]netip.Addr,error){ips,err:=resolver.LookupNetIP(ctx,"ip",h+".");if isNotFound(err)&&confirmNXDOMAIN(ctx,d,h){return nil,errNXDOMAIN};return ips,err},dial:func(ctx context.Context,a string)(net.Conn,error){return d.DialContext(ctx,"tcp",a)},prefixes:prefixes}
  jobs:=make(chan string,len(names));for _,h:=range names{jobs<-h};close(jobs)
  results:=make(chan Result,len(names));var wg sync.WaitGroup
  for i:=0;i<*workers;i++{wg.Add(1);go func(){defer wg.Done();for h:=range jobs{ctx,cancel:=context.WithTimeout(context.Background(),*timeout);results<-en.probe(ctx,h);cancel()}}()}
