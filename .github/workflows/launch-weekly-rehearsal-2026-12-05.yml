@@ -8,7 +8,7 @@ permissions:
   actions: write
 jobs:
   dispatch:
-    if: github.event.before == 'ad8250dbe13edbb12406b3e065e7275341377112' && github.ref == 'refs/heads/main' && github.run_attempt == 1
+    if: github.event.before == '7b025ec3497956ea1fb5d0d2f46871eb2871fc46' && github.ref == 'refs/heads/main' && github.run_attempt == 1
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
