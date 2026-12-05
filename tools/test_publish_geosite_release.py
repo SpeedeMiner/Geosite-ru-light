@@ -44,7 +44,7 @@ class PublishBoundaryTest(unittest.TestCase):
                         ROLLING_SHA=self.candidate_sha, GITHUB_REF="refs/heads/main",
                         GITHUB_EVENT_NAME="push", GITHUB_SHA="a" * 40,
                         GITHUB_REPOSITORY="Owner/Repo", GITHUB_STEP_SUMMARY=str(self.path / "summary"))
-        for key in ("NUMBERED_RELEASE", "NUMBERED_DAT_SHA", "NUMBERED_RECOVERY_BASELINE", "RECOVERY_SHA"):
+        for key in ("NUMBERED_RELEASE", "NUMBERED_DAT_SHA", "NUMBERED_RECOVERY_BASELINE", "RECOVERY_SHA", "GEOSITE_ROLLING_ONLY"):
             self.env.pop(key, None)
         # The first network/remote-side command is gh. Make it observable and
         # prevent every test from using the real binary.
@@ -93,6 +93,16 @@ class PublishBoundaryTest(unittest.TestCase):
                          ["api repos/Owner/Repo/git/ref/heads/main --jq .object.sha",
                           "api repos/Owner/Repo/releases/tags/latest-optimized",
                           "auth setup-git --hostname github.com"])
+
+    def test_manual_rolling_only_skips_numbered_recovery(self):
+        self.env.update(GITHUB_EVENT_NAME="workflow_dispatch", GEOSITE_ROLLING_ONLY="true",
+                        NUMBERED_RELEASE="v11.6", NUMBERED_DAT_SHA=self.candidate_sha,
+                        NUMBERED_RECOVERY_BASELINE="v11.5")
+        run = self.run_publisher()
+        self.assertNotEqual(run.returncode, 0)
+        self.assertIn("main changed", run.stderr)
+        self.assertEqual(self.called.read_text().splitlines(),
+                         ["api repos/Owner/Repo/git/ref/heads/main --jq .object.sha"])
 
     def test_tampered_asset_stops_before_any_remote_call(self):
         (self.bundle / FILES[2]).write_text("changed\n")
