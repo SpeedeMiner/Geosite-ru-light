@@ -20,7 +20,7 @@ def weekly_report(report):
     return report.get("event")=="schedule" or (
         report.get("event")=="workflow_dispatch" and report.get("full_weekly_run") is True)
 
-def cycle_date(created,early=False):
+def legacy_cycle_date(created,early=False):
     # Only the initial pre-anchor weekend may rehearse the first slot.
     # Never credit two weeks for observations on Saturday and Monday.
     if created<ANCHOR:
@@ -28,6 +28,10 @@ def cycle_date(created,early=False):
             return ANCHOR
         raise ValueError("cycle predates rotation anchor")
     return created-timedelta(days=created.weekday())
+
+def cycle_date(created,early=False):
+    """UTC date, never backdated to a Monday."""
+    return created
 
 if __name__=="__main__":
     if not weekly_context():

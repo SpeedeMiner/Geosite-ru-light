@@ -66,18 +66,26 @@ def verified_cycle(cycle, allowed, positive):
                (not positive or (x.get("dns") is True and x.get("tls") is True and public(x.get("ip"))))
                for x in asns.values())
 
-def streak(row,key,count,interval,allowed,positive):
+def streak(row,key,count,interval,allowed,positive,*,daily=False):
     cycles=row.get(key,[])
     if not isinstance(cycles,list) or len(cycles)!=count or not all(verified_cycle(x,allowed,positive) for x in cycles):
         return None
     try:
-        weeks=[date.fromisoformat(x["week_key"]) for x in cycles]
-    except (KeyError,ValueError,TypeError):
+        field="cycle_key" if daily else "week_key"
+        weeks=[date.fromisoformat(x[field]) for x in cycles]
+        if daily:
+            from domain_verification_state import utc_time
+            times=[utc_time(x["checked_at"]) for x in cycles]
+            if any(t.date()!=d for t,d in zip(times,weeks)) or any(b-a<timedelta(hours=20) for a,b in zip(times,times[1:])):
+                return None
+            if interval==9 and times[-1]-times[0]<timedelta(days=27):
+                return None
+    except (KeyError,ValueError,TypeError,AttributeError):
         return None
-    if (any(w.weekday()!=0 for w in weeks) or
+    if ((not daily and any(w.weekday()!=0 for w in weeks)) or
             any(b-a!=timedelta(days=interval) for a,b in zip(weeks,weeks[1:])) or
             len({x["run_id"] for x in cycles})!=count or
-            cycles[-1]["week_key"]!=row["last_week_key"] or
+            cycles[-1][field]!=row.get("cycle_key" if daily else "last_week_key") or
             str(cycles[-1]["run_id"])!=str(row["last_run_id"]) or
             set(map(str,row["last_asns"]))!=set(cycles[-1]["asns"])):
         return None
@@ -104,9 +112,9 @@ def reason_set(host,cycle,source,seeds,traffic):
         allowed.add("direct_traffic_candidate")
     return allowed
 
-def registration_proof(host,row,week):
+def registration_proof(host,row,week,*,daily=False):
     reg=row.get("registration") or {}
-    if (row.get("registration_pending") or row.get("registration_checked_week")!=week or
+    if (row.get("registration_pending") or row.get("registration_checked_cycle" if daily else "registration_checked_week")!=week or
             reg.get("status")!="unregistered" or reg.get("registrable_domain")!=host):
         return False
     dns=reg.get("dns") or {}
@@ -138,11 +146,11 @@ def proposals(full,categories,reviews,banned,root_for):
             for root,hosts in sorted(groups.items())
             if len(hosts)>=5 and not overlaps(root,categories,reviews,banned)]
 
-def plan(state,categories,reviews,banned,seeds,traffic,week,*,root_for=registrable,golden=()):
+def plan(state,categories,reviews,banned,seeds,traffic,week,*,root_for=registrable,golden=(),daily=False):
     validate(state)
     if set(categories)!=CATEGORIES:
         raise ValueError("promotion requires 18-category published baseline")
-    if date.fromisoformat(week).weekday()!=0:
+    if not daily and date.fromisoformat(week).weekday()!=0:
         raise ValueError("invalid promotion week")
     full=set(categories["RU"].get("domain",[]))
     roots=set(categories["RU"].get("domain_suffix",[]))
@@ -151,14 +159,14 @@ def plan(state,categories,reviews,banned,seeds,traffic,week,*,root_for=registrab
         status=row["quarantine_status"]
         if status not in {"ready_for_promotion","ready_for_unregistered_exclusion"}:
             continue
-        if row["last_week_key"]!=week:
+        if row.get("cycle_key" if daily else "last_week_key")!=week:
             holds.append({"host":host,"reason":"stale_cycle"});continue
         if forbidden(host,categories,reviews,banned):
             holds.append({"host":host,"reason":"policy_or_protected_conflict"});continue
         if status=="ready_for_promotion":
             if row.get("last_status") in PROHIBITED or row.get("last_status")==DEGRADED:
                 holds.append({"host":host,"reason":"prohibited_or_degraded_evidence"});continue
-            cycles=streak(row,"success_receipts",2,7,SUCCESS,True)
+            cycles=streak(row,"success_receipts",2,1 if daily else 7,SUCCESS,True,daily=daily)
             if row["consecutive_success_cycles"]<2 or row["last_status"] not in SUCCESS or row["source"]=="unknown_rotation" or not cycles:
                 holds.append({"host":host,"reason":"missing_two_verified_success_receipts"});continue
             reasons=reason_set(host,cycles[0],row["source"],seeds,traffic)&reason_set(host,cycles[1],row["source"],seeds,traffic)
@@ -169,10 +177,10 @@ def plan(state,categories,reviews,banned,seeds,traffic,week,*,root_for=registrab
             adds.append({"host":host,"rule":"full:"+host,"reasons":sorted(reasons),
                          "state_row_sha256":digest(row),"cycles":cycles})
         else:
-            cycles=streak(row,"failure_receipts",3,63,FAILURE,False)
+            cycles=streak(row,"failure_receipts",4 if daily else 3,9 if daily else 63,FAILURE,False,daily=daily)
             kind=row["rule_type"]
             if (row["source"]!="unknown_rotation" or row["consecutive_failure_cycles"]<3 or
-                    row["last_status"]!="UNREGISTERED" or not cycles or root_for(host)!=host or not registration_proof(host,row,week)):
+                    row["last_status"]!="UNREGISTERED" or not cycles or root_for(host)!=host or not registration_proof(host,row,week,daily=daily)):
                 holds.append({"host":host,"reason":"missing_three_cycles_or_registry_proof"});continue
             if ((kind=="full:" and host not in full) or (kind=="domain:" and host not in roots) or
                     any(x!=host and x.endswith("."+host) for x in full|roots) or
@@ -183,7 +191,7 @@ def plan(state,categories,reviews,banned,seeds,traffic,week,*,root_for=registrab
             removes.append({"host":host,"rule":kind+host,"state_row_sha256":digest(row),
                             "cycles":cycles,"registration":row["registration"]})
     after=(full|{x["host"] for x in adds})-{x["host"] for x in removes}
-    return {"schema_version":1,"week_key":week,"promotions":adds,"exclusions":removes,
+    return {"schema_version":1,("cycle_key" if daily else "week_key"):week,"promotions":adds,"exclusions":removes,
             "holds":holds,"suffix_proposals":proposals(after,categories,reviews,banned,root_for),
             "blocked_by_cap":len(adds)>PROMOTE_CAP or len(removes)>EXCLUDE_CAP}
 
@@ -195,7 +203,7 @@ def report_text(receipt):
     for row in receipt["promotions"]:
         lines.append(f"| Add | {row['rule']} | {', '.join(row['reasons'])} |")
     for row in receipt["exclusions"]:
-        lines.append(f"| Exclude | {row['rule']} | Three independent cycles + DNS and registry |")
+        lines.append(f"| Exclude | {row['rule']} | Independent cycles + DNS and registry |")
     lines.extend(["","## Suffix proposals — never automatic"])
     for row in receipt["suffix_proposals"]:
         lines.append(f"- {row['rule']}: {len(row['full_hosts'])} full hosts")
@@ -255,6 +263,7 @@ def reconcile_receipts(base,state):
     A newer quarantine tip must not hide a partially committed older plan.
     Applied rows are terminal and retain their exact main commit identity.
     """
+    usage={}
     paths=git("ls-tree","-r","--name-only",base,"--",RECEIPT_DIR).splitlines()
     for path in paths:
         if not re.fullmatch(re.escape(RECEIPT_DIR)+r"/[0-9a-f]{40}\.json",path):
@@ -266,11 +275,16 @@ def reconcile_receipts(base,state):
                 record.get("dry_run") is not False or record.get("validation")!="full_build_and_semantic_gate_passed"
                 or not SHA.fullmatch(str(record.get("validated_dat_sha256",""))) or not OID.fullmatch(commit)):
             raise ValueError("invalid main promotion receipt; manual reconciliation required: "+path)
+        key_date=record.get("cycle_key") or record.get("week_key")
+        date.fromisoformat(key_date)
+        counts=usage.setdefault(key_date,{"promotions":0,"exclusions":0})
         for key,status in (("promotions","promoted"),("exclusions","excluded")):
+            counts[key]+=len(record[key])
             for op in record[key]:
                 row=state["domains"].get(op["host"],{})
                 if row.get("quarantine_status")!=status or row.get("applied_commit")!=commit:
                     raise ValueError("incomplete main -> state promotion; manual reconciliation required: "+path+" "+op["host"])
+    return usage
 
 def state_commit(tip,state):
     with tempfile.TemporaryDirectory(prefix="geosite-promotion-index-") as d:
@@ -393,15 +407,20 @@ def execute(rolling,floor,output,apply=False):
     base=remote_sha(MAIN)
     if trusted() and base!=os.environ.get("GITHUB_SHA"):
         raise ValueError("main changed since workflow start")
-    reconcile_receipts(base,state)
+    usage=reconcile_receipts(base,state)
     root=Path.cwd()
     from discover_corporate_domains import load_seeds
     seeds={h for _,h in load_seeds(root/"data/corporate_discovery_seeds.tsv")}
     now=datetime.now(timezone.utc).date()
-    week=os.environ.get("WEEKLY_CYCLE_DATE") or (now-timedelta(days=now.weekday())).isoformat()
+    week=os.environ.get("WEEKLY_CYCLE_DATE") or now.isoformat()
     receipt=plan(state,parse_dat(rolling),read_reviews(root/"data/v11-external-domain-review.tsv"),
                  excluded_names(root),seeds,traffic_candidates(root),week,
-                 golden=load(root/"tests/routing_assertions.yaml")["must_match_ru"])
+                 golden=load(root/"tests/routing_assertions.yaml")["must_match_ru"],daily=True)
+    consumed=usage.get(week,{"promotions":0,"exclusions":0})
+    receipt["previous_cycle_usage"]=consumed
+    receipt["blocked_by_cap"]=bool(receipt["blocked_by_cap"] or
+        len(receipt["promotions"])+consumed["promotions"]>PROMOTE_CAP or
+        len(receipt["exclusions"])+consumed["exclusions"]>EXCLUDE_CAP)
     receipt.update(base_main=base,state_tip=tip,state_sha256=digest(state),
                    rolling_sha256=sha256(rolling.read_bytes()).hexdigest(),dry_run=not apply)
     output.mkdir(parents=True,exist_ok=True)

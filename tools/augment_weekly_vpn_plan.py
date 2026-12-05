@@ -9,10 +9,11 @@ import json
 import os
 from pathlib import Path
 import re
+from datetime import date,timedelta
 
 from build_geosite_srs import parse_dat
 from routing_assertions import matches
-from weekly_vpn_plan import valid_host, compacted, BATCH_SIZE
+from weekly_vpn_plan import valid_host, compacted, BATCH_SIZE, DAILY_CANDIDATE_CAP, DAILY_PLAN_CAP
 from weekly_run import weekly_report, manual_full
 from persist_domain_verification import REF, remote_sha, git, load_state, BOT, MESSAGE
 
@@ -94,9 +95,14 @@ def augment(manifest,categories,reviews,excluded,state,new,*,fresh=False,pilot=F
     if not isinstance(queue,dict) or len(queue)>MAX_QUEUE:
         raise ValueError("invalid research backlog")
     queue.update(new)
+    daily=bool(manifest.get("cycle_key")) and not pilot
     targets={row["host"]:dict(row) for row in manifest["targets"]}
+    if daily:
+        for row in manifest.get("base_candidates",[]):
+            targets.setdefault(row["host"],dict(row))
+    archive=set(manifest.get("archive_hosts",[])) if daily else set()
     queue={h:m for h,m in queue.items()
-           if not forbidden(h,categories,reviews,excluded)
+           if h not in archive and not forbidden(h,categories,reviews,excluded)
            and (h in targets or not matches(h,categories["RU"]))}
     if len(queue)>MAX_QUEUE:
         raise ValueError("research backlog cap; review before expanding")
@@ -106,8 +112,8 @@ def augment(manifest,categories,reviews,excluded,state,new,*,fresh=False,pilot=F
         # Give a successful first observation its next consecutive week;
         # otherwise oldest/unmeasured candidate first.
         return (0 if prior.get("consecutive_success_cycles")==1 else 1,
-                prior.get("last_week_key",""),host)
-    selected=sorted(queue,key=rank)[:(2 if pilot else MAX_NEW)]
+                prior.get("cycle_key") or prior.get("last_week_key",""),host)
+    selected=sorted(queue,key=rank) if daily else sorted(queue,key=rank)[:(2 if pilot else MAX_NEW)]
     if pilot and selected:
         targets=dict(list(sorted(targets.items()))[:max(0,4-len(selected))])
     for host in selected:
@@ -122,7 +128,32 @@ def augment(manifest,categories,reviews,excluded,state,new,*,fresh=False,pilot=F
             row["direct_reasons"]=["trusted_external_ru_feed"]
         else:
             row.setdefault("direct_reasons",[])
+    deferred=[]
+    if daily:
+        archived={h for h,row in targets.items() if row["cohort"]=="weekly_unknown"}
+        day=date.fromisoformat(manifest["cycle_key"])
+        yesterday=(day-timedelta(days=1)).isoformat()
+        candidates=set(targets)-archived
+        # Reserve at most half of the common budget for day-2
+        # confirmation; the rest advances oldest/unmeasured candidates.
+        confirm=sorted(h for h in candidates if domains.get(h,{}).get("cycle_key")==yesterday
+                       and domains[h].get("consecutive_success_cycles")==1)[:DAILY_CANDIDATE_CAP//2]
+        rest=sorted(candidates-set(confirm),key=lambda h:(domains.get(h,{}).get("cycle_key")
+                    or domains.get(h,{}).get("last_week_key",""),h))
+        lock=state.get("daily_plan",{})
+        if lock.get("cycle_key")==day.isoformat():
+            # Reuse only the candidate membership of the completed day.
+            # Refresh metadata from current sources, do not probe newly
+            # discovered or newly eligible names until tomorrow.
+            keep=archived|(candidates&set(lock["candidates"]))
+        else:
+            keep=archived|set(confirm+rest[:DAILY_CANDIDATE_CAP-len(confirm)])
+        deferred=sorted(set(targets)-keep)
+        targets={h:targets[h] for h in keep}
+        if len(targets)>DAILY_PLAN_CAP:
+            raise ValueError("daily effective plan exceeds cap")
     out=dict(manifest,targets=[targets[h] for h in sorted(targets)],research_queue=queue,
+             deferred_candidates=deferred,
              batch_count=(len(targets)+BATCH_SIZE-1)//BATCH_SIZE)
     return out
 
@@ -134,6 +165,10 @@ def main():
     p.add_argument("--calibration-pilot",action="store_true")
     p.add_argument("--russian-ca-pilot",action="store_true")
     a=p.parse_args()
+    daily_audit=(os.environ.get("GITHUB_EVENT_NAME")=="pull_request"
+                 and os.environ.get("GITHUB_HEAD_REF")=="feat/daily-full-pipeline")
+    if daily_audit and a.pilot:
+        raise ValueError("daily audit must exercise the full bounded plan")
     manifest=json.loads((a.base/"manifest.json").read_text())
     for key,var in (("source_run","GITHUB_RUN_ID"),("source_sha","GITHUB_SHA"),("source_attempt","GITHUB_RUN_ATTEMPT")):
         if str(manifest.get(key))!=os.environ.get(var):
@@ -143,7 +178,7 @@ def main():
     excluded=excluded_names()
     if manifest.get("event")!=os.environ.get("GITHUB_EVENT_NAME") or bool(manifest.get("full_weekly_run"))!=manual_full():
         raise ValueError("weekly mode provenance mismatch")
-    state,tip=snapshot() if weekly_report(manifest) else ({"domains":{}},None)
+    state,tip=snapshot() if weekly_report(manifest) or daily_audit else ({"domains":{}},None)
     from build_domain_research_queue import corporate_candidates
     new={}
     proof=None
@@ -190,6 +225,8 @@ def main():
         f.write("batches="+json.dumps(list(range(out["batch_count"])))+"\n")
         f.write("has_targets="+str(bool(out["targets"])).lower()+"\n")
     print(f"RESEARCH_QUEUE new={len(new)} pending={len(out['research_queue'])} vpn_targets={len(out['targets'])}")
+    if out.get("cycle_key"):
+        print("DAILY_PLAN "+json.dumps(dict(cycle_key=out["cycle_key"],archived=sum(r["cohort"]=="weekly_unknown" for r in out["targets"]),candidates=sum(r["cohort"]!="weekly_unknown" for r in out["targets"]),batches=out["batch_count"],deferred=len(out.get("deferred_candidates",[])),state_domains=len(state["domains"]),state_schema=state.get("schema_version"),state_tip=tip),sort_keys=True))
 
 if __name__=="__main__":
     main()

@@ -62,7 +62,7 @@ def read_report(path):
 def make_body(report, repo_url, run_id, commit):
     header = (
         f"{MARKER}\n"
-        "The weekly build detected unreviewed semantic changes (RU additions, losses or protected categories) and **did not publish the candidate**.\n\n"
+        "The daily build detected unreviewed semantic changes (RU additions, losses or protected categories) and **did not publish the candidate**.\n\n"
         "This branch contains only the report. To accept a rule, make a deliberate change "
         "to the approval manifest and, if needed, the local rule list in a separate PR. "
         "Merging this report alone does not approve anything.\n\n"
@@ -144,7 +144,9 @@ def update_branch(base, tip, report):
         previous_base = git("rev-parse", f"{tip}^1")
         if git("diff", "--name-only", previous_base, tip) != REPORT:
             raise RuntimeError("weekly branch contains changes beyond the report")
-        if previous_base == base and git("show", f"{tip}:{REPORT}") == report.strip():
+        if git("show", f"{tip}:{REPORT}") == report.strip():
+            if remote_sha("refs/heads/main") != base or remote_sha(BRANCH_REF) != tip:
+                raise RuntimeError("main or report branch moved before reuse")
             return tip
 
     with tempfile.TemporaryDirectory(prefix="geosite-review-index-") as tmp:
@@ -192,7 +194,11 @@ def publish(path):
     commit = update_branch(base, tip, report)
     body = make_body(report, f"{server}/{repo}", run_id, commit)
     if pr:
-        if body.strip() != pr["body"].strip():
+        # Unchanged semantic content retains the existing report link and
+        # original run provenance. Recover only an interrupted body update.
+        current_link=f"/blob/{commit}/{REPORT}"
+        unchanged=commit==tip and current_link in pr["body"]
+        if not unchanged and body.strip() != pr["body"].strip():
             wait_for_draft_head(repo, pr, commit)
             gh("api", "--method", "PATCH", f"repos/{repo}/pulls/{pr['number']}",
                "--input", "-", input_text=json.dumps({"body": body}))

@@ -19,9 +19,11 @@ import re
 import socket
 import ssl
 import subprocess
+import time
+from datetime import datetime, timezone, date
 from urllib.parse import urlsplit
 from weekly_vpn_plan import COMPACT_ROOTS
-from corporate_ct import query_ct, parse_ct, MAX_QUERIES, CTUnavailable
+from corporate_ct import query_ct, parse_ct, MAX_QUERIES, CTUnavailable, daily_seeds, CT_WALL_BUDGET, CT_QUERY_DEADLINE
 
 CORE_CLASS = "CORE_CORPORATE"
 IP_ORIGINS = re.compile(r"\bAS(\d+)\b", re.IGNORECASE)
@@ -250,11 +252,12 @@ def core_matches(ips: list[str], prefixes, policy) -> tuple[list[str], list[str]
 
 def discover(seeds, prefixes, policy, timeout: float, max_candidates: int,
              max_dns: int, probe=probe_seed, resolver=public_dns_ips,
-             inventory=(), max_inventory_dns=0, workers=1, ct_query=None, max_ct=0):
+             inventory=(), max_inventory_dns=0, workers=1, ct_query=None, max_ct=0, ct_day=None, ct_budget=CT_WALL_BUDGET, clock=time.monotonic):
     discovered: dict[str, dict[str, set[str]]] = {}
     errors: list[dict[str, str]] = []
     successes = 0
     ct_seeds = []
+    eligible_ct=daily_seeds((seed for _,seed in seeds if is_target(seed)),ct_day) if ct_day else None
     def inspect(item):
         group, seed = item
         try:
@@ -271,7 +274,7 @@ def discover(seeds, prefixes, policy, timeout: float, max_candidates: int,
             continue
         sans, headers, body = fetched
         successes += 1
-        if is_target(seed):
+        if is_target(seed) and (eligible_ct is None or seed in eligible_ct):
             ct_seeds.append((group,seed))
         evidence = []
         for domain in sans[:100]:
@@ -306,8 +309,17 @@ def discover(seeds, prefixes, policy, timeout: float, max_candidates: int,
             except (OSError,ValueError,TimeoutError,subprocess.SubprocessError) as exc:
                 detail=str(exc) if isinstance(exc,CTUnavailable) else type(exc).__name__
                 return group,seed,[],detail
+        # Bound each wave by the real curl subprocess deadline. No retry
+        # on HTTP 429/502/503, and do not enqueue unstarted requests.
+        deadline=clock()+ct_budget
+        ct_results=[]
+        chosen=list(dict.fromkeys(ct_seeds))[:min(max_ct,MAX_QUERIES)]
         with ThreadPoolExecutor(max_workers=workers) as pool:
-            ct_results=list(pool.map(ct_inspect,ct_seeds[:max_ct]))
+            for start in range(0,len(chosen),workers):
+                if deadline-clock()<CT_QUERY_DEADLINE+1:
+                    errors.append({"seed":"daily-shard","error":"CT: budget exhausted"})
+                    break
+                ct_results.extend(pool.map(ct_inspect,chosen[start:start+workers]))
         for group,seed,names,error in ct_results:
             if error:
                 errors.append({"seed":seed,"error":"CT: "+error})
@@ -368,6 +380,7 @@ def main() -> int:
     ap.add_argument("--max-inventory-dns", type=int, default=25)
     ap.add_argument("--workers", type=int, default=4)
     ap.add_argument("--max-ct",type=int,default=0)
+    ap.add_argument("--ct-day",type=date.fromisoformat,default=datetime.now(timezone.utc).date())
     args = ap.parse_args()
     if (not 1 <= args.timeout <= 10 or not 1 <= args.max_candidates <= 500
             or not 0 <= args.max_dns <= 200 or not 0 <= args.max_inventory_dns <= 60
@@ -386,7 +399,7 @@ def main() -> int:
                                                args.max_candidates, args.max_dns,
                                                inventory=inventory,
                                                max_inventory_dns=args.max_inventory_dns,
-                                               workers=args.workers, ct_query=query_ct, max_ct=args.max_ct)
+                                               workers=args.workers, ct_query=query_ct, max_ct=args.max_ct,ct_day=args.ct_day)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     with args.output.open("w", encoding="utf-8", newline="") as stream:
         writer = csv.DictWriter(stream, fieldnames=FIELDS, delimiter="\t", lineterminator="\n")
@@ -412,6 +425,7 @@ def main() -> int:
         "dns_checked": sum(row["dns_checked"] == "yes" for row in rows),
         "errors": errors,
         "ct_warnings": [row for row in errors if row["error"].startswith("CT: ")],
+        "ct_cycle_key":args.ct_day.isoformat(),"ct_query_limit":args.max_ct,"ct_wall_budget_seconds":CT_WALL_BUDGET,
         "limits": {"max_candidates": args.max_candidates, "max_dns": args.max_dns,
                    "max_inventory_dns": args.max_inventory_dns, "workers": args.workers},
     }

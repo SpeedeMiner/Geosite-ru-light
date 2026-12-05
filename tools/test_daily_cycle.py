@@ -1,0 +1,90 @@
+import unittest
+from datetime import date,timedelta
+from domain_verification_state import update,empty,validate
+from test_domain_verification_state import report,registry
+from weekly_run import cycle_date
+from test_auto_promotion import categories,cycle
+from apply_auto_promotion import plan
+
+DAY=date(2026,12,7)
+def daily(day,run,verdict="ALIVE_RU",cohort="weekly_delta",hour="01:00:00"):
+    r=report(day,run,{"1":verdict,"2":verdict},cohort)
+    r["cycle_key"]=r.pop("week_key")
+    r["rows"][0]["last_checked_at"]=day.isoformat()+"T"+hour+"Z"
+    return r
+
+class DailyCycleTests(unittest.TestCase):
+    def test_legacy_schema(self):
+        self.assertEqual(cycle_date(DAY+timedelta(days=1)),DAY+timedelta(days=1))
+        s,_=update(empty(),report(DAY,1,{"1":"ALIVE_RU","2":"ALIVE_RU"},"weekly_delta"),registry("registered"))
+        s["schema_version"]=2
+        validate(s)
+        old=s["domains"]["example.com"]
+        s,_=update(s,daily(DAY,2),registry("registered"))
+        r=s["domains"]["example.com"]
+        self.assertEqual(r["legacy_weekly"],old)
+        self.assertEqual(r["consecutive_success_cycles"],1)
+    def test_same_day_replace_and_20_hours(self):
+        s,_=update(empty(),daily(DAY,1,hour="05:00:00"),registry("registered"))
+        s,_=update(s,daily(DAY,2,hour="10:00:00"),registry("registered"))
+        self.assertEqual(s["domains"]["example.com"]["consecutive_success_cycles"],1)
+        s2,changed=update(s,daily(DAY+timedelta(days=1),3,hour="01:00:00"),registry("registered"))
+        self.assertEqual(s2["domains"],s["domains"]);self.assertFalse(changed)
+        self.assertEqual(s2["daily_plan"]["cycle_key"],(DAY+timedelta(days=1)).isoformat())
+        s=s2
+        s,_=update(s,daily(DAY+timedelta(days=1),4,hour="10:00:00"),registry("registered"))
+        self.assertEqual(s["domains"]["example.com"]["consecutive_success_cycles"],2)
+        for i in range(2):
+            s,_=update(s,daily(DAY+timedelta(days=1),5+i,"UNKNOWN",hour=str(11+i)+":00:00"),registry("registered"))
+            r=s["domains"]["example.com"]
+            self.assertEqual((r["consecutive_success_cycles"],r["consecutive_failure_cycles"]),(0,1))
+    def test_unknown_27_elapsed_days(self):
+        s=empty();calls=[]
+        def check(h):
+            calls.append(h);return {"status":"unregistered"}
+        for i in range(4):
+            s,_=update(s,daily(DAY+timedelta(days=9*i),i+1,"UNKNOWN","weekly_unknown"),check)
+            if i<3:self.assertFalse(calls)
+        self.assertEqual(calls,["example.com"])
+        self.assertEqual(s["domains"]["example.com"]["consecutive_failure_cycles"],4)
+    def test_daily_promotion_needs_fresh_receipts(self):
+        s=empty()
+        for i in range(2):
+            r=daily(DAY+timedelta(days=i),i+1)
+            r["source_sha"]="a"*40
+            r["rows"][0].update(cycle_evidence=cycle(i)["asns"],direct_reasons=["trusted_external_ru_feed"])
+            s,_=update(s,r,registry("registered"))
+        p=plan(s,categories(),{},set(),set(),{},(DAY+timedelta(days=1)).isoformat(),daily=True,root_for=lambda h:h)
+        self.assertEqual(len(p["promotions"]),1)
+        self.assertIn("cycle_key",p)
+        s["domains"]["example.com"]["success_receipts"][0]["checked_at"]=DAY.isoformat()+"T23:00:00+00:00"
+        self.assertFalse(plan(s,categories(),{},set(),set(),{},(DAY+timedelta(days=1)).isoformat(),daily=True,root_for=lambda h:h)["promotions"])
+
+    def test_receipt_reconciliation_daily_and_legacy(self):
+        import json
+        from unittest.mock import patch
+        from apply_auto_promotion import reconcile_receipts,RECEIPT_DIR
+        tip="b"*40;commit="c"*40;path=RECEIPT_DIR+"/"+tip+".json"
+        state={"domains":{"example.com":{"quarantine_status":"promoted","applied_commit":commit}}}
+        for field in ("cycle_key","week_key"):
+            receipt={"schema_version":1,field:DAY.isoformat(),"state_tip":tip,"dry_run":False,
+                "validation":"full_build_and_semantic_gate_passed","validated_dat_sha256":"d"*64,
+                "promotions":[{"host":"example.com"}],"exclusions":[]}
+            with patch("apply_auto_promotion.git",side_effect=[path,json.dumps(receipt),commit]):
+                self.assertEqual(reconcile_receipts("a"*40,state)[DAY.isoformat()],{"promotions":1,"exclusions":0})
+            with patch("apply_auto_promotion.git",side_effect=[path,json.dumps(receipt),commit]):
+                with self.assertRaisesRegex(ValueError,"incomplete main -> state"):
+                    reconcile_receipts("a"*40,{"domains":{}})
+
+    def test_daily_membership_cannot_expand_on_rerun(self):
+        first=daily(DAY,1)
+        s,_=update(empty(),first,registry("registered"))
+        self.assertEqual(s["daily_plan"],{"cycle_key":DAY.isoformat(),"candidates":["example.com"]})
+        replay=daily(DAY,2,hour="02:00:00")
+        replay["rows"][0]["host"]="other.example.net"
+        with self.assertRaisesRegex(ValueError,"expands candidate membership"):
+            update(s,replay,registry("registered"))
+        next_day=daily(DAY+timedelta(days=1),3)
+        next_day["rows"][0]["host"]="other.example.net"
+        s,_=update(s,next_day,registry("registered"))
+        self.assertEqual(s["daily_plan"]["candidates"],["other.example.net"])

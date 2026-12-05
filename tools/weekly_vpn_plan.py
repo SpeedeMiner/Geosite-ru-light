@@ -13,6 +13,8 @@ HEADER = re.compile(r"^## RU — added effective rules \((\d+)\)$", re.M)
 RULE = re.compile(r"^- `(domain|full):([^`]+)`$")
 LABEL = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
 BATCH_SIZE = 20
+DAILY_CANDIDATE_CAP = 40
+DAILY_PLAN_CAP = 80
 ROTATION_MAX = 40
 ROTATION_ANCHOR = date(2026, 12, 7)
 COMPACT_ROOTS = set('ru su by kz xn--90ais xn--80ao21a xn--p1ai moscow tatar xn--80adxhks xn--p1acf xn--d1acj3b xn--c1avg xn--j1aef xn--80aswg xn--80asehdb yandex sber'.split())
@@ -51,7 +53,7 @@ def compacted(host):
     return host.rsplit(".", 1)[-1] in COMPACT_ROOTS
 
 def rotation(snapshot, rules, cycle_date):
-    """Stable nine-week rotation, preserving the original published rule type."""
+    """Stable nine-day rotation, preserving the original published rule type."""
     hosts = [line.strip() for line in snapshot.splitlines()
              if line.strip() and not line.lstrip().startswith("#")]
     if not hosts or len(hosts) != len(set(hosts)):
@@ -61,10 +63,8 @@ def rotation(snapshot, rules, cycle_date):
     # Keep the same partition even when a reviewed name is no longer published.
     hosts.sort()
     count = (len(hosts) + ROTATION_MAX - 1) // ROTATION_MAX
-    week = (cycle_date - ROTATION_ANCHOR).days // 7
-    if week < 0:
-        raise ValueError("rotation date predates anchor")
-    index = week % count
+    day = (cycle_date - ROTATION_ANCHOR).days
+    index = day % count
     selected = hosts[index::count]
     exact, suffix = set(rules.get("domain", [])), set(rules.get("domain_suffix", []))
     targets, absent = [], []
@@ -77,10 +77,10 @@ def rotation(snapshot, rules, cycle_date):
             absent.append(host)
             continue
         targets.append((host, kind))
-    return targets, dict(week=week, partition=index, partitions=count,
+    return targets, dict(day=day, partition=index, partitions=count,
                          snapshot_size=len(hosts), selected=selected, no_longer_explicit=absent)
 
-def make_plan(report, held, out, unknown=(), rotation_info=None, cycle_date=None, pilot_limit=None):
+def make_plan(report, held, out, unknown=(), rotation_info=None, cycle_date=None, pilot_limit=None, archive_hosts=()):
     targets, skipped = {}, []
     for line in parse_delta(report):
         match = RULE.fullmatch(line)
@@ -97,12 +97,27 @@ def make_plan(report, held, out, unknown=(), rotation_info=None, cycle_date=None
             continue
         targets.setdefault(host, dict(cohort="weekly_hold", type="domain", rule=host, host=host,
                                      url="https://" + host + "/", markers="", source="reviewed hold list"))
+    if cycle_date:
+        for host in archive_hosts:
+            targets.pop(host,None)
     for host, kind in unknown:
         if not valid_host(host) or compacted(host) or kind not in ("full", "domain"):
             raise ValueError("invalid UNKNOWN rotation target")
-        targets.setdefault(host, dict(cohort="weekly_unknown", type=kind, rule=host, host=host,
-                                     url="https://" + host + "/", markers="", source="archived UNKNOWN rotation"))
+        entry=dict(cohort="weekly_unknown", type=kind, rule=host, host=host,
+                   url="https://" + host + "/", markers="", source="archived UNKNOWN rotation")
+        if cycle_date:
+            targets[host]=entry
+        else:
+            targets.setdefault(host,entry)
     rows = [targets[h] for h in sorted(targets)]
+    base_candidates=[]
+    if cycle_date:
+        base_candidates=[r for r in rows if r['cohort']!='weekly_unknown']
+        if len(base_candidates)>2000:
+            raise ValueError('daily candidate backlog exceeds cap')
+        rows=[r for r in rows if r['cohort']=='weekly_unknown']+base_candidates[:DAILY_CANDIDATE_CAP]
+        if len(rows)>DAILY_PLAN_CAP:
+            raise ValueError('daily plan exceeds cap')
     pilot_omitted = []
     if pilot_limit is not None:
         if os.environ.get("GITHUB_EVENT_NAME")!="pull_request" or not 1<=pilot_limit<=BATCH_SIZE:
@@ -123,8 +138,9 @@ def make_plan(report, held, out, unknown=(), rotation_info=None, cycle_date=None
     manifest = dict(source_run=os.environ.get("GITHUB_RUN_ID"), source_sha=os.environ.get("GITHUB_SHA"),
                     source_attempt=os.environ.get("GITHUB_RUN_ATTEMPT"), event=os.environ.get("GITHUB_EVENT_NAME"),
                     full_weekly_run=manual_full(),
-                    week_key=(cycle_date-timedelta(days=cycle_date.weekday())).isoformat() if cycle_date else None, targets=rows,
-                    skipped=skipped, pilot_omitted=pilot_omitted, batch_count=len(batches), rotation=rotation_info)
+                    cycle_key=cycle_date.isoformat() if cycle_date else None, targets=rows,
+                    skipped=skipped, pilot_omitted=pilot_omitted, batch_count=len(batches), rotation=rotation_info,
+                    base_candidates=base_candidates,archive_hosts=sorted(set(archive_hosts)))
     (out / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     return batches
 
@@ -141,12 +157,14 @@ def main():
     options = [a.unknown, a.published_dat, a.cycle_date]
     if any(options) and not all(options):
         p.error("UNKNOWN rotation requires snapshot, published DAT and cycle date")
-    unknown, info = [], None
+    unknown, info, archive_hosts = [], None, []
     if all(options):
         from build_geosite_srs import parse_dat
-        unknown, info = rotation(a.unknown.read_text(encoding="utf-8"),
+        archive=a.unknown.read_text(encoding="utf-8")
+        archive_hosts=[h.strip() for h in archive.splitlines() if h.strip() and not h.lstrip().startswith("#")]
+        unknown, info = rotation(archive,
                                  parse_dat(a.published_dat)["RU"], a.cycle_date)
-    batches = make_plan(a.report.read_text(encoding="utf-8"), held_roots(a.held.read_text(encoding="utf-8")), a.output, unknown, info, a.cycle_date, a.pilot_limit)
+    batches = make_plan(a.report.read_text(encoding="utf-8"), held_roots(a.held.read_text(encoding="utf-8")), a.output, unknown, info, a.cycle_date, a.pilot_limit, archive_hosts)
     with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
         f.write("batches=" + json.dumps(batches) + "\n")
         f.write("has_targets=" + str(bool(batches)).lower() + "\n")

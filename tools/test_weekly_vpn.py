@@ -47,7 +47,7 @@ class WeeklyVPNTest(unittest.TestCase):
         rules = {"domain": hosts[:100], "domain_suffix": hosts[100:]}
         seen = set()
         for week in range(9):
-            targets, info = rotation(snapshot, rules, ROTATION_ANCHOR + timedelta(weeks=week))
+            targets, info = rotation(snapshot, rules, ROTATION_ANCHOR + timedelta(days=week))
             self.assertTrue(20 <= len(targets) <= 40)
             self.assertFalse(seen & set(h for h, _ in targets))
             seen.update(h for h, _ in targets)
@@ -56,7 +56,7 @@ class WeeklyVPNTest(unittest.TestCase):
                                 for host, kind in targets))
         self.assertEqual(seen, set(hosts))
         a, _ = rotation(snapshot, rules, ROTATION_ANCHOR)
-        b, _ = rotation(snapshot, rules, ROTATION_ANCHOR + timedelta(weeks=9))
+        b, _ = rotation(snapshot, rules, ROTATION_ANCHOR + timedelta(days=9))
         self.assertEqual(a, b)
         with self.assertRaises(ValueError):
             rotation("example.ru", rules, ROTATION_ANCHOR)

@@ -99,7 +99,7 @@ def prepare(report_path,out,summary,receipt):
     out.write_text(data)
     summary.write_text(report_text(next_state,changed))
     receipt.write_text(json.dumps(dict(base=base,tip=tip,sha256=hashlib.sha256(data.encode()).hexdigest(),
-                                       changed=len(changed),run=report["source_run"])))
+                                       changed=max(len(changed),int(next_state!=previous)),run=report["source_run"])))
     print(f"Quarantine: {len(changed)} newly recorded cycles; {len(next_state['domains'])} tracked")
 
 def push(report_path,out,receipt):
