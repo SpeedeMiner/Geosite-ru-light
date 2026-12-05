@@ -21,7 +21,7 @@ class WeeklyReleaseGateTest(unittest.TestCase):
         # Replace only the external inputs. Run the original gate branches unchanged.
         start = body.index("RESULT=0\n")
         self.script = "set -euo pipefail\n" + body[start:].replace(
-            "/tmp/geosite-delta release-check", "./geosite-delta release-check", 1
+            "/tmp/geosite-delta ", "./geosite-delta ", 1
         )
         fake = self.cwd / "geosite-delta"
         fake.write_text("#!/bin/sh\nprintf 'semantic delta\\n' > \"$5\"\nexit \"$GATE_RESULT\"\n")
@@ -65,6 +65,12 @@ class WeeklyReleaseGateTest(unittest.TestCase):
         self.assertEqual(self.gate("workflow_dispatch",1,"true",True)[:2],(1,""))
         self.assertEqual(self.gate("workflow_dispatch",0,"true",True)[:2],(0,"publish_allowed=true\n"))
         self.assertEqual(self.gate("workflow_dispatch",0,"true",True,False)[:2],(0,""))
+
+    def test_blocked_upstream_drift_is_review_only(self):
+        for event, full in (("schedule", False), ("workflow_dispatch", True)):
+            self.assertEqual(self.gate(event, 4, "true", full)[:2], (0, "review_pending=true\nupstream_drift=true\n"))
+        for event in ("push", "pull_request", "workflow_dispatch"):
+            self.assertEqual(self.gate(event, 4, "true")[:2], (4, ""))
 
     def test_hard_failure_never_publishes(self):
         self.assertEqual(self.gate("schedule", 1, "true")[:2], (1, ""))

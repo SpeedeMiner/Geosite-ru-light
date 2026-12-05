@@ -62,7 +62,7 @@ def read_report(path):
 def make_body(report, repo_url, run_id, commit):
     header = (
         f"{MARKER}\n"
-        "The weekly build detected unreviewed RU additions and **did not publish the candidate**.\n\n"
+        "The weekly build detected unreviewed semantic changes (RU additions, losses or protected categories) and **did not publish the candidate**.\n\n"
         "This branch contains only the report. To accept a rule, make a deliberate change "
         "to the approval manifest and, if needed, the local rule list in a separate PR. "
         "Merging this report alone does not approve anything.\n\n"

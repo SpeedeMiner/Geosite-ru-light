@@ -53,6 +53,8 @@ def collect(plan, results):
     if partition != set(expected):
         raise ValueError("batch partition mismatch")
     rows = []
+    from collections import Counter
+    protocols=Counter()
     core=None
     if manifest.get("core_snapshot"):
         from augment_weekly_vpn_plan import core_snapshot
@@ -70,6 +72,10 @@ def collect(plan, results):
         status = ("INCOMPLETE" if len(by_asn) < 2 else "TWO_RU_2XX" if len(available) >= 2 else
                   "TWO_RU_HTTP_RESPONSES" if len(replies) >= 2 else "REVIEW_NETWORK_OR_TLS")
         new = {a:r for a,r in by_asn.items() if r.get("engine") == "utls-chrome"}
+        for record in new.values():
+            for hop in record["evidence"].get("hops",[]):
+                if hop.get("tls_verified") is True:
+                    protocols[hop.get("alpn") or "not_negotiated"]+=1
         verdicts = {a:classify(r["evidence"])[0] for a,r in new.items()}
         complete = len(new)>=2 and len({r["vpn_exit_ip"] for r in new.values()})>=2
         values = set(verdicts.values())
@@ -101,6 +107,7 @@ def collect(plan, results):
     return dict(schema_version=2,event=manifest.get("event"),week_key=manifest.get("week_key"),
                 full_weekly_run=manifest.get("full_weekly_run",False),
                 research_queue=manifest.get("research_queue",{}),state_tip=manifest.get("state_tip"),
+                tls_verified_hop_alpn=dict(protocols),
                 utls_complete=sum(r["utls_complete"] for r in rows),
                 source_run=manifest["source_run"], source_sha=manifest["source_sha"],
                 source_attempt=manifest["source_attempt"], targets=len(expected),
@@ -117,6 +124,7 @@ def main():
     report = collect(a.plan, a.results)
     a.output.write_text(json.dumps(report, indent=2) + "\n")
     print(f'VPN evidence: {report["complete"]}/{report["targets"]} hosts with two verified distinct RU ASNs; skipped={len(report["skipped"])} integrity_errors={len(report["errors"])}')
+    print("VPN_PROTOCOLS "+json.dumps(report["tls_verified_hop_alpn"],sort_keys=True))
     from collections import Counter
     for cohort in sorted({r["cohort"] for r in report["rows"]}):
         rows=[r for r in report["rows"] if r["cohort"]==cohort]

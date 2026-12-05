@@ -36,10 +36,10 @@ func verifyRoutingDecisions(ru rules, reviews map[string]reviewDecision) error {
 			return fmt.Errorf("rejected external domain %s is unexpectedly covered by RU", domain)
 		}
 		if review.status == "hold" && isRU {
-			return fmt.Errorf("external domain %s is on HOLD pending routing approval but has RU coverage", domain)
+			return &upstreamDrift{fmt.Sprintf("external domain %s is on HOLD pending routing approval but has RU coverage", domain)}
 		}
 		if review.status == "confirmed" && !isRU {
-			return fmt.Errorf("confirmed candidate %s is missing from RU", domain)
+			return &upstreamDrift{fmt.Sprintf("confirmed candidate %s is missing from RU", domain)}
 		}
 	}
 	if covered(ru, "stream.kick.com", false) {
@@ -117,6 +117,9 @@ func writeSemanticDelta(path string, old, now map[string]rules) (addedRU, lostRU
 	return
 }
 
+type upstreamDrift struct { reason string }
+func (e *upstreamDrift) Error() string { return e.reason }
+
 const approvedCrashlyticsBlock = "crashlyticsreports-pa.googleapis.com"
 
 // Allow only the explicit Full addition, including when comparing against the
@@ -147,7 +150,7 @@ func verifyCategoryTransition(old, now map[string]rules, addedRU, lostRU, change
 	}
 	if len(changed) > 0 &&
 		!(len(changed) == 1 && changed[0] == "BLOCK" && approvedBlockAddition(old["BLOCK"], now["BLOCK"])) {
-		return fmt.Errorf("unreviewed protected category changes: %s", strings.Join(changed, ", "))
+		return &upstreamDrift{fmt.Sprintf("unreviewed protected category changes: %s", strings.Join(changed, ", "))}
 	}
 	// Approved RU losses are limited to the existing Habr exclusion and the
 	// reviewed, time-sensitive unregistered list. Reject restored coverage even
@@ -162,7 +165,7 @@ func verifyCategoryTransition(old, now map[string]rules, addedRU, lostRU, change
 			(strings.HasPrefix(rule, "domain:") && ruunregistered.Contains(strings.TrimPrefix(rule, "domain:"))) ||
 			(strings.HasPrefix(rule, "full:") && ruunregistered.FullLossAllowed(strings.TrimPrefix(rule, "full:")))
 		if !allowed || (rule == "domain:"+excludedHabrApex && rejectedSubtreeConflict(now["RU"], excludedHabrApex) != "") {
-			return fmt.Errorf("release RU rule no longer covered: %s; review before merge", rule)
+			return &upstreamDrift{fmt.Sprintf("release RU rule no longer covered: %s; review before merge", rule)}
 		}
 	}
 	if raw := os.Getenv("GEOSITE_EXPECTED_RU_ADDITIONS"); raw != "" {
@@ -232,3 +235,71 @@ func checkRelease(paths []string) error {
 	fmt.Printf("PRODUCTION_RU_APPROVAL count=%d exact_match=true\n", len(added))
 	return nil
 }
+
+ // A live drift is a review-only outcome, never a release authorization.
+ // Ordinary release-check and promotion validation retain their strict errors.
+func checkLiveRelease(paths []string) error {
+	err := checkRelease(paths)
+	drift, ok := err.(*upstreamDrift)
+	if !ok {
+		return err
+	}
+	rolling, e := decode(paths[0])
+	if e != nil { return e }
+	now, e := decode(paths[2])
+	if e != nil { return e }
+	if len(rolling) != 18 || len(now) != len(rolling) { return fmt.Errorf("live candidate category contract differs") }
+	for cat := range rolling {
+		if _, ok := now[cat]; !ok { return fmt.Errorf("live candidate missing category %s", cat) }
+	}
+	for cat, rules := range now {
+		if len(rules.opaque) != 0 { return fmt.Errorf("unsupported live rules in %s", cat) }
+	}
+	// Verify the published reference itself before using it for research.
+	tmp, e := os.CreateTemp("", "geosite-rolling-review-*.md")
+	if e != nil { return e }
+	name := tmp.Name()
+	tmp.Close()
+	defer os.Remove(name)
+	if e = checkRelease([]string{paths[0], paths[1], paths[0], name, paths[4], paths[5]}); e != nil {
+		return fmt.Errorf("published baseline is not approved: %w", e)
+	}
+	reviews, e := loadReviewDecisions(paths[5])
+	if e != nil { return e }
+	// The isolated candidate may conflict with HOLD or lose a confirmed rule.
+	// Report every such conflict, but do not use candidate bytes for research.
+	// Explicit reject/exclusion policy and malformed input remain hard errors.
+	strictReviews := make(map[string]reviewDecision)
+	var ledgerConflicts []string
+	for host, decision := range reviews {
+		if decision.status == "hold" && covered(now["RU"], host, false) {
+			ledgerConflicts = append(ledgerConflicts, "HOLD coverage: "+host)
+		} else if decision.status == "confirmed" && !covered(now["RU"], host, false) {
+			ledgerConflicts = append(ledgerConflicts, "confirmed coverage lost: "+host)
+		} else {
+			strictReviews[host] = decision
+		}
+	}
+	sort.Strings(ledgerConflicts)
+	if e = verifyRoutingDecisions(now["RU"], strictReviews); e != nil { return e }
+	for _, apex := range ruunregistered.Names() {
+		if conflict := rejectedSubtreeConflict(now["RU"], apex); conflict != "" {
+			return fmt.Errorf("unregistered RU exclusion %s violated: %s", apex, conflict)
+		}
+	}
+	if !now["BLOCK"].full[approvedCrashlyticsBlock] || covered(now["BLOCK"], approvedCrashlyticsBlock, true) {
+		return fmt.Errorf("live candidate violates exact Crashlytics protection")
+	}
+	report, e := os.OpenFile(paths[3], os.O_APPEND|os.O_WRONLY, 0600)
+	if e != nil { return e }
+	_, e = fmt.Fprintf(report, "\n## Blocked upstream drift — review only\n\nPublication denied: %s. Research and format assertions use the independently approved published DAT.\n", drift.reason)
+	if e == nil && len(ledgerConflicts) > 0 {
+		_, e = fmt.Fprintf(report, "\nAdditional ledger conflicts: %s.\n", strings.Join(ledgerConflicts, "; "))
+	}
+	closeErr := report.Close()
+	if e != nil { return e }
+	if closeErr != nil { return closeErr }
+	return &liveReviewPending{drift.reason}
+}
+type liveReviewPending struct { reason string }
+func (e *liveReviewPending) Error() string { return e.reason }

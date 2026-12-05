@@ -224,18 +224,6 @@ jobs:
           sha256sum "$OUTPUT_FILE" > "$OUTPUT_SHA_FILE"
           cat "$OUTPUT_SHA_FILE"
 
-      - name: Upload validated input for corporate audit
-        if: github.event_name == 'pull_request' || (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main')) || github.event_name == 'workflow_dispatch'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        continue-on-error: true
-        with:
-          name: geosite-corporate-audit-input
-          retention-days: 2
-          if-no-files-found: error
-          path: |
-            geosite_RU.dat
-            geosite_RU.dat.sha256sum
-
       # ------------------------------------------------------------
       # 9b. Reproducible semantic delta against the currently published DAT.
       # ------------------------------------------------------------
@@ -271,7 +259,9 @@ jobs:
             -o /tmp/geosite-ru-release-floor.dat
           printf '%s  %s\n' "$RELEASE_FLOOR_SHA256" /tmp/geosite-ru-release-floor.dat | sha256sum --check --strict
           RESULT=0
-          /tmp/geosite-delta release-check \
+          CHECK_MODE=release-check
+          if [[ "$GITHUB_EVENT_NAME" == schedule || "${FULL_WEEKLY_RUN:-false}" == true ]]; then CHECK_MODE=release-check-live; fi
+          /tmp/geosite-delta "$CHECK_MODE" \
             /tmp/geosite-ru-released.dat /tmp/geosite-ru-release-floor.dat \
             "$OUTPUT_FILE" geosite_RU_semantic_delta.md "$RU_APPROVED_MANIFEST" "$RU_REVIEW_DECISIONS" || RESULT=$?
           if [ "$GITHUB_EVENT_NAME" = pull_request ] && [ -s geosite_RU_semantic_delta.md ]; then
@@ -281,6 +271,11 @@ jobs:
             test -s geosite_RU_semantic_delta.md
             echo "review_pending=true" >> "$GITHUB_OUTPUT"
             echo "### New RU rules need manual approval. Publication skipped." >> "$GITHUB_STEP_SUMMARY"
+          elif [ "$RESULT" = 4 ] && { [ "$GITHUB_EVENT_NAME" = schedule ] || [ "${FULL_WEEKLY_RUN:-false}" = true ]; }; then
+            test -s geosite_RU_semantic_delta.md
+            echo "review_pending=true" >> "$GITHUB_OUTPUT"
+            echo "upstream_drift=true" >> "$GITHUB_OUTPUT"
+            echo "### Upstream semantic drift blocked publication; research uses the independently approved rolling DAT." >> "$GITHUB_STEP_SUMMARY"
           elif [ "$RESULT" != 0 ]; then
             exit "$RESULT"
           else
@@ -293,6 +288,29 @@ jobs:
               echo "publish_allowed=true" >> "$GITHUB_OUTPUT"
             fi
           fi
+
+      - name: Preserve rejected live DAT and select approved research baseline
+        if: steps.semantic_gate.outputs.upstream_drift == 'true'
+        run: |
+          set -euo pipefail
+          cp "$OUTPUT_FILE" geosite_RU_live_candidate.dat
+          sha256sum geosite_RU_live_candidate.dat > geosite_RU_live_candidate.dat.sha256sum
+          cp /tmp/geosite-ru-released.dat "$OUTPUT_FILE"
+          sha256sum "$OUTPUT_FILE" > "$OUTPUT_SHA_FILE"
+          echo "Research baseline (not release authorization):"
+          cat "$OUTPUT_SHA_FILE"
+
+      - name: Upload validated input for corporate audit
+        if: github.event_name == 'pull_request' || (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main')) || github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        continue-on-error: true
+        with:
+          name: geosite-corporate-audit-input
+          retention-days: 2
+          if-no-files-found: error
+          path: |
+            geosite_RU.dat
+            geosite_RU.dat.sha256sum
 
       - name: Plan weekly VPN evidence checks
         id: vpn_plan
@@ -379,6 +397,8 @@ jobs:
             geosite_RU.dat
             geosite_RU.dat.sha256sum
             geosite_RU_semantic_delta.md
+            geosite_RU_live_candidate.dat
+            geosite_RU_live_candidate.dat.sha256sum
             geosite_RU_categories.txt
             geosite_RU_new_sources.txt
             geosite_RU_source_fetch.tsv
