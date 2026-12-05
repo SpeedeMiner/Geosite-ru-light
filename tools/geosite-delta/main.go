@@ -234,12 +234,19 @@ func main(){
     if err:=checkPromotion(os.Args[2],os.Args[3],os.Args[4]);err!=nil{fmt.Fprintln(os.Stderr,"ERROR:",err);os.Exit(1)}
     return
   }
-  if len(os.Args)>1 && os.Args[1]=="release-check" {
+  if len(os.Args)>1 && (os.Args[1]=="release-check" || os.Args[1]=="release-check-live") {
     if len(os.Args)!=8 {
       fmt.Fprintln(os.Stderr,"usage: geosite-delta release-check rolling.dat locked.dat candidate.dat report.md approvals.txt decisions.tsv")
       os.Exit(2)
     }
-    if err:=checkRelease(os.Args[2:]);err!=nil{
+    check:=checkRelease
+    if os.Args[1]=="release-check-live" {check=checkLiveRelease}
+    if err:=check(os.Args[2:]);err!=nil{
+      var drift *liveReviewPending
+      if errors.As(err,&drift) {
+        fmt.Fprintln(os.Stderr,"PENDING_UPSTREAM_DRIFT:",err)
+        os.Exit(4)
+      }
       var pending *pendingRUReview
       if errors.As(err,&pending) {
         fmt.Fprintln(os.Stderr,"PENDING_RU_REVIEW:",err)

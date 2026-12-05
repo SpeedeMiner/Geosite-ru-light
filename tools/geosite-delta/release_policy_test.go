@@ -232,3 +232,52 @@ func TestReviewedUnregisteredLossesDoNotRelaxOtherProtection(t *testing.T) {
 		t.Fatal("unrelated protected-category change was accepted")
 	}
 }
+
+func TestLiveReviewOnlyDrift(t *testing.T) {
+	t.Setenv("GEOSITE_EXPECTED_RU_ADDITIONS", "")
+	dir:=t.TempDir()
+	path:=func(n string) string { return filepath.Join(dir,n) }
+	write:=func(n,s string) {t.Helper();if err:=os.WriteFile(path(n),[]byte(s),0600);err!=nil{t.Fatal(err)}}
+	rule:=func(n string)*router.Domain{return &router.Domain{Type:router.Domain_Full,Value:n}}
+	makeDat:=func(n string,ru []string,epic string,missing bool){
+		t.Helper()
+		sites:=[]*router.GeoSite{}
+		for _,cat:=range []string{"RU","BLOCK","EPICGAMES","A","B","C","D","E","F","G","H","I","J","K","L","M","N","O"} {
+			if missing && cat=="O" {continue}
+			site:=&router.GeoSite{CountryCode:cat}
+			switch cat {
+			case "RU": for _,h:=range ru {site.Domain=append(site.Domain,rule(h))}
+			case "BLOCK": site.Domain=[]*router.Domain{rule(approvedCrashlyticsBlock)}
+			case "EPICGAMES": site.Domain=[]*router.Domain{rule(epic)}
+			default: site.Domain=[]*router.Domain{rule("fixture.example")}
+			}
+			sites=append(sites,site)
+		}
+		raw,err:=proto.Marshal(&router.GeoSiteList{Entry:sites});if err!=nil{t.Fatal(err)}
+		write(n,string(raw))
+	}
+	write("decisions.tsv","4pda.to\treject\tuser rule\nwww.4pda.to\treject\tuser rule\n")
+	write("approved.txt","full:keep.example\n")
+	makeDat("floor.dat",[]string{"keep.example","lost.example"},"old.example",false)
+	makeDat("rolling.dat",[]string{"keep.example","lost.example"},"old.example",false)
+	args:=[]string{path("rolling.dat"),path("floor.dat"),path("candidate.dat"),path("delta.md"),path("approved.txt"),path("decisions.tsv")}
+	for _,tc:=range []struct{name string;ru []string;epic string;missing,review bool}{
+		{"protected plus loss",[]string{"keep.example","new.example"},"new.example",false,true},
+		{"loss only",[]string{"keep.example"},"old.example",false,true},
+		{"missing category",[]string{"keep.example"},"new.example",true,false},
+		{"forbidden",[]string{"keep.example","4pda.to"},"new.example",false,false},
+	}{
+		t.Run(tc.name,func(t *testing.T){
+			makeDat("candidate.dat",tc.ru,tc.epic,tc.missing)
+			if err:=checkRelease(args);err==nil{t.Fatal("strict gate accepted drift")}
+			err:=checkLiveRelease(args)
+			var pending *liveReviewPending
+			if err==nil||errors.As(err,&pending)!=tc.review{t.Fatalf("unexpected live classification: %v",err)}
+			if tc.review {raw,e:=os.ReadFile(path("delta.md"));if e!=nil||!strings.Contains(string(raw),"Publication denied:"){t.Fatal("missing explicit review evidence")}}
+		})
+	}
+	makeDat("rolling.dat",[]string{"keep.example","lost.example","unapproved.example"},"old.example",false)
+	makeDat("candidate.dat",[]string{"keep.example"},"new.example",false)
+	var pending *liveReviewPending
+	if err:=checkLiveRelease(args);err==nil||errors.As(err,&pending){t.Fatalf("contaminated baseline accepted: %v",err)}
+}
