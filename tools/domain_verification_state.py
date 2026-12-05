@@ -55,7 +55,7 @@ def update(state,report,registration,workers=4):
     if len(rows)!=report["targets"] or len({r["host"] for r in rows})!=len(rows):
         raise ValueError("report partition mismatch")
     out=json.loads(json.dumps(state))
-    changed=[]; due=[]
+    changed=[]
     for r in rows:
         host=r["host"]
         verdicts=r.get("asn_verdicts",{})
@@ -97,28 +97,37 @@ def update(state,report,registration,workers=4):
                  last_asns=asns,last_checked_at=checked.isoformat(),quarantine_status=status)
         out["domains"][host]=row
         changed.append(host)
-        if bad>=3 and source=="unknown_rotation":
-            due.append(host)
-    # Bound registration work and persist all counters even when a check is
-    # deferred. The rotating cohort has at most 40 names. No raw WHOIS/body.
+        if bad>=3:
+            row["registration_pending"]=True
+    # One real weekly update can drain at most 40 due registrations. Never
+    # process backlog on a same-week rerun. Archived published UNKNOWN has
+    # priority; additional candidate checks remain durable until next week.
+    due=sorted((h for h,r in out["domains"].items()
+                if r.get("registration_pending") is True and
+                r["consecutive_failure_cycles"]>=3 and r["quarantine_status"]=="quarantined"),
+               key=lambda h:(out["domains"][h]["source"]!="unknown_rotation",
+                             out["domains"][h]["last_week_key"],h))[:40] if changed else []
     with ThreadPoolExecutor(max_workers=workers) as pool:
         for host,result in zip(due,pool.map(registration,due)):
             row=out["domains"][host]
             row["registration"]=result
+            row["registration_pending"]=False
             if result.get("status")=="unregistered":
                 row["last_status"]="UNREGISTERED"
                 row["quarantine_status"]="ready_for_unregistered_exclusion"
+            if host not in changed:
+                changed.append(host)
     validate(out)
     return out,changed
 
 def report_text(state,changed):
     lines=["# Weekly domain verification quarantine","",
            "Evidence only — no routing rules or exclusions have been changed.","",
-           "| Domain | Status | Success cycles | Failure cycles | Decision |",
-           "|---|---|---:|---:|---|"]
+           "| Domain | Source | Status | Success cycles | Failure cycles | Decision |",
+           "|---|---|---|---:|---:|---|"]
     for host in sorted(changed):
         r=state["domains"][host]
-        lines.append(f'| {host} | {r["last_status"]} | {r["consecutive_success_cycles"]} | {r["consecutive_failure_cycles"]} | {r["quarantine_status"]} |')
+        lines.append(f'| {host} | {r["source"]} | {r["last_status"]} | {r["consecutive_success_cycles"]} | {r["consecutive_failure_cycles"]} | {r["quarantine_status"]}' + (" (registration queued)" if r.get("registration_pending") else "") + " |")
     if not changed:
-        lines.append("| — | No new cycles (idempotent) | — | — | — |")
+        lines.append("| — | — | No new cycles (idempotent) | — | — | — |")
     return "\n".join(lines)+"\n"

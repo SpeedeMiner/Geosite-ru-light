@@ -67,7 +67,11 @@ def classify(evidence):
         except (ValueError,TypeError):
             pass
     ru_core = bool((h.get("ru_prefixes") or {}).get(h.get("ip")))
-    if (status in SERVICE_CODES or status==204 or (200<=status<300 and not body)) and (grpc or auth or (structured and ru_core)):
+    host=str(evidence.get("host",""))
+    service_hint=host.split(".",1)[0] in {"api","cdn","static","assets","media","auth","push","grpc"}
+    service_type=ctype.startswith(("application/json","application/grpc","application/octet-stream","image/","text/css","application/javascript"))
+    empty_service=not body and service_hint and service_type and ru_core
+    if (status in SERVICE_CODES or status==204 or (200<=status<300 and not body)) and (grpc or auth or (structured and ru_core) or empty_service):
         return "INFRA_EXPECTED", "protocol_service_identity"
     if 200<=status<300 and body and not ERROR_PAGE.search(title) and not structured:
         return "ALIVE_RU", "verified_nonempty_content"

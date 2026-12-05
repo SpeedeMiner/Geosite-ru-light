@@ -63,7 +63,8 @@ def collect(plan, results):
         verdict = next(iter(values)) if complete and len(values)==1 else "GEO_OR_WAF_BLOCKED" if complete and "GEO_OR_WAF_BLOCKED" in values else "UNKNOWN"
         rows.append(dict(host=host, cohort=expected[host]["cohort"], status=status,
                          distinct_asns=sorted(by_asn), valid_http_asns=replies, available_asns=available,
-                         rule_type=expected[host]["type"], verdict=verdict, asn_verdicts=verdicts,
+                         rule_type=expected[host]["type"], verdict=verdict,
+                         legacy_verdict={"INFRA_EXPECTED":"INFRASTRUCTURE","GEO_OR_WAF_BLOCKED":"UNKNOWN"}.get(verdict,verdict), asn_verdicts=verdicts,
                          utls_complete=complete, contradictory=complete and len(values)>1,
                          last_checked_at=max((r.get('observed_at','') for r in new.values()), default='')))
     return dict(schema_version=2,event=manifest.get("event"),week_key=manifest.get("week_key"),

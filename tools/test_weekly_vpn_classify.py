@@ -31,3 +31,10 @@ class ClassifierTest(unittest.TestCase):
         self.assertEqual(classify(evidence(error="tcp_refused"))[0],"DEAD")
         self.assertEqual(classify(evidence(error="dns_nxdomain"))[0],"UNKNOWN")
         self.assertEqual(classify(evidence(302,headers={"location":"https://["}))[0],"UNKNOWN")
+
+    def test_empty_service_requires_independent_identity(self):
+        ev=evidence(204,"",headers={"content-type":"application/json"},ru=True)
+        ev["host"]="api.example.com"
+        self.assertEqual(classify(ev)[0],"INFRA_EXPECTED")
+        ev["host"]="example.com"
+        self.assertEqual(classify(ev)[0],"UNKNOWN")

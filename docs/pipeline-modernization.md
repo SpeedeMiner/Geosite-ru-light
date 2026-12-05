@@ -121,3 +121,12 @@ until CI is green and it is merged through the ordinary process.
   live pilot on one shard with read-only token. It cannot persist state or
   publish. Scheduled plans are never truncated. A live network pilot may
   fail due to unavailable independent VPN exits; unit tests remain separate.
+
+- Registration is queued for all cohorts after three complete failure cycles;
+  at most 40 checks per scheduled update, published UNKNOWN first. Deferred
+  checks persist in the state, and same-week reruns do not drain the queue.
+  For an external candidate the exclusion-ready marker is review evidence
+  about a candidate, not authority to delete a published rule.
+- Preserve the old aggregate status and expose `legacy_verdict` (including
+  INFRASTRUCTURE). Empty service responses require a service-shaped host,
+  service content type and a CORE prefix, or explicit protocol identity.

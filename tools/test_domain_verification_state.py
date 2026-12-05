@@ -54,3 +54,25 @@ class QuarantineTest(unittest.TestCase):
         self.assertEqual(probe("absent","registered","absent")["status"],"registered")
         self.assertEqual(probe("inconclusive","absent","absent")["status"],"inconclusive")
         self.assertEqual(probe("absent","inconclusive","absent")["status"],"inconclusive")
+
+    def test_external_failure_and_deferred_budget(self):
+        week=date(2026,12,7);v={"1":"UNKNOWN","2":"UNKNOWN"}
+        s=empty();calls=[]
+        def absent(host):
+            calls.append(host)
+            return {"status":"unregistered"}
+        for i in range(3):
+            raw=report(week+timedelta(days=7*i),i+1,v,"weekly_delta")
+            row=raw["rows"][0]
+            raw["rows"]=[dict(row,host=f"host{n}.example.com") for n in range(41)]
+            raw["targets"]=raw["utls_complete"]=41
+            s,_=update(s,raw,absent)
+        self.assertEqual(len(calls),40)
+        self.assertEqual(sum(r.get("registration_pending",False) for r in s["domains"].values()),1)
+        before=s
+        s,changed=update(s,raw,absent)
+        self.assertEqual(s,before);self.assertEqual(changed,[]);self.assertEqual(len(calls),40)
+        next_run=report(week+timedelta(days=21),4,v,"weekly_delta")
+        s,_=update(s,next_run,absent)
+        self.assertEqual(len(calls),41)
+        self.assertEqual(sum(r["quarantine_status"]=="ready_for_unregistered_exclusion" for r in s["domains"].values()),41)
