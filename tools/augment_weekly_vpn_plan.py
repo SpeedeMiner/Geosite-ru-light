@@ -25,6 +25,20 @@ def excluded_names(root=Path(".")):
     block=text.split("var domains = [...]string{",1)[1].split("}",1)[0]
     return {"habr.com","4pda.to","stream.kick.com"}|set(re.findall(r'"([^"]+)"',block))
 
+def traffic_candidates(root=Path(".")):
+    path=root/"data/auto-direct-traffic-candidates.tsv"
+    result={}
+    if not path.is_file():
+        return result
+    for raw in path.read_text().splitlines():
+        if not raw.strip() or raw.lstrip().startswith("#"):
+            continue
+        host,rationale=raw.split("\t",1)
+        if not valid_host(host) or compacted(host) or len(rationale.strip())<10 or host in result:
+            raise ValueError("invalid documented DIRECT traffic candidate")
+        result[host]=rationale.strip()
+    return result
+
 def read_reviews(path):
     result={}
     for line in path.read_text().splitlines():
@@ -132,6 +146,8 @@ def main():
         proof=core_snapshot(a.corporate)
         if proof is not None:
             new=corporate_candidates(a.corporate/"geosite_RU_discovery_review_queue.tsv")
+    for host,rationale in traffic_candidates().items():
+        new[host]={"reasons":["direct_traffic_candidate"],"signals":["DOCUMENTED_DIRECT"],"seeds":[],"evidence":rationale}
     out=augment(manifest,categories,reviews,excluded,state,new,fresh=a.fresh,pilot=a.pilot)
     out["state_tip"]=tip
     out["core_snapshot"]=proof

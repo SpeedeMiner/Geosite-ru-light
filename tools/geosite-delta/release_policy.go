@@ -159,7 +159,7 @@ func verifyCategoryTransition(old, now map[string]rules, addedRU, lostRU, change
 	}
 	for _, rule := range lostRU {
 		allowed := rule == "domain:"+excludedHabrApex ||
-			(strings.HasPrefix(rule, "domain:") && ruunregistered.Contains(strings.TrimPrefix(rule, "domain:")))
+			((strings.HasPrefix(rule, "domain:") || strings.HasPrefix(rule, "full:")) && ruunregistered.Contains(strings.SplitN(rule, ":", 2)[1]))
 		if !allowed || (rule == "domain:"+excludedHabrApex && rejectedSubtreeConflict(now["RU"], excludedHabrApex) != "") {
 			return fmt.Errorf("release RU rule no longer covered: %s; review before merge", rule)
 		}
