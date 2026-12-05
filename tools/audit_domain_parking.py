@@ -27,7 +27,7 @@ xn----8sbeoy5bze.com
 xn--80aqcf7a6do.com
 xn--b1aechhj6bof8g5a.site
 xn--d1abkf4ap.fun""".split()
-NEEDLES = set(EXAMPLES) | {"icq.com", "icq.net"}
+NEEDLES = set(EXAMPLES) | {"icq.com", "icq.net", "ciciq.net", "mirabilis.com"}
 # Reviewed parking candidates; keep the alias inventory separate from retirement.
 EXPIRY_CANDIDATES = ["showmyip.biz","showmyip.live","showmyip.site","t-atm.org","whoer.live","xn--b1aechhj6bof8g5a.site","xn--d1abkf4ap.fun"]
 PARKING_IPS = {"104.219.250.37", "203.161.32.252", "193.17.93.93"}
@@ -303,7 +303,10 @@ def source_rule_host(line):
     name = line.split("#", 1)[0].strip()
     if not name:
         return ""
-    name = name.lstrip("- ").split()[0]
+    tokens = name.lstrip("- ").split()
+    if not tokens:
+        return ""
+    name = tokens[0]
     for prefix in ("domain:", "full:", "DOMAIN-SUFFIX,", "DOMAIN-FULL,", "DOMAIN,"):
         if name.lower().startswith(prefix.lower()):
             name = name[len(prefix):].split(",", 1)[0]
@@ -316,6 +319,25 @@ def source_rule_host(line):
 def source_candidate(name):
     host = ascii_host(name)
     return alias_candidate(name) or any(under(host, root) for root in EXPIRY_CANDIDATES)
+
+
+def deprecated_icq_section(text):
+    """Extract the explicit deprecated ICQ group; never use substring matches to approve removals."""
+    active = False
+    hosts = set()
+    for raw in text.splitlines():
+        if raw.strip() == "## ICQ (deprecated)":
+            active = True
+            continue
+        if active and raw.startswith("## "):
+            break
+        if active:
+            host = source_rule_host(raw)
+            if host and not compacted(host):
+                hosts.add(host)
+    if not hosts:
+        raise ValueError("missing explicit deprecated ICQ group")
+    return hosts
 
 
 def source_matches(lock_path, selected_path, hydra_path):
@@ -385,6 +407,99 @@ def main():
     args.output.mkdir(parents=True, exist_ok=True)
     hits = []
     if args.locked_sources:
+        group = deprecated_icq_section(Path("domain-list-community/data/mailru-group").read_text())
+        policy = Path("internal/ruretired/icq.go").read_text()
+        registry = set(re.findall(r'^\s*"([a-z0-9.-]+)",\s*(Path("data/geosite-inputs.lock.json"),
+                              Path("audit-selected.txt"), Path("audit-hydra.txt"))
+    repo_hits = subprocess.run(["git", "grep", "-inE", "icq|аськ|айсикью|ай-си-кью|" +
+                               "|".join(re.escape(n) for n in EXAMPLES), "--", "local", "data",
+                               "tools", "tests", "internal", "docs", "README.md"],
+                               capture_output=True, text=True, check=False)
+    if repo_hits.returncode not in (0, 1):
+        raise RuntimeError("git grep failed")
+    (args.output / "repo-matches.txt").write_text(repo_hits.stdout)
+    (args.output / "source-matches.json").write_text(json.dumps(hits, ensure_ascii=False, indent=2))
+    # A compacted published suffix may hide source children. Review the actual
+    # selected input rules independently before a parking exclusion is accepted.
+    children = []
+    for hit in hits:
+        name = ascii_host(hit.get("domain", ""))
+        if not (hit.get("selected_ru") or hit.get("selected_hydra")) or not valid_host(name):
+            continue
+        for apex in EXPIRY_CANDIDATES:
+            if name != apex and under(name, apex):
+                children.append({"apex": apex, "domain": name, "source": hit["source"],
+                                 "category": hit.get("category")})
+                add_rule(targets, skipped, name, "SOURCE", "probe", hit["source"])
+    (args.output / "expiry-source-children.json").write_text(json.dumps(children, ensure_ascii=False, indent=2))
+    names = sorted(targets)
+    # Record known explicit child hosts, not a claim that all children have been discovered.
+    descendants = defaultdict(list)
+    name_set = set(names)
+    for name in names:
+        if not any(r["source"] == "release" for r in targets[name]):
+            continue
+        labels = name.split(".")
+        for i in range(1, len(labels)):
+            parent = ".".join(labels[i:])
+            if parent in name_set:
+                descendants[parent].append(name)
+    counts = Counter()
+    suspect = []
+    with (args.output / "evidence.jsonl").open("w") as stream, ThreadPoolExecutor(max_workers=args.workers) as pool:
+        for row in pool.map(probe, names):
+            host = row["domain"]
+            row["rules"] = targets[host]
+            row["known_explicit_children"] = descendants[host]
+            row["alias_candidate"] = alias_candidate(host)
+            row["recommendation"] = recommendation(row, targets[host])
+            counts[row["status"]] += 1
+            stream.write(json.dumps(row, ensure_ascii=False) + "\n")
+            if row["alias_candidate"] or row["status"] != "RESPONDED" or row.get("dns_parking_signals"):
+                suspect.append(row)
+            if sum(counts.values()) % 100 == 0:
+                stream.flush()
+                print("AUDITED", sum(counts.values()), "/", len(names), flush=True)
+    summary = {"published_sha256": sha256(args.dat.read_bytes()).hexdigest(),
+               "categories": {cat: sum(map(len, rules.values())) for cat, rules in cats.items()},
+               "targets": len(names), "probed": sum(counts.values()), "statuses": dict(counts),
+               "skipped": skipped, "source_matches": len(hits),
+               "state_included": bool(args.state), "automatic_removals": 0,
+               "expiry_source_children": children,
+               "dns_parking_candidates": [r["domain"] for r in suspect if r.get("dns_parking_signals")]}
+    if summary["probed"] != summary["targets"]:
+        raise RuntimeError("incomplete target accounting")
+    (args.output / "summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2))
+    (args.output / "suspects.json").write_text(json.dumps(suspect, ensure_ascii=False, indent=2))
+    lines = ["# Read-only parking audit", "", "Published DAT SHA-256: " + summary["published_sha256"],
+             "", f"Targets: {len(names)}; probed: {summary['probed']}; source hits: {len(hits)}.",
+             "", "No automatic changes. Suffixes require independent owner and subdomain review.", "",
+             "## Statuses", ""]
+    lines += [f"- {k}: {v}" for k, v in sorted(counts.items())]
+    lines += ["", "## Alias candidates and page signals", "",
+              "| Domain | Status | HTTP | Recommendation |", "|---|---|---|---|"]
+    for row in suspect:
+        if row["alias_candidate"] or row["recommendation"] != "retain_or_recheck" or row.get("dns_parking_signals"):
+            hop = row["hops"][-1] if row["hops"] else {}
+            lines.append(f"| {row['domain']} | {row['status']} | {hop.get('http', '-')} | {row['recommendation']} |")
+    (args.output / "report.md").write_text("\n".join(lines) + "\n")
+    print(json.dumps({k: v for k, v in summary.items() if k != "skipped"}, ensure_ascii=False))
+    # Refuse to approve this review if a previously unreviewed explicit child
+    # appears in the selected input lists. No arbitrary subdomain enumeration.
+    # www/mail were explicitly checked in the completed follow-up for all seven.
+    reviewed_children = {(root, label + "." + root)
+                         for root in EXPIRY_CANDIDATES for label in ("www", "mail")}
+    unexpected = [c for c in children if (c["apex"], c["domain"]) not in reviewed_children]
+    if unexpected:
+        raise RuntimeError("unreviewed source child under a proposed exclusion: " + json.dumps(unexpected))
+
+
+if __name__ == "__main__":
+    main()
+, policy, re.M))
+        if group != registry:
+            raise RuntimeError("deprecated ICQ group differs from reviewed policy: " +
+                               json.dumps({"missing": sorted(group-registry), "extra": sorted(registry-group)}))
         hits = source_matches(Path("data/geosite-inputs.lock.json"),
                               Path("audit-selected.txt"), Path("audit-hydra.txt"))
     repo_hits = subprocess.run(["git", "grep", "-inE", "icq|аськ|айсикью|ай-си-кью|" +

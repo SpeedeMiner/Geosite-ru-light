@@ -16,7 +16,7 @@ func TestRetiredICQReleaseTransition(t *testing.T) {
 	old := map[string]rules{"RU": oldRU, "BLOCK": {}}
 	now := map[string]rules{"RU": nowRU, "BLOCK": {}}
 	lost := differences(oldRU, nowRU)
-	if len(lost) != 53 {
+	if len(lost) != 55 {
 		t.Fatalf("unexpected loss count: %d", len(lost))
 	}
 	if err := verifyCategoryTransition(old, now, nil, lost, nil); err != nil {

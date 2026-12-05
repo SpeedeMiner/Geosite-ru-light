@@ -119,3 +119,23 @@ authorize additional semantic losses. Expected RU: 4,544. Other categories,
 client profiles remain unchanged. metricreport.ispsystem.net is retained.
 
 Follow-up: https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/47558305977/artifacts/15948314788
+
+## Complete ICQ source-group cross-check
+
+The first pass matched 53 published names by textual alias. Cross-checking
+all 5,720 network rows against the common legacy IP 178.237.20.20 and the
+pinned v2fly source revealed two additional explicit published RU suffixes:
+`domain:ciciq.net` and `domain:mirabilis.com`. Both returned TLS hostname
+mismatch at that address; crucially, both appear under **ICQ (deprecated)**
+in [v2fly's pinned mailru-group](https://github.com/v2fly/domain-list-community/blob/777d056afe68b2643c1ef15f80e7bde3dfa149b1/data/mailru-group).
+The explicit source group has 56 names, including icq.ru, which is not an
+explicit rule and must remain covered by the protected compact ru suffix.
+All 55 other names are in the reviewed retirement registry. ads.icq.com
+is covered by icq.com, not a separate published loss. The audit now checks
+exact equality between the pinned deprecated group outside compact roots
+and the reviewed registry. This closes the substring-only inventory gap.
+
+Final proposed delta: 55 ICQ + 7 parked/expired suffixes = 62 removals,
+0 additions, 4,542 RU rules with the same inputs. The earlier 53/60 counts
+are historical stages, not the final policy. The original 18 categories
+and 18 compacted roots must remain unchanged.

@@ -5,6 +5,7 @@ package ruretired
 // Only published, attributed ICQ suffixes outside the 18 compact roots.
 // Do not use substring rules, IP-based blocking, or unrelated shared roots.
 var icqNames = [...]string{
+	"ciciq.net",
 	"goicq.org",
 	"icq-download.com",
 	"icq-mobile.com",
@@ -47,6 +48,7 @@ var icqNames = [...]string{
 	"icqtutor.com",
 	"icqvideo.com",
 	"mailicq.org",
+	"mirabilis.com",
 	"mirandaicq.com",
 	"mobile-icq.com",
 	"mobileicq.com",

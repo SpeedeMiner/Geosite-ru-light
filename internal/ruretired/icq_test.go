@@ -4,7 +4,7 @@ import "testing"
 
 func TestICQTypedPolicy(t *testing.T) {
 	names := ICQNames()
-	if len(names) != 53 {
+	if len(names) != 55 {
 		t.Fatalf("unexpected ICQ inventory: %d", len(names))
 	}
 	seen := map[string]bool{}

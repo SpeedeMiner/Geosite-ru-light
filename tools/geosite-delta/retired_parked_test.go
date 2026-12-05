@@ -16,7 +16,7 @@ func TestRetiredAndParkedTypedTransition(t *testing.T) {
 	old := map[string]rules{"RU": oldRU, "BLOCK": {}}
 	now := map[string]rules{"RU": nowRU, "BLOCK": {}}
 	lost := differences(oldRU, nowRU)
-	if len(lost) != 60 {
+	if len(lost) != 62 {
 		t.Fatalf("unexpected losses: %d", len(lost))
 	}
 	if err := verifyCategoryTransition(old, now, nil, lost, nil); err != nil {

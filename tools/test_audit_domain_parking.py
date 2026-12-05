@@ -1,7 +1,7 @@
 import unittest
 from audit_domain_parking import (alias_candidate, allowed_url, page_signals, public,
                                   recommendation, unicode_host, dns_parking_signals,
-                                  source_candidate, source_rule_host)
+                                  source_candidate, source_rule_host, deprecated_icq_section)
 
 class ParkingAuditTest(unittest.TestCase):
     def test_unicode_and_aliases(self):
@@ -32,6 +32,10 @@ class ParkingAuditTest(unittest.TestCase):
         self.assertEqual(source_rule_host("full:кредит.fun"), "xn--d1abkf4ap.fun")
         self.assertEqual(source_rule_host("regexp:.*showmyip.biz"), "")
         self.assertTrue(source_candidate("api.showmyip.biz"))
+        self.assertTrue(alias_candidate("ciciq.net"))
+        self.assertTrue(alias_candidate("mirabilis.com"))
+        self.assertEqual(source_rule_host("-"), "")
+        self.assertEqual(deprecated_icq_section("## ICQ (deprecated)\nciciq.net\nicq.ru\nmirabilis.com # legacy\n## MAX\nmax.example\n"), {"ciciq.net", "mirabilis.com"})
         self.assertFalse(source_candidate("notshowmyip.biz"))
         signals = dns_parking_signals(["104.219.250.37"], [
             {"output": "foo.site. 900 IN NS ns1.expired.reg.ru."}])
