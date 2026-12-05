@@ -2,7 +2,8 @@ package main
 
 import (
  "context"
- "crypto/ed25519"
+ "crypto/ecdsa"
+ "crypto/elliptic"
  "crypto/rand"
  "crypto/tls"
  "crypto/x509"
@@ -76,7 +77,8 @@ func TestApprovedRedirectRuleBoundaries(t *testing.T){
 }
 
 func TestVerifiedCrossSiteRedirectFiveTransitions(t *testing.T){
- pub,priv,err:=ed25519.GenerateKey(rand.Reader);if err!=nil{t.Fatal(err)}
+ priv,err:=ecdsa.GenerateKey(elliptic.P256(),rand.Reader);if err!=nil{t.Fatal(err)}
+ pub:=&priv.PublicKey
  cert:=&x509.Certificate{SerialNumber:big.NewInt(1),Subject:pkix.Name{CommonName:"test"},
   DNSNames:[]string{"example.com","service.example.net"},NotBefore:time.Now().Add(-time.Hour),NotAfter:time.Now().Add(time.Hour),
   KeyUsage:x509.KeyUsageDigitalSignature,ExtKeyUsage:[]x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},BasicConstraintsValid:true,IsCA:true}
