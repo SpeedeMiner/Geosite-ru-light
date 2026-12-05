@@ -131,6 +131,7 @@ def main():
     p.add_argument("base",type=Path);p.add_argument("dat",type=Path);p.add_argument("output",type=Path)
     p.add_argument("--corporate",type=Path);p.add_argument("--fresh",action="store_true")
     p.add_argument("--pilot",action="store_true")
+    p.add_argument("--calibration-pilot",action="store_true")
     a=p.parse_args()
     manifest=json.loads((a.base/"manifest.json").read_text())
     for key,var in (("source_run","GITHUB_RUN_ID"),("source_sha","GITHUB_SHA"),("source_attempt","GITHUB_RUN_ATTEMPT")):
@@ -152,10 +153,25 @@ def main():
     for host,rationale in traffic_candidates().items():
         new[host]={"reasons":["direct_traffic_candidate"],"signals":["DOCUMENTED_DIRECT"],"seeds":[],"evidence":rationale}
     out=augment(manifest,categories,reviews,excluded,state,new,fresh=a.fresh,pilot=a.pilot)
+    if a.calibration_pilot:
+        if not a.pilot or os.environ.get("GITHUB_EVENT_NAME")!="pull_request":
+            raise ValueError("calibration targets restricted to read-only PR pilot")
+        hosts=("avito.io","mts.digital","users.hassle.online","stormwall.network",
+               "hooks.zapier.com","fp.hybrid.ai","nspk.com","ok.games","myip.ws",
+               "payzonaecom.com","rutube.tv","ivicdn.com","o7.com",
+               "online-service-account.com","geoip.nekudo.com")
+        existing={row["host"]:row for row in out["targets"]}
+        out["targets"]=[existing.get(h,dict(cohort="weekly_hold",type="full",rule=h,host=h,
+            url="https://"+h+"/",markers="",source="calibration diagnostic only",direct_reasons=[])) for h in hosts]
+        out["batch_count"]=1
     out["canary_required"]=True
     out["state_tip"]=tip
     out["core_snapshot"]=proof
     a.output.mkdir()
+    rules=categories["RU"]
+    redirect_data="".join("full:"+h+"\n" for h in sorted(set(rules.get("domain",[]))))+"".join("domain:"+h+"\n" for h in sorted(set(rules.get("domain_suffix",[]))))
+    (a.output/"redirect-rules.txt").write_text(redirect_data)
+    out["redirect_rules_sha256"]=hashlib.sha256(redirect_data.encode()).hexdigest()
     if proof:
         (a.output/"core.txt").write_bytes((a.corporate/"core.txt").read_bytes())
         (a.output/"policy.tsv").write_bytes((a.corporate/"policy.tsv").read_bytes())

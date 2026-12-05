@@ -88,6 +88,7 @@ type Result struct {
  FinalURL string `json:"final_url"`
  Error string `json:"error,omitempty"`
  HTTP80 *HTTPDiagnostic `json:"http80,omitempty"`
+ RedirectVerified bool `json:"redirect_verified,omitempty"`
  ObservedAt string `json:"observed_at"`
 }
 type HTTPDiagnostic struct {
@@ -98,6 +99,7 @@ type HTTPDiagnostic struct {
 }
 type engine struct {
  canary bool
+ redirectRules map[string]bool
  resolve func(context.Context,string)([]netip.Addr,error)
  dial func(context.Context,string)(net.Conn,error)
  roots *x509.CertPool
@@ -222,6 +224,27 @@ func (e engine) probe(ctx context.Context,host string)Result{
  }
  return r
 }
+func redirectCovered(host string,rules map[string]bool)bool{
+ if rules["full:"+host]{return true}
+ for h:=host;h!="";{
+  if rules["domain:"+h]{return true}
+  _,tail,ok:=strings.Cut(h,".");if !ok{break};h=tail
+ }
+ return false
+}
+func readRedirectRules(path string)(map[string]bool,error){
+ out:=map[string]bool{};if path==""{return out,nil}
+ f,err:=os.Open(path);if err!=nil{return nil,err};defer f.Close()
+ s:=bufio.NewScanner(io.LimitReader(f,2<<20))
+ for s.Scan(){line:=strings.TrimSpace(s.Text());if line==""{continue}
+  kind,host,ok:=strings.Cut(line,":")
+  if !ok||(kind!="full"&&kind!="domain")||host==""||len(host)>253{return nil,errors.New("invalid approved redirect rule")}
+  for _,p:=range strings.Split(host,"."){if !label.MatchString(p){return nil,errors.New("invalid redirect host")}}
+  out[line]=true
+ }
+ if err:=s.Err();err!=nil{return nil,err}
+ return out,nil
+}
 func (e engine) probeHTTPS(ctx context.Context,host string)Result{
  r:=Result{Host:host,ObservedAt:time.Now().UTC().Format(time.RFC3339),Hops:[]Hop{}}
  u:=&url.URL{Scheme:"https",Host:host,Path:"/"}
@@ -240,7 +263,18 @@ func (e engine) probeHTTPS(ctx context.Context,host string)Result{
   next.Fragment=""
   other,x:=publicsuffix.EffectiveTLDPlusOne(next.Hostname())
   if next.Scheme=="http"{r.Error="https_to_http_downgrade";return r}
-  if next.Scheme!="https"||next.User!=nil||(next.Port()!=""&&next.Port()!="443")||(!validHost(next.Hostname())&&!(e.canary&&canaryHosts[next.Hostname()]))||x!=nil||other!=root{r.Error="redirect_unverified";return r}
+  if next.Scheme!="https"||next.User!=nil||(next.Port()!=""&&next.Port()!="443")||x!=nil{r.Error="redirect_unverified";return r}
+  target:=next.Hostname()
+  // Cross-site probes are only following an explicit HTTPS Location to a
+  // host covered by the approved RU snapshot. No candidate discovery.
+  cross:=other!=root
+  approved:=redirectCovered(target,e.redirectRules)
+  if e.canary{
+   if cross||!canaryHosts[target]{r.Error="redirect_unverified";return r}
+  }else{
+   if (!validHost(target)&&!approved)||(cross&&!approved){r.Error="redirect_unverified";return r}
+   if cross{r.RedirectVerified=true}
+  }
   u=next
  }
  r.Error="redirect_limit";return r
@@ -250,6 +284,7 @@ func run()error{
  timeout:=flag.Duration("timeout",12*time.Second,"total deadline per domain")
  workers:=flag.Int("concurrency",20,"parallel probes")
  path:=flag.String("ru-prefixes","","validated corporate core prefixes")
+ redirectFile:=flag.String("redirect-rules","","approved RU full/domain rules for redirect targets only")
  control:=flag.Bool("canary",false,"only allow fixed positive controls")
  iface:=flag.String("interface","","bind DNS and TCP to this network interface")
  flag.Parse()
@@ -261,6 +296,7 @@ func run()error{
  if len(names)<1||len(names)>20{return errors.New("expected 1–20 names")}
  seen:=map[string]bool{};for _,h:=range names{if ((!*control&&!validHost(h))||(*control&&!canaryHosts[h]))||seen[h]{return errors.New("invalid or duplicate target")};seen[h]=true}
  prefixes,e:=readPrefixes(*path);if e!=nil{return e}
+ redirects,e:=readRedirectRules(*redirectFile);if e!=nil{return e}
  d:=&net.Dialer{}
  if *iface!=""{
   if _,e:=net.InterfaceByName(*iface);e!=nil{return e}
@@ -270,7 +306,7 @@ func run()error{
   }
  }
  resolver:=&net.Resolver{PreferGo:true,Dial:func(ctx context.Context,network,address string)(net.Conn,error){return d.DialContext(ctx,network,address)}}
- en:=engine{canary:*control,resolve:func(ctx context.Context,h string)([]netip.Addr,error){ips,err:=resolver.LookupNetIP(ctx,"ip",h+".");if isNotFound(err)&&confirmNXDOMAIN(ctx,d,h){return nil,errNXDOMAIN};return ips,err},dial:func(ctx context.Context,a string)(net.Conn,error){return d.DialContext(ctx,"tcp",a)},prefixes:prefixes}
+ en:=engine{canary:*control,redirectRules:redirects,resolve:func(ctx context.Context,h string)([]netip.Addr,error){ips,err:=resolver.LookupNetIP(ctx,"ip",h+".");if isNotFound(err)&&confirmNXDOMAIN(ctx,d,h){return nil,errNXDOMAIN};return ips,err},dial:func(ctx context.Context,a string)(net.Conn,error){return d.DialContext(ctx,"tcp",a)},prefixes:prefixes}
  jobs:=make(chan string,len(names));for _,h:=range names{jobs<-h};close(jobs)
  results:=make(chan Result,len(names));var wg sync.WaitGroup
  for i:=0;i<*workers;i++{wg.Add(1);go func(){defer wg.Done();for h:=range jobs{ctx,cancel:=context.WithTimeout(context.Background(),*timeout);results<-en.probe(ctx,h);cancel()}}()}

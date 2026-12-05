@@ -579,7 +579,10 @@ jobs:
           set -euo pipefail
           args=()
           if [[ ( "$GITHUB_EVENT_NAME" == schedule || "$FULL_WEEKLY_RUN" == true ) && "$LIVE_FRESH" == true ]]; then args+=(--fresh); fi
-          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then args+=(--pilot); fi
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            args+=(--pilot)
+            if [[ "$GITHUB_HEAD_REF" == feat/vpn-classifier-calibration-canary ]]; then args+=(--calibration-pilot); fi
+          fi
           python3 tools/augment_weekly_vpn_plan.py base-plan candidate/geosite_RU.dat effective-plan --corporate corporate "${args[@]}"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
@@ -661,7 +664,7 @@ jobs:
           prefixes="$PWD/.vpn-pilot/geoip-release/geoip_RU_company_asn_core_bgp_prefixes.txt"
           if [[ -s weekly-vpn-plan/core.txt ]]; then prefixes="$PWD/weekly-vpn-plan/core.txt"; fi
           sudo env GITHUB_SHA="$GITHUB_SHA" GITHUB_RUN_ID="$GITHUB_RUN_ID" GITHUB_RUN_ATTEMPT="$GITHUB_RUN_ATTEMPT" PYTHONDONTWRITEBYTECODE=1 \
-            UTLS_PROBE="$RUNNER_TEMP/utls-probe" UTLS_RU_PREFIXES="$prefixes" \
+            UTLS_PROBE="$RUNNER_TEMP/utls-probe" UTLS_RU_PREFIXES="$prefixes" UTLS_REDIRECT_RULES="$PWD/weekly-vpn-plan/redirect-rules.txt" \
             bash "$upstream/vpn_netns_exec.sh" -- timeout --signal=TERM --kill-after=6s 8m \
               "$RUNNER_TEMP/vpn-venv/bin/python" -B tools/weekly_vpn_utls.py "$AUDIT/vpnobratno_get.py" "$plan" .vpn-pilot/inventory.tsv \
                 "$upstream" .vpn-pilot/reports/main --exits 2 --attempts 6 --connect-timeout 16

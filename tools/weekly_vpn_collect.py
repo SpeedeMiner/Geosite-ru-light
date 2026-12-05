@@ -16,6 +16,16 @@ def collect(plan, results):
         raise ValueError("duplicate target")
     evidence = {host: {} for host in expected}
     errors, partition = [], set()
+    redirect_rules={}
+    if manifest.get("redirect_rules_sha256"):
+        raw=(plan/"redirect-rules.txt").read_bytes()
+        if hashlib.sha256(raw).hexdigest()!=manifest["redirect_rules_sha256"]:
+            raise ValueError("redirect rule snapshot digest mismatch")
+        redirect_rules={"domain":[],"domain_suffix":[]}
+        for line in raw.decode().splitlines():
+            kind,host=line.split(":",1)
+            if kind not in {"full","domain"} or not host:raise ValueError("invalid redirect snapshot")
+            redirect_rules["domain" if kind=="full" else "domain_suffix"].append(host)
     for i in range(manifest["batch_count"]):
         with (plan / f"batch-{i:03d}.tsv").open(newline="") as f:
             names = [r["host"] for r in csv.DictReader(f, delimiter="\t")]
@@ -51,6 +61,12 @@ def collect(plan, results):
                                 not ip_address(r["vpn_exit_ip"]).is_global or
                                 ip_address(r["vpn_exit_ip"]).is_multicast):
                             raise ValueError("invalid uTLS evidence")
+                    if r.get("engine")=="utls-chrome" and obs.get("redirect_verified"):
+                        from urllib.parse import urlsplit
+                        from routing_assertions import matches
+                        target=urlsplit(obs.get("final_url","")).hostname
+                        if not target or not matches(target,redirect_rules):
+                            raise ValueError("unapproved final redirect target")
                     evidence[host][asn] = r
                 except (KeyError, ValueError, TypeError) as e:
                     errors.append(f"batch {i}: {e}")
@@ -83,6 +99,13 @@ def collect(plan, results):
         verdicts = {a:classify(r["evidence"])[0] for a,r in new.items()}
         complete = len(new)>=2 and len({r["vpn_exit_ip"] for r in new.values()})>=2
         values = set(verdicts.values())
+        redirect_values=[r["evidence"].get("final_url") for r in new.values()
+                         if classify(r["evidence"])[1]=="corporate_https_redirect"]
+        if redirect_values:
+            from urllib.parse import urlsplit
+            if len(redirect_values)!=len(new) or len({urlsplit(v).hostname for v in redirect_values})!=1:
+                values.add("UNKNOWN")
+                verdicts={a:"UNKNOWN" for a in verdicts}
         verdict = next(iter(values)) if complete and len(values)==1 else next((v for v in ("PARKED","HTTPS_INVALID","HTTP_ONLY","HTTPS_DOWNGRADE","GEO_OR_WAF_BLOCKED") if complete and v in values),"UNKNOWN")
         proof={}
         if complete:

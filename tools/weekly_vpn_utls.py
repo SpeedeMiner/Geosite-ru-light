@@ -23,6 +23,8 @@ def probe_names(names,binary,prefixes,tun,canary=False):
           "--concurrency", "20", "--ru-prefixes", str(prefixes)]
     if canary:
         args.append("--canary")
+    elif os.environ.get("UTLS_REDIRECT_RULES"):
+        args.extend(["--redirect-rules",os.environ["UTLS_REDIRECT_RULES"]])
     run = subprocess.run(args,
                          input=json.dumps(names), text=True, capture_output=True, timeout=26, check=True)
     obs = [json.loads(line) for line in run.stdout.splitlines()]

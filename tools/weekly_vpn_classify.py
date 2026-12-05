@@ -39,7 +39,7 @@ def contentful(body,ctype):
 
 ERROR_PAGE = re.compile(r"^(?:access denied|forbidden|service unavailable|bad gateway|not found|error|attention required|страница не найдена|доступ запрещ[её]н)(?:\s*[!:.–-]|\s*$)",re.I)
 BLOCK_PATH = re.compile(r"(?:^|/)(?:blocked|unavailable|geo(?:-?blocked|-?restriction)?|access-denied|country-blocked)(?:/|$)",re.I)
-SERVICE_CODES = {401,403,404,405,421,426}
+SERVICE_CODES = {400,401,403,404,405,421,426}
 
 def classify(evidence):
     if not isinstance(evidence, dict):
@@ -105,7 +105,7 @@ def classify(evidence):
     # service error plus independent core-prefix evidence, or a protocol
     # specific authentication/gRPC signal. A CDN/WAF header alone is never proof.
     structured = False
-    if ctype.startswith("application/json") and body and not h.get("truncated"):
+    if body.startswith("{") and not h.get("truncated"):
         import json
         try:
             obj = json.loads(body)
@@ -117,7 +117,16 @@ def classify(evidence):
     service_hint=host.split(".",1)[0] in {"api","cdn","static","assets","media","auth","push","grpc"}
     service_type=ctype.startswith(("application/json","application/grpc","application/octet-stream","image/","text/css","application/javascript"))
     empty_service=not body and service_hint and service_type and ru_core
-    if (status in SERVICE_CODES or status==204 or (200<=status<300 and not body)) and (grpc or auth or (structured and ru_core) or empty_service):
+    # Same-host SAN proves control, not ownership. Core + service-specific
+    # SAN is a separate signal for a generic service status, but never for 403.
+    sans={str(s).lower() for s in h.get("san",[]) if isinstance(s,str)}
+    service_san=any(s.startswith(("api.","cdn.","static.","assets.","auth.","pay.","push.","grpc.")) and s.endswith("."+host) for s in sans)
+    service_identity=ru_core and (service_hint or service_san)
+    expected_status=status in {400,404,405,421,426} and service_identity
+    if (evidence.get("redirect_verified") is True and len(hops)>1 and
+            200<=status<300 and contentful(body,ctype) and not ERROR_PAGE.search(title) and not structured):
+        return "INFRA_EXPECTED","corporate_https_redirect"
+    if (status in SERVICE_CODES or status==204 or (200<=status<300 and not body)) and (grpc or auth or (structured and ru_core) or empty_service or expected_status):
         return "INFRA_EXPECTED", "protocol_service_identity"
     if 200<=status<300 and contentful(body,ctype) and not ERROR_PAGE.search(title) and not structured:
         return "ALIVE_RU", "verified_nonempty_content"

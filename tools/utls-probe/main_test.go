@@ -59,3 +59,13 @@ func TestHTTPDiagnosticAndDowngrade(t *testing.T){
  result=e.probe(ctx,"example.com")
  if result.Error!="https_to_http_downgrade"{t.Fatalf("%+v",result)}
 }
+
+func TestApprovedRedirectRuleBoundaries(t *testing.T){
+ rules:=map[string]bool{"domain:ru":true,"full:api.example.net":true,"domain:service.example.com":true}
+ for _,host:=range []string{"rutube.ru","api.example.net","cdn.service.example.com"}{
+  if !redirectCovered(host,rules){t.Fatal(host)}
+ }
+ for _,host:=range []string{"notru.com","sub.api.example.net","service.example.com.evil.net"}{
+  if redirectCovered(host,rules){t.Fatal(host)}
+ }
+}

@@ -53,3 +53,16 @@ class ClassifierTest(unittest.TestCase):
         self.assertEqual(classify(ev)[0],"HTTP_ONLY")
         ev["error"]="tls_timeout"
         self.assertEqual(classify(ev)[0],"UNKNOWN")
+
+    def test_core_service_and_verified_redirect(self):
+        ev=evidence(404,"<html><body>Not found</body></html>",headers={"content-type":"text/html"},ru=True)
+        ev["host"]="payzonaecom.com";ev["hops"][0]["san"]=["payzonaecom.com","api.payzonaecom.com"]
+        self.assertEqual(classify(ev)[0],"INFRA_EXPECTED")
+        ev["hops"][0]["http"]=403
+        self.assertEqual(classify(ev)[0],"UNKNOWN")
+        redirect=evidence(301,headers={"location":"https://rutube.ru/"})
+        redirect["host"]="rutube.tv";redirect["redirect_verified"]=True
+        redirect["hops"].append(evidence(200,"video service")["hops"][0])
+        self.assertEqual(classify(redirect),("INFRA_EXPECTED","corporate_https_redirect"))
+        redirect["hops"][-1]["body_sample"]="this domain is parked"
+        self.assertEqual(classify(redirect)[0],"PARKED")
