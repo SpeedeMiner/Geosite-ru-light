@@ -8,6 +8,10 @@ concurrency:
 on:
   workflow_dispatch:
     inputs:
+      full_weekly_run:
+        description: 'Live weekly cycle on main; auto-promotion forced dry-run'
+        type: boolean
+        default: false
       promotion_publish_only:
         description: 'Publish a validated auto-promotion commit; skip promotion and VPN'
         type: boolean
@@ -44,6 +48,8 @@ on:
 # A numbered release selects an approved DAT and a reviewed recovery baseline.
 # Change these together in the PR preparing the next numbered release.
 env:
+  FULL_WEEKLY_RUN: ${{ (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main') }}
+  GEOSITE_ROLLING_ONLY: ${{ (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main')) }}
   NUMBERED_RELEASE: v11.21
   NUMBERED_DAT_SHA: 9ba9b99c015a131f813b376ff4aa55ee1ae6fcd62b12c946e52dfb8889294801
   NUMBERED_RECOVERY_BASELINE: v11.20
@@ -56,6 +62,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     outputs:
+      cycle_date: ${{ steps.vpn_plan.outputs.cycle_date }}
       live_fresh: ${{ steps.source_downloads.outputs.all_tier2_fresh }}
       vpn_batches: ${{ steps.vpn_plan.outputs.batches }}
       vpn_has_targets: ${{ steps.vpn_plan.outputs.has_targets }}
@@ -135,6 +142,12 @@ jobs:
           if [[ "$AUTOPROMOTION_MODE" == apply ]]; then echo "AUTOPROMOTION configured=apply"; else echo "AUTOPROMOTION configured=dry-run"; fi
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then echo "AUTOPROMOTION effective=dry-run (PR has no write lane)"; fi
 
+      - name: Reject incompatible manual inputs
+        if: github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && inputs.promotion_publish_only
+        run: |
+          echo "::error::full_weekly_run and promotion_publish_only are mutually exclusive"
+          exit 1
+
       - name: Read reviewed source revisions
         id: input_lock
         run: echo "v2fly_ref=$(python3 tools/locked_geosite_inputs.py ref)" >> "$GITHUB_OUTPUT"
@@ -143,7 +156,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: v2fly/domain-list-community
-          ref: ${{ github.event_name != 'schedule' && steps.input_lock.outputs.v2fly_ref || '' }}
+          ref: ${{ !(github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main')) && steps.input_lock.outputs.v2fly_ref || '' }}
           path: domain-list-community
           fetch-depth: 1
           persist-credentials: false
@@ -161,7 +174,7 @@ jobs:
       # 4. Fetch sources. Only successful main builds seed future caches.
       # ------------------------------------------------------------
       - name: Restore last known-good Tier-2 source snapshots
-        if: github.event_name == 'schedule'
+        if: (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main'))
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         continue-on-error: true
         with:
@@ -170,13 +183,13 @@ jobs:
           restore-keys: |
             geosite-tier2-v1-${{ hashFiles('tools/fetch_geosite_sources.py') }}-
       - name: Materialize reviewed GeoSite inputs
-        if: github.event_name != 'schedule'
+        if: ${{ !(github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main')) }}
         run: |
           set -euo pipefail
           python3 tools/locked_geosite_inputs.py materialize
 
       - name: Discover changes in live sources
-        if: github.event_name == 'schedule'
+        if: (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main'))
         id: source_downloads
         run: |
           set -euo pipefail
@@ -213,7 +226,7 @@ jobs:
           cat "$OUTPUT_SHA_FILE"
 
       - name: Upload validated input for corporate audit
-        if: github.event_name == 'pull_request' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'pull_request' || (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main')) || github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         continue-on-error: true
         with:
@@ -265,7 +278,7 @@ jobs:
           if [ "$GITHUB_EVENT_NAME" = pull_request ] && [ -s geosite_RU_semantic_delta.md ]; then
             cp geosite_RU_semantic_delta.md geosite_RU_production_preflight.md
           fi
-          if [ "$RESULT" = 3 ] && [ "$GITHUB_EVENT_NAME" = schedule ]; then
+          if [ "$RESULT" = 3 ] && { [ "$GITHUB_EVENT_NAME" = schedule ] || [ "${FULL_WEEKLY_RUN:-false}" = true ]; }; then
             test -s geosite_RU_semantic_delta.md
             echo "review_pending=true" >> "$GITHUB_OUTPUT"
             echo "### New RU rules need manual approval. Publication skipped." >> "$GITHUB_STEP_SUMMARY"
@@ -273,8 +286,10 @@ jobs:
             exit "$RESULT"
           else
             test -s geosite_RU_semantic_delta.md
-            if [ "$GITHUB_EVENT_NAME" = schedule ] && [ "$LIVE_SOURCES_FRESH" != true ]; then
+            if { [ "$GITHUB_EVENT_NAME" = schedule ] || [ "${FULL_WEEKLY_RUN:-false}" = true ]; } && [ "$LIVE_SOURCES_FRESH" != true ]; then
               echo "### Not all live sources were freshly verified. Publication skipped." >> "$GITHUB_STEP_SUMMARY"
+            elif [ "${FULL_WEEKLY_RUN:-false}" = true ] && [ "$(sha256sum "$OUTPUT_FILE" | cut -d' ' -f1)" != "$ACTUAL_SHA" ]; then
+              echo "### Rehearsal DAT differs from published baseline. Publication skipped." >> "$GITHUB_STEP_SUMMARY"
             else
               echo "publish_allowed=true" >> "$GITHUB_OUTPUT"
             fi
@@ -282,15 +297,17 @@ jobs:
 
       - name: Plan weekly VPN evidence checks
         id: vpn_plan
-        if: ${{ !cancelled() && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && !inputs.promotion_publish_only) || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (startsWith(github.head_ref, 'automation/weekly-vpn-') || contains(github.event.pull_request.labels.*.name, 'vpn-live-test')))) }}
+        if: ${{ !cancelled() && ((github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main')) || (github.event_name == 'workflow_dispatch' && !inputs.promotion_publish_only) || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (startsWith(github.head_ref, 'automation/weekly-vpn-') || contains(github.event.pull_request.labels.*.name, 'vpn-live-test')))) }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           args=()
-          if [[ "$GITHUB_EVENT_NAME" == schedule ]]; then
+          if [[ "$GITHUB_EVENT_NAME" == schedule || "$FULL_WEEKLY_RUN" == true ]]; then
             created="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --jq '.created_at')"
-            args=(--unknown docs/ru-audit-unknown-2026-11-25.txt --published-dat /tmp/geosite-ru-released.dat --cycle-date "${created:0:10}")
+            cycle="$(python3 tools/weekly_run.py "${created:0:10}")"
+            echo "cycle_date=$cycle" >> "$GITHUB_OUTPUT"
+            args=(--unknown docs/ru-audit-unknown-2026-11-25.txt --published-dat /tmp/geosite-ru-released.dat --cycle-date "$cycle")
           elif [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
             args=(--pilot-limit 4)
           fi
@@ -308,20 +325,20 @@ jobs:
         run: python3 tools/routing_assertions.py --dat "$OUTPUT_FILE"
 
       - name: Build and round-trip verify sing-box rule-sets
-        if: steps.semantic_gate.outputs.publish_allowed == 'true'
+        if: steps.semantic_gate.outputs.publish_allowed == 'true' || steps.semantic_gate.outputs.review_pending == 'true' || env.FULL_WEEKLY_RUN == 'true'
         env:
           GEOSITE_ROUTING_ASSERTIONS: ${{ github.workspace }}/tests/routing_assertions.yaml
         run: bash tools/build_geosite_srs.sh --dat "$OUTPUT_FILE"
 
       - name: Build and round-trip verify mihomo domain rule-sets
-        if: steps.semantic_gate.outputs.publish_allowed == 'true'
+        if: steps.semantic_gate.outputs.publish_allowed == 'true' || steps.semantic_gate.outputs.review_pending == 'true' || env.FULL_WEEKLY_RUN == 'true'
         env:
           GEOSITE_ROUTING_ASSERTIONS: ${{ github.workspace }}/tests/routing_assertions.yaml
         run: bash tools/build_geosite_mrs.sh --dat "$OUTPUT_FILE"
 
       - name: Verify numbered release recovery
         id: numbered_recovery
-        if: github.event_name != 'schedule' && steps.semantic_gate.outputs.publish_allowed == 'true'
+        if: ${{ !(github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main')) && steps.semantic_gate.outputs.publish_allowed == 'true' }}
         run: |
           set -euo pipefail
           receipt=geosite_numbered_recovery.json
@@ -419,7 +436,7 @@ jobs:
             v2fly-corporate-extra-domains.txt
 
       - name: Preserve live source observations
-        if: github.event_name == 'schedule' && !cancelled()
+        if: (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main')) && !cancelled()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: geosite-live-source-observations
@@ -430,7 +447,7 @@ jobs:
             geosite_RU_source_fetch.tsv
 
       - name: Cache validated fresh Tier-2 discovery snapshots
-        if: success() && github.ref == 'refs/heads/main' && github.event_name == 'schedule' && steps.source_downloads.outputs.all_tier2_fresh == 'true'
+        if: success() && github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main')) && steps.source_downloads.outputs.all_tier2_fresh == 'true'
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         continue-on-error: true
         with:
@@ -507,7 +524,7 @@ jobs:
 
   weekly-vpn-plan:
     needs: [build, corporate-audit]
-    if: ${{ !cancelled() && needs.build.outputs.vpn_batches != '' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && !inputs.promotion_publish_only) || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (startsWith(github.head_ref, 'automation/weekly-vpn-') || contains(github.event.pull_request.labels.*.name, 'vpn-live-test')))) }}
+    if: ${{ !cancelled() && needs.build.outputs.vpn_batches != '' && ((github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main')) || (github.event_name == 'workflow_dispatch' && !inputs.promotion_publish_only) || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (startsWith(github.head_ref, 'automation/weekly-vpn-') || contains(github.event.pull_request.labels.*.name, 'vpn-live-test')))) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -541,7 +558,7 @@ jobs:
         run: |
           set -euo pipefail
           args=()
-          if [[ "$GITHUB_EVENT_NAME" == schedule && "$LIVE_FRESH" == true ]]; then args+=(--fresh); fi
+          if [[ ( "$GITHUB_EVENT_NAME" == schedule || "$FULL_WEEKLY_RUN" == true ) && "$LIVE_FRESH" == true ]]; then args+=(--fresh); fi
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then args+=(--pilot); fi
           python3 tools/augment_weekly_vpn_plan.py base-plan candidate/geosite_RU.dat effective-plan --corporate corporate "${args[@]}"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -554,7 +571,7 @@ jobs:
   weekly-vpn-measure:
     # Review-only: read-only token, no release privileges, pinned existing VPN tools.
     needs: [build, weekly-vpn-plan]
-    if: ${{ !cancelled() && needs.weekly-vpn-plan.outputs.has_targets == 'true' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && !inputs.promotion_publish_only) || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (startsWith(github.head_ref, 'automation/weekly-vpn-') || contains(github.event.pull_request.labels.*.name, 'vpn-live-test')))) }}
+    if: ${{ !cancelled() && needs.weekly-vpn-plan.outputs.has_targets == 'true' && ((github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main')) || (github.event_name == 'workflow_dispatch' && !inputs.promotion_publish_only) || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (startsWith(github.head_ref, 'automation/weekly-vpn-') || contains(github.event.pull_request.labels.*.name, 'vpn-live-test')))) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     permissions:
@@ -645,7 +662,7 @@ jobs:
 
   weekly-vpn-collect:
     needs: [build, weekly-vpn-plan, weekly-vpn-measure]
-    if: ${{ !cancelled() && needs.weekly-vpn-plan.outputs.has_targets == 'true' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && !inputs.promotion_publish_only) || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (startsWith(github.head_ref, 'automation/weekly-vpn-') || contains(github.event.pull_request.labels.*.name, 'vpn-live-test')))) }}
+    if: ${{ !cancelled() && needs.weekly-vpn-plan.outputs.has_targets == 'true' && ((github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main')) || (github.event_name == 'workflow_dispatch' && !inputs.promotion_publish_only) || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (startsWith(github.head_ref, 'automation/weekly-vpn-') || contains(github.event.pull_request.labels.*.name, 'vpn-live-test')))) }}
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -678,7 +695,7 @@ jobs:
   weekly-vpn-quarantine:
     # Write only state to a separate fast-forward branch; never execute code from it.
     needs: [build, weekly-vpn-measure, weekly-vpn-collect]
-    if: github.event_name == 'schedule' && github.ref == 'refs/heads/main' && needs.weekly-vpn-measure.result == 'success' && needs.weekly-vpn-collect.result == 'success'
+    if: (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main')) && github.ref == 'refs/heads/main' && needs.weekly-vpn-measure.result == 'success' && needs.weekly-vpn-collect.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -729,7 +746,7 @@ jobs:
   weekly-review:
     # Only trusted scheduled builds can invoke this write-capable job.
     needs: build
-    if: github.event_name == 'schedule' && github.ref == 'refs/heads/main' && needs.build.outputs.review_pending == 'true'
+    if: (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main')) && github.ref == 'refs/heads/main' && needs.build.outputs.review_pending == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -757,7 +774,7 @@ jobs:
   corporate-audit:
     # This job consumes an artifact. No build or publishing step depends on it.
     needs: build
-    if: ${{ !cancelled() && (github.event_name == 'pull_request' || github.event_name == 'schedule') }}
+    if: ${{ !cancelled() && (github.event_name == 'pull_request' || (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main'))) }}
     runs-on: ubuntu-latest
     timeout-minutes: 8
     permissions:
@@ -799,6 +816,15 @@ jobs:
             echo "### Corporate discovery unavailable" >> "$GITHUB_STEP_SUMMARY"
             echo "No successful review report was generated. See this job's logs." >> "$GITHUB_STEP_SUMMARY"
           fi
+      - name: Require corporate evidence for a complete weekly cycle
+        if: ${{ !cancelled() && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main')) }}
+        env:
+          AUDIT_OUTCOME: ${{ steps.audit_report.outcome }}
+        run: |
+          test "$AUDIT_OUTCOME" = success
+          test -s geosite_RU_discovery_review_queue.tsv
+          test -s geosite_RU_geoip_upstream.json
+
       - name: Upload corporate audit evidence
         if: ${{ !cancelled() && steps.audit_input.outcome == 'success' }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -841,7 +867,7 @@ jobs:
   auto-promotion:
     # PRs have no write lane. A default run is dry-run even on trusted main.
     needs: [build, publish, post-publish, weekly-vpn-quarantine]
-    if: ${{ always() && !cancelled() && github.ref == 'refs/heads/main' && needs.build.result == 'success' && ((needs.publish.result == 'success' && needs.post-publish.result == 'success') || (needs.publish.result == 'skipped' && needs.post-publish.result == 'skipped')) && ((github.event_name == 'schedule' && (needs.weekly-vpn-quarantine.result == 'success' || needs.weekly-vpn-quarantine.result == 'skipped')) || (github.event_name == 'workflow_dispatch' && !inputs.promotion_publish_only)) }}
+    if: ${{ always() && !cancelled() && github.ref == 'refs/heads/main' && needs.build.result == 'success' && ((needs.publish.result == 'success' && needs.post-publish.result == 'success') || (needs.publish.result == 'skipped' && needs.post-publish.result == 'skipped')) && (((github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main')) && (needs.weekly-vpn-quarantine.result == 'success' || needs.weekly-vpn-quarantine.result == 'skipped')) || (github.event_name == 'workflow_dispatch' && !inputs.full_weekly_run && !inputs.promotion_publish_only)) }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
@@ -924,10 +950,13 @@ jobs:
           GH_PROMPT_DISABLED: "1"
           GIT_TERMINAL_PROMPT: "0"
           AUTOPROMOTION_MODE: ${{ vars.AUTOPROMOTION_MODE }}
+          WEEKLY_CYCLE_DATE: ${{ needs.build.outputs.cycle_date }}
           PROMOTION_EVIDENCE_READY: ${{ github.event_name == 'workflow_dispatch' || needs.weekly-vpn-quarantine.result == 'success' }}
         run: |
           set -euo pipefail
-          "$RUNNER_TEMP/promotion/bin/python" tools/apply_auto_promotion.py "$RUNNER_TEMP/latest-optimized.dat" "$RUNNER_TEMP/$RELEASE_FLOOR_TAG.dat" promotion-report
+          args=()
+          if [[ "$FULL_WEEKLY_RUN" == true ]]; then args+=(--dry-run); fi
+          "$RUNNER_TEMP/promotion/bin/python" tools/apply_auto_promotion.py "$RUNNER_TEMP/latest-optimized.dat" "$RUNNER_TEMP/$RELEASE_FLOOR_TAG.dat" promotion-report "${args[@]}"
           cat promotion-report/auto-promotion.md >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
@@ -938,8 +967,8 @@ jobs:
           retention-days: 30
 
   schedule-alert:
-    needs: [build, publish, post-publish, weekly-vpn-plan, weekly-vpn-measure, weekly-vpn-collect, weekly-vpn-quarantine, auto-promotion]
-    if: ${{ always() && github.event_name == 'schedule' && contains(needs.*.result, 'failure') }}
+    needs: [build, publish, post-publish, corporate-audit, weekly-vpn-plan, weekly-vpn-measure, weekly-vpn-collect, weekly-vpn-quarantine, weekly-review, auto-promotion]
+    if: ${{ always() && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main')) && contains(needs.*.result, 'failure') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -952,6 +981,8 @@ jobs:
           BUILD_RESULT: ${{ needs.build.result }}
           PUBLISH_RESULT: ${{ needs.publish.result }}
           DELIVERY_RESULT: ${{ needs.post-publish.result }}
+          CORPORATE_RESULT: ${{ needs.corporate-audit.result }}
+          REVIEW_RESULT: ${{ needs.weekly-review.result }}
           PLAN_RESULT: ${{ needs.weekly-vpn-plan.result }}
           VPN_RESULT: ${{ needs.weekly-vpn-measure.result }}
           COLLECT_RESULT: ${{ needs.weekly-vpn-collect.result }}
@@ -960,7 +991,7 @@ jobs:
         run: |
           set -euo pipefail
           title="Scheduled GeoSite pipeline failure"
-          body="$(printf 'Run: %s/%s/actions/runs/%s (attempt %s)\n\nBuild: %s\nPublish: %s\nDelivery: %s\nVPN plan: %s\nVPN: %s\nCollector: %s\nQuarantine: %s\nAuto-promotion: %s\n' "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$BUILD_RESULT" "$PUBLISH_RESULT" "$DELIVERY_RESULT" "$PLAN_RESULT" "$VPN_RESULT" "$COLLECT_RESULT" "$QUARANTINE_RESULT" "$PROMOTION_RESULT")"
+          body="$(printf 'Run: %s/%s/actions/runs/%s (attempt %s)\n\nBuild: %s\nPublish: %s\nDelivery: %s\nCorporate: %s\nWeekly review: %s\nVPN plan: %s\nVPN: %s\nCollector: %s\nQuarantine: %s\nAuto-promotion: %s\n' "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$BUILD_RESULT" "$PUBLISH_RESULT" "$DELIVERY_RESULT" "$CORPORATE_RESULT" "$REVIEW_RESULT" "$PLAN_RESULT" "$VPN_RESULT" "$COLLECT_RESULT" "$QUARANTINE_RESULT" "$PROMOTION_RESULT")"
           issue="$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --limit 100 --search "$title in:title" --json number,title --jq '.[] | select(.title == "Scheduled GeoSite pipeline failure") | .number' | head -n 1)"
           if [[ -n "$issue" ]]; then
             gh issue comment "$issue" --repo "$GITHUB_REPOSITORY" --body "$body"

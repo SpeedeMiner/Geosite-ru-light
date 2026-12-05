@@ -8,6 +8,7 @@ import time
 from pathlib import Path
 from weekly_vpn_plan import valid_host, compacted
 from weekly_vpn_classify import SUCCESS, FAILURE
+from weekly_run import weekly_report, ANCHOR
 
 SOURCE={"weekly_unknown":"unknown_rotation","weekly_delta":"external_candidate",
         "weekly_hold":"external_candidate","corporate_audit":"corporate_audit"}
@@ -48,7 +49,7 @@ def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,cloc
     # A complete trusted schedule run only. No credit from a manual run,
     # incomplete result matrix, or old aiohttp artifacts.
     validate(state)
-    if (report.get("schema_version")!=2 or report.get("event")!="schedule"
+    if (report.get("schema_version")!=2 or not weekly_report(report)
             or report.get("errors") or report.get("skipped")
             or report.get("utls_complete")!=report.get("targets")
             or not re.fullmatch(r"[0-9]+",str(report.get("source_run","")))):
@@ -73,10 +74,14 @@ def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,cloc
                 or not values<=VERDICTS):
             raise ValueError("invalid quarantine evidence: "+host)
         checked=datetime.fromisoformat(r["last_checked_at"].replace("Z","+00:00"))
-        if checked.tzinfo is None or not week<=checked.date()<=week+timedelta(days=7):
+        early=(report.get("event")=="workflow_dispatch" and report.get("full_weekly_run") is True
+               and week==ANCHOR and ANCHOR-timedelta(days=2)<=checked.date()<ANCHOR)
+        if checked.tzinfo is None or not (early or week<=checked.date()<week+timedelta(days=7)):
             raise ValueError("observation outside scheduled week")
         prior=out["domains"].get(host)
-        if prior and (prior["last_run_id"]==run or date.fromisoformat(prior["last_week_key"])>=week):
+        replace_early=bool(prior and prior.get("early_rehearsal") is True and not early
+                           and report.get("event")=="schedule" and prior["last_week_key"]==week.isoformat())
+        if prior and (prior["last_run_id"]==run or (date.fromisoformat(prior["last_week_key"])>=week and not replace_early)):
             continue
         if prior and prior["quarantine_status"] in ("promoted","excluded"):
             continue
@@ -105,9 +110,12 @@ def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,cloc
                  last_asns=asns,last_checked_at=checked.isoformat(),quarantine_status=status)
         # New stage-3 receipts preserve bounded evidence across cycles.
         # Old counters alone cannot authorize automatic changes.
+        if early:
+            row["early_rehearsal"]=True
         proof=r.get("cycle_evidence") or {}
         cycle=dict(run_id=run,source_sha=report.get("source_sha"),week_key=week.isoformat(),
                    verdict=verdict,asns=proof,reasons=r.get("direct_reasons",[]),
+                   early_rehearsal=early,
                    research=r.get("research"),core_snapshot=r.get("core_snapshot"))
         if good:
             previous=prior.get("success_receipts",[]) if continuous and prior else []

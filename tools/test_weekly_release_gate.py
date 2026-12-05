@@ -26,12 +26,13 @@ class WeeklyReleaseGateTest(unittest.TestCase):
         fake.write_text("#!/bin/sh\nprintf 'semantic delta\\n' > \"$5\"\nexit \"$GATE_RESULT\"\n")
         fake.chmod(0o700)
 
-    def gate(self, event, result, freshness):
+    def gate(self, event, result, freshness, full=False):
         output = self.cwd / "output"
         summary = self.cwd / "summary"
         for path in (output, summary):
             path.write_text("")
         env = dict(os.environ, GITHUB_EVENT_NAME=event, LIVE_SOURCES_FRESH=freshness,
+                   FULL_WEEKLY_RUN="true" if full else "false",
                    GATE_RESULT=str(result), GITHUB_OUTPUT=str(output), GITHUB_STEP_SUMMARY=str(summary),
                    OUTPUT_FILE="fixture.dat", RU_APPROVED_MANIFEST="approved.txt",
                    RU_REVIEW_DECISIONS="review.tsv")
@@ -52,6 +53,11 @@ class WeeklyReleaseGateTest(unittest.TestCase):
     def test_unapproved_weekly_additions_keep_the_review_lane(self):
         self.assertEqual(self.gate("schedule", 3, "true")[:2], (0, "review_pending=true\n"))
         self.assertEqual(self.gate("push", 3, "")[:2], (3, ""))
+
+    def test_manual_full_gate_uses_live_review_policy(self):
+        self.assertEqual(self.gate("workflow_dispatch",3,"true",True)[:2],(0,"review_pending=true\n"))
+        self.assertEqual(self.gate("workflow_dispatch",0,"false",True)[:2],(0,""))
+        self.assertEqual(self.gate("workflow_dispatch",1,"true",True)[:2],(1,""))
 
     def test_hard_failure_never_publishes(self):
         self.assertEqual(self.gate("schedule", 1, "true")[:2], (1, ""))

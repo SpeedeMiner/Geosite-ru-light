@@ -1,0 +1,20 @@
+name: One-time full weekly rehearsal (2026-12-05)
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/launch-weekly-rehearsal-2026-12-05.yml']
+permissions:
+  contents: read
+  actions: write
+jobs:
+  dispatch:
+    if: github.event.before == '188cabdf204c179da0ea70f68a33af55db112194' && github.ref == 'refs/heads/main' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Dispatch explicitly authorized full dry-run weekly cycle
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh workflow run blank.yml --repo "$GITHUB_REPOSITORY" --ref main -f full_weekly_run=true -f promotion_publish_only=false

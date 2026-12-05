@@ -10,6 +10,7 @@ import subprocess
 import tempfile
 import sys
 from domain_verification_state import update, validate, report_text, empty, REGISTRATION_DOMAIN_TIMEOUT
+from weekly_run import weekly_context, manual_full
 
 REF="refs/heads/automation/domain-verification-state"
 STATE="data/domain-verification-state.json"
@@ -37,8 +38,8 @@ def remote_sha(ref):
     return sha
 
 def context(report):
-    if (os.environ.get("GITHUB_EVENT_NAME")!="schedule" or report.get("event")!="schedule"
-            or os.environ.get("GITHUB_REF")!="refs/heads/main"):
+    if (not weekly_context() or report.get("event")!=os.environ.get("GITHUB_EVENT_NAME")
+            or bool(report.get("full_weekly_run"))!=manual_full()):
         raise ValueError("state writes restricted to trusted main schedule")
     for key,env in (("source_run","GITHUB_RUN_ID"),("source_sha","GITHUB_SHA"),("source_attempt","GITHUB_RUN_ATTEMPT")):
         if str(report.get(key))!=os.environ.get(env):

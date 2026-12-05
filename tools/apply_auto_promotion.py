@@ -48,7 +48,7 @@ def public(value):
         return False
 
 def verified_cycle(cycle, allowed, positive):
-    if (not isinstance(cycle,dict) or cycle.get("verdict") not in allowed
+    if (not isinstance(cycle,dict) or cycle.get("early_rehearsal") is True or cycle.get("verdict") not in allowed
             or not str(cycle.get("run_id","")).isdecimal()
             or not OID.fullmatch(str(cycle.get("source_sha","")))):
         return False
@@ -384,7 +384,8 @@ def publish_validated(work,output,receipt,commit):
             work,env,timeout=900)
 
 def execute(rolling,floor,output,apply=False):
-    if apply and not trusted():
+    from weekly_run import manual_full
+    if apply and (not trusted() or manual_full()):
         raise ValueError("PR and other refs are dry-run only")
     state,tip=snapshot()
     base=remote_sha(MAIN)
@@ -395,7 +396,7 @@ def execute(rolling,floor,output,apply=False):
     from discover_corporate_domains import load_seeds
     seeds={h for _,h in load_seeds(root/"data/corporate_discovery_seeds.tsv")}
     now=datetime.now(timezone.utc).date()
-    week=(now-timedelta(days=now.weekday())).isoformat()
+    week=os.environ.get("WEEKLY_CYCLE_DATE") or (now-timedelta(days=now.weekday())).isoformat()
     receipt=plan(state,parse_dat(rolling),read_reviews(root/"data/v11-external-domain-review.tsv"),
                  excluded_names(root),seeds,traffic_candidates(root),week,
                  golden=load(root/"tests/routing_assertions.yaml")["must_match_ru"])
