@@ -1,5 +1,5 @@
 import unittest
-from weekly_vpn_classify import classify
+from weekly_vpn_classify import classify, valid_tls_trust
 
 def evidence(status=200,body="content",title="",headers=None,ru=False,error=""):
     return dict(host="example.com",error=error,hops=[dict(tcp=True,tls=True,tls_verified=True,
@@ -98,3 +98,40 @@ class ClassifierTest(unittest.TestCase):
         ev["hops"].append(dict(tcp=True,tls_verified=False,error="tls_cert_invalid"))
         ev["error"]="tls_cert_invalid"
         self.assertEqual(classify(ev),("HTTPS_INVALID","redirect_target_tls_cert_invalid"))
+
+    def test_russian_trust_corporate_redirect(self):
+        ev=evidence(301,headers={"location":"https://www.tbank.ru/"})
+        ev.update(host="online-service-account.com",redirect_verified=True,final_url="https://www.tbank.ru/")
+        ev["hops"][0]["tls_trust_store"]="system"
+        h=evidence(200,"bank service")["hops"][0]
+        h["tls_trust_store"]="russian_trusted_ca"
+        ev["hops"].append(h)
+        self.assertEqual(classify(ev),("INFRA_EXPECTED","corporate_https_redirect"))
+        self.assertTrue(valid_tls_trust(h,required=True))
+        h["body_sample"]="this domain is parked"
+        self.assertEqual(classify(ev)[0],"PARKED")
+        h["body_sample"]="not available in your country"
+        self.assertEqual(classify(ev)[0],"GEO_OR_WAF_BLOCKED")
+        h["body_sample"]="bank service"
+        h["headers"]={"location":"http://www.tbank.ru/"}
+        self.assertEqual(classify(ev)[0],"HTTPS_DOWNGRADE")
+        h["headers"]={}
+        h["tls_verified"]=False
+        self.assertEqual(classify(ev)[0],"UNKNOWN")
+        del h["tls_trust_store"]
+        h["error"]="tls_cert_invalid";ev["error"]="tls_cert_invalid"
+        self.assertEqual(classify(ev),("HTTPS_INVALID","redirect_target_tls_cert_invalid"))
+
+    def test_russian_trust_does_not_override_tls_errors(self):
+        for host in ("nspk.com","ok.games"):
+            ev=dict(host=host,error="tls_cert_invalid",hops=[dict(tcp=True,tls=False,tls_verified=False,error="tls_cert_invalid")])
+            self.assertEqual(classify(ev)[0],"HTTPS_INVALID")
+        ev=evidence()
+        h=ev["hops"][0]
+        self.assertFalse(valid_tls_trust(h,required=True))
+        h["tls_trust_store"]="russian_trusted_ca"
+        self.assertEqual(classify(ev)[0],"ALIVE_RU")
+        h["tls_trust_store"]="unknown"
+        self.assertEqual(classify(ev)[0],"UNKNOWN")
+        h["tls_trust_store"]=[]
+        self.assertEqual(classify(ev)[0],"UNKNOWN")

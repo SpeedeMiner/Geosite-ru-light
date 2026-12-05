@@ -2,6 +2,16 @@
 import re
 from urllib.parse import urlsplit
 
+TLS_TRUST_STORES = frozenset(("system","russian_trusted_ca"))
+
+def valid_tls_trust(hop, *, required=False):
+    # Old archived receipts lack this field. New collection requires it;
+    # the label alone is never sufficient to establish TLS verification.
+    if "tls_trust_store" not in hop:
+        return not required or hop.get("tls_verified") is not True
+    return (hop.get("tls_verified") is True and
+            isinstance(hop["tls_trust_store"],str) and hop["tls_trust_store"] in TLS_TRUST_STORES)
+
 SUCCESS = frozenset(("ALIVE_RU", "INFRA_EXPECTED"))
 FAILURE = frozenset(("UNKNOWN", "DEAD"))
 PROHIBITED = frozenset(("PARKED","HTTP_ONLY","HTTPS_INVALID","GEO_OR_WAF_BLOCKED","HTTPS_DOWNGRADE"))
@@ -90,6 +100,8 @@ def classify(evidence):
     for h in hops:
         if not isinstance(h, dict):
             return "UNKNOWN", "malformed_hop"
+        if not valid_tls_trust(h):
+            return "UNKNOWN", "invalid_tls_trust_store"
         headers = h.get("headers") or {}
         if not isinstance(headers,dict):
             return "UNKNOWN", "malformed_headers"

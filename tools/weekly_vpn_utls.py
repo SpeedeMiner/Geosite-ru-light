@@ -144,7 +144,7 @@ def main():
                         verified_by_sources=exit_info["verified_by_sources"],engine="utls-chrome",
                         state="available" if verdict=="ALIVE_RU" else verdict,http=status,tls_verify_result=tls,
                         curl_exit=0 if ok else -1,observed_at=obs["observed_at"],http_method="GET",
-                        verdict=verdict,reason=reason,evidence=obs,canary={"pre":active["pre"],"post":post},source_run=os.environ.get("GITHUB_RUN_ID"),
+                        verdict=verdict,reason=reason,tls_trust_store=hop.get("tls_trust_store"),evidence=obs,canary={"pre":active["pre"],"post":post},source_run=os.environ.get("GITHUB_RUN_ID"),
                         source_sha=os.environ.get("GITHUB_SHA"),source_attempt=os.environ.get("GITHUB_RUN_ATTEMPT"))
                     stream.write(json.dumps(record,ensure_ascii=False)+"\n")
             print("UTLS_BATCH",json.dumps({"requested":len(rows),"completed":len(observations),"http":answered,"asn":asn}),flush=True)
