@@ -76,3 +76,74 @@ until CI is green and it is merged through the ordinary process.
 - Corporate metadata requests use GITHUB_TOKEN or GH_TOKEN, only for the
   fixed API host without redirects; assets remain anonymous. Token is
   passed on stdin to curl, never in the URL, argv or receipts.
+
+## Stage 2 — probe and quarantine (PR #54)
+
+- The verified OpenVPN adapter still admits independent RU ASNs; the new Go
+  CLI is called with the captured TUN device, binds DNS and TCP sockets, uses
+  system namespace DNS, Chrome uTLS, strict public trust, HTTP/2 or HTTP/1.1.
+  No HTTP/HTTPS proxy, TLS bypass, non-public IPs, or off-scope redirects.
+  Body sample 32 KiB per hop; up to four HTTPS hops within one registrable
+  domain, no compacted root probes. A cross-domain redirect is ambiguous.
+- Classification is fail-closed. 403/404 or certificate match alone do not
+  confer service identity. Protocol-specific evidence or structured API
+  error with CORE prefix is needed. Explicit block/parking signals override.
+  Old aggregate report status is retained; new verdicts carry per-ASN evidence.
+- A complete trusted main schedule can update only the JSON in
+  `automation/domain-verification-state`; the initial schema is in main.
+  State branch is append-only/fast-forward, read as data, checked for bot
+  provenance and state-only diff. No writes to main, local rules, approval
+  manifest, or unregistered list. PR and manual runs cannot persist state.
+- A second consecutive successful cycle marks an external candidate for
+  review (not approval). UNKNOWN rotation uses a 63-day expected interval;
+  three consecutive complete failed cycles trigger registry-level checks.
+  Missed cycles, changed cohort/type, conflicting ASN verdicts, or geo/WAF
+  blocks break the streak. Reruns of a week are idempotent.
+- Non-registration requires two distinct authoritative parent NS/IPs with
+  AA NXDOMAIN and matching parent SOA, plus IANA-bootstrap RDAP 404 with
+  RDAP errorCode 404, or explicit registry WHOIS negative where no RDAP
+  bootstrap exists. Inconclusive results remain quarantined. Registry
+  lookup uses ICANN PSL, not private hosting suffixes. Weekly evidence
+  report is uploaded and summarized; no automated removal.
+
+### Verification hardening
+
+- Distinguish a resolver's generic no-answer from wire-confirmed NXDOMAIN
+  using only namespace-configured nameservers, still bound to the verified
+  interface. DNS absence alone never establishes registry absence.
+- Pin newer Go networking dependencies compatible with Go 1.26; cap HTTP/1
+  response reads as well as HTTP/2 headers/body. Encoded uninspected bodies
+  and generic 200 JSON error objects are ambiguous, not positive evidence.
+- Registry subprocesses have a 45-second wall-clock cap and no GitHub tokens.
+  Real local Git test proves state-only fast-forward, unchanged main, and
+  same-week rerun idempotence.
+- Optional same-repository PR label `vpn-live-test` permits a bounded four-host
+  live pilot on one shard with read-only token. It cannot persist state or
+  publish. Scheduled plans are never truncated. A live network pilot may
+  fail due to unavailable independent VPN exits; unit tests remain separate.
+
+- Registration is queued for all cohorts after three complete failure cycles;
+  at most 40 checks per scheduled update, published UNKNOWN first. Deferred
+  checks persist in the state, and same-week reruns do not drain the queue.
+  For an external candidate the exclusion-ready marker is review evidence
+  about a candidate, not authority to delete a published rule.
+- Preserve the old aggregate status and expose `legacy_verdict` (including
+  INFRASTRUCTURE). Empty service responses require a service-shaped host,
+  service content type and a CORE prefix, or explicit protocol identity.
+
+### Stage 2 pre-merge safeguards
+
+- Scheduled failure alerts include quarantine job outcome; skipped jobs and
+  successful no-op writes are not failures.
+- State writes remain deliberately schedule-only on main, with report event,
+  run ID, attempt and SHA checked. Manual dispatch and PRs are read-only.
+  No remote branch: use the current main as the parent; absent seed file
+  initializes an empty schema. Never silently reset lost historical state.
+  The build push trigger is restricted to main.
+- Registry HTTP and WHOIS have a seven-second hard request deadline;
+  DNS uses 2s resolver timeout/4s lifetime and 3s direct query limits.
+  Each domain subprocess has 45s hard deadline; total registration budget
+  360s, four workers in waves, admitting a wave only with >=47s remaining.
+  Preserve all completed observations and keep unscheduled tail pending.
+  Prepare step 10min, push 5min, job 20min. Tests include an actual missing
+  branch and missing seed, same-week idempotence, and mocked budget expiry.

@@ -3,6 +3,8 @@
 import argparse
 import csv
 import json
+from ipaddress import ip_address
+from weekly_vpn_classify import classify
 from pathlib import Path
 
 def collect(plan, results):
@@ -35,6 +37,14 @@ def collect(plan, results):
                         raise ValueError("unverified/off-plan observation")
                     if asn in evidence[host]:
                         raise ValueError("duplicate host/ASN observation")
+                    if r.get("engine") == "utls-chrome":
+                        obs = r.get("evidence")
+                        if (not isinstance(obs,dict) or obs.get("host") != host or
+                                classify(obs)[0] != r.get("verdict") or
+                                r.get("observed_at") != obs.get("observed_at") or
+                                not ip_address(r["vpn_exit_ip"]).is_global or
+                                ip_address(r["vpn_exit_ip"]).is_multicast):
+                            raise ValueError("invalid uTLS evidence")
                     evidence[host][asn] = r
                 except (KeyError, ValueError, TypeError) as e:
                     errors.append(f"batch {i}: {e}")
@@ -46,12 +56,23 @@ def collect(plan, results):
         available = [a for a,r in by_asn.items() if a in replies and r.get("state") == "available" and 200 <= r["http"] < 300]
         status = ("INCOMPLETE" if len(by_asn) < 2 else "TWO_RU_2XX" if len(available) >= 2 else
                   "TWO_RU_HTTP_RESPONSES" if len(replies) >= 2 else "REVIEW_NETWORK_OR_TLS")
+        new = {a:r for a,r in by_asn.items() if r.get("engine") == "utls-chrome"}
+        verdicts = {a:classify(r["evidence"])[0] for a,r in new.items()}
+        complete = len(new)>=2 and len({r["vpn_exit_ip"] for r in new.values()})>=2
+        values = set(verdicts.values())
+        verdict = next(iter(values)) if complete and len(values)==1 else "GEO_OR_WAF_BLOCKED" if complete and "GEO_OR_WAF_BLOCKED" in values else "UNKNOWN"
         rows.append(dict(host=host, cohort=expected[host]["cohort"], status=status,
-                         distinct_asns=sorted(by_asn), valid_http_asns=replies, available_asns=available))
-    return dict(source_run=manifest["source_run"], source_sha=manifest["source_sha"],
+                         distinct_asns=sorted(by_asn), valid_http_asns=replies, available_asns=available,
+                         rule_type=expected[host]["type"], verdict=verdict,
+                         legacy_verdict={"INFRA_EXPECTED":"INFRASTRUCTURE","GEO_OR_WAF_BLOCKED":"UNKNOWN"}.get(verdict,verdict), asn_verdicts=verdicts,
+                         utls_complete=complete, contradictory=complete and len(values)>1,
+                         last_checked_at=max((r.get('observed_at','') for r in new.values()), default='')))
+    return dict(schema_version=2,event=manifest.get("event"),week_key=manifest.get("week_key"),
+                utls_complete=sum(r["utls_complete"] for r in rows),
+                source_run=manifest["source_run"], source_sha=manifest["source_sha"],
                 source_attempt=manifest["source_attempt"], targets=len(expected),
                 complete=sum(len(r["distinct_asns"]) >= 2 for r in rows),
-                skipped=manifest["skipped"], errors=errors, rows=rows,
+                skipped=manifest["skipped"], pilot_omitted=manifest.get("pilot_omitted",[]), errors=errors, rows=rows,
                 policy="Network evidence only; no automatic RU approval or ownership inference.")
 
 def main():
@@ -63,7 +84,7 @@ def main():
     report = collect(a.plan, a.results)
     a.output.write_text(json.dumps(report, indent=2) + "\n")
     print(f'VPN evidence: {report["complete"]}/{report["targets"]} hosts with two verified distinct RU ASNs; skipped={len(report["skipped"])} integrity_errors={len(report["errors"])}')
-    if report["complete"] != report["targets"] or report["errors"] or report["skipped"]:
+    if report["complete"] != report["targets"] or report["utls_complete"] != report["targets"] or report["errors"] or report["skipped"]:
         raise SystemExit(1)
 if __name__ == "__main__":
     main()
