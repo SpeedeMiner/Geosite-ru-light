@@ -589,6 +589,56 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
 
+
+  weekly-vpn-quarantine:
+    # Write only state to a separate fast-forward branch; never execute code from it.
+    needs: [build, weekly-vpn-measure, weekly-vpn-collect]
+    if: github.event_name == 'schedule' && github.ref == 'refs/heads/main' && needs.weekly-vpn-measure.result == 'success' && needs.weekly-vpn-collect.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: ${{ github.sha }}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: weekly-vpn-report
+          path: .quarantine
+      - name: Install bounded registration dependencies
+        run: |
+          python3 -m venv "$RUNNER_TEMP/registration"
+          "$RUNNER_TEMP/registration/bin/pip" install 'dnspython==2.7.0' 'publicsuffix2==2.20191221'
+      - name: Prepare quarantine state and registration evidence
+        timeout-minutes: 12
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_PROMPT_DISABLED: "1"
+          GIT_TERMINAL_PROMPT: "0"
+        run: |
+          "$RUNNER_TEMP/registration/bin/python" tools/persist_domain_verification.py prepare .quarantine/weekly-vpn-report.json .quarantine/state.json .quarantine/receipt.json --summary .quarantine/weekly-quarantine-report.md
+          cat .quarantine/weekly-quarantine-report.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Persist state only
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_PROMPT_DISABLED: "1"
+          GIT_TERMINAL_PROMPT: "0"
+        run: python3 tools/persist_domain_verification.py push .quarantine/weekly-vpn-report.json .quarantine/state.json .quarantine/receipt.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: weekly-quarantine-report
+          path: |
+            .quarantine/state.json
+            .quarantine/receipt.json
+            .quarantine/weekly-quarantine-report.md
+          include-hidden-files: true
+          if-no-files-found: warn
+          retention-days: 30
+
   weekly-review:
     # Only trusted scheduled builds can invoke this write-capable job.
     needs: build

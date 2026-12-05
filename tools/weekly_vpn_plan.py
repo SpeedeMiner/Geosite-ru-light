@@ -2,7 +2,7 @@
 """Generate a bounded, evidence-only VPN plan from the current RU semantic delta."""
 import argparse
 import csv
-from datetime import date
+from datetime import date, timedelta
 import json
 import os
 import re
@@ -79,7 +79,7 @@ def rotation(snapshot, rules, cycle_date):
     return targets, dict(week=week, partition=index, partitions=count,
                          snapshot_size=len(hosts), selected=selected, no_longer_explicit=absent)
 
-def make_plan(report, held, out, unknown=(), rotation_info=None):
+def make_plan(report, held, out, unknown=(), rotation_info=None, cycle_date=None):
     targets, skipped = {}, []
     for line in parse_delta(report):
         match = RULE.fullmatch(line)
@@ -114,7 +114,8 @@ def make_plan(report, held, out, unknown=(), rotation_info=None):
             writer.writeheader()
             writer.writerows(rows[start:start+BATCH_SIZE])
     manifest = dict(source_run=os.environ.get("GITHUB_RUN_ID"), source_sha=os.environ.get("GITHUB_SHA"),
-                    source_attempt=os.environ.get("GITHUB_RUN_ATTEMPT"), targets=rows,
+                    source_attempt=os.environ.get("GITHUB_RUN_ATTEMPT"), event=os.environ.get("GITHUB_EVENT_NAME"),
+                    week_key=(cycle_date-timedelta(days=cycle_date.weekday())).isoformat() if cycle_date else None, targets=rows,
                     skipped=skipped, batch_count=len(batches), rotation=rotation_info)
     (out / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     return batches
@@ -136,7 +137,7 @@ def main():
         from build_geosite_srs import parse_dat
         unknown, info = rotation(a.unknown.read_text(encoding="utf-8"),
                                  parse_dat(a.published_dat)["RU"], a.cycle_date)
-    batches = make_plan(a.report.read_text(encoding="utf-8"), held_roots(a.held.read_text(encoding="utf-8")), a.output, unknown, info)
+    batches = make_plan(a.report.read_text(encoding="utf-8"), held_roots(a.held.read_text(encoding="utf-8")), a.output, unknown, info, a.cycle_date)
     with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
         f.write("batches=" + json.dumps(batches) + "\n")
         f.write("has_targets=" + str(bool(batches)).lower() + "\n")

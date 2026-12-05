@@ -1,0 +1,124 @@
+#!/usr/bin/env python3
+"""Versioned, evidence-only quarantine. Never edits routing rules."""
+from datetime import date, datetime, timedelta
+from concurrent.futures import ThreadPoolExecutor
+import json
+import re
+from pathlib import Path
+from weekly_vpn_plan import valid_host, compacted
+from weekly_vpn_classify import SUCCESS, FAILURE
+
+SOURCE={"weekly_unknown":"unknown_rotation","weekly_delta":"external_candidate",
+        "weekly_hold":"external_candidate","corporate_audit":"corporate_audit"}
+STATES={"active","quarantined","ready_for_promotion","ready_for_unregistered_exclusion"}
+VERDICTS=SUCCESS|FAILURE|{"GEO_OR_WAF_BLOCKED","INFRASTRUCTURE","UNREGISTERED"}
+
+def empty():
+    return {"schema_version":1,"domains":{}}
+
+def validate(state):
+    if state.get("schema_version")!=1 or not isinstance(state.get("domains"),dict):
+        raise ValueError("invalid quarantine schema")
+    if len(state["domains"])>20000:
+        raise ValueError("quarantine state size limit")
+    for host,row in state["domains"].items():
+        if (not valid_host(host) or compacted(host) or row.get("domain")!=host
+                or row.get("rule_type") not in ("full:","domain:")
+                or row.get("source") not in SOURCE.values()
+                or row.get("quarantine_status") not in STATES
+                or row.get("last_status") not in VERDICTS
+                or not re.fullmatch(r"[0-9]+",str(row.get("last_run_id","")))
+                or not isinstance(row.get("last_asns"),list)
+                or any(not str(a).isdecimal() or int(a)<=0 for a in row["last_asns"])
+                or len(set(row["last_asns"]))<2
+                or any(type(row.get(key)) is not int or not 0<=row[key]<=10000
+                       for key in ("consecutive_success_cycles","consecutive_failure_cycles"))):
+            raise ValueError("invalid quarantine row: "+host)
+        date.fromisoformat(row["last_week_key"])
+        datetime.fromisoformat(row["last_checked_at"].replace("Z","+00:00"))
+    return state
+
+def update(state,report,registration,workers=4):
+    # A complete trusted schedule run only. No credit from a manual run,
+    # incomplete result matrix, or old aiohttp artifacts.
+    validate(state)
+    if (report.get("schema_version")!=2 or report.get("event")!="schedule"
+            or report.get("errors") or report.get("skipped")
+            or report.get("utls_complete")!=report.get("targets")
+            or not re.fullmatch(r"[0-9]+",str(report.get("source_run","")))):
+        raise ValueError("incomplete or non-scheduled uTLS evidence")
+    week=date.fromisoformat(report["week_key"])
+    if week.weekday()!=0:
+        raise ValueError("week key must be Monday")
+    run=str(report["source_run"])
+    rows=report["rows"]
+    if len(rows)!=report["targets"] or len({r["host"] for r in rows})!=len(rows):
+        raise ValueError("report partition mismatch")
+    out=json.loads(json.dumps(state))
+    changed=[]; due=[]
+    for r in rows:
+        host=r["host"]
+        verdicts=r.get("asn_verdicts",{})
+        values=set(verdicts.values())
+        asns=sorted(str(a) for a in verdicts)
+        if (not valid_host(host) or compacted(host) or r.get("cohort") not in SOURCE
+                or r.get("rule_type") not in ("full","domain") or r.get("utls_complete") is not True
+                or len(asns)<2 or len(set(asns))<2 or any(not a.isdecimal() or int(a)<=0 for a in asns)
+                or not values<=VERDICTS):
+            raise ValueError("invalid quarantine evidence: "+host)
+        checked=datetime.fromisoformat(r["last_checked_at"].replace("Z","+00:00"))
+        if checked.tzinfo is None or not week<=checked.date()<=week+timedelta(days=7):
+            raise ValueError("observation outside scheduled week")
+        prior=out["domains"].get(host)
+        if prior and (prior["last_run_id"]==run or date.fromisoformat(prior["last_week_key"])>=week):
+            continue
+        source=SOURCE[r["cohort"]]
+        # A missed expected cycle or a changed rule/cohort invalidates a streak.
+        interval=63 if source=="unknown_rotation" else 7
+        continuous=bool(prior and prior["source"]==source and prior["rule_type"]==r["rule_type"]+":"
+                        and week-date.fromisoformat(prior["last_week_key"])==timedelta(days=interval))
+        good=prior["consecutive_success_cycles"] if continuous else 0
+        bad=prior["consecutive_failure_cycles"] if continuous else 0
+        if len(values)>1 or "GEO_OR_WAF_BLOCKED" in values:
+            good=bad=0
+            status="quarantined"
+            verdict="GEO_OR_WAF_BLOCKED" if "GEO_OR_WAF_BLOCKED" in values else "UNKNOWN"
+        elif values<=SUCCESS and len(values)==1:
+            good+=1;bad=0
+            status="ready_for_promotion" if good>=2 and source!="unknown_rotation" else "active"
+            verdict=next(iter(values))
+        elif values<=FAILURE and len(values)==1:
+            good=0;bad+=1;status="quarantined";verdict=next(iter(values))
+        else:
+            good=bad=0;status="quarantined";verdict="UNKNOWN"
+        row=dict(domain=host,rule_type=r["rule_type"]+":",source=source,
+                 consecutive_success_cycles=good,consecutive_failure_cycles=bad,
+                 last_run_id=run,last_week_key=week.isoformat(),last_status=verdict,
+                 last_asns=asns,last_checked_at=checked.isoformat(),quarantine_status=status)
+        out["domains"][host]=row
+        changed.append(host)
+        if bad>=3 and source=="unknown_rotation":
+            due.append(host)
+    # Bound registration work and persist all counters even when a check is
+    # deferred. The rotating cohort has at most 40 names. No raw WHOIS/body.
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        for host,result in zip(due,pool.map(registration,due)):
+            row=out["domains"][host]
+            row["registration"]=result
+            if result.get("status")=="unregistered":
+                row["last_status"]="UNREGISTERED"
+                row["quarantine_status"]="ready_for_unregistered_exclusion"
+    validate(out)
+    return out,changed
+
+def report_text(state,changed):
+    lines=["# Weekly domain verification quarantine","",
+           "Evidence only — no routing rules or exclusions have been changed.","",
+           "| Domain | Status | Success cycles | Failure cycles | Decision |",
+           "|---|---|---:|---:|---|"]
+    for host in sorted(changed):
+        r=state["domains"][host]
+        lines.append(f'| {host} | {r["last_status"]} | {r["consecutive_success_cycles"]} | {r["consecutive_failure_cycles"]} | {r["quarantine_status"]} |')
+    if not changed:
+        lines.append("| — | No new cycles (idempotent) | — | — | — |")
+    return "\n".join(lines)+"\n"

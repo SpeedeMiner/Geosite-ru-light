@@ -76,3 +76,32 @@ until CI is green and it is merged through the ordinary process.
 - Corporate metadata requests use GITHUB_TOKEN or GH_TOKEN, only for the
   fixed API host without redirects; assets remain anonymous. Token is
   passed on stdin to curl, never in the URL, argv or receipts.
+
+## Stage 2 — probe and quarantine (PR #54)
+
+- The verified OpenVPN adapter still admits independent RU ASNs; the new Go
+  CLI is called with the captured TUN device, binds DNS and TCP sockets, uses
+  system namespace DNS, Chrome uTLS, strict public trust, HTTP/2 or HTTP/1.1.
+  No HTTP/HTTPS proxy, TLS bypass, non-public IPs, or off-scope redirects.
+  Body sample 32 KiB per hop; up to four HTTPS hops within one registrable
+  domain, no compacted root probes. A cross-domain redirect is ambiguous.
+- Classification is fail-closed. 403/404 or certificate match alone do not
+  confer service identity. Protocol-specific evidence or structured API
+  error with CORE prefix is needed. Explicit block/parking signals override.
+  Old aggregate report status is retained; new verdicts carry per-ASN evidence.
+- A complete trusted main schedule can update only the JSON in
+  `automation/domain-verification-state`; the initial schema is in main.
+  State branch is append-only/fast-forward, read as data, checked for bot
+  provenance and state-only diff. No writes to main, local rules, approval
+  manifest, or unregistered list. PR and manual runs cannot persist state.
+- A second consecutive successful cycle marks an external candidate for
+  review (not approval). UNKNOWN rotation uses a 63-day expected interval;
+  three consecutive complete failed cycles trigger registry-level checks.
+  Missed cycles, changed cohort/type, conflicting ASN verdicts, or geo/WAF
+  blocks break the streak. Reruns of a week are idempotent.
+- Non-registration requires two distinct authoritative parent NS/IPs with
+  AA NXDOMAIN and matching parent SOA, plus IANA-bootstrap RDAP 404 with
+  RDAP errorCode 404, or explicit registry WHOIS negative where no RDAP
+  bootstrap exists. Inconclusive results remain quarantined. Registry
+  lookup uses ICANN PSL, not private hosting suffixes. Weekly evidence
+  report is uploaded and summarized; no automated removal.
