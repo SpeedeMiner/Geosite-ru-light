@@ -29,7 +29,9 @@ class DailyCycleTests(unittest.TestCase):
         s,_=update(s,daily(DAY,2,hour="10:00:00"),registry("registered"))
         self.assertEqual(s["domains"]["example.com"]["consecutive_success_cycles"],1)
         s2,changed=update(s,daily(DAY+timedelta(days=1),3,hour="01:00:00"),registry("registered"))
-        self.assertEqual(s2,s);self.assertFalse(changed)
+        self.assertEqual(s2["domains"],s["domains"]);self.assertFalse(changed)
+        self.assertEqual(s2["daily_plan"]["cycle_key"],(DAY+timedelta(days=1)).isoformat())
+        s=s2
         s,_=update(s,daily(DAY+timedelta(days=1),4,hour="10:00:00"),registry("registered"))
         self.assertEqual(s["domains"]["example.com"]["consecutive_success_cycles"],2)
         for i in range(2):
