@@ -3,6 +3,8 @@
 import argparse
 import csv
 import json
+import hashlib
+from weekly_vpn_classify import SUCCESS
 from ipaddress import ip_address
 from weekly_vpn_classify import classify
 from pathlib import Path
@@ -51,6 +53,17 @@ def collect(plan, results):
     if partition != set(expected):
         raise ValueError("batch partition mismatch")
     rows = []
+    core=None
+    if manifest.get("core_snapshot"):
+        from augment_weekly_vpn_plan import core_snapshot
+        core=core_snapshot(plan)
+        if core!=manifest["core_snapshot"]:
+            raise ValueError("plan core receipt mismatch")
+    if core:
+        from discover_corporate_domains import read_policy,read_core_prefixes
+        prefixes=read_core_prefixes(plan/"core.txt",read_policy(plan/"policy.tsv"))
+    else:
+        prefixes=[]
     for host, by_asn in sorted(evidence.items()):
         replies = [a for a,r in by_asn.items() if r.get("tls_verify_result") == 0 and isinstance(r.get("http"), int) and 100 <= r["http"] <= 599]
         available = [a for a,r in by_asn.items() if a in replies and r.get("state") == "available" and 200 <= r["http"] < 300]
@@ -61,13 +74,32 @@ def collect(plan, results):
         complete = len(new)>=2 and len({r["vpn_exit_ip"] for r in new.values()})>=2
         values = set(verdicts.values())
         verdict = next(iter(values)) if complete and len(values)==1 else "GEO_OR_WAF_BLOCKED" if complete and "GEO_OR_WAF_BLOCKED" in values else "UNKNOWN"
+        proof={}
+        if complete:
+            for asn,record in new.items():
+                obs=record["evidence"]
+                first=obs["hops"][0] if obs.get("hops") else {}
+                ip=first.get("ip")
+                dns=bool(ip and ip in (first.get("ipv4") or [])+(first.get("ipv6") or []))
+                tls=first.get("tls_verified") is True
+                core_ip=bool(dns and tls and prefixes and any(ip_address(ip) in net for net,_ in prefixes))
+                proof[asn]={"verdict":verdicts[asn],"dns":dns,"tls":tls,"ip":ip,"ru_core":core_ip,
+                            "exit_ip":record["vpn_exit_ip"],"sha256":hashlib.sha256(json.dumps(record,sort_keys=True).encode()).hexdigest()}
+        reasons=list(expected[host].get("direct_reasons",[]))
+        if proof and all(x["ru_core"] for x in proof.values()):
+            reasons.append("ru_asn_ip")
+        if not (complete and len(values)==1 and values<=SUCCESS and all(x["dns"] and x["tls"] for x in proof.values())):
+            reasons=[]
         rows.append(dict(host=host, cohort=expected[host]["cohort"], status=status,
+                         cycle_evidence=proof,direct_reasons=sorted(set(reasons)),
+                         research=expected[host].get("research"),core_snapshot=core,
                          distinct_asns=sorted(by_asn), valid_http_asns=replies, available_asns=available,
                          rule_type=expected[host]["type"], verdict=verdict,
                          legacy_verdict={"INFRA_EXPECTED":"INFRASTRUCTURE","GEO_OR_WAF_BLOCKED":"UNKNOWN"}.get(verdict,verdict), asn_verdicts=verdicts,
                          utls_complete=complete, contradictory=complete and len(values)>1,
                          last_checked_at=max((r.get('observed_at','') for r in new.values()), default='')))
     return dict(schema_version=2,event=manifest.get("event"),week_key=manifest.get("week_key"),
+                research_queue=manifest.get("research_queue",{}),state_tip=manifest.get("state_tip"),
                 utls_complete=sum(r["utls_complete"] for r in rows),
                 source_run=manifest["source_run"], source_sha=manifest["source_sha"],
                 source_attempt=manifest["source_attempt"], targets=len(expected),

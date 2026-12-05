@@ -51,6 +51,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     outputs:
+      live_fresh: ${{ steps.source_downloads.outputs.all_tier2_fresh }}
       vpn_batches: ${{ steps.vpn_plan.outputs.batches }}
       vpn_has_targets: ${{ steps.vpn_plan.outputs.has_targets }}
       review_pending: ${{ steps.semantic_gate.outputs.review_pending }}
@@ -200,7 +201,7 @@ jobs:
           cat "$OUTPUT_SHA_FILE"
 
       - name: Upload validated input for corporate audit
-        if: github.event_name == 'pull_request' || github.event_name == 'schedule'
+        if: github.event_name == 'pull_request' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         continue-on-error: true
         with:
@@ -491,10 +492,57 @@ jobs:
           RECOVERY_SHA: ${{ needs.build.outputs.recovery_sha }}
         run: bash tools/publish_geosite_release.sh dist
 
+
+  weekly-vpn-plan:
+    needs: [build, corporate-audit]
+    if: ${{ !cancelled() && needs.build.outputs.vpn_batches != '' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (startsWith(github.head_ref, 'automation/weekly-vpn-') || contains(github.event.pull_request.labels.*.name, 'vpn-live-test')))) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      batches: ${{ steps.plan.outputs.batches }}
+      has_targets: ${{ steps.plan.outputs.has_targets }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: weekly-vpn-plan
+          path: base-plan
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: geosite-corporate-audit-input
+          path: candidate
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        continue-on-error: true
+        with:
+          name: geosite-ru-corporate-domain-discovery
+          path: corporate
+      - name: Merge validated candidate queue into VPN plan
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LIVE_FRESH: ${{ needs.build.outputs.live_fresh }}
+        run: |
+          set -euo pipefail
+          args=()
+          if [[ "$GITHUB_EVENT_NAME" == schedule && "$LIVE_FRESH" == true ]]; then args+=(--fresh); fi
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then args+=(--pilot); fi
+          python3 tools/augment_weekly_vpn_plan.py base-plan candidate/geosite_RU.dat effective-plan --corporate corporate "${args[@]}"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: weekly-vpn-effective-plan
+          path: effective-plan/
+          if-no-files-found: error
+          retention-days: 30
+
   weekly-vpn-measure:
     # Review-only: read-only token, no release privileges, pinned existing VPN tools.
-    needs: build
-    if: ${{ !cancelled() && needs.build.outputs.vpn_has_targets == 'true' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (startsWith(github.head_ref, 'automation/weekly-vpn-') || contains(github.event.pull_request.labels.*.name, 'vpn-live-test')))) }}
+    needs: [build, weekly-vpn-plan]
+    if: ${{ !cancelled() && needs.weekly-vpn-plan.outputs.has_targets == 'true' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (startsWith(github.head_ref, 'automation/weekly-vpn-') || contains(github.event.pull_request.labels.*.name, 'vpn-live-test')))) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     permissions:
@@ -503,7 +551,7 @@ jobs:
       fail-fast: false
       max-parallel: 4
       matrix:
-        batch: ${{ fromJSON(needs.build.outputs.vpn_batches || '[]') }}
+        batch: ${{ fromJSON(needs.weekly-vpn-plan.outputs.batches || '[]') }}
     env:
       AUDIT: .vpn-pilot/research/docs/research/2026-11-14-wide-post-v11-18/get-audit
       BATCH: ${{ matrix.batch }}
@@ -531,7 +579,7 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
-          name: weekly-vpn-plan
+          name: weekly-vpn-effective-plan
           path: weekly-vpn-plan
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e
         with:
@@ -561,8 +609,10 @@ jobs:
           rows="$(awk 'END { print NR-1 }' "$plan")"
           [[ "$rows" =~ ^[0-9]+$ ]] && (( rows >= 1 && rows <= 20 ))
           upstream="$PWD/.vpn-pilot/upstream/.github/reachability"
+          prefixes="$PWD/.vpn-pilot/geoip-release/geoip_RU_company_asn_core_bgp_prefixes.txt"
+          if [[ -s weekly-vpn-plan/core.txt ]]; then prefixes="$PWD/weekly-vpn-plan/core.txt"; fi
           sudo env GITHUB_SHA="$GITHUB_SHA" GITHUB_RUN_ID="$GITHUB_RUN_ID" GITHUB_RUN_ATTEMPT="$GITHUB_RUN_ATTEMPT" PYTHONDONTWRITEBYTECODE=1 \
-            UTLS_PROBE="$RUNNER_TEMP/utls-probe" UTLS_RU_PREFIXES="$PWD/.vpn-pilot/geoip-release/geoip_RU_company_asn_core_bgp_prefixes.txt" \
+            UTLS_PROBE="$RUNNER_TEMP/utls-probe" UTLS_RU_PREFIXES="$prefixes" \
             bash "$upstream/vpn_netns_exec.sh" -- timeout --signal=TERM --kill-after=6s 8m \
               "$RUNNER_TEMP/vpn-venv/bin/python" -B tools/weekly_vpn_utls.py "$AUDIT/vpnobratno_get.py" "$plan" .vpn-pilot/inventory.tsv \
                 "$upstream" .vpn-pilot/reports/main --exits 2 --attempts 6 --connect-timeout 16
@@ -582,8 +632,8 @@ jobs:
           retention-days: 30
 
   weekly-vpn-collect:
-    needs: [build, weekly-vpn-measure]
-    if: ${{ !cancelled() && needs.build.outputs.vpn_has_targets == 'true' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (startsWith(github.head_ref, 'automation/weekly-vpn-') || contains(github.event.pull_request.labels.*.name, 'vpn-live-test')))) }}
+    needs: [build, weekly-vpn-plan, weekly-vpn-measure]
+    if: ${{ !cancelled() && needs.weekly-vpn-plan.outputs.has_targets == 'true' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (startsWith(github.head_ref, 'automation/weekly-vpn-') || contains(github.event.pull_request.labels.*.name, 'vpn-live-test')))) }}
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -593,7 +643,7 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
-          name: weekly-vpn-plan
+          name: weekly-vpn-effective-plan
           path: weekly-vpn-plan
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         continue-on-error: true
@@ -751,6 +801,8 @@ jobs:
             geosite_RU_discovery_review_queue.tsv
             geosite_RU_discovery_status.json
             geosite_RU_geoip_upstream.json
+            core.txt
+            policy.tsv
             data/corporate_discovery_seeds.tsv
 
   post-publish:
@@ -774,7 +826,7 @@ jobs:
         run: python3 tools/verify_geosite_distribution.py dist/release-bundle.sha256sum
 
   schedule-alert:
-    needs: [build, publish, post-publish, weekly-vpn-measure, weekly-vpn-collect, weekly-vpn-quarantine]
+    needs: [build, publish, post-publish, weekly-vpn-plan, weekly-vpn-measure, weekly-vpn-collect, weekly-vpn-quarantine]
     if: ${{ always() && github.event_name == 'schedule' && contains(needs.*.result, 'failure') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5

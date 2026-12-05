@@ -15,6 +15,8 @@ fetch() {
 }
 rm -f geosite_RU_geoip_upstream.json
 python3 tools/fetch_geoip_corporate.py "$tmp" geosite_RU_geoip_upstream.json
+cp "$tmp/core.txt" core.txt
+cp "$tmp/policy.tsv" policy.tsv
 
 go build -o "$tmp/geosite-delta" ./tools/geosite-delta
 inventory=()

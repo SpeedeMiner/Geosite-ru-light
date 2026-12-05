@@ -38,6 +38,28 @@ def url_for(domain: str, service: str) -> str:
     raise ValueError(service)
 
 
+def corporate_candidates(path):
+    """Retain concrete candidates with structured, bounded provenance."""
+    from weekly_vpn_plan import valid_host,compacted
+    from discover_corporate_domains import load_seeds
+    seeds={host for _,host in load_seeds(Path("data/corporate_discovery_seeds.tsv"))}
+    result={}
+    with path.open(newline="") as stream:
+        for row in csv.DictReader(stream,delimiter="\t"):
+            host=row["domain"]
+            if (not valid_host(host) or compacted(host) or row["other_dat_categories"]
+                    or row["review_decision"]!="UNREVIEWED" or row["auto_direct"]!="NO"):
+                continue
+            signals=set(row["signals"].split(","))
+            # Exact verified seed names are serialized as "host (group)".
+            observed={cell.split(" (",1)[0] for cell in row["seeds"].split("; ")}
+            verified=sorted(seeds & observed)
+            reasons=["corporate_san_or_seed"] if verified and signals&{"TLS_SAN","CT_SAN"} else []
+            result[host]={"reasons":reasons,"signals":sorted(signals),"seeds":verified,
+                          "evidence":row["evidence"][:2048]}
+    return result
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("audit", type=Path)
