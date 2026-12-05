@@ -139,3 +139,27 @@ Final proposed delta: 55 ICQ + 7 parked/expired suffixes = 62 removals,
 0 additions, 4,542 RU rules with the same inputs. The earlier 53/60 counts
 are historical stages, not the final policy. The original 18 categories
 and 18 compacted roots must remain unchanged.
+
+## Registrar parking DNS extension
+
+The completed improved audit (run 47559455159, artifact
+[15949088075](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/47559455159/artifacts/15949088075))
+again attempted 5,720/5,720 hosts and found no explicit selected source
+children under the seven previously reviewed parking candidates.
+It identified 14 names with parking IP or registrar NS signals.
+Five additional names share 193.17.93.93 but have 403, 502 or ordinary
+200 responses: billapp.org, posl-t.org, srv-hub.org, t-avia.org and
+t-tps.org. They remain unchanged; shared IP alone is not grounds for removal.
+
+Two more explicit RU suffixes have both ns1.expired.reg.ru and
+ns2.expired.reg.ru in their DNS NS answers and no explicit published children:
+- `domain:xn--90aifd0az.shop` (бизнес.shop): A/AAAA unresolved, NS response NOERROR.
+- `domain:xn--h1ao.site` (ип.site): AAAA 2a00:f940:4::10, strict HTTPS transport failure,
+  NS response NOERROR.
+
+Neither is present in the local RU/BLOCK lists, approvals or external review
+ledger. Both are proposed as registrar-expiry exclusions, subject to
+independent follow-up NS/RDAP confirmation and the explicit selected-source
+child check. A failure in either check prevents final approval. The previous
+62-loss stage is superseded by 55 ICQ + 9 parked/expired suffixes = 64
+proposed typed losses; expected RU count 4,540, 18 categories, zero additions.

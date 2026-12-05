@@ -11,11 +11,13 @@ var parkedNames = [...]string{
 	"showmyip.site",
 	"t-atm.org",
 	"whoer.live",
+	"xn--90aifd0az.shop",
 	"xn--b1aechhj6bof8g5a.site",
 	"xn--d1abkf4ap.fun",
+	"xn--h1ao.site",
 }
 
-// The ten reviewed IDNs have an equivalent U-label spelling. Reject both
+// The twelve reviewed IDNs have an equivalent U-label spelling. Reject both
 // spellings on import without authorizing unrelated Full or suffix losses.
 var unicodeAliases = [...]string{
 	"ай-си-кью.com",
@@ -28,6 +30,8 @@ var unicodeAliases = [...]string{
 	"айсикью.com",
 	"взятькредит.site",
 	"кредит.fun",
+	"бизнес.shop",
+	"ип.site",
 }
 
 func ParkedNames() []string {

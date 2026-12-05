@@ -29,7 +29,7 @@ xn--b1aechhj6bof8g5a.site
 xn--d1abkf4ap.fun""".split()
 NEEDLES = set(EXAMPLES) | {"icq.com", "icq.net", "ciciq.net", "mirabilis.com"}
 # Reviewed parking candidates; keep the alias inventory separate from retirement.
-EXPIRY_CANDIDATES = ["showmyip.biz","showmyip.live","showmyip.site","t-atm.org","whoer.live","xn--b1aechhj6bof8g5a.site","xn--d1abkf4ap.fun"]
+EXPIRY_CANDIDATES = ["showmyip.biz","showmyip.live","showmyip.site","t-atm.org","whoer.live","xn--b1aechhj6bof8g5a.site","xn--d1abkf4ap.fun", "xn--90aifd0az.shop", "xn--h1ao.site"]
 PARKING_IPS = {"104.219.250.37", "203.161.32.252", "193.17.93.93"}
 PARKING_DNS_SUFFIXES = ("lander.d.parity.domains", "expired.reg.ru")
 PARK_HOSTS = ("sedoparking.com", "parkingcrew.net", "bodis.com", "domainmarket.com",
@@ -491,7 +491,7 @@ def main():
     print(json.dumps({k: v for k, v in summary.items() if k != "skipped"}, ensure_ascii=False))
     # Refuse to approve this review if a previously unreviewed explicit child
     # appears in the selected input lists. No arbitrary subdomain enumeration.
-    # www/mail were explicitly checked in the completed follow-up for all seven.
+    # www/mail are explicitly checked in the separate expiry follow-up job.
     reviewed_children = {(root, label + "." + root)
                          for root in EXPIRY_CANDIDATES for label in ("www", "mail")}
     unexpected = [c for c in children if (c["apex"], c["domain"]) not in reviewed_children]

@@ -9,7 +9,8 @@ from audit_domain_parking import probe
 from check_domain_registration import check, registrable, bootstrap, rdap, parent_dns
 
 CANDIDATES = ("showmyip.biz", "showmyip.live", "showmyip.site", "t-atm.org",
-              "whoer.live", "xn--b1aechhj6bof8g5a.site", "xn--d1abkf4ap.fun")
+              "whoer.live", "xn--b1aechhj6bof8g5a.site", "xn--d1abkf4ap.fun",
+              "xn--90aifd0az.shop", "xn--h1ao.site")
 
 
 def examine(host):
@@ -43,6 +44,18 @@ def main():
             row["registration_error"] = type(exc).__name__
         print(json.dumps(row, ensure_ascii=False), flush=True)
     Path("parking-followup.json").write_text(json.dumps(rows, ensure_ascii=False, indent=2))
+    # The two newly discovered IDNs need an independent confirmation, not just
+    # the shared IP or an inconclusive HTTPS result from the first pass.
+    for row in rows:
+        if row["host"] not in ("xn--90aifd0az.shop", "xn--h1ao.site"):
+            continue
+        ns = row["dns"].get(row["host"] + " NS", {}).get("answer", "").lower()
+        if not all(name in ns for name in ("ns1.expired.reg.ru.", "ns2.expired.reg.ru.")):
+            raise RuntimeError("new expiry delegation not reproduced: " + row["host"])
+        if row.get("independent_rdap", {}).get("status") != "registered":
+            raise RuntimeError("registry confirmation not established: " + row["host"])
+        if row["https"]["status"] == "RESPONDED" or row["www_https"]["status"] == "RESPONDED":
+            raise RuntimeError("live web response under proposed expiry exclusion: " + row["host"])
 
 
 if __name__ == "__main__":
