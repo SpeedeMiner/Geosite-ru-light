@@ -314,7 +314,7 @@ jobs:
 
       - name: Plan weekly VPN evidence checks
         id: vpn_plan
-        if: ${{ !cancelled() && steps.semantic_gate.outcome == 'success' && ((github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main')) || (github.event_name == 'workflow_dispatch' && !inputs.promotion_publish_only) || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (startsWith(github.head_ref, 'automation/weekly-vpn-') || contains(github.event.pull_request.labels.*.name, 'vpn-live-test')))) }}
+        if: ${{ !cancelled() && steps.semantic_gate.outcome == 'success' && ((github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main')) || (github.event_name == 'workflow_dispatch' && !inputs.promotion_publish_only) || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (github.head_ref == 'feat/vpn-classifier-calibration-canary' || startsWith(github.head_ref, 'automation/weekly-vpn-') || contains(github.event.pull_request.labels.*.name, 'vpn-live-test')))) }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -544,7 +544,7 @@ jobs:
 
   weekly-vpn-plan:
     needs: [build, corporate-audit]
-    if: ${{ !cancelled() && needs.build.outputs.vpn_batches != '' && ((github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main')) || (github.event_name == 'workflow_dispatch' && !inputs.promotion_publish_only) || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (startsWith(github.head_ref, 'automation/weekly-vpn-') || contains(github.event.pull_request.labels.*.name, 'vpn-live-test')))) }}
+    if: ${{ !cancelled() && needs.build.outputs.vpn_batches != '' && ((github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main')) || (github.event_name == 'workflow_dispatch' && !inputs.promotion_publish_only) || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (github.head_ref == 'feat/vpn-classifier-calibration-canary' || startsWith(github.head_ref, 'automation/weekly-vpn-') || contains(github.event.pull_request.labels.*.name, 'vpn-live-test')))) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -579,7 +579,10 @@ jobs:
           set -euo pipefail
           args=()
           if [[ ( "$GITHUB_EVENT_NAME" == schedule || "$FULL_WEEKLY_RUN" == true ) && "$LIVE_FRESH" == true ]]; then args+=(--fresh); fi
-          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then args+=(--pilot); fi
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            args+=(--pilot)
+            if [[ "$GITHUB_HEAD_REF" == feat/vpn-classifier-calibration-canary ]]; then args+=(--calibration-pilot); fi
+          fi
           python3 tools/augment_weekly_vpn_plan.py base-plan candidate/geosite_RU.dat effective-plan --corporate corporate "${args[@]}"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
@@ -591,7 +594,7 @@ jobs:
   weekly-vpn-measure:
     # Review-only: read-only token, no release privileges, pinned existing VPN tools.
     needs: [build, weekly-vpn-plan]
-    if: ${{ !cancelled() && needs.weekly-vpn-plan.outputs.has_targets == 'true' && ((github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main')) || (github.event_name == 'workflow_dispatch' && !inputs.promotion_publish_only) || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (startsWith(github.head_ref, 'automation/weekly-vpn-') || contains(github.event.pull_request.labels.*.name, 'vpn-live-test')))) }}
+    if: ${{ !cancelled() && needs.weekly-vpn-plan.outputs.has_targets == 'true' && ((github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main')) || (github.event_name == 'workflow_dispatch' && !inputs.promotion_publish_only) || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (github.head_ref == 'feat/vpn-classifier-calibration-canary' || startsWith(github.head_ref, 'automation/weekly-vpn-') || contains(github.event.pull_request.labels.*.name, 'vpn-live-test')))) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     permissions:
@@ -661,7 +664,7 @@ jobs:
           prefixes="$PWD/.vpn-pilot/geoip-release/geoip_RU_company_asn_core_bgp_prefixes.txt"
           if [[ -s weekly-vpn-plan/core.txt ]]; then prefixes="$PWD/weekly-vpn-plan/core.txt"; fi
           sudo env GITHUB_SHA="$GITHUB_SHA" GITHUB_RUN_ID="$GITHUB_RUN_ID" GITHUB_RUN_ATTEMPT="$GITHUB_RUN_ATTEMPT" PYTHONDONTWRITEBYTECODE=1 \
-            UTLS_PROBE="$RUNNER_TEMP/utls-probe" UTLS_RU_PREFIXES="$prefixes" \
+            UTLS_PROBE="$RUNNER_TEMP/utls-probe" UTLS_RU_PREFIXES="$prefixes" UTLS_REDIRECT_RULES="$PWD/weekly-vpn-plan/redirect-rules.txt" \
             bash "$upstream/vpn_netns_exec.sh" -- timeout --signal=TERM --kill-after=6s 8m \
               "$RUNNER_TEMP/vpn-venv/bin/python" -B tools/weekly_vpn_utls.py "$AUDIT/vpnobratno_get.py" "$plan" .vpn-pilot/inventory.tsv \
                 "$upstream" .vpn-pilot/reports/main --exits 2 --attempts 6 --connect-timeout 16
@@ -682,7 +685,7 @@ jobs:
 
   weekly-vpn-collect:
     needs: [build, weekly-vpn-plan, weekly-vpn-measure]
-    if: ${{ !cancelled() && needs.weekly-vpn-plan.outputs.has_targets == 'true' && ((github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main')) || (github.event_name == 'workflow_dispatch' && !inputs.promotion_publish_only) || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (startsWith(github.head_ref, 'automation/weekly-vpn-') || contains(github.event.pull_request.labels.*.name, 'vpn-live-test')))) }}
+    if: ${{ !cancelled() && needs.weekly-vpn-plan.outputs.has_targets == 'true' && ((github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main')) || (github.event_name == 'workflow_dispatch' && !inputs.promotion_publish_only) || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (github.head_ref == 'feat/vpn-classifier-calibration-canary' || startsWith(github.head_ref, 'automation/weekly-vpn-') || contains(github.event.pull_request.labels.*.name, 'vpn-live-test')))) }}
     runs-on: ubuntu-24.04
     permissions:
       contents: read

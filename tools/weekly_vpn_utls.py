@@ -7,6 +7,7 @@ import subprocess
 import sys
 from ipaddress import ip_address
 from weekly_vpn_classify import classify
+from weekly_vpn_canary import check
 from weekly_vpn_plan import valid_host, compacted, BATCH_SIZE
 
 def measure(rows, binary, prefixes, tun):
@@ -15,8 +16,16 @@ def measure(rows, binary, prefixes, tun):
             or any(not valid_host(h) or compacted(h) for h in names)
             or any(row["url"] != "https://"+row["host"]+"/" for row in rows)):
         raise ValueError("invalid measurement shard")
-    run = subprocess.run([str(binary), "--interface", tun, "--timeout", "12s",
-                          "--concurrency", "20", "--ru-prefixes", str(prefixes)],
+    return probe_names(names,binary,prefixes,tun)
+
+def probe_names(names,binary,prefixes,tun,canary=False):
+    args=[str(binary), "--interface", tun, "--timeout", "6s" if canary else "15s",
+          "--concurrency", "20", "--ru-prefixes", str(prefixes)]
+    if canary:
+        args.append("--canary")
+    elif os.environ.get("UTLS_REDIRECT_RULES"):
+        args.extend(["--redirect-rules",os.environ["UTLS_REDIRECT_RULES"]])
+    run = subprocess.run(args,
                          input=json.dumps(names), text=True, capture_output=True, timeout=26, check=True)
     obs = [json.loads(line) for line in run.stdout.splitlines()]
     if len(obs)!=len(names) or {o["host"] for o in obs}!=set(names):
@@ -67,12 +76,34 @@ def main():
     def attach(transport,rows,observations_path,exclude_asns=(),tls_compare=None,primary_timeout=None):
         skipped=original_attach(transport,rows,observations_path,exclude_asns,tls_compare,primary_timeout)
         wait=transport.wait_for_tunnel
-        active={"tun":None}
+        active={"tun":None,"metadata":None,"pre":None}
         def capture(*args,**kwargs):
-            active["tun"]=None
+            active.update(tun=None,metadata=None,pre=None)
             active["tun"]=adapter.tunnel_interface(wait(*args,**kwargs))
             return active["tun"]
         transport.wait_for_tunnel=capture
+        # The pinned adapter admits an ASN inside network_info before the
+        # max-server quota is consumed. Check before that admission.
+        lookup=transport.ip_metadata
+        origin=transport.network_info
+        def metadata(*args,**kwargs):
+            info=lookup(*args,**kwargs)
+            active["metadata"]=info
+            return info
+        def checked_origin(address):
+            info=active["metadata"]
+            if info and address==info.get("ip") and info.get("country")=="RU" and active["tun"]:
+                try:
+                    pre=check(lambda names:probe_names(names,binary,prefixes,active["tun"],canary=True),
+                              info.get("asn"),"pre")
+                except (ValueError,OSError,subprocess.SubprocessError) as exc:
+                    raise transport.ProbeError("VPN_EXIT_DEGRADED pre: "+type(exc).__name__) from exc
+                if pre["status"]!="HEALTHY":
+                    raise transport.ProbeError("VPN_EXIT_DEGRADED pre")
+                active["pre"]=pre
+            return origin(address)
+        transport.ip_metadata=metadata
+        transport.network_info=checked_origin
         upstream_run=transport.run
         def budget(config):
             config.request_timeout=30
@@ -89,6 +120,15 @@ def main():
                 observations=measure(rows,binary,prefixes,active["tun"])
             except (ValueError,OSError,subprocess.SubprocessError) as exc:
                 raise transport.ProbeError("uTLS probe failed: "+type(exc).__name__) from exc
+            if not active["pre"] or active["pre"]["status"]!="HEALTHY":
+                raise transport.ProbeError("VPN_EXIT_DEGRADED missing pre-check")
+            try:
+                post=check(lambda names:probe_names(names,binary,prefixes,active["tun"],canary=True),asn,"post")
+            except (ValueError,OSError,subprocess.SubprocessError) as exc:
+                raise transport.ProbeError("VPN_EXIT_DEGRADED post: "+type(exc).__name__) from exc
+            if post["status"]!="HEALTHY":
+                # No domain observations are committed from this exit.
+                raise transport.ProbeError("VPN_EXIT_DEGRADED post")
             answered=0
             with observations_path.open("a",encoding="utf-8") as stream:
                 for row in rows:
@@ -104,7 +144,7 @@ def main():
                         verified_by_sources=exit_info["verified_by_sources"],engine="utls-chrome",
                         state="available" if verdict=="ALIVE_RU" else verdict,http=status,tls_verify_result=tls,
                         curl_exit=0 if ok else -1,observed_at=obs["observed_at"],http_method="GET",
-                        verdict=verdict,reason=reason,evidence=obs,source_run=os.environ.get("GITHUB_RUN_ID"),
+                        verdict=verdict,reason=reason,evidence=obs,canary={"pre":active["pre"],"post":post},source_run=os.environ.get("GITHUB_RUN_ID"),
                         source_sha=os.environ.get("GITHUB_SHA"),source_attempt=os.environ.get("GITHUB_RUN_ATTEMPT"))
                     stream.write(json.dumps(record,ensure_ascii=False)+"\n")
             print("UTLS_BATCH",json.dumps({"requested":len(rows),"completed":len(observations),"http":answered,"asn":asn}),flush=True)

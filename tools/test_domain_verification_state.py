@@ -117,3 +117,32 @@ class QuarantineTest(unittest.TestCase):
         with patch("check_domain_registration.REQUEST_TIMEOUT",0.02):
             with self.assertRaises(TimeoutError):
                 slow()
+
+class DegradedTests(unittest.TestCase):
+    def test_preserves_streak(self):
+        from copy import deepcopy
+        week=date(2026,12,7)
+        state,_=update(empty(),report(week,101,{"1":"ALIVE_RU","2":"ALIVE_RU"},"weekly_delta"),registry("registered"))
+        previous=deepcopy(state)
+        state,changed=update(state,report(week+timedelta(days=7),102,{"1":"ALIVE_RU","2":"VPN_EXIT_DEGRADED"},"weekly_delta"),registry("registered"))
+        self.assertEqual(state,previous)
+        self.assertFalse(changed)
+
+    def test_matching_labels_conflicting_service_evidence(self):
+        week=date(2026,12,7)
+        v={"1":"INFRA_EXPECTED","2":"INFRA_EXPECTED"}
+        state,_=update(empty(),report(week,101,v,"weekly_delta"),registry("registered"))
+        next_report=report(week+timedelta(days=7),102,v,"weekly_delta")
+        next_report["rows"][0]["contradictory"]=True
+        state,_=update(state,next_report,registry("registered"))
+        row=state["domains"]["example.com"]
+        self.assertEqual(row["consecutive_success_cycles"],0)
+        self.assertEqual(row["consecutive_failure_cycles"],0)
+
+    def test_parking_manual_only(self):
+        week=date(2026,12,7)
+        state,_=update(empty(),report(week,101,{"1":"PARKED","2":"PARKED"}),registry("registered"))
+        row=state["domains"]["example.com"]
+        self.assertTrue(row["manual_removal_review"])
+        self.assertEqual(row["quarantine_status"],"quarantined")
+        self.assertEqual(row["consecutive_failure_cycles"],0)

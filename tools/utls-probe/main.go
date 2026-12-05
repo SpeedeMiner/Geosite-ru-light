@@ -32,6 +32,7 @@ import (
 
 const bodyLimit = 32768
 var label = regexp.MustCompile("^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$")
+var canaryHosts = map[string]bool{"example.com":true,"www.iana.org":true,"www.cloudflare.com":true,"www.cbr.ru":true,"www.rbc.ru":true}
 var compact = strings.Fields("ru su by kz xn--90ais xn--80ao21a xn--p1ai moscow tatar xn--80adxhks xn--p1acf xn--d1acj3b xn--c1avg xn--j1aef xn--80aswg xn--80asehdb yandex sber local localhost internal arpa")
 var excluded = []netip.Prefix{netip.MustParsePrefix("100.64.0.0/10"),netip.MustParsePrefix("192.0.0.0/24"),netip.MustParsePrefix("192.0.2.0/24"),netip.MustParsePrefix("198.18.0.0/15"),netip.MustParsePrefix("198.51.100.0/24"),netip.MustParsePrefix("203.0.113.0/24"),netip.MustParsePrefix("240.0.0.0/4"),netip.MustParsePrefix("2001:db8::/32"),netip.MustParsePrefix("64:ff9b::/96"),netip.MustParsePrefix("2002::/16")}
 
@@ -86,9 +87,19 @@ type Result struct {
  Hops []Hop `json:"hops"`
  FinalURL string `json:"final_url"`
  Error string `json:"error,omitempty"`
+ HTTP80 *HTTPDiagnostic `json:"http80,omitempty"`
+ RedirectVerified bool `json:"redirect_verified,omitempty"`
  ObservedAt string `json:"observed_at"`
 }
+type HTTPDiagnostic struct {
+ Status int `json:"http,omitempty"`
+ IP string `json:"ip,omitempty"`
+ Location string `json:"location,omitempty"`
+ Error string `json:"error,omitempty"`
+}
 type engine struct {
+ canary bool
+ redirectRules map[string]bool
  resolve func(context.Context,string)([]netip.Addr,error)
  dial func(context.Context,string)(net.Conn,error)
  roots *x509.CertPool
@@ -105,6 +116,9 @@ func classifyError(stage string,err error)string{
   return "dns_error"
  }
  if stage=="tls"{
+  if timeout{return "tls_timeout"}
+  var record utls.RecordHeaderError
+  if errors.As(err,&record){return "tls_not_tls"}
   var invalid x509.CertificateInvalidError;var authority x509.UnknownAuthorityError;var hostname x509.HostnameError
   if errors.As(err,&invalid)||errors.As(err,&authority)||errors.As(err,&hostname){return "tls_cert_invalid"}
   return "tls_handshake_failed"
@@ -168,13 +182,79 @@ func (e engine) hop(ctx context.Context,u *url.URL) (h Hop) {
  if err!=nil{h.Error=classifyError("http",err)}
  return
 }
+// Diagnostic only: never follows plaintext redirects, never accepts HTTP as
+// success. Uses the same resolved public address and bound dialer.
+func (e engine) httpDiagnostic(ctx context.Context, host string, h Hop)*HTTPDiagnostic{
+ d:=&HTTPDiagnostic{}
+ var ip netip.Addr
+ for _,s:=range append(append([]string{},h.IPv4...),h.IPv6...){
+  x,err:=netip.ParseAddr(s);if err==nil&&public(x){ip=x;break}
+ }
+ if !ip.IsValid(){d.Error="dns_no_public_address";return d}
+ if x,err:=netip.ParseAddr(h.IP);err==nil&&public(x){ip=x}
+ d.IP=ip.String()
+ c,err:=e.dial(ctx,net.JoinHostPort(d.IP,"80"));if err!=nil{d.Error=classifyError("tcp",err);return d}
+ defer c.Close()
+ if deadline,ok:=ctx.Deadline();ok{c.SetDeadline(deadline)}
+ req,err:=http.NewRequestWithContext(ctx,"HEAD","http://"+host+"/",nil)
+ if err!=nil{d.Error="http_error";return d}
+ req.Close=true
+ if err=req.Write(c);err!=nil{d.Error=classifyError("http",err);return d}
+ resp,err:=http.ReadResponse(bufio.NewReader(io.LimitReader(c,65536)),req)
+ if err!=nil{d.Error=classifyError("http",err);return d}
+ defer resp.Body.Close()
+ d.Status=resp.StatusCode;d.Location=resp.Header.Get("Location")
+ if len(d.Location)>2048{d.Location=d.Location[:2048]}
+ return d
+}
+
 func (e engine) probe(ctx context.Context,host string)Result{
+ // Reserve a small independent deadline for plaintext diagnostics, without
+ // reducing the existing 12-second HTTPS timeout in production.
+ deadline,hasDeadline:=ctx.Deadline()
+ httpsCtx:=ctx
+ if !e.canary&&hasDeadline&&time.Until(deadline)>13*time.Second{
+  var cancel context.CancelFunc
+  httpsCtx,cancel=context.WithDeadline(ctx,deadline.Add(-3*time.Second));defer cancel()
+ }
+ r:=e.probeHTTPS(httpsCtx,host)
+ if !e.canary&&len(r.Hops)==1&&!r.Hops[0].Verified&&(strings.HasPrefix(r.Error,"tcp_")||strings.HasPrefix(r.Error,"tls_"))&&ctx.Err()==nil{
+  dc,cancel:=context.WithTimeout(ctx,3*time.Second)
+  r.HTTP80=e.httpDiagnostic(dc,host,r.Hops[0]);cancel()
+ }
+ return r
+}
+func redirectCovered(host string,rules map[string]bool)bool{
+ if rules["full:"+host]{return true}
+ for h:=host;h!="";{
+  if rules["domain:"+h]{return true}
+  _,tail,ok:=strings.Cut(h,".");if !ok{break};h=tail
+ }
+ return false
+}
+func readRedirectRules(path string)(map[string]bool,error){
+ out:=map[string]bool{};if path==""{return out,nil}
+ f,err:=os.Open(path);if err!=nil{return nil,err};defer f.Close()
+ s:=bufio.NewScanner(io.LimitReader(f,2<<20))
+ for s.Scan(){line:=strings.TrimSpace(s.Text());if line==""{continue}
+  kind,host,ok:=strings.Cut(line,":")
+  if !ok||(kind!="full"&&kind!="domain")||host==""||len(host)>253{return nil,errors.New("invalid approved redirect rule")}
+  for _,p:=range strings.Split(host,"."){if !label.MatchString(p){return nil,errors.New("invalid redirect host")}}
+  out[line]=true
+ }
+ if err:=s.Err();err!=nil{return nil,err}
+ return out,nil
+}
+func (e engine) probeHTTPS(ctx context.Context,host string)Result{
  r:=Result{Host:host,ObservedAt:time.Now().UTC().Format(time.RFC3339),Hops:[]Hop{}}
  u:=&url.URL{Scheme:"https",Host:host,Path:"/"}
  root,err:=publicsuffix.EffectiveTLDPlusOne(host)
- if !validHost(host)||err!=nil{r.Error="invalid_target";return r}
+ if (!validHost(host)&&!(e.canary&&canaryHosts[host]))||err!=nil{r.Error="invalid_target";return r}
  seen:=map[string]bool{}
- for i:=0;i<4;i++{
+ // Permit at most two extra hops only after crossing into the approved RU
+ // redirect scope. The original per-domain HTTPS deadline is unchanged.
+ for i:=0;i<6;i++{
+  if i>=4&&!r.RedirectVerified{r.Error="redirect_limit";return r}
   r.FinalURL=u.String()
   if seen[r.FinalURL]{r.Error="redirect_loop";return r};seen[r.FinalURL]=true
   h:=e.hop(ctx,u);r.Hops=append(r.Hops,h)
@@ -185,7 +265,19 @@ func (e engine) probe(ctx context.Context,host string)Result{
   if err!=nil{r.Error="redirect_invalid";return r}
   next.Fragment=""
   other,x:=publicsuffix.EffectiveTLDPlusOne(next.Hostname())
-  if next.Scheme!="https"||next.User!=nil||(next.Port()!=""&&next.Port()!="443")||!validHost(next.Hostname())||x!=nil||other!=root{r.Error="redirect_unverified";return r}
+  if next.Scheme=="http"{r.Error="https_to_http_downgrade";return r}
+  if next.Scheme!="https"||next.User!=nil||(next.Port()!=""&&next.Port()!="443")||x!=nil{r.Error="redirect_unverified";return r}
+  target:=next.Hostname()
+  // Cross-site probes are only following an explicit HTTPS Location to a
+  // host covered by the approved RU snapshot. No candidate discovery.
+  cross:=other!=root
+  approved:=redirectCovered(target,e.redirectRules)
+  if e.canary{
+   if cross||!canaryHosts[target]{r.Error="redirect_unverified";return r}
+  }else{
+   if (!validHost(target)&&!approved)||(cross&&!approved){r.Error="redirect_unverified";return r}
+   if cross{r.RedirectVerified=true}
+  }
   u=next
  }
  r.Error="redirect_limit";return r
@@ -195,6 +287,8 @@ func run()error{
  timeout:=flag.Duration("timeout",12*time.Second,"total deadline per domain")
  workers:=flag.Int("concurrency",20,"parallel probes")
  path:=flag.String("ru-prefixes","","validated corporate core prefixes")
+ redirectFile:=flag.String("redirect-rules","","approved RU full/domain rules for redirect targets only")
+ control:=flag.Bool("canary",false,"only allow fixed positive controls")
  iface:=flag.String("interface","","bind DNS and TCP to this network interface")
  flag.Parse()
  if *workers<1||*workers>24||*timeout<time.Second||*timeout>25*time.Second{return errors.New("invalid concurrency or timeout")}
@@ -203,8 +297,9 @@ func run()error{
  var names []string
  dec:=json.NewDecoder(io.LimitReader(rd,65536));if e:=dec.Decode(&names);e!=nil{return e}
  if len(names)<1||len(names)>20{return errors.New("expected 1–20 names")}
- seen:=map[string]bool{};for _,h:=range names{if !validHost(h)||seen[h]{return errors.New("invalid or duplicate target")};seen[h]=true}
+ seen:=map[string]bool{};for _,h:=range names{if ((!*control&&!validHost(h))||(*control&&!canaryHosts[h]))||seen[h]{return errors.New("invalid or duplicate target")};seen[h]=true}
  prefixes,e:=readPrefixes(*path);if e!=nil{return e}
+ redirects,e:=readRedirectRules(*redirectFile);if e!=nil{return e}
  d:=&net.Dialer{}
  if *iface!=""{
   if _,e:=net.InterfaceByName(*iface);e!=nil{return e}
@@ -214,7 +309,7 @@ func run()error{
   }
  }
  resolver:=&net.Resolver{PreferGo:true,Dial:func(ctx context.Context,network,address string)(net.Conn,error){return d.DialContext(ctx,network,address)}}
- en:=engine{resolve:func(ctx context.Context,h string)([]netip.Addr,error){ips,err:=resolver.LookupNetIP(ctx,"ip",h+".");if isNotFound(err)&&confirmNXDOMAIN(ctx,d,h){return nil,errNXDOMAIN};return ips,err},dial:func(ctx context.Context,a string)(net.Conn,error){return d.DialContext(ctx,"tcp",a)},prefixes:prefixes}
+ en:=engine{canary:*control,redirectRules:redirects,resolve:func(ctx context.Context,h string)([]netip.Addr,error){ips,err:=resolver.LookupNetIP(ctx,"ip",h+".");if isNotFound(err)&&confirmNXDOMAIN(ctx,d,h){return nil,errNXDOMAIN};return ips,err},dial:func(ctx context.Context,a string)(net.Conn,error){return d.DialContext(ctx,"tcp",a)},prefixes:prefixes}
  jobs:=make(chan string,len(names));for _,h:=range names{jobs<-h};close(jobs)
  results:=make(chan Result,len(names));var wg sync.WaitGroup
  for i:=0;i<*workers;i++{wg.Add(1);go func(){defer wg.Done();for h:=range jobs{ctx,cancel:=context.WithTimeout(context.Background(),*timeout);results<-en.probe(ctx,h);cancel()}}()}

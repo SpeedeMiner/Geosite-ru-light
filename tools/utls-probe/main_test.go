@@ -2,12 +2,19 @@ package main
 
 import (
  "context"
+ "crypto/ecdsa"
+ "crypto/elliptic"
+ "crypto/rand"
+ "crypto/tls"
  "crypto/x509"
+ "crypto/x509/pkix"
+ "math/big"
  "net"
  "net/http"
  "net/http/httptest"
  "net/netip"
  "testing"
+ "syscall"
  "time"
 )
 
@@ -45,4 +52,51 @@ func TestRedirectAndBoundedBody(t *testing.T){
 func TestScope(t *testing.T){
  for _,h:=range []string{"a.ru","a.xn--p1ai","a.su","a.kz","localhost","8.8.8.8"}{if validHost(h){t.Fatal(h)}}
  for _,s:=range []string{"127.0.0.1","10.0.0.1","198.18.0.1","::1","fc00::1"}{if public(netip.MustParseAddr(s)){t.Fatal(s)}}
+}
+
+func TestHTTPDiagnosticAndDowngrade(t *testing.T){
+ s:=httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){w.WriteHeader(200)}));defer s.Close()
+ e:=engine{resolve:func(context.Context,string)([]netip.Addr,error){return []netip.Addr{netip.MustParseAddr("8.8.8.8")},nil},
+ dial:func(ctx context.Context,addr string)(net.Conn,error){_,port,_:=net.SplitHostPort(addr);if port=="443"{return nil,syscall.ECONNREFUSED};return (&net.Dialer{}).DialContext(ctx,"tcp",s.Listener.Addr().String())}}
+ ctx,cancel:=context.WithTimeout(context.Background(),4*time.Second);defer cancel()
+ result:=e.probe(ctx,"example.com")
+ if result.Error!="tcp_refused"||result.HTTP80==nil||result.HTTP80.Status!=200{t.Fatalf("%+v",result)}
+ e=localEngine(t,true,func(w http.ResponseWriter,r *http.Request){http.Redirect(w,r,"http://example.com/",302)})
+ result=e.probe(ctx,"example.com")
+ if result.Error!="https_to_http_downgrade"{t.Fatalf("%+v",result)}
+}
+
+func TestApprovedRedirectRuleBoundaries(t *testing.T){
+ rules:=map[string]bool{"domain:ru":true,"full:api.example.net":true,"domain:service.example.com":true}
+ for _,host:=range []string{"rutube.ru","api.example.net","cdn.service.example.com"}{
+  if !redirectCovered(host,rules){t.Fatal(host)}
+ }
+ for _,host:=range []string{"notru.com","sub.api.example.net","service.example.com.evil.net"}{
+  if redirectCovered(host,rules){t.Fatal(host)}
+ }
+}
+
+func TestVerifiedCrossSiteRedirectFiveTransitions(t *testing.T){
+ priv,err:=ecdsa.GenerateKey(elliptic.P256(),rand.Reader);if err!=nil{t.Fatal(err)}
+ pub:=&priv.PublicKey
+ cert:=&x509.Certificate{SerialNumber:big.NewInt(1),Subject:pkix.Name{CommonName:"test"},
+  DNSNames:[]string{"example.com","service.example.net"},NotBefore:time.Now().Add(-time.Hour),NotAfter:time.Now().Add(time.Hour),
+  KeyUsage:x509.KeyUsageDigitalSignature,ExtKeyUsage:[]x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},BasicConstraintsValid:true,IsCA:true}
+ der,err:=x509.CreateCertificate(rand.Reader,cert,cert,pub,priv);if err!=nil{t.Fatal(err)}
+ root,err:=x509.ParseCertificate(der);if err!=nil{t.Fatal(err)}
+ s:=httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
+  if r.Host=="example.com"{http.Redirect(w,r,"https://service.example.net/one",301);return}
+  next:=map[string]string{"/one":"/two","/two":"/three","/three":"/four","/four":"/final"}[r.URL.Path]
+  if next!=""{http.Redirect(w,r,next,302);return}
+  w.Write([]byte("verified content"))
+ }))
+ s.EnableHTTP2=true;s.TLS=&tls.Config{Certificates:[]tls.Certificate{{Certificate:[][]byte{der},PrivateKey:priv}}}
+ s.StartTLS();defer s.Close()
+ roots:=x509.NewCertPool();roots.AddCert(root)
+ e:=engine{roots:roots,resolve:func(context.Context,string)([]netip.Addr,error){return []netip.Addr{netip.MustParseAddr("8.8.8.8")},nil},
+ dial:func(ctx context.Context,_ string)(net.Conn,error){return (&net.Dialer{}).DialContext(ctx,"tcp",s.Listener.Addr().String())}}
+ ctx,cancel:=context.WithTimeout(context.Background(),5*time.Second);defer cancel()
+ if r:=e.probe(ctx,"example.com");r.Error!="redirect_unverified"{t.Fatalf("unexpected unapproved redirect: %+v",r)}
+ e.redirectRules=map[string]bool{"domain:example.net":true}
+ if r:=e.probe(ctx,"example.com");r.Error!=""||len(r.Hops)!=6||!r.RedirectVerified||r.Hops[5].Status!=200||!r.Hops[5].Verified{t.Fatalf("approved redirect: %+v",r)}
 }

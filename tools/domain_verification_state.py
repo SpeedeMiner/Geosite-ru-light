@@ -7,13 +7,13 @@ import re
 import time
 from pathlib import Path
 from weekly_vpn_plan import valid_host, compacted
-from weekly_vpn_classify import SUCCESS, FAILURE
+from weekly_vpn_classify import SUCCESS, FAILURE, PROHIBITED, DEGRADED
 from weekly_run import weekly_report, ANCHOR
 
 SOURCE={"weekly_unknown":"unknown_rotation","weekly_delta":"external_candidate",
         "weekly_hold":"external_candidate","corporate_audit":"corporate_audit"}
 STATES={"active","quarantined","ready_for_promotion","ready_for_unregistered_exclusion","promoted","excluded"}
-VERDICTS=SUCCESS|FAILURE|{"GEO_OR_WAF_BLOCKED","INFRASTRUCTURE","UNREGISTERED"}
+VERDICTS=SUCCESS|FAILURE|PROHIBITED|{DEGRADED,"INFRASTRUCTURE","UNREGISTERED"}
 
 def empty():
     return {"schema_version":1,"domains":{}}
@@ -73,6 +73,8 @@ def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,cloc
                 or len(asns)<2 or len(set(asns))<2 or any(not a.isdecimal() or int(a)<=0 for a in asns)
                 or not values<=VERDICTS):
             raise ValueError("invalid quarantine evidence: "+host)
+        if DEGRADED in values:
+            continue  # no credit, no reset, no registry check for this row
         checked=datetime.fromisoformat(r["last_checked_at"].replace("Z","+00:00"))
         early=(report.get("event")=="workflow_dispatch" and report.get("full_weekly_run") is True
                and week==ANCHOR and ANCHOR-timedelta(days=2)<=checked.date()<ANCHOR)
@@ -92,10 +94,10 @@ def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,cloc
                         and week-date.fromisoformat(prior["last_week_key"])==timedelta(days=interval))
         good=prior["consecutive_success_cycles"] if continuous else 0
         bad=prior["consecutive_failure_cycles"] if continuous else 0
-        if len(values)>1 or "GEO_OR_WAF_BLOCKED" in values:
+        if len(values)>1 or values & PROHIBITED or r.get("contradictory") is True:
             good=bad=0
             status="quarantined"
-            verdict="GEO_OR_WAF_BLOCKED" if "GEO_OR_WAF_BLOCKED" in values else "UNKNOWN"
+            verdict=next((v for v in ("PARKED","HTTPS_INVALID","HTTP_ONLY","HTTPS_DOWNGRADE","GEO_OR_WAF_BLOCKED") if v in values),"UNKNOWN")
         elif values<=SUCCESS and len(values)==1:
             good+=1;bad=0
             status="ready_for_promotion" if good>=2 and source!="unknown_rotation" else "active"
@@ -112,6 +114,8 @@ def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,cloc
         # Old counters alone cannot authorize automatic changes.
         if early:
             row["early_rehearsal"]=True
+        if source=="unknown_rotation" and values in ({"PARKED"},{"HTTP_ONLY"}) and not r.get("contradictory"):
+            row["manual_removal_review"]=True
         proof=r.get("cycle_evidence") or {}
         cycle=dict(run_id=run,source_sha=report.get("source_sha"),week_key=week.isoformat(),
                    verdict=verdict,asns=proof,reasons=r.get("direct_reasons",[]),
@@ -171,6 +175,9 @@ def report_text(state,changed):
     for host in sorted(changed):
         r=state["domains"][host]
         lines.append(f'| {host} | {r["source"]} | {r["last_status"]} | {r["consecutive_success_cycles"]} | {r["consecutive_failure_cycles"]} | {r["quarantine_status"]}' + (" (registration queued)" if r.get("registration_pending") else "") + " |")
+    lines.extend(["","## Manual-only removal review"])
+    manual=[h for h in changed if state["domains"][h].get("manual_removal_review")]
+    lines.extend([f"- {h}: {state['domains'][h]['last_status']} (no automatic exclusion)" for h in sorted(manual)] or ["None"])
     lines.extend(["", f"Deferred registration checks: {sum(r.get('registration_pending') is True for r in state['domains'].values())}"])
     if not changed:
         lines.insert(5,"| — | — | No new cycles (idempotent) | — | — | — |")

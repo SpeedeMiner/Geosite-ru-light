@@ -21,7 +21,7 @@ from check_domain_registration import registrable
 from domain_verification_state import validate
 from persist_domain_verification import git,remote_sha,REF,STATE,BOT,MESSAGE
 from routing_assertions import matches,load,CATEGORIES
-from weekly_vpn_classify import SUCCESS,FAILURE
+from weekly_vpn_classify import SUCCESS,FAILURE,PROHIBITED,DEGRADED
 
 PROMOTE_CAP=50
 EXCLUDE_CAP=20
@@ -156,6 +156,8 @@ def plan(state,categories,reviews,banned,seeds,traffic,week,*,root_for=registrab
         if forbidden(host,categories,reviews,banned):
             holds.append({"host":host,"reason":"policy_or_protected_conflict"});continue
         if status=="ready_for_promotion":
+            if row.get("last_status") in PROHIBITED or row.get("last_status")==DEGRADED:
+                holds.append({"host":host,"reason":"prohibited_or_degraded_evidence"});continue
             cycles=streak(row,"success_receipts",2,7,SUCCESS,True)
             if row["consecutive_success_cycles"]<2 or row["last_status"] not in SUCCESS or row["source"]=="unknown_rotation" or not cycles:
                 holds.append({"host":host,"reason":"missing_two_verified_success_receipts"});continue
