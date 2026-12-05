@@ -183,7 +183,7 @@ jobs:
           restore-keys: |
             geosite-tier2-v1-${{ hashFiles('tools/fetch_geosite_sources.py') }}-
       - name: Materialize reviewed GeoSite inputs
-        if: !(github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main'))
+        if: ${{ !(github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main')) }}
         run: |
           set -euo pipefail
           python3 tools/locked_geosite_inputs.py materialize
@@ -338,7 +338,7 @@ jobs:
 
       - name: Verify numbered release recovery
         id: numbered_recovery
-        if: !(github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main')) && steps.semantic_gate.outputs.publish_allowed == 'true'
+        if: ${{ !(github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main')) && steps.semantic_gate.outputs.publish_allowed == 'true' }}
         run: |
           set -euo pipefail
           receipt=geosite_numbered_recovery.json
@@ -867,7 +867,7 @@ jobs:
   auto-promotion:
     # PRs have no write lane. A default run is dry-run even on trusted main.
     needs: [build, publish, post-publish, weekly-vpn-quarantine]
-    if: ${{ always() && !cancelled() && github.ref == 'refs/heads/main' && needs.build.result == 'success' && ((needs.publish.result == 'success' && needs.post-publish.result == 'success') || (needs.publish.result == 'skipped' && needs.post-publish.result == 'skipped')) && (((github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main')) && (needs.weekly-vpn-quarantine.result == 'success' || needs.weekly-vpn-quarantine.result == 'skipped')) || (github.event_name == 'workflow_dispatch' && !inputs.promotion_publish_only)) }}
+    if: ${{ always() && !cancelled() && github.ref == 'refs/heads/main' && needs.build.result == 'success' && ((needs.publish.result == 'success' && needs.post-publish.result == 'success') || (needs.publish.result == 'skipped' && needs.post-publish.result == 'skipped')) && (((github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main')) && (needs.weekly-vpn-quarantine.result == 'success' || needs.weekly-vpn-quarantine.result == 'skipped')) || (github.event_name == 'workflow_dispatch' && !inputs.full_weekly_run && !inputs.promotion_publish_only)) }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
