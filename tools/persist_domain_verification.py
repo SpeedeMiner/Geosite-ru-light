@@ -8,8 +8,8 @@ from pathlib import Path
 import re
 import subprocess
 import tempfile
+import sys
 from domain_verification_state import update, validate, report_text
-from check_domain_registration import check
 
 REF="refs/heads/automation/domain-verification-state"
 STATE="data/domain-verification-state.json"
@@ -47,6 +47,20 @@ def context(report):
         raise ValueError("invalid main SHA")
     return base
 
+def bounded_check(host):
+    # An individual registry cannot hold the state update hostage or access
+    # GitHub credentials. The caller still has the overall job deadline.
+    env={k:v for k,v in os.environ.items() if k not in ("GH_TOKEN","GITHUB_TOKEN","GH_ENTERPRISE_TOKEN","GITHUB_ENTERPRISE_TOKEN")}
+    try:
+        result=subprocess.run([sys.executable,str(Path(__file__).with_name("check_domain_registration.py")),host],
+                              capture_output=True,text=True,check=True,timeout=45,env=env)
+        data=json.loads(result.stdout)
+        if not isinstance(data,dict) or data.get("status") not in ("registered","unregistered","inconclusive"):
+            raise ValueError("invalid registration report")
+        return data
+    except (OSError,ValueError,subprocess.SubprocessError):
+        return {"status":"inconclusive","reason":"registration_deadline_or_error"}
+
 def prepare(report_path,out,summary,receipt):
     report=json.loads(report_path.read_text())
     base=context(report)
@@ -63,7 +77,7 @@ def prepare(report_path,out,summary,receipt):
             raise ValueError("state branch changed other files")
     prior=tip or base
     previous=validate(json.loads(git("show",prior+":"+STATE)))
-    next_state,changed=update(previous,report,check)
+    next_state,changed=update(previous,report,bounded_check)
     data=json.dumps(next_state,indent=2,sort_keys=True)+"\n"
     out.write_text(data)
     summary.write_text(report_text(next_state,changed))

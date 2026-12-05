@@ -100,7 +100,8 @@ func classifyError(stage string,err error)string{
  timeout:=errors.Is(err,context.DeadlineExceeded)||errors.As(err,&ne)&&ne.Timeout()
  if stage=="dns"{
   if timeout{return "dns_timeout"}
-  if errors.As(err,&dns)&&dns.IsNotFound{return "dns_nxdomain"}
+  if errors.Is(err,errNXDOMAIN){return "dns_nxdomain"}
+  if errors.As(err,&dns)&&dns.IsNotFound{return "dns_no_answer"}
   return "dns_error"
  }
  if stage=="tls"{
@@ -152,17 +153,18 @@ func (e engine) hop(ctx context.Context,u *url.URL) (h Hop) {
   defer cc.Close();resp,err=cc.RoundTrip(req)
  case "","http/1.1":
   req.Close=true
-  if err=req.Write(conn);err==nil{resp,err=http.ReadResponse(bufio.NewReader(conn),req)}
+  if err=req.Write(conn);err==nil{resp,err=http.ReadResponse(bufio.NewReader(io.LimitReader(conn,128*1024)),req)}
  default:h.Error="unsupported_alpn";return
  }
  if err!=nil{h.Error=classifyError("http",err);return}
  defer resp.Body.Close();h.Status=resp.StatusCode;h.Protocol=resp.Proto;h.Headers=map[string]string{}
  for k,v:=range resp.Header{key:=strings.ToLower(k);switch{
- case key=="server"||key=="location"||key=="cf-ray"||key=="cf-mitigated"||key=="content-type"||key=="www-authenticate"||key=="grpc-status"||strings.HasPrefix(key,"x-qrator-")||strings.HasPrefix(key,"x-ddos-guard")||strings.HasPrefix(key,"x-stormwall"):
+ case key=="server"||key=="location"||key=="cf-ray"||key=="cf-mitigated"||key=="content-type"||key=="content-encoding"||key=="www-authenticate"||key=="grpc-status"||strings.HasPrefix(key,"x-qrator-")||strings.HasPrefix(key,"x-ddos-guard")||strings.HasPrefix(key,"x-stormwall"):
   val:=strings.Join(v,", ");if len(val)>2048{val=val[:2048]};h.Headers[key]=val
  }}
  b,err:=io.ReadAll(io.LimitReader(resp.Body,bodyLimit+1));if len(b)>bodyLimit{b=b[:bodyLimit];h.Truncated=true}
  h.Body=strings.ToValidUTF8(string(b),"");h.Title=title(h.Body)
+ if v:=resp.Trailer.Get("Grpc-Status");v!=""{h.Headers["grpc-status"]=v}
  if err!=nil{h.Error=classifyError("http",err)}
  return
 }
@@ -212,7 +214,7 @@ func run()error{
   }
  }
  resolver:=&net.Resolver{PreferGo:true,Dial:func(ctx context.Context,network,address string)(net.Conn,error){return d.DialContext(ctx,network,address)}}
- en:=engine{resolve:func(ctx context.Context,h string)([]netip.Addr,error){return resolver.LookupNetIP(ctx,"ip",h+".")},dial:func(ctx context.Context,a string)(net.Conn,error){return d.DialContext(ctx,"tcp",a)},prefixes:prefixes}
+ en:=engine{resolve:func(ctx context.Context,h string)([]netip.Addr,error){ips,err:=resolver.LookupNetIP(ctx,"ip",h+".");if isNotFound(err)&&confirmNXDOMAIN(ctx,d,h){return nil,errNXDOMAIN};return ips,err},dial:func(ctx context.Context,a string)(net.Conn,error){return d.DialContext(ctx,"tcp",a)},prefixes:prefixes}
  jobs:=make(chan string,len(names));for _,h:=range names{jobs<-h};close(jobs)
  results:=make(chan Result,len(names));var wg sync.WaitGroup
  for i:=0;i<*workers;i++{wg.Add(1);go func(){defer wg.Done();for h:=range jobs{ctx,cancel:=context.WithTimeout(context.Background(),*timeout);results<-en.probe(ctx,h);cancel()}}()}

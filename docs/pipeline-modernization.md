@@ -105,3 +105,19 @@ until CI is green and it is merged through the ordinary process.
   bootstrap exists. Inconclusive results remain quarantined. Registry
   lookup uses ICANN PSL, not private hosting suffixes. Weekly evidence
   report is uploaded and summarized; no automated removal.
+
+### Verification hardening
+
+- Distinguish a resolver's generic no-answer from wire-confirmed NXDOMAIN
+  using only namespace-configured nameservers, still bound to the verified
+  interface. DNS absence alone never establishes registry absence.
+- Pin newer Go networking dependencies compatible with Go 1.26; cap HTTP/1
+  response reads as well as HTTP/2 headers/body. Encoded uninspected bodies
+  and generic 200 JSON error objects are ambiguous, not positive evidence.
+- Registry subprocesses have a 45-second wall-clock cap and no GitHub tokens.
+  Real local Git test proves state-only fast-forward, unchanged main, and
+  same-week rerun idempotence.
+- Optional same-repository PR label `vpn-live-test` permits a bounded four-host
+  live pilot on one shard with read-only token. It cannot persist state or
+  publish. Scheduled plans are never truncated. A live network pilot may
+  fail due to unavailable independent VPN exits; unit tests remain separate.

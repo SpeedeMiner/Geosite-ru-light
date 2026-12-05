@@ -24,3 +24,10 @@ class ClassifierTest(unittest.TestCase):
         self.assertEqual(classify(evidence(error="http_timeout"))[0],"UNKNOWN")
         ev=evidence();ev["hops"][0]["tls_verified"]=False
         self.assertEqual(classify(ev)[0],"UNKNOWN")
+
+    def test_ambiguous_encoding_json_and_negative_dns(self):
+        self.assertEqual(classify(evidence(200,"content",headers={"content-encoding":"gzip"}))[0],"UNKNOWN")
+        self.assertEqual(classify(evidence(200,'{"error":"bad"}',headers={"content-type":"application/json"}))[0],"UNKNOWN")
+        self.assertEqual(classify(evidence(error="tcp_refused"))[0],"DEAD")
+        self.assertEqual(classify(evidence(error="dns_nxdomain"))[0],"UNKNOWN")
+        self.assertEqual(classify(evidence(302,headers={"location":"https://["}))[0],"UNKNOWN")

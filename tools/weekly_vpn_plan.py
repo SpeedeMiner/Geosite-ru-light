@@ -79,7 +79,7 @@ def rotation(snapshot, rules, cycle_date):
     return targets, dict(week=week, partition=index, partitions=count,
                          snapshot_size=len(hosts), selected=selected, no_longer_explicit=absent)
 
-def make_plan(report, held, out, unknown=(), rotation_info=None, cycle_date=None):
+def make_plan(report, held, out, unknown=(), rotation_info=None, cycle_date=None, pilot_limit=None):
     targets, skipped = {}, []
     for line in parse_delta(report):
         match = RULE.fullmatch(line)
@@ -102,6 +102,12 @@ def make_plan(report, held, out, unknown=(), rotation_info=None, cycle_date=None
         targets.setdefault(host, dict(cohort="weekly_unknown", type=kind, rule=host, host=host,
                                      url="https://" + host + "/", markers="", source="archived UNKNOWN rotation"))
     rows = [targets[h] for h in sorted(targets)]
+    pilot_omitted = []
+    if pilot_limit is not None:
+        if os.environ.get("GITHUB_EVENT_NAME")!="pull_request" or not 1<=pilot_limit<=BATCH_SIZE:
+            raise ValueError("pilot limit only for read-only PR checks")
+        pilot_omitted = [r["host"] for r in rows[pilot_limit:]]
+        rows = rows[:pilot_limit]
     if len(rows) > 256 * BATCH_SIZE:
         raise ValueError("too many candidates for Actions matrix; no silent truncation")
     out.mkdir(parents=True, exist_ok=False)
@@ -116,7 +122,7 @@ def make_plan(report, held, out, unknown=(), rotation_info=None, cycle_date=None
     manifest = dict(source_run=os.environ.get("GITHUB_RUN_ID"), source_sha=os.environ.get("GITHUB_SHA"),
                     source_attempt=os.environ.get("GITHUB_RUN_ATTEMPT"), event=os.environ.get("GITHUB_EVENT_NAME"),
                     week_key=(cycle_date-timedelta(days=cycle_date.weekday())).isoformat() if cycle_date else None, targets=rows,
-                    skipped=skipped, batch_count=len(batches), rotation=rotation_info)
+                    skipped=skipped, pilot_omitted=pilot_omitted, batch_count=len(batches), rotation=rotation_info)
     (out / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     return batches
 
@@ -128,6 +134,7 @@ def main():
     p.add_argument("--unknown", type=Path)
     p.add_argument("--published-dat", type=Path)
     p.add_argument("--cycle-date", type=date.fromisoformat)
+    p.add_argument("--pilot-limit",type=int)
     a = p.parse_args()
     options = [a.unknown, a.published_dat, a.cycle_date]
     if any(options) and not all(options):
@@ -137,7 +144,7 @@ def main():
         from build_geosite_srs import parse_dat
         unknown, info = rotation(a.unknown.read_text(encoding="utf-8"),
                                  parse_dat(a.published_dat)["RU"], a.cycle_date)
-    batches = make_plan(a.report.read_text(encoding="utf-8"), held_roots(a.held.read_text(encoding="utf-8")), a.output, unknown, info, a.cycle_date)
+    batches = make_plan(a.report.read_text(encoding="utf-8"), held_roots(a.held.read_text(encoding="utf-8")), a.output, unknown, info, a.cycle_date, a.pilot_limit)
     with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
         f.write("batches=" + json.dumps(batches) + "\n")
         f.write("has_targets=" + str(bool(batches)).lower() + "\n")

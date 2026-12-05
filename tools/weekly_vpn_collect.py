@@ -71,7 +71,7 @@ def collect(plan, results):
                 source_run=manifest["source_run"], source_sha=manifest["source_sha"],
                 source_attempt=manifest["source_attempt"], targets=len(expected),
                 complete=sum(len(r["distinct_asns"]) >= 2 for r in rows),
-                skipped=manifest["skipped"], errors=errors, rows=rows,
+                skipped=manifest["skipped"], pilot_omitted=manifest.get("pilot_omitted",[]), errors=errors, rows=rows,
                 policy="Network evidence only; no automatic RU approval or ownership inference.")
 
 def main():
