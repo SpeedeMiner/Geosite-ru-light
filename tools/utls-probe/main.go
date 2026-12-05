@@ -70,6 +70,7 @@ type Hop struct {
  TCP bool `json:"tcp"`
  TLS bool `json:"tls"`
  Verified bool `json:"tls_verified"`
+ TrustStore string `json:"tls_trust_store,omitempty"`
  ALPN string `json:"alpn"`
  Protocol string `json:"protocol,omitempty"`
  SAN []string `json:"san,omitempty"`
@@ -103,6 +104,7 @@ type engine struct {
  resolve func(context.Context,string)([]netip.Addr,error)
  dial func(context.Context,string)(net.Conn,error)
  roots *x509.CertPool
+ russianRoots *x509.CertPool
  prefixes []prefix
 }
 func classifyError(stage string,err error)string{
@@ -151,11 +153,24 @@ func (e engine) hop(ctx context.Context,u *url.URL) (h Hop) {
  if raw==nil{if tried==0{h.Error="dns_no_public_address"}else{h.Error=classifyError("tcp",err)};return}
  defer raw.Close();h.TCP=true
  if deadline,ok:=ctx.Deadline();ok{raw.SetDeadline(deadline)}
- conn:=utls.UClient(raw,&utls.Config{ServerName:u.Hostname(),RootCAs:e.roots,MinVersion:utls.VersionTLS12},utls.HelloChrome_Auto)
- if err=conn.HandshakeContext(ctx);err!=nil{h.Error=classifyError("tls",err);return}
+ // The mandatory callback replaces the default verifier for this connection
+ // only. No HTTP is sent unless full chain verification succeeds.
+ store:=""
+ verificationFailed:=false
+ conn:=utls.UClient(raw,&utls.Config{ServerName:u.Hostname(),MinVersion:utls.VersionTLS12,
+  InsecureSkipVerify:true, // Required for the two isolated verification passes below.
+  VerifyConnection:func(st utls.ConnectionState)error{
+   var verifyErr error
+   store,verifyErr=verifyTLSChain(st.PeerCertificates,u.Hostname(),e.roots,e.russianRoots,time.Now())
+   verificationFailed=verifyErr!=nil
+   return verifyErr
+  }},utls.HelloChrome_Auto)
+ if err=conn.HandshakeContext(ctx);err!=nil{
+  if verificationFailed{h.Error="tls_cert_invalid"}else{h.Error=classifyError("tls",err)};return
+ }
  st:=conn.ConnectionState();h.TLS=true;h.ALPN=st.NegotiatedProtocol
- if len(st.PeerCertificates)==0||len(st.VerifiedChains)==0||st.PeerCertificates[0].VerifyHostname(u.Hostname())!=nil{h.Error="tls_cert_invalid";return}
- leaf:=st.PeerCertificates[0];h.Verified=true;h.SAN=leaf.DNSNames;h.Subject=leaf.Subject.String();h.Issuer=leaf.Issuer.String()
+ if len(st.PeerCertificates)==0||store==""{h.Error="tls_cert_invalid";return}
+ leaf:=st.PeerCertificates[0];h.Verified=true;h.TrustStore=store;h.SAN=leaf.DNSNames;h.Subject=leaf.Subject.String();h.Issuer=leaf.Issuer.String()
  req,err:=http.NewRequestWithContext(ctx,"GET",u.String(),nil);if err!=nil{h.Error="http_error";return}
  req.Header.Set("User-Agent","Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36")
  req.Header.Set("Accept","*/*");req.Header.Set("Accept-Encoding","identity")
@@ -309,7 +324,8 @@ func run()error{
   }
  }
  resolver:=&net.Resolver{PreferGo:true,Dial:func(ctx context.Context,network,address string)(net.Conn,error){return d.DialContext(ctx,network,address)}}
- en:=engine{canary:*control,redirectRules:redirects,resolve:func(ctx context.Context,h string)([]netip.Addr,error){ips,err:=resolver.LookupNetIP(ctx,"ip",h+".");if isNotFound(err)&&confirmNXDOMAIN(ctx,d,h){return nil,errNXDOMAIN};return ips,err},dial:func(ctx context.Context,a string)(net.Conn,error){return d.DialContext(ctx,"tcp",a)},prefixes:prefixes}
+ russianRoots,e:=loadRussianRoots();if e!=nil{return e}
+ en:=engine{russianRoots:russianRoots,canary:*control,redirectRules:redirects,resolve:func(ctx context.Context,h string)([]netip.Addr,error){ips,err:=resolver.LookupNetIP(ctx,"ip",h+".");if isNotFound(err)&&confirmNXDOMAIN(ctx,d,h){return nil,errNXDOMAIN};return ips,err},dial:func(ctx context.Context,a string)(net.Conn,error){return d.DialContext(ctx,"tcp",a)},prefixes:prefixes}
  jobs:=make(chan string,len(names));for _,h:=range names{jobs<-h};close(jobs)
  results:=make(chan Result,len(names));var wg sync.WaitGroup
  for i:=0;i<*workers;i++{wg.Add(1);go func(){defer wg.Done();for h:=range jobs{ctx,cancel:=context.WithTimeout(context.Background(),*timeout);results<-en.probe(ctx,h);cancel()}}()}

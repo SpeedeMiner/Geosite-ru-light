@@ -30,7 +30,7 @@ func TestALPNAndSAN(t *testing.T){
   e:=localEngine(t,h2,func(w http.ResponseWriter,r *http.Request){w.Header().Set("Content-Type","text/html");w.Write([]byte("<title>Test</title>content"))})
   ctx,cancel:=context.WithTimeout(context.Background(),4*time.Second)
   r:=e.probe(ctx,"example.com");cancel()
-  if r.Error!=""||len(r.Hops)!=1||!r.Hops[0].Verified||r.Hops[0].Status!=200||r.Hops[0].Title!="Test"||len(r.Hops[0].SAN)==0{t.Fatalf("%+v",r)}
+  if r.Error!=""||len(r.Hops)!=1||!r.Hops[0].Verified||r.Hops[0].TrustStore!="system"||r.Hops[0].Status!=200||r.Hops[0].Title!="Test"||len(r.Hops[0].SAN)==0{t.Fatalf("%+v",r)}
   if (r.Hops[0].ALPN=="h2")!=h2{t.Fatalf("ALPN: %s",r.Hops[0].ALPN)}
  }
 }
