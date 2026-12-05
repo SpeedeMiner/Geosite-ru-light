@@ -23,6 +23,32 @@ def measure(rows, binary, prefixes, tun):
         raise ValueError("Go probe result partition mismatch")
     return {o["host"]:o for o in obs}
 
+
+def finish_evidence_code(upstream_status, summary, requested_exits, requested_urls):
+    """A completed negative probe is evidence, not an adapter failure."""
+    if upstream_status:
+        return upstream_status
+    if (summary.get("upstream_state") != "COMPLETE" or
+            summary.get("measurements") != requested_exits * requested_urls or
+            summary.get("attempted_urls") != requested_urls):
+        return 2
+    exits = summary.get("verified_exits", [])
+    asns, addresses = set(), set()
+    for exit in exits:
+        try:
+            asn = int(exit["asn"])
+            address = ip_address(exit["ip"])
+            if (asn <= 0 or address.version != 4 or not address.is_global or
+                    address.is_multicast or exit["urls"] != requested_urls):
+                return 2
+        except (KeyError, TypeError, ValueError):
+            return 2
+        if asn in asns or address in addresses:
+            return 2
+        asns.add(asn)
+        addresses.add(address)
+    return 0 if len(asns) == requested_exits else 2
+
 def main():
     adapter_path = Path(sys.argv[1]).resolve()
     binary = Path(os.environ["UTLS_PROBE"]).resolve()
@@ -89,6 +115,7 @@ def main():
                 "EXIT_IP":str(address),"EXIT_COUNTRY":"RU","EXIT_ASN":asn,"EXIT_ORG":exit_info.get("org","")}
         transport.test_target=batch_target
         return skipped
+    adapter.finish_code=finish_evidence_code
     adapter.catalogue=one_control
     adapter.attach=attach
     sys.argv=[str(adapter_path),*sys.argv[2:]]
