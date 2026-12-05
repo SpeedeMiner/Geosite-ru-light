@@ -409,7 +409,12 @@ def main():
     if args.locked_sources:
         group = deprecated_icq_section(Path("domain-list-community/data/mailru-group").read_text())
         policy = Path("internal/ruretired/icq.go").read_text()
-        registry = set(re.findall(r'^\s*"([a-z0-9.-]+)",\s*(Path("data/geosite-inputs.lock.json"),
+        registry = {match[1] for line in policy.splitlines()
+                    if (match := re.fullmatch(r'\s*"([a-z0-9.-]+)",\s*', line))}
+        if group != registry:
+            raise RuntimeError("deprecated ICQ group differs from reviewed policy: " +
+                               json.dumps({"missing": sorted(group-registry), "extra": sorted(registry-group)}))
+        hits = source_matches(Path("data/geosite-inputs.lock.json"),
                               Path("audit-selected.txt"), Path("audit-hydra.txt"))
     repo_hits = subprocess.run(["git", "grep", "-inE", "icq|аськ|айсикью|ай-си-кью|" +
                                "|".join(re.escape(n) for n in EXAMPLES), "--", "local", "data",
