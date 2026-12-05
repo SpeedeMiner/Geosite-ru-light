@@ -1,12 +1,25 @@
 """Bounded exact-domain Certificate Transparency discovery, never routing proof."""
 import json
+import hashlib
+from datetime import date
 import re
 import subprocess
 from urllib.parse import urlencode
 
 MAX_QUERIES=6
+CT_WALL_BUDGET=22
+CT_QUERY_DEADLINE=10
 MAX_BYTES=2*1024*1024
 MAX_NAMES=100
+
+def daily_seeds(seeds, day):
+    """Stable balanced seven-day shards of the configured exact seed set.
+
+    Hash-sort the fixed inventory before assigning slots; unsuccessful
+    TLS probes do not shift another seed into today's shard.
+    """
+    names=sorted(set(seeds),key=lambda s:(hashlib.sha256(s.encode()).digest(),s))
+    return set(names[day.weekday()::7])
 
 class CTUnavailable(ValueError):
     """Safe diagnostic: no remote body, no URL or token in warnings."""
@@ -18,7 +31,7 @@ def query_ct(seed):
     result=subprocess.run(["curl","-q","--fail","--silent","--show-error","--proto","=https",
                            "--noproxy","*","--connect-timeout","3","--max-time","8",
                            "--max-filesize",str(MAX_BYTES),"--write-out","\n%{http_code}",url],
-                          capture_output=True,check=False,timeout=10)
+                          capture_output=True,check=False,timeout=CT_QUERY_DEADLINE)
     body,sep,status=result.stdout.rpartition(b"\n")
     if result.returncode or status!=b"200":
         code=status.decode("ascii") if re.fullmatch(rb"[0-9]{3}",status) else "000"

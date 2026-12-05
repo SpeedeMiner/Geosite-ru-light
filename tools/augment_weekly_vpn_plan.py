@@ -9,10 +9,11 @@ import json
 import os
 from pathlib import Path
 import re
+from datetime import date,timedelta
 
 from build_geosite_srs import parse_dat
 from routing_assertions import matches
-from weekly_vpn_plan import valid_host, compacted, BATCH_SIZE
+from weekly_vpn_plan import valid_host, compacted, BATCH_SIZE, DAILY_CANDIDATE_CAP, DAILY_PLAN_CAP
 from weekly_run import weekly_report, manual_full
 from persist_domain_verification import REF, remote_sha, git, load_state, BOT, MESSAGE
 
@@ -94,7 +95,11 @@ def augment(manifest,categories,reviews,excluded,state,new,*,fresh=False,pilot=F
     if not isinstance(queue,dict) or len(queue)>MAX_QUEUE:
         raise ValueError("invalid research backlog")
     queue.update(new)
+    daily=bool(manifest.get("cycle_key")) and not pilot
     targets={row["host"]:dict(row) for row in manifest["targets"]}
+    if daily:
+        for row in manifest.get("base_candidates",[]):
+            targets.setdefault(row["host"],dict(row))
     queue={h:m for h,m in queue.items()
            if not forbidden(h,categories,reviews,excluded)
            and (h in targets or not matches(h,categories["RU"]))}
@@ -106,8 +111,8 @@ def augment(manifest,categories,reviews,excluded,state,new,*,fresh=False,pilot=F
         # Give a successful first observation its next consecutive week;
         # otherwise oldest/unmeasured candidate first.
         return (0 if prior.get("consecutive_success_cycles")==1 else 1,
-                prior.get("last_week_key",""),host)
-    selected=sorted(queue,key=rank)[:(2 if pilot else MAX_NEW)]
+                prior.get("cycle_key") or prior.get("last_week_key",""),host)
+    selected=sorted(queue,key=rank) if daily else sorted(queue,key=rank)[:(2 if pilot else MAX_NEW)]
     if pilot and selected:
         targets=dict(list(sorted(targets.items()))[:max(0,4-len(selected))])
     for host in selected:
@@ -122,7 +127,25 @@ def augment(manifest,categories,reviews,excluded,state,new,*,fresh=False,pilot=F
             row["direct_reasons"]=["trusted_external_ru_feed"]
         else:
             row.setdefault("direct_reasons",[])
+    deferred=[]
+    if daily:
+        archived={h for h,row in targets.items() if row["cohort"]=="weekly_unknown"}
+        day=date.fromisoformat(manifest["cycle_key"])
+        yesterday=(day-timedelta(days=1)).isoformat()
+        candidates=set(targets)-archived
+        # Reserve at most half of the common budget for day-2
+        # confirmation; the rest advances oldest/unmeasured candidates.
+        confirm=sorted(h for h in candidates if domains.get(h,{}).get("cycle_key")==yesterday
+                       and domains[h].get("consecutive_success_cycles")==1)[:DAILY_CANDIDATE_CAP//2]
+        rest=sorted(candidates-set(confirm),key=lambda h:(domains.get(h,{}).get("cycle_key")
+                    or domains.get(h,{}).get("last_week_key",""),h))
+        keep=archived|set(confirm+rest[:DAILY_CANDIDATE_CAP-len(confirm)])
+        deferred=sorted(set(targets)-keep)
+        targets={h:targets[h] for h in keep}
+        if len(targets)>DAILY_PLAN_CAP:
+            raise ValueError("daily effective plan exceeds cap")
     out=dict(manifest,targets=[targets[h] for h in sorted(targets)],research_queue=queue,
+             deferred_candidates=deferred,
              batch_count=(len(targets)+BATCH_SIZE-1)//BATCH_SIZE)
     return out
 

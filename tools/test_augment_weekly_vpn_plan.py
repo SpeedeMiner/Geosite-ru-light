@@ -12,3 +12,19 @@ class ResearchQueueTest(unittest.TestCase):
         self.assertEqual(out["targets"][0]["type"],"full")
         again=augment(manifest,categories,{},{"4pda.to"},{"domains":{},"research_queue":out["research_queue"]},{})
         self.assertEqual(again["targets"],out["targets"])
+
+    def test_daily_cap_keeps_rotation_and_revisits(self):
+        def row(h,cohort):
+            return dict(host=h,cohort=cohort,type="full",rule=h,url="https://"+h+"/",markers="",source="test")
+        old=[row(f"archive{i}.example.net","weekly_unknown") for i in range(37)]
+        candidates=[row(f"hold{i:03}.example.net","weekly_hold") for i in range(100)]
+        manifest={"cycle_key":"2026-12-08","targets":old+candidates[:40],"base_candidates":candidates}
+        domains={candidates[-1]["host"]:{"cycle_key":"2026-12-07","consecutive_success_cycles":1}}
+        new={f"corp{i}.example.net":{"reasons":["corporate_san_or_seed"]} for i in range(60)}
+        out=augment(manifest,{"RU":{"domain_suffix":["ru"]}}, {},set(),{"domains":domains},new)
+        self.assertEqual(len(out["targets"]),77)
+        self.assertEqual(out["batch_count"],4)
+        self.assertEqual(len(out["deferred_candidates"]),120)
+        self.assertEqual(sum(r["cohort"]=="weekly_unknown" for r in out["targets"]),37)
+        self.assertIn(candidates[-1]["host"],{r["host"] for r in out["targets"]})
+        self.assertEqual(len(out["research_queue"]),60)

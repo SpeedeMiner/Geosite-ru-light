@@ -48,3 +48,22 @@ class CTTest(unittest.TestCase):
                 self.assertTrue(errors[0]["error"].startswith("CT: "))
                 if isinstance(failure,int):
                     self.assertIn(str(failure),errors[0]["error"])
+
+    def test_daily_shards_and_budget(self):
+        from corporate_ct import daily_seeds
+        from datetime import date,timedelta
+        seeds=[f"s{i}.example.net" for i in range(27)]
+        day=date(2026,12,7)
+        shards=[daily_seeds(seeds,day+timedelta(days=i)) for i in range(7)]
+        self.assertEqual(set.union(*shards),set(seeds))
+        self.assertEqual(sum(map(len,shards)),len(seeds))
+        self.assertLessEqual(max(map(len,shards)),4)
+        self.assertEqual(shards[0],daily_seeds(list(reversed(seeds)),day+timedelta(days=7)))
+        calls=[]
+        def probe(host,timeout):return [host,"san.example.org"],{},b""
+        def ct(seed):calls.append(seed);return []
+        rows,errors,*_=discover([("X",s) for s in seeds],[],{},1,20,0,probe=probe,
+            ct_query=ct,max_ct=6,ct_day=day,ct_budget=0)
+        self.assertFalse(calls)
+        self.assertTrue(any(e["error"]=="CT: budget exhausted" for e in errors))
+        self.assertIn("san.example.org",{r["domain"] for r in rows})

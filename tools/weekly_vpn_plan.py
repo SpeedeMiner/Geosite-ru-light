@@ -13,6 +13,8 @@ HEADER = re.compile(r"^## RU — added effective rules \((\d+)\)$", re.M)
 RULE = re.compile(r"^- `(domain|full):([^`]+)`$")
 LABEL = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
 BATCH_SIZE = 20
+DAILY_CANDIDATE_CAP = 40
+DAILY_PLAN_CAP = 80
 ROTATION_MAX = 40
 ROTATION_ANCHOR = date(2026, 12, 7)
 COMPACT_ROOTS = set('ru su by kz xn--90ais xn--80ao21a xn--p1ai moscow tatar xn--80adxhks xn--p1acf xn--d1acj3b xn--c1avg xn--j1aef xn--80aswg xn--80asehdb yandex sber'.split())
@@ -98,9 +100,21 @@ def make_plan(report, held, out, unknown=(), rotation_info=None, cycle_date=None
     for host, kind in unknown:
         if not valid_host(host) or compacted(host) or kind not in ("full", "domain"):
             raise ValueError("invalid UNKNOWN rotation target")
-        targets.setdefault(host, dict(cohort="weekly_unknown", type=kind, rule=host, host=host,
-                                     url="https://" + host + "/", markers="", source="archived UNKNOWN rotation"))
+        entry=dict(cohort="weekly_unknown", type=kind, rule=host, host=host,
+                   url="https://" + host + "/", markers="", source="archived UNKNOWN rotation")
+        if cycle_date:
+            targets[host]=entry
+        else:
+            targets.setdefault(host,entry)
     rows = [targets[h] for h in sorted(targets)]
+    base_candidates=[]
+    if cycle_date:
+        base_candidates=[r for r in rows if r['cohort']!='weekly_unknown']
+        if len(base_candidates)>2000:
+            raise ValueError('daily candidate backlog exceeds cap')
+        rows=[r for r in rows if r['cohort']=='weekly_unknown']+base_candidates[:DAILY_CANDIDATE_CAP]
+        if len(rows)>DAILY_PLAN_CAP:
+            raise ValueError('daily plan exceeds cap')
     pilot_omitted = []
     if pilot_limit is not None:
         if os.environ.get("GITHUB_EVENT_NAME")!="pull_request" or not 1<=pilot_limit<=BATCH_SIZE:
@@ -122,7 +136,8 @@ def make_plan(report, held, out, unknown=(), rotation_info=None, cycle_date=None
                     source_attempt=os.environ.get("GITHUB_RUN_ATTEMPT"), event=os.environ.get("GITHUB_EVENT_NAME"),
                     full_weekly_run=manual_full(),
                     cycle_key=cycle_date.isoformat() if cycle_date else None, targets=rows,
-                    skipped=skipped, pilot_omitted=pilot_omitted, batch_count=len(batches), rotation=rotation_info)
+                    skipped=skipped, pilot_omitted=pilot_omitted, batch_count=len(batches), rotation=rotation_info,
+                    base_candidates=base_candidates)
     (out / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     return batches
 
