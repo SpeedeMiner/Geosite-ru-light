@@ -1,0 +1,44 @@
+# Pipeline modernization — staged implementation
+
+Scope: preserve all 18 categories, names, rolling tag and CDN branch. Do not
+probe inside compacted roots, add KZ/BY, change RU-BLOCKED, or generate client
+profiles. No changes to Geoip-ru-server.
+
+## Stage 1
+Golden assertions (39 positive + 35 negative) run against parsed DAT and the
+actual decompiled RU SRS/MRS. Existing complete round-trip checks remain.
+Post-publish verifies all 43 release assets and all 38 CDN files using the
+sealed build manifest, not a manifest downloaded from the mutable CDN.
+Delivery mismatch fails the post-publish job; no blind rollback. Scheduled
+failures create/update an issue. Normal semantic review skips are not failures.
+
+## Later stages — proposed acceptance policy, not implemented here
+* uTLS Chrome and HTTP/2 with verified hostname, CA validation, bounded
+  redirects and no fallback to insecure TLS; compare two distinct verified
+  RU ASNs. Record protocol, DNS, response fingerprints, location, run/attempt.
+* Require two complete RU-ASN observations in each of two consecutive cycles,
+  no known block/challenge/parking/redirect to error, valid DNS/TLS and a
+  documented routing reason. INFRA_EXPECTED requires positive service
+  identity and expected endpoint behavior, not merely a certificate or 403.
+  Foreign legal ownership alone is not a negative decision.
+* Rotate 40 of the archived UNKNOWN names per weekly cycle (stable cursor).
+  Three consecutive complete failures through two ASNs plus authoritative
+  non-registration at the registrable-domain level, independent registry
+  RDAP/WHOIS and parent DNS evidence; no deletion from timeout or partial run.
+  Recheck the existing coverage gate before any reviewed exclusion.
+* CT and SAN are discovery evidence only. Query bounded known seed names and
+  validated corporate ASN metadata; avoid broad unbounded IP sweeps.
+  Verify GeoIP source release identity, digest and schema together; record
+  the exact upstream version and provenance before using evidence.
+* Promotion: exact hosts only by default. Five verified siblings may produce
+  a suffix proposal, never automatic wildcard expansion based on count alone.
+  Store auditable observations and deterministic decision receipts; verify
+  them in an isolated read-only gate before a trusted write job updates the
+  local list and approved manifest, then rebuild and verify the release.
+  Keep all ambiguous, geo/WAF blocked and inconsistent cases in quarantine.
+* DigneZzZ: compare effective coverage and protected categories with and
+  without the source for current locked AND fresh inputs before changing its
+  mandatory status. Historical zero unique contribution is not sufficient.
+
+No production publication or policy change is authorized by this Stage 1 PR
+until CI is green and it is merged through the ordinary process.

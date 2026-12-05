@@ -16,6 +16,7 @@ on:
       # Audit policy and comparator changes must also trigger PR checks.
       - "data/**"
       - "tools/**"
+      - "tests/**"
       - "docs/**"
       - "go.mod"
       - "go.sum"
@@ -30,6 +31,7 @@ on:
       - "local/**"
       - "data/**"
       - "tools/**"
+      - "tests/**"
       - "go.mod"
       - "go.sum"
 
@@ -275,12 +277,19 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+      - name: Golden routing assertions for DAT
+        run: python3 tools/routing_assertions.py --dat "$OUTPUT_FILE"
+
       - name: Build and round-trip verify sing-box rule-sets
         if: steps.semantic_gate.outputs.publish_allowed == 'true'
+        env:
+          GEOSITE_ROUTING_ASSERTIONS: ${{ github.workspace }}/tests/routing_assertions.yaml
         run: bash tools/build_geosite_srs.sh --dat "$OUTPUT_FILE"
 
       - name: Build and round-trip verify mihomo domain rule-sets
         if: steps.semantic_gate.outputs.publish_allowed == 'true'
+        env:
+          GEOSITE_ROUTING_ASSERTIONS: ${{ github.workspace }}/tests/routing_assertions.yaml
         run: bash tools/build_geosite_mrs.sh --dat "$OUTPUT_FILE"
 
       - name: Verify numbered release recovery
@@ -649,3 +658,52 @@ jobs:
             geosite_RU_discovery_review_queue.tsv
             geosite_RU_discovery_status.json
             data/corporate_discovery_seeds.tsv
+
+  post-publish:
+    needs: [build, publish]
+    if: needs.publish.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: ${{ needs.build.outputs.bundle_name }}
+          path: dist
+      - name: Verify all Release and CDN downloads
+        env:
+          BUNDLE_SHA: ${{ needs.build.outputs.manifest_sha }}
+        run: python3 tools/verify_geosite_distribution.py dist/release-bundle.sha256sum
+
+  schedule-alert:
+    needs: [build, publish, post-publish, weekly-vpn-measure, weekly-vpn-collect]
+    if: ${{ always() && github.event_name == 'schedule' && contains(needs.*.result, 'failure') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+      contents: read
+    steps:
+      - name: Create or update scheduled failure issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RESULTS: ${{ toJSON(needs.*.result) }}
+          BUILD_RESULT: ${{ needs.build.result }}
+          PUBLISH_RESULT: ${{ needs.publish.result }}
+          DELIVERY_RESULT: ${{ needs.post-publish.result }}
+          VPN_RESULT: ${{ needs.weekly-vpn-measure.result }}
+          COLLECT_RESULT: ${{ needs.weekly-vpn-collect.result }}
+        run: |
+          set -euo pipefail
+          title="Scheduled GeoSite pipeline failure"
+          body="$(printf 'Run: %s/%s/actions/runs/%s (attempt %s)\n\nBuild: %s\nPublish: %s\nDelivery: %s\nVPN: %s\nCollector: %s\n' "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$BUILD_RESULT" "$PUBLISH_RESULT" "$DELIVERY_RESULT" "$VPN_RESULT" "$COLLECT_RESULT")"
+          issue="$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --limit 100 --search "$title in:title" --json number,title --jq '.[] | select(.title == "Scheduled GeoSite pipeline failure") | .number' | head -n 1)"
+          if [[ -n "$issue" ]]; then
+            gh issue comment "$issue" --repo "$GITHUB_REPOSITORY" --body "$body"
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body "$body"
+          fi
