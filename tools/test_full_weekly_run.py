@@ -1,6 +1,6 @@
 import unittest
 from datetime import date,timedelta
-from weekly_run import cycle_date,manual_full,weekly_context,ANCHOR
+from weekly_run import legacy_cycle_date as cycle_date,manual_full,weekly_context,ANCHOR
 from domain_verification_state import update,empty
 from test_domain_verification_state import report,registry
 from apply_auto_promotion import verified_cycle

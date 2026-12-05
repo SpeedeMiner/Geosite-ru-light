@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Versioned, evidence-only quarantine. Never edits routing rules."""
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from concurrent.futures import ThreadPoolExecutor
 import json
 import re
@@ -19,7 +19,7 @@ def empty():
     return {"schema_version":1,"domains":{}}
 
 def validate(state):
-    if state.get("schema_version")!=1 or not isinstance(state.get("domains"),dict):
+    if state.get("schema_version") not in (1,2) or not isinstance(state.get("domains"),dict):
         raise ValueError("invalid quarantine schema")
     if len(state["domains"])>20000:
         raise ValueError("quarantine state size limit")
@@ -36,9 +36,24 @@ def validate(state):
                 or any(type(row.get(key)) is not int or not 0<=row[key]<=10000
                        for key in ("consecutive_success_cycles","consecutive_failure_cycles"))):
             raise ValueError("invalid quarantine row: "+host)
-        date.fromisoformat(row["last_week_key"])
+        date.fromisoformat(row.get("cycle_key") or row["last_week_key"])
         datetime.fromisoformat(row["last_checked_at"].replace("Z","+00:00"))
     return state
+
+def utc_time(value):
+    dt=datetime.fromisoformat(value.replace("Z","+00:00"))
+    if dt.tzinfo is None:
+        raise ValueError("timezone required")
+    return dt.astimezone(timezone.utc)
+
+def baseline(row):
+    # Do not award daily credit from old weekly receipts; retain them as
+    # historical data. Snapshot only one previous credited cycle.
+    if not row or not row.get("cycle_key"):
+        return {}
+    keys=("cycle_key","last_checked_at","source","rule_type","consecutive_success_cycles",
+          "consecutive_failure_cycles","success_receipts","failure_receipts")
+    return {k:row[k] for k in keys if k in row}
 
 REGISTRATION_DOMAIN_TIMEOUT = 45
 REGISTRATION_BUDGET = 360
@@ -54,8 +69,11 @@ def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,cloc
             or report.get("utls_complete")!=report.get("targets")
             or not re.fullmatch(r"[0-9]+",str(report.get("source_run","")))):
         raise ValueError("incomplete or non-scheduled uTLS evidence")
-    week=date.fromisoformat(report["week_key"])
-    if week.weekday()!=0:
+    daily=bool(report.get("cycle_key"))
+    if not daily and any(r.get("cycle_key") for r in state["domains"].values()):
+        raise ValueError("legacy report cannot update daily state")
+    week=date.fromisoformat(report["cycle_key"] if daily else report["week_key"])
+    if not daily and week.weekday()!=0:
         raise ValueError("week key must be Monday")
     run=str(report["source_run"])
     rows=report["rows"]
@@ -75,25 +93,53 @@ def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,cloc
             raise ValueError("invalid quarantine evidence: "+host)
         if DEGRADED in values:
             continue  # no credit, no reset, no registry check for this row
-        checked=datetime.fromisoformat(r["last_checked_at"].replace("Z","+00:00"))
-        early=(report.get("event")=="workflow_dispatch" and report.get("full_weekly_run") is True
-               and week==ANCHOR and ANCHOR-timedelta(days=2)<=checked.date()<ANCHOR)
-        if checked.tzinfo is None or not (early or week<=checked.date()<week+timedelta(days=7)):
-            raise ValueError("observation outside scheduled week")
+        checked=utc_time(r["last_checked_at"])
         prior=out["domains"].get(host)
-        replace_early=bool(prior and prior.get("early_rehearsal") is True and not early
-                           and report.get("event")=="schedule" and prior["last_week_key"]==week.isoformat())
-        if prior and (prior["last_run_id"]==run or (date.fromisoformat(prior["last_week_key"])>=week and not replace_early)):
-            continue
+        source=SOURCE[r["cohort"]]
         if prior and prior["quarantine_status"] in ("promoted","excluded"):
             continue
-        source=SOURCE[r["cohort"]]
-        # A missed expected cycle or a changed rule/cohort invalidates a streak.
-        interval=63 if source=="unknown_rotation" else 7
-        continuous=bool(prior and prior["source"]==source and prior["rule_type"]==r["rule_type"]+":"
-                        and week-date.fromisoformat(prior["last_week_key"])==timedelta(days=interval))
-        good=prior["consecutive_success_cycles"] if continuous else 0
-        bad=prior["consecutive_failure_cycles"] if continuous else 0
+        if daily:
+            early=False
+            if checked.date()!=week:
+                raise ValueError("observation outside UTC cycle")
+            previous=baseline(prior)
+            if previous:
+                last=utc_time(previous["last_checked_at"])
+                prior_day=date.fromisoformat(previous["cycle_key"])
+                if checked<=last or week<prior_day:
+                    continue
+                if week==prior_day:
+                    previous=prior.get("previous_daily_cycle",{})
+                elif checked-last<timedelta(hours=20):
+                    continue
+            interval=9 if source=="unknown_rotation" else 1
+            continuous=bool(previous and previous["source"]==source and previous["rule_type"]==r["rule_type"]+":"
+                            and week-date.fromisoformat(previous["cycle_key"])==timedelta(days=interval)
+                            and checked-utc_time(previous["last_checked_at"])>=timedelta(hours=20))
+            good=previous["consecutive_success_cycles"] if continuous else 0
+            bad=previous["consecutive_failure_cycles"] if continuous else 0
+        else:
+            checked=datetime.fromisoformat(r["last_checked_at"].replace("Z","+00:00"))
+            early=(report.get("event")=="workflow_dispatch" and report.get("full_weekly_run") is True
+                   and week==ANCHOR and ANCHOR-timedelta(days=2)<=checked.date()<ANCHOR)
+            if checked.tzinfo is None or not (early or week<=checked.date()<week+timedelta(days=7)):
+                raise ValueError("observation outside scheduled week")
+            prior=out["domains"].get(host)
+            replace_early=bool(prior and prior.get("early_rehearsal") is True and not early
+                               and report.get("event")=="schedule" and prior["last_week_key"]==week.isoformat())
+            if prior and (prior["last_run_id"]==run or (date.fromisoformat(prior["last_week_key"])>=week and not replace_early)):
+                continue
+            if prior and prior["quarantine_status"] in ("promoted","excluded"):
+                continue
+            source=SOURCE[r["cohort"]]
+            # A missed expected cycle or a changed rule/cohort invalidates a streak.
+            interval=63 if source=="unknown_rotation" else 7
+            continuous=bool(prior and prior["source"]==source and prior["rule_type"]==r["rule_type"]+":"
+                            and week-date.fromisoformat(prior["last_week_key"])==timedelta(days=interval))
+            good=prior["consecutive_success_cycles"] if continuous else 0
+            bad=prior["consecutive_failure_cycles"] if continuous else 0
+        if not daily:
+            previous=prior
         if len(values)>1 or values & PROHIBITED or r.get("contradictory") is True:
             good=bad=0
             status="quarantined"
@@ -108,37 +154,53 @@ def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,cloc
             good=bad=0;status="quarantined";verdict="UNKNOWN"
         row=dict(domain=host,rule_type=r["rule_type"]+":",source=source,
                  consecutive_success_cycles=good,consecutive_failure_cycles=bad,
-                 last_run_id=run,last_week_key=week.isoformat(),last_status=verdict,
+                 last_run_id=run,last_status=verdict,
                  last_asns=asns,last_checked_at=checked.isoformat(),quarantine_status=status)
         # New stage-3 receipts preserve bounded evidence across cycles.
         # Old counters alone cannot authorize automatic changes.
+        if daily:
+            row.update(cycle_key=week.isoformat(),previous_daily_cycle=previous)
+            if prior and "legacy_weekly" in prior:
+                row["legacy_weekly"]=prior["legacy_weekly"]
+            elif prior and not prior.get("cycle_key"):
+                row["legacy_weekly"]=prior
+        else:
+            row["last_week_key"]=week.isoformat()
         if early:
             row["early_rehearsal"]=True
         if source=="unknown_rotation" and values in ({"PARKED"},{"HTTP_ONLY"}) and not r.get("contradictory"):
             row["manual_removal_review"]=True
         proof=r.get("cycle_evidence") or {}
-        cycle=dict(run_id=run,source_sha=report.get("source_sha"),week_key=week.isoformat(),
+        cycle=dict(run_id=run,source_sha=report.get("source_sha"),
                    verdict=verdict,asns=proof,reasons=r.get("direct_reasons",[]),
                    early_rehearsal=early,
                    research=r.get("research"),core_snapshot=r.get("core_snapshot"))
+        if daily:
+            cycle.update(cycle_key=week.isoformat(),checked_at=checked.isoformat())
+        else:
+            cycle["week_key"]=week.isoformat()
         if good:
-            previous=prior.get("success_receipts",[]) if continuous and prior else []
-            row["success_receipts"]=(previous+[cycle])[-2:]
+            receipts=previous.get("success_receipts",[]) if continuous and previous else []
+            row["success_receipts"]=(receipts+[cycle])[-2:]
         if bad:
-            previous=prior.get("failure_receipts",[]) if continuous and prior else []
-            row["failure_receipts"]=(previous+[cycle])[-3:]
+            receipts=previous.get("failure_receipts",[]) if continuous and previous else []
+            row["failure_receipts"]=(receipts+[cycle])[-(4 if daily and source=="unknown_rotation" else 3):]
         out["domains"][host]=row
         changed.append(host)
         if bad>=3:
-            row["registration_pending"]=True
+            # Three 9-day samples span only 18 days; require a fourth
+            # confirmation at >=27 elapsed days for archive exclusions.
+            if not daily or source!="unknown_rotation" or (bad>=4 and len(row["failure_receipts"])==4
+                    and checked-utc_time(row["failure_receipts"][0]["checked_at"])>=timedelta(days=27)):
+                row["registration_pending"]=True
     # One real weekly update can drain at most 40 due registrations. Never
     # process backlog on a same-week rerun. Archived published UNKNOWN has
     # priority; additional candidate checks remain durable until next week.
     due=sorted((h for h,r in out["domains"].items()
-                if r.get("registration_pending") is True and
+                if (not daily or r.get("cycle_key")) and r.get("registration_pending") is True and
                 r["consecutive_failure_cycles"]>=3 and r["quarantine_status"]=="quarantined"),
                key=lambda h:(out["domains"][h]["source"]!="unknown_rotation",
-                             out["domains"][h]["last_week_key"],h))[:40] if changed else []
+                             (out["domains"][h].get("cycle_key") or out["domains"][h].get("last_week_key")),h))[:40] if changed and (not daily or out.get("last_registration_cycle")!=week.isoformat()) else []
     # Submit only one bounded wave at a time. Reserve the full per-domain
     # deadline plus a small margin before launching any additional work.
     # The production callback is a subprocess with a hard 45s timeout.
@@ -148,11 +210,13 @@ def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,cloc
         for start in range(0,len(due),workers):
             if deadline-clock()<REGISTRATION_DOMAIN_TIMEOUT+2:
                 break
+            if daily:
+                out["last_registration_cycle"]=week.isoformat()
             wave=due[start:start+workers]
             for host,result in zip(wave,pool.map(registration,wave)):
                 row=out["domains"][host]
                 row["registration"]=result
-                row["registration_checked_week"]=week.isoformat()
+                row["registration_checked_cycle" if daily else "registration_checked_week"]=week.isoformat()
                 row["registration_pending"]=False
                 if result.get("status")=="unregistered":
                     row["last_status"]="UNREGISTERED"
@@ -164,11 +228,13 @@ def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,cloc
         if not isinstance(queue,dict) or len(queue)>2000 or any(not valid_host(h) or compacted(h) for h in queue):
             raise ValueError("invalid durable research queue")
         out["research_queue"]=queue
+    if daily and changed:
+        out["schema_version"]=2
     validate(out)
     return out,changed
 
 def report_text(state,changed):
-    lines=["# Weekly domain verification quarantine","",
+    lines=["# Daily domain verification quarantine","",
            "Evidence only — no routing rules or exclusions have been changed.","",
            "| Domain | Source | Status | Success cycles | Failure cycles | Decision |",
            "|---|---|---|---:|---:|---|"]

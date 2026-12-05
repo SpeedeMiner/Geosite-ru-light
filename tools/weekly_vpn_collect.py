@@ -151,7 +151,7 @@ def collect(plan, results):
                          legacy_verdict="UNKNOWN" if verdict in PROHIBITED else {"INFRA_EXPECTED":"INFRASTRUCTURE"}.get(verdict,verdict), asn_verdicts=verdicts,
                          utls_complete=complete, contradictory=complete and (len(values)>1 or inconsistent),
                          last_checked_at=max((r.get('observed_at','') for r in new.values()), default='')))
-    return dict(schema_version=2,event=manifest.get("event"),week_key=manifest.get("week_key"),
+    return dict(schema_version=2,event=manifest.get("event"),cycle_key=manifest.get("cycle_key"),week_key=manifest.get("week_key"),
                 full_weekly_run=manifest.get("full_weekly_run",False),
                 research_queue=manifest.get("research_queue",{}),state_tip=manifest.get("state_tip"),
                 tls_verified_hop_alpn=dict(protocols),tls_verified_hop_trust_store=dict(trust_stores),

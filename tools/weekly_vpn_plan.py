@@ -51,7 +51,7 @@ def compacted(host):
     return host.rsplit(".", 1)[-1] in COMPACT_ROOTS
 
 def rotation(snapshot, rules, cycle_date):
-    """Stable nine-week rotation, preserving the original published rule type."""
+    """Stable nine-day rotation, preserving the original published rule type."""
     hosts = [line.strip() for line in snapshot.splitlines()
              if line.strip() and not line.lstrip().startswith("#")]
     if not hosts or len(hosts) != len(set(hosts)):
@@ -61,10 +61,8 @@ def rotation(snapshot, rules, cycle_date):
     # Keep the same partition even when a reviewed name is no longer published.
     hosts.sort()
     count = (len(hosts) + ROTATION_MAX - 1) // ROTATION_MAX
-    week = (cycle_date - ROTATION_ANCHOR).days // 7
-    if week < 0:
-        raise ValueError("rotation date predates anchor")
-    index = week % count
+    day = (cycle_date - ROTATION_ANCHOR).days
+    index = day % count
     selected = hosts[index::count]
     exact, suffix = set(rules.get("domain", [])), set(rules.get("domain_suffix", []))
     targets, absent = [], []
@@ -77,7 +75,7 @@ def rotation(snapshot, rules, cycle_date):
             absent.append(host)
             continue
         targets.append((host, kind))
-    return targets, dict(week=week, partition=index, partitions=count,
+    return targets, dict(day=day, partition=index, partitions=count,
                          snapshot_size=len(hosts), selected=selected, no_longer_explicit=absent)
 
 def make_plan(report, held, out, unknown=(), rotation_info=None, cycle_date=None, pilot_limit=None):
@@ -123,7 +121,7 @@ def make_plan(report, held, out, unknown=(), rotation_info=None, cycle_date=None
     manifest = dict(source_run=os.environ.get("GITHUB_RUN_ID"), source_sha=os.environ.get("GITHUB_SHA"),
                     source_attempt=os.environ.get("GITHUB_RUN_ATTEMPT"), event=os.environ.get("GITHUB_EVENT_NAME"),
                     full_weekly_run=manual_full(),
-                    week_key=(cycle_date-timedelta(days=cycle_date.weekday())).isoformat() if cycle_date else None, targets=rows,
+                    cycle_key=cycle_date.isoformat() if cycle_date else None, targets=rows,
                     skipped=skipped, pilot_omitted=pilot_omitted, batch_count=len(batches), rotation=rotation_info)
     (out / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     return batches
