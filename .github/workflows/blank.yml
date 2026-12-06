@@ -67,6 +67,7 @@ jobs:
       vpn_has_targets: ${{ steps.vpn_plan.outputs.has_targets }}
       review_pending: ${{ steps.semantic_gate.outputs.review_pending }}
       publish_allowed: ${{ steps.semantic_gate.outputs.publish_allowed }}
+      release_identical: ${{ steps.bundle_identity.outputs.identical }}
       candidate_sha: ${{ steps.release_bundle.outputs.candidate_sha }}
       manifest_sha: ${{ steps.release_bundle.outputs.manifest_sha }}
       bundle_name: ${{ steps.release_bundle.outputs.bundle_name }}
@@ -258,6 +259,18 @@ jobs:
             "https://github.com/${GITHUB_REPOSITORY}/releases/download/$RELEASE_FLOOR_TAG/geosite_RU.dat" \
             -o /tmp/geosite-ru-release-floor.dat
           printf '%s  %s\n' "$RELEASE_FLOOR_SHA256" /tmp/geosite-ru-release-floor.dat | sha256sum --check --strict
+          # Preserve live upstream evidence independently of the release candidate.
+          if [[ "$GITHUB_EVENT_NAME" == schedule || "${FULL_WEEKLY_RUN:-false}" == true ]]; then
+            cp "$OUTPUT_FILE" geosite_RU_live_candidate.dat
+            sha256sum geosite_RU_live_candidate.dat > geosite_RU_live_candidate.dat.sha256sum
+            /tmp/geosite-delta project-release /tmp/geosite-ru-released.dat geosite_RU_live_candidate.dat \
+              "$OUTPUT_FILE" geosite_RU_research_delta.md "$RU_APPROVED_MANIFEST" "$RU_REVIEW_DECISIONS"
+            /tmp/ru-geosite-filter validate "$OUTPUT_FILE" "$HYDRA_APPEND_FILE"
+            sha256sum "$OUTPUT_FILE" > "$OUTPUT_SHA_FILE"
+            if ! cmp -s geosite_RU_live_candidate.dat "$OUTPUT_FILE"; then
+              echo "review_pending=true" >> "$GITHUB_OUTPUT"
+            fi
+          fi
           RESULT=0
           CHECK_MODE=release-check
           if [[ "$GITHUB_EVENT_NAME" == schedule || "${FULL_WEEKLY_RUN:-false}" == true ]]; then CHECK_MODE=release-check-live; fi
@@ -293,12 +306,33 @@ jobs:
         if: steps.semantic_gate.outputs.upstream_drift == 'true'
         run: |
           set -euo pipefail
-          cp "$OUTPUT_FILE" geosite_RU_live_candidate.dat
-          sha256sum geosite_RU_live_candidate.dat > geosite_RU_live_candidate.dat.sha256sum
+          if [[ ! -s geosite_RU_live_candidate.dat ]]; then
+            cp "$OUTPUT_FILE" geosite_RU_live_candidate.dat
+            sha256sum geosite_RU_live_candidate.dat > geosite_RU_live_candidate.dat.sha256sum
+          fi
           cp /tmp/geosite-ru-released.dat "$OUTPUT_FILE"
           sha256sum "$OUTPUT_FILE" > "$OUTPUT_SHA_FILE"
           echo "Research baseline (not release authorization):"
           cat "$OUTPUT_SHA_FILE"
+
+      - name: Download retained run 515 regression evidence
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'fix/daily-approved-publication'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: geosite-ru-main-blocked-update-review
+          run-id: 47613310280
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/replay515
+
+      - name: Replay run 515 DAT evidence through strict release gate
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'fix/daily-approved-publication'
+        run: |
+          set -euo pipefail
+          GEOSITE_REPLAY_DIR="$RUNNER_TEMP/replay515" GEOSITE_REPLAY_FLOOR=/tmp/geosite-ru-release-floor.dat \
+            go test -v ./tools/geosite-delta -run '^TestReplay515$' -count=1
+          python3 tools/routing_assertions.py --dat "$RUNNER_TEMP/replay515/projected.dat"
+          cp "$RUNNER_TEMP/replay515/research.md" geosite_RU_research_delta.md
+          cp "$RUNNER_TEMP/replay515/research-with-pins.dat" geosite_RU_live_candidate.dat
 
       - name: Upload validated input for corporate audit
         if: github.event_name == 'pull_request' || (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main')) || github.event_name == 'workflow_dispatch'
@@ -314,7 +348,7 @@ jobs:
 
       - name: Plan daily VPN evidence checks
         id: vpn_plan
-        if: ${{ !cancelled() && steps.semantic_gate.outcome == 'success' && ((github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main')) || (github.event_name == 'workflow_dispatch' && !inputs.promotion_publish_only) || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (github.head_ref == 'feat/vpn-classifier-calibration-canary' || github.head_ref == 'feat/utls-russian-trusted-ca' || github.head_ref == 'feat/daily-full-pipeline' || startsWith(github.head_ref, 'automation/weekly-vpn-') || contains(github.event.pull_request.labels.*.name, 'vpn-live-test')))) }}
+        if: ${{ !cancelled() && steps.semantic_gate.outcome == 'success' && ((github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main')) || (github.event_name == 'workflow_dispatch' && !inputs.promotion_publish_only) || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (github.head_ref == 'feat/vpn-classifier-calibration-canary' || github.head_ref == 'feat/utls-russian-trusted-ca' || github.head_ref == 'feat/daily-full-pipeline' || github.head_ref == 'fix/daily-approved-publication' || startsWith(github.head_ref, 'automation/weekly-vpn-') || contains(github.event.pull_request.labels.*.name, 'vpn-live-test')))) }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -325,7 +359,7 @@ jobs:
             cycle="$(python3 tools/weekly_run.py "${created:0:10}")"
             echo "cycle_date=$cycle" >> "$GITHUB_OUTPUT"
             args=(--unknown docs/ru-audit-unknown-2026-11-25.txt --published-dat /tmp/geosite-ru-released.dat --cycle-date "$cycle")
-          elif [[ "$GITHUB_EVENT_NAME" == pull_request && "$GITHUB_HEAD_REF" == feat/daily-full-pipeline ]]; then
+          elif [[ "$GITHUB_EVENT_NAME" == pull_request && ( "$GITHUB_HEAD_REF" == feat/daily-full-pipeline || "$GITHUB_HEAD_REF" == fix/daily-approved-publication ) ]]; then
             # Read-only full-sized plan from the actual UTC creation date.
             created="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --jq '.created_at')"
             cycle="${created:0:10}"
@@ -334,7 +368,9 @@ jobs:
           elif [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
             args=(--pilot-limit 4)
           fi
-          python3 tools/weekly_vpn_plan.py geosite_RU_semantic_delta.md tools/ru-geosite-filter/weekly_review.go weekly-vpn-plan "${args[@]}"
+          report=geosite_RU_semantic_delta.md
+          if [[ -s geosite_RU_research_delta.md ]]; then report=geosite_RU_research_delta.md; fi
+          python3 tools/weekly_vpn_plan.py "$report" tools/ru-geosite-filter/weekly_review.go weekly-vpn-plan "${args[@]}"
       - name: Preserve weekly VPN plan
         if: steps.vpn_plan.outcome == 'success'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -403,6 +439,7 @@ jobs:
             geosite_RU.dat
             geosite_RU.dat.sha256sum
             geosite_RU_semantic_delta.md
+            geosite_RU_research_delta.md
             geosite_RU_live_candidate.dat
             geosite_RU_live_candidate.dat.sha256sum
             geosite_RU_categories.txt
@@ -443,7 +480,9 @@ jobs:
             geosite_RU.dat
             geosite_RU.dat.sha256sum
             geosite_RU_semantic_delta.md
+            geosite_RU_research_delta.md
             geosite_RU_production_preflight.md
+            geosite_RU_live_candidate.dat
             geosite_*.srs
             geosite_srs.sha256sum
             geosite_*.mrs
@@ -497,8 +536,18 @@ jobs:
           echo "candidate_sha=$(sha256sum "$OUTPUT_FILE" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
           echo "manifest_sha=$(sha256sum release-bundle.sha256sum | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
 
-      - name: Upload approved release bundle
+      - name: Check for identical rolling bundle
+        id: bundle_identity
         if: steps.release_bundle.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUNDLE_SHA: ${{ steps.release_bundle.outputs.manifest_sha }}
+          ROLLING_SHA: ${{ steps.semantic_gate.outputs.rolling_sha }}
+          GEOSITE_ROLLING_ONLY: ${{ github.event_name == 'schedule' || env.FULL_WEEKLY_RUN == 'true' }}
+        run: python3 tools/check_bundle_identity.py release-bundle.sha256sum
+
+      - name: Upload approved release bundle
+        if: steps.release_bundle.outcome == 'success' && steps.bundle_identity.outputs.identical != 'true'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: ${{ steps.release_bundle.outputs.bundle_name }}
@@ -520,7 +569,7 @@ jobs:
 
   publish:
     needs: build
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && needs.build.outputs.publish_allowed == 'true'
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && needs.build.outputs.publish_allowed == 'true' && needs.build.outputs.release_identical != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -550,7 +599,7 @@ jobs:
 
   weekly-vpn-plan:
     needs: [build, corporate-audit]
-    if: ${{ !cancelled() && needs.build.result == 'success' && needs.corporate-audit.result != 'failure' && needs.corporate-audit.result != 'cancelled' && needs.build.outputs.vpn_batches != '' && ((github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main')) || (github.event_name == 'workflow_dispatch' && !inputs.promotion_publish_only) || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (github.head_ref == 'feat/vpn-classifier-calibration-canary' || github.head_ref == 'feat/utls-russian-trusted-ca' || github.head_ref == 'feat/daily-full-pipeline' || startsWith(github.head_ref, 'automation/weekly-vpn-') || contains(github.event.pull_request.labels.*.name, 'vpn-live-test')))) }}
+    if: ${{ !cancelled() && needs.build.result == 'success' && needs.corporate-audit.result != 'failure' && needs.corporate-audit.result != 'cancelled' && needs.build.outputs.vpn_batches != '' && ((github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main')) || (github.event_name == 'workflow_dispatch' && !inputs.promotion_publish_only) || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (github.head_ref == 'feat/vpn-classifier-calibration-canary' || github.head_ref == 'feat/utls-russian-trusted-ca' || github.head_ref == 'feat/daily-full-pipeline' || github.head_ref == 'fix/daily-approved-publication' || startsWith(github.head_ref, 'automation/weekly-vpn-') || contains(github.event.pull_request.labels.*.name, 'vpn-live-test')))) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -585,7 +634,7 @@ jobs:
           set -euo pipefail
           args=()
           if [[ ( "$GITHUB_EVENT_NAME" == schedule || "$FULL_WEEKLY_RUN" == true ) && "$LIVE_FRESH" == true ]]; then args+=(--fresh); fi
-          if [[ "$GITHUB_EVENT_NAME" == pull_request && "$GITHUB_HEAD_REF" != feat/daily-full-pipeline ]]; then
+          if [[ "$GITHUB_EVENT_NAME" == pull_request && "$GITHUB_HEAD_REF" != feat/daily-full-pipeline && "$GITHUB_HEAD_REF" != fix/daily-approved-publication ]]; then
             args+=(--pilot)
             if [[ "$GITHUB_HEAD_REF" == feat/vpn-classifier-calibration-canary ]]; then args+=(--calibration-pilot); fi
             if [[ "$GITHUB_HEAD_REF" == feat/utls-russian-trusted-ca ]]; then args+=(--russian-ca-pilot); fi
@@ -799,7 +848,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_PROMPT_DISABLED: "1"
           GIT_TERMINAL_PROMPT: "0"
-        run: python3 tools/publish_weekly_review.py "$RUNNER_TEMP/geosite-weekly-review/geosite_RU_semantic_delta.md"
+        run: |
+          set -euo pipefail
+          report="$RUNNER_TEMP/geosite-weekly-review/geosite_RU_research_delta.md"
+          if [[ ! -s "$report" ]]; then report="$RUNNER_TEMP/geosite-weekly-review/geosite_RU_semantic_delta.md"; fi
+          python3 tools/publish_weekly_review.py "$report"
 
   corporate-audit:
     # This job consumes an artifact. No build or publishing step depends on it.

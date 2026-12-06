@@ -1853,3 +1853,6 @@ full:www.admkamyshin.info
 full:www.kaspiysk.org
 full:www.novoshakhtinsk.org
 full:yoomoney.com
+
+# Preserve existing reviewed release coverage pending upstream-loss review.
+domain:geoip.nekudo.com

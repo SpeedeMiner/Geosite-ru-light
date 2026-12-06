@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"fmt"
 	"os"
+	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -97,6 +98,32 @@ func addRoot(site *router.GeoSite, seen map[string]bool, value string) bool {
 		Value: value,
 	})
 	return true
+}
+
+// Local protected-category additions are explicit typed suffixes, not a Hydra fork.
+func appendLocalCategory(dir, category string, dst *router.GeoSite, seen map[string]bool) (int, error) {
+	path := filepath.Join(dir, category+".txt")
+	data, err := os.ReadFile(path)
+	if os.IsNotExist(err) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, err
+	}
+	added := 0
+	for i, raw := range strings.Split(string(data), "\n") {
+		typ, value, reason := parseRuleLine(raw)
+		if reason == skipBlank {
+			continue
+		}
+		if reason != skipNone || typ != router.Domain_RootDomain || !strings.HasPrefix(strings.TrimSpace(raw), "domain:") {
+			return 0, fmt.Errorf("%s:%d: expected explicit domain: rule", path, i+1)
+		}
+		if addRoot(dst, seen, value) {
+			added++
+		}
+	}
+	return added, nil
 }
 
 func pruneCoveredDomains(domains []*router.Domain) ([]*router.Domain, int) {
@@ -752,6 +779,12 @@ func runBuild(args []string) {
 			}
 			appendedRuleCount++
 		}
+
+		localAdded, err := appendLocalCategory("local/categories", category, dst, seen)
+		if err != nil {
+			fatalf("failed to read local category %s: %v", category, err)
+		}
+		appendedRuleCount += localAdded
 
 		var prunedHydra int
 		dst.Domain, prunedHydra = pruneCoveredDomains(dst.Domain)
