@@ -538,11 +538,12 @@ jobs:
 
       - name: Check for identical rolling bundle
         id: bundle_identity
-        if: steps.release_bundle.outcome == 'success' && (github.event_name == 'schedule' || env.FULL_WEEKLY_RUN == 'true')
+        if: steps.release_bundle.outcome == 'success'
         env:
           GH_TOKEN: ${{ github.token }}
           BUNDLE_SHA: ${{ steps.release_bundle.outputs.manifest_sha }}
           ROLLING_SHA: ${{ steps.semantic_gate.outputs.rolling_sha }}
+          GEOSITE_ROLLING_ONLY: ${{ github.event_name == 'schedule' || env.FULL_WEEKLY_RUN == 'true' }}
         run: python3 tools/check_bundle_identity.py release-bundle.sha256sum
 
       - name: Upload approved release bundle

@@ -27,11 +27,13 @@ class WeeklyReleaseGateTest(unittest.TestCase):
         fake.write_text("#!/bin/sh\nprintf 'semantic delta\\n' > \"$5\"\nexit \"$GATE_RESULT\"\n")
         fake.chmod(0o700)
 
-    def gate(self, event, result, freshness, full=False, identical=True):
+    def gate(self, event, result, freshness, full=False, identical=True, research_pending=False):
         output = self.cwd / "output"
         summary = self.cwd / "summary"
         for path in (output, summary):
             path.write_text("")
+        if research_pending:
+            output.write_text("review_pending=true\n")
         fixture = self.cwd / "fixture.dat"
         fixture.write_bytes(b"candidate")
         actual = hashlib.sha256(fixture.read_bytes() if identical else b"rolling").hexdigest()
@@ -71,6 +73,14 @@ class WeeklyReleaseGateTest(unittest.TestCase):
             self.assertEqual(self.gate(event, 4, "true", full)[:2], (0, "review_pending=true\nupstream_drift=true\n"))
         for event in ("push", "pull_request", "workflow_dispatch"):
             self.assertEqual(self.gate(event, 4, "true")[:2], (4, ""))
+
+    def test_research_pending_does_not_authorize_or_block_independent_gate(self):
+        self.assertEqual(self.gate("schedule", 0, "true", research_pending=True)[:2],
+                         (0, "review_pending=true\npublish_allowed=true\n"))
+        self.assertEqual(self.gate("schedule", 1, "true", research_pending=True)[:2],
+                         (1, "review_pending=true\n"))
+        self.assertEqual(self.gate("schedule", 0, "false", research_pending=True)[:2],
+                         (0, "review_pending=true\n"))
 
     def test_hard_failure_never_publishes(self):
         self.assertEqual(self.gate("schedule", 1, "true")[:2], (1, ""))

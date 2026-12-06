@@ -1,6 +1,6 @@
 import unittest
 from pathlib import Path
-from check_bundle_identity import assets_match, identical
+from check_bundle_identity import assets_match, identical, numbered_ready
 from routing_assertions import CATEGORIES
 
 
@@ -35,6 +35,15 @@ class BundleIdentityTest(unittest.TestCase):
     def test_delivery_mismatch_never_skips(self):
         self.assertFalse(identical(self.entries,self.release,"owner/repo","a"*64,
                                    channel=lambda jobs,offsets,**kw:[jobs[0][0]]))
+    def test_numbered_release_obligations_are_not_skipped(self):
+        release = dict(self.release, tag_name="v11.21")
+        self.assertTrue(numbered_ready(self.entries, release, "v11.21", "a"*64))
+        self.assertFalse(numbered_ready(self.entries, dict(release, draft=True), "v11.21", "a"*64))
+        self.assertFalse(numbered_ready(self.entries, dict(release, assets=release["assets"][:-1]), "v11.21", "a"*64))
+        self.assertFalse(numbered_ready(self.entries, release, "v11.21", "b"*64))
+        later = dict(self.entries, **{"geosite_RU.dat": "b"*64})
+        self.assertTrue(numbered_ready(later, release, "v11.21", "a"*64))
+
     def test_workflow_skips_only_after_sealing(self):
         workflow=(Path(__file__).resolve().parents[1]/".github/workflows/blank.yml").read_text()
         self.assertLess(workflow.index("Golden routing assertions for DAT"),workflow.index("Check for identical rolling bundle"))

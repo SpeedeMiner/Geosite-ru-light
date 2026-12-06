@@ -54,6 +54,8 @@ class DailyCycleTests(unittest.TestCase):
             r["source_sha"]="a"*40
             r["rows"][0].update(cycle_evidence=cycle(i)["asns"],direct_reasons=["trusted_external_ru_feed"])
             s,_=update(s,r,registry("registered"))
+            if i == 0:
+                self.assertFalse(plan(s,categories(),{},set(),set(),{},DAY.isoformat(),daily=True,root_for=lambda h:h)["promotions"])
         p=plan(s,categories(),{},set(),set(),{},(DAY+timedelta(days=1)).isoformat(),daily=True,root_for=lambda h:h)
         self.assertEqual(len(p["promotions"]),1)
         self.assertIn("cycle_key",p)
