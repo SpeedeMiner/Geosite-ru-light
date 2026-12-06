@@ -258,6 +258,18 @@ jobs:
             "https://github.com/${GITHUB_REPOSITORY}/releases/download/$RELEASE_FLOOR_TAG/geosite_RU.dat" \
             -o /tmp/geosite-ru-release-floor.dat
           printf '%s  %s\n' "$RELEASE_FLOOR_SHA256" /tmp/geosite-ru-release-floor.dat | sha256sum --check --strict
+          # Preserve live upstream evidence independently of the release candidate.
+          if [[ "$GITHUB_EVENT_NAME" == schedule || "${FULL_WEEKLY_RUN:-false}" == true ]]; then
+            cp "$OUTPUT_FILE" geosite_RU_live_candidate.dat
+            sha256sum geosite_RU_live_candidate.dat > geosite_RU_live_candidate.dat.sha256sum
+            /tmp/geosite-delta project-release /tmp/geosite-ru-released.dat geosite_RU_live_candidate.dat \
+              "$OUTPUT_FILE" geosite_RU_research_delta.md "$RU_APPROVED_MANIFEST" "$RU_REVIEW_DECISIONS"
+            /tmp/ru-geosite-filter validate "$OUTPUT_FILE" "$HYDRA_APPEND_FILE"
+            sha256sum "$OUTPUT_FILE" > "$OUTPUT_SHA_FILE"
+            if ! cmp -s geosite_RU_live_candidate.dat "$OUTPUT_FILE"; then
+              echo "review_pending=true" >> "$GITHUB_OUTPUT"
+            fi
+          fi
           RESULT=0
           CHECK_MODE=release-check
           if [[ "$GITHUB_EVENT_NAME" == schedule || "${FULL_WEEKLY_RUN:-false}" == true ]]; then CHECK_MODE=release-check-live; fi
@@ -293,8 +305,10 @@ jobs:
         if: steps.semantic_gate.outputs.upstream_drift == 'true'
         run: |
           set -euo pipefail
-          cp "$OUTPUT_FILE" geosite_RU_live_candidate.dat
-          sha256sum geosite_RU_live_candidate.dat > geosite_RU_live_candidate.dat.sha256sum
+          if [[ ! -s geosite_RU_live_candidate.dat ]]; then
+            cp "$OUTPUT_FILE" geosite_RU_live_candidate.dat
+            sha256sum geosite_RU_live_candidate.dat > geosite_RU_live_candidate.dat.sha256sum
+          fi
           cp /tmp/geosite-ru-released.dat "$OUTPUT_FILE"
           sha256sum "$OUTPUT_FILE" > "$OUTPUT_SHA_FILE"
           echo "Research baseline (not release authorization):"
@@ -334,7 +348,9 @@ jobs:
           elif [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
             args=(--pilot-limit 4)
           fi
-          python3 tools/weekly_vpn_plan.py geosite_RU_semantic_delta.md tools/ru-geosite-filter/weekly_review.go weekly-vpn-plan "${args[@]}"
+          report=geosite_RU_semantic_delta.md
+          if [[ -s geosite_RU_research_delta.md ]]; then report=geosite_RU_research_delta.md; fi
+          python3 tools/weekly_vpn_plan.py "$report" tools/ru-geosite-filter/weekly_review.go weekly-vpn-plan "${args[@]}"
       - name: Preserve weekly VPN plan
         if: steps.vpn_plan.outcome == 'success'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -403,6 +419,7 @@ jobs:
             geosite_RU.dat
             geosite_RU.dat.sha256sum
             geosite_RU_semantic_delta.md
+            geosite_RU_research_delta.md
             geosite_RU_live_candidate.dat
             geosite_RU_live_candidate.dat.sha256sum
             geosite_RU_categories.txt
@@ -443,6 +460,7 @@ jobs:
             geosite_RU.dat
             geosite_RU.dat.sha256sum
             geosite_RU_semantic_delta.md
+            geosite_RU_research_delta.md
             geosite_RU_production_preflight.md
             geosite_*.srs
             geosite_srs.sha256sum
@@ -799,7 +817,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_PROMPT_DISABLED: "1"
           GIT_TERMINAL_PROMPT: "0"
-        run: python3 tools/publish_weekly_review.py "$RUNNER_TEMP/geosite-weekly-review/geosite_RU_semantic_delta.md"
+        run: |
+          set -euo pipefail
+          report="$RUNNER_TEMP/geosite-weekly-review/geosite_RU_research_delta.md"
+          if [[ ! -s "$report" ]]; then report="$RUNNER_TEMP/geosite-weekly-review/geosite_RU_semantic_delta.md"; fi
+          python3 tools/publish_weekly_review.py "$report"
 
   corporate-audit:
     # This job consumes an artifact. No build or publishing step depends on it.
