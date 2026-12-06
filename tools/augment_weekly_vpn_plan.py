@@ -166,7 +166,7 @@ def main():
     p.add_argument("--russian-ca-pilot",action="store_true")
     a=p.parse_args()
     daily_audit=(os.environ.get("GITHUB_EVENT_NAME")=="pull_request"
-                 and os.environ.get("GITHUB_HEAD_REF")=="feat/daily-full-pipeline")
+                 and os.environ.get("GITHUB_HEAD_REF") in {"feat/daily-full-pipeline","fix/daily-approved-publication"})
     if daily_audit and a.pilot:
         raise ValueError("daily audit must exercise the full bounded plan")
     manifest=json.loads((a.base/"manifest.json").read_text())
