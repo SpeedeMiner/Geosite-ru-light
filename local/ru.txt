@@ -1856,3 +1856,8 @@ full:yoomoney.com
 
 # Preserve existing reviewed release coverage pending upstream-loss review.
 domain:geoip.nekudo.com
+
+# Verified automatic exact additions
+full:1tv.com
+full:band.link
+full:cabinet-web-service.com

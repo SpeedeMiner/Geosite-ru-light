@@ -1687,3 +1687,8 @@ full:www.admkamyshin.info
 full:www.kaspiysk.org
 full:www.novoshakhtinsk.org
 full:yoomoney.com
+
+# Verified automatic exact additions
+full:1tv.com
+full:band.link
+full:cabinet-web-service.com

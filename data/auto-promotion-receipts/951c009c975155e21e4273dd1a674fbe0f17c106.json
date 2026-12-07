@@ -1,0 +1,602 @@
+{
+  "base_main": "9aa1fe849bdfacc0c328edbfba2141278117eec8",
+  "blocked_by_cap": false,
+  "cycle_key": "2026-12-07",
+  "dry_run": false,
+  "exclusions": [],
+  "holds": [
+    {
+      "host": "bobid-ip.hybrid.ai",
+      "reason": "no_consistent_DIRECT_reason"
+    },
+    {
+      "host": "cse.google.com",
+      "reason": "no_consistent_DIRECT_reason"
+    },
+    {
+      "host": "gamestores.app",
+      "reason": "no_consistent_DIRECT_reason"
+    },
+    {
+      "host": "hassle.online",
+      "reason": "no_consistent_DIRECT_reason"
+    },
+    {
+      "host": "inv-nets.admixer.net",
+      "reason": "no_consistent_DIRECT_reason"
+    }
+  ],
+  "previous_cycle_usage": {
+    "exclusions": 0,
+    "promotions": 0
+  },
+  "promotions": [
+    {
+      "cycles": [
+        {
+          "asns": {
+            "12389": {
+              "dns": true,
+              "exit_ip": "77.82.228.216",
+              "ip": "185.129.100.25",
+              "ru_core": false,
+              "sha256": "95e58e4796b7bfb545056eef1b25c050de19b31719085a81ac75665147f0d814",
+              "tls": true,
+              "verdict": "ALIVE_RU"
+            },
+            "25592": {
+              "dns": true,
+              "exit_ip": "213.187.107.167",
+              "ip": "185.129.100.25",
+              "ru_core": false,
+              "sha256": "a0e6288ae5b039a9d3cb0ab3749a2083f7f5e7a1ded9560c84dec57848b41f95",
+              "tls": true,
+              "verdict": "ALIVE_RU"
+            }
+          },
+          "checked_at": "2026-12-06T08:06:43+00:00",
+          "core_snapshot": {
+            "assets": {
+              "geoip_RU_company_asn_core_bgp_prefixes.txt": {
+                "id": 837795306,
+                "sha256": "4533c21476248b2219e3475149ac4c30911284d54811a1e555b99d09da23a099",
+                "size": 12620,
+                "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asn_core_bgp_prefixes.txt"
+              },
+              "geoip_RU_company_asn_policy.tsv": {
+                "id": 837795321,
+                "sha256": "4ff0a58a0cee3b0e1204eabe0f65e92621f0ab20c281ac4d55d41c4256fab9a4",
+                "size": 14904,
+                "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asn_policy.tsv"
+              }
+            },
+            "release_id": 443012073,
+            "repository": "SpeedeMiner/Geoip-ru-server",
+            "tag": "latest-geoip-client-v41",
+            "validated_core_prefixes": 456,
+            "validated_policy_asns": 154
+          },
+          "cycle_key": "2026-12-06",
+          "early_rehearsal": false,
+          "reasons": [
+            "trusted_external_ru_feed"
+          ],
+          "research": null,
+          "run_id": "47625837243",
+          "source_sha": "bb45ecb8931ad545ffed5cf33062b65e8e9c2a31",
+          "verdict": "ALIVE_RU"
+        },
+        {
+          "asns": {
+            "12389": {
+              "dns": true,
+              "exit_ip": "178.187.3.180",
+              "ip": "185.129.100.25",
+              "ru_core": false,
+              "sha256": "098ba58c479818d5b21d6af7b751152e0b135bbca0c119b4fdef713fa309d05e",
+              "tls": true,
+              "verdict": "ALIVE_RU"
+            },
+            "198791": {
+              "dns": true,
+              "exit_ip": "176.117.51.86",
+              "ip": "185.129.100.25",
+              "ru_core": false,
+              "sha256": "ab98de53812c58ddbe6df3356bfecca3c0230e5e9ef8bc30131bff9eda46948e",
+              "tls": true,
+              "verdict": "ALIVE_RU"
+            }
+          },
+          "checked_at": "2026-12-07T11:33:22+00:00",
+          "core_snapshot": {
+            "assets": {
+              "geoip_RU_company_asn_core_bgp_prefixes.txt": {
+                "id": 845072905,
+                "sha256": "3695effaf750f71c696b03b7b4e6ffe04bdf2b6c9900e70735f70186ea1d9122",
+                "size": 13432,
+                "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asn_core_bgp_prefixes.txt"
+              },
+              "geoip_RU_company_asn_policy.tsv": {
+                "id": 845072879,
+                "sha256": "eac014aee04b8e45fdc08962f11d931e394e7d73c22c059610c5c475bd6fcabd",
+                "size": 17085,
+                "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asn_policy.tsv"
+              }
+            },
+            "release_id": 443012073,
+            "repository": "SpeedeMiner/Geoip-ru-server",
+            "tag": "latest-geoip-client-v41",
+            "validated_core_prefixes": 487,
+            "validated_policy_asns": 179
+          },
+          "cycle_key": "2026-12-07",
+          "early_rehearsal": false,
+          "reasons": [
+            "trusted_external_ru_feed"
+          ],
+          "research": null,
+          "run_id": "47810250357",
+          "source_sha": "756229ad803dccb6f7ce4ae2ef14d98c3dd8c0d7",
+          "verdict": "ALIVE_RU"
+        }
+      ],
+      "host": "1tv.com",
+      "reasons": [
+        "trusted_external_ru_feed"
+      ],
+      "rule": "full:1tv.com",
+      "state_row_sha256": "c51b99263f8a5102f1423ddfa715d7f5d7c2d904a88c0b2f0109f0a69d883173"
+    },
+    {
+      "cycles": [
+        {
+          "asns": {
+            "12389": {
+              "dns": true,
+              "exit_ip": "77.82.228.216",
+              "ip": "5.45.196.116",
+              "ru_core": true,
+              "sha256": "0a543137c0f27bcbc50f5a6777c4c3441d9b3720a60634906cf3b4815512ee16",
+              "tls": true,
+              "verdict": "ALIVE_RU"
+            },
+            "25592": {
+              "dns": true,
+              "exit_ip": "213.187.107.167",
+              "ip": "5.45.196.116",
+              "ru_core": true,
+              "sha256": "25d4e949c7a0b44b0b77de487251556a049875e2a84f2a976478bb80b7d0de82",
+              "tls": true,
+              "verdict": "ALIVE_RU"
+            }
+          },
+          "checked_at": "2026-12-06T08:06:43+00:00",
+          "core_snapshot": {
+            "assets": {
+              "geoip_RU_company_asn_core_bgp_prefixes.txt": {
+                "id": 837795306,
+                "sha256": "4533c21476248b2219e3475149ac4c30911284d54811a1e555b99d09da23a099",
+                "size": 12620,
+                "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asn_core_bgp_prefixes.txt"
+              },
+              "geoip_RU_company_asn_policy.tsv": {
+                "id": 837795321,
+                "sha256": "4ff0a58a0cee3b0e1204eabe0f65e92621f0ab20c281ac4d55d41c4256fab9a4",
+                "size": 14904,
+                "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asn_policy.tsv"
+              }
+            },
+            "release_id": 443012073,
+            "repository": "SpeedeMiner/Geoip-ru-server",
+            "tag": "latest-geoip-client-v41",
+            "validated_core_prefixes": 456,
+            "validated_policy_asns": 154
+          },
+          "cycle_key": "2026-12-06",
+          "early_rehearsal": false,
+          "reasons": [
+            "ru_asn_ip",
+            "trusted_external_ru_feed"
+          ],
+          "research": null,
+          "run_id": "47625837243",
+          "source_sha": "bb45ecb8931ad545ffed5cf33062b65e8e9c2a31",
+          "verdict": "ALIVE_RU"
+        },
+        {
+          "asns": {
+            "12389": {
+              "dns": true,
+              "exit_ip": "178.187.3.180",
+              "ip": "5.45.196.116",
+              "ru_core": true,
+              "sha256": "e21f1947d9a4755f128061a74fe26bbd92a99b45ddbc6c49acfcbc553063a266",
+              "tls": true,
+              "verdict": "ALIVE_RU"
+            },
+            "198791": {
+              "dns": true,
+              "exit_ip": "176.117.51.86",
+              "ip": "5.45.196.116",
+              "ru_core": true,
+              "sha256": "b0750bf8edb62bcb092e3f89c44fa2dc85094285acadfd34e0f673029e986a3a",
+              "tls": true,
+              "verdict": "ALIVE_RU"
+            }
+          },
+          "checked_at": "2026-12-07T11:33:22+00:00",
+          "core_snapshot": {
+            "assets": {
+              "geoip_RU_company_asn_core_bgp_prefixes.txt": {
+                "id": 845072905,
+                "sha256": "3695effaf750f71c696b03b7b4e6ffe04bdf2b6c9900e70735f70186ea1d9122",
+                "size": 13432,
+                "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asn_core_bgp_prefixes.txt"
+              },
+              "geoip_RU_company_asn_policy.tsv": {
+                "id": 845072879,
+                "sha256": "eac014aee04b8e45fdc08962f11d931e394e7d73c22c059610c5c475bd6fcabd",
+                "size": 17085,
+                "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asn_policy.tsv"
+              }
+            },
+            "release_id": 443012073,
+            "repository": "SpeedeMiner/Geoip-ru-server",
+            "tag": "latest-geoip-client-v41",
+            "validated_core_prefixes": 487,
+            "validated_policy_asns": 179
+          },
+          "cycle_key": "2026-12-07",
+          "early_rehearsal": false,
+          "reasons": [
+            "ru_asn_ip",
+            "trusted_external_ru_feed"
+          ],
+          "research": null,
+          "run_id": "47810250357",
+          "source_sha": "756229ad803dccb6f7ce4ae2ef14d98c3dd8c0d7",
+          "verdict": "ALIVE_RU"
+        }
+      ],
+      "host": "band.link",
+      "reasons": [
+        "ru_asn_ip",
+        "trusted_external_ru_feed"
+      ],
+      "rule": "full:band.link",
+      "state_row_sha256": "c3f63025a31d8236cd834e1d4ba07a602d96deae08931357d436aafc0ddc5d65"
+    },
+    {
+      "cycles": [
+        {
+          "asns": {
+            "12389": {
+              "dns": true,
+              "exit_ip": "77.82.228.216",
+              "ip": "178.130.128.27",
+              "ru_core": true,
+              "sha256": "b0a1fe54d532a406a14363a59a08ec3387a7e65c07571ff24c21ac7a5b1785d2",
+              "tls": true,
+              "verdict": "INFRA_EXPECTED"
+            },
+            "25592": {
+              "dns": true,
+              "exit_ip": "213.187.107.167",
+              "ip": "178.130.128.27",
+              "ru_core": true,
+              "sha256": "edecfe260ba7b5c275e011df1c46fae4675af6c504fa3bb2c37f11ac45661269",
+              "tls": true,
+              "verdict": "INFRA_EXPECTED"
+            }
+          },
+          "checked_at": "2026-12-06T08:06:43+00:00",
+          "core_snapshot": {
+            "assets": {
+              "geoip_RU_company_asn_core_bgp_prefixes.txt": {
+                "id": 837795306,
+                "sha256": "4533c21476248b2219e3475149ac4c30911284d54811a1e555b99d09da23a099",
+                "size": 12620,
+                "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asn_core_bgp_prefixes.txt"
+              },
+              "geoip_RU_company_asn_policy.tsv": {
+                "id": 837795321,
+                "sha256": "4ff0a58a0cee3b0e1204eabe0f65e92621f0ab20c281ac4d55d41c4256fab9a4",
+                "size": 14904,
+                "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asn_policy.tsv"
+              }
+            },
+            "release_id": 443012073,
+            "repository": "SpeedeMiner/Geoip-ru-server",
+            "tag": "latest-geoip-client-v41",
+            "validated_core_prefixes": 456,
+            "validated_policy_asns": 154
+          },
+          "cycle_key": "2026-12-06",
+          "early_rehearsal": false,
+          "reasons": [
+            "ru_asn_ip"
+          ],
+          "research": null,
+          "run_id": "47625837243",
+          "source_sha": "bb45ecb8931ad545ffed5cf33062b65e8e9c2a31",
+          "verdict": "INFRA_EXPECTED"
+        },
+        {
+          "asns": {
+            "12389": {
+              "dns": true,
+              "exit_ip": "178.187.3.180",
+              "ip": "178.130.128.27",
+              "ru_core": true,
+              "sha256": "71c91afff56cd106c8f1bca45af22504cc2e2245b5dd5f4099a5ef0e2890254b",
+              "tls": true,
+              "verdict": "INFRA_EXPECTED"
+            },
+            "198791": {
+              "dns": true,
+              "exit_ip": "176.117.51.86",
+              "ip": "178.130.128.27",
+              "ru_core": true,
+              "sha256": "bcce37b226d5848d4187332826abd88d4a92eeec3efc5c867df8e43374290e3c",
+              "tls": true,
+              "verdict": "INFRA_EXPECTED"
+            }
+          },
+          "checked_at": "2026-12-07T11:33:22+00:00",
+          "core_snapshot": {
+            "assets": {
+              "geoip_RU_company_asn_core_bgp_prefixes.txt": {
+                "id": 845072905,
+                "sha256": "3695effaf750f71c696b03b7b4e6ffe04bdf2b6c9900e70735f70186ea1d9122",
+                "size": 13432,
+                "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asn_core_bgp_prefixes.txt"
+              },
+              "geoip_RU_company_asn_policy.tsv": {
+                "id": 845072879,
+                "sha256": "eac014aee04b8e45fdc08962f11d931e394e7d73c22c059610c5c475bd6fcabd",
+                "size": 17085,
+                "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asn_policy.tsv"
+              }
+            },
+            "release_id": 443012073,
+            "repository": "SpeedeMiner/Geoip-ru-server",
+            "tag": "latest-geoip-client-v41",
+            "validated_core_prefixes": 487,
+            "validated_policy_asns": 179
+          },
+          "cycle_key": "2026-12-07",
+          "early_rehearsal": false,
+          "reasons": [
+            "ru_asn_ip"
+          ],
+          "research": null,
+          "run_id": "47810250357",
+          "source_sha": "756229ad803dccb6f7ce4ae2ef14d98c3dd8c0d7",
+          "verdict": "INFRA_EXPECTED"
+        }
+      ],
+      "host": "cabinet-web-service.com",
+      "reasons": [
+        "ru_asn_ip"
+      ],
+      "rule": "full:cabinet-web-service.com",
+      "state_row_sha256": "45993b08e1771787e5489657c511d8eaa3a4d11755e427a73587721eed83d9d4"
+    }
+  ],
+  "rolling_sha256": "945e9f451bfccb66a0f4a4d04f861e8ba494acdb507de051a418eb5344b83087",
+  "schema_version": 1,
+  "state_sha256": "968846bb0b01c4c570c291d1206a1f08f8e72b7964908e969bb6bca8ef300509",
+  "state_tip": "951c009c975155e21e4273dd1a674fbe0f17c106",
+  "suffix_proposals": [
+    {
+      "decision": "manual_review_only",
+      "full_hosts": [
+        "bugs.altlinux.org",
+        "bugzilla.altlinux.org",
+        "docs.altlinux.org",
+        "errata.altlinux.org",
+        "forum.altlinux.org",
+        "ftp.altlinux.org",
+        "git.altlinux.org",
+        "lists.altlinux.org",
+        "mirmon.altlinux.org",
+        "packages.altlinux.org",
+        "www.altlinux.org"
+      ],
+      "rule": "domain:altlinux.org"
+    },
+    {
+      "decision": "manual_review_only",
+      "full_hosts": [
+        "account.documentolog.com",
+        "business.documentolog.com",
+        "market.documentolog.com",
+        "osihub.documentolog.com",
+        "personal.documentolog.com"
+      ],
+      "rule": "domain:documentolog.com"
+    },
+    {
+      "decision": "manual_review_only",
+      "full_hosts": [
+        "ip.hostux.net",
+        "ip4.hostux.net",
+        "ip6.hostux.net",
+        "ipv4.hostux.net",
+        "ipv6.hostux.net"
+      ],
+      "rule": "domain:hostux.net"
+    },
+    {
+      "decision": "manual_review_only",
+      "full_hosts": [
+        "86.license5.ispsystem.com",
+        "docker-registry.ispsystem.com",
+        "download.ispsystem.com",
+        "license5.ispsystem.com",
+        "license6.ispsystem.com",
+        "my.ispsystem.com"
+      ],
+      "rule": "domain:ispsystem.com"
+    },
+    {
+      "decision": "manual_review_only",
+      "full_hosts": [
+        "go.ivideon.com",
+        "my.ivideon.com",
+        "packages.ivideon.com",
+        "ru.ivideon.com",
+        "store.ivideon.com",
+        "support.ivideon.com"
+      ],
+      "rule": "domain:ivideon.com"
+    },
+    {
+      "decision": "manual_review_only",
+      "full_hosts": [
+        "app.konsol.pro",
+        "assets.konsol.pro",
+        "docs.konsol.pro",
+        "files.konsol.pro",
+        "help.konsol.pro",
+        "marketing.konsol.pro",
+        "smz.konsol.pro",
+        "static.konsol.pro",
+        "support.konsol.pro"
+      ],
+      "rule": "domain:konsol.pro"
+    },
+    {
+      "decision": "manual_review_only",
+      "full_hosts": [
+        "check.livedigital.space",
+        "docs.livedigital.space",
+        "downloads.livedigital.space",
+        "edu.livedigital.space",
+        "help.livedigital.space"
+      ],
+      "rule": "domain:livedigital.space"
+    },
+    {
+      "decision": "manual_review_only",
+      "full_hosts": [
+        "edo.mig24.online",
+        "epd.mig24.online",
+        "kodedo.mig24.online",
+        "m4d.mig24.online",
+        "orgs.mig24.online",
+        "sign.mig24.online"
+      ],
+      "rule": "domain:mig24.online"
+    },
+    {
+      "decision": "manual_review_only",
+      "full_hosts": [
+        "account.myseldon.com",
+        "basis.myseldon.com",
+        "help.myseldon.com",
+        "news.myseldon.com",
+        "price.myseldon.com",
+        "pro.myseldon.com",
+        "report.myseldon.com",
+        "tender.myseldon.com",
+        "win.myseldon.com"
+      ],
+      "rule": "domain:myseldon.com"
+    },
+    {
+      "decision": "manual_review_only",
+      "full_hosts": [
+        "help.planeta.tc",
+        "job.planeta.tc",
+        "my.planeta.tc",
+        "old.planeta.tc",
+        "wink.planeta.tc"
+      ],
+      "rule": "domain:planeta.tc"
+    },
+    {
+      "decision": "manual_review_only",
+      "full_hosts": [
+        "b.potok.digital",
+        "blog.potok.digital",
+        "business.potok.digital",
+        "i.potok.digital",
+        "investor.potok.digital",
+        "lka.potok.digital"
+      ],
+      "rule": "domain:potok.digital"
+    },
+    {
+      "decision": "manual_review_only",
+      "full_hosts": [
+        "cloud.trassir.com",
+        "confluence.trassir.com",
+        "ru.cloud.trassir.com",
+        "sigma.cloud.trassir.com",
+        "support.trassir.com"
+      ],
+      "rule": "domain:trassir.com"
+    },
+    {
+      "decision": "manual_review_only",
+      "full_hosts": [
+        "account.edge7.veeroute.cloud",
+        "account.prod7.veeroute.cloud",
+        "api.edge7.veeroute.cloud",
+        "api.prod7.veeroute.cloud",
+        "docs.edge7.veeroute.cloud",
+        "docs.prod7.veeroute.cloud",
+        "monitor.edge7.veeroute.cloud",
+        "monitor.prod7.veeroute.cloud",
+        "partner.edge7.veeroute.cloud",
+        "partner.prod7.veeroute.cloud",
+        "registry.edge7.veeroute.cloud",
+        "registry.prod7.veeroute.cloud",
+        "studio.edge7.veeroute.cloud",
+        "studio.prod7.veeroute.cloud"
+      ],
+      "rule": "domain:veeroute.cloud"
+    },
+    {
+      "decision": "manual_review_only",
+      "full_hosts": [
+        "careers.yadro.com",
+        "docs.yadro.com",
+        "edu.yadro.com",
+        "engineer.yadro.com",
+        "events.yadro.com",
+        "kvadra-service.yadro.com",
+        "meetups.yadro.com",
+        "partners.yadro.com",
+        "service.yadro.com",
+        "sp.yadro.com",
+        "www.yadro.com"
+      ],
+      "rule": "domain:yadro.com"
+    },
+    {
+      "decision": "manual_review_only",
+      "full_hosts": [
+        "belgorod.zelenaya.net",
+        "beloretsk.zelenaya.net",
+        "efremov.zelenaya.net",
+        "elets.zelenaya.net",
+        "elista.zelenaya.net",
+        "kochubeevka.zelenaya.net",
+        "lipetsk.zelenaya.net",
+        "neftekamsk.zelenaya.net",
+        "nevinka.zelenaya.net",
+        "stavropol.zelenaya.net",
+        "tambov.zelenaya.net",
+        "tomsk.zelenaya.net",
+        "ufa.zelenaya.net",
+        "vladivostok.zelenaya.net"
+      ],
+      "rule": "domain:zelenaya.net"
+    }
+  ],
+  "validated_bundle_sha256": "cb1dc576fb96d093e13bf6d550499ba042fec4117bd2bee7687538d26d47ae9a",
+  "validated_dat_sha256": "ba098e91e33193ebb248a195f1fea7362662e45ad6ae8d3ac716fddc8e98b108",
+  "validation": "full_build_and_semantic_gate_passed"
+}
