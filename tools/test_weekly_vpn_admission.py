@@ -36,7 +36,7 @@ class AdmissionTest(unittest.TestCase):
             {"asn":12714,"ip":"178.163.116.157","urls":1,"http_responses":0}]}
         self.assertEqual(finish_evidence_code(0,summary,2,1),0)
 
-    def test_real_admission_releases_failed_asn_and_ip(self):
+    def test_real_admission_quarantines_degraded_asn(self):
         admission=ExitAdmission(excluded=(64500,))
         def info(asn,ip):
             return {"asn":asn,"ip":ip,"country":"RU","asn_conflict":False,"verified_by_sources":2}
@@ -69,13 +69,16 @@ class AdmissionTest(unittest.TestCase):
             return {"status":"VPN_EXIT_DEGRADED"}
         with self.assertRaisesRegex(ValueError,"DEGRADED pre"):
             retry.measure(bad,None,scan,pre_bad)
-        with self.assertRaisesRegex(ValueError,"DEGRADED post"):
+        with self.assertRaisesRegex(ValueError,"degraded in this batch"):
             retry.measure(bad,None,scan,check)
         self.assertFalse(retry.asns)
         self.assertFalse(retry.ips)
-        self.assertEqual(retry.measure(bad,None,scan,lambda *args:{"status":"HEALTHY"})[0],28812)
+        self.assertEqual(retry.degraded,{28812})
+        with self.assertRaisesRegex(ValueError,"degraded in this batch"):
+            retry.measure(bad,None,scan,lambda *args:{"status":"HEALTHY"})
+        retry.measure(first,None,scan,check)
         with self.assertRaisesRegex(ValueError,"already accepted"):
-            retry.measure(info(28812,"89.204.90.74"),None,scan,check)
+            retry.measure(first,None,scan,check)
         with self.assertRaisesRegex(ValueError,"verification failed"):
             retry.measure(dict(third,asn_conflict=True),None,scan,check)
         with self.assertRaisesRegex(ValueError,"verification failed"):
