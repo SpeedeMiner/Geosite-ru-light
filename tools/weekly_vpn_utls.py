@@ -98,7 +98,7 @@ def main():
             except (KeyError,TypeError,ValueError,OSError,subprocess.SubprocessError) as exc:
                 raise transport.ProbeError(str(exc)) from exc
 
-        install_admission_gate(transport,admit)
+        install_admission_gate(transport,admit,admission)
         upstream_run=transport.run
         def budget(config):
             config.request_timeout=30

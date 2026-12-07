@@ -1,4 +1,6 @@
 import os
+from contextlib import redirect_stdout
+from io import StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
@@ -135,11 +137,16 @@ class PromotionTest(unittest.TestCase):
                      patch("apply_auto_promotion.validate_build",return_value="d"*64), \
                      patch("apply_auto_promotion.seal_bundle",return_value="f"*64), \
                      patch("apply_auto_promotion.publish_validated") as publish:
-                    execute(rolling,floor,root/"dry",False)
+                    captured = StringIO()
+                    with redirect_stdout(captured):
+                        execute(rolling,floor,root/"dry",False)
                     self.assertEqual(remote_sha(MAIN),base)
                     self.assertEqual(remote_sha(REF),tip)
                     publish.assert_not_called()
-                    execute(rolling,floor,root/"apply",True)
+                    with redirect_stdout(captured):
+                        execute(rolling,floor,root/"apply",True)
+                    self.assertIn("AUTO_PROMOTION applied and delivered", captured.getvalue())
+                    self.assertIn("AUTO_PROMOTION dry-run validated", captured.getvalue())
                     publish.assert_called_once()
                     main=remote_sha(MAIN);state_tip=remote_sha(REF)
                     self.assertNotEqual(main,base);self.assertNotEqual(state_tip,tip)

@@ -27,7 +27,7 @@ def inject_gate(source):
         raise ValueError("VPN admission hook must follow ASN corroboration")
     return source.replace(ANCHOR,GATE+ANCHOR,1)
 
-def install_admission_gate(transport,gate):
+def install_admission_gate(transport,gate,admission=None):
     original=transport.run
     source=textwrap.dedent(inspect.getsource(original))
     namespace=original.__globals__
@@ -35,6 +35,10 @@ def install_admission_gate(transport,gate):
         raise ValueError("duplicate VPN admission hook")
     patched=inject_gate(source)
     namespace["_geosite_admission_gate"]=gate
+    if admission is not None:
+        from weekly_vpn_budget import install_budget
+        install_budget(transport,admission,patched)
+        return
     local={}
     exec(compile(patched,inspect.getsourcefile(original) or "<pinned-vpn-gate>","exec"),namespace,local)
     transport.run=local["run"]
@@ -59,6 +63,8 @@ class ExitAdmission:
         self.asns=set()
         self.ips=set()
         self.skipped=Counter()
+        self.degraded=set()
+        self.outcome=None
 
     def measure(self, info, probe, scan, check):
         asn=int(info.get("asn") or 0)
@@ -67,13 +73,24 @@ class ExitAdmission:
                 or asn<=0 or info.get("verified_by_sources",0)<2
                 or address.version!=4 or not address.is_global or address.is_multicast):
             raise ValueError("VPN exit verification failed")
+        if asn in self.degraded:
+            self.outcome="degraded_asn"
+            self.skipped[asn]+=1
+            raise ValueError(f"GeoSite exit AS{asn} degraded in this batch")
         if asn in self.excluded or asn in self.asns or str(address) in self.ips:
+            self.outcome="already_used_asn"
             self.skipped[asn]+=1
             raise ValueError(f"GeoSite exit AS{asn} excluded or already accepted")
-        observations,pre,post=validate_batch(asn,probe,scan,check)
-        # Failed attempts reserve neither ASN nor IP. A subsequent VPN
-        # endpoint in the same ASN may be retried; two accepted exits must
-        # still have distinct ASN and IP. Upstream quota follows this gate.
+        try:
+            observations,pre,post=validate_batch(asn,probe,scan,check)
+        except ValueError as exc:
+            if str(exc) in {"VPN_EXIT_DEGRADED pre","VPN_EXIT_DEGRADED post"}:
+                self.degraded.add(asn)
+                self.outcome="degraded"
+            raise
+        # A degraded ASN is quarantined for this batch, not admitted.
+        # Only complete healthy batches reserve a distinct ASN and IP.
+        self.outcome="healthy"
         self.asns.add(asn)
         self.ips.add(str(address))
         return asn,str(address),observations,pre,post
