@@ -332,6 +332,26 @@ def push_transaction(base,tip,commit,state,receipt,*,get_ref=remote_sha,push_git
 def command(args,cwd,env,timeout=300):
     subprocess.run(args,cwd=cwd,env=env,check=True,timeout=timeout)
 
+def validation_test_env(env):
+    """Keep fixture tests independent of the production build/publication context."""
+    test_env = env.copy()
+    production_keys = {
+        "INPUT_FILE", "OUTPUT_FILE", "OUTPUT_SHA_FILE", "CATEGORY_FILE",
+        "HYDRA_APPEND_FILE", "NEW_SOURCES_REPORT_FILE", "RU_APPROVED_MANIFEST",
+        "RU_REVIEW_DECISIONS", "RU_SUPPRESSED_ROOTS_REPORT", "MIN_RU_RULES",
+        "W1ZARDZ_RU_DIRECT_URL", "KYORESUAS_RU_STANDARD_URL", "DAVOYAN_LEGACY_URL",
+        "FULL_WEEKLY_RUN", "WEEKLY_CYCLE_DATE", "PROMOTION_EVIDENCE_READY",
+        "AUTOPROMOTION_MODE", "LIVE_SOURCES_FRESH",
+        "CANDIDATE_SHA", "ROLLING_SHA", "BUNDLE_SHA", "RECOVERY_SHA",
+    }
+    for key in tuple(test_env):
+        if (key in production_keys or
+                key.startswith(("GEOSITE_", "NUMBERED_", "RELEASE_FLOOR_")) or
+                key.endswith(("_INPUT_FILE", "_GEOSITE_URL", "_GEOSITE_SHA_URL"))):
+            test_env.pop(key)
+    return test_env
+
+
 def validate_build(root,rolling,floor,manifest):
     env=dict(os.environ, GOWORK="off", GOTOOLCHAIN="local",
              RU_APPROVED_MANIFEST=str(root/APPROVED),RU_SUPPRESSED_ROOTS_REPORT="geosite_RU_suppressed_roots.tsv",
@@ -346,9 +366,10 @@ def validate_build(root,rolling,floor,manifest):
     command(["git","clone","--no-checkout","--filter=blob:none","https://github.com/v2fly/domain-list-community.git","domain-list-community"],root,env,120)
     command(["git","-C","domain-list-community","checkout","--detach",revision],root,env,120)
     command(["python3","tools/locked_geosite_inputs.py","materialize"],root,env,240)
-    command(["python3","-m","unittest","discover","-s","tools","-p","test_*.py"],root,env)
-    command(["go","test","./..."],root,env)
-    command(["go","test","-mod=readonly","./..."],root/"tools/utls-probe",env)
+    test_env = validation_test_env(env)
+    command(["python3","-m","unittest","discover","-s","tools","-p","test_*.py"],root,test_env)
+    command(["go","test","./..."],root,test_env)
+    command(["go","test","-mod=readonly","./..."],root/"tools/utls-probe",test_env)
     command(["go","build","-o",".promotion-filter","./tools/ru-geosite-filter"],root,env)
     command(["go","build","-o",".promotion-delta","./tools/geosite-delta"],root,env)
     command(["bash","tools/build_geosite_dat.sh","./.promotion-filter"],root,env)
