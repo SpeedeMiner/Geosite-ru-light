@@ -1,4 +1,6 @@
 import unittest
+from contextlib import redirect_stdout
+from io import StringIO
 from pathlib import Path
 from check_bundle_identity import assets_match, identical, numbered_ready
 from routing_assertions import CATEGORIES
@@ -18,7 +20,10 @@ class BundleIdentityTest(unittest.TestCase):
         self.calls.append((len(jobs), offsets, channel))
         return []
     def test_identical_bundle_and_both_channels(self):
-        self.assertTrue(identical(self.entries,self.release,"owner/repo","a"*64,channel=self.check))
+        captured = StringIO()
+        with redirect_stdout(captured):
+            self.assertTrue(identical(self.entries,self.release,"owner/repo","a"*64,channel=self.check))
+        self.assertIn("No-op delivery check: 81/81", captured.getvalue())
         self.assertEqual(self.calls,[(43,(0,),"GitHub Releases"),(38,(0,),"jsDelivr CDN")])
     def test_different_dat_or_format_never_skips(self):
         for name in ("geosite_RU.dat","geosite_RU.srs","geosite_RU.mrs","geosite_RU_new_sources.txt"):
@@ -33,8 +38,11 @@ class BundleIdentityTest(unittest.TestCase):
                        [dict(name=a["name"]) for a in self.release["assets"]]):
             self.assertFalse(assets_match(self.entries,dict(self.release,assets=assets)))
     def test_delivery_mismatch_never_skips(self):
-        self.assertFalse(identical(self.entries,self.release,"owner/repo","a"*64,
-                                   channel=lambda jobs,offsets,**kw:[jobs[0][0]]))
+        captured = StringIO()
+        with redirect_stdout(captured):
+            self.assertFalse(identical(self.entries,self.release,"owner/repo","a"*64,
+                                       channel=lambda jobs,offsets,**kw:[jobs[0][0]]))
+        self.assertIn("No-op delivery check: 79/81", captured.getvalue())
     def test_numbered_release_obligations_are_not_skipped(self):
         release = dict(self.release, tag_name="v11.21")
         self.assertTrue(numbered_ready(self.entries, release, "v11.21", "a"*64))
