@@ -208,3 +208,140 @@ class PromotionTest(unittest.TestCase):
         self.assertNotIn("gh workflow run blank.yml",workflow)
         self.assertIn("vars.AUTOPROMOTION_MODE",workflow)
         self.assertNotIn("inputs.auto_promotion_apply",workflow)
+
+
+class PromotionValidationEnvironmentTest(unittest.TestCase):
+    # Use the actual production assertions and the same three fixture tests
+    # that failed on 2026-12-07, not a mock of the assertions themselves.
+    FIXTURE_TESTS = (
+        "test_build_geosite_mrs.GeoSiteMrsTest.test_canonical_checksum_manifest_and_file_set",
+        "test_build_geosite_mrs.GeoSiteMrsTest.test_late_round_trip_failure_does_not_publish_partial_results",
+        "test_build_geosite_srs.GeoSiteSrsTest.test_roundtrip_checksum_and_unexpected_assets",
+    )
+    PRODUCTION = {
+        "GEOSITE_ROUTING_ASSERTIONS": "tests/routing_assertions.yaml",
+        "GEOSITE_EXPECTED_RU_ADDITIONS": "full:production.example",
+        "GEOSITE_ROLLING_ONLY": "true",
+        "GEOSITE_REPLAY_DIR": "/production/replay",
+        "GEOSITE_REPLAY_FLOOR": "/production/floor.dat",
+        "GEOSITE_WEEKLY_GATE_TEST": "1",
+        "GEOSITE_URL": "https://production.example/geosite.dat",
+        "HYDRA_GEOSITE_URL": "https://production.example/hydra.dat",
+        "W1ZARDZ_RU_DIRECT_URL": "https://production.example/direct.txt",
+        "KYORESUAS_RU_STANDARD_URL": "https://production.example/standard.txt",
+        "DAVOYAN_LEGACY_URL": "https://production.example/legacy.txt",
+        "INPUT_FILE": "/production/input.dat",
+        "HYDRA_INPUT_FILE": "/production/hydra.dat",
+        "LOCAL_RU_INPUT_FILE": "/production/ru.txt",
+        "LOCAL_BLOCK_INPUT_FILE": "/production/block.txt",
+        "OUTPUT_FILE": "/production/output.dat",
+        "OUTPUT_SHA_FILE": "/production/output.sha",
+        "CATEGORY_FILE": "/production/categories.txt",
+        "HYDRA_APPEND_FILE": "/production/hydra.txt",
+        "NEW_SOURCES_REPORT_FILE": "/production/sources.txt",
+        "RU_APPROVED_MANIFEST": "/production/approved.txt",
+        "RU_REVIEW_DECISIONS": "/production/reviews.tsv",
+        "RU_SUPPRESSED_ROOTS_REPORT": "/production/suppressed.tsv",
+        "MIN_RU_RULES": "800",
+        "NUMBERED_RELEASE": "v11.21",
+        "NUMBERED_DAT_SHA": "a" * 64,
+        "RELEASE_FLOOR_TAG": "v11.5",
+        "RELEASE_FLOOR_SHA256": "b" * 64,
+        "FULL_WEEKLY_RUN": "true",
+        "WEEKLY_CYCLE_DATE": "2026-12-07",
+        "PROMOTION_EVIDENCE_READY": "true",
+        "AUTOPROMOTION_MODE": "apply",
+        "LIVE_SOURCES_FRESH": "true",
+        "CANDIDATE_SHA": "c" * 64,
+        "ROLLING_SHA": "d" * 64,
+        "BUNDLE_SHA": "e" * 64,
+        "RECOVERY_SHA": "f" * 64,
+    }
+
+    def test_validate_build_separates_test_and_production_commands(self):
+        from apply_auto_promotion import validate_build
+        from hashlib import sha256
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "geosite_RU.dat").write_bytes(b"fixture")
+            rolling, floor, manifest = (root / name for name in ("rolling.dat", "floor.dat", "receipt.json"))
+            parent = dict(self.PRODUCTION, VALIDATION_TEST_SENTINEL="preserved")
+            with patch.dict(os.environ, parent), \
+                 patch("apply_auto_promotion.subprocess.check_output", return_value="locked-revision\n"), \
+                 patch("apply_auto_promotion.command") as command:
+                self.assertEqual(validate_build(root, rolling, floor, manifest),
+                                 sha256(b"fixture").hexdigest())
+                self.assertEqual({k: os.environ[k] for k in parent}, parent)
+            calls = [call.args for call in command.call_args_list]
+            test_calls = [call for call in calls if call[0][:3] == ["python3", "-m", "unittest"]
+                          or call[0][:2] == ["go", "test"]]
+            self.assertEqual([call[0] for call in test_calls], [
+                ["python3", "-m", "unittest", "discover", "-s", "tools", "-p", "test_*.py"],
+                ["go", "test", "./..."], ["go", "test", "-mod=readonly", "./..."],
+            ])
+            self.assertEqual([call[1] for call in test_calls], [root, root, root / "tools/utls-probe"])
+            for args, cwd, env, *rest in test_calls:
+                self.assertFalse(set(self.PRODUCTION) & env.keys(), args)
+                self.assertFalse(any(k.startswith("GEOSITE_") for k in env), args)
+                self.assertEqual(env["VALIDATION_TEST_SENTINEL"], "preserved")
+                self.assertEqual(env["GOWORK"], "off")
+                self.assertEqual(env["GOTOOLCHAIN"], "local")
+            production = [call for call in calls if call not in test_calls]
+            self.assertEqual([call[0][:2] for call in production], [
+                ["git", "clone"], ["git", "-C"],
+                ["python3", "tools/locked_geosite_inputs.py"],
+                ["go", "build"], ["go", "build"],
+                ["bash", "tools/build_geosite_dat.sh"],
+                ["./.promotion-delta", "release-check"],
+                ["./.promotion-delta", "promotion-check"],
+                ["python3", "tools/routing_assertions.py"],
+                ["bash", "tools/build_geosite_srs.sh"],
+                ["bash", "tools/build_geosite_mrs.sh"],
+            ])
+            for args, cwd, env, *rest in production:
+                self.assertEqual(env["GEOSITE_ROUTING_ASSERTIONS"],
+                                 str(root / "tests/routing_assertions.yaml"), args)
+                self.assertEqual(env["RU_APPROVED_MANIFEST"], str(root / "data/v11-approved-effective-ru.txt"))
+                self.assertEqual(env["OUTPUT_FILE"], "geosite_RU.dat")
+                self.assertEqual(env["GEOSITE_EXPECTED_RU_ADDITIONS"], parent["GEOSITE_EXPECTED_RU_ADDITIONS"])
+                self.assertEqual(env["FULL_WEEKLY_RUN"], "true")
+                self.assertEqual(env["AUTOPROMOTION_MODE"], "apply")
+                self.assertIsNot(env, test_calls[0][2])
+
+    def test_validate_build_runs_previous_failing_fixtures_with_polluted_parent(self):
+        import subprocess
+        from apply_auto_promotion import validate_build
+        repo = Path(__file__).resolve().parents[1]
+        assertions = repo / "tests/routing_assertions.yaml"
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "geosite_RU.dat").write_bytes(b"fixture")
+            (root / "tests").mkdir()
+            (root / "tests/routing_assertions.yaml").write_bytes(assertions.read_bytes())
+            argv = ["python3", "-m", "unittest", "-v", *self.FIXTURE_TESTS]
+            parent = dict(self.PRODUCTION, GEOSITE_ROUTING_ASSERTIONS=str(assertions))
+            def run_fixtures(env):
+                return subprocess.run(argv, cwd=repo / "tools", env=env,
+                                      capture_output=True, text=True, timeout=60)
+            seen = []
+            def execute(args, cwd, env, timeout=300):
+                if args[:3] == ["python3", "-m", "unittest"]:
+                    result = run_fixtures(env)
+                    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                    self.assertIn("Ran 3 tests", result.stderr)
+                    seen.append(result.stderr)
+            with patch.dict(os.environ, parent):
+                # Negative control: the original leaked environment reproduces
+                # the exact three failures, proving this is not a vacuous test.
+                broken = run_fixtures(os.environ.copy())
+                self.assertNotEqual(broken.returncode, 0)
+                self.assertIn("FAILED (errors=3)", broken.stderr)
+                self.assertIn("missing RU coverage", broken.stderr)
+                with patch("apply_auto_promotion.subprocess.check_output", return_value="locked-revision\n"), \
+                     patch("apply_auto_promotion.command", side_effect=execute):
+                    validate_build(root, root / "rolling.dat", root / "floor.dat", root / "receipt.json")
+                self.assertEqual(os.environ["GEOSITE_ROUTING_ASSERTIONS"], str(assertions))
+            self.assertEqual(len(seen), 1)
+            for name in self.FIXTURE_TESTS:
+                self.assertIn(name.rsplit(".", 1)[1], seen[0])
+            print("[TEST] Auto-Promotion environment regression: all 3 original SRS/MRS fixtures passed")
