@@ -132,6 +132,8 @@
       "source": "unknown_rotation"
     },
     "1tv.com": {
+      "applied_at": "2026-12-07T12:14:37.342309+00:00",
+      "applied_commit": "ac6687bfbb556def08cd96569cb39cad886406db",
       "consecutive_failure_cycles": 0,
       "consecutive_success_cycles": 2,
       "cycle_key": "2026-12-07",
@@ -275,7 +277,7 @@
           }
         ]
       },
-      "quarantine_status": "ready_for_promotion",
+      "quarantine_status": "promoted",
       "rule_type": "domain:",
       "source": "external_candidate",
       "success_receipts": [
@@ -1986,6 +1988,8 @@
       ]
     },
     "band.link": {
+      "applied_at": "2026-12-07T12:14:37.342359+00:00",
+      "applied_commit": "ac6687bfbb556def08cd96569cb39cad886406db",
       "consecutive_failure_cycles": 0,
       "consecutive_success_cycles": 2,
       "cycle_key": "2026-12-07",
@@ -2130,7 +2134,7 @@
           }
         ]
       },
-      "quarantine_status": "ready_for_promotion",
+      "quarantine_status": "promoted",
       "rule_type": "domain:",
       "source": "external_candidate",
       "success_receipts": [
@@ -2679,6 +2683,8 @@
       ]
     },
     "cabinet-web-service.com": {
+      "applied_at": "2026-12-07T12:14:37.342390+00:00",
+      "applied_commit": "ac6687bfbb556def08cd96569cb39cad886406db",
       "consecutive_failure_cycles": 0,
       "consecutive_success_cycles": 2,
       "cycle_key": "2026-12-07",
@@ -2822,7 +2828,7 @@
           }
         ]
       },
-      "quarantine_status": "ready_for_promotion",
+      "quarantine_status": "promoted",
       "rule_type": "domain:",
       "source": "external_candidate",
       "success_receipts": [
