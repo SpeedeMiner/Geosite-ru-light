@@ -8,15 +8,15 @@ State branch automation/domain-verification-state содержит data/domain-v
 
 ```mermaid
 flowchart TD
-    N[Complete dual-ASN evidence] --> Q[Quarantined or active]
-    Q -->|Two daily positive cycles, candidate| P[Ready for promotion]
-    Q -->|Archive four negative cycles and registry| R[Ready for unregistered exclusion]
-    P --> G{Strict plan and validation}
+    N["Complete dual-ASN evidence"] --> Q["Quarantined or active"]
+    Q -->|Two daily positive cycles, candidate| P["Ready for promotion"]
+    Q -->|Archive four negative cycles and registry| R["Ready for unregistered exclusion"]
+    P --> G{"Strict plan and validation"}
     R --> G
-    G -->|Hold or cap| H[No production write]
-    G -->|Apply authorized| M[Main and receipt]
-    M --> S[Terminal state: promoted or excluded]
-    S --> L[Publish and verify]
+    G -->|Hold, cap or dry-run| H["No production rule or state write"]
+    G -->|Apply authorized| M["Main and receipt"]
+    M --> S["Terminal state: promoted or excluded"]
+    S --> L["Publish and verify"]
 ```
 
 Ready — промежуточный статус, не approval. Auto-Promotion rechecks current cycle, verified distinct run IDs and source SHA, >=2 distinct numeric ASNs/public exit IPs, per-ASN digests and consistent verdict, DNS/TLS/public target IP для positives. Два последовательных UTC дня >=20h и непрерывный source/type; UNKNOWN archive positive остаётся active.

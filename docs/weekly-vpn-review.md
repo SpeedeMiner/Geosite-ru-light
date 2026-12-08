@@ -46,16 +46,17 @@ Generic 403/404 и 2xx challenge не доказательство работо�
 
 ```mermaid
 flowchart TD
-    P[Plan and pinned inputs] --> V[Verified RU exit]
-    V --> C{Pre-canary healthy}
-    C -->|No| X[Reject exit]
-    C -->|Yes| U[uTLS shard]
-    U --> D{Post-canary healthy}
+    P["Plan and pinned inputs"] --> V["Verified RU exit"]
+    V --> C{"Pre-canary healthy"}
+    C -->|No| X["Reject exit"]
+    C -->|Yes| U["uTLS shard"]
+    U --> D{"Post-canary healthy"}
     D -->|No| X
-    D -->|Yes| E[Evidence from two ASNs]
-    E --> F{Complete and consistent provenance}
-    F -->|No| I[Incomplete: no state write]
-    F -->|Yes| Q[State update]
+    D -->|Yes| E["Evidence from two ASNs"]
+    E --> F{"Complete matrix and valid provenance"}
+    F -->|No| I["Incomplete: no state write"]
+    F -->|Yes, trusted schedule or full manual| Q["State update: positive, negative or quarantine reset"]
+    F -->|Yes, PR pilot| R["Read-only report"]
 ```
 
 PR pilots read-only, ordinary manual VPN skipped. Schedule/full manual могут обновлять state после полного успеха. [Auto-Promotion](auto-promotion.md) и [архитектура](architecture.md). Исторические исследования [calibration](vpn-evidence-calibration.md), [modernization](pipeline-modernization.md).

@@ -13,7 +13,7 @@ or routing rule is changed.
 Root: Russian Trusted Root CA (RSA, valid until 2032-02-27).
 Official distribution: https://gu-st.ru/content/lending/russian_trusted_root_ca_pem.crt
 PEM mirror: https://github.com/koenrh/russian-trusted-root-ca/blob/main/root-ca_rsa-2022.pem
-Independently published DER SHA-256:
+Historical external fingerprint references (not reachable from the final documentation audit environment; current certificate pin and verification are checked in code):
 https://ct.tlscc.ru/?id=1&opt=nometadata
 https://pasw.ru/en/russian-trusted-ca/
 

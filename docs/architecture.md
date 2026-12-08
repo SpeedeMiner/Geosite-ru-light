@@ -4,26 +4,32 @@ Baseline e281cb85; [workflow](../.github/workflows/blank.yml), [техничес
 
 ```mermaid
 flowchart TD
-    B[build: inputs, tests, gate, formats] --> P[publish if allowed and changed]
-    P --> D[post-publish delivery]
-    B --> C[corporate-audit]
-    B --> R[weekly-review if pending]
-    B --> V[weekly-vpn-plan]
+    B["build: inputs, tests, gate, formats"] --> P["publish if allowed and changed"]
+    P --> D["post-publish delivery"]
+    B --> D
+    B --> C["corporate-audit"]
+    B --> R["weekly-review if pending"]
+    B --> V["weekly-vpn-plan"]
     C --> V
-    V --> M[weekly-vpn-measure]
-    M --> K[weekly-vpn-collect]
-    K --> Q[weekly-vpn-quarantine]
-    B --> A[auto-promotion guard]
+    V --> M["weekly-vpn-measure"]
+    B --> M
+    M --> K["weekly-vpn-collect"]
+    B --> K
+    V --> K
+    K --> Q["weekly-vpn-quarantine"]
+    B --> Q
+    M --> Q
+    B --> A["auto-promotion guard"]
     D --> A
     P --> A
     V --> A
     M --> A
     K --> A
     Q --> A
-    A --> W[Validated main then state then rolling]
+    A --> W["Validated main then state then rolling"]
 ```
 
-Концептуальный граф зависимостей: обязательные условия и дополнительные edges build/plan/measure указаны ниже. schedule-alert зависит от всех основных jobs.
+Граф зависимостей основных jobs; фактический запуск каждого job определяется guard ниже. Для читаемости schedule-alert не показан: он зависит от всех основных jobs.
 
 | Mode | Build | Corporate / VPN | State | Publish | Auto-Promotion |
 | --- | --- | --- | --- | --- | --- |

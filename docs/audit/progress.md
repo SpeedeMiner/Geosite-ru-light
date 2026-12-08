@@ -1,6 +1,6 @@
 # Журнал аудита Geosite-ru-light
 
-Этот файл — восстановленная точка продолжения после прерванной облачной задачи Codex; оригинальный неопубликованный журнал недоступен. Рабочая ветка `docs/current-architecture-audit`, основана на `e281cb8529f845fec6aeb9e698ae310038610b68`. Статус: этапы 1–4 завершены; PR #71 остаётся Draft. Следующий этап: 5.
+Этот файл — восстановленная точка продолжения после прерванной облачной задачи Codex; оригинальный неопубликованный журнал недоступен. Рабочая ветка `docs/current-architecture-audit`, основана на `e281cb8529f845fec6aeb9e698ae310038610b68`. Статус: этапы 1–5 завершены в указанном объёме; PR #71 остаётся Draft. Перед merge проверить CI точного финального head и ограничения отчёта этапа 5.
 
 ## Источники истины и сохранённые результаты
 
@@ -21,15 +21,14 @@
 | 2. Концепция и источники | DONE | [Аудит политики и атрибуции](stage-2-policy-sources-attribution.md): 10 активных входов + v2fly, 13 ablations, local loss 1686/4543 (37.11%), 18 compact roots |
 | 3. Архитектура | DONE | [Технический аудит](stage-3-architecture.md): matrix jobs/modes, VPN/uTLS, state, promotion, gates/recovery, test evidence, T01–T08 |
 | 4. Документация | DONE | [Отчёт этапа 4](stage-4-documentation.md): README, паспорт, architecture/routing/auto-promotion/operations, VPN, replay/recovery, исторические notices |
-| 5. Финальная проверка | NEXT | Links/examples, полный docs-only diff, CI и отчёт; оставить Draft |
+| 5. Финальная проверка | DONE (CI финального head отдельно) | [Итоговый отчёт](stage-5-final-review.md): проверены links/anchors, claims, syntax, прежний CI; Mermaid render/часть HTTP links и live client tests не подтверждены |
 
-## Точка продолжения
+## Перед слиянием
 
-1. Проверить head рабочей ветки, Draft PR и изменение main/state/release (read-only).
-2. Прочитать отчёт этапа 1, не повторять инвентаризацию 51 файла без причины.
-3. На этапе 5 сверить полный docs-only diff, все внутренние ссылки и anchors, внешние ссылки по возможности, Mermaid syntax/rendering, примеры и source claims. Использовать D01–D15/S01–S10/T01–T08 matrix из stage4. Не повторять attribution/VPN/apply.
-4. Исправить документальные ошибки, дождаться штатного CI либо зафиксировать pending, сохранить stage5 report и журнал в удалённой ветке. Оставить Draft, merge только по явному разрешению.
-5. Не запускать production apply, VPN, повторную доставку и полную пересборку ради этапов 1–4. GitHub PR CI может стартовать штатно, не добавлять label vpn-live-test.
-6. Запрещены изменения production code, workflows, lists, data, state, receipts, release/config, PR60/46/45. Только документация; кодовые проблемы — отдельные findings. Merge только после явного разрешения пользователя и зелёного финального CI.
+1. Прочитать [финальный отчёт](stage-5-final-review.md) и diff [PR #71](https://github.com/SpeedeMiner/Geosite-ru-light/pull/71). Проверить CI именно последнего head и отсутствие конфликтов.
+2. Визуально проверить пять Mermaid-схем на GitHub; проверить исторические CA URLs при доступности. Не считать syntax review рендером, а отсутствие доступа — доказательством dead link.
+3. Сверить main/state/release read-only. Не менять production code, workflows, lists, state, receipts, release/config или PR45/46/60. Не повторять attribution/VPN/apply ради документации.
+4. T01–T08 и регистрация v11.21 в recovery registry — отдельные возможные задачи, не исправления этого PR.
+5. PR остаётся Draft. Merge только после явного разрешения пользователя и успешного CI финального head.
 
-Историю и доказательства хранить в GitHub, а не только в контексте агента. После каждого этапа обновлять этот журнал с указанием новых файлов и источников доказательств, нерешённых вопросов и ограничений. Не считать этап сохранённым до проверки удалённого commit/ref.
+Все этапы и ограничения сохранены непосредственно в удалённой ветке GitHub.

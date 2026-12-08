@@ -11,18 +11,18 @@
 - **Контролируемое покрытие.** Выбранные положительные категории, 17 компактных корней зон и отдельный service root sber; глобальные com/net/org не включаются целиком. Утверждённые exact hosts защищены от поглощения широким суффиксом. Habr и 4PDA исключены из RU, как и отдельно проверенные retired/parked/unregistered правила. BLOCK и 16 категорий Hydra отделены от RU.
 - **Собственные данные.** Точечные API, кабинеты, CDN, ЭДО, банки, государственные и инфраструктурные сервисы. Источники доказательств: corporate CT/SAN, GeoIP CORE, согласованный VPN evidence, документированная потребность DIRECT. Доступность сама по себе не разрешает добавление; анонимный HTTPS не доказывает работоспособность входа или оплаты.
 - **Ежедневная проверка и накопление evidence.** До 80 целей за цикл, два различных проверенных российских ASN, uTLS и здоровые pre/post canary. UNKNOWN проверяются ротацией, а не весь DAT ежедневно.
-- **Защита релиза.** Семантическое сравнение с rolling и независимым floor, строгие typed approvals, защищённые категории и ограниченное автоматическое применение точных правил. Неутверждённые кандидаты остаются исследованием. Воспроизводимые входы, round-trip DAT/SRS/MRS, 81 проверка доставки при публикации.
+- **Защита релиза.** Семантическое сравнение с rolling и независимым floor, строгие typed approvals, защищённые категории и ограниченное автоматическое применение точных правил. Неутверждённые кандидаты остаются исследованием. Воспроизводимые входы, golden assertions для DAT/SRS/MRS и round-trip SRS/MRS, 81 проверка доставки при публикации.
 
 ```mermaid
 flowchart TD
-    A[Внешние входы и локальная политика] --> B[Сборка и семантический gate]
-    B --> C[Одобренный DAT и производные форматы]
-    B --> D[Исследовательские кандидаты]
-    D --> E[Corporate audit и VPN uTLS]
-    E --> F[Quarantine и receipts]
-    F --> G[Auto-Promotion: строгая валидация]
+    A["Внешние входы и локальная политика"] --> B["Сборка и семантический gate"]
+    B --> C["Одобренный DAT и производные форматы"]
+    B --> D["Исследовательские кандидаты"]
+    D --> E["Corporate audit и VPN uTLS"]
+    E --> F["Quarantine и receipts"]
+    F --> G["Auto-Promotion: строгая валидация"]
     G -->|Допустимые точные правки| B
-    C --> H[GitHub Releases и CDN]
+    C --> H["GitHub Releases и CDN"]
 ```
 
 Схема показывает концепцию, не точный порядок jobs. [Архитектура и режимы](docs/architecture.md) · [Политика RU и источники](docs/routing-policy.md) · [Auto-Promotion](docs/auto-promotion.md).
@@ -65,7 +65,19 @@ flowchart TD
 
 Для фиксированной конфигурации используйте [номерные релизы](https://github.com/SpeedeMiner/Geosite-ru-light/releases). Плавающий `latest-optimized` и ветка `release` обновляются после проверок, в том числе по ежедневному расписанию 00:00 UTC (05:00 UTC+5); фактическое время запуска может отличаться, публикация live требует свежих входов. Неутверждённые новые правила отправляются на ручную проверку. В ветке CDN доступны DAT, SRS, MRS и манифест MRS. Все контрольные суммы хранятся в GitHub Releases. Если jsDelivr ещё отдаёт старый кеш, используйте GitHub Release или файл по SHA коммита ветки `release` и проверьте хэш.
 
-В Xray указывайте `geosite:ru` и `geosite:block` в правилах маршрутизации. Сам файл DAT не назначает выходы. Доступны также [DAT через jsDelivr](https://cdn.jsdelivr.net/gh/SpeedeMiner/Geosite-ru-light@release/geosite_RU.dat) и [RU SRS через jsDelivr](https://cdn.jsdelivr.net/gh/SpeedeMiner/Geosite-ru-light@release/geosite_RU.srs).
+### Xray / V2Ray
+
+Если файл сохранён под именем `geosite_RU.dat` в каталоге ресурсов Xray, используйте `ext:geosite_RU.dat:ru` и `ext:geosite_RU.dat:block`. Например, элемент `routing.rules` для RU:
+
+```json
+{
+  "type": "field",
+  "domain": ["ext:geosite_RU.dat:ru"],
+  "outboundTag": "direct"
+}
+```
+
+Тег `direct` должен соответствовать существующему outbound. Если база установлена именно как стандартный `geosite.dat`, применяются `geosite:ru` и `geosite:block`. Не заменяйте стандартную базу без проверки остальных используемых категорий. Для BLOCK или специальных категорий задайте отдельные правила с нужным приоритетом. См. [синтаксис маршрутизации Xray](https://xtls.github.io/ru/config/routing.html). Сам файл DAT не назначает выходы. Доступны также [DAT через jsDelivr](https://cdn.jsdelivr.net/gh/SpeedeMiner/Geosite-ru-light@release/geosite_RU.dat) и [RU SRS через jsDelivr](https://cdn.jsdelivr.net/gh/SpeedeMiner/Geosite-ru-light@release/geosite_RU.srs).
 
 ### Пример для sing-box
 
@@ -80,7 +92,7 @@ flowchart TD
 }
 ```
 
-Укажите этот тег в `route.rules[].rule_set` и назначьте нужное действие. SRS публикуются в бинарном формате v1. Точное правило DAT становится `domain`, суффикс — `domain_suffix`. Сами наборы не задают `DIRECT`, `PROXY` или блокировку. Если используете `BLOCK` и отдельные категории как исключения из `RU`, расположите их правила раньше `RU`.
+Укажите этот тег в `route.rules[].rule_set` и назначьте нужное действие. См. [документацию rule-set sing-box](https://sing-box.sagernet.org/configuration/rule-set/). SRS публикуются в бинарном формате v1. Точное правило DAT становится `domain`, суффикс — `domain_suffix`. Сами наборы не задают `DIRECT`, `PROXY` или блокировку. Если используете `BLOCK` и отдельные категории как исключения из `RU`, расположите их правила раньше `RU`.
 
 ### Повторная сборка SRS из DAT
 
@@ -108,7 +120,7 @@ rules:
   - RULE-SET,geosite-ru,DIRECT
 ```
 
-Направление `DIRECT` в примере задаёт конфигурация, а не сам набор. Для
+Направление `DIRECT` в примере задаёт конфигурация, а не сам набор. См. [документацию mihomo rule-providers](https://wiki.metacubex.one/ru/config/rule-providers/). Для
 `BLOCK` и категорий Hydra используйте отдельные провайдеры с соответствующими
 именами файлов. Если они должны иметь приоритет над `RU`, поставьте их
 правила раньше.

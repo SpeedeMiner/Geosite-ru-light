@@ -20,7 +20,7 @@ gh run view RUN_ID --repo "$repo" --json event,headSha,status,conclusion,jobs
 gh run view RUN_ID --repo "$repo" --log-failed
 ```
 
-RUN_ID заменить реальным ID. Отчёты: geosite-live-source-observations, geosite-ru-main-blocked-update-review, weekly-vpn-effective-plan, weekly-vpn-shard-N, auto-promotion-review, geosite-approved-release-N (N — shard или attempt). Проверять run/SHA/attempt и digests; не смешивать артефакты разных циклов. Полные domain lists и logs не публиковать без необходимости.
+RUN_ID заменить реальным ID. Отчёты: geosite-live-source-observations, geosite-ru-main-blocked-update-review, weekly-vpn-effective-plan, weekly-vpn-shard-N, auto-promotion-review, geosite-approved-release-N (N — номер попытки workflow, а в weekly-vpn-shard-N — индекс батча). Проверять run/SHA/attempt и digests; не смешивать артефакты разных циклов. Полные domain lists и logs не публиковать без необходимости.
 
 ## 2. Диагностика по симптомам
 
@@ -54,13 +54,13 @@ Pause automatic apply: уполномоченный оператор может 
 
 ```mermaid
 flowchart TD
-    A[Validation and sealed bundle] --> B{Main push confirmed}
-    B -->|No| C[Check refs; no terminal mark]
-    B -->|Yes| D{State push confirmed}
-    D -->|No| E[Pause and reconcile receipt]
-    D -->|Yes| F{Publication and delivery verified}
-    F -->|No| G[Compare receipt, refs, bundle and channels]
-    F -->|Yes| H[Completed]
+    A["Validation and sealed bundle"] --> B{"Main push confirmed"}
+    B -->|No| C["Check refs; no terminal mark"]
+    B -->|Yes| D{"State push confirmed"}
+    D -->|No| E["Pause and reconcile receipt"]
+    D -->|Yes| F{"Publication and delivery verified"}
+    F -->|No| G["Compare receipt, refs, bundle and channels"]
+    F -->|Yes| H["Completed"]
 ```
 
 - Main failed: verify both refs; no terminal marking. Main advanced/state failed: pause, inspect receipt introducing commit, state tip and exact state_row_sha256, operations and terminal status. Do not force push, fabricate evidence, delete receipt or blindly rerun. Reconciliation requires separate reviewed operational procedure; no automatic multi-ref rollback.
@@ -89,7 +89,7 @@ go test ./...
 (cd tools/utls-probe && go test -mod=readonly ./...)
 ```
 
-Это локальные unit tests, не полная release validation. Полный CI проверяет DAT/SRS/MRS round-trip/golden, gate, input lock, receipts и publisher. Не запускать apply_auto_promotion.py с production env для тестирования документации. [Матрица тестов](audit/stage-3-architecture.md#7-test-coverage-and-observed-production).
+Это локальные unit tests, не полная release validation. Полный CI проверяет DAT/SRS/MRS golden и SRS/MRS round-trip, gate, input lock, receipts и publisher. Не запускать apply_auto_promotion.py с production env для тестирования документации. [Матрица тестов](audit/stage-3-architecture.md#7-test-coverage-and-observed-production).
 
 ## 7. Ограничения и дальнейшее усиление
 

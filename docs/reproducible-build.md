@@ -29,7 +29,7 @@ Current baseline: rolling 4543 RU, SHA-256 `ba098e91e33193ebb248a195f1fea7362662
 ## Offline replay
 
 Prepare the repository checkout, the Go version in `go.mod` and its
-populated module cache. Keep a copy of the ten active payloads, using the
+populated module cache. Keep a copy of every payload specified by the trusted lock (ten active at the current baseline; historical locks can differ), using the
 `output` filenames in the lock, in a separate directory. The payloads
 may come from an earlier verified download or an offline mirror.
 Prepare a clean checkout of the locked v2fly commit in
@@ -94,7 +94,7 @@ sealed with those files before publication.
 
 ## Reproduce sing-box SRS
 
-Use Linux x86-64 and the verified DAT with `bash tools/build_geosite_srs.sh --dat /offline/geosite_RU.dat --output-dir /tmp/geosite-srs`. The wrapper downloads pinned sing-box 1.13.12 and checks the archive digest; this wrapper is not an offline download-free entrypoint. For offline use prepare the verified compiler in advance and use the Python exporter with its documented build arguments. Compare the SRS manifest from the same trusted release. MRS compiler is pinned to v1.19.27.
+Use Linux x86-64 and the verified DAT with `bash tools/build_geosite_srs.sh --dat /offline/geosite_RU.dat --output-dir /tmp/geosite-srs`. The wrapper downloads pinned sing-box 1.13.12 and checks the archive digest; this wrapper is not an offline download-free entrypoint. For offline use prepare the verified compiler in advance and invoke `python3 tools/build_geosite_srs.py build --sing-box /offline/sing-box --dat /offline/geosite_RU.dat --output-dir /tmp/geosite-srs`. Verify the compiler archive against the digest pinned in the wrapper before extracting it. Compare the SRS manifest from the same trusted release. MRS compiler is pinned to v1.19.27.
 
 ## Keep a private recovery archive
 
