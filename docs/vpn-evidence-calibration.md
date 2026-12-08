@@ -1,5 +1,8 @@
 # VPN evidence calibration — PR 62
 
+> **Историческая calibration PR62.** Оригинальные controls, измерения и weekly описания сохранены как evidence. Действующие fixed controls, daily rotation, P0 budgets и thresholds: [VPN](weekly-vpn-review.md), [Auto-Promotion](auto-promotion.md).
+
+
 Read-only calibration following runs 47533535772 and 47534898070. No rule authorization or production mutations. Five independent fixed HTTPS controls (including two Russian regional sites), majority 3/5 with strict TLS and expected HTTP 200. Pre-check precedes adapter ASN admission; post-check precedes writing domain records. A failed check rejects the exit; if the two valid exits cannot be collected the matrix fails closed and no state is written. A fully negative batch from two healthy exits remains complete. A skipped/degraded observation never updates counters; normal missed-cycle continuity still applies if the weekly cycle cannot be recovered.
 
 New prohibited verdicts PARKED, HTTP_ONLY, HTTPS_INVALID, HTTPS_DOWNGRADE and GEO_OR_WAF_BLOCKED reset eligibility but never authorize deletion. A shared parking IP alone is insufficient. HTTP80 is HEAD-only, public DNS address, same bound interface, no redirect following, bounded 3s after initial HTTPS failure; a timeout plus HTTP response is still inconclusive, not proof of HTTP_ONLY. Strict cert failures retain their own status.

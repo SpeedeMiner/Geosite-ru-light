@@ -1,5 +1,8 @@
 # Pipeline modernization — staged implementation
 
+> **Исторический журнал этапов внедрения.** Daily contract реализован; приведённые ниже proposed/weekly/pre-merge условия относятся к соответствующим этапам. Текущие guards после PR68–70, включая запрет schedule promotion без успешного quarantine, и применённый apply описаны в [архитектуре](architecture.md), [Auto-Promotion](auto-promotion.md), [паспорте](project-passport.md). Не использовать старые инструкции как runbook.
+
+
 **Current cadence:** daily UTC after this change is merged. The earlier weekly stages below are historical; the daily contract at the end supersedes their intervals and limits.
 
 Scope: preserve all 18 categories, names, rolling tag and CDN branch. Do not

@@ -1,5 +1,8 @@
 # Isolated Russian Trusted Root CA in uTLS probe
 
+> **Актуальный trust contract и исторический pilot.** Текущий probe использует обязательный VerifyConnection, strict chain/hostname/time/ServerAuth и fallback только UnknownAuthorityError; никаких глобальных изменений trust store. [Действующий VPN/uTLS](weekly-vpn-review.md). Результаты пилота ниже не обещают доступность всех целей.
+
+
 The probe verifies each HTTPS hop against system roots first. Only an
 x509.UnknownAuthorityError permits a second full server-auth chain verification
 against the pinned Ministry root. Hostname, validity, signatures and EKU
@@ -10,7 +13,7 @@ or routing rule is changed.
 Root: Russian Trusted Root CA (RSA, valid until 2032-02-27).
 Official distribution: https://gu-st.ru/content/lending/russian_trusted_root_ca_pem.crt
 PEM mirror: https://github.com/koenrh/russian-trusted-root-ca/blob/main/root-ca_rsa-2022.pem
-Independently published DER SHA-256:
+Historical external fingerprint references (not reachable from the final documentation audit environment; current certificate pin and verification are checked in code):
 https://ct.tlscc.ru/?id=1&opt=nometadata
 https://pasw.ru/en/russian-trusted-ca/
 

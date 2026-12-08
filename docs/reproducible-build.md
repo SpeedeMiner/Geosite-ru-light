@@ -2,32 +2,34 @@
 
 The build has two modes.
 
-- Pull requests, main pushes and manual builds use
+- Pull requests, main pushes and ordinary/publish-only manual builds use
   `data/geosite-inputs.lock.json`. The file fixes the v2fly checkout and
-  all 11 input files by revision, exact size and SHA-256. For GitHub release
+  all 10 active input files by revision, exact size and SHA-256. For GitHub release
   assets the record also carries the release tag, asset ID and upstream
   digest observed at review. The release URL is not a trust anchor: the
   expected bytes are checked after download. A mismatch is a hard failure.
-- Monday runs (00:00 UTC) build from live sources and compare their hashes
+- Daily scheduled runs and full manual rehearsals (schedule 00:00 UTC) build from live sources and compare their hashes
   and the v2fly revision against the lock. With all sources freshly fetched
-  and the semantic gate and DAT/SRS/MRS checks passing, they update the
-  `latest-optimized` rolling release and the CDN `release` branch.
+  and the semantic gate and DAT/SRS/MRS checks passing, an approved projection may update the
+  `latest-optimized` rolling release and the CDN `release` branch. Full manual rehearsal additionally requires the DAT to match the published baseline.
   Identical assets are not uploaded again. A cached Tier-2 fallback is
   usable only for diagnostics and review, never for scheduled publication.
   Unapproved RU additions can open or update the existing review draft
   without changing public artifacts. The schedule does not change the lock
-  or create or modify numbered releases. Reviewed source changes can still
+  or create or modify numbered releases. A later separately validated Auto-Promotion may update local rules and rolling, but not the source lock. Reviewed source changes can still
   be pinned in a PR, with routing approvals when needed.
 
-The initial lock was verified against the exact inputs used to build v11.6.
+Historical v11.6 example: the initial lock was verified against the exact inputs used to build v11.6.
 It does not change any rules, release tags or numbered assets. The JSON
 input manifest is included in CI artifacts for inspection. A stale or
 unavailable pinned URL fails closed; the lock itself does not archive bytes.
 
+Current baseline: rolling 4543 RU, SHA-256 `ba098e91e33193ebb248a195f1fea7362662e45ad6ae8d3ac716fddc8e98b108`. For historical examples below, use the corresponding reviewed checkout and lock (v11.6); do not expect v11.6 bytes from current main. DigneZzZ is not an active input. See [current architecture](architecture.md) and [operations](operations.md).
+
 ## Offline replay
 
 Prepare the repository checkout, the Go version in `go.mod` and its
-populated module cache. Keep a copy of the eleven payloads, using the
+populated module cache. Keep a copy of every payload specified by the trusted lock (ten active at the current baseline; historical locks can differ), using the
 `output` filenames in the lock, in a separate directory. The payloads
 may come from an earlier verified download or an offline mirror.
 Prepare a clean checkout of the locked v2fly commit in
@@ -44,7 +46,7 @@ sha256sum geosite_RU.dat
 ```
 
 This checks the v2fly commit and tracked data, then stages the files before
-installing the verified inputs. The final DAT for the initial v11.6 lock is
+installing the verified inputs. For the historical v11.6 checkout (not current main), the final DAT is
 83,092 bytes with SHA-256
 `b0be3f70f8a4950fde0aec2d237d8af5bbfc156c99079ac11cfb41f386d74107`.
 
@@ -90,6 +92,10 @@ as shown above. The numbered recovery receipt still covers the original
 five core files. MRS files and their manifest are separately checked and
 sealed with those files before publication.
 
+## Reproduce sing-box SRS
+
+Use Linux x86-64 and the verified DAT with `bash tools/build_geosite_srs.sh --dat /offline/geosite_RU.dat --output-dir /tmp/geosite-srs`. The wrapper downloads pinned sing-box 1.13.12 and checks the archive digest; this wrapper is not an offline download-free entrypoint. For offline use prepare the verified compiler in advance and invoke `python3 tools/build_geosite_srs.py build --sing-box /offline/sing-box --dat /offline/geosite_RU.dat --output-dir /tmp/geosite-srs`. Verify the compiler archive against the digest pinned in the wrapper before extracting it. Compare the SRS manifest from the same trusted release. MRS compiler is pinned to v1.19.27.
+
 ## Keep a private recovery archive
 
 A pinned download can disappear. After reviewing the lock and materializing
@@ -100,7 +106,7 @@ python3 tools/geosite_input_archive.py create . domain-list-community /backup/ge
 sha256sum /backup/geosite-v11.6-inputs.zip
 ```
 
-The ZIP contains the reviewed lock, all 11 original payloads and the v2fly
+The ZIP contains the reviewed lock, all payloads specified by the trusted lock (10 active at the current baseline) and the v2fly
 `data/` tree with its license. It is not a Git checkout or a copy of the Go
 toolchain/module cache. The command checks each payload's size and SHA-256
 against the trusted lock, verifies the v2fly checkout, and reopens the ZIP to
