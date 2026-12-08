@@ -41,6 +41,24 @@ def proposal(s,c=None):
                 root_for=lambda h:"example.net" if h.endswith(".example.net") else h)
 
 class PromotionTest(unittest.TestCase):
+    def test_saved_daily_evidence_expires_at_utc_date_change(self):
+        host = "api.example.net"
+        saved = state(host)
+        record = saved["domains"][host]
+        record["cycle_key"] = WEEK.isoformat()
+        record["success_receipts"] = [cycle(0, interval=1), cycle(1, interval=1)]
+        for proof in record["success_receipts"]:
+            proof["cycle_key"] = proof["week_key"]
+            proof["checked_at"] = proof["cycle_key"] + "T01:00:00+00:00"
+
+        options = {"daily": True, "root_for": lambda _: "example.net"}
+        same_day = plan(saved, categories(), {}, set(), set(), {}, WEEK.isoformat(), **options)
+        self.assertEqual([op["rule"] for op in same_day["promotions"]], ["full:" + host])
+        next_day = (WEEK + timedelta(days=1)).isoformat()
+        stale = plan(saved, categories(), {}, set(), set(), {}, next_day, **options)
+        self.assertEqual(stale["promotions"], [])
+        self.assertEqual(stale["holds"], [{"host": host, "reason": "stale_cycle"}])
+
     def test_threshold_conflicts_and_caps(self):
         h="api.example.net";s=state(h)
         self.assertEqual(proposal(s)["promotions"][0]["rule"],"full:"+h)
@@ -157,7 +175,16 @@ class PromotionTest(unittest.TestCase):
                     self.assertIn("full:api.example.net",git("show",main+":local/ru.txt"))
                     self.assertEqual(git("diff","--name-only",tip,state_tip),"data/domain-verification-state.json")
                     from apply_auto_promotion import reconcile_receipts
-                    reconcile_receipts(main,recorded)
+                    self.assertEqual(reconcile_receipts(main,recorded),
+                                     {WEEK.isoformat(): {"promotions": 1, "exclusions": 0}})
+                    with patch.dict(os.environ,{"GITHUB_SHA":main,"GITHUB_EVENT_NAME":"workflow_dispatch"}), \
+                         patch("apply_auto_promotion.snapshot",return_value=(recorded,state_tip)), \
+                         patch("apply_auto_promotion.plan",return_value=proposal(recorded)), \
+                         redirect_stdout(captured):
+                        execute(rolling,floor,root/"retry",True)
+                    self.assertEqual(remote_sha(MAIN),main)
+                    self.assertEqual(remote_sha(REF),state_tip)
+                    publish.assert_called_once()
                     with self.assertRaisesRegex(ValueError,"incomplete main -> state"):
                         reconcile_receipts(main,s)
                     with patch.dict(os.environ,{"GITHUB_SHA":main}), patch("apply_auto_promotion.snapshot",return_value=(s,state_tip)), \
