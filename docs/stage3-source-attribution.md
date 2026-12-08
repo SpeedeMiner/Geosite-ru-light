@@ -1,5 +1,8 @@
 # Stage 3 source attribution
 
+> **Исторический срез 05.12 до demotion.** Указанные ниже 11 входов и 4604 RU не описывают текущую сборку. Сейчас 10 активных fetched inputs + дерево v2fly, DigneZzZ неактивен. Подтверждённые locked 4543 RU и local loss 1686 (37,11%): [политика и атрибуция](routing-policy.md), [полный отчёт](audit/stage-2-policy-sources-attribution.md).
+
+
 The source audit is an isolated leave-one-source-out replay of the current
 production filter. Baseline bytes must be reproduced before the ablation.
 Measure all eleven configured external inputs plus direct v2fly extraction

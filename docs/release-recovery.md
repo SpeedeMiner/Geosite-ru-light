@@ -3,7 +3,7 @@
 Use a numbered GitHub release for recovery, not a rolling URL, the current
 release branch, or an unverified CDN response. The recovery registry records
 the source commit and exact size and SHA-256 of each of the five published
-assets for v11.5, v11.6 and v11.7. Extend it in a reviewed change after publishing
+assets for registered numbered snapshots v11.5 through v11.20 at the audited baseline. v11.21 is the configured numbered release but is not yet a recovery-registry entry; do not select an unregistered tag for staging. Extend it in a reviewed change after publishing
 another numbered release. A checksum downloaded alongside a DAT is not the
 independent trust anchor. The registry in a trusted checkout is.
 
@@ -28,7 +28,7 @@ and does not expose a partial output. It refuses to overwrite a destination.
 Copy the entire verified asset directory to private backup storage if you
 want recovery without GitHub access.
 
-## Rehearsal result
+## Historical rehearsal result (v11.5–v11.7)
 
 The five assets of both v11.5 and v11.6 were verified. In an isolated directory,
 an active symlink was switched from v11.6 to v11.5 and then back to v11.6.
@@ -93,3 +93,9 @@ source lists. To reproduce them from a staged release, run
 on Linux x86-64. The script verifies the pinned compiler archive and checks
 every rule-set by decompilation. When available, compare the resulting
 `geosite_srs.sha256sum` with the numbered release's SRS manifest.
+
+## Derived mihomo rule-sets and rolling recovery
+
+The MRS compiler is pinned to v1.19.27; use `bash tools/build_geosite_mrs.sh --dat /path/to/staged/geosite_RU.dat --output-dir /path/to/mrs`. Compare the trusted MRS manifest. The numbered five-file receipt is not a byte-level archive of every SRS/MRS file; those are independently round-tripped and sealed for publishing. Current bundle 43 GitHub assets; 38 CDN files; verify actual downloads against the same-run seal.
+
+For interrupted Auto-Promotion, distinguish main push, state marking and delivery. Do not blindly rerun, force push or rollback. The ordinary publish-only dispatch (full_weekly_run=false, promotion_publish_only=true) runs a new locked build and strict gate, not an automatic replay of the receipt-bound ZIP. It is not explicitly restricted to rolling-only by the current workflow. Verify current refs, exact committed receipt, validated DAT/bundle hashes and intended numbered guard before any authorized action. See [operations](operations.md#4-частичная-транзакция) and [auto-promotion](auto-promotion.md). No production rollback is performed by the staging script.

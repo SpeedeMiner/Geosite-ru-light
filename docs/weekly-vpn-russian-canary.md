@@ -1,5 +1,8 @@
 # Russian canary and post-canary admission
 
+> **Действующий порог и исторические измерения.** Пять controls и 3/5 pre/post остаются актуальными; P0 дополнительно ограничивает каждый батч 6 real attempts, 10 combined ASN skips и pool <=16. См. [действующий VPN contract](weekly-vpn-review.md) и [budget](../tools/weekly_vpn_budget.py). ASN из пилота — наблюдения, не постоянные свойства.
+
+
 Fixed controls: www.cbr.ru, www.rambler.ru, lenta.ru, www.interfax.ru,
 www.nalog.gov.ru. Run 47548223169 observed 5/5 twice on AS12389 and AS41344,
 0/5 twice on AS6856 (diagnostic samples, not admission receipts).

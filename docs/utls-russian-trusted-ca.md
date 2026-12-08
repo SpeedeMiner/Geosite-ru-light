@@ -1,5 +1,8 @@
 # Isolated Russian Trusted Root CA in uTLS probe
 
+> **Актуальный trust contract и исторический pilot.** Текущий probe использует обязательный VerifyConnection, strict chain/hostname/time/ServerAuth и fallback только UnknownAuthorityError; никаких глобальных изменений trust store. [Действующий VPN/uTLS](weekly-vpn-review.md). Результаты пилота ниже не обещают доступность всех целей.
+
+
 The probe verifies each HTTPS hop against system roots first. Only an
 x509.UnknownAuthorityError permits a second full server-auth chain verification
 against the pinned Ministry root. Hostname, validity, signatures and EKU

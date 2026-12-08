@@ -1,6 +1,6 @@
 # Журнал аудита Geosite-ru-light
 
-Этот файл — восстановленная точка продолжения после прерванной облачной задачи Codex; оригинальный неопубликованный журнал недоступен. Рабочая ветка `docs/current-architecture-audit`, основана на `e281cb8529f845fec6aeb9e698ae310038610b68`. Статус: этапы 1–3 завершены; PR #71 остаётся Draft. Следующий этап: 4.
+Этот файл — восстановленная точка продолжения после прерванной облачной задачи Codex; оригинальный неопубликованный журнал недоступен. Рабочая ветка `docs/current-architecture-audit`, основана на `e281cb8529f845fec6aeb9e698ae310038610b68`. Статус: этапы 1–4 завершены; PR #71 остаётся Draft. Следующий этап: 5.
 
 ## Источники истины и сохранённые результаты
 
@@ -20,15 +20,15 @@
 | 1. Инвентаризация | DONE | Ветки/PR, все Markdown получены и классифицированы, рабочие расхождения зафиксированы |
 | 2. Концепция и источники | DONE | [Аудит политики и атрибуции](stage-2-policy-sources-attribution.md): 10 активных входов + v2fly, 13 ablations, local loss 1686/4543 (37.11%), 18 compact roots |
 | 3. Архитектура | DONE | [Технический аудит](stage-3-architecture.md): matrix jobs/modes, VPN/uTLS, state, promotion, gates/recovery, test evidence, T01–T08 |
-| 4. Документация | NEXT | Обновить README, passport и профильные документы; сохранить историю |
-| 5. Финальная проверка | TODO | Links/examples, полный docs-only diff, CI и отчёт; оставить Draft |
+| 4. Документация | DONE | [Отчёт этапа 4](stage-4-documentation.md): README, паспорт, architecture/routing/auto-promotion/operations, VPN, replay/recovery, исторические notices |
+| 5. Финальная проверка | NEXT | Links/examples, полный docs-only diff, CI и отчёт; оставить Draft |
 
 ## Точка продолжения
 
 1. Проверить head рабочей ветки, Draft PR и изменение main/state/release (read-only).
 2. Прочитать отчёт этапа 1, не повторять инвентаризацию 51 файла без причины.
-3. На этапе 4 прочитать отчёты этапов 1–3 и обновить README, project-passport и профильную документацию, сохранив исторические отчёты. Использовать verified locked attribution, daily mode matrix, thresholds и runbook boundaries. Не повторять аудит без необходимости. Отдельно обозначить T01–T08, особенно ручной режим и publish-only/partial transaction; не менять production code.
-4. Сохранить обновлённые документы и журнал этапа 4 отдельным коммитом **в удалённой ветке GitHub**; проверить head и содержимое PR. Затем этап 5. Не делать единовременно все этапы.
+3. На этапе 5 сверить полный docs-only diff, все внутренние ссылки и anchors, внешние ссылки по возможности, Mermaid syntax/rendering, примеры и source claims. Использовать D01–D15/S01–S10/T01–T08 matrix из stage4. Не повторять attribution/VPN/apply.
+4. Исправить документальные ошибки, дождаться штатного CI либо зафиксировать pending, сохранить stage5 report и журнал в удалённой ветке. Оставить Draft, merge только по явному разрешению.
 5. Не запускать production apply, VPN, повторную доставку и полную пересборку ради этапов 1–4. GitHub PR CI может стартовать штатно, не добавлять label vpn-live-test.
 6. Запрещены изменения production code, workflows, lists, data, state, receipts, release/config, PR60/46/45. Только документация; кодовые проблемы — отдельные findings. Merge только после явного разрешения пользователя и зелёного финального CI.
 
