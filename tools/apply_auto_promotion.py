@@ -420,11 +420,43 @@ def publish_validated(work,output,receipt,commit):
     command(["python3","tools/verify_geosite_distribution.py",str(bundle/"release-bundle.sha256sum")],
             work,env,timeout=900)
 
+def validate_saved_state(state, tip, cycle):
+    """Manual dispatch has no fresh VPN job: require a current daily snapshot."""
+    if not tip or not OID.fullmatch(str(tip)):
+        raise ValueError("manual promotion requires an existing state branch")
+    if not isinstance(state, dict) or type(state.get("schema_version")) is not int or state["schema_version"] != 2:
+        raise ValueError("manual promotion requires state schema_version 2")
+    try:
+        validate(state)
+        lock = state["daily_plan"]
+        key = lock["cycle_key"]
+        if not isinstance(key, str) or date.fromisoformat(key).isoformat() != key:
+            raise ValueError("invalid daily cycle")
+        if key != cycle:
+            raise ValueError("saved state is not from the current UTC cycle")
+        for host, row in state["domains"].items():
+            key = row.get("cycle_key")
+            if key is not None:
+                from domain_verification_state import utc_time
+                day = date.fromisoformat(key)
+                if (day.isoformat() != key or day > date.fromisoformat(cycle)
+                        or utc_time(row["last_checked_at"]).date() != day):
+                    raise ValueError("invalid saved cycle for " + host)
+    except (KeyError, TypeError, AttributeError) as exc:
+        raise ValueError("invalid saved daily state") from exc
+
+
 def execute(rolling,floor,output,apply=False):
     from weekly_run import manual_full
     if apply and (not trusted() or manual_full()):
         raise ValueError("PR and other refs are dry-run only")
     state,tip=snapshot()
+    now=datetime.now(timezone.utc).date()
+    week=os.environ.get("WEEKLY_CYCLE_DATE") or now.isoformat()
+    if os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch" and not manual_full():
+        if week != now.isoformat():
+            raise ValueError("manual promotion cannot override the current UTC cycle")
+        validate_saved_state(state,tip,week)
     base=remote_sha(MAIN)
     if trusted() and base!=os.environ.get("GITHUB_SHA"):
         raise ValueError("main changed since workflow start")
@@ -432,8 +464,6 @@ def execute(rolling,floor,output,apply=False):
     root=Path.cwd()
     from discover_corporate_domains import load_seeds
     seeds={h for _,h in load_seeds(root/"data/corporate_discovery_seeds.tsv")}
-    now=datetime.now(timezone.utc).date()
-    week=os.environ.get("WEEKLY_CYCLE_DATE") or now.isoformat()
     receipt=plan(state,parse_dat(rolling),read_reviews(root/"data/v11-external-domain-review.tsv"),
                  excluded_names(root),seeds,traffic_candidates(root),week,
                  golden=load(root/"tests/routing_assertions.yaml")["must_match_ru"],daily=True)

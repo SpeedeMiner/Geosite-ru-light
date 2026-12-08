@@ -5,7 +5,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 import unittest
-from datetime import date,timedelta
+from datetime import date,datetime,timedelta,timezone
 from apply_auto_promotion import plan,push_transaction,digest,MAIN,REF,mark_applied,apply_files
 from routing_assertions import CATEGORIES
 
@@ -35,6 +35,19 @@ def row(host,count=2):
 
 def state(*hosts):
     return {"schema_version":1,"domains":{h:row(h) for h in hosts}}
+
+def daily_state(*hosts):
+    saved = state(*hosts)
+    saved["schema_version"] = 2
+    saved["daily_plan"] = {"cycle_key": WEEK.isoformat(), "candidates": sorted(hosts)}
+    for record in saved["domains"].values():
+        record["cycle_key"] = WEEK.isoformat()
+        record["success_receipts"] = [cycle(0, interval=1), cycle(1, interval=1)]
+        for proof in record["success_receipts"]:
+            proof["cycle_key"] = proof["week_key"]
+            proof["checked_at"] = proof["cycle_key"] + "T01:00:00+00:00"
+    return saved
+
 
 def proposal(s,c=None):
     return plan(s,c or categories(),{},{"habr.com","4pda.to"},set(),{},WEEK.isoformat(),
@@ -138,7 +151,7 @@ class PromotionTest(unittest.TestCase):
             run("add",".",cwd=work);run("commit","-m","base",cwd=work)
             base=run("rev-parse","HEAD",cwd=work)
             run("remote","add","origin",str(remote),cwd=work);run("push","origin","main",cwd=work)
-            s=state("api.example.net")
+            s=daily_state("api.example.net")
             old=os.getcwd()
             try:
                 os.chdir(work)
@@ -151,7 +164,7 @@ class PromotionTest(unittest.TestCase):
                      patch("apply_auto_promotion.snapshot",return_value=(s,tip)), \
                      patch("apply_auto_promotion.parse_dat",return_value=categories()), \
                      patch("apply_auto_promotion.load",return_value={"must_match_ru":[]}), \
-                     patch("apply_auto_promotion.plan",return_value=proposal(s)), \
+                     patch("apply_auto_promotion.plan",return_value=plan(s,categories(),{},set(),set(),{},WEEK.isoformat(),daily=True,root_for=lambda _: "example.net")), \
                      patch("apply_auto_promotion.validate_build",return_value="d"*64), \
                      patch("apply_auto_promotion.seal_bundle",return_value="f"*64), \
                      patch("apply_auto_promotion.publish_validated") as publish:
@@ -177,11 +190,22 @@ class PromotionTest(unittest.TestCase):
                     from apply_auto_promotion import reconcile_receipts
                     self.assertEqual(reconcile_receipts(main,recorded),
                                      {WEEK.isoformat(): {"promotions": 1, "exclusions": 0}})
-                    with patch.dict(os.environ,{"GITHUB_SHA":main,"GITHUB_EVENT_NAME":"workflow_dispatch"}), \
-                         patch("apply_auto_promotion.snapshot",return_value=(recorded,state_tip)), \
-                         patch("apply_auto_promotion.plan",return_value=proposal(recorded)), \
+                    from augment_weekly_vpn_plan import snapshot
+                    with patch.dict(os.environ,{"GITHUB_SHA":main,"GITHUB_EVENT_NAME":"workflow_dispatch",
+                                               "FULL_WEEKLY_RUN":"false","WEEKLY_CYCLE_DATE":WEEK.isoformat()}), \
+                         patch("apply_auto_promotion.datetime") as clock, \
+                         patch("apply_auto_promotion.snapshot",wraps=snapshot), \
+                         patch("apply_auto_promotion.plan",side_effect=lambda *a,**kw: plan(*a,**kw,root_for=lambda _: "example.net")), \
+                         patch("apply_auto_promotion.validate_build") as rebuild, \
                          redirect_stdout(captured):
+                        clock.now.return_value=datetime.combine(WEEK,datetime.min.time(),tzinfo=timezone.utc)
                         execute(rolling,floor,root/"retry",True)
+                        rebuild.assert_not_called()
+                    self.assertIn("AUTO_PROMOTION no eligible changes; no refs written",captured.getvalue())
+                    retry=json.loads((root/"retry"/"auto-promotion.json").read_text())
+                    self.assertEqual(retry["promotions"],[])
+                    self.assertEqual(retry["exclusions"],[])
+                    self.assertEqual(retry["previous_cycle_usage"],{"promotions":1,"exclusions":0})
                     self.assertEqual(remote_sha(MAIN),main)
                     self.assertEqual(remote_sha(REF),state_tip)
                     publish.assert_called_once()
@@ -193,6 +217,48 @@ class PromotionTest(unittest.TestCase):
                             execute(rolling,floor,root/"partial",False)
             finally:
                 os.chdir(old)
+
+    def test_manual_saved_state_fails_closed_before_planning_or_writes(self):
+        from apply_auto_promotion import execute, validate_saved_state
+        import copy
+        valid = daily_state("api.example.net")
+        validate_saved_state(valid,TIP,WEEK.isoformat())
+        malformed = copy.deepcopy(valid)
+        malformed["domains"]["api.example.net"]["last_asns"] = ["1"]
+        bad_date = copy.deepcopy(valid)
+        bad_date["daily_plan"]["cycle_key"] = "not-a-date"
+        no_lock = copy.deepcopy(valid)
+        del no_lock["daily_plan"]
+        future = copy.deepcopy(valid)
+        future["domains"]["api.example.net"]["cycle_key"] = (WEEK+timedelta(days=1)).isoformat()
+        stale = copy.deepcopy(valid)
+        stale["daily_plan"]["cycle_key"] = (WEEK-timedelta(days=1)).isoformat()
+        for saved,tip,cycle_date in (
+            (valid,None,WEEK.isoformat()),
+            (state("api.example.net"),TIP,WEEK.isoformat()),
+            (malformed,TIP,WEEK.isoformat()),
+            (bad_date,TIP,WEEK.isoformat()),
+            (no_lock,TIP,WEEK.isoformat()),
+            (future,TIP,WEEK.isoformat()),
+            (stale,TIP,WEEK.isoformat()),
+            (valid,TIP,(WEEK-timedelta(days=1)).isoformat()),
+        ):
+            with self.subTest(saved=saved,tip=tip,cycle_date=cycle_date), \
+                 patch.dict(os.environ,{"GITHUB_REF":MAIN,"GITHUB_EVENT_NAME":"workflow_dispatch",
+                                        "FULL_WEEKLY_RUN":"false","WEEKLY_CYCLE_DATE":cycle_date}), \
+                 patch("apply_auto_promotion.datetime") as clock, \
+                 patch("apply_auto_promotion.snapshot",return_value=(saved,tip)), \
+                 patch("apply_auto_promotion.remote_sha") as refs, \
+                 patch("apply_auto_promotion.plan") as planner, \
+                 patch("apply_auto_promotion.push_transaction") as push, \
+                 patch("apply_auto_promotion.publish_validated") as publish:
+                clock.now.return_value=datetime.combine(WEEK,datetime.min.time(),tzinfo=timezone.utc)
+                with self.assertRaises(ValueError):
+                    execute(Path("rolling"),Path("floor"),Path("output"),True)
+                refs.assert_not_called()
+                planner.assert_not_called()
+                push.assert_not_called()
+                publish.assert_not_called()
 
     def test_mode_fail_closed(self):
         from apply_auto_promotion import effective_mode
