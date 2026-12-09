@@ -44,7 +44,7 @@ class PublishBoundaryTest(unittest.TestCase):
                         ROLLING_SHA=self.candidate_sha, GITHUB_REF="refs/heads/main",
                         GITHUB_EVENT_NAME="push", GITHUB_SHA="a" * 40,
                         GITHUB_REPOSITORY="Owner/Repo", GITHUB_STEP_SUMMARY=str(self.path / "summary"))
-        for key in ("NUMBERED_RELEASE", "NUMBERED_DAT_SHA", "NUMBERED_RECOVERY_BASELINE", "RECOVERY_SHA", "GEOSITE_ROLLING_ONLY"):
+        for key in ("NUMBERED_RELEASE", "NUMBERED_DAT_SHA", "NUMBERED_RECOVERY_BASELINE", "RECOVERY_SHA", "GEOSITE_ROLLING_ONLY", "GEOSITE_PROMOTION_TRANSACTION"):
             self.env.pop(key, None)
         # The first network/remote-side command is gh. Make it observable and
         # prevent every test from using the real binary.
@@ -52,6 +52,13 @@ class PublishBoundaryTest(unittest.TestCase):
         fake = self.path / "gh"
         fake.write_text(f"#!/bin/sh\nprintf '%s\\n' \"$*\" >> '{self.called}'\nprintf '%040d\\n' 0\n")
         fake.chmod(0o700)
+        # The publisher checks the active promotion ref after the main pin.
+        # Never allow these fixtures to use the checkout's actual remote.
+        fake_git = self.path / "git"
+        fake_git.write_text("#!/bin/sh\ncase \"$*\" in\n"
+                            "  *ls-remote*automation/promotion-active*) exit 2 ;;\n"
+                            "  *) exit 99 ;;\nesac\n")
+        fake_git.chmod(0o700)
         self.env["PATH"] = f"{self.path}:{self.env['PATH']}"
 
     def run_publisher(self):
