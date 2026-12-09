@@ -1,0 +1,107 @@
+"""P1.1.2 parking evidence and shadow readiness, never rule authorization."""
+from datetime import date, datetime, timedelta, timezone
+from hashlib import sha256
+from urllib.parse import urlsplit
+import re
+from parking_fingerprints import REGISTRY_PATH, confirmed_parked, hop_signals
+from weekly_vpn_classify import classify, valid_tls_trust
+
+REGISTRY_SHA=sha256(REGISTRY_PATH.read_bytes()).hexdigest()
+CATEGORIES={"dns_ns","dns_cname","tls_cert","html_content","http_redirect","registry_status"}
+SHA=re.compile(r"[0-9a-f]{64}")
+STATES={"parking_quarantine","ready_for_parked_exclusion"}
+
+def observation(obs):
+    # Phase A deliberately restricts authorization evidence to exact-host
+    # direct, complete verified HTTPS. Other PARKED signals are diagnostic.
+    if classify(obs)[0]!="PARKED" or obs.get("error"):
+        return None
+    hops=obs.get("hops") or []
+    if len(hops)!=1:
+        return None
+    h=hops[0]
+    try:
+        u=urlsplit(h.get("url",""))
+        if (u.scheme!="https" or u.hostname!=obs.get("host") or u.port not in (None,443)
+                or u.username is not None or u.password is not None or h.get("url")!=obs.get("final_url")):
+            return None
+    except (TypeError,ValueError):
+        return None
+    if (h.get("error") or h.get("tcp") is not True or h.get("tls") is not True
+            or h.get("tls_verified") is not True or not valid_tls_trust(h,required=True)
+            or h.get("truncated") is True or type(h.get("http")) is not int or not 200<=h["http"]<300):
+        return None
+    signals=[s for s in hop_signals(h) if s["category"] in CATEGORIES and s["id"] not in
+             {"default_hosting","lander_script","shutdown_ru","icq_shutdown","lander_path"}]
+    if not confirmed_parked(signals):
+        return None
+    return dict(registry_sha256=REGISTRY_SHA,categories=sorted({s["category"] for s in signals}),
+                strong_page=any(s["category"]=="html_content" and s["strength"]=="strong" for s in signals),
+                fingerprints=sorted({s["id"] for s in signals}))
+
+def utc(s):
+    t=datetime.fromisoformat(s.replace("Z","+00:00"))
+    if t.tzinfo is None:
+        raise ValueError("missing timezone")
+    return t.astimezone(timezone.utc)
+
+def valid_receipt(c,verify,*,current=True):
+    if not verify(c,{"PARKED"},True):
+        return False
+    try:
+        if utc(c["checked_at"]).date()!=date.fromisoformat(c["cycle_key"]):
+            return False
+        hashes=set()
+        for a in c["asns"].values():
+            p=a["parking"]; cats=p["categories"]; ids=p["fingerprints"]
+            if (not SHA.fullmatch(p["registry_sha256"]) or (current and p["registry_sha256"]!=REGISTRY_SHA)
+                    or not isinstance(cats,list) or len(cats)!=len(set(cats)) or not set(cats)<=CATEGORIES
+                    or len(cats)<2 or "html_content" not in cats or p["strong_page"] is not True
+                    or not isinstance(ids,list) or not 1<=len(ids)<=64 or any(not isinstance(x,str) or len(x)>100 for x in ids)):
+                return False
+            hashes.add(p["registry_sha256"])
+        return len(hashes)==1
+    except (KeyError,TypeError,ValueError,AttributeError):
+        return False
+
+def consecutive(rs,verify,*,current=True):
+    if not isinstance(rs,list) or not 1<=len(rs)<=3 or not all(valid_receipt(c,verify,current=current) for c in rs):
+        return False
+    try:
+        dates=[date.fromisoformat(c["cycle_key"]) for c in rs]
+        times=[utc(c["checked_at"]) for c in rs]
+        hashes={a["parking"]["registry_sha256"] for c in rs for a in c["asns"].values()}
+        return (len(hashes)==1 and len({str(c["run_id"]) for c in rs})==len(rs)
+                and all(b-a==timedelta(days=9) for a,b in zip(dates,dates[1:]))
+                and all(b-a>=timedelta(hours=20) for a,b in zip(times,times[1:])))
+    except (KeyError,TypeError,ValueError,AttributeError):
+        return False
+
+def update_parking(row,previous,cycle,*,eligible,continuous,verify):
+    if not eligible or not valid_receipt(cycle,verify):
+        return
+    old=previous.get("parking_receipts",[]) if continuous and previous else []
+    rs=(old+[cycle])[-3:]
+    if not consecutive(rs,verify):
+        rs=[cycle]
+    row.update(parking_receipts=rs,consecutive_parking_cycles=len(rs),
+               parking_first_seen_at=rs[0]["checked_at"],parking_last_seen_at=cycle["checked_at"],
+               quarantine_status="parking_quarantine",parking_shadow_only=True)
+    if len(rs)==3 and utc(rs[-1]["checked_at"])-utc(rs[0]["checked_at"])>=timedelta(days=7):
+        row["quarantine_status"]="ready_for_parked_exclusion"
+
+def validate_parking(row,verify):
+    rs=row.get("parking_receipts"); status=row["quarantine_status"]
+    if rs is None:
+        if status in STATES:
+            raise ValueError("parking status without receipts")
+        return
+    if (not consecutive(rs,verify,current=False) or type(row.get("consecutive_parking_cycles")) is not int
+            or row["consecutive_parking_cycles"]!=len(rs) or row.get("parking_shadow_only") is not True
+            or status not in STATES or row.get("last_status")!="PARKED"
+            or row.get("parking_first_seen_at")!=rs[0]["checked_at"] or row.get("parking_last_seen_at")!=rs[-1]["checked_at"]
+            or row.get("cycle_key")!=rs[-1]["cycle_key"] or str(row.get("last_run_id"))!=str(rs[-1]["run_id"])
+            or set(map(str,row.get("last_asns",[])))!=set(rs[-1]["asns"])):
+        raise ValueError("invalid parking shadow state")
+    if status=="ready_for_parked_exclusion" and (len(rs)!=3 or utc(rs[-1]["checked_at"])-utc(rs[0]["checked_at"])<timedelta(days=7)):
+        raise ValueError("premature parking readiness")

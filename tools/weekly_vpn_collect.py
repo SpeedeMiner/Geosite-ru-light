@@ -15,6 +15,7 @@ from weekly_vpn_classify import classify, valid_tls_trust, TLS_TRUST_STORES, rea
 from weekly_vpn_plan import valid_host
 from urllib.parse import urlsplit
 from pathlib import Path
+from parking_lifecycle import observation
 
 # Only known machine codes, not arbitrary remote error text, URLs or bodies.
 ERROR_CODES=set("""dns_timeout dns_nxdomain dns_no_answer dns_error dns_no_public_address
@@ -250,6 +251,10 @@ def collect(plan, results, *, require_current=False):
                 core_ip=bool(dns and tls and prefixes and any(ip_address(ip) in net for net,_ in prefixes))
                 proof[asn]={**diagnostic(obs),"verdict":verdicts[asn],"dns":dns,"tls":tls,"ip":ip,"ru_core":core_ip,
                             "exit_ip":record["vpn_exit_ip"],"sha256":hashlib.sha256(json.dumps(record,sort_keys=True).encode()).hexdigest()}
+                if strict and not inconsistent and values=={"PARKED"}:
+                    parking=observation(obs)
+                    if parking is not None:
+                        proof[asn]["parking"]=parking
         reasons=list(expected[host].get("direct_reasons",[]))
         if proof and all(x["ru_core"] for x in proof.values()):
             reasons.append("ru_asn_ip")

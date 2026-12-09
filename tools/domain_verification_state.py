@@ -10,10 +10,11 @@ from pathlib import Path
 from weekly_vpn_plan import valid_host, compacted, DAILY_CANDIDATE_CAP, DAILY_PLAN_CAP
 from weekly_vpn_classify import SUCCESS, FAILURE, PROHIBITED, DEGRADED
 from weekly_run import weekly_report, ANCHOR
+from parking_lifecycle import update_parking, validate_parking
 
 SOURCE={"weekly_unknown":"unknown_rotation","weekly_delta":"external_candidate",
         "weekly_hold":"external_candidate","corporate_audit":"corporate_audit"}
-STATES={"active","quarantined","ready_for_promotion","ready_for_unregistered_exclusion","promoted","excluded","evicted"}
+STATES={"active","quarantined","ready_for_promotion","ready_for_unregistered_exclusion","promoted","excluded","evicted","parking_quarantine","ready_for_parked_exclusion"}
 VERDICTS=SUCCESS|FAILURE|PROHIBITED|{DEGRADED,"INFRASTRUCTURE","UNREGISTERED"}
 
 # Scheduling hints only; never registry evidence or permission to exclude.
@@ -213,6 +214,7 @@ def validate(state):
             raise ValueError("invalid prohibited streak")
         if "prohibited_receipts" in row and (not isinstance(row["prohibited_receipts"],list) or len(row["prohibited_receipts"])>3):
             raise ValueError("invalid prohibited history")
+        validate_parking(row, verified_cycle)
         if "registration_retry" in row:
             retry_date(row["registration_retry"])
             if not row.get("cycle_key") or row["quarantine_status"]!="quarantined" or row["consecutive_failure_cycles"]<3:
@@ -234,7 +236,7 @@ def baseline(row):
         return {}
     keys=("cycle_key","last_checked_at","source","rule_type","consecutive_success_cycles",
           "consecutive_failure_cycles","success_receipts","failure_receipts",
-          "published_rule","prohibited_receipts","consecutive_prohibited_cycles")
+          "published_rule","prohibited_receipts","consecutive_prohibited_cycles","parking_receipts")
     return {k:row[k] for k in keys if k in row}
 
 REGISTRATION_DOMAIN_TIMEOUT = 45
@@ -409,6 +411,10 @@ def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,cloc
         if bad:
             receipts=previous.get("failure_receipts",[]) if continuous and previous else []
             row["failure_receipts"]=(receipts+[cycle])[-(4 if daily and is_published else 3):]
+        update_parking(row, previous, cycle, eligible=(daily and is_published and not early
+                       and values=={"PARKED"} and not r.get("contradictory")
+                       and bool(report.get("evidence_contract")) and bool(SHA.fullmatch(str(report.get("plan_sha256",""))))),
+                       continuous=continuous, verify=verified_cycle)
         out["domains"][host]=row
         credited=True
         if host not in changed:

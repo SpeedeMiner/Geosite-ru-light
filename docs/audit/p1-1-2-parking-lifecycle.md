@@ -1,0 +1,8 @@
+# P1.1.2 — Automated Parking Retirement & Recovery
+
+Phase A: shadow evidence only; depends on PR #120 acceptance.
+* Strict two-ASN scheduled uTLS evidence; three distinct 9-day published rotation cycles, same registry identity, minimum seven elapsed days.
+* Verified direct exact-host HTTPS, strong visible HTML and another non-IP category; no redirects, plaintext, truncated samples, shared IP-only corroboration.
+* New State readiness is diagnostic, marked parking_shadow_only. Existing planner does not consume it. Nonqualifying credited cycles reset the streak; same-day reruns do not increment it.
+* Remaining: durable exclusion registry/upstream filtering, scope/DNS/RDAP/child safety, atomic apply, recovery scheduling and relevance checks, fault injection and production acceptance.
+* Historical parked.go and icq.go unchanged. Do not merge/deploy before full acceptance.
