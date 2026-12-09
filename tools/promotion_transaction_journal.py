@@ -527,7 +527,7 @@ def complete_active(transaction_id, bundle):
     if record["schema_version"] == 2:
         require(before["release_id"] == record["release_baseline"]["release_id"], "completion release ID changed")
     counts = verify_distribution(bundle / SEAL, record["bundle_sha256"],
-                                 repo, os.environ["GITHUB_STEP_SUMMARY"])
+                                 repo, os.environ["GITHUB_STEP_SUMMARY"], repair_cdn=recovering)
     require(counts == {"release": 43, "cdn": 38}, "incomplete delivery verification")
     require(delivery_snapshot(record, bundle, repo) == before, "delivery refs or metadata changed")
     require(authorize_publication(bundle, env) == (tx, commit, record), "completion identity changed")
