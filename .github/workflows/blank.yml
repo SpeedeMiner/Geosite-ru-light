@@ -703,9 +703,9 @@ jobs:
           test "$(go version | awk '{print $3}')" = go1.26.10
           mkdir "$RUNNER_TEMP/vpn-kit"
           (cd .vpn-pilot/geoip-release && sha256sum -c geoip_RU.dat.sha256sum)
-          (cd .vpn-pilot/upstream/.github/reachability/inventory && GOTOOLCHAIN=local CGO_ENABLED=0 go build -mod=mod -o "$RUNNER_TEMP/vpn-kit/vpn-inventory" .)
+          (cd .vpn-pilot/upstream/.github/reachability/inventory && GOTOOLCHAIN=local go build -mod=mod -o "$RUNNER_TEMP/vpn-kit/vpn-inventory" .)
           "$RUNNER_TEMP/vpn-kit/vpn-inventory" .vpn-pilot/geoip-release/geoip_RU.dat "$RUNNER_TEMP/vpn-kit/inventory.tsv"
-          (cd tools/utls-probe && GOTOOLCHAIN=local CGO_ENABLED=0 go build -mod=readonly -o "$RUNNER_TEMP/vpn-kit/utls-probe" .)
+          (cd tools/utls-probe && GOTOOLCHAIN=local go build -mod=readonly -o "$RUNNER_TEMP/vpn-kit/utls-probe" .)
       - name: Seal exact toolkit
         id: seal
         run: python3 tools/weekly_vpn_toolkit.py create "$RUNNER_TEMP/vpn-kit"
