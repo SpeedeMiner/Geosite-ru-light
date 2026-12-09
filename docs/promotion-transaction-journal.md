@@ -53,3 +53,28 @@ push, rollback, republish or cleanup is performed.
 - Add fault injection for each production write boundary and tested recovery of
   the exact sealed bundle, not a new build. Review retention and branch rules.
 - Keep promotion gates, immutable numbered releases and no-op semantics unchanged.
+
+## R4.2a — active lock and atomic application foundation
+
+The singleton `refs/heads/automation/promotion-active` is created atomically
+with the immutable transaction ref by `persist_prepared(..., activate=True)`.
+The default non-activating API remains available for isolated tests. A second
+transaction is refused. `apply_active(transaction_id)` verifies the exact
+journal and initiating run and pushes main and State together with Git
+`--atomic` and exact expected leases. There is no sequential fallback. A
+server-side hook rejecting either update rejects both; loss of confirmation
+requires observing the existing transaction, not creating a replacement.
+The lock remains after both refs move; that is not a delivery confirmation.
+
+The ordinary production workflow now checks for any active ref at build entry,
+again before ordinary publication, State prepare/push and Auto-promotion.
+A malformed active ref is still blocking. Failed remote queries are fatal.
+These are cooperative guards, not a GitHub server-side ACL; older workflow
+versions and external writers can bypass them. Normal production remains on
+the existing serialization group. No active ref is created by this PR's
+workflow; no activation/atomic-apply calls have been wired to Auto-promotion.
+The legacy transaction remains unchanged until the next integration step.
+Before enabling: add publisher authorization for the exact active transaction,
+verified delivery completion and durable marker, recovery for interrupted
+publication and explicit handling of stale/abandoned locks, and retest with
+R1/R2/R3 combined changes. Do not delete the active ref to bypass a failure.
