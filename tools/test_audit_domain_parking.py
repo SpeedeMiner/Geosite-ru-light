@@ -1,7 +1,9 @@
 import unittest
+from unittest.mock import patch
+from types import SimpleNamespace
 from audit_domain_parking import (alias_candidate, allowed_url, page_signals, public,
                                   recommendation, unicode_host, dns_parking_signals,
-                                  source_candidate, source_rule_host, deprecated_icq_section)
+                                  source_candidate, source_rule_host, deprecated_icq_section, dns, probe)
 
 class ParkingAuditTest(unittest.TestCase):
     def test_unicode_and_aliases(self):
@@ -18,6 +20,47 @@ class ParkingAuditTest(unittest.TestCase):
             ("<script>this domain is for sale</script><p>Live</p>", "RESPONDED"),
         ]:
             self.assertEqual(page_signals(html.encode(), {}, "https://example.com/", 200)[0], want)
+
+    def test_reg_ru_exact_expiry_notice(self):
+        html = ("<h1>Срок регистрации домена истек.</h1>"
+                "<p>Требуется продление, чтобы возобновить<br>работу домена и&nbsp;его сервисов.</p>")
+        status, _, markers = page_signals(html.encode(), {}, "https://xn--90aifd0az.shop/", 200)
+        self.assertEqual(status, "EXPIRED_SIGNAL")
+        self.assertEqual(markers[0]["id"], "expired_ru")
+        status, _, _ = page_signals(html.encode("cp1251"), {"content-type": "text/html; charset=windows-1251"},
+                                    "https://xn--90aifd0az.shop/", 200)
+        self.assertEqual(status, "EXPIRED_SIGNAL")
+
+    @patch("audit_domain_parking.subprocess.run")
+    def test_followup_ipv4_resolver_fallback(self, run):
+        run.side_effect = [SimpleNamespace(stdout="", returncode=0),
+                           SimpleNamespace(stdout="example.com. 60 IN AAAA 2606:4700::1", returncode=0),
+                           SimpleNamespace(stdout="", returncode=0),
+                           SimpleNamespace(stdout="example.com. 60 IN A 1.1.1.1", returncode=0)]
+        ips, evidence = dns("example.com", retry_ipv4=True)
+        self.assertEqual(ips, ["1.1.1.1", "2606:4700::1"])
+        self.assertEqual(evidence[-1]["resolver"], "1.1.1.1")
+        self.assertIn("+tcp", run.call_args.args[0])
+
+    @patch("audit_domain_parking.get_one")
+    @patch("audit_domain_parking.dns")
+    def test_http_evidence_separate_and_no_redirect(self, resolve, fetch):
+        resolve.return_value = (["1.1.1.1"], [])
+        fetch.return_value = ({"url": "http://example.com/", "http": 200, "curl_exit": 0,
+                               "headers": {}}, "Срок регистрации домена истёк".encode())
+        row = probe("example.com", diagnostic_http=True, retry_ipv4=True)
+        self.assertEqual(row["status"], "EXPIRED_SIGNAL")
+        self.assertTrue(row["diagnostic_only"])
+        self.assertFalse(row["authenticated_transport"])
+        fetch.return_value = ({"url": "http://example.com/", "http": 302, "curl_exit": 0,
+                               "headers": {"location": "http://other.example/"}}, b"")
+        fetch.reset_mock()
+        row = probe("example.com", diagnostic_http=True)
+        self.assertEqual(row["status"], "HTTP_REDIRECT")
+        fetch.assert_called_once()
+        self.assertEqual(allowed_url("http://example.com/", scheme="http"), "example.com")
+        with self.assertRaises(ValueError):
+            allowed_url("http://example.com/")
 
     def test_non_success_and_weak_signals(self):
         self.assertEqual(page_signals(b"this domain is for sale", {}, "https://example.com/", 403)[0], "WAF_OR_RESTRICTED")

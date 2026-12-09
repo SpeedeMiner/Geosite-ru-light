@@ -14,7 +14,16 @@ CANDIDATES = ("showmyip.biz", "showmyip.live", "showmyip.site", "t-atm.org",
 
 
 def examine(host):
-    row = {"host": host, "https": probe(host), "www_https": probe("www." + host)}
+    row = {"host": host, "https": probe(host, retry_ipv4=True),
+           "www_https": probe("www." + host, retry_ipv4=True)}
+    # Only reviewed expiry candidates reach this function.
+    # HTTP is additional unauthenticated evidence, never a registry decision.
+    signals = row["https"].get("dns_parking_signals", []) + row["www_https"].get("dns_parking_signals", [])
+    if any(m["id"] == "registrar_parking_dns" for m in signals):
+        for key, target, secure in (("http_diagnostic", host, "https"),
+                                    ("www_http_diagnostic", "www." + host, "www_https")):
+            if row[secure]["status"] not in ("EXPIRED_SIGNAL", "RESPONDED"):
+                row[key] = probe(target, retry_ipv4=True, diagnostic_http=True)
     dns = {}
     for target in (host, "www." + host, "mail." + host):
         for kind in ("A", "AAAA", "CNAME", "MX", "NS", "SOA"):

@@ -54,3 +54,18 @@ or temporary remote test refs created. A rollout decision requires
 separate controlled remote capability and delivery tests or explicit
 acceptance of that residual risk. Do not merge the overlapping historical
 drafts individually. No new human approvals for normal production cycles.
+
+
+## R10.9 follow-up: expiry evidence acquisition
+
+PR #114 attempt 1 parking follow-up failed on xn--90aifd0az.shop; attempt 2
+(run 48309347270) passed. In attempt 2 the apex HTTPS probe attempted
+2a00:f940:4::10, curl exit 7, zero body bytes; www had no resolved IP.
+Independent RDAP returned HTTP 200 registered. The existing expired_ru
+pattern already matches the supplied Russian expiry notice; the page
+was not retrieved by the runner. Add targeted bounded TCP IPv4 lookup
+fallback only in reviewed expiry follow-up, and separate plain-HTTP
+diagnostic evidence for registrar parking signals, no HTTP redirects,
+no TLS bypass, no changes to registry confirmation or retirement policy.
+Tests cover exact supplied notice, encoding, fallback and HTTP isolation.
+New CI pending; production remote recovery proof still outstanding.
