@@ -94,7 +94,14 @@ def augment(manifest,categories,reviews,excluded,state,new,*,fresh=False,pilot=F
     queue=dict(state.get("research_queue",{}))
     if not isinstance(queue,dict) or len(queue)>MAX_QUEUE:
         raise ValueError("invalid research backlog")
-    queue.update(new)
+    from build_domain_research_queue import merge_provenance
+    for host, metadata in new.items():
+        queue[host] = merge_provenance(queue.get(host, {}), metadata)
+    # Drop legacy CSP-only records with no recognized evidence. No State
+    # migration: cleanup happens only on the ordinary queue update.
+    queue = {h: dict(m, reasons=sorted(set(m["reasons"]) & ALLOWED_REASONS))
+             for h, m in queue.items()
+             if isinstance(m, dict) and set(m.get("reasons", [])) & ALLOWED_REASONS}
     daily=bool(manifest.get("cycle_key")) and not pilot
     targets={row["host"]:dict(row) for row in manifest["targets"]}
     if daily:
@@ -185,9 +192,16 @@ def main():
     if a.corporate and (a.corporate/"geosite_RU_discovery_review_queue.tsv").is_file():
         proof=core_snapshot(a.corporate)
         if proof is not None:
-            new=corporate_candidates(a.corporate/"geosite_RU_discovery_review_queue.tsv")
+            from discover_corporate_domains import read_policy
+            new=corporate_candidates(a.corporate/"geosite_RU_discovery_review_queue.tsv",
+                                     core_snapshot=proof, policy=read_policy(a.corporate/"policy.tsv"))
     for host,rationale in traffic_candidates().items():
-        new[host]={"reasons":["direct_traffic_candidate"],"signals":["DOCUMENTED_DIRECT"],"seeds":[],"evidence":rationale}
+        from build_domain_research_queue import merge_provenance
+        from datetime import datetime, timezone
+        seen = datetime.now(timezone.utc).isoformat()
+        new[host]=merge_provenance(new.get(host, {}),
+            {"reasons":["direct_traffic_candidate"],"signals":["DOCUMENTED_DIRECT"],
+             "seeds":[],"evidence":rationale,"first_seen_at":seen,"last_seen_at":seen})
     out=augment(manifest,categories,reviews,excluded,state,new,fresh=a.fresh,pilot=a.pilot)
     if a.calibration_pilot or a.russian_ca_pilot:
         if not a.pilot or os.environ.get("GITHUB_EVENT_NAME")!="pull_request":

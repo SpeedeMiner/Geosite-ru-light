@@ -71,7 +71,7 @@ class CorporateDiscoveryTests(unittest.TestCase):
         self.assertLessEqual(len(seeds), 35)
         hosts = {name: group for group, name in seeds}
         self.assertEqual(len(hosts), len(seeds))
-        self.assertEqual(len({group for group, _ in seeds}), 22)
+        self.assertEqual(len({group for group, _ in seeds}), 21)
         self.assertEqual(hosts["disk.yandex.ru"], "Yandex")
         self.assertEqual(hosts["api.disk.yandex.net"], "Yandex")
         self.assertEqual(hosts["seller.ozon.ru"], "Ozon")
@@ -134,6 +134,121 @@ class CorporateDiscoveryTests(unittest.TestCase):
         self.assertEqual(successes, 0)
         self.assertEqual(rows[0]["dns_checked"], "yes")
         self.assertEqual(rows[0]["matched_core_asns"], "")
+
+
+class P01Tests(unittest.TestCase):
+    def test_seed_policy_and_rank(self):
+        for root in ("ru", "su", "by", "kz", "yandex", "sber", "moscow"):
+            self.assertTrue(mod.is_valid_seed("seed." + root))
+            self.assertFalse(mod.is_target("seed." + root))
+        for host in ("habr.com", "forum.4pda.to", "stream.kick.com"):
+            self.assertFalse(mod.is_valid_seed(host))
+            self.assertFalse(mod.is_target(host))
+        signals = ["TLS_SAN", "CT_SAN", "HTML_PRECONNECT", "CSP", "CSP_REPORT_ONLY"]
+        rows = [(s, {"signals": {s}, "seeds": {"s"}}) for s in reversed(signals)]
+        self.assertEqual([s for s, _ in sorted(rows, key=mod.rank)], signals)
+
+    def test_san_gets_dns_slot_before_csp(self):
+        rows, _, _, _ = mod.discover([("X", "seed.ru")], [], {}, 1, 10, 1,
+            probe=lambda *_: (["san.example.net"], {"content-security-policy": "script-src a.example.net"}, b""),
+            resolver=lambda _: ["8.8.8.8"])
+        self.assertEqual([r["domain"] for r in rows if r["dns_checked"] == "yes"], ["san.example.net"])
+
+    def test_redirect_guard_and_pinned_context(self):
+        from unittest.mock import patch
+        for url in ("http://seed.ru/", "https://127.0.0.1/", "https://169.254.169.254/",
+                    "https://user@seed.ru/", "https://seed.ru:8443/"):
+            with self.assertRaises(ValueError):
+                mod.checked_url(url)
+        for ip in ("127.0.0.1", "10.0.0.1", "169.254.169.254", "168.63.129.16", "::1", "::ffff:127.0.0.1"):
+            self.assertFalse(mod.safe_public_ip(mod.ipaddress.ip_address(ip)))
+        with patch.object(mod, "public_dns_ips", return_value=["169.254.169.254"]), patch.object(mod.socket, "create_connection") as dial:
+            with self.assertRaises(OSError):
+                mod._probe_hop("https://metadata.example.net/", mod.time.monotonic()+1, mod.ssl.create_default_context())
+            dial.assert_not_called()
+        ctx = mod.russian_context()
+        self.assertEqual(ctx.verify_mode, mod.ssl.CERT_REQUIRED)
+        self.assertTrue(ctx.check_hostname)
+        self.assertFalse(ctx.verify_flags & getattr(mod.ssl, "VERIFY_X509_PARTIAL_CHAIN", 0))
+        with patch.object(mod, "pinned", side_effect=ValueError("wrong pin")):
+            with self.assertRaises(ValueError):
+                mod.russian_context()
+
+    def test_redirect_downgrade_and_budget(self):
+        from unittest.mock import patch
+        with patch.object(mod, "_probe_hop", return_value=([], {}, b"", "http://seed.ru/")) as hop:
+            with self.assertRaises(ValueError):
+                mod.probe_seed("seed.ru", 1)
+            self.assertEqual(hop.call_count, 1)
+        with patch.object(mod, "_probe_hop", return_value=([], {}, b"", "/again")) as hop:
+            with self.assertRaises(ValueError):
+                mod.probe_seed("seed.ru", 1)
+            self.assertEqual(hop.call_count, 3)
+        with patch.object(mod, "_probe_hop", side_effect=[
+                (["seed.ru", "san.example.net"], {}, b"", "https://canonical.example.net/"),
+                (["shared.example.net"], {}, b"", None)]):
+            sans, headers, _ = mod.probe_seed("seed.ru", 1)
+            self.assertEqual(sans, ["seed.ru", "san.example.net"])
+            self.assertEqual(headers["x-geosite-verified-redirect"], "canonical.example.net")
+
+    def test_actual_chain_and_hostname_validation(self):
+        # Real local TLS handshakes using fixture CA pins, no external network.
+        import ssl
+        import subprocess
+        from unittest.mock import patch
+        from verify_service_tls import certs
+        with tempfile.TemporaryDirectory() as d:
+            d = pathlib.Path(d)
+            def run(*args):
+                subprocess.run(["openssl", *map(str, args)], cwd=d,
+                               check=True, capture_output=True, timeout=15)
+            root = d/"russian_trusted_root_ca.pem"
+            sub = d/"russian_trusted_sub_ca.pem"
+            run("req","-x509","-newkey","rsa:2048","-nodes","-keyout","root.key",
+                "-out",root,"-days","2","-subj","/CN=Fixture Root",
+                "-addext","basicConstraints=critical,CA:TRUE",
+                "-addext","keyUsage=critical,keyCertSign,cRLSign")
+            run("req","-new","-newkey","rsa:2048","-nodes","-keyout","sub.key",
+                "-out","sub.csr","-subj","/CN=Fixture Intermediate")
+            (d/"sub.ext").write_text("basicConstraints=critical,CA:TRUE,pathlen:0\nkeyUsage=critical,keyCertSign,cRLSign\n")
+            run("x509","-req","-in","sub.csr","-CA",root,"-CAkey","root.key",
+                "-CAcreateserial","-days","2","-out",sub,"-extfile","sub.ext")
+            run("req","-new","-newkey","rsa:2048","-nodes","-keyout","leaf.key",
+                "-out","leaf.csr","-subj","/CN=seed.ru")
+            (d/"leaf.ext").write_text("basicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature,keyEncipherment\nextendedKeyUsage=serverAuth\nsubjectAltName=DNS:seed.ru\n")
+            run("x509","-req","-in","leaf.csr","-CA",sub,"-CAkey","sub.key",
+                "-CAcreateserial","-days","2","-out","leaf.pem","-extfile","leaf.ext")
+            with patch.object(mod,"CA_DIR",d), patch.object(mod,"RU_ROOT_SHA256",certs(root)[0][1]), patch.object(mod,"RU_SUB_SHA256",certs(sub)[0][1]):
+                trusted = mod.russian_context()
+            server = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+            # Deliberately omit the intermediate from the server chain.
+            server.load_cert_chain(str(d/"leaf.pem"),str(d/"leaf.key"))
+            def handshake(context, host):
+                ci,co,si,so = [ssl.MemoryBIO() for _ in range(4)]
+                client=context.wrap_bio(ci,co,server_hostname=host)
+                peer=server.wrap_bio(si,so,server_side=True)
+                done=[False,False]
+                for _ in range(20):
+                    for i,(obj,src,dst) in enumerate(((client,co,si),(peer,so,ci))):
+                        if not done[i]:
+                            try:
+                                obj.do_handshake()
+                                done[i]=True
+                            except ssl.SSLWantReadError:
+                                pass
+                        if src.pending:
+                            dst.write(src.read())
+                    if all(done):
+                        return
+                self.fail("handshake did not finish")
+            handshake(trusted,"seed.ru")
+            with self.assertRaises(ssl.SSLCertVerificationError):
+                handshake(trusted,"wrong.ru")
+            intermediate_only = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+            intermediate_only.verify_flags &= ~getattr(ssl,"VERIFY_X509_PARTIAL_CHAIN",0)
+            intermediate_only.load_verify_locations(cafile=str(sub))
+            with self.assertRaises(ssl.SSLCertVerificationError):
+                handshake(intermediate_only,"seed.ru")
 
 
 if __name__ == "__main__":

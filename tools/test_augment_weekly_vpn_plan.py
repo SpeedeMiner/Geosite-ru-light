@@ -47,3 +47,18 @@ class ResearchQueueTest(unittest.TestCase):
         self.assertIn("new.example.net",second["deferred_candidates"])
         tomorrow=augment(dict(manifest,cycle_key="2026-12-09"),cats,{},set(),state,new)
         self.assertNotEqual([r["host"] for r in tomorrow["targets"]],names)
+
+    def test_merge_and_purge_legacy_empty_reasons(self):
+        old = {"reasons":["corporate_san_or_seed"],"first_seen_at":"2026-12-01",
+               "last_seen_at":"2026-12-02","signals":["TLS_SAN"],"evidence":"original"}
+        new = {"reasons":["ru_asn_ip"],"first_seen_at":"2026-12-09",
+               "last_seen_at":"2026-12-09","signals":["CSP"],"evidence":"new"}
+        out = augment({"targets":[]},{"RU":{"domain_suffix":["ru"]}}, {}, set(),
+            {"domains":{},"research_queue":{"ok.example.net":old,"tracker.example.net":{"reasons":[]}}},
+            {"ok.example.net":new})
+        self.assertNotIn("tracker.example.net",out["research_queue"])
+        m=out["research_queue"]["ok.example.net"]
+        self.assertEqual(m["reasons"],["corporate_san_or_seed","ru_asn_ip"])
+        self.assertEqual(m["first_seen_at"],"2026-12-01")
+        self.assertEqual(m["last_seen_at"],"2026-12-09")
+        self.assertIn("original",m["evidence"])

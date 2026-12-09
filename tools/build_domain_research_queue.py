@@ -38,26 +38,58 @@ def url_for(domain: str, service: str) -> str:
     raise ValueError(service)
 
 
-def corporate_candidates(path):
-    """Retain concrete candidates with structured, bounded provenance."""
-    from weekly_vpn_plan import valid_host,compacted
-    from discover_corporate_domains import load_seeds
+def corporate_candidates(path, *, core_snapshot=None, policy=None, observed_at=None):
+    """Admit only priority rows backed by a recognized, nonempty reason."""
+    from datetime import datetime, timezone
+    import re
+    from discover_corporate_domains import load_seeds, is_target, CORE_CLASS
     seeds={host for _,host in load_seeds(Path("data/corporate_discovery_seeds.tsv"))}
+    observed_at = observed_at or datetime.now(timezone.utc).isoformat()
+    policy = policy or {}
     result={}
-    with path.open(newline="") as stream:
+    with path.open(newline="", encoding="utf-8") as stream:
         for row in csv.DictReader(stream,delimiter="\t"):
             host=row["domain"]
-            if (not valid_host(host) or compacted(host) or row["other_dat_categories"]
-                    or row["review_decision"]!="UNREVIEWED" or row["auto_direct"]!="NO"):
+            if (not is_target(host) or row["other_dat_categories"]
+                    or row["review_decision"]!="UNREVIEWED" or row["auto_direct"]!="NO"
+                    or row["review_priority"]!="PRIORITY_MANUAL_REVIEW"):
                 continue
-            signals=set(row["signals"].split(","))
-            # Exact verified seed names are serialized as "host (group)".
+            signals=set(row["signals"].split(",")) - {""}
             observed={cell.split(" (",1)[0] for cell in row["seeds"].split("; ")}
             verified=sorted(seeds & observed)
-            reasons=["corporate_san_or_seed"] if verified and signals&{"TLS_SAN","CT_SAN"} else []
-            result[host]={"reasons":reasons,"signals":sorted(signals),"seeds":verified,
-                          "evidence":row["evidence"][:2048]}
+            reasons={"corporate_san_or_seed"} if verified and signals&{"TLS_SAN","CT_SAN"} else set()
+            asns = set(row["matched_core_asns"].split(",")) - {""}
+            valid_core = (core_snapshot and row["dns_checked"] == "yes" and asns
+                          and all(re.fullmatch(r"AS[1-9][0-9]*", a)
+                                  and policy.get(int(a[2:]), (None,))[0] == CORE_CLASS for a in asns))
+            if valid_core:
+                reasons.add("ru_asn_ip")
+            if not reasons:
+                continue
+            entry={"reasons":sorted(reasons),"signals":sorted(signals),"seeds":verified,
+                   "evidence":row["evidence"][:2048],
+                   "first_seen_at":observed_at,"last_seen_at":observed_at}
+            if valid_core:
+                entry["matched_core_asns"] = sorted(asns)
+            result[host] = merge_provenance(result.get(host, {}), entry)
     return result
+
+
+def merge_provenance(old, new):
+    """Merge reasons and source metadata without replacing stronger evidence."""
+    merged = dict(old)
+    merged.update(new)
+    for key in ("reasons", "signals", "seeds", "matched_core_asns"):
+        if key in old or key in new:
+            merged[key] = sorted(set(old.get(key, [])) | set(new.get(key, [])))
+    for key, choose in (("first_seen_at", min), ("last_seen_at", max)):
+        values = [v for v in (old.get(key), new.get(key)) if v]
+        if values:
+            merged[key] = choose(values)
+    evidence = list(dict.fromkeys(v for v in (old.get("evidence"), new.get("evidence")) if v))
+    if evidence:
+        merged["evidence"] = "; ".join(evidence)[:2048]
+    return merged
 
 
 def main():

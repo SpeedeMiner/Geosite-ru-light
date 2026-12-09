@@ -233,7 +233,7 @@ func filterDiscoveryCandidates(rows []discoveredDomainRow, ru, block rules, revi
 		"priority_review": 0, "weak_external_dependencies": 0}
 	for _, row := range rows {
 		counts["observed"]++
-		if excluded4PDASubtree(row.Domain) || row.Domain == "habr.com" || strings.HasSuffix(row.Domain, ".habr.com") {
+		if excluded4PDASubtree(row.Domain) || row.Domain == "habr.com" || strings.HasSuffix(row.Domain, ".habr.com") || row.Domain == "stream.kick.com" || strings.HasSuffix(row.Domain, ".stream.kick.com") {
 			counts["4pda_excluded"]++
 			continue
 		}

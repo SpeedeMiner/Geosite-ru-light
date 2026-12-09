@@ -67,3 +67,31 @@ class CTTest(unittest.TestCase):
         self.assertFalse(calls)
         self.assertTrue(any(e["error"]=="CT: budget exhausted" for e in errors))
         self.assertIn("san.example.org",{r["domain"] for r in rows})
+
+    def test_compact_seed_rotation_and_excluded_candidates(self):
+        calls = []
+        def ct(seed):
+            calls.append(seed)
+            return [{"name_value": seed+"\napi.example.net\napi.ru\nstream.kick.com"}]
+        rows, errors, successes, _ = discover([("X", "seed.ru"), ("Y", "habr.com"), ("Z", "4pda.to")],
+            [], {}, 1, 10, 0, probe=lambda h,t: ([h],{},b""), ct_query=ct, max_ct=6)
+        self.assertEqual(calls, ["seed.ru"])
+        self.assertEqual([r["domain"] for r in rows], ["api.example.net"])
+        self.assertEqual(successes, 1)
+
+    def test_multitenant_psl_and_wildcards(self):
+        seed = "seed.example.co.uk"
+        same = [f"s{i}.example.co.uk" for i in range(60)]
+        self.assertIn(same[0], parse_ct([{"name_value":"\n".join([seed]+same)}],seed,normalize_domain))
+        distinct = [f"*.tenant{i}.co.uk" for i in range(50)]
+        self.assertEqual(parse_ct([{"name_value":"\n".join([seed,"candidate.example.net"]+distinct)}],seed,normalize_domain), [])
+        self.assertIn("candidate.example.net", parse_ct([{"name_value":"\n".join([seed,"candidate.example.net"]+distinct[:48])}],seed,normalize_domain))
+
+    def test_ct_error_degrades_collection(self):
+        from discover_corporate_domains import collection_status
+        from corporate_ct import CTUnavailable
+        def fail(seed):
+            raise CTUnavailable("HTTP 429")
+        _, errors, successes, _ = discover([("X","seed.ru")],[],{},1,10,0,
+            probe=lambda h,t: ([h],{},b""),ct_query=fail,max_ct=6)
+        self.assertEqual(collection_status(successes, 1, errors), "partial")

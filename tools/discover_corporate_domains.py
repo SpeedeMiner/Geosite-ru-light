@@ -21,9 +21,10 @@ import ssl
 import subprocess
 import time
 from datetime import datetime, timezone, date
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, urljoin
+from verify_service_tls import pinned, RU_ROOT_SHA256, RU_SUB_SHA256
 from weekly_vpn_plan import COMPACT_ROOTS
-from corporate_ct import query_ct, parse_ct, MAX_QUERIES, CTUnavailable, daily_seeds, CT_WALL_BUDGET, CT_QUERY_DEADLINE
+from corporate_ct import query_ct, parse_ct, MAX_QUERIES, CTUnavailable, daily_seeds, CT_WALL_BUDGET, CT_QUERY_DEADLINE, oversized_certificate
 
 CORE_CLASS = "CORE_CORPORATE"
 IP_ORIGINS = re.compile(r"\bAS(\d+)\b", re.IGNORECASE)
@@ -84,8 +85,31 @@ def candidate_domain(raw: str) -> str | None:
     return normalize_domain(host)
 
 
+BANNED = ("habr.com", "4pda.to", "stream.kick.com")
+NONPUBLIC_TLDS = {"local", "localhost", "internal", "invalid", "test", "example", "onion", "arpa"}
+
+
+def is_valid_seed(name: str) -> bool:
+    return (normalize_domain(name) == name and not name.rsplit(".", 1)[-1].isdigit()
+            and name.rsplit(".", 1)[-1] not in NONPUBLIC_TLDS
+            and not any(name == x or name.endswith("." + x) for x in BANNED))
+
+
 def is_target(name: str) -> bool:
-    return name.rsplit(".", 1)[-1] not in (EXCLUDED_TLDS | COMPACT_ROOTS) and not any(name==x or name.endswith("."+x) for x in ("habr.com","4pda.to"))
+    return is_valid_seed(name) and name.rsplit(".", 1)[-1] not in (EXCLUDED_TLDS | COMPACT_ROOTS)
+
+
+def rank(item):
+    name, data = item
+    weights = {"TLS_SAN": 5, "CT_SAN": 4, "HTML_PRECONNECT": 2,
+               "HTTPS_REDIRECT": 2, "CSP": 1, "CSP_REPORT_ONLY": 0}
+    return (-max(weights[x] for x in data["signals"]), -len(data["seeds"]), name)
+
+
+def collection_status(successes, total, errors):
+    if not successes:
+        return "no_seed_data"
+    return "complete" if successes == total and not errors else "partial"
 
 
 def read_policy(path: Path) -> dict[int, tuple[str, str]]:
@@ -145,13 +169,22 @@ def load_seeds(path: Path):
         if len(parts) != 2 or not parts[0].strip():
             raise ValueError(f"invalid seed row {n}")
         host = normalize_domain(parts[1])
-        if not host or host in seen:
+        if not host or not is_valid_seed(host) or host in seen:
             raise ValueError(f"duplicate/invalid seed host at line {n}")
         seen.add(host)
         result.append((parts[0].strip(), host))
     if not result or len(result) > 35:
         raise ValueError("expected 1-35 curated seed hosts")
     return result
+
+
+def safe_public_ip(ip):
+    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped:
+        ip = ip.ipv4_mapped
+    return (ip.is_global and not ip.is_multicast and not ip.is_reserved
+            and not ip.is_loopback and not ip.is_link_local and not ip.is_private
+            and ip != ipaddress.ip_address("168.63.129.16")
+            and not (isinstance(ip, ipaddress.IPv6Address) and (ip.sixtofour or ip.teredo)))
 
 
 def public_dns_ips(host: str) -> list[str]:
@@ -166,7 +199,7 @@ def public_dns_ips(host: str) -> list[str]:
             ip = ipaddress.ip_address(text.split("%", 1)[0])
         except ValueError:
             continue
-        if ip.is_global and not ip.is_multicast and not ip.is_reserved:
+        if safe_public_ip(ip):
             result.append(str(ip))
     return sorted(set(result), key=lambda x: (ipaddress.ip_address(x).version, x))
 
@@ -203,39 +236,117 @@ def parse_csp(headers: dict[str, str]) -> list[tuple[str, str, str]]:
     return signals
 
 
-def probe_seed(host: str, timeout: float) -> tuple[list[str], dict[str, str], bytes]:
-    """HTTPS 443 to resolved public address only; verified SNI; no redirects."""
+CA_DIR = Path(__file__).resolve().parent / "utls-probe" / "certs"
+UNKNOWN_AUTHORITY = {2, 18, 19, 20, 21}
+MAX_REDIRECTS = 2
+
+
+def russian_context():
+    # Isolated trust store; require a chain to the pinned self-signed root,
+    # never allow the intermediate alone to terminate verification.
+    root = pinned(CA_DIR / "russian_trusted_root_ca.pem", RU_ROOT_SHA256)
+    sub = pinned(CA_DIR / "russian_trusted_sub_ca.pem", RU_SUB_SHA256)
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    context.verify_flags &= ~getattr(ssl, "VERIFY_X509_PARTIAL_CHAIN", 0)
+    context.hostname_checks_common_name = False
+    context.load_verify_locations(cadata=(root + sub).decode("ascii"))
+    return context
+
+
+def checked_url(url):
+    if any(ord(c) <= 32 or ord(c) >= 127 or c == chr(92) for c in url):
+        raise ValueError("unsafe redirect URL")
+    u = urlsplit(url)
+    if (u.scheme != "https" or u.username is not None or u.password is not None
+            or u.port not in (None, 443) or not u.hostname or not is_valid_seed(u.hostname)):
+        raise ValueError("unsafe HTTPS redirect")
+    return u
+
+
+def _probe_hop(url, deadline, context):
+    u = checked_url(url)
+    host = u.hostname
     resolved = public_dns_ips(host)
-    if not resolved:
+    if not resolved or any(not safe_public_ip(ipaddress.ip_address(ip)) for ip in resolved):
         raise OSError("seed does not resolve to public IP")
-    context = ssl.create_default_context()
     errors = []
     for ip in resolved[:3]:
-        try:
-            with socket.create_connection((ip, 443), timeout=timeout) as tcp:
-                with context.wrap_socket(tcp, server_hostname=host) as conn:
-                    conn.settimeout(timeout)
-                    cert = conn.getpeercert()
-                    sans = [name for typ, name in cert.get("subjectAltName", [])
-                            if typ == "DNS"]
-                    request = (f"GET / HTTP/1.1\r\nHost: {host}\r\n"
-                               f"User-Agent: {USER_AGENT}\r\n"
-                               "Accept: text/html\r\nConnection: close\r\n\r\n")
-                    conn.sendall(request.encode("ascii"))
-                    response = http.client.HTTPResponse(conn)
-                    response.begin()
-                    headers: dict[str, str] = {}
-                    for key, value in response.getheaders():
-                        k = key.lower()
-                        if k in ("content-security-policy", "content-security-policy-report-only"):
-                            headers[k] = headers.get(k, "") + "\n" + value[:16000]
-                    content_type = response.getheader("Content-Type", "")
-                    body = response.read(96000) if "html" in content_type.lower() else b""
-                    return sans, headers, body
-        except (OSError, ssl.SSLError, http.client.HTTPException) as exc:
-            errors.append(type(exc).__name__)
+        trust = context
+        for attempt in range(2):
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise TimeoutError("seed budget exhausted")
+            try:
+                # Dial the validated numeric IP; never resolve again. Verify
+                # the URL hostname, not the IP, for both trust stores.
+                with socket.create_connection((ip, 443), timeout=min(remaining, 3)) as tcp:
+                    tcp.settimeout(max(0.001, min(3, deadline - time.monotonic())))
+                    with trust.wrap_socket(tcp, server_hostname=host) as conn:
+                        conn.settimeout(max(0.001, min(3, deadline - time.monotonic())))
+                        cert = conn.getpeercert()
+                        sans = [name for typ, name in cert.get("subjectAltName", []) if typ == "DNS"]
+                        if not sans:
+                            raise ssl.SSLError("missing DNS SAN")
+                        path = u.path or "/"
+                        if u.query:
+                            path += "?" + u.query
+                        request = (f"GET {path} HTTP/1.1\r\nHost: {host}\r\n"
+                                   f"User-Agent: {USER_AGENT}\r\n"
+                                   "Accept: text/html\r\nConnection: close\r\n\r\n")
+                        conn.sendall(request.encode("ascii"))
+                        response = http.client.HTTPResponse(conn)
+                        response.begin()
+                        if response.status in (301, 302, 303, 307, 308):
+                            location = response.getheader("Location")
+                            if not location:
+                                raise ValueError("redirect without Location")
+                            return sans, {}, b"", location
+                        headers = {}
+                        for key, value in response.getheaders():
+                            k = key.lower()
+                            if k in ("content-security-policy", "content-security-policy-report-only"):
+                                headers[k] = headers.get(k, "") + "\n" + value[:16000]
+                        content_type = response.getheader("Content-Type", "")
+                        body = response.read(96000) if "html" in content_type.lower() else b""
+                        return sans, headers, body, None
+            except ssl.SSLCertVerificationError as exc:
+                errors.append(f"TLS verify {exc.verify_code}")
+                if attempt == 0 and exc.verify_code in UNKNOWN_AUTHORITY:
+                    trust = russian_context()
+                    continue
+                break
+            except (OSError, http.client.HTTPException) as exc:
+                errors.append(type(exc).__name__)
+                break
     raise OSError("all HTTPS seed endpoints failed: " + ",".join(errors))
 
+
+def probe_seed(host: str, timeout: float) -> tuple[list[str], dict[str, str], bytes]:
+    """Strict HTTPS, at most two redirects; every hop independently verified."""
+    url = "https://" + host + "/"
+    deadline = time.monotonic() + 3 * timeout
+    context = ssl.create_default_context()
+    context.hostname_checks_common_name = False
+    original_sans = []
+    redirects = []
+    for hop in range(MAX_REDIRECTS + 1):
+        sans, headers, body, location = _probe_hop(url, deadline, context)
+        if hop == 0:
+            original_sans = sans
+        else:
+            redirects.append(checked_url(url).hostname)
+        if location is None:
+            # Only the seed's own certificate establishes seed co-SAN.
+            # Cross-site redirects are recorded as weak evidence, not ownership.
+            headers["x-geosite-verified-redirect"] = ",".join(redirects)
+            return original_sans, headers, body
+        if hop == MAX_REDIRECTS:
+            raise ValueError("HTTPS redirect limit exceeded")
+        if any(ord(c) <= 32 or ord(c) >= 127 or c == chr(92) for c in location):
+            raise ValueError("unsafe redirect Location")
+        url = urljoin(url, location)
+        checked_url(url)
+    raise AssertionError("unreachable")
 
 def core_matches(ips: list[str], prefixes, policy) -> tuple[list[str], list[str]]:
     matched = set()
@@ -257,9 +368,11 @@ def discover(seeds, prefixes, policy, timeout: float, max_candidates: int,
     errors: list[dict[str, str]] = []
     successes = 0
     ct_seeds = []
-    eligible_ct=daily_seeds((seed for _,seed in seeds if is_target(seed)),ct_day) if ct_day else None
+    eligible_ct=daily_seeds((seed for _,seed in seeds if is_valid_seed(seed)),ct_day) if ct_day else None
     def inspect(item):
         group, seed = item
+        if not is_valid_seed(seed):
+            return group, seed, None, "invalid or excluded seed"
         try:
             return group, seed, probe(seed, timeout), None
         except (OSError, ValueError) as exc:
@@ -274,13 +387,21 @@ def discover(seeds, prefixes, policy, timeout: float, max_candidates: int,
             continue
         sans, headers, body = fetched
         successes += 1
-        if is_target(seed) and (eligible_ct is None or seed in eligible_ct):
+        if eligible_ct is None or seed in eligible_ct:
             ct_seeds.append((group,seed))
         evidence = []
-        for domain in sans[:100]:
+        try:
+            shared = oversized_certificate(sans, normalize_domain)
+        except (OSError, ValueError) as exc:
+            errors.append({"seed": seed, "error": "SAN: " + str(exc)})
+            shared = True
+        for domain in ([] if shared else sans[:100]):
             name = candidate_domain(domain)
             if name:
                 evidence.append((name, "TLS_SAN", f"TLS SAN of {seed}"))
+        for name in headers.get("x-geosite-verified-redirect", "").split(","):
+            if name and name != seed:
+                evidence.append((name, "HTTPS_REDIRECT", f"verified HTTPS redirect from {seed}"))
         for name, source, directive in parse_csp(headers):
             evidence.append((name, source, f"{directive} header of {seed}"))
         if body:
@@ -330,12 +451,7 @@ def discover(seeds, prefixes, policy, timeout: float, max_candidates: int,
                 cell["signals"].add("CT_SAN")
                 cell["seeds"].add(seed+" ("+group+")")
                 cell["evidence"].add("CT co-SAN with exact verified seed "+seed)
-    # Prioritize site-declared dependencies and independent seed corroboration
-    # over single-cert co-tenancy. No threshold makes a candidate "approved".
-    def rank(item):
-        name, data = item
-        weights = {"CSP": 5, "HTML_PRECONNECT": 4, "CSP_REPORT_ONLY": 2, "TLS_SAN": 1, "CT_SAN": 0}
-        return (-max(weights[x] for x in data["signals"]), -len(data["seeds"]), name)
+    # Prefer certificate evidence before weak page dependencies.
     eligible = sorted({name for name in inventory if is_target(name)})
     eligible = [name for name in eligible if name not in discovered]
     reserved = min(max_inventory_dns, max_dns, max_candidates, len(eligible))
@@ -405,8 +521,7 @@ def main() -> int:
         writer = csv.DictWriter(stream, fieldnames=FIELDS, delimiter="\t", lineterminator="\n")
         writer.writeheader()
         writer.writerows(rows)
-    collection_state = ("complete" if successes == len(seeds)
-                        else "partial" if successes else "no_seed_data")
+    collection_state = collection_status(successes, len(seeds), errors)
     status = {
         "mode": "AUDIT_ONLY_NEVER_IMPORT",
         "collection_state": collection_state,
