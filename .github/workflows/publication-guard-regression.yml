@@ -1,0 +1,50 @@
+name: Publication guard regression (read-only)
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/blank.yml'
+      - '.github/workflows/publication-guard-regression.yml'
+      - 'tools/test_recovery_workflow.py'
+permissions:
+  contents: read
+jobs:
+  recovery:
+    if: ${{ false }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: exit 1
+  build:
+    needs: recovery
+    if: ${{ !cancelled() && needs.recovery.result == 'skipped' }}
+    runs-on: ubuntu-latest
+    outputs:
+      publish_allowed: ${{ steps.fixture.outputs.publish_allowed }}
+      release_identical: ${{ steps.fixture.outputs.release_identical }}
+    steps:
+      - id: fixture
+        run: |
+          echo "publish_allowed=true" >> "$GITHUB_OUTPUT"
+          echo "release_identical=false" >> "$GITHUB_OUTPUT"
+  publish:
+    needs: build
+    if: ${{ !cancelled() && needs.build.result == 'success' && github.event_name == 'pull_request' && needs.build.outputs.publish_allowed == 'true' && needs.build.outputs.release_identical == 'false' }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "Synthetic publication only; no credentials or writes"
+  post-publish:
+    needs: [build, publish]
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.build.result == 'success' && needs.publish.result == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "Synthetic delivery only"
+  assert-chain:
+    needs: [recovery, build, publish, post-publish]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    env:
+      RECOVERY: ${{ needs.recovery.result }}
+      BUILD: ${{ needs.build.result }}
+      PUBLISH: ${{ needs.publish.result }}
+      DELIVERY: ${{ needs.post-publish.result }}
+    steps:
+      - run: test "$RECOVERY:$BUILD:$PUBLISH:$DELIVERY" = skipped:success:success:success

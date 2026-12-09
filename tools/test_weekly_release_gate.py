@@ -54,23 +54,23 @@ class WeeklyReleaseGateTest(unittest.TestCase):
         for freshness in ("", "false"):
             with self.subTest(freshness=freshness):
                 code, output, summary = self.gate("schedule", 0, freshness)
-                self.assertEqual((code, output), (0, ""))
+                self.assertEqual((code, output), (0, "publish_allowed=false\n"))
                 self.assertIn("Publication skipped", summary)
 
     def test_unapproved_weekly_additions_keep_the_review_lane(self):
-        self.assertEqual(self.gate("schedule", 3, "true")[:2], (0, "review_pending=true\n"))
+        self.assertEqual(self.gate("schedule", 3, "true")[:2], (0, "review_pending=true\npublish_allowed=false\n"))
         self.assertEqual(self.gate("push", 3, "")[:2], (3, ""))
 
     def test_manual_full_gate_uses_live_review_policy(self):
-        self.assertEqual(self.gate("workflow_dispatch",3,"true",True)[:2],(0,"review_pending=true\n"))
-        self.assertEqual(self.gate("workflow_dispatch",0,"false",True)[:2],(0,""))
+        self.assertEqual(self.gate("workflow_dispatch",3,"true",True)[:2],(0,"review_pending=true\npublish_allowed=false\n"))
+        self.assertEqual(self.gate("workflow_dispatch",0,"false",True)[:2],(0,"publish_allowed=false\n"))
         self.assertEqual(self.gate("workflow_dispatch",1,"true",True)[:2],(1,""))
         self.assertEqual(self.gate("workflow_dispatch",0,"true",True)[:2],(0,"publish_allowed=true\n"))
-        self.assertEqual(self.gate("workflow_dispatch",0,"true",True,False)[:2],(0,""))
+        self.assertEqual(self.gate("workflow_dispatch",0,"true",True,False)[:2],(0,"publish_allowed=false\n"))
 
     def test_blocked_upstream_drift_is_review_only(self):
         for event, full in (("schedule", False), ("workflow_dispatch", True)):
-            self.assertEqual(self.gate(event, 4, "true", full)[:2], (0, "review_pending=true\nupstream_drift=true\n"))
+            self.assertEqual(self.gate(event, 4, "true", full)[:2], (0, "review_pending=true\nupstream_drift=true\npublish_allowed=false\n"))
         for event in ("push", "pull_request", "workflow_dispatch"):
             self.assertEqual(self.gate(event, 4, "true")[:2], (4, ""))
 
@@ -80,7 +80,7 @@ class WeeklyReleaseGateTest(unittest.TestCase):
         self.assertEqual(self.gate("schedule", 1, "true", research_pending=True)[:2],
                          (1, "review_pending=true\n"))
         self.assertEqual(self.gate("schedule", 0, "false", research_pending=True)[:2],
-                         (0, "review_pending=true\n"))
+                         (0, "review_pending=true\npublish_allowed=false\n"))
 
     def test_hard_failure_never_publishes(self):
         self.assertEqual(self.gate("schedule", 1, "true")[:2], (1, ""))
