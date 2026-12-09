@@ -387,13 +387,25 @@ jobs:
         if: steps.semantic_gate.outputs.publish_allowed == 'true' || steps.semantic_gate.outputs.review_pending == 'true' || env.FULL_WEEKLY_RUN == 'true'
         env:
           GEOSITE_ROUTING_ASSERTIONS: ${{ github.workspace }}/tests/routing_assertions.yaml
-        run: bash tools/build_geosite_srs.sh --dat "$OUTPUT_FILE"
+        env:
+          COMPARE_FORMATS: ${{ github.event_name == 'pull_request' && github.head_ref == 'perf/r8-parallel-formats' }}
+        run: |
+          set -euo pipefail
+          args=()
+          if [[ "$COMPARE_FORMATS" == true ]]; then args+=(--compare-sequential); fi
+          bash tools/build_geosite_srs.sh --dat "$OUTPUT_FILE" "${args[@]}"
 
       - name: Build and round-trip verify mihomo domain rule-sets
         if: steps.semantic_gate.outputs.publish_allowed == 'true' || steps.semantic_gate.outputs.review_pending == 'true' || env.FULL_WEEKLY_RUN == 'true'
         env:
           GEOSITE_ROUTING_ASSERTIONS: ${{ github.workspace }}/tests/routing_assertions.yaml
-        run: bash tools/build_geosite_mrs.sh --dat "$OUTPUT_FILE"
+        env:
+          COMPARE_FORMATS: ${{ github.event_name == 'pull_request' && github.head_ref == 'perf/r8-parallel-formats' }}
+        run: |
+          set -euo pipefail
+          args=()
+          if [[ "$COMPARE_FORMATS" == true ]]; then args+=(--compare-sequential); fi
+          bash tools/build_geosite_mrs.sh --dat "$OUTPUT_FILE" "${args[@]}"
 
       - name: Verify numbered release recovery
         id: numbered_recovery
