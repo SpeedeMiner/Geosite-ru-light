@@ -142,7 +142,7 @@ jobs:
         if: github.event_name == 'pull_request'
         run: |
           set -euo pipefail
-          if git diff --quiet HEAD^1 HEAD -- tools/weekly_vpn_toolkit.py tools/test_weekly_vpn_toolkit.py tools/weekly_vpn_requirements.txt tools/utls-probe .github/workflows/blank.yml; then
+          if git diff --quiet HEAD^1 HEAD -- tools/weekly_vpn_toolkit.py tools/test_weekly_vpn_toolkit.py tools/weekly_vpn_requirements.txt tools/weekly_vpn_transport_guards.py tools/test_weekly_vpn_transport_guards.py tools/weekly_vpn_utls.py tools/utls-probe .github/workflows/blank.yml; then
             echo "required=false" >> "$GITHUB_OUTPUT"
           else
             rc=$?
@@ -745,6 +745,8 @@ jobs:
           "$RUNNER_TEMP/vpn-roundtrip-venv/bin/python" -m unittest discover \
             -s .vpn-pilot/research/docs/research/2026-11-14-wide-post-v11-18/get-audit \
             -p test_vpnobratno_get.py -q
+          "$RUNNER_TEMP/vpn-roundtrip-venv/bin/python" tools/test_weekly_vpn_transport_guards.py \
+            "$PWD/.vpn-pilot/upstream/.github/reachability"
           echo "VPN toolkit and offline Python installation verified without VPN sessions"
 
   weekly-vpn-measure:
