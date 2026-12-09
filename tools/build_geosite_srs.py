@@ -142,7 +142,7 @@ def verify_assets(folder, names):
         raise ValueError("SRS checksum manifest does not match exported files")
 
 
-def build(categories, compiler, output, *, workers=2):
+def build(categories, compiler, output, *, workers=2, compare_sequential=False):
     output.mkdir(parents=True, exist_ok=True)
     names = [srs_name(category) for category in sorted(categories)]
     unexpected = {path.name for path in output.glob("geosite_*.srs")} - set(names)
@@ -150,7 +150,7 @@ def build(categories, compiler, output, *, workers=2):
         raise ValueError(f"use a clean output directory, found stale rule-sets: {sorted(unexpected)}")
     with tempfile.TemporaryDirectory(prefix=".geosite-srs-", dir=output) as tmp:
         work = Path(tmp)
-        compile_categories(categories, compiler, work, compile_and_check, srs_name, workers=workers)
+        compile_categories(categories, compiler, work, compile_and_check, srs_name, workers=workers, compare_sequential=compare_sequential)
         (work / CHECKSUM).write_text("".join(checksum_lines(work, names)), encoding="ascii")
         for name in [*names, CHECKSUM]:
             (work / name).replace(output / name)
@@ -163,11 +163,12 @@ def main():
     parser.add_argument("--output-dir", type=Path, default=Path("."))
     parser.add_argument("--sing-box", default="sing-box")
     parser.add_argument("--workers", type=int, choices=range(1, MAX_WORKERS+1), default=2)
+    parser.add_argument("--compare-sequential", action="store_true")
     args = parser.parse_args()
     try:
         categories = parse_dat(args.dat)
         if args.mode == "build":
-            build(categories, args.sing_box, args.output_dir, workers=args.workers)
+            build(categories, args.sing_box, args.output_dir, workers=args.workers, compare_sequential=args.compare_sequential)
         else:
             names = [srs_name(category) for category in sorted(categories)]
             verify_assets(args.output_dir, names)
