@@ -9,8 +9,13 @@ import platform
 import re
 import subprocess
 import sys
+import sysconfig
 
 FILES=("utls-probe","vpn-inventory","inventory.tsv")
+WHEEL=re.compile(r"[A-Za-z0-9_.+-]+[.]whl")
+REQUIREMENTS=Path("tools/weekly_vpn_requirements.txt")
+MAX_WHEELS=64
+MAX_WHEEL_BYTES=128*1024*1024
 PINS={
     ".vpn-pilot/research":"c84fc559733525194da3f899cc5b10bc8a1bdebf",
     ".vpn-pilot/upstream":"30e797f05ddb8e38ccc2c44938b64846b4fce2fb",
@@ -57,13 +62,33 @@ def context(env=None):
     require(all(revision(p)==sha for p,sha in PINS.items()),"pinned checkout mismatch")
     require(platform.system()=="Linux" and platform.machine()=="x86_64","unsupported toolkit platform")
     return dict(result,pins=PINS,platform="linux-amd64",go="1.26.10",
-                inputs={name:identity(GEOIP/name) for name in INPUTS})
+                inputs={name:identity(GEOIP/name) for name in INPUTS},
+                python=dict(implementation=sys.implementation.name,version=list(sys.version_info[:3]),
+                            abi=sys.implementation.cache_tag,platform=sysconfig.get_platform()),
+                requirements=identity(REQUIREMENTS))
+
+
+def inventory(directory, *, sealed):
+    expected=set(FILES)|{"wheelhouse"}|({"manifest.json"} if sealed else set())
+    require({p.name for p in directory.iterdir()}==expected,"unexpected toolkit contents")
+    wheels=directory/"wheelhouse"
+    require(wheels.is_dir() and not wheels.is_symlink(),"invalid wheelhouse directory")
+    paths=sorted(wheels.iterdir())
+    require(0<len(paths)<=MAX_WHEELS,"invalid wheel count")
+    result={name:identity(directory/name) for name in FILES}
+    total=0
+    for path in paths:
+        require(WHEEL.fullmatch(path.name),"unexpected wheelhouse file")
+        item=identity(path)
+        total+=item["size"]
+        require(total<=MAX_WHEEL_BYTES,"wheelhouse exceeds size limit")
+        result["wheelhouse/"+path.name]=item
+    return result
 
 
 def create(directory):
     require(directory.is_dir() and not directory.is_symlink(),"invalid toolkit directory")
-    require({p.name for p in directory.iterdir()}==set(FILES),"unexpected toolkit contents")
-    record=dict(schema=1,context=context(),files={name:identity(directory/name) for name in FILES})
+    record=dict(schema=2,context=context(),files=inventory(directory,sealed=False))
     raw=canonical(record)
     with (directory/"manifest.json").open("xb") as f:
         f.write(raw)
@@ -73,20 +98,19 @@ def create(directory):
 def verify(directory,expected):
     require(isinstance(expected,str) and SHA.fullmatch(expected),"missing independent toolkit manifest digest")
     require(directory.is_dir() and not directory.is_symlink(),"invalid toolkit directory")
-    require({p.name for p in directory.iterdir()}==set(FILES)|{"manifest.json"},"unexpected toolkit contents")
     path=directory/"manifest.json"
     require(path.is_file() and not path.is_symlink() and 0<path.stat().st_size<65536,"invalid toolkit manifest")
     raw=path.read_bytes()
     require(hashlib.sha256(raw).hexdigest()==expected,"toolkit manifest digest mismatch")
     record=json.loads(raw)
     require(canonical(record)==raw and set(record)=={"schema","context","files"}
-            and type(record["schema"]) is int and record["schema"]==1,"invalid toolkit schema")
+            and type(record["schema"]) is int and record["schema"]==2,"invalid toolkit schema")
     require(record["context"]==context(),"toolkit run, platform or source mismatch")
-    require(record["files"]=={name:identity(directory/name) for name in FILES},"toolkit bytes mismatch")
+    require(record["files"]==inventory(directory,sealed=True),"toolkit bytes mismatch")
     # Do not change executable permissions until every input has passed.
     for name in FILES[:2]:
         (directory/name).chmod(0o700)
-    print("VPN toolkit verified: same run, attempt, pinned inputs, all three files")
+    print("VPN toolkit verified: same run, attempt, pinned inputs, binaries and Python wheels")
 
 
 def main():
