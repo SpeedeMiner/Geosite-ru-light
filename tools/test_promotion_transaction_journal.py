@@ -728,6 +728,39 @@ class JournalTest(unittest.TestCase):
             journal.validate_targets(self.record)
         self.refs_unchanged()
 
+    def test_atomic_capability_absent_never_falls_back_to_sequential(self):
+        def atomic(enabled):
+            self.git("--git-dir",str(self.remote),"config","receive.advertiseAtomic",
+                     "true" if enabled else "false")
+        atomic(False)
+        with self.assertRaisesRegex(RuntimeError,"git push failed"):
+            self.activate()
+        self.refs_unchanged()
+        journal.require_idle()
+        self.assertIsNone(journal.remote_sha(journal.PREFIX+journal.identity(self.record)))
+        atomic(True)
+        tx,commit=self.activate()
+        atomic(False)
+        with self.assertRaisesRegex(RuntimeError,"git push failed"):
+            self.apply_active(tx)
+        self.refs_unchanged()
+        self.assertEqual(journal.remote_sha(journal.ACTIVE),commit)
+        atomic(True)
+        self.assertEqual(self.apply_active(tx),
+                         (self.record["target_main"],self.record["target_state"]))
+
+    def test_atomic_capability_absent_at_completion_retains_active(self):
+        tx,commit,raw,metadata=self.prepare_delivery()
+        self.git("--git-dir",str(self.remote),"config","receive.advertiseAtomic","false")
+        with self.assertRaisesRegex(RuntimeError,"git push failed"):
+            self.complete_fixture(tx,metadata,{"release":43,"cdn":38})
+        self.assertEqual(journal.remote_sha(journal.ACTIVE),commit)
+        self.assertIsNone(journal.remote_sha(journal.COMPLETED+tx))
+        self.git("--git-dir",str(self.remote),"config","receive.advertiseAtomic","true")
+        done=self.complete_fixture(tx,metadata,{"release":43,"cdn":38})
+        self.assertEqual(journal.remote_sha(journal.COMPLETED+tx),done)
+        journal.require_idle()
+
 
 if __name__ == "__main__":
     unittest.main()
