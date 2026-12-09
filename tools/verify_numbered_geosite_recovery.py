@@ -53,7 +53,8 @@ def asset_pins(folder):
 
 def replay(root, snapshot, work):
     work.mkdir()
-    for part in ("data", "local", "tools"):
+    # The filter imports checked-in Go packages from internal/.
+    for part in ("data", "local", "tools", "internal"):
         shutil.copytree(root / part, work / part, ignore=shutil.ignore_patterns("__pycache__"))
     for name in ("go.mod", "go.sum"):
         shutil.copyfile(root / name, work / name)
@@ -72,6 +73,28 @@ def replay(root, snapshot, work):
     (work / CHECK).write_text(f'{digest(work / DAT)}  {DAT}\n', encoding="ascii")
 
 
+def verify_archive_replay(root, tmp):
+    """Reproduce the current five core assets, without authorizing publication."""
+    candidate = asset_pins(root)
+    archive, snapshot, work = tmp / "inputs.zip", tmp / "restored", tmp / "replay"
+    # The archive API resolves its default lock relative to the caller's cwd.
+    # The caller is always the source root for both CLI entrypoints.
+    require(root == Path.cwd(), "replay source must be the current directory")
+    create(root, root / "domain-list-community", archive)
+    restore(archive, snapshot)
+    replay(root, snapshot, work)
+    for name, observed in asset_pins(work).items():
+        require(candidate[name] == observed, f"archive replay differs: {name}")
+    return candidate, digest(archive)
+
+
+def replay_current():
+    """Read-only CI regression for locked inputs, regardless of numbered DAT pin."""
+    with tempfile.TemporaryDirectory(prefix="geosite-replay-current-") as directory:
+        verify_archive_replay(Path.cwd(), Path(directory))
+    print("Current locked input recovery: all five core assets match after offline replay")
+
+
 def check(tag, sha, previous, report, previous_files=None):
     selection(tag, sha, previous)
     root = Path.cwd()
@@ -79,22 +102,16 @@ def check(tag, sha, previous, report, previous_files=None):
     if digest(root / DAT) != sha:
         print(f"Recovery proof not required: candidate is not approved snapshot {tag}")
         return
-    candidate = asset_pins(root)
     with tempfile.TemporaryDirectory(prefix="geosite-numbered-recovery-") as directory:
         tmp = Path(directory)
-        archive, snapshot, work = tmp / "inputs.zip", tmp / "restored", tmp / "replay"
-        create(root, root / "domain-list-community", archive)
-        restore(archive, snapshot)
-        replay(root, snapshot, work)
-        for name, observed in asset_pins(work).items():
-            require(candidate[name] == observed, f"archive replay differs: {name}")
+        candidate, archive_sha = verify_archive_replay(root, tmp)
 
         baseline = stage_release(previous, tmp / "rollback", source=previous_files)
         receipt = {
             "schema": 1, "tag": tag, "candidate_assets": candidate,
             "baseline_tag": previous, "baseline_commit": baseline["commit"],
             "baseline_assets": baseline["assets"], "inputs_lock_sha256": digest(LOCK),
-            "input_archive_sha256": digest(archive),
+            "input_archive_sha256": archive_sha,
         }
     with report.open("x", encoding="utf-8") as output:
         output.write(json.dumps(receipt, indent=2, sort_keys=True) + "\n")
@@ -120,6 +137,7 @@ def verify_receipt(tag, sha, previous, bundle, expected_receipt_sha, receipt_pat
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     modes = parser.add_subparsers(dest="mode", required=True)
+    modes.add_parser("replay-current", help="verify current locked assets without a release receipt")
     preflight = modes.add_parser("check")
     publish = modes.add_parser("verify-receipt")
     for mode in (preflight, publish):
@@ -133,7 +151,9 @@ def main():
     publish.add_argument("receipt_sha")
     args = parser.parse_args()
     try:
-        if args.mode == "check":
+        if args.mode == "replay-current":
+            replay_current()
+        elif args.mode == "check":
             check(args.tag, args.dat_sha, args.previous_tag, args.receipt, args.previous_files)
         else:
             verify_receipt(args.tag, args.dat_sha, args.previous_tag, args.bundle,
