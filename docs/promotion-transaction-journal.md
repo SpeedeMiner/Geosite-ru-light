@@ -148,3 +148,46 @@ remain R4.3b. A paused repository stays paused until a reviewed recovery lane
 exists. No automatic repair of ambiguous starter assets; no numbered release
 writes. Do not merge the integrated R4 series before these gates and combined
 CI pass.
+
+## R4.3b — explicit recovery dispatch for committed transactions
+
+The main workflow accepts a string `recovery_transaction` input (exact 64-hex
+transaction ID). On a main workflow_dispatch with this input, the normal
+build and dependent jobs are skipped. The recovery job shares the same
+workflow-level production concurrency group. It requires the real event
+payload to select that exact transaction and disallows full_weekly_run and
+promotion_publish_only. A new run/attempt is recorded honestly; the old
+run identity is not spoofed. Existing schedule and ordinary dispatch paths
+are unchanged.
+
+Only a schema-2 active journal with both exact target refs and an exact
+target-main checkout may be resumed. Restore the 43 files and seal directly
+from Git, validate all existing release assets against old/new digests and
+check the original release ID, old/new tag and original/exact child raw
+branch. Revalidate the actual release metadata snapshot used by the shell
+publisher, pin the raw clone revision and recheck before rolling uploads.
+Missing DAT is allowed only in this recovery lane, after journal validation;
+ordinary publication still requires the DAT anchor. Use rolling-only mode,
+never numbered publication. Unchanged files are not uploaded. The existing
+publisher's idempotent uploads and obsolete ruleset removal are reused.
+Recheck after publishing and require full delivery (43 + 38 downloads)
+before atomically writing completion and clearing the lock. The completion
+receipt includes the original run and the recovery run/attempt.
+
+After deployment and separate authorization, invocation is via Actions >
+Build Ultimate Light RU Geosite > Run workflow (main), with only the exact
+recovery_transaction input populated. This PR does NOT execute that dispatch.
+
+Limits: PREPARED (neither ref updated), legacy partial-main commits,
+changed refs, unknown digests, missing/invalid baseline and starter assets
+with null digest remain blocked for reviewed manual reconciliation. A lost
+completion acknowledgment leaves the durable completion ref readable, but
+this entrypoint does not automatically report an already completed transaction
+as success. API and Git ref checks are not atomic against external privileged
+writers; the serialized workflow contract is mandatory. This lane does not
+create another journal or re-run semantic validation against new inputs.
+No automatic scheduled recovery or blind rollback is introduced. Tests use
+local Git and mocked remote transport, not live GitHub release mutations.
+Before activation, combine and retest R1–R4, review GitHub branch rules and
+actual atomic multi-ref support, and design a supervised PREPARED recovery /
+abandonment path. Never clear the active pointer merely to bypass failure.
