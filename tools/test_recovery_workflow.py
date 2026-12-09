@@ -1,5 +1,8 @@
 """Static recovery lane contract; GitHub runtime semantics are tested separately."""
 import re
+import os
+import subprocess
+import textwrap
 import unittest
 from pathlib import Path
 
@@ -33,7 +36,7 @@ class RecoveryWorkflowTests(unittest.TestCase):
 
     def test_normal_jobs_depend_on_build_or_its_descendants(self):
         reachable={"build"}
-        pending={"publish","post-publish","corporate-audit","weekly-vpn-plan","weekly-vpn-kit",
+        pending={"publish","post-publish","publication-check","corporate-audit","weekly-vpn-plan","weekly-vpn-kit",
                  "weekly-vpn-measure","weekly-vpn-collect","weekly-vpn-quarantine",
                  "weekly-review","auto-promotion"}
         while pending:
@@ -47,3 +50,26 @@ class RecoveryWorkflowTests(unittest.TestCase):
             reachable.update(ready)
             pending-=ready
         self.assertIn("!(github.event_name == 'workflow_dispatch' && inputs.recovery_transaction != '')",job("schedule-alert"))
+
+    def test_publication_disposition_shell_contract(self):
+        check=job("publication-check")
+        self.assertIn("!cancelled()",check)
+        self.assertIn("needs.build.result == 'success'",check)
+        self.assertIn("needs.publication-check.result == 'success'",job("auto-promotion"))
+        script=textwrap.dedent(check.split("        run: |\n",1)[1])
+        for allowed, identical, publish, delivery, ok in (
+            ("true","false","success","success",True),
+            ("true","true","skipped","skipped",True),
+            ("false","","skipped","skipped",True),
+            ("true","false","skipped","skipped",False),
+            ("true","","skipped","skipped",False),
+            ("","","skipped","skipped",False),
+            ("false","true","skipped","skipped",False),
+            ("true","false","success","skipped",False),
+            ("true","false","failure","skipped",False),
+        ):
+            with self.subTest(allowed=allowed,identical=identical,publish=publish,delivery=delivery):
+                result=subprocess.run(["bash","-c",script],env=dict(os.environ,ALLOWED=allowed,
+                    IDENTICAL=identical,PUBLISH_RESULT=publish,DELIVERY_RESULT=delivery),
+                    capture_output=True,text=True)
+                self.assertEqual(result.returncode==0,ok,result.stdout+result.stderr)

@@ -43,9 +43,10 @@ class WorkflowConcurrencyTest(unittest.TestCase):
             {p.name for p in paths.iterdir() if p.suffix in (".yml", ".yaml")},
             {"blank.yml", "domain-parking-audit.yml",
              "launch-weekly-rehearsal-2026-12-05.yml",
-             "schedule-watchdog.yml", "source-lock-proposal.yml"},
+             "schedule-watchdog.yml", "source-lock-proposal.yml",
+             "publication-guard-regression.yml"},
         )
-        for name in ("schedule-watchdog.yml","source-lock-proposal.yml"):
+        for name in ("schedule-watchdog.yml","source-lock-proposal.yml","publication-guard-regression.yml"):
             observer=(paths/name).read_text(encoding="utf-8")
             self.assertRegex(observer,r"(?m)^permissions:\n  contents: read$")
             self.assertNotRegex(observer,r"(?m)^\s+\w[\w-]*: write$")

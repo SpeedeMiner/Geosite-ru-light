@@ -18,7 +18,8 @@ class PromotionWorkflowTest(unittest.TestCase):
     def condition(self, expression, event, *, full=False, publish_only=False,
                   ref="refs/heads/main", same_repo=True, labels=(), cancelled=False,
                   results=None, targets="true", head_ref="fix/isolate-manual-auto-promotion",
-                  semantic_outcome="success", vpn_batches="[1]", mode_output=None):
+                  semantic_outcome="success", vpn_batches="[1]", mode_output=None,
+                  publish_allowed="true", release_identical="false"):
         results = results or {}
         values = {
             "github.event_name": event,
@@ -31,9 +32,11 @@ class PromotionWorkflowTest(unittest.TestCase):
             "github.event.pull_request.labels.*.name": labels,
             "steps.semantic_gate.outcome": semantic_outcome,
             "needs.build.outputs.vpn_batches": vpn_batches,
+            "needs.build.outputs.publish_allowed": publish_allowed,
+            "needs.build.outputs.release_identical": release_identical,
             "needs.weekly-vpn-plan.outputs.has_targets": targets,
         }
-        for job in ("build", "publish", "post-publish", "corporate-audit", "weekly-vpn-kit", *VPN_JOBS):
+        for job in ("build", "publish", "post-publish", "publication-check", "corporate-audit", "weekly-vpn-kit", *VPN_JOBS):
             values[f"needs.{job}.result"] = results.get(job, "success")
 
         functions = {
@@ -144,7 +147,7 @@ class PromotionWorkflowTest(unittest.TestCase):
         for publish in ("success", "skipped"):
             results = dict(skipped, publish=publish, **{"post-publish": publish})
             self.assertTrue(self.condition(expression, "workflow_dispatch", results=results))
-            for job in ("build", "publish", "post-publish", *VPN_JOBS):
+            for job in ("build", "publish", "post-publish", "publication-check", *VPN_JOBS):
                 for result in ("failure", "cancelled"):
                     self.assertFalse(self.condition(expression, "workflow_dispatch",
                                                     results={**results, job: result}))
@@ -156,3 +159,21 @@ class PromotionWorkflowTest(unittest.TestCase):
         self.assertFalse(self.condition(expression, "workflow_dispatch"))
         for event in ("pull_request", "push"):
             self.assertFalse(self.condition(expression, event, results=skipped, labels=("vpn-live-test",)))
+
+    def test_publish_and_delivery_explicit_status_and_outputs(self):
+        publish = job_condition("publish")
+        delivery = job_condition("post-publish")
+        for event in ("push", "schedule", "workflow_dispatch"):
+            self.assertTrue(self.condition(publish, event))
+            self.assertTrue(self.condition(delivery, event))
+            for invalid in ("", "true", "unknown"):
+                self.assertFalse(self.condition(publish, event, release_identical=invalid))
+            for invalid in ("", "false", "unknown"):
+                self.assertFalse(self.condition(publish, event, publish_allowed=invalid))
+            for result in ("failure", "cancelled", "skipped"):
+                self.assertFalse(self.condition(publish, event, results={"build": result}))
+                self.assertFalse(self.condition(delivery, event, results={"publish": result}))
+            self.assertFalse(self.condition(publish, event, cancelled=True))
+            self.assertFalse(self.condition(delivery, event, cancelled=True))
+        self.assertFalse(self.condition(publish, "pull_request"))
+        self.assertFalse(self.condition(delivery, "pull_request"))

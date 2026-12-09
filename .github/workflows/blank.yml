@@ -481,19 +481,23 @@ jobs:
           if [ "$RESULT" = 3 ] && { [ "$GITHUB_EVENT_NAME" = schedule ] || [ "${FULL_WEEKLY_RUN:-false}" = true ]; }; then
             test -s geosite_RU_semantic_delta.md
             echo "review_pending=true" >> "$GITHUB_OUTPUT"
+            echo "publish_allowed=false" >> "$GITHUB_OUTPUT"
             echo "### New RU rules need manual approval. Publication skipped." >> "$GITHUB_STEP_SUMMARY"
           elif [ "$RESULT" = 4 ] && { [ "$GITHUB_EVENT_NAME" = schedule ] || [ "${FULL_WEEKLY_RUN:-false}" = true ]; }; then
             test -s geosite_RU_semantic_delta.md
             echo "review_pending=true" >> "$GITHUB_OUTPUT"
             echo "upstream_drift=true" >> "$GITHUB_OUTPUT"
+            echo "publish_allowed=false" >> "$GITHUB_OUTPUT"
             echo "### Upstream semantic drift blocked publication; research uses the independently approved rolling DAT." >> "$GITHUB_STEP_SUMMARY"
           elif [ "$RESULT" != 0 ]; then
             exit "$RESULT"
           else
             test -s geosite_RU_semantic_delta.md
             if { [ "$GITHUB_EVENT_NAME" = schedule ] || [ "${FULL_WEEKLY_RUN:-false}" = true ]; } && [ "$LIVE_SOURCES_FRESH" != true ]; then
+              echo "publish_allowed=false" >> "$GITHUB_OUTPUT"
               echo "### Not all live sources were freshly verified. Publication skipped." >> "$GITHUB_STEP_SUMMARY"
             elif [ "${FULL_WEEKLY_RUN:-false}" = true ] && [ "$(sha256sum "$OUTPUT_FILE" | cut -d' ' -f1)" != "$ACTUAL_SHA" ]; then
+              echo "publish_allowed=false" >> "$GITHUB_OUTPUT"
               echo "### Rehearsal DAT differs from published baseline. Publication skipped." >> "$GITHUB_STEP_SUMMARY"
             else
               echo "publish_allowed=true" >> "$GITHUB_OUTPUT"
@@ -883,7 +887,7 @@ jobs:
 
   publish:
     needs: build
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && needs.build.outputs.publish_allowed == 'true' && needs.build.outputs.release_identical != 'true'
+    if: ${{ !cancelled() && needs.build.result == 'success' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && needs.build.outputs.publish_allowed == 'true' && needs.build.outputs.release_identical == 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -1231,7 +1235,7 @@ jobs:
   weekly-vpn-quarantine:
     # Write only state to a separate fast-forward branch; never execute code from it.
     needs: [build, weekly-vpn-measure, weekly-vpn-collect]
-    if: (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main')) && github.ref == 'refs/heads/main' && needs.weekly-vpn-measure.result == 'success' && needs.weekly-vpn-collect.result == 'success'
+    if: ${{ !cancelled() && needs.build.result == 'success' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main')) && github.ref == 'refs/heads/main' && needs.weekly-vpn-measure.result == 'success' && needs.weekly-vpn-collect.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -1295,7 +1299,7 @@ jobs:
   weekly-review:
     # Only trusted scheduled builds can invoke this write-capable job.
     needs: build
-    if: (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main')) && github.ref == 'refs/heads/main' && needs.build.outputs.review_pending == 'true'
+    if: ${{ !cancelled() && needs.build.result == 'success' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main')) && github.ref == 'refs/heads/main' && needs.build.outputs.review_pending == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -1399,7 +1403,7 @@ jobs:
 
   post-publish:
     needs: [build, publish]
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && needs.build.result == 'success' && needs.publish.result == 'success'
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && needs.build.result == 'success' && needs.publish.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -1418,10 +1422,33 @@ jobs:
         run: python3 tools/verify_geosite_distribution.py dist/release-bundle.sha256sum
 
 
+  publication-check:
+    needs: [build, publish, post-publish]
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && needs.build.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Require explicit publication disposition
+        env:
+          ALLOWED: ${{ needs.build.outputs.publish_allowed }}
+          IDENTICAL: ${{ needs.build.outputs.release_identical }}
+          PUBLISH_RESULT: ${{ needs.publish.result }}
+          DELIVERY_RESULT: ${{ needs.post-publish.result }}
+        run: |
+          set -euo pipefail
+          case "$ALLOWED:$IDENTICAL:$PUBLISH_RESULT:$DELIVERY_RESULT" in
+            true:false:success:success) echo "Publication and delivery jobs succeeded" ;;
+            true:true:skipped:skipped) echo "Verified full-bundle no-op" ;;
+            false::skipped:skipped) echo "Publication explicitly blocked by semantic/freshness gate" ;;
+            *) echo "::error::Unexpected publication disposition: $ALLOWED:$IDENTICAL:$PUBLISH_RESULT:$DELIVERY_RESULT"; exit 1 ;;
+          esac
+
   auto-promotion:
     # PRs have no write lane. A default run is dry-run even on trusted main.
-    needs: [build, publish, post-publish, weekly-vpn-plan, weekly-vpn-measure, weekly-vpn-collect, weekly-vpn-quarantine]
-    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && needs.build.result == 'success' && ((needs.publish.result == 'success' && needs.post-publish.result == 'success') || (needs.publish.result == 'skipped' && needs.post-publish.result == 'skipped')) && (((github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main')) && needs.weekly-vpn-plan.result == 'success' && needs.weekly-vpn-measure.result == 'success' && needs.weekly-vpn-collect.result == 'success' && needs.weekly-vpn-quarantine.result == 'success') || (github.event_name == 'workflow_dispatch' && !inputs.full_weekly_run && !inputs.promotion_publish_only && needs.weekly-vpn-plan.result == 'skipped' && needs.weekly-vpn-measure.result == 'skipped' && needs.weekly-vpn-collect.result == 'skipped' && needs.weekly-vpn-quarantine.result == 'skipped')) }}
+    needs: [build, publish, post-publish, publication-check, weekly-vpn-plan, weekly-vpn-measure, weekly-vpn-collect, weekly-vpn-quarantine]
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && needs.build.result == 'success' && needs.publication-check.result == 'success' && ((needs.publish.result == 'success' && needs.post-publish.result == 'success') || (needs.publish.result == 'skipped' && needs.post-publish.result == 'skipped')) && (((github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main')) && needs.weekly-vpn-plan.result == 'success' && needs.weekly-vpn-measure.result == 'success' && needs.weekly-vpn-collect.result == 'success' && needs.weekly-vpn-quarantine.result == 'success') || (github.event_name == 'workflow_dispatch' && !inputs.full_weekly_run && !inputs.promotion_publish_only && needs.weekly-vpn-plan.result == 'skipped' && needs.weekly-vpn-measure.result == 'skipped' && needs.weekly-vpn-collect.result == 'skipped' && needs.weekly-vpn-quarantine.result == 'skipped')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
@@ -1522,7 +1549,7 @@ jobs:
           retention-days: 30
 
   schedule-alert:
-    needs: [recovery, build, publish, post-publish, corporate-audit, weekly-vpn-plan, weekly-vpn-kit, weekly-vpn-measure, weekly-vpn-collect, weekly-vpn-quarantine, weekly-review, auto-promotion]
+    needs: [recovery, build, publish, post-publish, publication-check, corporate-audit, weekly-vpn-plan, weekly-vpn-kit, weekly-vpn-measure, weekly-vpn-collect, weekly-vpn-quarantine, weekly-review, auto-promotion]
     if: ${{ always() && !(github.event_name == 'workflow_dispatch' && inputs.recovery_transaction != '') && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main')) && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -1537,6 +1564,7 @@ jobs:
           BUILD_RESULT: ${{ needs.build.result }}
           PUBLISH_RESULT: ${{ needs.publish.result }}
           DELIVERY_RESULT: ${{ needs.post-publish.result }}
+          PUBLICATION_CHECK_RESULT: ${{ needs.publication-check.result }}
           CORPORATE_RESULT: ${{ needs.corporate-audit.result }}
           REVIEW_RESULT: ${{ needs.weekly-review.result }}
           PLAN_RESULT: ${{ needs.weekly-vpn-plan.result }}
@@ -1548,7 +1576,7 @@ jobs:
         run: |
           set -euo pipefail
           title="Scheduled GeoSite pipeline failure"
-          body="$(printf 'Run: %s/%s/actions/runs/%s (attempt %s)\n\nRecovery: %s\nBuild: %s\nPublish: %s\nDelivery: %s\nCorporate: %s\nWeekly review: %s\nVPN plan: %s\nVPN toolkit: %s\nVPN: %s\nCollector: %s\nQuarantine: %s\nAuto-promotion: %s\n' "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$RECOVERY_RESULT" "$BUILD_RESULT" "$PUBLISH_RESULT" "$DELIVERY_RESULT" "$CORPORATE_RESULT" "$REVIEW_RESULT" "$PLAN_RESULT" "$KIT_RESULT" "$VPN_RESULT" "$COLLECT_RESULT" "$QUARANTINE_RESULT" "$PROMOTION_RESULT")"
+          body="$(printf 'Run: %s/%s/actions/runs/%s (attempt %s)\n\nRecovery: %s\nBuild: %s\nPublish: %s\nDelivery: %s\nPublication check: %s\nCorporate: %s\nWeekly review: %s\nVPN plan: %s\nVPN toolkit: %s\nVPN: %s\nCollector: %s\nQuarantine: %s\nAuto-promotion: %s\n' "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$RECOVERY_RESULT" "$BUILD_RESULT" "$PUBLISH_RESULT" "$DELIVERY_RESULT" "$PUBLICATION_CHECK_RESULT" "$CORPORATE_RESULT" "$REVIEW_RESULT" "$PLAN_RESULT" "$KIT_RESULT" "$VPN_RESULT" "$COLLECT_RESULT" "$QUARANTINE_RESULT" "$PROMOTION_RESULT")"
           issue="$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues?state=open&per_page=100" --jq '.[] | select(.pull_request == null and .title == "Scheduled GeoSite pipeline failure") | .number' | sed -n '1p')"
           if [[ -n "$issue" ]]; then
             gh issue comment "$issue" --repo "$GITHUB_REPOSITORY" --body "$body"
