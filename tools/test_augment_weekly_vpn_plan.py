@@ -48,6 +48,18 @@ class ResearchQueueTest(unittest.TestCase):
         tomorrow=augment(dict(manifest,cycle_key="2026-12-09"),cats,{},set(),state,new)
         self.assertNotEqual([r["host"] for r in tomorrow["targets"]],names)
 
+    def test_retired_research_backlog_removed(self):
+        from augment_weekly_vpn_plan import excluded_names
+        names = excluded_names()
+        self.assertIn("icq.com", names)
+        self.assertIn("xn--d1abkf4ap.fun", names)
+        old = {"reasons":["ru_asn_ip"]}
+        out = augment({"targets":[]},{"RU":{"domain_suffix":["ru"]}}, {}, names,
+            {"domains":{},"research_queue":{"ads.icq.com":old,"ciciq.net":old,"keep.example.net":old}},
+            {"sub.showmyip.biz":old})
+        self.assertEqual(set(out["research_queue"]), {"keep.example.net"})
+        self.assertEqual([r["host"] for r in out["targets"]], ["keep.example.net"])
+
     def test_merge_and_purge_legacy_empty_reasons(self):
         old = {"reasons":["corporate_san_or_seed"],"first_seen_at":"2026-12-01",
                "last_seen_at":"2026-12-02","signals":["TLS_SAN"],"evidence":"original"}

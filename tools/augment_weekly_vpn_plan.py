@@ -23,9 +23,8 @@ MAX_NEW=40
 ALLOWED_REASONS={"corporate_san_or_seed","trusted_external_ru_feed","direct_traffic_candidate","ru_asn_ip"}
 
 def excluded_names(root=Path(".")):
-    text=(root/"internal/ruunregistered/domains.go").read_text()
-    block=text.split("var domains = [...]string{",1)[1].split("}",1)[0]
-    return {"habr.com","4pda.to","stream.kick.com"}|set(re.findall(r'"([^"]+)"',block))
+    from research_exclusions import reviewed_exclusions
+    return set(reviewed_exclusions(root.resolve()))
 
 def traffic_candidates(root=Path(".")):
     path=root/"data/auto-direct-traffic-candidates.tsv"

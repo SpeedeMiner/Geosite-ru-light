@@ -21,7 +21,8 @@ class CorporateQueueTest(unittest.TestCase):
                     row("shared.example.net",asns="AS200"),
                     row("san.example.net",signals="TLS_SAN",asns="AS100",seeds="yandex.ru (Yandex)"),
                     row("unverified.example.net",signals="CT_SAN",seeds="unknown.ru (X)"),
-                    row("habr.com",signals="TLS_SAN",seeds="yandex.ru (Yandex)")])
+                    row("habr.com",signals="TLS_SAN",seeds="yandex.ru (Yandex)"),
+                    row("ads.icq.com",asns="AS100"), row("sub.xn--d1abkf4ap.fun",asns="AS100")])
             policy={100:("CORE_CORPORATE","Y"),200:("SHARED_INFRA","X")}
             snapshot={"tag":"latest-geoip-client-v41"}
             out=corporate_candidates(path,core_snapshot=snapshot,policy=policy,observed_at="2026-12-09")

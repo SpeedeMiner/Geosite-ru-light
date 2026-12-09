@@ -11,6 +11,9 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+
+	"github.com/SpeedeMiner/Geosite-ru-light/internal/ruretired"
+	"github.com/SpeedeMiner/Geosite-ru-light/internal/ruunregistered"
 )
 
 var discoveryDomainRE = regexp.MustCompile("^[a-z0-9-]+(?:\\.[a-z0-9-]+)+$")
@@ -33,6 +36,17 @@ func compactDiscoveryTarget(domain string) bool {
 	switch parts[len(parts)-1] {
 	case "ru", "su", "by", "kz", "xn--90ais", "xn--80ao21a", "xn--p1ai", "moscow", "tatar", "xn--80adxhks", "xn--p1acf", "xn--d1acj3b", "xn--c1avg", "xn--j1aef", "xn--80aswg", "xn--80asehdb", "yandex", "sber":
 		return true
+	}
+	return false
+}
+
+var discoveryExcludedNames = append(append(ruretired.ExcludedNames(), ruunregistered.Names()...), "habr.com", "4pda.to", "stream.kick.com")
+
+func excludedDiscoveryPolicy(domain string) bool {
+	for _, apex := range discoveryExcludedNames {
+		if domain == apex || strings.HasSuffix(domain, "."+apex) {
+			return true
+		}
 	}
 	return false
 }
@@ -82,7 +96,7 @@ func pendingDiscoveryInventory(inventoryPath, datPath, reviewPath, outPath strin
 	unique := map[string]bool{}
 	for raw := range inventory.Domains {
 		host := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(raw), "."))
-		if !validDiscoveryDomain(host) || compactDiscoveryTarget(host) || excluded4PDASubtree(host) || covered(ru, host, false) || covered(block, host, false) {
+		if !validDiscoveryDomain(host) || compactDiscoveryTarget(host) || excludedDiscoveryPolicy(host) || covered(ru, host, false) || covered(block, host, false) {
 			continue
 		}
 		if _, reviewed := reviews[host]; reviewed {
@@ -241,11 +255,15 @@ func filterDiscoveryCandidates(rows []discoveredDomainRow, ru, block rules, revi
 	priority, weak []discoveredDomainRow, counts map[string]int) {
 	counts = map[string]int{"observed": 0, "covered_RU": 0, "covered_BLOCK": 0,
 		"review_hold": 0, "review_reject": 0, "4pda_excluded": 0, "new": 0,
-		"priority_review": 0, "weak_external_dependencies": 0, "compact_excluded": 0}
+		"priority_review": 0, "weak_external_dependencies": 0, "compact_excluded": 0, "reviewed_policy_excluded": 0}
 	for _, row := range rows {
 		counts["observed"]++
 		if excluded4PDASubtree(row.Domain) || row.Domain == "habr.com" || strings.HasSuffix(row.Domain, ".habr.com") || row.Domain == "stream.kick.com" || strings.HasSuffix(row.Domain, ".stream.kick.com") {
 			counts["4pda_excluded"]++
+			continue
+		}
+		if excludedDiscoveryPolicy(row.Domain) {
+			counts["reviewed_policy_excluded"]++
 			continue
 		}
 		if covered(ru, row.Domain, false) {

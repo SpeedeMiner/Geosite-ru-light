@@ -24,6 +24,7 @@ from datetime import datetime, timezone, date
 from urllib.parse import urlsplit, urljoin
 from verify_service_tls import pinned, RU_ROOT_SHA256, RU_SUB_SHA256
 from weekly_vpn_plan import COMPACT_ROOTS
+from research_exclusions import BANNED, excluded_target
 from corporate_ct import query_ct, parse_ct, MAX_QUERIES, CTUnavailable, daily_seeds, CT_WALL_BUDGET, CT_QUERY_DEADLINE, oversized_certificate
 
 CORE_CLASS = "CORE_CORPORATE"
@@ -82,7 +83,6 @@ def candidate_domain(raw: str) -> str | None:
     return normalize_domain(host)
 
 
-BANNED = ("habr.com", "4pda.to", "stream.kick.com")
 NONPUBLIC_TLDS = {"local", "localhost", "internal", "invalid", "test", "example", "onion", "arpa"}
 
 
@@ -93,7 +93,7 @@ def is_valid_seed(name: str) -> bool:
 
 
 def is_target(name: str) -> bool:
-    return is_valid_seed(name) and name.rsplit(".", 1)[-1] not in COMPACT_ROOTS
+    return is_valid_seed(name) and name.rsplit(".", 1)[-1] not in COMPACT_ROOTS and not excluded_target(name)
 
 
 def rank(item):
@@ -381,12 +381,16 @@ def discover(seeds, prefixes, policy, timeout: float, max_candidates: int,
     covered = covered or (lambda _: False)
     skipped_compact = set()
     skipped_covered = set()
+    skipped_policy = set()
 
     def eligible_target(name):
         # Seed validity is intentionally separate: compact roots may be
         # curated discovery sources but never research targets.
         if name.rsplit(".", 1)[-1] in COMPACT_ROOTS:
             skipped_compact.add(name)
+            return False
+        if excluded_target(name):
+            skipped_policy.add(name)
             return False
         if not is_target(name):
             return False
@@ -510,7 +514,8 @@ def discover(seeds, prefixes, policy, timeout: float, max_candidates: int,
         })
     if exclusion_counts is not None:
         exclusion_counts.update(compact_roots_skipped=len(skipped_compact),
-                                covered_dns_skipped=len(skipped_covered))
+                                covered_dns_skipped=len(skipped_covered),
+                                reviewed_policy_skipped=len(skipped_policy))
     return sorted(rows, key=lambda x: x["domain"]), errors, successes, len(discovered)
 
 

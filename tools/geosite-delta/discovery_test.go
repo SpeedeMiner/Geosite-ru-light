@@ -60,6 +60,20 @@ func TestCompactDiscoveryRootsExcludedEvenWithoutDATCoverage(t *testing.T) {
 	}
 }
 
+func TestRetiredDiscoveryTargetsRejected(t *testing.T) {
+	input := []discoveredDomainRow{
+		{Domain: "ads.icq.com", Signals: "EXTERNAL_INVENTORY", ASNs: "AS47764"},
+		{Domain: "ciciq.net", Signals: "TLS_SAN"},
+		{Domain: "sub.xn--d1abkf4ap.fun", Signals: "TLS_SAN"},
+		{Domain: "sub.tinkoffdigital.com", Signals: "TLS_SAN"},
+		{Domain: "noticq.com", Signals: "TLS_SAN"},
+	}
+	p, w, c := filterDiscoveryCandidates(input, rules{}, rules{}, nil)
+	if len(p) != 1 || p[0].Domain != "noticq.com" || len(w) != 0 || c["reviewed_policy_excluded"] != 4 {
+		t.Fatalf("retired discovery exclusions failed: %+v %+v %+v", p, w, c)
+	}
+}
+
 func TestReadDiscoveryTSVValidatesHeaderAndDomains(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "raw.tsv")
 	header := "domain\tsignals\tseeds\tevidence\tpublic_dns_ips\tmatched_core_asns\tmatched_core_groups\tdns_checked\n"
@@ -183,7 +197,7 @@ func TestInventoryPrefilterUsesActualDATAndReviewPolicy(t *testing.T) {
 	fixtures := map[string][]byte{
 		"candidate.dat":  bytes,
 		"review.tsv":     []byte("hold.example.com\thold\tproof needed\nconfirmed.example.com\tconfirmed\tfirst-party\n"),
-		"inventory.json": []byte(`{"domains":{"child.owned.example.net":{},"only.example.com":{},"sub.only.example.com":{},"child.blocked.example.com":{},"hold.example.com":{},"confirmed.example.com":{},"foo.4pda.to":{},"foo.sber":{},"foo.tatar":{},"foo.xn--80asehdb":{},"192.0.2.1":{},"bad.-host.org":{},"NEW.EXAMPLE.NET.":{},"new.example.net":{}}}`),
+		"inventory.json": []byte(`{"domains":{"child.owned.example.net":{},"only.example.com":{},"sub.only.example.com":{},"child.blocked.example.com":{},"hold.example.com":{},"confirmed.example.com":{},"foo.4pda.to":{},"ads.icq.com":{},"ciciq.net":{},"sub.showmyip.biz":{},"foo.sber":{},"foo.tatar":{},"foo.xn--80asehdb":{},"192.0.2.1":{},"bad.-host.org":{},"NEW.EXAMPLE.NET.":{},"new.example.net":{}}}`),
 	}
 	for name, data := range fixtures {
 		if err := os.WriteFile(p(name), data, 0600); err != nil {

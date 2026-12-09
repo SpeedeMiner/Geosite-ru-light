@@ -231,7 +231,7 @@ func main(){
     ru,ok:=cats["CATEGORY-RU"];if !ok{panic("research feed missing category-ru")}
     seen:=map[string]bool{}
     for _,names:=range []map[string]bool{ru.roots,ru.full}{
-      for name:=range names{if validDiscoveryDomain(name){seen[name]=true}}
+      for name:=range names{if validDiscoveryDomain(name)&&!compactDiscoveryTarget(name)&&!excludedDiscoveryPolicy(name){seen[name]=true}}
     }
     out:=make([]string,0,len(seen))
     for name:=range seen{out=append(out,name)}

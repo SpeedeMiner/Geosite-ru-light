@@ -243,7 +243,24 @@ class P01Tests(unittest.TestCase):
         self.assertEqual(total, 2)
         self.assertEqual(successes, 1)
         self.assertFalse(errors)
-        self.assertEqual(counts, {"compact_roots_skipped": 18, "covered_dns_skipped": 1})
+        self.assertEqual(counts, {"compact_roots_skipped": 18, "covered_dns_skipped": 1, "reviewed_policy_skipped": 0})
+
+    def test_retired_and_unregistered_are_not_dns_targets(self):
+        from unittest.mock import patch
+        blocked = ["ads.icq.com", "ciciq.net", "goicq.org", "sub.showmyip.biz",
+                   "xn--d1abkf4ap.fun", "sub.tinkoffdigital.com"]
+        counts = {}
+        calls = []
+        with patch.object(mod, "parse_ct", return_value=blocked):
+            rows, _, _, _ = mod.discover(
+                [("X", "seed.ru")], [], {}, 1, 200, 60,
+                probe=lambda *_: (blocked + ["keep.example.net"], {}, b""),
+                resolver=lambda host: calls.append(host) or ["8.8.8.8"],
+                inventory=blocked, max_inventory_dns=25, ct_query=lambda _: [], max_ct=1,
+                exclusion_counts=counts)
+        self.assertEqual(calls, ["keep.example.net"])
+        self.assertEqual([r["domain"] for r in rows], calls)
+        self.assertEqual(counts["reviewed_policy_skipped"], len(blocked))
 
     def test_actual_chain_and_hostname_validation(self):
         # Real local TLS handshakes using fixture CA pins, no external network.
