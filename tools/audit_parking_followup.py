@@ -126,7 +126,12 @@ def expiry_review(row):
     if not all(name in ns for name in EXPIRED_NS):
         return "delegation_unconfirmed"
     status = row.get("independent_rdap", {}).get("status")
-    if status == "registered":
+    # A registered RDAP object is not itself an expiry signal.
+    notices = all(row.get(secure, {}).get("status") == "EXPIRED_SIGNAL"
+                  or row.get(plain, {}).get("status") == "EXPIRED_SIGNAL"
+                  for secure, plain in (("https", "http_diagnostic"),
+                                        ("www_https", "www_http_diagnostic")))
+    if status == "registered" and notices:
         return "rdap_confirmed"
     # Only an inconclusive RDAP response permits this distinct evidence path.
     # Both names must yield the actual expiry notice, not only an HTTP failure.

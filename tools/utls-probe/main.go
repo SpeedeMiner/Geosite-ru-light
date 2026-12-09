@@ -201,7 +201,7 @@ func (e engine) hop(ctx context.Context,u *url.URL) (h Hop) {
   val:=strings.Join(v,", ");if len(val)>2048{val=val[:2048]};h.Headers[key]=val
  }}
  h.Body,h.Truncated,h.BodyEncoding,h.BodyCharset,err=readSample(resp.Body,h.Headers["content-encoding"],h.Headers["content-type"])
- if err==nil { h.Title=title(h.Body); if h.BodyEncoding!="" { delete(h.Headers,"content-encoding") } }
+ if err==nil { h.Title=title(h.Body) }
  if v:=resp.Trailer.Get("Grpc-Status");v!=""{h.Headers["grpc-status"]=v}
  if err!=nil{h.Error=classifyError("http",err)}
  return

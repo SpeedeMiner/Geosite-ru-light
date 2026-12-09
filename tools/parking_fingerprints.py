@@ -34,23 +34,27 @@ def matches(category, values):
                 if not isinstance(value, str):
                     continue
                 needle = item["value"]
+                excerpt = value[:350]
                 if item["match"] == "suffix":
                     v = value.lower().rstrip(".").removeprefix("*.")
                     ok = v == needle or v.endswith("." + needle)
                 elif item["match"] == "exact":
                     ok = value == needle
                 else:
-                    ok = bool(re.search(needle, value, re.I | re.S))
+                    match = re.search(needle, value, re.I | re.S)
+                    ok = bool(match)
+                    if match:
+                        excerpt = value[max(0, match.start()-40):match.end()+40][:350]
                 if ok:
                     result.append({"category": category, "strength": strength,
-                                   "id": item["id"], "excerpt": value[:350]})
+                                   "id": item["id"], "excerpt": excerpt})
                     break
     return result
 
 def redirect_signals(url):
     try:
         u = urlsplit(url)
-        if u.scheme != "https" or not u.hostname or u.username or u.password:
+        if u.scheme != "https" or not u.hostname or u.username is not None or u.password is not None or u.port not in (None,443):
             return []
         return matches("http_redirect", [u.hostname, u.path])
     except ValueError:
@@ -104,6 +108,12 @@ def registry_signals(registration, host):
     statuses = rdap.get("domain_status", [])
     return matches("registry_status", statuses) if isinstance(statuses,list) else []
 
+def inspected_body(h):
+    headers=h.get("headers") or {}
+    wire=str(headers.get("content-encoding","")).strip().lower()
+    return wire in ("","identity") or (wire in {"gzip","deflate"} and
+        h.get("body_encoding")==wire and not h.get("error"))
+
 def hop_signals(h):
     signals = []
     for category in ("dns_ns", "dns_cname"):
@@ -115,7 +125,7 @@ def hop_signals(h):
         return signals
     # Encoded or failed responses are not inspected content.
     headers = h.get("headers") or {}
-    if h.get("error") or headers.get("content-encoding", "").lower() not in ("", "identity"):
+    if h.get("error") or not inspected_body(h):
         return signals
     status = h.get("http")
     if status in {301, 302, 303, 307, 308}:

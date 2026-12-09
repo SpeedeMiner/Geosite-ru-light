@@ -1,7 +1,7 @@
 """Conservative classification of bounded uTLS evidence; no rule authorization."""
 import re
 import unicodedata
-from parking_fingerprints import hop_signals, confirmed_parked, registry_signals
+from parking_fingerprints import hop_signals, confirmed_parked, registry_signals, inspected_body
 from urllib.parse import urlsplit
 
 TLS_TRUST_STORES = frozenset(("system","russian_trusted_ca"))
@@ -122,6 +122,8 @@ def classify(evidence):
             return "UNKNOWN", "malformed_headers"
         if not h.get("tls_verified"):
             continue
+        if not inspected_body(h):
+            continue
         title = str(h.get("title",""))
         body = str(h.get("body_sample",""))[:65536]
         location = str(headers.get("location",""))
@@ -165,7 +167,7 @@ def classify(evidence):
     body = str(h.get("body_sample","")).strip()
     title = str(h.get("title","")).strip()
     ctype = str(headers.get("content-type","")).lower()
-    if str(headers.get("content-encoding","")).lower() not in ("","identity"):
+    if not inspected_body(h):
         return "UNKNOWN", "uninspected_encoded_body"
     grpc = ctype.startswith("application/grpc") and bool(headers.get("grpc-status"))
     auth = status==401 and bool(headers.get("www-authenticate"))

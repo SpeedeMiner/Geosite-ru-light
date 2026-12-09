@@ -3,6 +3,7 @@ package main
 import (
  "bytes"
  "compress/gzip"
+ "compress/flate"
  "compress/zlib"
  "strings"
  "testing"
@@ -29,4 +30,15 @@ func TestReadSampleCyrillic(t *testing.T){
   got,truncated,_,_,err:=readSample(bytes.NewReader(wire),"identity","text/html; charset="+item.name)
   if err!=nil||truncated||got!=want{t.Fatalf("%s %q %v",item.name,got,err)}
  }
+}
+
+func TestReadSampleRawDeflateAndMetaCharset(t *testing.T){
+ var wire bytes.Buffer
+ w,err:=flate.NewWriter(&wire,flate.BestSpeed);if err!=nil{t.Fatal(err)}
+ want:="<meta charset=windows-1251>Домен продаётся"
+ data,err:=charmap.Windows1251.NewEncoder().Bytes([]byte(want));if err!=nil{t.Fatal(err)}
+ if _,err=w.Write(data);err!=nil{t.Fatal(err)}
+ if err=w.Close();err!=nil{t.Fatal(err)}
+ got,truncated,enc,charset,err:=readSample(&wire,"deflate","text/html")
+ if err!=nil||truncated||got!=want||enc!="deflate"||charset!="windows-1251"{t.Fatalf("%q %q %q %v",got,enc,charset,err)}
 }

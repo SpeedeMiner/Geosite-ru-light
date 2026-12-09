@@ -262,6 +262,7 @@ def collect(plan, results, *, require_current=False):
                          distinct_asns=sorted(by_asn), valid_http_asns=replies, available_asns=available,
                          tls_trust_store={a:[{"url":h.get("url"),"tls_trust_store":h.get("tls_trust_store"),"tls_verified":h.get("tls_verified"),"error":h.get("error")} for h in r["evidence"].get("hops",[])] for a,r in new.items()},
                          rule_type=expected[host]["type"], verdict=verdict,
+                         asn_reason_codes={a:reason_code(record["evidence"]) for a,record in new.items()},
                          legacy_verdict="UNKNOWN" if verdict in PROHIBITED else {"INFRA_EXPECTED":"INFRASTRUCTURE"}.get(verdict,verdict), asn_verdicts=verdicts,
                          utls_complete=complete, contradictory=complete and (len(values)>1 or inconsistent),
                          last_checked_at=max((r.get('observed_at','') for r in new.values()), default='')))

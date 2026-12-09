@@ -225,3 +225,11 @@ class ClassifierTest(unittest.TestCase):
         self.assertEqual(classify(ev)[0],"ALIVE_RU")
         ev["hops"][0]["body_sample"]=head.replace(url,"https://other.example/")
         self.assertEqual(classify(ev)[0],"UNKNOWN")
+
+    def test_decoded_encoding_only_when_marked(self):
+        ev=evidence(200,"Live website",headers={"content-encoding":"gzip"})
+        self.assertEqual(classify(ev)[0],"UNKNOWN")
+        ev["hops"][0]["body_encoding"]="gzip"
+        self.assertEqual(classify(ev)[0],"ALIVE_RU")
+        ev["hops"][0]["body_encoding"]="deflate"
+        self.assertEqual(classify(ev)[0],"UNKNOWN")
