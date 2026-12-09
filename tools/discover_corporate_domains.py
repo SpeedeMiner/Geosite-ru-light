@@ -322,30 +322,44 @@ def _probe_hop(url, deadline, context):
 
 
 def probe_seed(host: str, timeout: float) -> tuple[list[str], dict[str, str], bytes]:
-    """Strict HTTPS, at most two redirects; every hop independently verified."""
+    """Keep independently verified seed metadata even if a later hop fails."""
     url = "https://" + host + "/"
     deadline = time.monotonic() + 3 * timeout
     context = ssl.create_default_context()
     context.hostname_checks_common_name = False
     original_sans = []
     redirects = []
+
+    def result(headers, body, warning=None):
+        headers["x-geosite-verified-redirect"] = ",".join(redirects)
+        if warning:
+            headers["x-geosite-probe-warning"] = warning
+        return original_sans, headers, body
+
     for hop in range(MAX_REDIRECTS + 1):
-        sans, headers, body, location = _probe_hop(url, deadline, context)
+        try:
+            sans, headers, body, location = _probe_hop(url, deadline, context)
+        except (OSError, ValueError, http.client.HTTPException) as exc:
+            if not hop:
+                raise
+            # A failed subsequent hop cannot invalidate an earlier verified
+            # certificate, and must not contribute its own evidence.
+            return result({}, b"", f"redirect hop {hop}: {type(exc).__name__}")
         if hop == 0:
             original_sans = sans
         else:
             redirects.append(checked_url(url).hostname)
         if location is None:
-            # Only the seed's own certificate establishes seed co-SAN.
-            # Cross-site redirects are recorded as weak evidence, not ownership.
-            headers["x-geosite-verified-redirect"] = ",".join(redirects)
-            return original_sans, headers, body
+            return result(headers, body)
         if hop == MAX_REDIRECTS:
-            raise ValueError("HTTPS redirect limit exceeded")
-        if any(ord(c) <= 32 or ord(c) >= 127 or c == chr(92) for c in location):
-            raise ValueError("unsafe redirect Location")
-        url = urljoin(url, location)
-        checked_url(url)
+            return result({}, b"", "HTTPS redirect limit exceeded")
+        try:
+            if any(ord(c) <= 32 or ord(c) >= 127 or c == chr(92) for c in location):
+                raise ValueError("unsafe redirect Location")
+            url = urljoin(url, location)
+            checked_url(url)
+        except ValueError:
+            return result({}, b"", "unsafe HTTPS redirect")
     raise AssertionError("unreachable")
 
 def core_matches(ips: list[str], prefixes, policy) -> tuple[list[str], list[str]]:
@@ -363,7 +377,7 @@ def core_matches(ips: list[str], prefixes, policy) -> tuple[list[str], list[str]
 
 def discover(seeds, prefixes, policy, timeout: float, max_candidates: int,
              max_dns: int, probe=probe_seed, resolver=public_dns_ips,
-             inventory=(), max_inventory_dns=0, workers=1, ct_query=None, max_ct=0, ct_day=None, ct_budget=CT_WALL_BUDGET, clock=time.monotonic):
+             inventory=(), max_inventory_dns=0, workers=1, ct_query=None, max_ct=0, ct_day=None, ct_budget=CT_WALL_BUDGET, clock=time.monotonic, covered=None):
     discovered: dict[str, dict[str, set[str]]] = {}
     errors: list[dict[str, str]] = []
     successes = 0
@@ -387,6 +401,8 @@ def discover(seeds, prefixes, policy, timeout: float, max_candidates: int,
             continue
         sans, headers, body = fetched
         successes += 1
+        if warning := headers.get("x-geosite-probe-warning"):
+            errors.append({"seed": seed, "error": "HTTPS: " + warning})
         if eligible_ct is None or seed in eligible_ct:
             ct_seeds.append((group,seed))
         evidence = []
@@ -452,16 +468,22 @@ def discover(seeds, prefixes, policy, timeout: float, max_candidates: int,
                 cell["seeds"].add(seed+" ("+group+")")
                 cell["evidence"].add("CT co-SAN with exact verified seed "+seed)
     # Prefer certificate evidence before weak page dependencies.
-    eligible = sorted({name for name in inventory if is_target(name)})
+    covered = covered or (lambda _: False)
+    eligible = sorted({name for name in inventory if is_target(name) and not covered(name)})
     eligible = [name for name in eligible if name not in discovered]
     reserved = min(max_inventory_dns, max_dns, max_candidates, len(eligible))
-    ordered = sorted(discovered.items(), key=rank)[:max_candidates-reserved]
-    site_dns = min(len(ordered), max_dns-reserved)
+    # Keep covered observations in the review artifact when capacity permits,
+    # but never spend research DNS slots on them or let them displace new names.
+    ranked = sorted(discovered.items(), key=rank)
+    uncovered = [item for item in ranked if not covered(item[0])]
+    already = [item for item in ranked if covered(item[0])]
+    site = uncovered[:max_candidates-reserved]
+    lookups = [name for name, _ in site[:max_dns-reserved]]
+    ordered = site + already[:max_candidates-reserved-len(site)]
     for name in eligible[:reserved]:
         ordered.append((name, {"signals": {"EXTERNAL_INVENTORY"}, "seeds": set(),
                                "evidence": {"Unreviewed upstream inventory (DNS only)"}}))
-    lookups = [name for idx, (name, _) in enumerate(ordered)
-               if idx < site_dns or idx >= len(ordered) - reserved]
+        lookups.append(name)
     with ThreadPoolExecutor(max_workers=workers) as pool:
         ips_by_name = dict(zip(lookups, pool.map(resolver, lookups)))
     rows = []
@@ -493,6 +515,7 @@ def main() -> int:
     ap.add_argument("--max-candidates", type=int, default=200)
     ap.add_argument("--max-dns", type=int, default=80)
     ap.add_argument("--inventory", type=Path)
+    ap.add_argument("--covered-dat", type=Path)
     ap.add_argument("--max-inventory-dns", type=int, default=25)
     ap.add_argument("--workers", type=int, default=4)
     ap.add_argument("--max-ct",type=int,default=0)
@@ -511,11 +534,17 @@ def main() -> int:
     policy = read_policy(args.asn_policy)
     prefixes = read_core_prefixes(args.core_prefixes, policy)
     seeds = load_seeds(args.seeds)
+    covered = None
+    if args.covered_dat:
+        from build_geosite_srs import parse_dat
+        from routing_assertions import matches
+        categories = parse_dat(args.covered_dat)
+        covered = lambda host: any(matches(host, categories[cat]) for cat in ("RU", "BLOCK"))
     rows, errors, successes, total = discover(seeds, prefixes, policy, args.timeout,
                                                args.max_candidates, args.max_dns,
                                                inventory=inventory,
                                                max_inventory_dns=args.max_inventory_dns,
-                                               workers=args.workers, ct_query=query_ct, max_ct=args.max_ct,ct_day=args.ct_day)
+                                               workers=args.workers, ct_query=query_ct, max_ct=args.max_ct,ct_day=args.ct_day, covered=covered)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     with args.output.open("w", encoding="utf-8", newline="") as stream:
         writer = csv.DictWriter(stream, fieldnames=FIELDS, delimiter="\t", lineterminator="\n")
@@ -526,6 +555,8 @@ def main() -> int:
         "mode": "AUDIT_ONLY_NEVER_IMPORT",
         "collection_state": collection_state,
         "seeds_configured": len(seeds), "seeds_successful": successes,
+        "seed_https_warnings": [row for row in errors if row["error"].startswith("HTTPS: ")],
+        "covered_dns_skipped": sum(covered(row["domain"]) for row in rows) if covered else 0,
         "observed_domain_count": total, "rows": len(rows),
         "policy_asns": len(policy),
         "shared_infra_asns": sum(role == "SHARED_INFRA" for role, _ in policy.values()),

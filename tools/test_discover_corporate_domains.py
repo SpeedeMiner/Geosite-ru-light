@@ -176,13 +176,14 @@ class P01Tests(unittest.TestCase):
 
     def test_redirect_downgrade_and_budget(self):
         from unittest.mock import patch
-        with patch.object(mod, "_probe_hop", return_value=([], {}, b"", "http://seed.ru/")) as hop:
-            with self.assertRaises(ValueError):
-                mod.probe_seed("seed.ru", 1)
+        with patch.object(mod, "_probe_hop", return_value=(["seed.ru", "san.example.net"], {}, b"", "http://seed.ru/")) as hop:
+            sans, headers, _ = mod.probe_seed("seed.ru", 1)
+            self.assertEqual(sans, ["seed.ru", "san.example.net"])
+            self.assertEqual(headers["x-geosite-probe-warning"], "unsafe HTTPS redirect")
             self.assertEqual(hop.call_count, 1)
-        with patch.object(mod, "_probe_hop", return_value=([], {}, b"", "/again")) as hop:
-            with self.assertRaises(ValueError):
-                mod.probe_seed("seed.ru", 1)
+        with patch.object(mod, "_probe_hop", return_value=(["seed.ru"], {}, b"", "/again")) as hop:
+            sans, headers, _ = mod.probe_seed("seed.ru", 1)
+            self.assertEqual(headers["x-geosite-probe-warning"], "HTTPS redirect limit exceeded")
             self.assertEqual(hop.call_count, 3)
         with patch.object(mod, "_probe_hop", side_effect=[
                 (["seed.ru", "san.example.net"], {}, b"", "https://canonical.example.net/"),
@@ -190,6 +191,30 @@ class P01Tests(unittest.TestCase):
             sans, headers, _ = mod.probe_seed("seed.ru", 1)
             self.assertEqual(sans, ["seed.ru", "san.example.net"])
             self.assertEqual(headers["x-geosite-verified-redirect"], "canonical.example.net")
+
+    def test_later_failed_hop_preserves_verified_san_and_partial_status(self):
+        from unittest.mock import patch
+        with patch.object(mod, "_probe_hop", side_effect=[
+                (["seed.ru", "san.example.net"], {}, b"", "https://other.example.net/"),
+                OSError("fixture failed TLS")]):
+            rows, errors, successes, _ = mod.discover([("X", "seed.ru")], [], {}, 1, 10, 0)
+        self.assertEqual(successes, 1)
+        self.assertEqual([r["domain"] for r in rows], ["san.example.net"])
+        self.assertEqual(mod.collection_status(successes, 1, errors), "partial")
+        self.assertTrue(errors[0]["error"].startswith("HTTPS: "))
+
+    def test_covered_san_does_not_consume_dns_or_candidate_budget(self):
+        calls = []
+        def resolve(host):
+            calls.append(host)
+            return ["8.8.8.8"]
+        rows, _, _, _ = mod.discover([("X", "seed.ru")], [], {}, 1, 3, 2,
+            probe=lambda *_: (["covered.example.net", "another.example.net", "new.example.net"],
+                {"content-security-policy":"script-src weak.example.net"}, b""),
+            resolver=resolve, covered=lambda h: h in {"covered.example.net", "another.example.net"},
+            inventory=["covered.example.net", "inventory.example.net"], max_inventory_dns=1)
+        self.assertEqual(calls, ["new.example.net", "inventory.example.net"])
+        self.assertEqual({r["domain"] for r in rows}, {"new.example.net", "weak.example.net", "inventory.example.net"})
 
     def test_actual_chain_and_hostname_validation(self):
         # Real local TLS handshakes using fixture CA pins, no external network.
