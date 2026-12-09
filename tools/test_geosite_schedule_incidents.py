@@ -50,7 +50,10 @@ class IncidentTests(unittest.TestCase):
         retry=run(10,attempt=2,conclusion="failure")
         new=report(retry,job(retry,2,"build","failure"))
         changes=compare(old,new)
-        self.assertEqual(sorted(x["change"] for x in changes),["changed","unchanged"])
+        # The two earlier empty dates also produce unchanged missing incidents.
+        self.assertEqual(sorted(x["change"] for x in changes),["changed","unchanged","unchanged","unchanged"])
+        self.assertEqual([x["key"] for x in changes if x["change"]=="changed"],
+                         [x["key"] for x in old["incidents"] if x["kind"]=="execution"])
         success=run(10,attempt=3)
         final=report(success,job(success,3,"build"))
         self.assertIn("no_longer_observed_unverified",[x["change"] for x in compare(new,final)])
