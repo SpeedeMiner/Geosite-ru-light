@@ -18,7 +18,7 @@ import tempfile
 from augment_weekly_vpn_plan import snapshot, excluded_names, read_reviews, forbidden, traffic_candidates
 from build_geosite_srs import parse_dat
 from check_domain_registration import registrable
-from domain_verification_state import validate, published
+from domain_verification_state import validate, published, public, verified_cycle, streak, reason_set
 from persist_domain_verification import git,remote_sha,REF,STATE,BOT,MESSAGE,load_state
 from routing_assertions import matches,load,CATEGORIES
 from weekly_vpn_classify import SUCCESS,FAILURE,PROHIBITED,DEGRADED
@@ -40,78 +40,6 @@ def canonical(data):
 
 def digest(data):
     return sha256(canonical(data)).hexdigest()
-
-def public(value):
-    try:
-        ip=ip_address(value)
-        return ip.is_global and not ip.is_multicast and not ip.is_reserved
-    except (ValueError,TypeError):
-        return False
-
-def verified_cycle(cycle, allowed, positive):
-    if (not isinstance(cycle,dict) or cycle.get("early_rehearsal") is True or cycle.get("verdict") not in allowed
-            or not str(cycle.get("run_id","")).isdecimal()
-            or not OID.fullmatch(str(cycle.get("source_sha","")))):
-        return False
-    asns=cycle.get("asns")
-    if not isinstance(asns,dict) or len(asns)<2:
-        return False
-    if any(not str(a).isdecimal() or int(a)<=0 or not isinstance(x,dict) for a,x in asns.items()):
-        return False
-    if len({int(a) for a in asns})!=len(asns):
-        return False
-    if len({x.get("exit_ip") for x in asns.values()})<2:
-        return False
-    return all(x.get("verdict")==cycle["verdict"] and public(x.get("exit_ip"))
-               and SHA.fullmatch(str(x.get("sha256",""))) and
-               (not positive or (x.get("dns") is True and x.get("tls") is True and public(x.get("ip"))))
-               for x in asns.values())
-
-def streak(row,key,count,interval,allowed,positive,*,daily=False):
-    cycles=row.get(key,[])
-    if not isinstance(cycles,list) or len(cycles)!=count or not all(verified_cycle(x,allowed,positive) for x in cycles):
-        return None
-    try:
-        field="cycle_key" if daily else "week_key"
-        weeks=[date.fromisoformat(x[field]) for x in cycles]
-        if daily:
-            from domain_verification_state import utc_time
-            times=[utc_time(x["checked_at"]) for x in cycles]
-            if any(t.date()!=d for t,d in zip(times,weeks)) or any(b-a<timedelta(hours=20) for a,b in zip(times,times[1:])):
-                return None
-            if interval==9 and times[-1]-times[0]<timedelta(days=27):
-                return None
-    except (KeyError,ValueError,TypeError,AttributeError):
-        return None
-    if ((not daily and any(w.weekday()!=0 for w in weeks)) or
-            any(b-a!=timedelta(days=interval) for a,b in zip(weeks,weeks[1:])) or
-            len({x["run_id"] for x in cycles})!=count or
-            cycles[-1][field]!=row.get("cycle_key" if daily else "last_week_key") or
-            str(cycles[-1]["run_id"])!=str(row["last_run_id"]) or
-            set(map(str,row["last_asns"]))!=set(cycles[-1]["asns"])):
-        return None
-    return cycles
-
-def reason_set(host,cycle,source,seeds,traffic):
-    reasons=set(cycle.get("reasons",[]))
-    allowed=set()
-    core=cycle.get("core_snapshot")
-    if ("ru_asn_ip" in reasons and isinstance(core,dict) and
-            core.get("repository")=="SpeedeMiner/Geoip-ru-server" and
-            all(a.get("ru_core") is True for a in cycle["asns"].values())):
-        asset=core.get("assets",{}).get("geoip_RU_company_asn_core_bgp_prefixes.txt",{})
-        if SHA.fullmatch(str(asset.get("sha256",""))):
-            allowed.add("ru_asn_ip")
-    research=cycle.get("research") or {}
-    if ("corporate_san_or_seed" in reasons and source=="corporate_audit" and
-            set(research.get("seeds",[]))&seeds and
-            set(research.get("signals",[]))&{"TLS_SAN","CT_SAN"}):
-        allowed.add("corporate_san_or_seed")
-    if "trusted_external_ru_feed" in reasons and source=="external_candidate":
-        allowed.add("trusted_external_ru_feed")
-    if "direct_traffic_candidate" in reasons and host in traffic:
-        allowed.add("direct_traffic_candidate")
-    return allowed
 
 def registration_proof(host,row,week,*,daily=False):
     reg=row.get("registration") or {}

@@ -197,6 +197,7 @@ def augment(manifest,categories,reviews,excluded,state,new,*,fresh=False,pilot=F
                            url="https://"+host+"/",markers="",source="corporate research queue",
                            direct_reasons=metadata["reasons"],research=metadata)
     for host,row in targets.items():
+        row["published_rule"]=(row["cohort"]=="weekly_unknown" and host in (exact if row["type"]=="full" else suffix))
         if row["cohort"]=="weekly_delta" and fresh:
             row["direct_reasons"]=["trusted_external_ru_feed"]
         else:

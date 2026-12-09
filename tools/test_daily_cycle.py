@@ -219,3 +219,44 @@ class P03StateTests(unittest.TestCase):
         s,_=update(s,daily(DAY+timedelta(days=4),11,"UNKNOWN"),registry("registered"))
         self.assertEqual(s["domains"]["example.com"]["consecutive_prohibited_cycles"],0)
         self.assertEqual(len(s["domains"]["example.com"]["prohibited_receipts"]),3)
+
+    def test_pinned_production_schema2_fixture(self):
+        import json
+        from pathlib import Path
+        path=Path(__file__).resolve().parent.parent/"tests/fixtures/p03-state-schema2-2026-12-09.json"
+        old=json.loads(path.read_text())
+        validate(old)
+        self.assertEqual(sum(row["quarantine_status"]=="ready_for_promotion" for row in old["domains"].values()),9)
+        r=daily(date(2026,12,10),123,"UNKNOWN")
+        r["rows"][0]["host"]="gosuslugi.app"
+        new,changed=update(old,r,lambda h:self.fail("evicted row must not recheck"))
+        self.assertEqual(len(changed),10)
+        self.assertEqual(new["domains"]["gosuslugi.app"]["quarantine_status"],"evicted")
+        self.assertTrue(all(row["quarantine_status"]=="active" and row["eligibility_reason"]=="verified_no_direct_reason"
+                            for h,row in new["domains"].items() if h!="gosuslugi.app"))
+        self.assertEqual(old["domains"]["gosuslugi.app"]["quarantine_status"],"ready_for_unregistered_exclusion")
+        validate(new)
+
+    def test_published_marker_requires_archive_streak(self):
+        state=empty()
+        calls=[]
+        def absent(host):
+            calls.append(host)
+            return {"status":"unregistered"}
+        for i in range(4):
+            r=daily(DAY+timedelta(days=i*9),i+1,"UNKNOWN")
+            r["rows"][0]["published_rule"]=True
+            state,_=update(state,r,absent)
+            if i<3:
+                self.assertFalse(calls)
+        row=state["domains"]["example.com"]
+        self.assertEqual(row["quarantine_status"],"ready_for_unregistered_exclusion")
+        self.assertEqual(calls,["example.com"])
+        self.assertNotIn("candidate_registration_pending",row)
+
+    def test_unproven_core_reason_never_becomes_ready(self):
+        s=empty()
+        for i in range(2):
+            s,_=update(s,self.positive(DAY+timedelta(days=i),i+1,["ru_asn_ip"]),registry("registered"))
+        self.assertEqual(s["domains"]["example.com"]["quarantine_status"],"active")
+        self.assertEqual(s["domains"]["example.com"]["eligibility_reason"],"verified_no_direct_reason")

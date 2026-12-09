@@ -1,33 +1,53 @@
 import unittest
 from unittest.mock import patch,MagicMock
-import dns.flags
-import dns.message
-import dns.rcode
-import dns.rrset
+import sys
+from types import ModuleType,SimpleNamespace
 import check_domain_registration as reg
 
 class ParentDNSTest(unittest.TestCase):
     def exercise(self,kind):
-        import dns.resolver
+        dns=ModuleType("dns")
+        dns.__path__=[]
+        for name in ("flags","message","query","rcode","rdatatype","resolver","name"):
+            setattr(dns,name,ModuleType("dns."+name))
+        dns.flags.RD=256
+        dns.flags.AA=1024
+        dns.flags.TC=512
+        dns.rcode.NOERROR=0
+        dns.rcode.NXDOMAIN=3
+        dns.rcode.SERVFAIL=2
+        dns.rcode.to_text=lambda code:{0:"NOERROR",3:"NXDOMAIN",2:"SERVFAIL"}[code]
+        dns.rdatatype.NS=2
+        dns.rdatatype.SOA=6
+        dns.name.from_text=lambda name:name.rstrip(".")+"."
+        dns.message.make_query=lambda *a:SimpleNamespace(flags=dns.flags.RD)
         resolver=MagicMock()
         resolver.resolve.side_effect=[
-            [MagicMock(target="ns1.example.net."),MagicMock(target="ns2.example.net.")],
+            [SimpleNamespace(target="ns1.example.net."),SimpleNamespace(target="ns2.example.net.")],
             ["1.1.1.1"],["8.8.8.8"]]
+        dns.resolver.Resolver=MagicMock(return_value=resolver)
+        class RR(list):
+            def __init__(self,name,rdtype):
+                super().__init__(["record"])
+                self.name=name
+                self.rdtype=rdtype
         def reply(query,addr,timeout):
-            result=dns.message.make_response(query)
+            result=SimpleNamespace(flags=0,authority=[],answer=[],rcode=lambda:0)
             if kind=="absent":
                 result.flags|=dns.flags.AA
-                result.set_rcode(dns.rcode.NXDOMAIN)
-                result.authority.append(dns.rrset.from_text("com.",60,"IN","SOA","ns1.example.net. admin.example.net. 1 2 3 4 5"))
+                result.rcode=lambda:3
+                result.authority.append(RR("com.",dns.rdatatype.SOA))
             elif kind=="delegated":
-                result.authority.append(dns.rrset.from_text("example.com.",60,"IN","NS","ns.example.com."))
+                result.authority.append(RR("example.com.",dns.rdatatype.NS))
             else:
-                result.set_rcode(dns.rcode.SERVFAIL)
+                result.rcode=lambda:2
             return result
-        with patch("dns.resolver.Resolver",return_value=resolver),patch("dns.query.udp",side_effect=reply) as udp:
+        dns.query.udp=MagicMock(side_effect=reply)
+        modules={"dns":dns,**{"dns."+name:getattr(dns,name) for name in ("flags","message","query","rcode","rdatatype","resolver","name")}}
+        with patch.dict(sys.modules,modules):
             result=reg.parent_dns("example.com")
         self.assertEqual(result["status"],kind)
-        self.assertEqual(udp.call_count,1 if kind=="delegated" else 2)
+        self.assertEqual(dns.query.udp.call_count,1 if kind=="delegated" else 2)
         return result
     def test_absent(self):
         self.assertEqual(len(self.exercise("absent")["answers"]),2)

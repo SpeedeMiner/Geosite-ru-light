@@ -1,0 +1,2856 @@
+{
+  "schema_version": 2,
+  "daily_plan": {
+    "candidates": [
+      "cabinet-web-service.com",
+      "ip6.admin.io.vn",
+      "ipshu.com",
+      "ipv6-ip.hetzner.com",
+      "ipwho.io",
+      "ipwho.org",
+      "ivicdn.com",
+      "kchr.info",
+      "khural.org",
+      "kinopoisk.net",
+      "launcher.hassle-games.com",
+      "match.tv",
+      "megafon.cloud",
+      "mng.tl",
+      "moscow.ovh",
+      "mts.digital",
+      "myip.ai",
+      "myip.bg",
+      "myip.com.au",
+      "myip.foo",
+      "myip.now",
+      "myip.tech",
+      "myip.world",
+      "myip.ws",
+      "myip.xyz",
+      "nekudo.com",
+      "nspk.com",
+      "o7.com",
+      "ok.games",
+      "online-service-account.com",
+      "oskol.city",
+      "payselection.com",
+      "payzonaecom.com",
+      "pixel.onaudience.com",
+      "redcom.net",
+      "rt-english.com",
+      "rustore.app",
+      "rutube.tv",
+      "rzd.com",
+      "sber.cloud"
+    ],
+    "cycle_key": "2026-12-09"
+  },
+  "last_registration_cycle": "2026-12-08",
+  "domains": {
+    "bobid-ip.hybrid.ai": {
+      "consecutive_failure_cycles": 0,
+      "consecutive_success_cycles": 3,
+      "cycle_key": "2026-12-08",
+      "domain": "bobid-ip.hybrid.ai",
+      "last_asns": [
+        "12389",
+        "12714"
+      ],
+      "last_checked_at": "2026-12-08T09:37:39+00:00",
+      "last_run_id": "48030688359",
+      "last_status": "ALIVE_RU",
+      "legacy_weekly": {
+        "consecutive_failure_cycles": 0,
+        "consecutive_success_cycles": 0,
+        "domain": "bobid-ip.hybrid.ai",
+        "early_rehearsal": true,
+        "last_asns": [
+          "12389",
+          "6856"
+        ],
+        "last_checked_at": "2026-12-05T15:18:01+00:00",
+        "last_run_id": "47534898070",
+        "last_status": "UNKNOWN",
+        "last_week_key": "2026-12-07",
+        "quarantine_status": "quarantined",
+        "rule_type": "full:",
+        "source": "corporate_audit"
+      },
+      "previous_daily_cycle": {
+        "consecutive_failure_cycles": 0,
+        "consecutive_success_cycles": 2,
+        "cycle_key": "2026-12-07",
+        "last_checked_at": "2026-12-07T11:33:22+00:00",
+        "rule_type": "full:",
+        "source": "corporate_audit",
+        "success_receipts": [
+          {
+            "asns": {
+              "12389": {
+                "dns": true,
+                "exit_ip": "77.82.228.216",
+                "ip": "37.230.131.79",
+                "ru_core": false,
+                "sha256": "23598657e5ef630774aad91fa2c22811286e8be8cec0496e62cc2af8b9b69d15",
+                "tls": true,
+                "verdict": "ALIVE_RU"
+              },
+              "25592": {
+                "dns": true,
+                "exit_ip": "213.187.107.167",
+                "ip": "37.230.131.79",
+                "ru_core": false,
+                "sha256": "d6ad62f5487283c14a3a8467dae8600727e9cd6f4bdd0558f7eeb26dc462de43",
+                "tls": true,
+                "verdict": "ALIVE_RU"
+              }
+            },
+            "checked_at": "2026-12-06T08:06:43+00:00",
+            "core_snapshot": {
+              "assets": {
+                "geoip_RU_company_asn_core_bgp_prefixes.txt": {
+                  "id": 837795306,
+                  "sha256": "4533c21476248b2219e3475149ac4c30911284d54811a1e555b99d09da23a099",
+                  "size": 12620,
+                  "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asn_core_bgp_prefixes.txt"
+                },
+                "geoip_RU_company_asn_policy.tsv": {
+                  "id": 837795321,
+                  "sha256": "4ff0a58a0cee3b0e1204eabe0f65e92621f0ab20c281ac4d55d41c4256fab9a4",
+                  "size": 14904,
+                  "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asn_policy.tsv"
+                }
+              },
+              "release_id": 443012073,
+              "repository": "SpeedeMiner/Geoip-ru-server",
+              "tag": "latest-geoip-client-v41",
+              "validated_core_prefixes": 456,
+              "validated_policy_asns": 154
+            },
+            "cycle_key": "2026-12-06",
+            "early_rehearsal": false,
+            "reasons": [],
+            "research": {
+              "evidence": "connect-src header of timeweb.cloud; script-src header of timeweb.cloud",
+              "reasons": [],
+              "seeds": [
+                "timeweb.cloud"
+              ],
+              "signals": [
+                "CSP"
+              ]
+            },
+            "run_id": "47625837243",
+            "source_sha": "bb45ecb8931ad545ffed5cf33062b65e8e9c2a31",
+            "verdict": "ALIVE_RU"
+          },
+          {
+            "asns": {
+              "12389": {
+                "dns": true,
+                "exit_ip": "178.187.3.180",
+                "ip": "37.230.131.79",
+                "ru_core": false,
+                "sha256": "5ab27832d747cb314952d3506276b48d58e681d0482439f59d4e536d955fa482",
+                "tls": true,
+                "verdict": "ALIVE_RU"
+              },
+              "198791": {
+                "dns": true,
+                "exit_ip": "176.117.51.86",
+                "ip": "37.230.131.79",
+                "ru_core": false,
+                "sha256": "ac0fed4a3238c20123e80801e8df8c2e1ca6b42010b612d39bb9e20980b1b197",
+                "tls": true,
+                "verdict": "ALIVE_RU"
+              }
+            },
+            "checked_at": "2026-12-07T11:33:22+00:00",
+            "core_snapshot": {
+              "assets": {
+                "geoip_RU_company_asn_core_bgp_prefixes.txt": {
+                  "id": 845072905,
+                  "sha256": "3695effaf750f71c696b03b7b4e6ffe04bdf2b6c9900e70735f70186ea1d9122",
+                  "size": 13432,
+                  "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asn_core_bgp_prefixes.txt"
+                },
+                "geoip_RU_company_asn_policy.tsv": {
+                  "id": 845072879,
+                  "sha256": "eac014aee04b8e45fdc08962f11d931e394e7d73c22c059610c5c475bd6fcabd",
+                  "size": 17085,
+                  "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asn_policy.tsv"
+                }
+              },
+              "release_id": 443012073,
+              "repository": "SpeedeMiner/Geoip-ru-server",
+              "tag": "latest-geoip-client-v41",
+              "validated_core_prefixes": 487,
+              "validated_policy_asns": 179
+            },
+            "cycle_key": "2026-12-07",
+            "early_rehearsal": false,
+            "reasons": [],
+            "research": {
+              "evidence": "connect-src header of timeweb.cloud; script-src header of timeweb.cloud",
+              "reasons": [],
+              "seeds": [
+                "timeweb.cloud"
+              ],
+              "signals": [
+                "CSP"
+              ]
+            },
+            "run_id": "47810250357",
+            "source_sha": "756229ad803dccb6f7ce4ae2ef14d98c3dd8c0d7",
+            "verdict": "ALIVE_RU"
+          }
+        ]
+      },
+      "quarantine_status": "ready_for_promotion",
+      "rule_type": "full:",
+      "source": "corporate_audit",
+      "success_receipts": [
+        {
+          "asns": {
+            "12389": {
+              "dns": true,
+              "exit_ip": "178.187.3.180",
+              "ip": "37.230.131.79",
+              "ru_core": false,
+              "sha256": "5ab27832d747cb314952d3506276b48d58e681d0482439f59d4e536d955fa482",
+              "tls": true,
+              "verdict": "ALIVE_RU"
+            },
+            "198791": {
+              "dns": true,
+              "exit_ip": "176.117.51.86",
+              "ip": "37.230.131.79",
+              "ru_core": false,
+              "sha256": "ac0fed4a3238c20123e80801e8df8c2e1ca6b42010b612d39bb9e20980b1b197",
+              "tls": true,
+              "verdict": "ALIVE_RU"
+            }
+          },
+          "checked_at": "2026-12-07T11:33:22+00:00",
+          "core_snapshot": {
+            "assets": {
+              "geoip_RU_company_asn_core_bgp_prefixes.txt": {
+                "id": 845072905,
+                "sha256": "3695effaf750f71c696b03b7b4e6ffe04bdf2b6c9900e70735f70186ea1d9122",
+                "size": 13432,
+                "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asn_core_bgp_prefixes.txt"
+              },
+              "geoip_RU_company_asn_policy.tsv": {
+                "id": 845072879,
+                "sha256": "eac014aee04b8e45fdc08962f11d931e394e7d73c22c059610c5c475bd6fcabd",
+                "size": 17085,
+                "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asn_policy.tsv"
+              }
+            },
+            "release_id": 443012073,
+            "repository": "SpeedeMiner/Geoip-ru-server",
+            "tag": "latest-geoip-client-v41",
+            "validated_core_prefixes": 487,
+            "validated_policy_asns": 179
+          },
+          "cycle_key": "2026-12-07",
+          "early_rehearsal": false,
+          "reasons": [],
+          "research": {
+            "evidence": "connect-src header of timeweb.cloud; script-src header of timeweb.cloud",
+            "reasons": [],
+            "seeds": [
+              "timeweb.cloud"
+            ],
+            "signals": [
+              "CSP"
+            ]
+          },
+          "run_id": "47810250357",
+          "source_sha": "756229ad803dccb6f7ce4ae2ef14d98c3dd8c0d7",
+          "verdict": "ALIVE_RU"
+        },
+        {
+          "asns": {
+            "12389": {
+              "dns": true,
+              "exit_ip": "82.162.123.80",
+              "ip": "37.230.131.79",
+              "ru_core": false,
+              "sha256": "ba89acd6354a99753ad5ad099e15e66151e78f83b93988f383231a47f05ee72c",
+              "tls": true,
+              "verdict": "ALIVE_RU"
+            },
+            "12714": {
+              "dns": true,
+              "exit_ip": "46.72.181.96",
+              "ip": "37.230.131.79",
+              "ru_core": false,
+              "sha256": "f3def894d2b92eafda9618f03ff86d66af40f8ac6cfdc62a431916c406f8fc91",
+              "tls": true,
+              "verdict": "ALIVE_RU"
+            }
+          },
+          "checked_at": "2026-12-08T09:37:39+00:00",
+          "core_snapshot": {
+            "assets": {
+              "geoip_RU_company_asn_core_bgp_prefixes.txt": {
+                "id": 849729215,
+                "sha256": "941b961d6959d3131f58ff2481ad8b6e6f053022acfde556b1004bd936f62113",
+                "size": 15567,
+                "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asn_core_bgp_prefixes.txt"
+              },
+              "geoip_RU_company_asn_policy.tsv": {
+                "id": 849729228,
+                "sha256": "99d102576d78a55799f9732e9f4dd7c7f882a3435f1e837e6355e963e76eb42c",
+                "size": 21596,
+                "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asn_policy.tsv"
+              }
+            },
+            "release_id": 443012073,
+            "repository": "SpeedeMiner/Geoip-ru-server",
+            "tag": "latest-geoip-client-v41",
+            "validated_core_prefixes": 566,
+            "validated_policy_asns": 234
+          },
+          "cycle_key": "2026-12-08",
+          "early_rehearsal": false,
+          "reasons": [],
+          "research": {
+            "evidence": "connect-src header of timeweb.cloud; script-src header of timeweb.cloud",
+            "reasons": [],
+            "seeds": [
+              "timeweb.cloud"
+            ],
+            "signals": [
+              "CSP"
+            ]
+          },
+          "run_id": "48030688359",
+          "source_sha": "e281cb8529f845fec6aeb9e698ae310038610b68",
+          "verdict": "ALIVE_RU"
+        }
+      ]
+    },
+    "cse.google.com": {
+      "consecutive_failure_cycles": 0,
+      "consecutive_success_cycles": 3,
+      "cycle_key": "2026-12-08",
+      "domain": "cse.google.com",
+      "last_asns": [
+        "12389",
+        "12714"
+      ],
+      "last_checked_at": "2026-12-08T09:37:39+00:00",
+      "last_run_id": "48030688359",
+      "last_status": "ALIVE_RU",
+      "legacy_weekly": {
+        "consecutive_failure_cycles": 1,
+        "consecutive_success_cycles": 0,
+        "domain": "cse.google.com",
+        "early_rehearsal": true,
+        "failure_receipts": [
+          {
+            "asns": {
+              "6856": {
+                "dns": true,
+                "exit_ip": "217.25.228.130",
+                "ip": "64.233.165.100",
+                "ru_core": false,
+                "sha256": "5adc1447b56fc1d14d6a00018f7db122e90767a836ecd8401df931e5a31b24a9",
+                "tls": false,
+                "verdict": "UNKNOWN"
+              },
+              "12389": {
+                "dns": false,
+                "exit_ip": "89.204.90.74",
+                "ip": null,
+                "ru_core": false,
+                "sha256": "b808eaf0dcc7db24f8f9c3c8b25ec9003f274194e91b270a29fd45fc4788e37f",
+                "tls": false,
+                "verdict": "UNKNOWN"
+              }
+            },
+            "core_snapshot": {
+              "assets": {
+                "geoip_RU_company_asn_core_bgp_prefixes.txt": {
+                  "id": 836657161,
+                  "sha256": "4533c21476248b2219e3475149ac4c30911284d54811a1e555b99d09da23a099",
+                  "size": 12620,
+                  "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asn_core_bgp_prefixes.txt"
+                },
+                "geoip_RU_company_asn_policy.tsv": {
+                  "id": 836657178,
+                  "sha256": "4ff0a58a0cee3b0e1204eabe0f65e92621f0ab20c281ac4d55d41c4256fab9a4",
+                  "size": 14904,
+                  "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asn_policy.tsv"
+                }
+              },
+              "release_id": 443012073,
+              "repository": "SpeedeMiner/Geoip-ru-server",
+              "tag": "latest-geoip-client-v41",
+              "validated_core_prefixes": 456,
+              "validated_policy_asns": 154
+            },
+            "early_rehearsal": true,
+            "reasons": [],
+            "research": {
+              "evidence": "script-src header of selectel.ru",
+              "reasons": [],
+              "seeds": [
+                "selectel.ru"
+              ],
+              "signals": [
+                "CSP"
+              ]
+            },
+            "run_id": "47534898070",
+            "source_sha": "0a0f4989de898a6ef4d5f4f97344ee66c67dec3a",
+            "verdict": "UNKNOWN",
+            "week_key": "2026-12-07"
+          }
+        ],
+        "last_asns": [
+          "12389",
+          "6856"
+        ],
+        "last_checked_at": "2026-12-05T15:18:01+00:00",
+        "last_run_id": "47534898070",
+        "last_status": "UNKNOWN",
+        "last_week_key": "2026-12-07",
+        "quarantine_status": "quarantined",
+        "rule_type": "full:",
+        "source": "corporate_audit"
+      },
+      "previous_daily_cycle": {
+        "consecutive_failure_cycles": 0,
+        "consecutive_success_cycles": 2,
+        "cycle_key": "2026-12-07",
+        "last_checked_at": "2026-12-07T11:33:22+00:00",
+        "rule_type": "full:",
+        "source": "corporate_audit",
+        "success_receipts": [
+          {
+            "asns": {
+              "12389": {
+                "dns": true,
+                "exit_ip": "77.82.228.216",
+                "ip": "64.233.164.100",
+                "ru_core": false,
+                "sha256": "617f1ffddc354997a1484bf4abcec04a55a1b3406c0f0e7ae8c1f6dc209b2da8",
+                "tls": true,
+                "verdict": "ALIVE_RU"
+              },
+              "25592": {
+                "dns": true,
+                "exit_ip": "213.187.107.167",
+                "ip": "142.250.154.113",
+                "ru_core": false,
+                "sha256": "9f95a3e73940c1ddde9d098225112ef1673c5a7820ff72047de7fbf73c159a4a",
+                "tls": true,
+                "verdict": "ALIVE_RU"
+              }
+            },
+            "checked_at": "2026-12-06T08:06:43+00:00",
+            "core_snapshot": {
+              "assets": {
+                "geoip_RU_company_asn_core_bgp_prefixes.txt": {
+                  "id": 837795306,
+                  "sha256": "4533c21476248b2219e3475149ac4c30911284d54811a1e555b99d09da23a099",
+                  "size": 12620,
+                  "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asn_core_bgp_prefixes.txt"
+                },
+                "geoip_RU_company_asn_policy.tsv": {
+                  "id": 837795321,
+                  "sha256": "4ff0a58a0cee3b0e1204eabe0f65e92621f0ab20c281ac4d55d41c4256fab9a4",
+                  "size": 14904,
+                  "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asn_policy.tsv"
+                }
+              },
+              "release_id": 443012073,
+              "repository": "SpeedeMiner/Geoip-ru-server",
+              "tag": "latest-geoip-client-v41",
+              "validated_core_prefixes": 456,
+              "validated_policy_asns": 154
+            },
+            "cycle_key": "2026-12-06",
+            "early_rehearsal": false,
+            "reasons": [],
+            "research": {
+              "evidence": "script-src header of selectel.ru",
+              "reasons": [],
+              "seeds": [
+                "selectel.ru"
+              ],
+              "signals": [
+                "CSP"
+              ]
+            },
+            "run_id": "47625837243",
+            "source_sha": "bb45ecb8931ad545ffed5cf33062b65e8e9c2a31",
+            "verdict": "ALIVE_RU"
+          },
+          {
+            "asns": {
+              "12389": {
+                "dns": true,
+                "exit_ip": "178.187.3.180",
+                "ip": "142.250.178.46",
+                "ru_core": false,
+                "sha256": "1f4e68b9ba648e8f3e737049cc8d15391cda348900774704fe976ee64ff3b377",
+                "tls": true,
+                "verdict": "ALIVE_RU"
+              },
+              "198791": {
+                "dns": true,
+                "exit_ip": "176.117.51.86",
+                "ip": "64.233.163.101",
+                "ru_core": false,
+                "sha256": "a90338937d256394d887c47cbf32a343fcf39b240cee51ff16d2b4ebfffd5ff4",
+                "tls": true,
+                "verdict": "ALIVE_RU"
+              }
+            },
+            "checked_at": "2026-12-07T11:33:22+00:00",
+            "core_snapshot": {
+              "assets": {
+                "geoip_RU_company_asn_core_bgp_prefixes.txt": {
+                  "id": 845072905,
+                  "sha256": "3695effaf750f71c696b03b7b4e6ffe04bdf2b6c9900e70735f70186ea1d9122",
+                  "size": 13432,
+                  "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asn_core_bgp_prefixes.txt"
+                },
+                "geoip_RU_company_asn_policy.tsv": {
+                  "id": 845072879,
+                  "sha256": "eac014aee04b8e45fdc08962f11d931e394e7d73c22c059610c5c475bd6fcabd",
+                  "size": 17085,
+                  "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asn_policy.tsv"
+                }
+              },
+              "release_id": 443012073,
+              "repository": "SpeedeMiner/Geoip-ru-server",
+              "tag": "latest-geoip-client-v41",
+              "validated_core_prefixes": 487,
+              "validated_policy_asns": 179
+            },
+            "cycle_key": "2026-12-07",
+            "early_rehearsal": false,
+            "reasons": [],
+            "research": {
+              "evidence": "script-src header of selectel.ru",
+              "reasons": [],
+              "seeds": [
+                "selectel.ru"
+              ],
+              "signals": [
+                "CSP"
+              ]
+            },
+            "run_id": "47810250357",
+            "source_sha": "756229ad803dccb6f7ce4ae2ef14d98c3dd8c0d7",
+            "verdict": "ALIVE_RU"
+          }
+        ]
+      },
+      "quarantine_status": "ready_for_promotion",
+      "rule_type": "full:",
+      "source": "corporate_audit",
+      "success_receipts": [
+        {
+          "asns": {
+            "12389": {
+              "dns": true,
+              "exit_ip": "178.187.3.180",
+              "ip": "142.250.178.46",
+              "ru_core": false,
+              "sha256": "1f4e68b9ba648e8f3e737049cc8d15391cda348900774704fe976ee64ff3b377",
+              "tls": true,
+              "verdict": "ALIVE_RU"
+            },
+            "198791": {
+              "dns": true,
+              "exit_ip": "176.117.51.86",
+              "ip": "64.233.163.101",
+              "ru_core": false,
+              "sha256": "a90338937d256394d887c47cbf32a343fcf39b240cee51ff16d2b4ebfffd5ff4",
+              "tls": true,
+              "verdict": "ALIVE_RU"
+            }
+          },
+          "checked_at": "2026-12-07T11:33:22+00:00",
+          "core_snapshot": {
+            "assets": {
+              "geoip_RU_company_asn_core_bgp_prefixes.txt": {
+                "id": 845072905,
+                "sha256": "3695effaf750f71c696b03b7b4e6ffe04bdf2b6c9900e70735f70186ea1d9122",
+                "size": 13432,
+                "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asn_core_bgp_prefixes.txt"
+              },
+              "geoip_RU_company_asn_policy.tsv": {
+                "id": 845072879,
+                "sha256": "eac014aee04b8e45fdc08962f11d931e394e7d73c22c059610c5c475bd6fcabd",
+                "size": 17085,
+                "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asn_policy.tsv"
+              }
+            },
+            "release_id": 443012073,
+            "repository": "SpeedeMiner/Geoip-ru-server",
+            "tag": "latest-geoip-client-v41",
+            "validated_core_prefixes": 487,
+            "validated_policy_asns": 179
+          },
+          "cycle_key": "2026-12-07",
+          "early_rehearsal": false,
+          "reasons": [],
+          "research": {
+            "evidence": "script-src header of selectel.ru",
+            "reasons": [],
+            "seeds": [
+              "selectel.ru"
+            ],
+            "signals": [
+              "CSP"
+            ]
+          },
+          "run_id": "47810250357",
+          "source_sha": "756229ad803dccb6f7ce4ae2ef14d98c3dd8c0d7",
+          "verdict": "ALIVE_RU"
+        },
+        {
+          "asns": {
+            "12389": {
+              "dns": true,
+              "exit_ip": "82.162.123.80",
+              "ip": "74.125.143.100",
+              "ru_core": false,
+              "sha256": "7768d7a9c1e219048f8d602c7b008f477acc06b19c1e631050ffe0c9a96f6468",
+              "tls": true,
+              "verdict": "ALIVE_RU"
+            },
+            "12714": {
+              "dns": true,
+              "exit_ip": "46.72.181.96",
+              "ip": "142.251.20.139",
+              "ru_core": false,
+              "sha256": "c2bef239d03676578624d6d6c64569669ed4b18f0479e1eb03b034239bca1cc0",
+              "tls": true,
+              "verdict": "ALIVE_RU"
+            }
+          },
+          "checked_at": "2026-12-08T09:37:39+00:00",
+          "core_snapshot": {
+            "assets": {
+              "geoip_RU_company_asn_core_bgp_prefixes.txt": {
+                "id": 849729215,
+                "sha256": "941b961d6959d3131f58ff2481ad8b6e6f053022acfde556b1004bd936f62113",
+                "size": 15567,
+                "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asn_core_bgp_prefixes.txt"
+              },
+              "geoip_RU_company_asn_policy.tsv": {
+                "id": 849729228,
+                "sha256": "99d102576d78a55799f9732e9f4dd7c7f882a3435f1e837e6355e963e76eb42c",
+                "size": 21596,
+                "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asn_policy.tsv"
+              }
+            },
+            "release_id": 443012073,
+            "repository": "SpeedeMiner/Geoip-ru-server",
+            "tag": "latest-geoip-client-v41",
+            "validated_core_prefixes": 566,
+            "validated_policy_asns": 234
+          },
+          "cycle_key": "2026-12-08",
+          "early_rehearsal": false,
+          "reasons": [],
+          "research": {
+            "evidence": "script-src header of selectel.ru",
+            "reasons": [],
+            "seeds": [
+              "selectel.ru"
+            ],
+            "signals": [
+              "CSP"
+            ]
+          },
+          "run_id": "48030688359",
+          "source_sha": "e281cb8529f845fec6aeb9e698ae310038610b68",
+          "verdict": "ALIVE_RU"
+        }
+      ]
+    },
+    "gamestores.app": {
+      "consecutive_failure_cycles": 0,
+      "consecutive_success_cycles": 3,
+      "cycle_key": "2026-12-08",
+      "domain": "gamestores.app",
+      "last_asns": [
+        "12714",
+        "8749"
+      ],
+      "last_checked_at": "2026-12-08T09:38:15+00:00",
+      "last_run_id": "48030688359",
+      "last_status": "ALIVE_RU",
+      "legacy_weekly": {
+        "consecutive_failure_cycles": 0,
+        "consecutive_success_cycles": 0,
+        "domain": "gamestores.app",
+        "early_rehearsal": true,
+        "last_asns": [
+          "12389",
+          "6856"
+        ],
+        "last_checked_at": "2026-12-05T15:18:08+00:00",
+        "last_run_id": "47534898070",
+        "last_status": "UNKNOWN",
+        "last_week_key": "2026-12-07",
+        "quarantine_status": "quarantined",
+        "rule_type": "domain:",
+        "source": "external_candidate"
+      },
+      "previous_daily_cycle": {
+        "consecutive_failure_cycles": 0,
+        "consecutive_success_cycles": 2,
+        "cycle_key": "2026-12-07",
+        "last_checked_at": "2026-12-07T11:32:48+00:00",
+        "rule_type": "domain:",
+        "source": "external_candidate",
+        "success_receipts": [
+          {
+            "asns": {
+              "12389": {
+                "dns": true,
+                "exit_ip": "77.82.228.216",
+                "ip": "46.174.142.91",
+                "ru_core": false,
+                "sha256": "0a5984f7d2f9cce9cf5ef1873ef23961ac50211bd93bafbbe8f01defa96b09d5",
+                "tls": true,
+                "verdict": "ALIVE_RU"
+              },
+              "48441": {
+                "dns": true,
+                "exit_ip": "94.247.63.105",
+                "ip": "46.174.142.91",
+                "ru_core": false,
+                "sha256": "3611873d468c84e979b55cee25ab7f03d1645c0ca5b5a2a6ecd62966b9c70382",
+                "tls": true,
+                "verdict": "ALIVE_RU"
+              }
+            },
+            "checked_at": "2026-12-06T08:07:19+00:00",
+            "core_snapshot": {
+              "assets": {
+                "geoip_RU_company_asn_core_bgp_prefixes.txt": {
+                  "id": 837795306,
+                  "sha256": "4533c21476248b2219e3475149ac4c30911284d54811a1e555b99d09da23a099",
+                  "size": 12620,
+                  "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asn_core_bgp_prefixes.txt"
+                },
+                "geoip_RU_company_asn_policy.tsv": {
+                  "id": 837795321,
+                  "sha256": "4ff0a58a0cee3b0e1204eabe0f65e92621f0ab20c281ac4d55d41c4256fab9a4",
+                  "size": 14904,
+                  "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asn_policy.tsv"
+                }
+              },
+              "release_id": 443012073,
+              "repository": "SpeedeMiner/Geoip-ru-server",
+              "tag": "latest-geoip-client-v41",
+              "validated_core_prefixes": 456,
+              "validated_policy_asns": 154
+            },
+            "cycle_key": "2026-12-06",
+            "early_rehearsal": false,
+            "reasons": [],
+            "research": null,
+            "run_id": "47625837243",
+            "source_sha": "bb45ecb8931ad545ffed5cf33062b65e8e9c2a31",
+            "verdict": "ALIVE_RU"
+          },
+          {
+            "asns": {
+              "12389": {
+                "dns": true,
+                "exit_ip": "178.187.3.180",
+                "ip": "46.174.142.91",
+                "ru_core": false,
+                "sha256": "c9aee945f5feeded94ea647f3ae78808d690707567ec9560bbd6ac30458703f9",
+                "tls": true,
+                "verdict": "ALIVE_RU"
+              },
+              "198791": {
+                "dns": true,
+                "exit_ip": "176.117.51.86",
+                "ip": "46.174.142.91",
+                "ru_core": false,
+                "sha256": "6d80f0b4bc7866eb02e55dbd4e5c96ba5250f74f325dbbefde0aa7cea0cc3b77",
+                "tls": true,
+                "verdict": "ALIVE_RU"
+              }
+            },
+            "checked_at": "2026-12-07T11:32:48+00:00",
+            "core_snapshot": {
+              "assets": {
+                "geoip_RU_company_asn_core_bgp_prefixes.txt": {
+                  "id": 845072905,
+                  "sha256": "3695effaf750f71c696b03b7b4e6ffe04bdf2b6c9900e70735f70186ea1d9122",
+                  "size": 13432,
+                  "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asn_core_bgp_prefixes.txt"
+                },
+                "geoip_RU_company_asn_policy.tsv": {
+                  "id": 845072879,
+                  "sha256": "eac014aee04b8e45fdc08962f11d931e394e7d73c22c059610c5c475bd6fcabd",
+                  "size": 17085,
+                  "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asn_policy.tsv"
+                }
+              },
+              "release_id": 443012073,
+              "repository": "SpeedeMiner/Geoip-ru-server",
+              "tag": "latest-geoip-client-v41",
+              "validated_core_prefixes": 487,
+              "validated_policy_asns": 179
+            },
+            "cycle_key": "2026-12-07",
+            "early_rehearsal": false,
+            "reasons": [],
+            "research": null,
+            "run_id": "47810250357",
+            "source_sha": "756229ad803dccb6f7ce4ae2ef14d98c3dd8c0d7",
+            "verdict": "ALIVE_RU"
+          }
+        ]
+      },
+      "quarantine_status": "ready_for_promotion",
+      "rule_type": "domain:",
+      "source": "external_candidate",
+      "success_receipts": [
+        {
+          "asns": {
+            "12389": {
+              "dns": true,
+              "exit_ip": "178.187.3.180",
+              "ip": "46.174.142.91",
+              "ru_core": false,
+              "sha256": "c9aee945f5feeded94ea647f3ae78808d690707567ec9560bbd6ac30458703f9",
+              "tls": true,
+              "verdict": "ALIVE_RU"
+            },
+            "198791": {
+              "dns": true,
+              "exit_ip": "176.117.51.86",
+              "ip": "46.174.142.91",
+              "ru_core": false,
+              "sha256": "6d80f0b4bc7866eb02e55dbd4e5c96ba5250f74f325dbbefde0aa7cea0cc3b77",
+              "tls": true,
+              "verdict": "ALIVE_RU"
+            }
+          },
+          "checked_at": "2026-12-07T11:32:48+00:00",
+          "core_snapshot": {
+            "assets": {
+              "geoip_RU_company_asn_core_bgp_prefixes.txt": {
+                "id": 845072905,
+                "sha256": "3695effaf750f71c696b03b7b4e6ffe04bdf2b6c9900e70735f70186ea1d9122",
+                "size": 13432,
+                "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asn_core_bgp_prefixes.txt"
+              },
+              "geoip_RU_company_asn_policy.tsv": {
+                "id": 845072879,
+                "sha256": "eac014aee04b8e45fdc08962f11d931e394e7d73c22c059610c5c475bd6fcabd",
+                "size": 17085,
+                "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asn_policy.tsv"
+              }
+            },
+            "release_id": 443012073,
+            "repository": "SpeedeMiner/Geoip-ru-server",
+            "tag": "latest-geoip-client-v41",
+            "validated_core_prefixes": 487,
+            "validated_policy_asns": 179
+          },
+          "cycle_key": "2026-12-07",
+          "early_rehearsal": false,
+          "reasons": [],
+          "research": null,
+          "run_id": "47810250357",
+          "source_sha": "756229ad803dccb6f7ce4ae2ef14d98c3dd8c0d7",
+          "verdict": "ALIVE_RU"
+        },
+        {
+          "asns": {
+            "8749": {
+              "dns": true,
+              "exit_ip": "212.19.7.157",
+              "ip": "46.174.142.91",
+              "ru_core": false,
+              "sha256": "a6f2294022461f9707c804706d90e757987e986962cb526d9106cdbd03c186b0",
+              "tls": true,
+              "verdict": "ALIVE_RU"
+            },
+            "12714": {
+              "dns": true,
+              "exit_ip": "46.72.181.96",
+              "ip": "46.174.142.91",
+              "ru_core": false,
+              "sha256": "2c5a9b3d26f84a416256884142ac82b9053a512321719d2b79c4b08e9d790e23",
+              "tls": true,
+              "verdict": "ALIVE_RU"
+            }
+          },
+          "checked_at": "2026-12-08T09:38:15+00:00",
+          "core_snapshot": {
+            "assets": {
+              "geoip_RU_company_asn_core_bgp_prefixes.txt": {
+                "id": 849729215,
+                "sha256": "941b961d6959d3131f58ff2481ad8b6e6f053022acfde556b1004bd936f62113",
+                "size": 15567,
+                "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asn_core_bgp_prefixes.txt"
+              },
+              "geoip_RU_company_asn_policy.tsv": {
+                "id": 849729228,
+                "sha256": "99d102576d78a55799f9732e9f4dd7c7f882a3435f1e837e6355e963e76eb42c",
+                "size": 21596,
+                "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asn_policy.tsv"
+              }
+            },
+            "release_id": 443012073,
+            "repository": "SpeedeMiner/Geoip-ru-server",
+            "tag": "latest-geoip-client-v41",
+            "validated_core_prefixes": 566,
+            "validated_policy_asns": 234
+          },
+          "cycle_key": "2026-12-08",
+          "early_rehearsal": false,
+          "reasons": [],
+          "research": null,
+          "run_id": "48030688359",
+          "source_sha": "e281cb8529f845fec6aeb9e698ae310038610b68",
+          "verdict": "ALIVE_RU"
+        }
+      ]
+    },
+    "geomyip.com": {
+      "consecutive_failure_cycles": 0,
+      "consecutive_success_cycles": 2,
+      "cycle_key": "2026-12-08",
+      "domain": "geomyip.com",
+      "last_asns": [
+        "12714",
+        "8749"
+      ],
+      "last_checked_at": "2026-12-08T09:38:15+00:00",
+      "last_run_id": "48030688359",
+      "last_status": "ALIVE_RU",
+      "legacy_weekly": {
+        "consecutive_failure_cycles": 1,
+        "consecutive_success_cycles": 0,
+        "domain": "geomyip.com",
+        "early_rehearsal": true,
+        "failure_receipts": [
+          {
+            "asns": {
+              "6856": {
+                "dns": true,
+                "exit_ip": "217.25.228.130",
+                "ip": "172.67.190.247",
+                "ru_core": false,
+                "sha256": "1330f2becec470f59bcda80a997c6494653bb312b0ba61c43145b853cd36aace",
+                "tls": false,
+                "verdict": "UNKNOWN"
+              },
+              "12389": {
+                "dns": true,
+                "exit_ip": "89.204.90.74",
+                "ip": "104.21.60.28",
+                "ru_core": false,
+                "sha256": "5a9ad109df21bc8f47e959c3cbd8ec5557359a01e763216ff238224f0d0abd91",
+                "tls": true,
+                "verdict": "UNKNOWN"
+              }
+            },
+            "core_snapshot": {
+              "assets": {
+                "geoip_RU_company_asn_core_bgp_prefixes.txt": {
+                  "id": 836657161,
+                  "sha256": "4533c21476248b2219e3475149ac4c30911284d54811a1e555b99d09da23a099",
+                  "size": 12620,
+                  "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asn_core_bgp_prefixes.txt"
+                },
+                "geoip_RU_company_asn_policy.tsv": {
+                  "id": 836657178,
+                  "sha256": "4ff0a58a0cee3b0e1204eabe0f65e92621f0ab20c281ac4d55d41c4256fab9a4",
+                  "size": 14904,
+                  "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asn_policy.tsv"
+                }
+              },
+              "release_id": 443012073,
+              "repository": "SpeedeMiner/Geoip-ru-server",
+              "tag": "latest-geoip-client-v41",
+              "validated_core_prefixes": 456,
+              "validated_policy_asns": 154
+            },
+            "early_rehearsal": true,
+            "reasons": [],
+            "research": null,
+            "run_id": "47534898070",
+            "source_sha": "0a0f4989de898a6ef4d5f4f97344ee66c67dec3a",
+            "verdict": "UNKNOWN",
+            "week_key": "2026-12-07"
+          }
+        ],
+        "last_asns": [
+          "12389",
+          "6856"
+        ],
+        "last_checked_at": "2026-12-05T15:18:16+00:00",
+        "last_run_id": "47534898070",
+        "last_status": "UNKNOWN",
+        "last_week_key": "2026-12-07",
+        "quarantine_status": "quarantined",
+        "rule_type": "domain:",
+        "source": "external_candidate"
+      },
+      "previous_daily_cycle": {
+        "consecutive_failure_cycles": 0,
+        "consecutive_success_cycles": 1,
+        "cycle_key": "2026-12-07",
+        "last_checked_at": "2026-12-07T11:33:29+00:00",
+        "rule_type": "domain:",
+        "source": "external_candidate",
+        "success_receipts": [
+          {
+            "asns": {
+              "12389": {
+                "dns": true,
+                "exit_ip": "178.187.3.180",
+                "ip": "104.21.60.28",
+                "ru_core": false,
+                "sha256": "66778e72348cc6f18e730cb0d2c765f1086decd11d45af2d5ebbbfd8b9efd8fa",
+                "tls": true,
+                "verdict": "ALIVE_RU"
+              },
+              "12494": {
+                "dns": true,
+                "exit_ip": "45.87.144.4",
+                "ip": "104.21.60.28",
+                "ru_core": false,
+                "sha256": "3cc0c6de76c0d592c0bae7ec1fab862af6d54cc11939354ca443cce621cae9f1",
+                "tls": true,
+                "verdict": "ALIVE_RU"
+              }
+            },
+            "checked_at": "2026-12-07T11:33:29+00:00",
+            "core_snapshot": {
+              "assets": {
+                "geoip_RU_company_asn_core_bgp_prefixes.txt": {
+                  "id": 845072905,
+                  "sha256": "3695effaf750f71c696b03b7b4e6ffe04bdf2b6c9900e70735f70186ea1d9122",
+                  "size": 13432,
+                  "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asn_core_bgp_prefixes.txt"
+                },
+                "geoip_RU_company_asn_policy.tsv": {
+                  "id": 845072879,
+                  "sha256": "eac014aee04b8e45fdc08962f11d931e394e7d73c22c059610c5c475bd6fcabd",
+                  "size": 17085,
+                  "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asn_policy.tsv"
+                }
+              },
+              "release_id": 443012073,
+              "repository": "SpeedeMiner/Geoip-ru-server",
+              "tag": "latest-geoip-client-v41",
+              "validated_core_prefixes": 487,
+              "validated_policy_asns": 179
+            },
+            "cycle_key": "2026-12-07",
+            "early_rehearsal": false,
+            "reasons": [],
+            "research": null,
+            "run_id": "47810250357",
+            "source_sha": "756229ad803dccb6f7ce4ae2ef14d98c3dd8c0d7",
+            "verdict": "ALIVE_RU"
+          }
+        ]
+      },
+      "quarantine_status": "ready_for_promotion",
+      "rule_type": "domain:",
+      "source": "external_candidate",
+      "success_receipts": [
+        {
+          "asns": {
+            "12389": {
+              "dns": true,
+              "exit_ip": "178.187.3.180",
+              "ip": "104.21.60.28",
+              "ru_core": false,
+              "sha256": "66778e72348cc6f18e730cb0d2c765f1086decd11d45af2d5ebbbfd8b9efd8fa",
+              "tls": true,
+              "verdict": "ALIVE_RU"
+            },
+            "12494": {
+              "dns": true,
+              "exit_ip": "45.87.144.4",
+              "ip": "104.21.60.28",
+              "ru_core": false,
+              "sha256": "3cc0c6de76c0d592c0bae7ec1fab862af6d54cc11939354ca443cce621cae9f1",
+              "tls": true,
+              "verdict": "ALIVE_RU"
+            }
+          },
+          "checked_at": "2026-12-07T11:33:29+00:00",
+          "core_snapshot": {
+            "assets": {
+              "geoip_RU_company_asn_core_bgp_prefixes.txt": {
+                "id": 845072905,
+                "sha256": "3695effaf750f71c696b03b7b4e6ffe04bdf2b6c9900e70735f70186ea1d9122",
+                "size": 13432,
+                "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asn_core_bgp_prefixes.txt"
+              },
+              "geoip_RU_company_asn_policy.tsv": {
+                "id": 845072879,
+                "sha256": "eac014aee04b8e45fdc08962f11d931e394e7d73c22c059610c5c475bd6fcabd",
+                "size": 17085,
+                "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asn_policy.tsv"
+              }
+            },
+            "release_id": 443012073,
+            "repository": "SpeedeMiner/Geoip-ru-server",
+            "tag": "latest-geoip-client-v41",
+            "validated_core_prefixes": 487,
+            "validated_policy_asns": 179
+          },
+          "cycle_key": "2026-12-07",
+          "early_rehearsal": false,
+          "reasons": [],
+          "research": null,
+          "run_id": "47810250357",
+          "source_sha": "756229ad803dccb6f7ce4ae2ef14d98c3dd8c0d7",
+          "verdict": "ALIVE_RU"
+        },
+        {
+          "asns": {
+            "8749": {
+              "dns": true,
+              "exit_ip": "212.19.7.157",
+              "ip": "172.67.190.247",
+              "ru_core": false,
+              "sha256": "6bda344110e8d16d56fcbbac089eac9e6c41475d8314ee0fa3e246296c206ada",
+              "tls": true,
+              "verdict": "ALIVE_RU"
+            },
+            "12714": {
+              "dns": true,
+              "exit_ip": "46.72.181.96",
+              "ip": "172.67.190.247",
+              "ru_core": false,
+              "sha256": "42d0d61dd93a7bfd300640c78bce3ee20abb5ef1255f7a0828786199f81594d2",
+              "tls": true,
+              "verdict": "ALIVE_RU"
+            }
+          },
+          "checked_at": "2026-12-08T09:38:15+00:00",
+          "core_snapshot": {
+            "assets": {
+              "geoip_RU_company_asn_core_bgp_prefixes.txt": {
+                "id": 849729215,
+                "sha256": "941b961d6959d3131f58ff2481ad8b6e6f053022acfde556b1004bd936f62113",
+                "size": 15567,
+                "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asn_core_bgp_prefixes.txt"
+              },
+              "geoip_RU_company_asn_policy.tsv": {
+                "id": 849729228,
+                "sha256": "99d102576d78a55799f9732e9f4dd7c7f882a3435f1e837e6355e963e76eb42c",
+                "size": 21596,
+                "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asn_policy.tsv"
+              }
+            },
+            "release_id": 443012073,
+            "repository": "SpeedeMiner/Geoip-ru-server",
+            "tag": "latest-geoip-client-v41",
+            "validated_core_prefixes": 566,
+            "validated_policy_asns": 234
+          },
+          "cycle_key": "2026-12-08",
+          "early_rehearsal": false,
+          "reasons": [],
+          "research": null,
+          "run_id": "48030688359",
+          "source_sha": "e281cb8529f845fec6aeb9e698ae310038610b68",
+          "verdict": "ALIVE_RU"
+        }
+      ]
+    },
+    "gosuslugi.app": {
+      "consecutive_failure_cycles": 3,
+      "consecutive_success_cycles": 0,
+      "cycle_key": "2026-12-08",
+      "domain": "gosuslugi.app",
+      "failure_receipts": [
+        {
+          "asns": {
+            "12389": {
+              "dns": false,
+              "exit_ip": "77.82.228.216",
+              "ip": null,
+              "ru_core": false,
+              "sha256": "e2cc8829f96772d1757624f4803e5e0b13d943894e922d9e32d76825959f2703",
+              "tls": false,
+              "verdict": "UNKNOWN"
+            },
+            "25592": {
+              "dns": false,
+              "exit_ip": "213.187.107.167",
+              "ip": null,
+              "ru_core": false,
+              "sha256": "d31e858b5bad3cb711ffa1f23ce0dc8871774fec894ac570753bc06ad265fe60",
+              "tls": false,
+              "verdict": "UNKNOWN"
+            }
+          },
+          "checked_at": "2026-12-06T08:06:42+00:00",
+          "core_snapshot": {
+            "assets": {
+              "geoip_RU_company_asn_core_bgp_prefixes.txt": {
+                "id": 837795306,
+                "sha256": "4533c21476248b2219e3475149ac4c30911284d54811a1e555b99d09da23a099",
+                "size": 12620,
+                "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asn_core_bgp_prefixes.txt"
+              },
+              "geoip_RU_company_asn_policy.tsv": {
+                "id": 837795321,
+                "sha256": "4ff0a58a0cee3b0e1204eabe0f65e92621f0ab20c281ac4d55d41c4256fab9a4",
+                "size": 14904,
+                "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asn_policy.tsv"
+              }
+            },
+            "release_id": 443012073,
+            "repository": "SpeedeMiner/Geoip-ru-server",
+            "tag": "latest-geoip-client-v41",
+            "validated_core_prefixes": 456,
+            "validated_policy_asns": 154
+          },
+          "cycle_key": "2026-12-06",
+          "early_rehearsal": false,
+          "reasons": [],
+          "research": null,
+          "run_id": "47625837243",
+          "source_sha": "bb45ecb8931ad545ffed5cf33062b65e8e9c2a31",
+          "verdict": "UNKNOWN"
+        },
+        {
+          "asns": {
+            "12389": {
+              "dns": false,
+              "exit_ip": "178.187.3.180",
+              "ip": null,
+              "ru_core": false,
+              "sha256": "0842ca06ff279217c02914c4ff6a0d45493e381b464f2e9531343b7bf3d7cbad",
+              "tls": false,
+              "verdict": "UNKNOWN"
+            },
+            "12494": {
+              "dns": false,
+              "exit_ip": "45.87.144.4",
+              "ip": null,
+              "ru_core": false,
+              "sha256": "9675bfed02cba841779110d1463c8c65bffa8e9208efbd1cdcc71753aa050851",
+              "tls": false,
+              "verdict": "UNKNOWN"
+            }
+          },
+          "checked_at": "2026-12-07T11:33:29+00:00",
+          "core_snapshot": {
+            "assets": {
+              "geoip_RU_company_asn_core_bgp_prefixes.txt": {
+                "id": 845072905,
+                "sha256": "3695effaf750f71c696b03b7b4e6ffe04bdf2b6c9900e70735f70186ea1d9122",
+                "size": 13432,
+                "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asn_core_bgp_prefixes.txt"
+              },
+              "geoip_RU_company_asn_policy.tsv": {
+                "id": 845072879,
+                "sha256": "eac014aee04b8e45fdc08962f11d931e394e7d73c22c059610c5c475bd6fcabd",
+                "size": 17085,
+                "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asn_policy.tsv"
+              }
+            },
+            "release_id": 443012073,
+            "repository": "SpeedeMiner/Geoip-ru-server",
+            "tag": "latest-geoip-client-v41",
+            "validated_core_prefixes": 487,
+            "validated_policy_asns": 179
+          },
+          "cycle_key": "2026-12-07",
+          "early_rehearsal": false,
+          "reasons": [],
+          "research": null,
+          "run_id": "47810250357",
+          "source_sha": "756229ad803dccb6f7ce4ae2ef14d98c3dd8c0d7",
+          "verdict": "UNKNOWN"
+        },
+        {
+          "asns": {
+            "12389": {
+              "dns": false,
+              "exit_ip": "82.162.123.80",
+              "ip": null,
+              "ru_core": false,
+              "sha256": "0394d136a1605bde610aebb99a69c0c2b1047ef3a3e1e27934ef736eb023b764",
+              "tls": false,
+              "verdict": "UNKNOWN"
+            },
+            "12714": {
+              "dns": false,
+              "exit_ip": "46.72.181.96",
+              "ip": null,
+              "ru_core": false,
+              "sha256": "9e685c60829a373c064f346c3af499885a114011127c5d26bd962ffebdbb9820",
+              "tls": false,
+              "verdict": "UNKNOWN"
+            }
+          },
+          "checked_at": "2026-12-08T09:37:50+00:00",
+          "core_snapshot": {
+            "assets": {
+              "geoip_RU_company_asn_core_bgp_prefixes.txt": {
+                "id": 849729215,
+                "sha256": "941b961d6959d3131f58ff2481ad8b6e6f053022acfde556b1004bd936f62113",
+                "size": 15567,
+                "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asn_core_bgp_prefixes.txt"
+              },
+              "geoip_RU_company_asn_policy.tsv": {
+                "id": 849729228,
+                "sha256": "99d102576d78a55799f9732e9f4dd7c7f882a3435f1e837e6355e963e76eb42c",
+                "size": 21596,
+                "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asn_policy.tsv"
+              }
+            },
+            "release_id": 443012073,
+            "repository": "SpeedeMiner/Geoip-ru-server",
+            "tag": "latest-geoip-client-v41",
+            "validated_core_prefixes": 566,
+            "validated_policy_asns": 234
+          },
+          "cycle_key": "2026-12-08",
+          "early_rehearsal": false,
+          "reasons": [],
+          "research": null,
+          "run_id": "48030688359",
+          "source_sha": "e281cb8529f845fec6aeb9e698ae310038610b68",
+          "verdict": "UNKNOWN"
+        }
+      ],
+      "last_asns": [
+        "12389",
+        "12714"
+      ],
+      "last_checked_at": "2026-12-08T09:37:50+00:00",
+      "last_run_id": "48030688359",
+      "last_status": "UNREGISTERED",
+      "legacy_weekly": {
+        "consecutive_failure_cycles": 1,
+        "consecutive_success_cycles": 0,
+        "domain": "gosuslugi.app",
+        "early_rehearsal": true,
+        "failure_receipts": [
+          {
+            "asns": {
+              "6856": {
+                "dns": false,
+                "exit_ip": "217.25.228.130",
+                "ip": null,
+                "ru_core": false,
+                "sha256": "5af0b6e3b85d449f83c3357edc472c50f262da127bbd477391b57f80a649cfd5",
+                "tls": false,
+                "verdict": "UNKNOWN"
+              },
+              "12389": {
+                "dns": false,
+                "exit_ip": "89.204.90.74",
+                "ip": null,
+                "ru_core": false,
+                "sha256": "fa7f30faeca5edef9521d6a8db31c8fc9bd4426f762de3c82e52c7d972a70873",
+                "tls": false,
+                "verdict": "UNKNOWN"
+              }
+            },
+            "core_snapshot": {
+              "assets": {
+                "geoip_RU_company_asn_core_bgp_prefixes.txt": {
+                  "id": 836657161,
+                  "sha256": "4533c21476248b2219e3475149ac4c30911284d54811a1e555b99d09da23a099",
+                  "size": 12620,
+                  "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asn_core_bgp_prefixes.txt"
+                },
+                "geoip_RU_company_asn_policy.tsv": {
+                  "id": 836657178,
+                  "sha256": "4ff0a58a0cee3b0e1204eabe0f65e92621f0ab20c281ac4d55d41c4256fab9a4",
+                  "size": 14904,
+                  "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asn_policy.tsv"
+                }
+              },
+              "release_id": 443012073,
+              "repository": "SpeedeMiner/Geoip-ru-server",
+              "tag": "latest-geoip-client-v41",
+              "validated_core_prefixes": 456,
+              "validated_policy_asns": 154
+            },
+            "early_rehearsal": true,
+            "reasons": [],
+            "research": null,
+            "run_id": "47534898070",
+            "source_sha": "0a0f4989de898a6ef4d5f4f97344ee66c67dec3a",
+            "verdict": "UNKNOWN",
+            "week_key": "2026-12-07"
+          }
+        ],
+        "last_asns": [
+          "12389",
+          "6856"
+        ],
+        "last_checked_at": "2026-12-05T15:18:16+00:00",
+        "last_run_id": "47534898070",
+        "last_status": "UNKNOWN",
+        "last_week_key": "2026-12-07",
+        "quarantine_status": "quarantined",
+        "rule_type": "domain:",
+        "source": "external_candidate"
+      },
+      "previous_daily_cycle": {
+        "consecutive_failure_cycles": 2,
+        "consecutive_success_cycles": 0,
+        "cycle_key": "2026-12-07",
+        "failure_receipts": [
+          {
+            "asns": {
+              "12389": {
+                "dns": false,
+                "exit_ip": "77.82.228.216",
+                "ip": null,
+                "ru_core": false,
+                "sha256": "e2cc8829f96772d1757624f4803e5e0b13d943894e922d9e32d76825959f2703",
+                "tls": false,
+                "verdict": "UNKNOWN"
+              },
+              "25592": {
+                "dns": false,
+                "exit_ip": "213.187.107.167",
+                "ip": null,
+                "ru_core": false,
+                "sha256": "d31e858b5bad3cb711ffa1f23ce0dc8871774fec894ac570753bc06ad265fe60",
+                "tls": false,
+                "verdict": "UNKNOWN"
+              }
+            },
+            "checked_at": "2026-12-06T08:06:42+00:00",
+            "core_snapshot": {
+              "assets": {
+                "geoip_RU_company_asn_core_bgp_prefixes.txt": {
+                  "id": 837795306,
+                  "sha256": "4533c21476248b2219e3475149ac4c30911284d54811a1e555b99d09da23a099",
+                  "size": 12620,
+                  "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asn_core_bgp_prefixes.txt"
+                },
+                "geoip_RU_company_asn_policy.tsv": {
+                  "id": 837795321,
+                  "sha256": "4ff0a58a0cee3b0e1204eabe0f65e92621f0ab20c281ac4d55d41c4256fab9a4",
+                  "size": 14904,
+                  "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asn_policy.tsv"
+                }
+              },
+              "release_id": 443012073,
+              "repository": "SpeedeMiner/Geoip-ru-server",
+              "tag": "latest-geoip-client-v41",
+              "validated_core_prefixes": 456,
+              "validated_policy_asns": 154
+            },
+            "cycle_key": "2026-12-06",
+            "early_rehearsal": false,
+            "reasons": [],
+            "research": null,
+            "run_id": "47625837243",
+            "source_sha": "bb45ecb8931ad545ffed5cf33062b65e8e9c2a31",
+            "verdict": "UNKNOWN"
+          },
+          {
+            "asns": {
+              "12389": {
+                "dns": false,
+                "exit_ip": "178.187.3.180",
+                "ip": null,
+                "ru_core": false,
+                "sha256": "0842ca06ff279217c02914c4ff6a0d45493e381b464f2e9531343b7bf3d7cbad",
+                "tls": false,
+                "verdict": "UNKNOWN"
+              },
+              "12494": {
+                "dns": false,
+                "exit_ip": "45.87.144.4",
+                "ip": null,
+                "ru_core": false,
+                "sha256": "9675bfed02cba841779110d1463c8c65bffa8e9208efbd1cdcc71753aa050851",
+                "tls": false,
+                "verdict": "UNKNOWN"
+              }
+            },
+            "checked_at": "2026-12-07T11:33:29+00:00",
+            "core_snapshot": {
+              "assets": {
+                "geoip_RU_company_asn_core_bgp_prefixes.txt": {
+                  "id": 845072905,
+                  "sha256": "3695effaf750f71c696b03b7b4e6ffe04bdf2b6c9900e70735f70186ea1d9122",
+                  "size": 13432,
+                  "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asn_core_bgp_prefixes.txt"
+                },
+                "geoip_RU_company_asn_policy.tsv": {
+                  "id": 845072879,
+                  "sha256": "eac014aee04b8e45fdc08962f11d931e394e7d73c22c059610c5c475bd6fcabd",
+                  "size": 17085,
+                  "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asn_policy.tsv"
+                }
+              },
+              "release_id": 443012073,
+              "repository": "SpeedeMiner/Geoip-ru-server",
+              "tag": "latest-geoip-client-v41",
+              "validated_core_prefixes": 487,
+              "validated_policy_asns": 179
+            },
+            "cycle_key": "2026-12-07",
+            "early_rehearsal": false,
+            "reasons": [],
+            "research": null,
+            "run_id": "47810250357",
+            "source_sha": "756229ad803dccb6f7ce4ae2ef14d98c3dd8c0d7",
+            "verdict": "UNKNOWN"
+          }
+        ],
+        "last_checked_at": "2026-12-07T11:33:29+00:00",
+        "rule_type": "domain:",
+        "source": "external_candidate"
+      },
+      "quarantine_status": "ready_for_unregistered_exclusion",
+      "registration": {
+        "dns": {
+          "answers": [
+            {
+              "aa": true,
+              "ip": "216.239.32.105",
+              "ns": "ns-tld1.charlestonroadregistry.com",
+              "parent_soa": true,
+              "rcode": "NXDOMAIN"
+            },
+            {
+              "aa": true,
+              "ip": "216.239.34.105",
+              "ns": "ns-tld2.charlestonroadregistry.com",
+              "parent_soa": true,
+              "rcode": "NXDOMAIN"
+            }
+          ],
+          "status": "absent"
+        },
+        "rdap": {
+          "http": 404,
+          "status": "absent",
+          "url": "https://pubapi.registry.google/rdap/domain/gosuslugi.app"
+        },
+        "registrable_domain": "gosuslugi.app",
+        "status": "unregistered"
+      },
+      "registration_checked_cycle": "2026-12-08",
+      "registration_pending": false,
+      "rule_type": "domain:",
+      "source": "external_candidate"
+    },
+    "hassle.online": {
+      "consecutive_failure_cycles": 0,
+      "consecutive_success_cycles": 3,
+      "cycle_key": "2026-12-08",
+      "domain": "hassle.online",
+      "last_asns": [
+        "12389",
+        "12714"
+      ],
+      "last_checked_at": "2026-12-08T09:37:50+00:00",
+      "last_run_id": "48030688359",
+      "last_status": "ALIVE_RU",
+      "legacy_weekly": {
+        "consecutive_failure_cycles": 0,
+        "consecutive_success_cycles": 1,
+        "domain": "hassle.online",
+        "early_rehearsal": true,
+        "last_asns": [
+          "12389",
+          "6856"
+        ],
+        "last_checked_at": "2026-12-05T15:18:16+00:00",
+        "last_run_id": "47534898070",
+        "last_status": "ALIVE_RU",
+        "last_week_key": "2026-12-07",
+        "quarantine_status": "active",
+        "rule_type": "domain:",
+        "source": "external_candidate",
+        "success_receipts": [
+          {
+            "asns": {
+              "6856": {
+                "dns": true,
+                "exit_ip": "217.25.228.130",
+                "ip": "5.252.32.144",
+                "ru_core": false,
+                "sha256": "902004019c36eb35992dfe0e9c58d822040854882f52629d6bb9a2cc4f50e53a",
+                "tls": true,
+                "verdict": "ALIVE_RU"
+              },
+              "12389": {
+                "dns": true,
+                "exit_ip": "89.204.90.74",
+                "ip": "5.252.32.144",
+                "ru_core": false,
+                "sha256": "73b5639084eb928fade797adc55f8d8df9b4ec536db948012cf17bec1f8d936e",
+                "tls": true,
+                "verdict": "ALIVE_RU"
+              }
+            },
+            "core_snapshot": {
+              "assets": {
+                "geoip_RU_company_asn_core_bgp_prefixes.txt": {
+                  "id": 836657161,
+                  "sha256": "4533c21476248b2219e3475149ac4c30911284d54811a1e555b99d09da23a099",
+                  "size": 12620,
+                  "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asn_core_bgp_prefixes.txt"
+                },
+                "geoip_RU_company_asn_policy.tsv": {
+                  "id": 836657178,
+                  "sha256": "4ff0a58a0cee3b0e1204eabe0f65e92621f0ab20c281ac4d55d41c4256fab9a4",
+                  "size": 14904,
+                  "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asn_policy.tsv"
+                }
+              },
+              "release_id": 443012073,
+              "repository": "SpeedeMiner/Geoip-ru-server",
+              "tag": "latest-geoip-client-v41",
+              "validated_core_prefixes": 456,
+              "validated_policy_asns": 154
+            },
+            "early_rehearsal": true,
+            "reasons": [],
+            "research": null,
+            "run_id": "47534898070",
+            "source_sha": "0a0f4989de898a6ef4d5f4f97344ee66c67dec3a",
+            "verdict": "ALIVE_RU",
+            "week_key": "2026-12-07"
+          }
+        ]
+      },
+      "previous_daily_cycle": {
+        "consecutive_failure_cycles": 0,
+        "consecutive_success_cycles": 2,
+        "cycle_key": "2026-12-07",
+        "last_checked_at": "2026-12-07T11:33:29+00:00",
+        "rule_type": "domain:",
+        "source": "external_candidate",
+        "success_receipts": [
+          {
+            "asns": {
+              "12389": {
+                "dns": true,
+                "exit_ip": "77.82.228.216",
+                "ip": "5.252.32.144",
+                "ru_core": false,
+                "sha256": "d8e74aeebd687684727deb2444e7f991a5b490c93b01e97eb1d5b4dff4791627",
+                "tls": true,
+                "verdict": "ALIVE_RU"
+              },
+              "25592": {
+                "dns": true,
+                "exit_ip": "213.187.107.167",
+                "ip": "5.252.32.144",
+                "ru_core": false,
+                "sha256": "3170cf486e64494916717da3d36dae7b38eda4b273aec9ef08a10a35c45a2d7a",
+                "tls": true,
+                "verdict": "ALIVE_RU"
+              }
+            },
+            "checked_at": "2026-12-06T08:06:42+00:00",
+            "core_snapshot": {
+              "assets": {
+                "geoip_RU_company_asn_core_bgp_prefixes.txt": {
+                  "id": 837795306,
+                  "sha256": "4533c21476248b2219e3475149ac4c30911284d54811a1e555b99d09da23a099",
+                  "size": 12620,
+                  "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asn_core_bgp_prefixes.txt"
+                },
+                "geoip_RU_company_asn_policy.tsv": {
+                  "id": 837795321,
+                  "sha256": "4ff0a58a0cee3b0e1204eabe0f65e92621f0ab20c281ac4d55d41c4256fab9a4",
+                  "size": 14904,
+                  "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asn_policy.tsv"
+                }
+              },
+              "release_id": 443012073,
+              "repository": "SpeedeMiner/Geoip-ru-server",
+              "tag": "latest-geoip-client-v41",
+              "validated_core_prefixes": 456,
+              "validated_policy_asns": 154
+            },
+            "cycle_key": "2026-12-06",
+            "early_rehearsal": false,
+            "reasons": [],
+            "research": null,
+            "run_id": "47625837243",
+            "source_sha": "bb45ecb8931ad545ffed5cf33062b65e8e9c2a31",
+            "verdict": "ALIVE_RU"
+          },
+          {
+            "asns": {
+              "12389": {
+                "dns": true,
+                "exit_ip": "178.187.3.180",
+                "ip": "5.252.32.144",
+                "ru_core": false,
+                "sha256": "563d72e3ca188693c52bb19cf6357f72d579ade7cd3e348a54172ebfba9669fa",
+                "tls": true,
+                "verdict": "ALIVE_RU"
+              },
+              "12494": {
+                "dns": true,
+                "exit_ip": "45.87.144.4",
+                "ip": "5.252.32.144",
+                "ru_core": false,
+                "sha256": "831a0ff93b95f1d46404d1a0763cd263591eba9848ed071a665794ef2c400777",
+                "tls": true,
+                "verdict": "ALIVE_RU"
+              }
+            },
+            "checked_at": "2026-12-07T11:33:29+00:00",
+            "core_snapshot": {
+              "assets": {
+                "geoip_RU_company_asn_core_bgp_prefixes.txt": {
+                  "id": 845072905,
+                  "sha256": "3695effaf750f71c696b03b7b4e6ffe04bdf2b6c9900e70735f70186ea1d9122",
+                  "size": 13432,
+                  "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asn_core_bgp_prefixes.txt"
+                },
+                "geoip_RU_company_asn_policy.tsv": {
+                  "id": 845072879,
+                  "sha256": "eac014aee04b8e45fdc08962f11d931e394e7d73c22c059610c5c475bd6fcabd",
+                  "size": 17085,
+                  "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asn_policy.tsv"
+                }
+              },
+              "release_id": 443012073,
+              "repository": "SpeedeMiner/Geoip-ru-server",
+              "tag": "latest-geoip-client-v41",
+              "validated_core_prefixes": 487,
+              "validated_policy_asns": 179
+            },
+            "cycle_key": "2026-12-07",
+            "early_rehearsal": false,
+            "reasons": [],
+            "research": null,
+            "run_id": "47810250357",
+            "source_sha": "756229ad803dccb6f7ce4ae2ef14d98c3dd8c0d7",
+            "verdict": "ALIVE_RU"
+          }
+        ]
+      },
+      "quarantine_status": "ready_for_promotion",
+      "rule_type": "domain:",
+      "source": "external_candidate",
+      "success_receipts": [
+        {
+          "asns": {
+            "12389": {
+              "dns": true,
+              "exit_ip": "178.187.3.180",
+              "ip": "5.252.32.144",
+              "ru_core": false,
+              "sha256": "563d72e3ca188693c52bb19cf6357f72d579ade7cd3e348a54172ebfba9669fa",
+              "tls": true,
+              "verdict": "ALIVE_RU"
+            },
+            "12494": {
+              "dns": true,
+              "exit_ip": "45.87.144.4",
+              "ip": "5.252.32.144",
+              "ru_core": false,
+              "sha256": "831a0ff93b95f1d46404d1a0763cd263591eba9848ed071a665794ef2c400777",
+              "tls": true,
+              "verdict": "ALIVE_RU"
+            }
+          },
+          "checked_at": "2026-12-07T11:33:29+00:00",
+          "core_snapshot": {
+            "assets": {
+              "geoip_RU_company_asn_core_bgp_prefixes.txt": {
+                "id": 845072905,
+                "sha256": "3695effaf750f71c696b03b7b4e6ffe04bdf2b6c9900e70735f70186ea1d9122",
+                "size": 13432,
+                "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asn_core_bgp_prefixes.txt"
+              },
+              "geoip_RU_company_asn_policy.tsv": {
+                "id": 845072879,
+                "sha256": "eac014aee04b8e45fdc08962f11d931e394e7d73c22c059610c5c475bd6fcabd",
+                "size": 17085,
+                "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asn_policy.tsv"
+              }
+            },
+            "release_id": 443012073,
+            "repository": "SpeedeMiner/Geoip-ru-server",
+            "tag": "latest-geoip-client-v41",
+            "validated_core_prefixes": 487,
+            "validated_policy_asns": 179
+          },
+          "cycle_key": "2026-12-07",
+          "early_rehearsal": false,
+          "reasons": [],
+          "research": null,
+          "run_id": "47810250357",
+          "source_sha": "756229ad803dccb6f7ce4ae2ef14d98c3dd8c0d7",
+          "verdict": "ALIVE_RU"
+        },
+        {
+          "asns": {
+            "12389": {
+              "dns": true,
+              "exit_ip": "82.162.123.80",
+              "ip": "5.252.32.144",
+              "ru_core": false,
+              "sha256": "00a2c8d96498ef5364d6139d565eca64485e8b333e0e0aaf5e249040f41cdb0c",
+              "tls": true,
+              "verdict": "ALIVE_RU"
+            },
+            "12714": {
+              "dns": true,
+              "exit_ip": "46.72.181.96",
+              "ip": "5.252.32.144",
+              "ru_core": false,
+              "sha256": "5143bc7c3e09bd0dcc032149d156b396d02d1e4ccc4c0779a740f5072fb1d0cf",
+              "tls": true,
+              "verdict": "ALIVE_RU"
+            }
+          },
+          "checked_at": "2026-12-08T09:37:50+00:00",
+          "core_snapshot": {
+            "assets": {
+              "geoip_RU_company_asn_core_bgp_prefixes.txt": {
+                "id": 849729215,
+                "sha256": "941b961d6959d3131f58ff2481ad8b6e6f053022acfde556b1004bd936f62113",
+                "size": 15567,
+                "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asn_core_bgp_prefixes.txt"
+              },
+              "geoip_RU_company_asn_policy.tsv": {
+                "id": 849729228,
+                "sha256": "99d102576d78a55799f9732e9f4dd7c7f882a3435f1e837e6355e963e76eb42c",
+                "size": 21596,
+                "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asn_policy.tsv"
+              }
+            },
+            "release_id": 443012073,
+            "repository": "SpeedeMiner/Geoip-ru-server",
+            "tag": "latest-geoip-client-v41",
+            "validated_core_prefixes": 566,
+            "validated_policy_asns": 234
+          },
+          "cycle_key": "2026-12-08",
+          "early_rehearsal": false,
+          "reasons": [],
+          "research": null,
+          "run_id": "48030688359",
+          "source_sha": "e281cb8529f845fec6aeb9e698ae310038610b68",
+          "verdict": "ALIVE_RU"
+        }
+      ]
+    },
+    "inv-nets.admixer.net": {
+      "consecutive_failure_cycles": 0,
+      "consecutive_success_cycles": 3,
+      "cycle_key": "2026-12-08",
+      "domain": "inv-nets.admixer.net",
+      "last_asns": [
+        "12389",
+        "12714"
+      ],
+      "last_checked_at": "2026-12-08T09:37:50+00:00",
+      "last_run_id": "48030688359",
+      "last_status": "ALIVE_RU",
+      "legacy_weekly": {
+        "consecutive_failure_cycles": 0,
+        "consecutive_success_cycles": 1,
+        "domain": "inv-nets.admixer.net",
+        "early_rehearsal": true,
+        "last_asns": [
+          "12389",
+          "6856"
+        ],
+        "last_checked_at": "2026-12-05T15:18:16+00:00",
+        "last_run_id": "47534898070",
+        "last_status": "ALIVE_RU",
+        "last_week_key": "2026-12-07",
+        "quarantine_status": "active",
+        "rule_type": "full:",
+        "source": "corporate_audit",
+        "success_receipts": [
+          {
+            "asns": {
+              "6856": {
+                "dns": true,
+                "exit_ip": "217.25.228.130",
+                "ip": "116.202.167.133",
+                "ru_core": false,
+                "sha256": "82525850445b2262bec2ad86ccc7f87a262cb673bd09c433fea05b0fe5048b96",
+                "tls": true,
+                "verdict": "ALIVE_RU"
+              },
+              "12389": {
+                "dns": true,
+                "exit_ip": "89.204.90.74",
+                "ip": "116.202.167.133",
+                "ru_core": false,
+                "sha256": "61d09fd65da239222a6886c11965f675c8ecf471e0c8bd93577fbfe029999104",
+                "tls": true,
+                "verdict": "ALIVE_RU"
+              }
+            },
+            "core_snapshot": {
+              "assets": {
+                "geoip_RU_company_asn_core_bgp_prefixes.txt": {
+                  "id": 836657161,
+                  "sha256": "4533c21476248b2219e3475149ac4c30911284d54811a1e555b99d09da23a099",
+                  "size": 12620,
+                  "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asn_core_bgp_prefixes.txt"
+                },
+                "geoip_RU_company_asn_policy.tsv": {
+                  "id": 836657178,
+                  "sha256": "4ff0a58a0cee3b0e1204eabe0f65e92621f0ab20c281ac4d55d41c4256fab9a4",
+                  "size": 14904,
+                  "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asn_policy.tsv"
+                }
+              },
+              "release_id": 443012073,
+              "repository": "SpeedeMiner/Geoip-ru-server",
+              "tag": "latest-geoip-client-v41",
+              "validated_core_prefixes": 456,
+              "validated_policy_asns": 154
+            },
+            "early_rehearsal": true,
+            "reasons": [],
+            "research": {
+              "evidence": "img-src header of timeweb.cloud",
+              "reasons": [],
+              "seeds": [
+                "timeweb.cloud"
+              ],
+              "signals": [
+                "CSP"
+              ]
+            },
+            "run_id": "47534898070",
+            "source_sha": "0a0f4989de898a6ef4d5f4f97344ee66c67dec3a",
+            "verdict": "ALIVE_RU",
+            "week_key": "2026-12-07"
+          }
+        ]
+      },
+      "previous_daily_cycle": {
+        "consecutive_failure_cycles": 0,
+        "consecutive_success_cycles": 2,
+        "cycle_key": "2026-12-07",
+        "last_checked_at": "2026-12-07T11:33:29+00:00",
+        "rule_type": "full:",
+        "source": "corporate_audit",
+        "success_receipts": [
+          {
+            "asns": {
+              "12389": {
+                "dns": true,
+                "exit_ip": "77.82.228.216",
+                "ip": "116.202.167.133",
+                "ru_core": false,
+                "sha256": "32677b8611805821298703a10d40d546076cee632160e55d9733972158235343",
+                "tls": true,
+                "verdict": "ALIVE_RU"
+              },
+              "25592": {
+                "dns": true,
+                "exit_ip": "213.187.107.167",
+                "ip": "116.202.167.133",
+                "ru_core": false,
+                "sha256": "544d15338784d38565072964a506a375b4702e4355b3e00280676884e9f81b53",
+                "tls": true,
+                "verdict": "ALIVE_RU"
+              }
+            },
+            "checked_at": "2026-12-06T08:06:42+00:00",
+            "core_snapshot": {
+              "assets": {
+                "geoip_RU_company_asn_core_bgp_prefixes.txt": {
+                  "id": 837795306,
+                  "sha256": "4533c21476248b2219e3475149ac4c30911284d54811a1e555b99d09da23a099",
+                  "size": 12620,
+                  "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asn_core_bgp_prefixes.txt"
+                },
+                "geoip_RU_company_asn_policy.tsv": {
+                  "id": 837795321,
+                  "sha256": "4ff0a58a0cee3b0e1204eabe0f65e92621f0ab20c281ac4d55d41c4256fab9a4",
+                  "size": 14904,
+                  "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asn_policy.tsv"
+                }
+              },
+              "release_id": 443012073,
+              "repository": "SpeedeMiner/Geoip-ru-server",
+              "tag": "latest-geoip-client-v41",
+              "validated_core_prefixes": 456,
+              "validated_policy_asns": 154
+            },
+            "cycle_key": "2026-12-06",
+            "early_rehearsal": false,
+            "reasons": [],
+            "research": {
+              "evidence": "img-src header of timeweb.cloud",
+              "reasons": [],
+              "seeds": [
+                "timeweb.cloud"
+              ],
+              "signals": [
+                "CSP"
+              ]
+            },
+            "run_id": "47625837243",
+            "source_sha": "bb45ecb8931ad545ffed5cf33062b65e8e9c2a31",
+            "verdict": "ALIVE_RU"
+          },
+          {
+            "asns": {
+              "12389": {
+                "dns": true,
+                "exit_ip": "178.187.3.180",
+                "ip": "116.202.167.133",
+                "ru_core": false,
+                "sha256": "bc6f8d65c6bd3cbe95d5773b06ccb70ae138478f1154685e3326a7dfa21ec7c2",
+                "tls": true,
+                "verdict": "ALIVE_RU"
+              },
+              "12494": {
+                "dns": true,
+                "exit_ip": "45.87.144.4",
+                "ip": "116.202.167.133",
+                "ru_core": false,
+                "sha256": "537ab9392579c139e74b737fee14fef2f64ea4a276329244ffac545028d0d2bd",
+                "tls": true,
+                "verdict": "ALIVE_RU"
+              }
+            },
+            "checked_at": "2026-12-07T11:33:29+00:00",
+            "core_snapshot": {
+              "assets": {
+                "geoip_RU_company_asn_core_bgp_prefixes.txt": {
+                  "id": 845072905,
+                  "sha256": "3695effaf750f71c696b03b7b4e6ffe04bdf2b6c9900e70735f70186ea1d9122",
+                  "size": 13432,
+                  "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asn_core_bgp_prefixes.txt"
+                },
+                "geoip_RU_company_asn_policy.tsv": {
+                  "id": 845072879,
+                  "sha256": "eac014aee04b8e45fdc08962f11d931e394e7d73c22c059610c5c475bd6fcabd",
+                  "size": 17085,
+                  "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asn_policy.tsv"
+                }
+              },
+              "release_id": 443012073,
+              "repository": "SpeedeMiner/Geoip-ru-server",
+              "tag": "latest-geoip-client-v41",
+              "validated_core_prefixes": 487,
+              "validated_policy_asns": 179
+            },
+            "cycle_key": "2026-12-07",
+            "early_rehearsal": false,
+            "reasons": [],
+            "research": {
+              "evidence": "img-src header of timeweb.cloud",
+              "reasons": [],
+              "seeds": [
+                "timeweb.cloud"
+              ],
+              "signals": [
+                "CSP"
+              ]
+            },
+            "run_id": "47810250357",
+            "source_sha": "756229ad803dccb6f7ce4ae2ef14d98c3dd8c0d7",
+            "verdict": "ALIVE_RU"
+          }
+        ]
+      },
+      "quarantine_status": "ready_for_promotion",
+      "rule_type": "full:",
+      "source": "corporate_audit",
+      "success_receipts": [
+        {
+          "asns": {
+            "12389": {
+              "dns": true,
+              "exit_ip": "178.187.3.180",
+              "ip": "116.202.167.133",
+              "ru_core": false,
+              "sha256": "bc6f8d65c6bd3cbe95d5773b06ccb70ae138478f1154685e3326a7dfa21ec7c2",
+              "tls": true,
+              "verdict": "ALIVE_RU"
+            },
+            "12494": {
+              "dns": true,
+              "exit_ip": "45.87.144.4",
+              "ip": "116.202.167.133",
+              "ru_core": false,
+              "sha256": "537ab9392579c139e74b737fee14fef2f64ea4a276329244ffac545028d0d2bd",
+              "tls": true,
+              "verdict": "ALIVE_RU"
+            }
+          },
+          "checked_at": "2026-12-07T11:33:29+00:00",
+          "core_snapshot": {
+            "assets": {
+              "geoip_RU_company_asn_core_bgp_prefixes.txt": {
+                "id": 845072905,
+                "sha256": "3695effaf750f71c696b03b7b4e6ffe04bdf2b6c9900e70735f70186ea1d9122",
+                "size": 13432,
+                "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asn_core_bgp_prefixes.txt"
+              },
+              "geoip_RU_company_asn_policy.tsv": {
+                "id": 845072879,
+                "sha256": "eac014aee04b8e45fdc08962f11d931e394e7d73c22c059610c5c475bd6fcabd",
+                "size": 17085,
+                "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asn_policy.tsv"
+              }
+            },
+            "release_id": 443012073,
+            "repository": "SpeedeMiner/Geoip-ru-server",
+            "tag": "latest-geoip-client-v41",
+            "validated_core_prefixes": 487,
+            "validated_policy_asns": 179
+          },
+          "cycle_key": "2026-12-07",
+          "early_rehearsal": false,
+          "reasons": [],
+          "research": {
+            "evidence": "img-src header of timeweb.cloud",
+            "reasons": [],
+            "seeds": [
+              "timeweb.cloud"
+            ],
+            "signals": [
+              "CSP"
+            ]
+          },
+          "run_id": "47810250357",
+          "source_sha": "756229ad803dccb6f7ce4ae2ef14d98c3dd8c0d7",
+          "verdict": "ALIVE_RU"
+        },
+        {
+          "asns": {
+            "12389": {
+              "dns": true,
+              "exit_ip": "82.162.123.80",
+              "ip": "116.202.167.133",
+              "ru_core": false,
+              "sha256": "877c646fcd37521976877ce070a1d26f5d8f40c290cae5a4fff7d7fba5ceba7c",
+              "tls": true,
+              "verdict": "ALIVE_RU"
+            },
+            "12714": {
+              "dns": true,
+              "exit_ip": "46.72.181.96",
+              "ip": "116.202.167.133",
+              "ru_core": false,
+              "sha256": "a0ad59447db69225474e264bb5c9adeb32e7e2c8de4535e57844a90f014abf6a",
+              "tls": true,
+              "verdict": "ALIVE_RU"
+            }
+          },
+          "checked_at": "2026-12-08T09:37:50+00:00",
+          "core_snapshot": {
+            "assets": {
+              "geoip_RU_company_asn_core_bgp_prefixes.txt": {
+                "id": 849729215,
+                "sha256": "941b961d6959d3131f58ff2481ad8b6e6f053022acfde556b1004bd936f62113",
+                "size": 15567,
+                "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asn_core_bgp_prefixes.txt"
+              },
+              "geoip_RU_company_asn_policy.tsv": {
+                "id": 849729228,
+                "sha256": "99d102576d78a55799f9732e9f4dd7c7f882a3435f1e837e6355e963e76eb42c",
+                "size": 21596,
+                "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asn_policy.tsv"
+              }
+            },
+            "release_id": 443012073,
+            "repository": "SpeedeMiner/Geoip-ru-server",
+            "tag": "latest-geoip-client-v41",
+            "validated_core_prefixes": 566,
+            "validated_policy_asns": 234
+          },
+          "cycle_key": "2026-12-08",
+          "early_rehearsal": false,
+          "reasons": [],
+          "research": {
+            "evidence": "img-src header of timeweb.cloud",
+            "reasons": [],
+            "seeds": [
+              "timeweb.cloud"
+            ],
+            "signals": [
+              "CSP"
+            ]
+          },
+          "run_id": "48030688359",
+          "source_sha": "e281cb8529f845fec6aeb9e698ae310038610b68",
+          "verdict": "ALIVE_RU"
+        }
+      ]
+    },
+    "ip.admin.io.vn": {
+      "consecutive_failure_cycles": 0,
+      "consecutive_success_cycles": 2,
+      "cycle_key": "2026-12-08",
+      "domain": "ip.admin.io.vn",
+      "last_asns": [
+        "12389",
+        "12714"
+      ],
+      "last_checked_at": "2026-12-08T09:37:50+00:00",
+      "last_run_id": "48030688359",
+      "last_status": "ALIVE_RU",
+      "legacy_weekly": {
+        "consecutive_failure_cycles": 1,
+        "consecutive_success_cycles": 0,
+        "domain": "ip.admin.io.vn",
+        "early_rehearsal": true,
+        "failure_receipts": [
+          {
+            "asns": {
+              "6856": {
+                "dns": true,
+                "exit_ip": "217.25.228.130",
+                "ip": "172.67.157.99",
+                "ru_core": false,
+                "sha256": "5e185feead9366b7839290e820001592801b4e895a85d0a539e33322af920dca",
+                "tls": false,
+                "verdict": "UNKNOWN"
+              },
+              "12389": {
+                "dns": true,
+                "exit_ip": "89.204.90.74",
+                "ip": "104.21.89.88",
+                "ru_core": false,
+                "sha256": "5f2070a51a7f4d48304866a0c7d15dc49a81ffb296aec138e60fb167735c05ef",
+                "tls": true,
+                "verdict": "UNKNOWN"
+              }
+            },
+            "core_snapshot": {
+              "assets": {
+                "geoip_RU_company_asn_core_bgp_prefixes.txt": {
+                  "id": 836657161,
+                  "sha256": "4533c21476248b2219e3475149ac4c30911284d54811a1e555b99d09da23a099",
+                  "size": 12620,
+                  "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asn_core_bgp_prefixes.txt"
+                },
+                "geoip_RU_company_asn_policy.tsv": {
+                  "id": 836657178,
+                  "sha256": "4ff0a58a0cee3b0e1204eabe0f65e92621f0ab20c281ac4d55d41c4256fab9a4",
+                  "size": 14904,
+                  "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asn_policy.tsv"
+                }
+              },
+              "release_id": 443012073,
+              "repository": "SpeedeMiner/Geoip-ru-server",
+              "tag": "latest-geoip-client-v41",
+              "validated_core_prefixes": 456,
+              "validated_policy_asns": 154
+            },
+            "early_rehearsal": true,
+            "reasons": [],
+            "research": null,
+            "run_id": "47534898070",
+            "source_sha": "0a0f4989de898a6ef4d5f4f97344ee66c67dec3a",
+            "verdict": "UNKNOWN",
+            "week_key": "2026-12-07"
+          }
+        ],
+        "last_asns": [
+          "12389",
+          "6856"
+        ],
+        "last_checked_at": "2026-12-05T15:18:16+00:00",
+        "last_run_id": "47534898070",
+        "last_status": "UNKNOWN",
+        "last_week_key": "2026-12-07",
+        "quarantine_status": "quarantined",
+        "rule_type": "domain:",
+        "source": "external_candidate"
+      },
+      "previous_daily_cycle": {
+        "consecutive_failure_cycles": 0,
+        "consecutive_success_cycles": 1,
+        "cycle_key": "2026-12-07",
+        "last_checked_at": "2026-12-07T11:33:29+00:00",
+        "rule_type": "domain:",
+        "source": "external_candidate",
+        "success_receipts": [
+          {
+            "asns": {
+              "12389": {
+                "dns": true,
+                "exit_ip": "178.187.3.180",
+                "ip": "104.21.89.88",
+                "ru_core": false,
+                "sha256": "599649c82811b1a4d13253f88d058c7e23a10a19004257e29da6e54904896c4e",
+                "tls": true,
+                "verdict": "ALIVE_RU"
+              },
+              "12494": {
+                "dns": true,
+                "exit_ip": "45.87.144.4",
+                "ip": "172.67.157.99",
+                "ru_core": false,
+                "sha256": "5dbd8762726f9fe706a5e7af98360d4a161030a2550760fe228352cc16fa0ba3",
+                "tls": true,
+                "verdict": "ALIVE_RU"
+              }
+            },
+            "checked_at": "2026-12-07T11:33:29+00:00",
+            "core_snapshot": {
+              "assets": {
+                "geoip_RU_company_asn_core_bgp_prefixes.txt": {
+                  "id": 845072905,
+                  "sha256": "3695effaf750f71c696b03b7b4e6ffe04bdf2b6c9900e70735f70186ea1d9122",
+                  "size": 13432,
+                  "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asn_core_bgp_prefixes.txt"
+                },
+                "geoip_RU_company_asn_policy.tsv": {
+                  "id": 845072879,
+                  "sha256": "eac014aee04b8e45fdc08962f11d931e394e7d73c22c059610c5c475bd6fcabd",
+                  "size": 17085,
+                  "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asn_policy.tsv"
+                }
+              },
+              "release_id": 443012073,
+              "repository": "SpeedeMiner/Geoip-ru-server",
+              "tag": "latest-geoip-client-v41",
+              "validated_core_prefixes": 487,
+              "validated_policy_asns": 179
+            },
+            "cycle_key": "2026-12-07",
+            "early_rehearsal": false,
+            "reasons": [],
+            "research": null,
+            "run_id": "47810250357",
+            "source_sha": "756229ad803dccb6f7ce4ae2ef14d98c3dd8c0d7",
+            "verdict": "ALIVE_RU"
+          }
+        ]
+      },
+      "quarantine_status": "ready_for_promotion",
+      "rule_type": "domain:",
+      "source": "external_candidate",
+      "success_receipts": [
+        {
+          "asns": {
+            "12389": {
+              "dns": true,
+              "exit_ip": "178.187.3.180",
+              "ip": "104.21.89.88",
+              "ru_core": false,
+              "sha256": "599649c82811b1a4d13253f88d058c7e23a10a19004257e29da6e54904896c4e",
+              "tls": true,
+              "verdict": "ALIVE_RU"
+            },
+            "12494": {
+              "dns": true,
+              "exit_ip": "45.87.144.4",
+              "ip": "172.67.157.99",
+              "ru_core": false,
+              "sha256": "5dbd8762726f9fe706a5e7af98360d4a161030a2550760fe228352cc16fa0ba3",
+              "tls": true,
+              "verdict": "ALIVE_RU"
+            }
+          },
+          "checked_at": "2026-12-07T11:33:29+00:00",
+          "core_snapshot": {
+            "assets": {
+              "geoip_RU_company_asn_core_bgp_prefixes.txt": {
+                "id": 845072905,
+                "sha256": "3695effaf750f71c696b03b7b4e6ffe04bdf2b6c9900e70735f70186ea1d9122",
+                "size": 13432,
+                "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asn_core_bgp_prefixes.txt"
+              },
+              "geoip_RU_company_asn_policy.tsv": {
+                "id": 845072879,
+                "sha256": "eac014aee04b8e45fdc08962f11d931e394e7d73c22c059610c5c475bd6fcabd",
+                "size": 17085,
+                "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asn_policy.tsv"
+              }
+            },
+            "release_id": 443012073,
+            "repository": "SpeedeMiner/Geoip-ru-server",
+            "tag": "latest-geoip-client-v41",
+            "validated_core_prefixes": 487,
+            "validated_policy_asns": 179
+          },
+          "cycle_key": "2026-12-07",
+          "early_rehearsal": false,
+          "reasons": [],
+          "research": null,
+          "run_id": "47810250357",
+          "source_sha": "756229ad803dccb6f7ce4ae2ef14d98c3dd8c0d7",
+          "verdict": "ALIVE_RU"
+        },
+        {
+          "asns": {
+            "12389": {
+              "dns": true,
+              "exit_ip": "82.162.123.80",
+              "ip": "172.67.157.99",
+              "ru_core": false,
+              "sha256": "195d540f9f3ca366b0041c73c3e20ea3478baaed82605e4f460a644f71ca3835",
+              "tls": true,
+              "verdict": "ALIVE_RU"
+            },
+            "12714": {
+              "dns": true,
+              "exit_ip": "46.72.181.96",
+              "ip": "172.67.157.99",
+              "ru_core": false,
+              "sha256": "4f9be6372cb7eed6044ea007ffae96ecf8f74c1a3cea996445c4f6088f98a5ca",
+              "tls": true,
+              "verdict": "ALIVE_RU"
+            }
+          },
+          "checked_at": "2026-12-08T09:37:50+00:00",
+          "core_snapshot": {
+            "assets": {
+              "geoip_RU_company_asn_core_bgp_prefixes.txt": {
+                "id": 849729215,
+                "sha256": "941b961d6959d3131f58ff2481ad8b6e6f053022acfde556b1004bd936f62113",
+                "size": 15567,
+                "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asn_core_bgp_prefixes.txt"
+              },
+              "geoip_RU_company_asn_policy.tsv": {
+                "id": 849729228,
+                "sha256": "99d102576d78a55799f9732e9f4dd7c7f882a3435f1e837e6355e963e76eb42c",
+                "size": 21596,
+                "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asn_policy.tsv"
+              }
+            },
+            "release_id": 443012073,
+            "repository": "SpeedeMiner/Geoip-ru-server",
+            "tag": "latest-geoip-client-v41",
+            "validated_core_prefixes": 566,
+            "validated_policy_asns": 234
+          },
+          "cycle_key": "2026-12-08",
+          "early_rehearsal": false,
+          "reasons": [],
+          "research": null,
+          "run_id": "48030688359",
+          "source_sha": "e281cb8529f845fec6aeb9e698ae310038610b68",
+          "verdict": "ALIVE_RU"
+        }
+      ]
+    },
+    "ip6.admin.io.vn": {
+      "consecutive_failure_cycles": 0,
+      "consecutive_success_cycles": 2,
+      "cycle_key": "2026-12-09",
+      "domain": "ip6.admin.io.vn",
+      "last_asns": [
+        "12389",
+        "8402"
+      ],
+      "last_checked_at": "2026-12-09T15:50:14+00:00",
+      "last_run_id": "48339642959",
+      "last_status": "ALIVE_RU",
+      "legacy_weekly": {
+        "consecutive_failure_cycles": 0,
+        "consecutive_success_cycles": 0,
+        "domain": "ip6.admin.io.vn",
+        "early_rehearsal": true,
+        "last_asns": [
+          "12389",
+          "6856"
+        ],
+        "last_checked_at": "2026-12-05T15:18:16+00:00",
+        "last_run_id": "47534898070",
+        "last_status": "UNKNOWN",
+        "last_week_key": "2026-12-07",
+        "quarantine_status": "quarantined",
+        "rule_type": "domain:",
+        "source": "external_candidate"
+      },
+      "previous_daily_cycle": {
+        "consecutive_failure_cycles": 0,
+        "consecutive_success_cycles": 1,
+        "cycle_key": "2026-12-08",
+        "last_checked_at": "2026-12-08T09:37:50+00:00",
+        "rule_type": "domain:",
+        "source": "external_candidate",
+        "success_receipts": [
+          {
+            "asns": {
+              "12389": {
+                "dns": true,
+                "exit_ip": "82.162.123.80",
+                "ip": "172.67.157.99",
+                "ru_core": false,
+                "sha256": "4fcf4ebb1a731ce70a7e6e4d16c5cd703671d64d8b4b9864cad2613ca507924a",
+                "tls": true,
+                "verdict": "ALIVE_RU"
+              },
+              "12714": {
+                "dns": true,
+                "exit_ip": "46.72.181.96",
+                "ip": "172.67.157.99",
+                "ru_core": false,
+                "sha256": "43f0b39e64cabdee25e8e18bb2fdcc677d3e7787551f35816f20eff7b63b1d03",
+                "tls": true,
+                "verdict": "ALIVE_RU"
+              }
+            },
+            "checked_at": "2026-12-08T09:37:50+00:00",
+            "core_snapshot": {
+              "assets": {
+                "geoip_RU_company_asn_core_bgp_prefixes.txt": {
+                  "id": 849729215,
+                  "sha256": "941b961d6959d3131f58ff2481ad8b6e6f053022acfde556b1004bd936f62113",
+                  "size": 15567,
+                  "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asn_core_bgp_prefixes.txt"
+                },
+                "geoip_RU_company_asn_policy.tsv": {
+                  "id": 849729228,
+                  "sha256": "99d102576d78a55799f9732e9f4dd7c7f882a3435f1e837e6355e963e76eb42c",
+                  "size": 21596,
+                  "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asn_policy.tsv"
+                }
+              },
+              "release_id": 443012073,
+              "repository": "SpeedeMiner/Geoip-ru-server",
+              "tag": "latest-geoip-client-v41",
+              "validated_core_prefixes": 566,
+              "validated_policy_asns": 234
+            },
+            "cycle_key": "2026-12-08",
+            "early_rehearsal": false,
+            "reasons": [],
+            "research": null,
+            "run_id": "48030688359",
+            "source_sha": "e281cb8529f845fec6aeb9e698ae310038610b68",
+            "verdict": "ALIVE_RU"
+          }
+        ]
+      },
+      "quarantine_status": "ready_for_promotion",
+      "rule_type": "domain:",
+      "source": "external_candidate",
+      "success_receipts": [
+        {
+          "asns": {
+            "12389": {
+              "dns": true,
+              "exit_ip": "82.162.123.80",
+              "ip": "172.67.157.99",
+              "ru_core": false,
+              "sha256": "4fcf4ebb1a731ce70a7e6e4d16c5cd703671d64d8b4b9864cad2613ca507924a",
+              "tls": true,
+              "verdict": "ALIVE_RU"
+            },
+            "12714": {
+              "dns": true,
+              "exit_ip": "46.72.181.96",
+              "ip": "172.67.157.99",
+              "ru_core": false,
+              "sha256": "43f0b39e64cabdee25e8e18bb2fdcc677d3e7787551f35816f20eff7b63b1d03",
+              "tls": true,
+              "verdict": "ALIVE_RU"
+            }
+          },
+          "checked_at": "2026-12-08T09:37:50+00:00",
+          "core_snapshot": {
+            "assets": {
+              "geoip_RU_company_asn_core_bgp_prefixes.txt": {
+                "id": 849729215,
+                "sha256": "941b961d6959d3131f58ff2481ad8b6e6f053022acfde556b1004bd936f62113",
+                "size": 15567,
+                "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asn_core_bgp_prefixes.txt"
+              },
+              "geoip_RU_company_asn_policy.tsv": {
+                "id": 849729228,
+                "sha256": "99d102576d78a55799f9732e9f4dd7c7f882a3435f1e837e6355e963e76eb42c",
+                "size": 21596,
+                "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asn_policy.tsv"
+              }
+            },
+            "release_id": 443012073,
+            "repository": "SpeedeMiner/Geoip-ru-server",
+            "tag": "latest-geoip-client-v41",
+            "validated_core_prefixes": 566,
+            "validated_policy_asns": 234
+          },
+          "cycle_key": "2026-12-08",
+          "early_rehearsal": false,
+          "reasons": [],
+          "research": null,
+          "run_id": "48030688359",
+          "source_sha": "e281cb8529f845fec6aeb9e698ae310038610b68",
+          "verdict": "ALIVE_RU"
+        },
+        {
+          "asns": {
+            "8402": {
+              "dns": true,
+              "exit_ip": "95.25.29.6",
+              "ip": "104.21.89.88",
+              "ru_core": false,
+              "sha256": "02df1db484ef572f17988912f477cb5780b947de2f5fe72d8b0f44f89aaca95b",
+              "tls": true,
+              "verdict": "ALIVE_RU"
+            },
+            "12389": {
+              "dns": true,
+              "exit_ip": "178.34.136.169",
+              "ip": "172.67.157.99",
+              "ru_core": false,
+              "sha256": "0cdf92a3b48467352739a408035de5f7694cc811403ef7462c221684d1884c19",
+              "tls": true,
+              "verdict": "ALIVE_RU"
+            }
+          },
+          "checked_at": "2026-12-09T15:50:14+00:00",
+          "core_snapshot": {
+            "assets": {
+              "geoip_RU_company_asn_core_bgp_prefixes.txt": {
+                "id": 851673211,
+                "sha256": "3b587828f40ca6da8e29b5a918d47ed3465f945a1816cf674ea803e54e0c297e",
+                "size": 16573,
+                "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asn_core_bgp_prefixes.txt"
+              },
+              "geoip_RU_company_asn_policy.tsv": {
+                "id": 851673213,
+                "sha256": "e5652c877087f84fef813554f384995d55abcefcbe54eb0c53a4eb44262e9a39",
+                "size": 25797,
+                "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asn_policy.tsv"
+              }
+            },
+            "release_id": 443012073,
+            "repository": "SpeedeMiner/Geoip-ru-server",
+            "tag": "latest-geoip-client-v41",
+            "validated_core_prefixes": 604,
+            "validated_policy_asns": 275
+          },
+          "cycle_key": "2026-12-09",
+          "early_rehearsal": false,
+          "reasons": [],
+          "research": null,
+          "run_id": "48339642959",
+          "source_sha": "93a12f74063e2237c6299c1ce2e3371e1c678e20",
+          "verdict": "ALIVE_RU"
+        }
+      ]
+    },
+    "ipshu.com": {
+      "consecutive_failure_cycles": 0,
+      "consecutive_success_cycles": 2,
+      "cycle_key": "2026-12-09",
+      "domain": "ipshu.com",
+      "last_asns": [
+        "12389",
+        "8402"
+      ],
+      "last_checked_at": "2026-12-09T15:50:14+00:00",
+      "last_run_id": "48339642959",
+      "last_status": "ALIVE_RU",
+      "legacy_weekly": {
+        "consecutive_failure_cycles": 0,
+        "consecutive_success_cycles": 0,
+        "domain": "ipshu.com",
+        "early_rehearsal": true,
+        "last_asns": [
+          "12389",
+          "6856"
+        ],
+        "last_checked_at": "2026-12-05T15:18:16+00:00",
+        "last_run_id": "47534898070",
+        "last_status": "UNKNOWN",
+        "last_week_key": "2026-12-07",
+        "quarantine_status": "quarantined",
+        "rule_type": "domain:",
+        "source": "external_candidate"
+      },
+      "previous_daily_cycle": {
+        "consecutive_failure_cycles": 0,
+        "consecutive_success_cycles": 1,
+        "cycle_key": "2026-12-08",
+        "last_checked_at": "2026-12-08T09:37:50+00:00",
+        "rule_type": "domain:",
+        "source": "external_candidate",
+        "success_receipts": [
+          {
+            "asns": {
+              "12389": {
+                "dns": true,
+                "exit_ip": "82.162.123.80",
+                "ip": "8.47.69.0",
+                "ru_core": false,
+                "sha256": "202a6d811c28fd5aaea26c46d695527640eb8bf9e99250a5db0e0704d8574a79",
+                "tls": true,
+                "verdict": "ALIVE_RU"
+              },
+              "12714": {
+                "dns": true,
+                "exit_ip": "46.72.181.96",
+                "ip": "8.6.112.0",
+                "ru_core": false,
+                "sha256": "9995c8339de187a759f9282d375544bbd82dc8f5d1b566ca2001e76a4351e77e",
+                "tls": true,
+                "verdict": "ALIVE_RU"
+              }
+            },
+            "checked_at": "2026-12-08T09:37:50+00:00",
+            "core_snapshot": {
+              "assets": {
+                "geoip_RU_company_asn_core_bgp_prefixes.txt": {
+                  "id": 849729215,
+                  "sha256": "941b961d6959d3131f58ff2481ad8b6e6f053022acfde556b1004bd936f62113",
+                  "size": 15567,
+                  "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asn_core_bgp_prefixes.txt"
+                },
+                "geoip_RU_company_asn_policy.tsv": {
+                  "id": 849729228,
+                  "sha256": "99d102576d78a55799f9732e9f4dd7c7f882a3435f1e837e6355e963e76eb42c",
+                  "size": 21596,
+                  "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asn_policy.tsv"
+                }
+              },
+              "release_id": 443012073,
+              "repository": "SpeedeMiner/Geoip-ru-server",
+              "tag": "latest-geoip-client-v41",
+              "validated_core_prefixes": 566,
+              "validated_policy_asns": 234
+            },
+            "cycle_key": "2026-12-08",
+            "early_rehearsal": false,
+            "reasons": [],
+            "research": null,
+            "run_id": "48030688359",
+            "source_sha": "e281cb8529f845fec6aeb9e698ae310038610b68",
+            "verdict": "ALIVE_RU"
+          }
+        ]
+      },
+      "quarantine_status": "ready_for_promotion",
+      "rule_type": "domain:",
+      "source": "external_candidate",
+      "success_receipts": [
+        {
+          "asns": {
+            "12389": {
+              "dns": true,
+              "exit_ip": "82.162.123.80",
+              "ip": "8.47.69.0",
+              "ru_core": false,
+              "sha256": "202a6d811c28fd5aaea26c46d695527640eb8bf9e99250a5db0e0704d8574a79",
+              "tls": true,
+              "verdict": "ALIVE_RU"
+            },
+            "12714": {
+              "dns": true,
+              "exit_ip": "46.72.181.96",
+              "ip": "8.6.112.0",
+              "ru_core": false,
+              "sha256": "9995c8339de187a759f9282d375544bbd82dc8f5d1b566ca2001e76a4351e77e",
+              "tls": true,
+              "verdict": "ALIVE_RU"
+            }
+          },
+          "checked_at": "2026-12-08T09:37:50+00:00",
+          "core_snapshot": {
+            "assets": {
+              "geoip_RU_company_asn_core_bgp_prefixes.txt": {
+                "id": 849729215,
+                "sha256": "941b961d6959d3131f58ff2481ad8b6e6f053022acfde556b1004bd936f62113",
+                "size": 15567,
+                "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asn_core_bgp_prefixes.txt"
+              },
+              "geoip_RU_company_asn_policy.tsv": {
+                "id": 849729228,
+                "sha256": "99d102576d78a55799f9732e9f4dd7c7f882a3435f1e837e6355e963e76eb42c",
+                "size": 21596,
+                "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asn_policy.tsv"
+              }
+            },
+            "release_id": 443012073,
+            "repository": "SpeedeMiner/Geoip-ru-server",
+            "tag": "latest-geoip-client-v41",
+            "validated_core_prefixes": 566,
+            "validated_policy_asns": 234
+          },
+          "cycle_key": "2026-12-08",
+          "early_rehearsal": false,
+          "reasons": [],
+          "research": null,
+          "run_id": "48030688359",
+          "source_sha": "e281cb8529f845fec6aeb9e698ae310038610b68",
+          "verdict": "ALIVE_RU"
+        },
+        {
+          "asns": {
+            "8402": {
+              "dns": true,
+              "exit_ip": "95.25.29.6",
+              "ip": "8.6.112.0",
+              "ru_core": false,
+              "sha256": "e4ebeff2cf71f4e9504a422a0bad089666f49b92dbdeadb5414e66c5233c97be",
+              "tls": true,
+              "verdict": "ALIVE_RU"
+            },
+            "12389": {
+              "dns": true,
+              "exit_ip": "178.34.136.169",
+              "ip": "8.47.69.0",
+              "ru_core": false,
+              "sha256": "82d568bd9bcd31d5e9c366ec13dbcd1803e891f11d67bc37053609c7ff81a58b",
+              "tls": true,
+              "verdict": "ALIVE_RU"
+            }
+          },
+          "checked_at": "2026-12-09T15:50:14+00:00",
+          "core_snapshot": {
+            "assets": {
+              "geoip_RU_company_asn_core_bgp_prefixes.txt": {
+                "id": 851673211,
+                "sha256": "3b587828f40ca6da8e29b5a918d47ed3465f945a1816cf674ea803e54e0c297e",
+                "size": 16573,
+                "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asn_core_bgp_prefixes.txt"
+              },
+              "geoip_RU_company_asn_policy.tsv": {
+                "id": 851673213,
+                "sha256": "e5652c877087f84fef813554f384995d55abcefcbe54eb0c53a4eb44262e9a39",
+                "size": 25797,
+                "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asn_policy.tsv"
+              }
+            },
+            "release_id": 443012073,
+            "repository": "SpeedeMiner/Geoip-ru-server",
+            "tag": "latest-geoip-client-v41",
+            "validated_core_prefixes": 604,
+            "validated_policy_asns": 275
+          },
+          "cycle_key": "2026-12-09",
+          "early_rehearsal": false,
+          "reasons": [],
+          "research": null,
+          "run_id": "48339642959",
+          "source_sha": "93a12f74063e2237c6299c1ce2e3371e1c678e20",
+          "verdict": "ALIVE_RU"
+        }
+      ]
+    }
+  }
+}

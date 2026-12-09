@@ -173,7 +173,12 @@ def prepare(report_path,out,summary,receipt,*,require_current=False):
             raise ValueError("state branch changed other files")
     prior=tip or base
     previous=load_state(prior,existing_branch=bool(tip),allow_compact=False)
-    next_state,changed=update(previous,report,bounded_check,registration_batch=bounded_batch)
+    from augment_weekly_vpn_plan import traffic_candidates
+    from discover_corporate_domains import load_seeds
+    policy_root=Path(__file__).resolve().parent.parent
+    seeds={h for _,h in load_seeds(policy_root/"data/corporate_discovery_seeds.tsv")}
+    next_state,changed=update(previous,report,bounded_check,registration_batch=bounded_batch,
+                              seeds=seeds,traffic=traffic_candidates(policy_root))
     data=json.dumps(next_state,indent=2,sort_keys=True)+"\n"
     out.write_text(data)
     summary.write_text(report_text(next_state,changed))

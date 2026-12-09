@@ -257,6 +257,7 @@ def collect(plan, results, *, require_current=False):
             reasons=[]
         rows.append(dict(host=host, cohort=expected[host]["cohort"], status=status,
                          cycle_evidence=proof,direct_reasons=sorted(set(reasons)),
+                         published_rule=expected[host].get("published_rule") is True,
                          research=expected[host].get("research"),core_snapshot=core,
                          distinct_asns=sorted(by_asn), valid_http_asns=replies, available_asns=available,
                          tls_trust_store={a:[{"url":h.get("url"),"tls_trust_store":h.get("tls_trust_store"),"tls_verified":h.get("tls_verified"),"error":h.get("error")} for h in r["evidence"].get("hops",[])] for a,r in new.items()},

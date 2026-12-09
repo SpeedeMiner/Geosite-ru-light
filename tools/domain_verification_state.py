@@ -2,6 +2,7 @@
 """Versioned, evidence-only quarantine. Never edits routing rules."""
 from datetime import date, datetime, timedelta, timezone
 from concurrent.futures import ThreadPoolExecutor
+from ipaddress import ip_address
 import json
 import re
 import time
@@ -44,6 +45,81 @@ def registration_due(row,cycle):
 
 
 ALLOWED_DIRECT_REASONS={"corporate_san_or_seed","trusted_external_ru_feed","direct_traffic_candidate","ru_asn_ip"}
+SHA=re.compile(r"[0-9a-f]{64}")
+OID=re.compile(r"[0-9a-f]{40}")
+
+def public(value):
+    try:
+        ip=ip_address(value)
+        return ip.is_global and not ip.is_multicast and not ip.is_reserved
+    except (ValueError,TypeError):
+        return False
+
+def verified_cycle(cycle, allowed, positive):
+    if (not isinstance(cycle,dict) or cycle.get("early_rehearsal") is True or cycle.get("verdict") not in allowed
+            or not str(cycle.get("run_id","")).isdecimal()
+            or not OID.fullmatch(str(cycle.get("source_sha","")))):
+        return False
+    asns=cycle.get("asns")
+    if not isinstance(asns,dict) or len(asns)<2:
+        return False
+    if any(not str(a).isdecimal() or int(a)<=0 or not isinstance(x,dict) for a,x in asns.items()):
+        return False
+    if len({int(a) for a in asns})!=len(asns):
+        return False
+    if len({x.get("exit_ip") for x in asns.values()})<2:
+        return False
+    return all(x.get("verdict")==cycle["verdict"] and public(x.get("exit_ip"))
+               and SHA.fullmatch(str(x.get("sha256",""))) and
+               (not positive or (x.get("dns") is True and x.get("tls") is True and public(x.get("ip"))))
+               for x in asns.values())
+
+def streak(row,key,count,interval,allowed,positive,*,daily=False):
+    cycles=row.get(key,[])
+    if not isinstance(cycles,list) or len(cycles)!=count or not all(verified_cycle(x,allowed,positive) for x in cycles):
+        return None
+    try:
+        field="cycle_key" if daily else "week_key"
+        weeks=[date.fromisoformat(x[field]) for x in cycles]
+        if daily:
+            times=[utc_time(x["checked_at"]) for x in cycles]
+            if any(t.date()!=d for t,d in zip(times,weeks)) or any(b-a<timedelta(hours=20) for a,b in zip(times,times[1:])):
+                return None
+            if interval==9 and times[-1]-times[0]<timedelta(days=27):
+                return None
+    except (KeyError,ValueError,TypeError,AttributeError):
+        return None
+    if ((not daily and any(w.weekday()!=0 for w in weeks)) or
+            any(b-a!=timedelta(days=interval) for a,b in zip(weeks,weeks[1:])) or
+            len({x["run_id"] for x in cycles})!=count or
+            cycles[-1][field]!=row.get("cycle_key" if daily else "last_week_key") or
+            str(cycles[-1]["run_id"])!=str(row["last_run_id"]) or
+            set(map(str,row["last_asns"]))!=set(cycles[-1]["asns"])):
+        return None
+    return cycles
+
+def reason_set(host,cycle,source,seeds,traffic):
+    reasons=set(cycle.get("reasons",[]))
+    allowed=set()
+    core=cycle.get("core_snapshot")
+    if ("ru_asn_ip" in reasons and isinstance(core,dict) and
+            core.get("repository")=="SpeedeMiner/Geoip-ru-server" and
+            all(a.get("ru_core") is True for a in cycle["asns"].values())):
+        asset=core.get("assets",{}).get("geoip_RU_company_asn_core_bgp_prefixes.txt",{})
+        if SHA.fullmatch(str(asset.get("sha256",""))):
+            allowed.add("ru_asn_ip")
+    research=cycle.get("research") or {}
+    if ("corporate_san_or_seed" in reasons and source=="corporate_audit" and
+            set(research.get("seeds",[]))&seeds and
+            set(research.get("signals",[]))&{"TLS_SAN","CT_SAN"}):
+        allowed.add("corporate_san_or_seed")
+    if "trusted_external_ru_feed" in reasons and source=="external_candidate":
+        allowed.add("trusted_external_ru_feed")
+    if "direct_traffic_candidate" in reasons and host in traffic:
+        allowed.add("direct_traffic_candidate")
+    return allowed
+
+
 
 def published(row):
     return row.get("source")=="unknown_rotation" or row.get("published_rule") is True
@@ -51,59 +127,52 @@ def published(row):
 def registration_key(row):
     return "registration_pending" if published(row) else "candidate_registration_pending"
 
-def promotion_eligibility(row):
-    """Only complete, consecutive daily receipts can create new readiness."""
+def promotion_eligibility(row, *, seeds=None, traffic=None):
+    """State and auto-promotion share exact receipt and reason predicates."""
     receipts=row.get("success_receipts",[])
     if published(row) or row.get("consecutive_success_cycles",0)<2 or not row.get("cycle_key"):
         return "missing_verified_success_receipts"
-    if len(receipts)!=2:
+    if not isinstance(receipts,list) or len(receipts)!=2:
         return "missing_verified_success_receipts"
     try:
-        # Receipts already come from the trusted collector. Keep source-specific
-        # reason filtering here; the planner additionally checks live policy.
-        reasons=[]
-        for c in receipts:
-            allowed=set(ALLOWED_DIRECT_REASONS)
-            if row["source"]!="corporate_audit":
-                allowed.discard("corporate_san_or_seed")
-            if row["source"]!="external_candidate":
-                allowed.discard("trusted_external_ru_feed")
-            reasons.append(set(c.get("reasons",[])) & allowed)
-        if not reasons[0]&reasons[1]:
+        if not set(receipts[0].get("reasons",[])) & set(receipts[1].get("reasons",[])) & ALLOWED_DIRECT_REASONS:
             return "verified_no_direct_reason"
-        days=[date.fromisoformat(c["cycle_key"]) for c in receipts]
-        times=[utc_time(c["checked_at"]) for c in receipts]
-        if (days[1]-days[0]!=timedelta(days=1) or times[1]-times[0]<timedelta(hours=20)
-                or any(t.date()!=d for t,d in zip(times,days))
-                or days[1].isoformat()!=row["cycle_key"]
-                or receipts[0]["run_id"]==receipts[1]["run_id"]
-                or str(receipts[1]["run_id"])!=str(row["last_run_id"])):
+        cycles=streak(row,"success_receipts",2,1,SUCCESS,True,daily=True)
+        if not cycles:
             return "missing_verified_success_receipts"
-        for c in receipts:
-            asns=c["asns"]
-            if (not isinstance(asns,dict) or len({int(a) for a in asns if str(a).isdecimal() and int(a)>0})<2
-                    or c["verdict"] not in SUCCESS
-                    or any(x.get("verdict")!=c["verdict"] or x.get("dns") is not True or x.get("tls") is not True for x in asns.values())
-                    or len({x.get("exit_ip") for x in asns.values() if x.get("exit_ip")})<2):
-                return "missing_verified_success_receipts"
+        host=row["domain"]
+        allowed=[]
+        for c in cycles:
+            # In production persist supplies the current checked-in policy.
+            # Injected unit callbacks may rely on the trusted plan receipt.
+            known_seeds=set((c.get("research") or {}).get("seeds",[])) if seeds is None else seeds
+            known_traffic={host} if traffic is None else traffic
+            allowed.append(reason_set(host,c,row["source"],known_seeds,known_traffic))
+        if not allowed[0]&allowed[1]:
+            return "verified_no_direct_reason"
     except (KeyError,TypeError,ValueError,AttributeError,IndexError):
         return "missing_verified_success_receipts"
     return None
 
-def reclassify_legacy(row):
+def reclassify_legacy(row, *, seeds=None, traffic=None):
     # validate() intentionally accepts historic schema 1/2 rows. Only a
     # trusted subsequent update changes their status, never a read/dry-run.
+    if row["quarantine_status"] in ("promoted","excluded","evicted"):
+        return False
     before=dict(row)
     if row["quarantine_status"]=="ready_for_promotion" and row.get("cycle_key"):
-        reason=promotion_eligibility(row)
+        reason=promotion_eligibility(row,seeds=seeds,traffic=traffic)
         if reason:
             row.update(quarantine_status="active",eligibility_reason=reason)
     if not published(row):
         if row.pop("registration_pending",False):
             row["candidate_registration_pending"]=True
         if row["quarantine_status"]=="ready_for_unregistered_exclusion":
-            row.update(quarantine_status="evicted",eligibility_reason="unregistered_candidate",
-                       candidate_registration_pending=False)
+            if row.get("last_status")=="UNREGISTERED" and (row.get("registration") or {}).get("status")=="unregistered":
+                row.update(quarantine_status="evicted",eligibility_reason="unregistered_candidate",
+                           candidate_registration_pending=False)
+            else:
+                row.update(quarantine_status="quarantined",candidate_registration_pending=row["consecutive_failure_cycles"]>=3)
             row.pop("registration_retry",None)
     return before!=row
 
@@ -137,6 +206,10 @@ def validate(state):
                 or any(type(row.get(key)) is not int or not 0<=row[key]<=10000
                        for key in ("consecutive_success_cycles","consecutive_failure_cycles"))):
             raise ValueError("invalid quarantine row: "+host)
+        if "consecutive_prohibited_cycles" in row and (type(row["consecutive_prohibited_cycles"]) is not int or not 0<=row["consecutive_prohibited_cycles"]<=10000):
+            raise ValueError("invalid prohibited streak")
+        if "prohibited_receipts" in row and (not isinstance(row["prohibited_receipts"],list) or len(row["prohibited_receipts"])>3):
+            raise ValueError("invalid prohibited history")
         if "registration_retry" in row:
             retry_date(row["registration_retry"])
             if not row.get("cycle_key") or row["quarantine_status"]!="quarantined" or row["consecutive_failure_cycles"]<3:
@@ -164,7 +237,7 @@ def baseline(row):
 REGISTRATION_DOMAIN_TIMEOUT = 45
 REGISTRATION_BUDGET = 360
 
-def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,clock=time.monotonic,registration_batch=None):
+def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,clock=time.monotonic,registration_batch=None,seeds=None,traffic=None):
     if workers<1 or workers>4 or budget<0:
         raise ValueError("invalid registration budget")
     # A complete trusted schedule run only. No credit from a manual run,
@@ -200,6 +273,14 @@ def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,cloc
             out["daily_plan"]=dict(cycle_key=week.isoformat(),candidates=candidates)
         out["schema_version"]=2
     changed=[]
+    credited=False
+    # Reclassify before processing a fresh day's observations, so an already
+    # confirmed unpublished absence cannot be accidentally resurrected by a
+    # legacy plan. No mutation of the caller's State or read-only validation.
+    if daily and state.get("daily_plan",{}).get("cycle_key")!=week.isoformat():
+        for host,row in out["domains"].items():
+            if reclassify_legacy(row,seeds=seeds,traffic=traffic):
+                changed.append(host)
     for r in rows:
         host=r["host"]
         verdicts=r.get("asn_verdicts",{})
@@ -315,7 +396,7 @@ def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,cloc
             receipts=previous.get("success_receipts",[]) if continuous and previous else []
             row["success_receipts"]=(receipts+[cycle])[-2:]
             if good>=2 and not is_published:
-                reason=promotion_eligibility(row)
+                reason=promotion_eligibility(row,seeds=seeds,traffic=traffic)
                 if reason is None:
                     row["quarantine_status"]="ready_for_promotion"
                 else:
@@ -326,7 +407,9 @@ def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,cloc
             receipts=previous.get("failure_receipts",[]) if continuous and previous else []
             row["failure_receipts"]=(receipts+[cycle])[-(4 if daily and is_published else 3):]
         out["domains"][host]=row
-        changed.append(host)
+        credited=True
+        if host not in changed:
+            changed.append(host)
         if bad>=3:
             # Three 9-day samples span only 18 days; require a fourth
             # confirmation at >=27 elapsed days for archive exclusions.
@@ -340,9 +423,9 @@ def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,cloc
                         and prior.get("last_status")==verdict
                         and (continuous or prior.get("cycle_key")==week.isoformat())):
                     row["registration_retry"]=prior["registration_retry"]
-    if changed:
+    if credited:
         for host,row in out["domains"].items():
-            if reclassify_legacy(row) and host not in changed:
+            if reclassify_legacy(row,seeds=seeds,traffic=traffic) and host not in changed:
                 changed.append(host)
     # One real weekly update can drain at most 40 due registrations. Never
     # process backlog on a same-week rerun. Archived published UNKNOWN has
@@ -352,7 +435,7 @@ def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,cloc
                 r["consecutive_failure_cycles"]>=3 and r["quarantine_status"]=="quarantined"
                 and (not daily or registration_due(r,week))),
                key=lambda h:(not published(out["domains"][h]),
-                             (out["domains"][h].get("cycle_key") or out["domains"][h].get("last_week_key")),h))[:40] if changed and (not daily or out.get("last_registration_cycle")!=week.isoformat()) else []
+                             (out["domains"][h].get("cycle_key") or out["domains"][h].get("last_week_key")),h))[:40] if credited and (not daily or out.get("last_registration_cycle")!=week.isoformat()) else []
     def record_registration(host,result):
         row=out["domains"][host]
         # Unsubmitted roots remain queued; budget exhaustion is not evidence.
