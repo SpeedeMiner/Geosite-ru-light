@@ -55,7 +55,7 @@ class CurrentEvidenceTests(unittest.TestCase):
                     engine="utls-chrome", observed_at=obs["observed_at"],
                     evidence=obs, verdict=verdict, reason=reason, state="available",
                     http=200, tls_verify_result=0, tls_trust_store="system",
-                    canary=dict(pre=healthy, post=healthy), source_run="123",
+                    canary=dict(pre=copy.deepcopy(healthy), post=copy.deepcopy(healthy)), source_run="123",
                     source_attempt="1", source_sha="a"*40", **binding(self.plan, 0)))
 
     def run_collect(self, records=None):
@@ -99,8 +99,10 @@ class CurrentEvidenceTests(unittest.TestCase):
     def test_missing_and_extra_observations(self):
         self.assertEqual(self.run_collect(self.records[:-1])["utls_complete"], 0)
         third = dict(self.records[0], vpn_asn=8359, vpn_exit_ip="9.9.9.9")
-        self.assertTrue(self.run_collect(self.records+[third])["errors"])
-        self.assertTrue(self.run_collect(self.records+[self.records[0]])["errors"])
+        for extra in (third, self.records[0]):
+            result = self.run_collect(self.records+[extra])
+            self.assertTrue(result["errors"])
+            self.assertEqual(result["utls_complete"], 0)
 
     def test_canary_must_be_consistent_per_exit(self):
         records = copy.deepcopy(self.records)
