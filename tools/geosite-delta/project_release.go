@@ -10,6 +10,33 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
+// Projection compares raw rule names, preserving the existing case and
+// trailing-dot behavior. Full blocks only exact held/rejected hosts; a
+// RootDomain also blocks their label-boundary ancestors.
+type projectionReviews struct {
+	exact map[string]bool
+	roots map[string]bool
+}
+
+func indexProjectionReviews(reviews map[string]reviewDecision) projectionReviews {
+	idx := projectionReviews{exact:make(map[string]bool), roots:make(map[string]bool)}
+	for host, review := range reviews {
+		if review.status != "hold" && review.status != "reject" { continue }
+		idx.exact[host] = true
+		idx.roots[host] = true
+		for i:=strings.IndexByte(host,'.'); i>=0; i=strings.IndexByte(host,'.') {
+			host=host[i+1:]
+			idx.roots[host]=true
+		}
+	}
+	return idx
+}
+
+func (idx projectionReviews) admit(d *router.Domain) bool {
+	if d.Type == router.Domain_RootDomain { return !idx.roots[d.Value] }
+	return !idx.exact[d.Value]
+}
+
 // Projection is not authorization. Every output must independently pass
 // release-check against both rolling and the immutable release floor.
 func projectRU(live, rolling []*router.Domain, approved map[string]bool, reviews map[string]reviewDecision) ([]*router.Domain, error) {
@@ -30,15 +57,8 @@ func projectRU(live, rolling []*router.Domain, approved map[string]bool, reviews
 		if d.Type == router.Domain_RootDomain { return "domain:"+d.Value }
 		return "full:"+d.Value
 	}
-	admit := func(d *router.Domain) bool {
-		for host, review := range reviews {
-			if review.status != "hold" && review.status != "reject" { continue }
-			if d.Value == host || (d.Type == router.Domain_RootDomain && strings.HasSuffix(host, "."+d.Value)) {
-				return false
-			}
-		}
-		return true
-	}
+	reviewIndex := indexProjectionReviews(reviews)
+	admit := reviewIndex.admit
 	for _, d := range live {
 		if d.Type != router.Domain_RootDomain && d.Type != router.Domain_Full {
 			return nil, fmt.Errorf("unsupported RU rule in research DAT: %v", d)
@@ -80,9 +100,9 @@ func projectRU(live, rolling []*router.Domain, approved map[string]bool, reviews
 }
 
 func projectRelease(rollingPath, researchPath, output, report, manifest, ledger string) error {
-	old, err := decode(rollingPath)
+	old, base, err := decodeWithProto(rollingPath)
 	if err != nil { return err }
-	live, err := decode(researchPath)
+	live, db, err := decodeWithProto(researchPath)
 	if err != nil { return err }
 	if len(old) != 18 || len(live) != len(old) { return fmt.Errorf("research category contract changed") }
 	for cat := range old {
@@ -114,12 +134,6 @@ func projectRelease(rollingPath, researchPath, output, report, manifest, ledger 
 		approved[line]=true
 	}
 	if len(approved)==0{return fmt.Errorf("empty approval manifest")}
-	read:=func(path string)(*router.GeoSiteList,error){
-		b,e:=os.ReadFile(path);if e!=nil{return nil,e}
-		db:=new(router.GeoSiteList);e=proto.Unmarshal(b,db);return db,e
-	}
-	base,err:=read(rollingPath);if err!=nil{return err}
-	db,err:=read(researchPath);if err!=nil{return err}
 	var prior, candidate *router.GeoSite
 	for _,s:=range base.Entry{if s.CountryCode=="RU"{prior=s}}
 	for _,s:=range db.Entry{if s.CountryCode=="RU"{candidate=s}}

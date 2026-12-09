@@ -316,8 +316,80 @@ jobs:
           PY
           git grep -n -E 'domain-verification-state[.]json|load_state\(|state_commit\(' -- tools .github/workflows || test "$?" = 1
 
+      - name: Observe actual DAT input fingerprint (not authorization)
+        continue-on-error: true
+        env:
+          FINGERPRINT_MODE: ${{ (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main')) && 'live' || 'locked' }}
+        run: python3 tools/geosite_build_fingerprint.py observe /tmp/ru-geosite-filter /tmp/geosite-delta "$FINGERPRINT_MODE" geosite_RU_build_fingerprint.json
+
+      - name: Compare original and shared v2fly graph
+        if: github.event_name == 'pull_request' && (github.head_ref == 'perf/r8-source-graph' || github.head_ref == 'integration/r10-build-core')
+        shell: bash
+        run: |
+          set -euo pipefail
+          pinned=3aeef354ea9aae7c06753e77b4c286132fc1d096
+          git fetch --no-tags --depth=1 origin "$pinned"
+          test "$(git rev-parse FETCH_HEAD)" = "$pinned"
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          git show "$pinned:tools/build_ru_category_manifest.py" > "$tmp/original.py"
+          python3 - "$tmp" <<'PY'
+          import hashlib
+          import os
+          from pathlib import Path
+          import statistics
+          import subprocess
+          import sys
+          import time
+          root=Path.cwd()
+          tmp=Path(sys.argv[1])
+          scripts={"legacy":tmp/"original.py","shared":root/"tools/build_ru_category_manifest.py"}
+          names=("categories.txt","hydra.txt","v2fly-corporate-extra-domains.txt")
+          timings={key:[] for key in scripts}
+          baseline=None
+          for i in range(3):
+              for key in (("legacy","shared") if i%2==0 else ("shared","legacy")):
+                  work=tmp/f"{key}-{i}"
+                  work.mkdir()
+                  (work/"domain-list-community").symlink_to(root/"domain-list-community",target_is_directory=True)
+                  env=dict(os.environ,CATEGORY_FILE="categories.txt",HYDRA_APPEND_FILE="hydra.txt")
+                  start=time.perf_counter()
+                  subprocess.run([sys.executable,str(scripts[key])],cwd=work,env=env,check=True)
+                  timings[key].append(time.perf_counter()-start)
+                  result=[(work/name).read_bytes() for name in names]
+                  if baseline is None:
+                      baseline=result
+                  elif result!=baseline:
+                      raise SystemExit("v2fly graph output bytes changed")
+          print("SOURCE_GRAPH_EQUIVALENT 3/3 outputs match pinned baseline")
+          for name,data in zip(names,baseline):
+              print(name,hashlib.sha256(data).hexdigest())
+          print("SOURCE_GRAPH_TIMING", {key:round(statistics.median(values),6) for key,values in timings.items()})
+          PY
+
       - name: Build and validate lightweight DAT
         run: bash tools/build_geosite_dat.sh /tmp/ru-geosite-filter
+
+      - name: Compare indexed and original exclusion policy on identical inputs
+        if: github.event_name == 'pull_request' && (github.head_ref == 'perf/r8-exclusion-index' || github.head_ref == 'integration/r10-build-core')
+        shell: bash
+        run: |
+          set -euo pipefail
+          go test ./tools/ru-geosite-filter -run '^$' -bench '^BenchmarkExclusionIndex$' -benchmem -benchtime=200ms -count=3
+          pinned=3aeef354ea9aae7c06753e77b4c286132fc1d096
+          git fetch --no-tags --depth=1 origin "$pinned"
+          test "$(git rev-parse FETCH_HEAD)" = "$pinned"
+          tmp="$(mktemp -d)"
+          trap 'git worktree remove --force "$tmp/base" 2>/dev/null || true; rm -rf "$tmp"' EXIT
+          git worktree add --detach "$tmp/base" "$pinned"
+          (cd "$tmp/base" && go build -o "$tmp/original-filter" ./tools/ru-geosite-filter)
+          OUTPUT_FILE="$tmp/original.dat" NEW_SOURCES_REPORT_FILE="$tmp/original-sources.txt" RU_SUPPRESSED_ROOTS_REPORT="$tmp/original-suppressed.tsv" \
+            bash tools/build_geosite_dat.sh "$tmp/original-filter"
+          cmp "$OUTPUT_FILE" "$tmp/original.dat"
+          cmp "$NEW_SOURCES_REPORT_FILE" "$tmp/original-sources.txt"
+          cmp "$RU_SUPPRESSED_ROOTS_REPORT" "$tmp/original-suppressed.tsv"
+          echo "EXCLUSION_INDEX exact DAT and both reports match pinned baseline"
+          sha256sum "$OUTPUT_FILE"
 
       # ------------------------------------------------------------
       # 9. Calculate checksum
@@ -514,6 +586,26 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+      - name: Compare original and indexed release projection
+        if: github.event_name == 'pull_request' && (github.head_ref == 'perf/r8-projection-index' || github.head_ref == 'integration/r10-build-core')
+        shell: bash
+        run: |
+          set -euo pipefail
+          go test ./tools/geosite-delta -run '^$' -bench '^BenchmarkProjectionReviewIndex$' -benchmem -benchtime=200ms -count=3
+          pinned=3aeef354ea9aae7c06753e77b4c286132fc1d096
+          git fetch --no-tags --depth=1 origin "$pinned"
+          test "$(git rev-parse FETCH_HEAD)" = "$pinned"
+          tmp="$(mktemp -d)"
+          trap 'git worktree remove --force "$tmp/base" 2>/dev/null || true; rm -rf "$tmp"' EXIT
+          git worktree add --detach "$tmp/base" "$pinned"
+          (cd "$tmp/base" && go build -o "$tmp/original-delta" ./tools/geosite-delta)
+          "$tmp/original-delta" project-release /tmp/geosite-ru-released.dat "$OUTPUT_FILE" "$tmp/original.dat" "$tmp/original.md" "$RU_APPROVED_MANIFEST" "$RU_REVIEW_DECISIONS"
+          /tmp/geosite-delta project-release /tmp/geosite-ru-released.dat "$OUTPUT_FILE" "$tmp/indexed.dat" "$tmp/indexed.md" "$RU_APPROVED_MANIFEST" "$RU_REVIEW_DECISIONS"
+          cmp "$tmp/original.dat" "$tmp/indexed.dat"
+          cmp "$tmp/original.md" "$tmp/indexed.md"
+          echo "PROJECTION_INDEX exact DAT and semantic report match pinned baseline"
+          sha256sum "$tmp/indexed.dat"
+
       - name: Golden routing assertions for DAT
         run: python3 tools/routing_assertions.py --dat "$OUTPUT_FILE"
 
@@ -521,13 +613,23 @@ jobs:
         if: steps.semantic_gate.outputs.publish_allowed == 'true' || steps.semantic_gate.outputs.review_pending == 'true' || env.FULL_WEEKLY_RUN == 'true'
         env:
           GEOSITE_ROUTING_ASSERTIONS: ${{ github.workspace }}/tests/routing_assertions.yaml
-        run: bash tools/build_geosite_srs.sh --dat "$OUTPUT_FILE"
+          COMPARE_FORMATS: ${{ github.event_name == 'pull_request' && (github.head_ref == 'perf/r8-parallel-formats' || github.head_ref == 'integration/r10-build-core') }}
+        run: |
+          set -euo pipefail
+          args=()
+          if [[ "$COMPARE_FORMATS" == true ]]; then args+=(--compare-sequential); fi
+          bash tools/build_geosite_srs.sh --dat "$OUTPUT_FILE" "${args[@]}"
 
       - name: Build and round-trip verify mihomo domain rule-sets
         if: steps.semantic_gate.outputs.publish_allowed == 'true' || steps.semantic_gate.outputs.review_pending == 'true' || env.FULL_WEEKLY_RUN == 'true'
         env:
           GEOSITE_ROUTING_ASSERTIONS: ${{ github.workspace }}/tests/routing_assertions.yaml
-        run: bash tools/build_geosite_mrs.sh --dat "$OUTPUT_FILE"
+          COMPARE_FORMATS: ${{ github.event_name == 'pull_request' && (github.head_ref == 'perf/r8-parallel-formats' || github.head_ref == 'integration/r10-build-core') }}
+        run: |
+          set -euo pipefail
+          args=()
+          if [[ "$COMPARE_FORMATS" == true ]]; then args+=(--compare-sequential); fi
+          bash tools/build_geosite_mrs.sh --dat "$OUTPUT_FILE" "${args[@]}"
 
       - name: Verify numbered release recovery
         id: numbered_recovery
@@ -583,16 +685,55 @@ jobs:
             geosite_RU_suppressed_roots.tsv
             data/v11-approved-effective-ru.txt
 
-      - name: Measure locked source attribution
+      - name: Determine source attribution scope
+        id: attribution_scope
         if: github.event_name == 'pull_request'
+        continue-on-error: true
+        env:
+          FORCE_ATTRIBUTION: ${{ contains(github.event.pull_request.labels.*.name, 'source-attribution') }}
+        run: |
+          set -euo pipefail
+          args=()
+          if [[ "$FORCE_ATTRIBUTION" == true ]]; then args+=(--force); fi
+          python3 tools/geosite_build_fingerprint.py scope geosite_RU_source_attribution_scope.json "${args[@]}"
+          if [[ "$(jq -r .required geosite_RU_source_attribution_scope.json)" == false ]]; then
+            echo "### Source attribution skipped: only regular docs/audit Markdown changed. Live sources were not re-audited." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Measure locked source attribution
+        if: github.event_name == 'pull_request' && (steps.attribution_scope.outcome != 'success' || steps.attribution_scope.outputs.required != 'false')
         timeout-minutes: 5
-        run: python3 tools/audit_source_attribution.py /tmp/ru-geosite-filter /tmp/geosite-delta "$OUTPUT_FILE" locked geosite_RU_source_attribution_locked.json
+        env:
+          COMPARE_ATTRIBUTION: ${{ contains(github.event.pull_request.labels.*.name, 'source-attribution') }}
+        run: |
+          set -euo pipefail
+          args=()
+          if git diff --quiet HEAD^1 HEAD -- tools/audit_source_attribution.py tools/audit_live_source_attribution.sh; then
+            if [[ "$COMPARE_ATTRIBUTION" == true ]]; then args+=(--compare-sequential); fi
+          else
+            rc=$?
+            [[ "$rc" == 1 ]] || exit "$rc"
+            args+=(--compare-sequential)
+          fi
+          python3 tools/audit_source_attribution.py /tmp/ru-geosite-filter /tmp/geosite-delta "$OUTPUT_FILE" locked geosite_RU_source_attribution_locked.json "${args[@]}"
 
       - name: Measure isolated live source attribution
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' && (steps.attribution_scope.outcome != 'success' || steps.attribution_scope.outputs.required != 'false')
         timeout-minutes: 8
         continue-on-error: true
-        run: bash tools/audit_live_source_attribution.sh
+        env:
+          COMPARE_ATTRIBUTION: ${{ contains(github.event.pull_request.labels.*.name, 'source-attribution') }}
+        run: |
+          set -euo pipefail
+          args=()
+          if git diff --quiet HEAD^1 HEAD -- tools/audit_source_attribution.py tools/audit_live_source_attribution.sh; then
+            if [[ "$COMPARE_ATTRIBUTION" == true ]]; then args+=(--compare-sequential); fi
+          else
+            rc=$?
+            [[ "$rc" == 1 ]] || exit "$rc"
+            args+=(--compare-sequential)
+          fi
+          bash tools/audit_live_source_attribution.sh "${args[@]}"
 
       - name: Upload source attribution receipts
         if: github.event_name == 'pull_request' && !cancelled()
@@ -632,6 +773,7 @@ jobs:
             geosite_RU_inputs.json
             geosite_RU_suppressed_roots.tsv
             v2fly-corporate-extra-domains.txt
+            geosite_RU_build_fingerprint.json
 
       - name: Preserve live source observations
         if: (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main')) && !cancelled()
@@ -643,6 +785,7 @@ jobs:
           path: |
             geosite_RU_inputs.json
             geosite_RU_source_fetch.tsv
+            geosite_RU_build_fingerprint.json
 
       - name: Cache validated fresh Tier-2 discovery snapshots
         if: success() && github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main')) && steps.source_downloads.outputs.all_tier2_fresh == 'true'

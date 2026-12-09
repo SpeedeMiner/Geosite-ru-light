@@ -194,6 +194,10 @@ func verifyCategoryTransition(old, now map[string]rules, addedRU, lostRU, change
 }
 
 func checkRelease(paths []string) error {
+	return checkReleaseMode(paths, true)
+}
+
+func checkReleaseMode(paths []string, strictCandidate bool) error {
 	rolling, err := decode(paths[0])
 	if err != nil {
 		return fmt.Errorf("rolling DAT: %w", err)
@@ -202,7 +206,9 @@ func checkRelease(paths []string) error {
 	if err != nil {
 		return fmt.Errorf("locked DAT: %w", err)
 	}
-	now, err := decode(paths[2])
+	readCandidate := decode
+	if strictCandidate { readCandidate = decodeCandidate }
+	now, err := readCandidate(paths[2])
 	if err != nil {
 		return fmt.Errorf("candidate DAT: %w", err)
 	}
@@ -262,7 +268,7 @@ func checkLiveRelease(paths []string) error {
 	}
 	rolling, e := decode(paths[0])
 	if e != nil { return e }
-	now, e := decode(paths[2])
+	now, e := decodeCandidate(paths[2])
 	if e != nil { return e }
 	if len(rolling) != 18 || len(now) != len(rolling) { return fmt.Errorf("live candidate category contract differs") }
 	for cat := range rolling {
@@ -277,7 +283,7 @@ func checkLiveRelease(paths []string) error {
 	name := tmp.Name()
 	tmp.Close()
 	defer os.Remove(name)
-	if e = checkRelease([]string{paths[0], paths[1], paths[0], name, paths[4], paths[5]}); e != nil {
+	if e = checkReleaseMode([]string{paths[0], paths[1], paths[0], name, paths[4], paths[5]}, false); e != nil {
 		return fmt.Errorf("published baseline is not approved: %w", e)
 	}
 	reviews, e := loadReviewDecisions(paths[5])
