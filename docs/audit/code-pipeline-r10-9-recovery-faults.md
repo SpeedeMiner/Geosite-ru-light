@@ -100,3 +100,22 @@ failure. Partial origin continues through the existing publisher and
 requires a fresh exact origin check before completion. Tests cover
 metadata and raw-baseline mismatch, CDN-only retry and repair recheck.
 PR #114 5d066963 CI: all four passed; new code pending CI.
+
+### R10.9 CI artifact visibility and current delivery baseline
+At b5c72f7, build passed 325 Python tests in 47.953 s and DAT/SRS/MRS
+validation; parking, watchdog and source lock passed. Workflow 48315408531
+failed only in weekly-vpn-kit, immediately after artifact 16291598843 was
+uploaded: download action reported no artifacts for that ID. Subsequent
+run artifacts API listed the exact ID, nonexpired, 12945178 bytes,
+SHA-256 207541b292d4037d5ac115dd9c115501dd5a4296c3d8e9a665a438be1806bce3.
+Likely transient visibility, not proven platform root cause. PR round-trip
+now selects the upload action's exact artifact ID, retries at 5 and 15 s
+after clearing partial extraction, fails on final download failure and
+still verifies the original sealed toolkit before any execution. No change
+to live VPN or production publication rules.
+Read-only baseline 48315535741: 157/157 current downloads matched
+release metadata (43 Release, 38 pinned Raw, 38 pinned CDN, 38 floating
+CDN); release 397106518, raw 32ee1093eb5e009cbd707786c5285c3785133cb4,
+tag e281cb8529f845fec6aeb9e698ae310038610b68, stable snapshot.
+The actual stale floating CDN experiment remains failed (37/38);
+no claim of forced convergence or full remote journal replay.

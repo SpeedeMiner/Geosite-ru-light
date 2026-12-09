@@ -1020,16 +1020,51 @@ jobs:
         id: seal
         run: python3 tools/weekly_vpn_toolkit.py create "$RUNNER_TEMP/vpn-kit"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        id: toolkit_upload
         with:
           name: weekly-vpn-toolkit-${{ github.run_attempt }}
           path: ${{ runner.temp }}/vpn-kit/
           retention-days: 2
           if-no-files-found: error
-      - name: Check uploaded toolkit round-trip on offline CI
+      - name: Validate exact uploaded toolkit identity
         if: github.event_name == 'pull_request'
+        env:
+          ARTIFACT_ID: ${{ steps.toolkit_upload.outputs.artifact-id }}
+        run: |
+          [[ "$ARTIFACT_ID" =~ ^[1-9][0-9]*$ ]]
+      - name: Check uploaded toolkit round-trip on offline CI
+        id: toolkit_download_first
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
-          name: weekly-vpn-toolkit-${{ github.run_attempt }}
+          artifact-ids: ${{ steps.toolkit_upload.outputs.artifact-id }}
+          path: ${{ runner.temp }}/vpn-kit-roundtrip
+      - name: Clear partial download and allow artifact visibility to converge
+        if: github.event_name == 'pull_request' && steps.toolkit_download_first.outcome == 'failure'
+        run: |
+          set -euo pipefail
+          rm -rf -- "$RUNNER_TEMP/vpn-kit-roundtrip"
+          sleep 5
+      - name: Retry exact toolkit artifact
+        id: toolkit_download_second
+        if: github.event_name == 'pull_request' && steps.toolkit_download_first.outcome == 'failure'
+        continue-on-error: true
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          artifact-ids: ${{ steps.toolkit_upload.outputs.artifact-id }}
+          path: ${{ runner.temp }}/vpn-kit-roundtrip
+      - name: Clear partial retry and wait for final attempt
+        if: github.event_name == 'pull_request' && steps.toolkit_download_second.outcome == 'failure'
+        run: |
+          set -euo pipefail
+          rm -rf -- "$RUNNER_TEMP/vpn-kit-roundtrip"
+          sleep 15
+      - name: Final exact toolkit artifact download
+        if: github.event_name == 'pull_request' && steps.toolkit_download_second.outcome == 'failure'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          artifact-ids: ${{ steps.toolkit_upload.outputs.artifact-id }}
           path: ${{ runner.temp }}/vpn-kit-roundtrip
       - name: Verify downloaded toolkit before execution
         if: github.event_name == 'pull_request'
