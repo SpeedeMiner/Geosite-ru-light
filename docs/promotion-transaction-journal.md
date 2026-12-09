@@ -78,3 +78,37 @@ Before enabling: add publisher authorization for the exact active transaction,
 verified delivery completion and durable marker, recovery for interrupted
 publication and explicit handling of stale/abandoned locks, and retest with
 R1/R2/R3 combined changes. Do not delete the active ref to bypass a failure.
+
+## R4.2b — integrated same-run promotion and durable completion
+
+The production apply path proposed here replaces the old sequential writer.
+After existing full build and semantic gates, construct both target commits,
+create and confirm the immutable journal + active ref, then atomically update
+main and State with exact leases. The shell publisher independently checks
+that either there is no active transaction (ordinary publication), or the
+request matches the active transaction, originating run/attempt, both target
+refs, rolling-only mode, original rolling digest and exact sealed bundle.
+No journal tree is executed. Publication is still the existing shell path;
+numbered assets are not modified by the active promotion lane.
+
+After the publisher succeeds, completion verifies all 43 rolling release
+asset hashes and metadata, the exact rolling tag, all 38 raw Git blobs, and
+independent SHA-256 downloads (43 GitHub Release + 38 jsDelivr). Recheck
+metadata/refs before recording completion. A canonical delivery.json commit
+with the journal as its parent is stored at
+`refs/heads/automation/promotion-completed/<transaction-id>`. Creation and
+removal of promotion-active are one atomic Git push with exact leases.
+A failed check or rejected completion push retains the lock. A lost push
+acknowledgment can be reconciled by reading the immutable completion ref.
+
+This proposal does not activate anything in main until merged. Only the exact
+initiating run can execute or complete a transaction today. No automatic
+recovery or cross-attempt continuation exists yet; a failed promotion leaves
+production paused until a reviewed recovery path is available. The publisher's
+missing-DAT/partial-upload replay behavior is unchanged. Do not merge this
+integration before R4.3 recovery is reviewed and combined CI and repository
+rules/atomic support have been verified. Git ref guards remain cooperative;
+manual external writers and stale workflow versions are outside the lock.
+The 81 downloads are a point-in-time verification, not continuous delivery
+monitoring. Tests simulate network delivery and real local Git updates; no
+production delivery or GitHub multi-ref acceptance has been exercised.
