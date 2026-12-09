@@ -1,0 +1,85 @@
+name: Read-only schedule watchdog
+
+on:
+  schedule:
+    - cron: "47 13 * * *"
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/schedule-watchdog.yml"
+      - "tools/geosite_schedule_watchdog.py"
+      - "tools/test_geosite_schedule_watchdog.py"
+      - "tools/geosite_schedule_incidents.py"
+      - "tools/test_geosite_schedule_incidents.py"
+      - "tests/fixtures/schedule-incidents-2026-12-09.json"
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: geosite-watchdog-${{ github.event_name == 'pull_request' && github.event.pull_request.number || 'observe' }}
+  cancel-in-progress: false
+
+jobs:
+  watchdog:
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Test schedule classification offline
+        run: python3 -m unittest discover -s tools -p 'test_geosite_schedule_*.py' -v
+      - name: Observe production schedule
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          day="$(date -u +%F)"
+          first="$(date -u -d "$day -2 days" +%F)"
+          timeout 45s gh api --method GET "repos/$GITHUB_REPOSITORY/actions/runs" \
+            -f event=schedule -f branch=main \
+            -f created="$first..$day" -F per_page=100 > watchdog-inventory.json
+          now="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          test "$(date -u +%F)" = "$day"
+          python3 tools/geosite_schedule_watchdog.py watchdog-inventory.json \
+            --now "$now" --output schedule-watchdog.json
+          python3 tools/geosite_schedule_incidents.py watchdog-inventory.json \
+            --now "$now" --fetch-jobs --output schedule-incidents.json
+          python3 - <<'PY'
+          import json,os
+          from pathlib import Path
+          report=json.loads(Path("schedule-watchdog.json").read_text())
+          with open(os.environ["GITHUB_STEP_SUMMARY"],"a") as out:
+              print("### Schedule observations (UTC creation date)",file=out)
+              print("| Date | Observation | Alerts |",file=out)
+              print("|---|---|---|",file=out)
+              for row in report["cycles"]:
+                  alerts=", ".join(row["alerts"]) or "none"
+                  print(f'| {row["cycle"]} | {row["observation"]} | {alerts} |',file=out)
+                  if row["alerts"]:
+                      print(f'::warning::{row["cycle"]}: {alerts}')
+              print("\nActions success is not delivery verification. No recovery dispatched.",file=out)
+              incident_report=json.loads(Path("schedule-incidents.json").read_text())
+              print(f"\nStable incident candidates: {len(incident_report['incidents'])}. No automatic resolution.",file=out)
+              print("| Run | Attempt | Observed kind | Recovery job | Build job | Publish job | Delivery job | Failed jobs |",file=out)
+              print("|---|---:|---|---|---|---|---|---:|",file=out)
+              for row in incident_report["job_observations"]:
+                  print(f'| {row["run_id"]} | {row["attempt"]} | {row["run_kind"]} | {row["recovery"]} | {row["build"]} | {row["publish"]} | {row["delivery"]} | {len(row["failed_jobs"])} |',file=out)
+          PY
+      - name: Retain watchdog evidence
+        if: always() && github.event_name != 'pull_request'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: schedule-watchdog-${{ github.run_attempt }}
+          path: |
+            watchdog-inventory.json
+            schedule-watchdog.json
+            schedule-incidents.json
+          if-no-files-found: warn
+          retention-days: 14
