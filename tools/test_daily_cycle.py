@@ -90,3 +90,54 @@ class DailyCycleTests(unittest.TestCase):
         next_day["rows"][0]["host"]="other.example.net"
         s,_=update(s,next_day,registry("registered"))
         self.assertEqual(s["daily_plan"]["candidates"],["other.example.net"])
+
+
+    def test_daily_registry_retry_cooldown_and_fresh_exclusion(self):
+        for status,delay in (("inconclusive",3),("registered",7)):
+            with self.subTest(status=status):
+                calls=[]
+                def probe(host):
+                    calls.append(host)
+                    return {"status":status if len(calls)==1 else "unregistered"}
+                state=empty()
+                for i in range(3):
+                    state,_=update(state,daily(DAY+timedelta(days=i),i+1,"UNKNOWN"),probe)
+                row=state["domains"]["example.com"]
+                self.assertEqual(len(calls),1)
+                self.assertEqual(row["registration_retry"]["next_cycle"],
+                                 (DAY+timedelta(days=2+delay)).isoformat())
+                for i in range(3,2+delay):
+                    state,_=update(state,daily(DAY+timedelta(days=i),i+1,"UNKNOWN"),probe)
+                    row=state["domains"]["example.com"]
+                    self.assertEqual(len(calls),1)
+                    self.assertTrue(row["registration_pending"])
+                    self.assertNotIn("registration",row)
+                    self.assertEqual(row["quarantine_status"],"quarantined")
+                state,_=update(state,daily(DAY+timedelta(days=2+delay),100,"UNKNOWN"),probe)
+                self.assertEqual(len(calls),2)
+                row=state["domains"]["example.com"]
+                self.assertEqual(row["quarantine_status"],"ready_for_unregistered_exclusion")
+                self.assertNotIn("registration_retry",row)
+
+    def test_registry_retry_reset_on_positive_evidence(self):
+        calls=[]
+        def probe(host):
+            calls.append(host)
+            return {"status":"registered"}
+        state=empty()
+        for i in range(3):
+            state,_=update(state,daily(DAY+timedelta(days=i),i+1,"UNKNOWN"),probe)
+        state,_=update(state,daily(DAY+timedelta(days=3),4),probe)
+        self.assertNotIn("registration_retry",state["domains"]["example.com"])
+        for i in range(4,7):
+            state,_=update(state,daily(DAY+timedelta(days=i),i+1,"UNKNOWN"),probe)
+        self.assertEqual(len(calls),2)
+
+    def test_registry_retry_hint_cannot_authorize_or_extend_interval(self):
+        state=empty()
+        for i in range(3):
+            state,_=update(state,daily(DAY+timedelta(days=i),i+1,"UNKNOWN"),registry("inconclusive"))
+        row=state["domains"]["example.com"]
+        row["registration_retry"]["next_cycle"]="2099-01-01"
+        with self.assertRaisesRegex(ValueError,"retry interval"):
+            validate(state)
