@@ -452,14 +452,14 @@ def execute(rolling,floor,output,apply=False):
     if apply and (not trusted() or manual_full()):
         raise ValueError("PR and other refs are dry-run only")
     state,tip=snapshot()
-    if apply and tip:
-        load_state(tip,existing_branch=True,allow_compact=False)
     now=datetime.now(timezone.utc).date()
     week=os.environ.get("WEEKLY_CYCLE_DATE") or now.isoformat()
     if os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch" and not manual_full():
         if week != now.isoformat():
             raise ValueError("manual promotion cannot override the current UTC cycle")
         validate_saved_state(state,tip,week)
+    if apply and tip:
+        load_state(tip,existing_branch=True,allow_compact=False)
     base=remote_sha(MAIN)
     if trusted() and base!=os.environ.get("GITHUB_SHA"):
         raise ValueError("main changed since workflow start")
