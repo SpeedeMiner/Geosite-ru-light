@@ -202,6 +202,8 @@ def main():
         out["targets"]=[existing.get(h,dict(cohort="weekly_hold",type="full",rule=h,host=h,
             url="https://"+h+"/",markers="",source="calibration diagnostic only",direct_reasons=[])) for h in hosts]
         out["batch_count"]=1
+    from weekly_vpn_evidence_contract import VERSION
+    out["evidence_contract"]=VERSION
     out["canary_required"]=True
     out["tls_trust_store_required"]=True
     out["state_tip"]=tip
