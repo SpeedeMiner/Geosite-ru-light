@@ -325,20 +325,28 @@ def commit_prepared(commit, record):
 
 
 def recovery_context(tx, record, env, *, prepared=False):
-    """Explicit main dispatch, never spoof the original CI run identity."""
+    """Exclusive main recovery, manual or scheduled; never spoof CI identity."""
     if env.get("GEOSITE_RECOVERY_MODE") != "true":
         return False
-    require(env.get("GITHUB_REF") == MAIN and env.get("GITHUB_EVENT_NAME") == "workflow_dispatch"
+    event_name=env.get("GITHUB_EVENT_NAME")
+    require(env.get("GITHUB_REF") == MAIN and event_name in ("workflow_dispatch","schedule")
             and env.get("GITHUB_SHA") == record["base_main" if prepared else "target_main"]
-            and record.get("schema_version") == 2, "recovery requires exact main dispatch and v2 journal")
+            and record.get("schema_version") == 2, "recovery requires exact main dispatch or schedule and v2 journal")
     checked(re.compile(r"[1-9][0-9]*"), env.get("GITHUB_RUN_ID"))
     checked(re.compile(r"[1-9][0-9]*"), env.get("GITHUB_RUN_ATTEMPT"))
     event = json.loads(bounded_file(Path(env["GITHUB_EVENT_PATH"])).decode("utf-8"))
-    inputs = event.get("inputs", {})
-    require(isinstance(inputs, dict) and inputs.get("recovery_transaction") == tx and
-            all(inputs.get(k, "false") in (False, "false") for k in
-                ("full_weekly_run", "promotion_publish_only")),
-            "explicit exclusive recovery dispatch required")
+    require(isinstance(event,dict),"invalid recovery event")
+    if event_name=="schedule":
+        require(env.get("GEOSITE_SCHEDULE_RECOVERY")=="true"
+                and env.get("RECOVERY_TRANSACTION_ID")==tx
+                and isinstance(event.get("schedule"),str) and bool(event["schedule"])
+                and not event.get("inputs"),"exclusive scheduled recovery required")
+    else:
+        inputs = event.get("inputs", {})
+        require(isinstance(inputs, dict) and inputs.get("recovery_transaction") == tx and
+                all(inputs.get(k, "false") in (False, "false") for k in
+                    ("full_weekly_run", "promotion_publish_only")),
+                "explicit exclusive recovery dispatch required")
     return True
 
 
@@ -741,7 +749,7 @@ def recover_active(transaction_id):
         require(Path.cwd() == root and git("rev-parse", "HEAD") == record["base_main"],
                 "prepared recovery requires exact base main checkout")
         resume_prepared(tx, commit, record)
-        print("RECOVERY refs committed; delivery pending. Dispatch same transaction at new main.")
+        print("RECOVERY refs committed; delivery pending. Next recovery at exact target main.")
         return None
     require(recovery_context(tx, record, os.environ),
             "explicit recovery dispatch required")
@@ -766,10 +774,56 @@ def recover_active(transaction_id):
     return done
 
 
+def recover_scheduled():
+    """One bounded action for the current scheduled main invocation.
+
+    Never start a normal build in the same run that recovered a transaction,
+    even if delivery completed. A PREPARED transaction advances only its
+    prepared refs; the next scheduled invocation starts at target main.
+    """
+    env=os.environ
+    require(env.get("GITHUB_EVENT_NAME")=="schedule" and env.get("GITHUB_REF")==MAIN
+            and env.get("GEOSITE_RECOVERY_MODE")=="true"
+            and env.get("GEOSITE_SCHEDULE_RECOVERY")=="true"
+            and not env.get("RECOVERY_TRANSACTION_ID"),"scheduled main recovery lane required")
+    checked(re.compile(r"[1-9][0-9]*"),env.get("GITHUB_RUN_ID"))
+    checked(re.compile(r"[1-9][0-9]*"),env.get("GITHUB_RUN_ATTEMPT"))
+    event=json.loads(bounded_file(Path(env["GITHUB_EVENT_PATH"])).decode("utf-8"))
+    require(isinstance(event,dict) and isinstance(event.get("schedule"),str)
+            and bool(event["schedule"]) and not event.get("inputs"),"invalid schedule event")
+    base=checked(OID,env.get("GITHUB_SHA"))
+    root=Path(__file__).resolve().parent.parent
+    require(Path.cwd()==root and git("rev-parse","HEAD")==base and remote_sha(MAIN)==base,
+            "scheduled recovery requires exact current main checkout")
+    if remote_sha(ACTIVE) is None:
+        require_idle()
+        require(remote_sha(MAIN)==base,"main changed before idle confirmation")
+        return "idle"
+    tx,commit,record=read_active()
+    phase=observe(record)
+    require(phase in ("PREPARED","BOTH_COMMITTED_UNVERIFIED"),
+            "conflicting active transaction; production writes blocked")
+    require(remote_sha(ACTIVE)==commit,"active journal moved")
+    env["RECOVERY_TRANSACTION_ID"]=tx
+    try:
+        require(recovery_context(tx,record,env,prepared=phase=="PREPARED"),
+                "scheduled recovery not authorized")
+        done=recover_active(tx)
+        if phase=="PREPARED":
+            require(done is None and observe(record)=="BOTH_COMMITTED_UNVERIFIED"
+                    and remote_sha(ACTIVE)==commit,"prepared recovery not confirmed")
+            return "refs_committed"
+        require(done is not None and remote_sha(ACTIVE) is None
+                and remote_sha(COMPLETED+tx)==done,"scheduled completion not confirmed")
+        return "delivery_verified"
+    finally:
+        env.pop("RECOVERY_TRANSACTION_ID",None)
+
+
 if __name__ == "__main__":
     import argparse
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=("guard", "authorize-publication", "recovery-preflight", "recovery-check", "recover"))
+    parser.add_argument("mode", choices=("guard", "authorize-publication", "recovery-preflight", "recovery-check", "recover", "recover-scheduled"))
     parser.add_argument("--transaction-id")
     parser.add_argument("--metadata", type=Path)
     parser.add_argument("bundle", type=Path, nargs="?")
@@ -779,6 +833,11 @@ if __name__ == "__main__":
         print("Promotion journal: no active transaction")
     elif args.mode == "recover":
         recover_active(checked(SHA, args.transaction_id))
+    elif args.mode == "recover-scheduled":
+        disposition=recover_scheduled()
+        with Path(os.environ["GITHUB_OUTPUT"]).open("a",encoding="utf-8") as out:
+            print("disposition="+disposition,file=out)
+        print("SCHEDULED_RECOVERY "+disposition)
     elif args.mode == "recovery-check":
         if args.bundle is None:
             parser.error("recovery-check requires bundle")
