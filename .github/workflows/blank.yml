@@ -1137,7 +1137,7 @@ jobs:
           retention-days: 30
 
   schedule-alert:
-    needs: [build, publish, post-publish, corporate-audit, weekly-vpn-plan, weekly-vpn-measure, weekly-vpn-collect, weekly-vpn-quarantine, weekly-review, auto-promotion]
+    needs: [build, publish, post-publish, corporate-audit, weekly-vpn-plan, weekly-vpn-kit, weekly-vpn-measure, weekly-vpn-collect, weekly-vpn-quarantine, weekly-review, auto-promotion]
     if: ${{ always() && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main')) && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -1154,6 +1154,7 @@ jobs:
           CORPORATE_RESULT: ${{ needs.corporate-audit.result }}
           REVIEW_RESULT: ${{ needs.weekly-review.result }}
           PLAN_RESULT: ${{ needs.weekly-vpn-plan.result }}
+          KIT_RESULT: ${{ needs.weekly-vpn-kit.result }}
           VPN_RESULT: ${{ needs.weekly-vpn-measure.result }}
           COLLECT_RESULT: ${{ needs.weekly-vpn-collect.result }}
           QUARANTINE_RESULT: ${{ needs.weekly-vpn-quarantine.result }}
@@ -1161,7 +1162,7 @@ jobs:
         run: |
           set -euo pipefail
           title="Scheduled GeoSite pipeline failure"
-          body="$(printf 'Run: %s/%s/actions/runs/%s (attempt %s)\n\nBuild: %s\nPublish: %s\nDelivery: %s\nCorporate: %s\nWeekly review: %s\nVPN plan: %s\nVPN: %s\nCollector: %s\nQuarantine: %s\nAuto-promotion: %s\n' "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$BUILD_RESULT" "$PUBLISH_RESULT" "$DELIVERY_RESULT" "$CORPORATE_RESULT" "$REVIEW_RESULT" "$PLAN_RESULT" "$VPN_RESULT" "$COLLECT_RESULT" "$QUARANTINE_RESULT" "$PROMOTION_RESULT")"
+          body="$(printf 'Run: %s/%s/actions/runs/%s (attempt %s)\n\nBuild: %s\nPublish: %s\nDelivery: %s\nCorporate: %s\nWeekly review: %s\nVPN plan: %s\nVPN toolkit: %s\nVPN: %s\nCollector: %s\nQuarantine: %s\nAuto-promotion: %s\n' "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$BUILD_RESULT" "$PUBLISH_RESULT" "$DELIVERY_RESULT" "$CORPORATE_RESULT" "$REVIEW_RESULT" "$PLAN_RESULT" "$KIT_RESULT" "$VPN_RESULT" "$COLLECT_RESULT" "$QUARANTINE_RESULT" "$PROMOTION_RESULT")"
           issue="$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues?state=open&per_page=100" --jq '.[] | select(.pull_request == null and .title == "Scheduled GeoSite pipeline failure") | .number' | sed -n '1p')"
           if [[ -n "$issue" ]]; then
             gh issue comment "$issue" --repo "$GITHUB_REPOSITORY" --body "$body"
