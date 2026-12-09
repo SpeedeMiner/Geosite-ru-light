@@ -221,6 +221,99 @@ class JournalTest(unittest.TestCase):
         tx, commit = self.activate()
         self.assertEqual(journal.read_active(), (tx, commit, self.record))
 
+    def publication_env(self, tx):
+        return dict(self.env, GITHUB_SHA=self.record["target_main"],
+                    GEOSITE_PROMOTION_TRANSACTION=tx, GEOSITE_ROLLING_ONLY="true",
+                    BUNDLE_SHA=self.record["bundle_sha256"],
+                    CANDIDATE_SHA=self.record["dat_sha256"],
+                    ROLLING_SHA=self.record["rolling_sha256"])
+
+    def test_only_exact_active_rolling_bundle_is_authorized(self):
+        tx, commit = self.activate()
+        env = self.publication_env(tx)
+        with self.assertRaisesRegex(ValueError, "both exact target refs"):
+            journal.authorize_publication(self.bundle, env)
+        self.apply_active(tx)
+        self.assertEqual(journal.authorize_publication(self.bundle, env),
+                         (tx, commit, self.record))
+        for key, value in (("GITHUB_RUN_ATTEMPT", "2"),
+                           ("GEOSITE_ROLLING_ONLY", "false"),
+                           ("GITHUB_SHA", self.record["base_main"]),
+                           ("BUNDLE_SHA", "c"*64)):
+            with self.subTest(key=key):
+                with self.assertRaisesRegex(ValueError, "publication identity"):
+                    journal.authorize_publication(self.bundle, dict(env, **{key: value}))
+        with self.assertRaisesRegex(ValueError, "unfinished promotion"):
+            journal.authorize_publication(self.bundle, {})
+        asset = self.bundle / "geosite_RU.dat"
+        asset.write_bytes(asset.read_bytes() + b"bad")
+        with self.assertRaisesRegex(ValueError, "bundle file hash"):
+            journal.authorize_publication(self.bundle, env)
+
+    def prepare_delivery(self):
+        tx, commit = self.activate()
+        self.apply_active(tx)
+        from verify_geosite_distribution import CDN
+        self.git("switch", "--orphan", "fixture-release")
+        for path in self.bundle.iterdir():
+            if CDN.fullmatch(path.name):
+                Path(path.name).write_bytes(path.read_bytes())
+        self.git("add", ".")
+        self.git("commit", "-m", "fixture delivery")
+        raw_commit = self.git("rev-parse", "HEAD")
+        self.git("push", "origin", raw_commit + ":" + journal.RELEASE)
+        self.git("push", "origin", self.record["target_main"] + ":" + journal.ROLLING_TAG)
+        self.git("switch", "main")
+        metadata = dict(id=1, tag_name="latest-optimized", draft=False, prerelease=False,
+                        body="- Source commit: ["+chr(96)+self.record["target_main"]+chr(96)+"]\n"
+                             "- DAT SHA-256: "+chr(96)+self.record["dat_sha256"]+chr(96),
+                        assets=[dict(name=p.name, digest="sha256:"+journal.digest(p.read_bytes()))
+                                for p in self.bundle.iterdir() if p.name != journal.SEAL])
+        return tx, commit, raw_commit, metadata
+
+    def complete_fixture(self, tx, metadata, counts):
+        real = subprocess.check_output
+        def call(args, *a, **kw):
+            if args[0] == "gh":
+                return json.dumps(metadata)
+            return real(args, *a, **kw)
+        with patch.dict(os.environ, dict(self.env, GITHUB_REPOSITORY="fixture/repo",
+                                         GITHUB_STEP_SUMMARY=str(self.work.parent/"summary"))), \
+                patch.object(journal.subprocess, "check_output", side_effect=call), \
+                patch.object(journal, "verify_distribution", return_value=counts):
+            return journal.complete_active(tx, self.bundle)
+
+    def test_delivery_completion_requires_all_channels_and_is_atomic(self):
+        tx, commit, raw, metadata = self.prepare_delivery()
+        with self.assertRaisesRegex(ValueError, "incomplete delivery"):
+            self.complete_fixture(tx, metadata, {"release":43,"cdn":37})
+        self.assertEqual(journal.remote_sha(journal.ACTIVE), commit)
+        self.assertIsNone(journal.remote_sha(journal.COMPLETED + tx))
+        hook = self.remote / "hooks" / "update"
+        hook.write_text("#!/bin/sh\n[ \"$1\" != '" + journal.ACTIVE + "' ]\n")
+        hook.chmod(0o700)
+        with self.assertRaisesRegex(RuntimeError, "git push failed"):
+            self.complete_fixture(tx, metadata, {"release":43,"cdn":38})
+        self.assertEqual(journal.remote_sha(journal.ACTIVE), commit)
+        self.assertIsNone(journal.remote_sha(journal.COMPLETED + tx))
+        hook.unlink()
+        done = self.complete_fixture(tx, metadata, {"release":43,"cdn":38})
+        journal.require_idle()
+        self.assertEqual(journal.remote_sha(journal.COMPLETED + tx), done)
+        proof = json.loads(journal.blob(done, "delivery.json"))
+        self.assertEqual(proof["downloads"], {"release":43,"cdn":38})
+        self.assertEqual(proof["journal_commit"], commit)
+        self.assertEqual(proof["release_commit"], raw)
+        self.assertEqual(journal.remote_sha(journal.PREFIX+tx), commit)
+
+    def test_delivery_metadata_mismatch_preserves_lock(self):
+        tx, commit, _, metadata = self.prepare_delivery()
+        metadata["assets"][0]["digest"] = "sha256:" + "0"*64
+        with self.assertRaisesRegex(ValueError, "rolling asset digest mismatch"):
+            self.complete_fixture(tx, metadata, {"release":43,"cdn":38})
+        self.assertEqual(journal.remote_sha(journal.ACTIVE), commit)
+        self.assertIsNone(journal.remote_sha(journal.COMPLETED+tx))
+
 
 if __name__ == "__main__":
     unittest.main()
