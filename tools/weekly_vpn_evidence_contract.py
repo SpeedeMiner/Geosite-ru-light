@@ -11,7 +11,7 @@ from ipaddress import ip_address
 from pathlib import Path
 from datetime import datetime
 
-VERSION = 1
+VERSION = 2
 IDENTITY = (("source_run", "GITHUB_RUN_ID"), ("source_sha", "GITHUB_SHA"),
             ("source_attempt", "GITHUB_RUN_ATTEMPT"), ("event", "GITHUB_EVENT_NAME"))
 FIELDS = ("cohort", "type", "rule", "host", "url", "markers", "source")
