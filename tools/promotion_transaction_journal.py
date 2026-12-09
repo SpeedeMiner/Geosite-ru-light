@@ -660,6 +660,74 @@ def resume_prepared(tx, commit, record):
     return commit_prepared(commit, record)
 
 
+def completed_record(transaction_id):
+    """Verify a durable completion receipt, without claiming current delivery."""
+    tx = checked(SHA, transaction_id)
+    require(remote_sha(ACTIVE) is None, "an active promotion exists")
+    commit, record = fetch_record(tx)
+    ref = COMPLETED + tx
+    done = remote_sha(ref)
+    checked(OID, done)
+    git("fetch", "--no-tags", "origin", ref, remote=True)
+    require(remote_sha(ref) == done, "completion ref moved")
+    parent_is(done, commit)
+    require(git("ls-tree", "-r", done) ==
+            "100644 blob " + git("rev-parse", done + ":delivery.json") + "\tdelivery.json",
+            "invalid completion tree")
+    raw = blob(done, "delivery.json")
+    proof = json.loads(raw)
+    require(isinstance(proof, dict) and canonical(proof) == raw, "invalid completion bytes")
+    expected = dict(schema_version=1, phase="VERIFIED", transaction_id=tx,
+                    journal_commit=commit, target_main=record["target_main"],
+                    target_state=record["target_state"], bundle_sha256=record["bundle_sha256"],
+                    dat_sha256=record["dat_sha256"], run_id=record["run_id"],
+                    run_attempt=record["run_attempt"], downloads={"release":43,"cdn":38},
+                    tag_commit=record["target_main"])
+    optional = {"recovery_run_id", "recovery_run_attempt"}
+    required = set(expected) | {"release_id", "release_commit"}
+    require(set(proof) in (required, required | optional), "invalid completion fields")
+    require(all(type(proof[k]) is type(v) and proof[k] == v for k,v in expected.items())
+            and all(type(v) is int for v in proof["downloads"].values()),
+            "completion identity mismatch")
+    require(type(proof["release_id"]) is int and proof["release_id"] > 0,
+            "invalid completion release ID")
+    checked(OID, proof["release_commit"])
+    if record["schema_version"] == 2:
+        require(proof["release_id"] == record["release_baseline"]["release_id"],
+                "completion release ID mismatch")
+    if optional <= set(proof):
+        for key in optional:
+            checked(re.compile(r"[1-9][0-9]*"), proof[key])
+    require(remote_sha(ref) == done and remote_sha(PREFIX + tx) == commit
+            and remote_sha(ACTIVE) is None, "completion refs changed")
+    return done, record, proof
+
+
+def confirm_completed(transaction_id):
+    """Read-only acknowledgment recovery for exact current committed main."""
+    done, record, proof = completed_record(transaction_id)
+    require(recovery_context(transaction_id, record, os.environ),
+            "explicit recovery dispatch required")
+    require(observe(record) == "BOTH_COMMITTED_UNVERIFIED",
+            "completed transaction is historical; current refs differ")
+    with TemporaryDirectory(prefix="promotion-completed-check-") as tmp:
+        bundle = Path(tmp) / "bundle"
+        restore_bundle(proof["journal_commit"], transaction_id, bundle)
+        repo = os.environ["GITHUB_REPOSITORY"]
+        expected = {k: proof[k] for k in ("release_id", "release_commit", "tag_commit")}
+        require(delivery_snapshot(record, bundle, repo) == expected,
+                "completed delivery snapshot changed")
+        require(verify_distribution(bundle / SEAL, record["bundle_sha256"], repo,
+                                    os.environ["GITHUB_STEP_SUMMARY"]) == {"release":43,"cdn":38},
+                "incomplete delivery verification")
+        require(delivery_snapshot(record, bundle, repo) == expected
+                and observe(record) == "BOTH_COMMITTED_UNVERIFIED"
+                and completed_record(transaction_id) == (done, record, proof),
+                "completed delivery changed during verification")
+    print("RECOVERY already verified " + transaction_id + " completion=" + done)
+    return done
+
+
 def recover_active(transaction_id):
     """Resume exact active transaction, or reverify durable completion."""
     checked(SHA, transaction_id)
