@@ -139,6 +139,9 @@ def report_commit(tip):
         raise RuntimeError("weekly branch contains changes beyond the report")
     if git("ls-tree",tip,"--",REPORT).split()[:2]!=["100644","blob"]:
         raise RuntimeError("invalid review report blob")
+    size=git("cat-file","-s",f"{tip}:{REPORT}")
+    if not size.isdecimal() or not 0<int(size)<=MAX_REPORT_BYTES:
+        raise RuntimeError("invalid review report size")
     return git("show",f"{tip}:{REPORT}",strip_output=False)
 
 
@@ -305,7 +308,8 @@ def publish_promotion_cap(path, base):
     repo=os.environ["GITHUB_REPOSITORY"]
     if not re.fullmatch(r"[\w.-]+/[\w.-]+",repo):
         raise ValueError("invalid repository")
-    raw=Path(path).read_bytes()
+    with Path(path).open("rb") as handle:
+        raw=handle.read(MAX_REPORT_BYTES+1)
     if len(raw)>MAX_REPORT_BYTES:
         raise ValueError("cap report too large")
     report=raw.decode("utf-8")
