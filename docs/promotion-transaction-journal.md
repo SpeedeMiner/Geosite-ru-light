@@ -191,3 +191,35 @@ local Git and mocked remote transport, not live GitHub release mutations.
 Before activation, combine and retest R1–R4, review GitHub branch rules and
 actual atomic multi-ref support, and design a supervised PREPARED recovery /
 abandonment path. Never clear the active pointer merely to bypass failure.
+
+## R4.3c — prepared resume and completion acknowledgment reconciliation
+
+Supersedes the PREPARED and acknowledgment limitations above. The same explicit
+recovery_transaction dispatch can resume a schema-2 PREPARED journal, provided
+its original main and State still match, the checkout is exactly base main,
+and the complete original rolling baseline is unchanged on repeated checks.
+The existing atomic CAS writes the two previously validated commits. This
+first dispatch deliberately does not publish, and prints delivery pending;
+active remains set. Dispatch the same ID again from the new main to restore and
+publish. This two-dispatch approach avoids spoofing GITHUB_SHA or executing
+code from a journal tree. A rejected atomic push leaves PREPARED intact.
+
+If no active pointer exists, recovery checks the immutable journal and exact
+completion ref, the completion commit parent, strict one-file tree, canonical
+receipt bytes and exact identity/counts. It only reports current verification
+when the two target refs still match, the release snapshot still matches the
+receipt, and all 81 downloads match again. This is read-only; it neither
+recreates a lock nor republishes or writes a second completion marker. A
+historical completion receipt is not proof of current delivery.
+
+Ambiguous assets with null/missing digests, third versions, partial main/State,
+changed baselines, unrelated active transactions and malformed completion
+markers remain blocked. No blind removal of a starter upload or active lock,
+no automatic scheduled retries, and no automatic abandonment are introduced.
+These exclusions are intentional until a reviewed operator procedure establishes
+what is safe to remove. The prepared resume may remain paused if the baseline
+has drifted; this is fail-closed, not an automatic rollback.
+
+CI covers local Git and mocked external delivery. Before deployment, combine
+R1–R4, test the full stack, and verify actual branch rules and multi-ref support.
+No production dispatch or live delivery was performed in this change.
