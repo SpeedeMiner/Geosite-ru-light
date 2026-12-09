@@ -51,7 +51,7 @@ class GeoSiteMrsTest(unittest.TestCase):
                 check_round_trip("RU", rules, "\n".join(lines))
 
     @staticmethod
-    def fake_mihomo(cmd, *, check):
+    def fake_mihomo(cmd, *, check, timeout=None):
         assert check and cmd[1:3] == ["convert-ruleset", "domain"]
         mode, source, output = cmd[3:]
         if mode == "text":
