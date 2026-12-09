@@ -7,6 +7,8 @@ from pathlib import Path
 import subprocess
 import tempfile
 
+from geosite_format_parallel import compile_categories, COMPILER_TIMEOUT, MAX_WORKERS
+
 from build_geosite_srs import parse_dat, sha256
 
 
@@ -62,11 +64,11 @@ def compile_and_check(compiler, work, category, expected):
     source = work / "source.txt"
     decoded = work / "decoded.txt"
     source.write_text("".join(line + "\n" for line in rule_lines(expected)), encoding="utf-8")
-    subprocess.run([compiler, "convert-ruleset", "domain", "text", source, binary], check=True)
+    subprocess.run([compiler, "convert-ruleset", "domain", "text", source, binary], check=True, timeout=COMPILER_TIMEOUT)
     if not binary.is_file() or not binary.stat().st_size:
         raise ValueError(f"empty or missing MRS asset: {name}")
     # With format mrs the official four-argument CLI writes text implicitly.
-    subprocess.run([compiler, "convert-ruleset", "domain", "mrs", binary, decoded], check=True)
+    subprocess.run([compiler, "convert-ruleset", "domain", "mrs", binary, decoded], check=True, timeout=COMPILER_TIMEOUT)
     decoded_text = decoded.read_text(encoding="utf-8")
     check_round_trip(name, expected, decoded_text)
     if category == "RU" and os.environ.get("GEOSITE_ROUTING_ASSERTIONS"):
@@ -100,7 +102,7 @@ def verify_assets(folder, names):
         raise ValueError("MRS checksum manifest does not match exported files")
 
 
-def build(categories, compiler, output):
+def build(categories, compiler, output, *, workers=2):
     output.mkdir(parents=True, exist_ok=True)
     names = [mrs_name(category) for category in sorted(categories)]
     unexpected = {path.name for path in output.glob("geosite_*.mrs")} - set(names)
@@ -108,8 +110,7 @@ def build(categories, compiler, output):
         raise ValueError(f"use a clean output directory, found stale rule-sets: {sorted(unexpected)}")
     with tempfile.TemporaryDirectory(prefix=".geosite-mrs-", dir=output) as tmp:
         work = Path(tmp)
-        for category, rules in sorted(categories.items()):
-            compile_and_check(compiler, work, category, rules)
+        compile_categories(categories, compiler, work, compile_and_check, mrs_name, workers=workers)
         (work / CHECKSUM).write_bytes(checksum_manifest(work, names))
         for name in [*names, CHECKSUM]:
             (work / name).replace(output / name)
@@ -121,6 +122,7 @@ def main():
     parser.add_argument("--dat", type=Path, required=True)
     parser.add_argument("--output-dir", type=Path, default=Path("."))
     parser.add_argument("--mihomo")
+    parser.add_argument("--workers", type=int, choices=range(1, MAX_WORKERS+1), default=2)
     args = parser.parse_args()
     # Only the shell wrapper is the supported build entry point. The
     # publisher uses verify-assets without downloading or executing mihomo.
@@ -129,7 +131,7 @@ def main():
     try:
         categories = parse_dat(args.dat)
         if args.mode == "build":
-            build(categories, args.mihomo, args.output_dir)
+            build(categories, args.mihomo, args.output_dir, workers=args.workers)
         else:
             names = [mrs_name(category) for category in sorted(categories)]
             verify_assets(args.output_dir, names)
