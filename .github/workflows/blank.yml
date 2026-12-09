@@ -16,6 +16,11 @@ on:
         description: 'Publish a validated auto-promotion commit; skip promotion and VPN'
         type: boolean
         default: false
+      recovery_transaction:
+        description: 'Recover exact active promotion transaction (64 hex characters); no new build'
+        type: string
+        required: false
+        default: ''
   pull_request:
     types: [opened, synchronize, reopened, labeled]
     branches:
@@ -55,9 +60,33 @@ env:
   NUMBERED_RELEASE_NOTES: docs/v11-21-reviewed-services.md
 
 jobs:
+  recovery:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.recovery_transaction != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout exact main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: ${{ github.sha }}
+      - name: Replay only the active sealed transaction
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_PROMPT_DISABLED: "1"
+          GIT_TERMINAL_PROMPT: "0"
+          GEOSITE_RECOVERY_MODE: "true"
+          RECOVERY_TRANSACTION_ID: ${{ inputs.recovery_transaction }}
+        run: |
+          set -euo pipefail
+          python3 tools/promotion_transaction_journal.py recover --transaction-id "$RECOVERY_TRANSACTION_ID"
+
   build:
     # PR builds run all tests but never publish production artifacts.
-    if: github.ref == 'refs/heads/main' || github.event_name == 'pull_request'
+    if: (github.ref == 'refs/heads/main' || github.event_name == 'pull_request') && !(github.event_name == 'workflow_dispatch' && inputs.recovery_transaction != '')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     outputs:
@@ -1069,7 +1098,7 @@ jobs:
 
   schedule-alert:
     needs: [build, publish, post-publish, corporate-audit, weekly-vpn-plan, weekly-vpn-measure, weekly-vpn-collect, weekly-vpn-quarantine, weekly-review, auto-promotion]
-    if: ${{ always() && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main')) && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) }}
+    if: ${{ always() && !(github.event_name == 'workflow_dispatch' && inputs.recovery_transaction != '') && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main')) && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
