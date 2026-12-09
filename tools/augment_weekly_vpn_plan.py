@@ -26,34 +26,10 @@ ALLOWED_REASONS={"corporate_san_or_seed","trusted_external_ru_feed","direct_traf
 
 # Read the authoritative Go arrays; fail closed on unexpected syntax rather
 # than silently losing exclusions. Retain both reviewed ACE and U-label names.
-GO_EXCLUSION_ARRAYS=(
-    ("internal/ruunregistered/domains.go","domains"),
-    ("internal/ruretired/icq.go","icqNames"),
-    ("internal/ruretired/parked.go","parkedNames"),
-    ("internal/ruretired/parked.go","unicodeAliases"),
-)
-MANDATORY_BANS={"habr.com","4pda.to","stream.kick.com"}
+from research_exclusions import GO_EXCLUSION_ARRAYS, MANDATORY_BANS, reviewed_exclusions
 
 def excluded_names(root=Path(".")):
-    result=set(MANDATORY_BANS)
-    for filename,name in GO_EXCLUSION_ARRAYS:
-        source=(root/filename).read_text(encoding="utf-8")
-        blocks=re.findall(r"(?m)^var\s+"+re.escape(name)+r"\s*=\s*\[\.\.\.\]string\s*\{([^}]+)\}",source)
-        if len(blocks)!=1:
-            raise ValueError("missing or ambiguous Go exclusion array: "+name)
-        rows=[]
-        for raw in blocks[0].splitlines():
-            line=raw.split("//",1)[0].strip()
-            if not line:
-                continue
-            m=re.fullmatch(r'"([^"\\]+)",',line)
-            if not m:
-                raise ValueError("invalid Go exclusion entry: "+line)
-            rows.append(m[1])
-        if not rows or len(rows)!=len(set(rows)):
-            raise ValueError("empty or duplicate Go exclusion array: "+name)
-        result.update(rows)
-    return result
+    return set(reviewed_exclusions(root.resolve()))
 
 def credited_measurement(prior):
     # State.update records a row only after trusted complete multi-ASN
@@ -153,7 +129,14 @@ def augment(manifest,categories,reviews,excluded,state,new,*,fresh=False,pilot=F
     queue=dict(state.get("research_queue",{}))
     if not isinstance(queue,dict) or len(queue)>MAX_QUEUE:
         raise ValueError("invalid research backlog")
-    queue.update(new)
+    from build_domain_research_queue import merge_provenance
+    for host, metadata in new.items():
+        queue[host] = merge_provenance(queue.get(host, {}), metadata)
+    # Drop legacy CSP-only records with no recognized evidence. No State
+    # migration: cleanup happens only on the ordinary queue update.
+    queue = {h: dict(m, reasons=sorted(set(m["reasons"]) & ALLOWED_REASONS))
+             for h, m in queue.items()
+             if isinstance(m, dict) and set(m.get("reasons", [])) & ALLOWED_REASONS}
     daily=bool(manifest.get("cycle_key")) and not pilot
     targets={row["host"]:dict(row) for row in manifest["targets"]}
     if daily:
@@ -282,9 +265,16 @@ def main():
     if a.corporate and (a.corporate/"geosite_RU_discovery_review_queue.tsv").is_file():
         proof=core_snapshot(a.corporate)
         if proof is not None:
-            new=corporate_candidates(a.corporate/"geosite_RU_discovery_review_queue.tsv")
+            from discover_corporate_domains import read_policy
+            new=corporate_candidates(a.corporate/"geosite_RU_discovery_review_queue.tsv",
+                                     core_snapshot=proof, policy=read_policy(a.corporate/"policy.tsv"))
     for host,rationale in traffic_candidates().items():
-        new[host]={"reasons":["direct_traffic_candidate"],"signals":["DOCUMENTED_DIRECT"],"seeds":[],"evidence":rationale}
+        from build_domain_research_queue import merge_provenance
+        from datetime import datetime, timezone
+        seen = datetime.now(timezone.utc).isoformat()
+        new[host]=merge_provenance(new.get(host, {}),
+            {"reasons":["direct_traffic_candidate"],"signals":["DOCUMENTED_DIRECT"],
+             "seeds":[],"evidence":rationale,"first_seen_at":seen,"last_seen_at":seen})
     out=augment(manifest,categories,reviews,excluded,state,new,fresh=a.fresh,pilot=a.pilot)
     if a.calibration_pilot or a.russian_ca_pilot:
         if not a.pilot or os.environ.get("GITHUB_EVENT_NAME")!="pull_request":

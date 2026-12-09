@@ -43,20 +43,43 @@ timeout 210s python3 tools/discover_corporate_domains.py \
   --seeds data/corporate_discovery_seeds.tsv --core-prefixes "$tmp/core.txt" \
   --asn-policy "$tmp/policy.tsv" --timeout 3 --max-candidates 200 --max-dns 60 \
   --max-inventory-dns 25 --workers 4 --max-ct 6 --ct-day "${CT_CYCLE_DATE:-$(date -u +%F)}" "${inventory[@]}" \
+  --covered-dat "$input/geosite_RU.dat" \
   --output geosite_RU_discovery_raw.tsv --status geosite_RU_discovery_status.json
 
 "$tmp/geosite-delta" discovery-review geosite_RU_discovery_raw.tsv "$input/geosite_RU.dat" \
   data/v11-external-domain-review.tsv geosite_RU_discovered_candidates.md \
   geosite_RU_discovery_review_queue.tsv
 
-python3 - <<'PYCODE'
+PYTHONPATH=tools python3 - <<'PYCODE'
 import json
+from collections import Counter
+from augment_weekly_vpn_plan import core_snapshot
+from build_domain_research_queue import corporate_candidates
+from discover_corporate_domains import read_policy
 from pathlib import Path
 
 status = json.loads(Path("geosite_RU_discovery_status.json").read_text())
 state = status["collection_state"]
+proof = core_snapshot(Path("."))
+if proof is None:
+    raise ValueError("missing corporate CORE proof")
+queue = corporate_candidates(Path("geosite_RU_discovery_review_queue.tsv"),
+                             core_snapshot=proof, policy=read_policy(Path("policy.tsv")))
+if any(not item["reasons"] for item in queue.values()):
+    raise ValueError("empty reasons in admitted corporate queue")
+reason_counts = Counter(reason for item in queue.values() for reason in item["reasons"])
+print("CORPORATE_RESEARCH_ADMISSION " + json.dumps({"accepted":len(queue),
+    "reasons":dict(reason_counts), "empty_reasons":0}, sort_keys=True))
+print("CORPORATE_COLLECTION_STATUS " + json.dumps({"state":state,
+    "covered_dns_skipped":status["covered_dns_skipped"],
+    "compact_roots_skipped":status["compact_roots_skipped"],
+    "reviewed_policy_skipped":status["reviewed_policy_skipped"],
+    "errors":status["errors"]}, sort_keys=True))
 report = Path("geosite_RU_discovered_candidates.md")
 title, rest = report.read_text().split("\n", 1)
+rest = (f"**Excluded before candidate ranking/DNS: {status['compact_roots_skipped']} "
+        f"unique compact-root names; {status['covered_dns_skipped']} unique names already in RU/BLOCK; "
+        f"{status['reviewed_policy_skipped']} reviewed exclusions.**\n\n" + rest)
 warnings = status.get("ct_warnings", [])
 if warnings:
     note = ("**CT unavailable for " + str(len(warnings)) +

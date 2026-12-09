@@ -138,3 +138,30 @@ class ResearchQueueTest(unittest.TestCase):
         self.assertNotIn("z-diagnostic.example.net",names)
         self.assertIn("z-confirm.example.net",names)
         self.assertEqual(len(names),40)
+
+    def test_retired_research_backlog_removed(self):
+        from augment_weekly_vpn_plan import excluded_names
+        names = excluded_names()
+        self.assertIn("icq.com", names)
+        self.assertIn("xn--d1abkf4ap.fun", names)
+        old = {"reasons":["ru_asn_ip"]}
+        out = augment({"targets":[]},{"RU":{"domain_suffix":["ru"]}}, {}, names,
+            {"domains":{},"research_queue":{"ads.icq.com":old,"ciciq.net":old,"keep.example.net":old}},
+            {"sub.showmyip.biz":old})
+        self.assertEqual(set(out["research_queue"]), {"keep.example.net"})
+        self.assertEqual([r["host"] for r in out["targets"]], ["keep.example.net"])
+
+    def test_merge_and_purge_legacy_empty_reasons(self):
+        old = {"reasons":["corporate_san_or_seed"],"first_seen_at":"2026-12-01",
+               "last_seen_at":"2026-12-02","signals":["TLS_SAN"],"evidence":"original"}
+        new = {"reasons":["ru_asn_ip"],"first_seen_at":"2026-12-09",
+               "last_seen_at":"2026-12-09","signals":["CSP"],"evidence":"new"}
+        out = augment({"targets":[]},{"RU":{"domain_suffix":["ru"]}}, {}, set(),
+            {"domains":{},"research_queue":{"ok.example.net":old,"tracker.example.net":{"reasons":[]}}},
+            {"ok.example.net":new})
+        self.assertNotIn("tracker.example.net",out["research_queue"])
+        m=out["research_queue"]["ok.example.net"]
+        self.assertEqual(m["reasons"],["corporate_san_or_seed","ru_asn_ip"])
+        self.assertEqual(m["first_seen_at"],"2026-12-01")
+        self.assertEqual(m["last_seen_at"],"2026-12-09")
+        self.assertIn("original",m["evidence"])
