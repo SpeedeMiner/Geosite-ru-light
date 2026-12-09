@@ -60,6 +60,7 @@ class PersistenceTest(unittest.TestCase):
                 def prepare_state():
                     if current:
                         os.environ["VPN_REPORT_SHA256"]=hash_file(rp)
+                        os.environ["VPN_CYCLE_KEY"]="2026-12-07"
                     prepare(rp,out,summary,receipt,require_current=current)
                     if current:
                         os.environ["STATE_RECEIPT_SHA256"]=hash_file(receipt)
