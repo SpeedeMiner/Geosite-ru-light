@@ -10,6 +10,8 @@ on:
       - ".github/workflows/schedule-watchdog.yml"
       - "tools/geosite_schedule_watchdog.py"
       - "tools/test_geosite_schedule_watchdog.py"
+      - "tools/geosite_schedule_incidents.py"
+      - "tools/test_geosite_schedule_incidents.py"
 
 permissions:
   contents: read
@@ -29,7 +31,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Test schedule classification offline
-        run: python3 -m unittest discover -s tools -p 'test_geosite_schedule_watchdog.py' -v
+        run: python3 -m unittest discover -s tools -p 'test_geosite_schedule_*.py' -v
       - name: Observe production schedule
         if: github.event_name != 'pull_request'
         env:
@@ -46,6 +48,8 @@ jobs:
           test "$(date -u +%F)" = "$day"
           python3 tools/geosite_schedule_watchdog.py watchdog-inventory.json \
             --now "$now" --output schedule-watchdog.json
+          python3 tools/geosite_schedule_incidents.py watchdog-inventory.json \
+            --now "$now" --fetch-jobs --output schedule-incidents.json
           python3 - <<'PY'
           import json,os
           from pathlib import Path
@@ -60,6 +64,12 @@ jobs:
                   if row["alerts"]:
                       print(f'::warning::{row["cycle"]}: {alerts}')
               print("\nActions success is not delivery verification. No recovery dispatched.",file=out)
+              incident_report=json.loads(Path("schedule-incidents.json").read_text())
+              print(f"\nStable incident candidates: {len(incident_report['incidents'])}. No automatic resolution.",file=out)
+              print("| Run | Attempt | Publish job | Delivery job | Failed jobs |",file=out)
+              print("|---|---:|---|---|---:|",file=out)
+              for row in incident_report["job_observations"]:
+                  print(f'| {row["run_id"]} | {row["attempt"]} | {row["publish"]} | {row["delivery"]} | {len(row["failed_jobs"])} |',file=out)
           PY
       - name: Retain watchdog evidence
         if: always() && github.event_name != 'pull_request'
@@ -69,5 +79,6 @@ jobs:
           path: |
             watchdog-inventory.json
             schedule-watchdog.json
+            schedule-incidents.json
           if-no-files-found: warn
           retention-days: 14
