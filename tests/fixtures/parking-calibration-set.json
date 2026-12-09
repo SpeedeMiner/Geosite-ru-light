@@ -190,12 +190,10 @@
             "tcp": false,
             "tls": false,
             "tls_verified": false,
-            "tls_trust_store": "system",
             "http": null,
             "body_sample": "",
             "title": "",
             "headers": {},
-            "ip": "8.8.8.8",
             "ru_prefixes": {},
             "error": "dns_timeout"
           }
@@ -294,7 +292,6 @@
             "tcp": false,
             "tls": false,
             "tls_verified": false,
-            "tls_trust_store": "system",
             "http": null,
             "body_sample": "",
             "title": "",
@@ -455,12 +452,10 @@
             "tcp": false,
             "tls": false,
             "tls_verified": false,
-            "tls_trust_store": "system",
             "http": null,
             "body_sample": "",
             "title": "",
             "headers": {},
-            "ip": "8.8.8.8",
             "ru_prefixes": {},
             "error": "dns_nxdomain"
           }
