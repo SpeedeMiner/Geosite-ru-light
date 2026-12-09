@@ -189,6 +189,105 @@ class ReviewWriterTest(unittest.TestCase):
         self.assertIn("| RU | 10 | 11 | 1 | 0 |", body)
         self.assertIn("https://github.com/Owner/Repo/blob/" + "a" * 40 + "/" + weekly.REPORT, body)
 
+    def test_interrupted_patch_recovers_original_run_without_new_commit(self):
+        first=self.publish()
+        old_body=self.pr["body"]
+        self.env["GITHUB_RUN_ID"]="43"
+        self.report.write_text(REPORT.replace("example.net","new.example.net"))
+        original=self.mock_gh
+        def fail_patch(*args,input_text=None):
+            if args[:3]==("api","--method","PATCH"):
+                raise RuntimeError("interrupted PATCH")
+            return original(*args,input_text=input_text)
+        with patch.object(weekly,"gh",side_effect=fail_patch):
+            with self.assertRaisesRegex(RuntimeError,"interrupted PATCH"):
+                self.publish()
+        tip=weekly.remote_sha(weekly.BRANCH_REF)
+        self.assertNotEqual(first,tip)
+        self.assertEqual(self.pr["body"],old_body)
+        self.env["GITHUB_RUN_ID"]="44"
+        self.assertEqual(self.publish(),tip)
+        self.assertIn("actions/runs/43",self.pr["body"])
+        self.assertNotIn("actions/runs/44",self.pr["body"])
+        self.assertIn(f"/blob/{tip}/",self.pr["body"])
+
+    def test_interrupted_create_recovers_original_run(self):
+        original=self.mock_gh
+        def fail_create(*args,input_text=None):
+            if args[:2]==("pr","create"):
+                raise RuntimeError("interrupted create")
+            return original(*args,input_text=input_text)
+        with patch.object(weekly,"gh",side_effect=fail_create):
+            with self.assertRaisesRegex(RuntimeError,"interrupted create"):
+                self.publish()
+        tip=weekly.remote_sha(weekly.BRANCH_REF)
+        self.assertIsNone(self.pr)
+        self.env["GITHUB_RUN_ID"]="99"
+        self.assertEqual(self.publish(),tip)
+        self.assertIn("actions/runs/42",self.pr["body"])
+
+    def test_lost_patch_response_does_not_repeat_update(self):
+        self.publish()
+        self.report.write_text(REPORT.replace("example.net","new.example.net"))
+        self.env["GITHUB_RUN_ID"]="43"
+        original=self.mock_gh
+        def lost_reply(*args,input_text=None):
+            result=original(*args,input_text=input_text)
+            if args[:3]==("api","--method","PATCH"):
+                raise RuntimeError("lost PATCH response")
+            return result
+        with patch.object(weekly,"gh",side_effect=lost_reply):
+            with self.assertRaisesRegex(RuntimeError,"lost PATCH response"):
+                self.publish()
+        tip=weekly.remote_sha(weekly.BRANCH_REF)
+        self.assertEqual(self.publish(),tip)
+        self.assertEqual(self.requests.count(("api","--method","PATCH")),1)
+
+    def test_manual_body_edit_blocks_before_branch_update(self):
+        first=self.publish()
+        self.pr["body"]+="\nMaintainer: do not update this report.\n"
+        edited=self.pr["body"]
+        self.report.write_text(REPORT.replace("example.net","new.example.net"))
+        with self.assertRaisesRegex(RuntimeError,"manual edits"):
+            self.publish()
+        self.assertEqual(weekly.remote_sha(weekly.BRANCH_REF),first)
+        self.assertEqual(self.pr["body"],edited)
+
+    def test_changed_run_link_rejected_for_new_commit(self):
+        first=self.publish()
+        self.pr["body"]=self.pr["body"].replace("actions/runs/42","actions/runs/999")
+        with self.assertRaisesRegex(RuntimeError,"run provenance changed"):
+            self.publish()
+        self.assertEqual(weekly.remote_sha(weekly.BRANCH_REF),first)
+
+    def test_legacy_orphan_requires_manual_provenance(self):
+        tip=weekly.update_branch(self.env["GITHUB_SHA"],None,REPORT)
+        with self.assertRaisesRegex(RuntimeError,"legacy report has no original run provenance"):
+            self.publish()
+        self.assertEqual(weekly.remote_sha(weekly.BRANCH_REF),tip)
+        self.assertIsNone(self.pr)
+
+    def test_legacy_generated_body_still_reused(self):
+        tip=weekly.update_branch(self.env["GITHUB_SHA"],None,REPORT)
+        self.pr=dict(number=1,draft=True,
+            body=weekly.make_body(REPORT,"https://github.com/Owner/Repo","7",tip),
+            html_url="https://github.com/Owner/Repo/pull/1",
+            user={"login":"github-actions[bot]"})
+        self.assertEqual(self.publish(),tip)
+        self.assertIn("actions/runs/7",self.pr["body"])
+
+    def test_cap_review_manual_body_edit_protected(self):
+        self.report.write_text("# Auto-promotion review\n\nSafety cap exceeded: True\n")
+        with patch.dict(os.environ,self.env):
+            weekly.publish_promotion_cap(self.report,self.env["GITHUB_SHA"])
+            ref="refs/heads/auto/promotion-cap-review"
+            tip=weekly.remote_sha(ref)
+            self.pr["body"]+="\nMaintainer note.\n"
+            self.report.write_text("# Auto-promotion review\n\nSafety cap exceeded: True\nChanged\n")
+            with self.assertRaisesRegex(RuntimeError,"manual edits"):
+                weekly.publish_promotion_cap(self.report,self.env["GITHUB_SHA"])
+            self.assertEqual(weekly.remote_sha(ref),tip)
+
 
 if __name__ == "__main__":
     unittest.main()
