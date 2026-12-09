@@ -11,11 +11,18 @@ def job(name):
 
 
 class RecoveryWorkflowTests(unittest.TestCase):
-    def test_recovery_requires_explicit_main_dispatch_and_skips_build(self):
-        condition="github.event_name == 'workflow_dispatch' && inputs.recovery_transaction != ''"
-        self.assertIn("if: (github.ref == 'refs/heads/main' || github.event_name == 'pull_request') && !("+condition+")",job("build"))
+    def test_recovery_exclusive_schedule_or_main_dispatch(self):
         recovery=job("recovery")
-        self.assertIn("if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.recovery_transaction != ''",recovery)
+        build=job("build")
+        self.assertIn("if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.recovery_transaction != ''))",recovery)
+        self.assertIn("needs: recovery",build)
+        self.assertIn("!(github.event_name == 'workflow_dispatch' && inputs.recovery_transaction != '')",build)
+        self.assertIn("github.event_name == 'schedule' && needs.recovery.result == 'success' && needs.recovery.outputs.disposition == 'idle'",build)
+        self.assertIn("github.event_name != 'schedule' && needs.recovery.result == 'skipped'",build)
+        self.assertIn("!cancelled()",build)
+        self.assertIn("recover-scheduled",recovery)
+        self.assertIn("id: recover",recovery)
+        self.assertIn("needs: [recovery, build,",job("schedule-alert"))
         self.assertIn("contents: write",recovery)
         self.assertIn("persist-credentials: false",recovery)
         self.assertIn("ref: \${{ github.sha }}".replace("\\",""),recovery)
