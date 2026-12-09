@@ -117,7 +117,9 @@ class PromotionTest(unittest.TestCase):
                 "data/v11-approved-effective-ru.txt":"# seed\n",
                 "data/v11-external-domain-review.tsv":"# none\n",
                 "data/corporate_discovery_seeds.tsv":"Example\tseed.example.net\n",
-                "internal/ruunregistered/domains.go":"package ruunregistered\nvar domains = [...]string{\n}\nvar autoVerifiedFullLosses = [...]string{\n}\n",
+                "internal/ruunregistered/domains.go":"package ruunregistered\nvar domains = [...]string{\n\"unregistered.example.net\",\n}\nvar autoVerifiedFullLosses = [...]string{\n}\n",
+                "internal/ruretired/icq.go":"package ruretired\nvar icqNames = [...]string{\n\"retired.example.net\",\n}\n",
+                "internal/ruretired/parked.go":"package ruretired\nvar parkedNames = [...]string{\n\"parked.example.net\",\n}\nvar unicodeAliases = [...]string{\n\"кредит.fun\",\n}\n",
                 "tests/routing_assertions.yaml":"{}"
             }.items():
                 path=work/name;path.parent.mkdir(parents=True,exist_ok=True);path.write_text(content)

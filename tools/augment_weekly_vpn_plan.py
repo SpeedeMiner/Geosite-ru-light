@@ -9,7 +9,9 @@ import json
 import os
 from pathlib import Path
 import re
-from datetime import date,timedelta
+from datetime import date,timedelta,datetime,timezone
+
+from weekly_vpn_classify import SUCCESS, FAILURE, PROHIBITED
 
 from build_geosite_srs import parse_dat
 from routing_assertions import matches
@@ -22,10 +24,67 @@ MAX_QUEUE=2000
 MAX_NEW=40
 ALLOWED_REASONS={"corporate_san_or_seed","trusted_external_ru_feed","direct_traffic_candidate","ru_asn_ip"}
 
+# Read the authoritative Go arrays; fail closed on unexpected syntax rather
+# than silently losing exclusions. Retain both reviewed ACE and U-label names.
+GO_EXCLUSION_ARRAYS=(
+    ("internal/ruunregistered/domains.go","domains"),
+    ("internal/ruretired/icq.go","icqNames"),
+    ("internal/ruretired/parked.go","parkedNames"),
+    ("internal/ruretired/parked.go","unicodeAliases"),
+)
+MANDATORY_BANS={"habr.com","4pda.to","stream.kick.com"}
+
 def excluded_names(root=Path(".")):
-    text=(root/"internal/ruunregistered/domains.go").read_text()
-    block=text.split("var domains = [...]string{",1)[1].split("}",1)[0]
-    return {"habr.com","4pda.to","stream.kick.com"}|set(re.findall(r'"([^"]+)"',block))
+    result=set(MANDATORY_BANS)
+    for filename,name in GO_EXCLUSION_ARRAYS:
+        source=(root/filename).read_text(encoding="utf-8")
+        blocks=re.findall(r"(?m)^var\s+"+re.escape(name)+r"\s*=\s*\[\.\.\.\]string\s*\{([^}]+)\}",source)
+        if len(blocks)!=1:
+            raise ValueError("missing or ambiguous Go exclusion array: "+name)
+        rows=[]
+        for raw in blocks[0].splitlines():
+            line=raw.split("//",1)[0].strip()
+            if not line:
+                continue
+            m=re.fullmatch(r'"([^"\\]+)",',line)
+            if not m:
+                raise ValueError("invalid Go exclusion entry: "+line)
+            rows.append(m[1])
+        if not rows or len(rows)!=len(set(rows)):
+            raise ValueError("empty or duplicate Go exclusion array: "+name)
+        result.update(rows)
+    return result
+
+def credited_measurement(prior):
+    # State.update records a row only after trusted complete multi-ASN
+    # evidence; degraded exits never advance it. Check the persisted fields
+    # rather than treating a lock, attempted run, or a bare cycle key as credit.
+    try:
+        checked=datetime.fromisoformat(prior["last_checked_at"].replace("Z","+00:00"))
+        asns=prior["last_asns"]
+        cycle=prior.get("cycle_key")
+        return (checked.tzinfo is not None
+                and (not cycle or checked.astimezone(timezone.utc).date().isoformat()==cycle)
+                and isinstance(asns,list) and len({int(a) for a in asns})>=2
+                and all(str(a).isdecimal() and int(a)>0 for a in asns)
+                and prior["last_status"] in (SUCCESS|FAILURE|PROHIBITED|{"INFRASTRUCTURE","UNREGISTERED"})
+                and re.fullmatch(r"[0-9]+",str(prior["last_run_id"])) is not None)
+    except (KeyError,TypeError,ValueError,AttributeError):
+        return False
+
+def prior_direct_reasons(prior):
+    # Geo-DNS/CORE is discovered during the first diagnostic pass. The
+    # collector must prove it again; do not copy it into direct_reasons.
+    if not credited_measurement(prior) or prior.get("last_status") not in SUCCESS:
+        return set()
+    receipts=prior.get("success_receipts",[])
+    if not receipts:
+        return set()
+    last=receipts[-1]
+    if (str(last.get("run_id"))!=str(prior.get("last_run_id"))
+            or last.get("cycle_key",last.get("week_key"))!=prior.get("cycle_key",prior.get("last_week_key"))):
+        return set()
+    return set(last.get("reasons",[])) & ALLOWED_REASONS
 
 def traffic_candidates(root=Path(".")):
     path=root/"data/auto-direct-traffic-candidates.tsv"
@@ -101,19 +160,48 @@ def augment(manifest,categories,reviews,excluded,state,new,*,fresh=False,pilot=F
         for row in manifest.get("base_candidates",[]):
             targets.setdefault(row["host"],dict(row))
     archive=set(manifest.get("archive_hosts",[])) if daily else set()
-    queue={h:m for h,m in queue.items()
-           if h not in archive and not forbidden(h,categories,reviews,excluded)
-           and (h in targets or not matches(h,categories["RU"]))}
+    domains=state["domains"]
+    ru=categories["RU"]
+    cycle_key=manifest.get("cycle_key")
+    def terminal(host):
+        return domains.get(host,{}).get("quarantine_status") in {"promoted","excluded"}
+    def blocked(host):
+        return terminal(host) or forbidden(host,categories,reviews,excluded)
+    def covered(host):
+        return matches(host,ru)
+    # Rebuild the backlog in stable order, even when a host appears in
+    # base_candidates or was reintroduced by the current discovery feed.
+    queue={h:queue[h] for h in sorted(queue)
+           if h not in archive and not blocked(h) and not covered(h)}
     if len(queue)>MAX_QUEUE:
         raise ValueError("research backlog cap; review before expanding")
-    domains=state["domains"]
+    exact=set(ru.get("domain",[]))
+    suffix=set(ru.get("domain_suffix",[]))
+    def admissible(host,row):
+        if blocked(host):
+            return False
+        prior=domains.get(host,{})
+        if cycle_key and prior.get("cycle_key")==cycle_key and credited_measurement(prior):
+            return False
+        if row["cohort"]=="weekly_unknown":
+            # This cohort audits existing published rules, not promotion.
+            # Preserve live explicit typed rules; a covered candidate is
+            # redundant, but a covered UNKNOWN is the point of the audit.
+            return host in (exact if row["type"]=="full" else suffix)
+        return not covered(host)
+    targets={h:row for h,row in targets.items() if admissible(h,row)}
     def rank(host):
         prior=domains.get(host,{})
         # Give a successful first observation its next consecutive week;
         # otherwise oldest/unmeasured candidate first.
         return (0 if prior.get("consecutive_success_cycles")==1 else 1,
                 prior.get("cycle_key") or prior.get("last_week_key",""),host)
-    selected=sorted(queue,key=rank) if daily else sorted(queue,key=rank)[:(2 if pilot else MAX_NEW)]
+    selected=[h for h in sorted(queue,key=rank)
+              if admissible(h,{"cohort":"corporate_audit"})
+              and (queue[h]["reasons"] or not credited_measurement(domains.get(h,{}))
+                   or "ru_asn_ip" in prior_direct_reasons(domains.get(h,{})))]
+    if not daily:
+        selected=selected[:(2 if pilot else MAX_NEW)]
     if pilot and selected:
         targets=dict(list(sorted(targets.items()))[:max(0,4-len(selected))])
     for host in selected:
@@ -124,10 +212,17 @@ def augment(manifest,categories,reviews,excluded,state,new,*,fresh=False,pilot=F
                            url="https://"+host+"/",markers="",source="corporate research queue",
                            direct_reasons=metadata["reasons"],research=metadata)
     for host,row in targets.items():
-        if row["cohort"]=="weekly_delta" and fresh and not forbidden(host,categories,reviews,excluded):
+        if row["cohort"]=="weekly_delta" and fresh:
             row["direct_reasons"]=["trusted_external_ru_feed"]
         else:
             row.setdefault("direct_reasons",[])
+    # One reasonless diagnostic observation is enough unless its receipt
+    # actually discovered a DIRECT reason. Do not confuse UNKNOWN liveness
+    # rotation (which never requires promotion reasons) with diagnostics.
+    targets={h:row for h,row in targets.items()
+             if row["cohort"]=="weekly_unknown" or row["direct_reasons"]
+             or not credited_measurement(domains.get(h,{}))
+             or "ru_asn_ip" in prior_direct_reasons(domains.get(h,{}))}
     deferred=[]
     if daily:
         archived={h for h,row in targets.items() if row["cohort"]=="weekly_unknown"}
@@ -137,7 +232,9 @@ def augment(manifest,categories,reviews,excluded,state,new,*,fresh=False,pilot=F
         # Reserve at most half of the common budget for day-2
         # confirmation; the rest advances oldest/unmeasured candidates.
         confirm=sorted(h for h in candidates if domains.get(h,{}).get("cycle_key")==yesterday
-                       and domains[h].get("consecutive_success_cycles")==1)[:DAILY_CANDIDATE_CAP//2]
+                       and domains[h].get("consecutive_success_cycles")==1
+                       and prior_direct_reasons(domains[h]) &
+                           (set(targets[h]["direct_reasons"])|{"ru_asn_ip"}))[:DAILY_CANDIDATE_CAP//2]
         rest=sorted(candidates-set(confirm),key=lambda h:(domains.get(h,{}).get("cycle_key")
                     or domains.get(h,{}).get("last_week_key",""),h))
         lock=state.get("daily_plan",{})

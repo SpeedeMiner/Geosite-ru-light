@@ -1,5 +1,6 @@
 // Package ruunregistered records the time-sensitive, reviewed RU exclusions.
 // Original registration review: 2026-11-24; two additions reviewed 2026-11-25.
+// 2026-12-08: gosuslugi.app, State registry proof RDAP 404 and two authoritative NXDOMAINs.
 // Revisit these exclusions when a legitimate
 // service is restored. These names are not added to the BLOCK category.
 package ruunregistered
@@ -16,6 +17,7 @@ var domains = [...]string{
 	"bluestacksengine.com",
 	"bonus-card.ml",
 	"cdn-tinkoff.com",
+	"gosuslugi.app",
 	"honestmark.org",
 	"investalfabank.com",
 	"lead-pro2023.online",
