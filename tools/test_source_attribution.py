@@ -34,6 +34,8 @@ class AttributionTest(unittest.TestCase):
                 (root/"v2fly-corporate-extra-domains.txt").write_text("fixture\n")
                 baseline=root/"baseline.dat"
                 baseline.write_bytes(b"control")
+                (root/"filter").write_bytes(b"fixture binary")
+                (root/"delta").write_bytes(b"fixture comparator")
                 inputs=[]
                 for name in audit.DAT_NAMES+audit.TEXT_NAMES:
                     if name!="digne":
@@ -56,7 +58,7 @@ class AttributionTest(unittest.TestCase):
                             seen.add(directory)
                         if directory.parent.name=="primary" and directory.name in audit.NAMES[:2]:
                             barrier.wait(timeout=5)
-                        output.write_bytes(b"control" if directory.name=="control" else directory.name.encode())
+                        output.write_bytes(b"control" if directory.name in ("control","digne") else directory.name.encode())
                         suppressed.write_text(directory.name)
                         Path(args[-2]).write_text(directory.name)
                         return SimpleNamespace(returncode=0,stdout="",stderr="")
@@ -72,7 +74,8 @@ class AttributionTest(unittest.TestCase):
                         patch.object(audit.subprocess,"check_output",return_value="a"*40):
                     result=audit.run(root/"filter",root/"delta",baseline,"locked",workers=2,compare_sequential=True)
                     self.assertEqual([r["source"] for r in result["rows"]],list(audit.NAMES))
-                    self.assertEqual(len(seen),1+2*len(audit.NAMES))
+                    self.assertEqual(len(seen),2*len(audit.NAMES))
+                    self.assertTrue(next(r for r in result["rows"] if r["source"]=="digne")["dat_identical"])
                     self.assertTrue(all(r["typed_identical"] for r in result["rows"]))
                     # Same reported rule counts do not excuse different DAT bytes.
                     def corrupted(args,**kwargs):
@@ -81,6 +84,13 @@ class AttributionTest(unittest.TestCase):
                             Path(args[-1]).write_bytes(b"different bytes")
                         return reply
                     seen.clear()
+                    files["CATEGORY_FILE"].write_text("digne|category-ru\n")
+                    # Digne now changes the selected manifest, so its primary
+                    # build must execute, not use the cached control.
+                    audit.run(root/"filter",root/"delta",baseline,"locked",workers=2,compare_sequential=True)
+                    self.assertEqual(len(seen),1+2*len(audit.NAMES))
+                    seen.clear()
+                    files["CATEGORY_FILE"].write_text("fixture\n")
                     with patch.object(audit.subprocess,"run",side_effect=corrupted):
                         with self.assertRaisesRegex(ValueError,"differs from sequential"):
                             audit.run(root/"filter",root/"delta",baseline,"locked",workers=2,compare_sequential=True)
