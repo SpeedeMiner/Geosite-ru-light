@@ -314,6 +314,132 @@ class JournalTest(unittest.TestCase):
         self.assertEqual(journal.remote_sha(journal.ACTIVE), commit)
         self.assertIsNone(journal.remote_sha(journal.COMPLETED+tx))
 
+    def test_restore_exact_bundle_from_journal_without_original_directory(self):
+        tx, commit = self.prepare()
+        expected = {p.name: p.read_bytes() for p in self.bundle.iterdir()}
+        import shutil
+        shutil.rmtree(self.bundle)
+        restored = self.work.parent / "restored"
+        self.assertEqual(journal.restore_bundle(commit, tx, restored), self.record)
+        self.assertEqual({p.name:p.read_bytes() for p in restored.iterdir()}, expected)
+        with self.assertRaisesRegex(ValueError, "destination already exists"):
+            journal.restore_bundle(commit, tx, restored)
+        self.refs_unchanged()
+
+    def recovery_fixture(self):
+        from verify_geosite_distribution import CDN, manifest
+        candidate = manifest(self.bundle/journal.SEAL,self.record["bundle_sha256"])
+        old = dict(candidate)
+        old_dat = b"old rolling DAT"
+        old["geosite_RU.dat"] = journal.digest(old_dat)
+        old_checksum = (old["geosite_RU.dat"]+"  geosite_RU.dat\n").encode()
+        old["geosite_RU.dat.sha256sum"] = journal.digest(old_checksum)
+        # A real independent release tree contains exactly the old runtime bytes.
+        self.git("switch","--orphan","fixture-old-release")
+        for name in old:
+            if CDN.fullmatch(name):
+                Path(name).write_bytes(old_dat if name=="geosite_RU.dat"
+                                       else (self.bundle/name).read_bytes())
+        self.git("add",".")
+        self.git("commit","-m","old raw delivery")
+        raw = self.git("rev-parse","HEAD")
+        self.git("push","origin",raw+":"+journal.RELEASE)
+        tag = self.record["base_main"]
+        self.git("push","origin",tag+":"+journal.ROLLING_TAG)
+        self.git("switch","main")
+        metadata = dict(id=123,tag_name="latest-optimized",draft=False,prerelease=False,
+                        assets=[dict(name=n,digest="sha256:"+h) for n,h in old.items()])
+        # The original fixture used an abstract rolling hash. Amend only the
+        # local test target receipt before it has been published.
+        receipt_path=Path(journal.RECEIPT_DIR)/(self.record["base_state"]+".json")
+        receipt=json.loads(receipt_path.read_text())
+        receipt["rolling_sha256"]=old["geosite_RU.dat"]
+        receipt_path.write_bytes(journal.canonical(receipt))
+        self.git("add",str(receipt_path))
+        self.git("commit","--amend","--no-edit")
+        main=self.git("rev-parse","HEAD")
+        target=json.loads(journal.blob(self.record["target_state"],journal.STATE))
+        target["domains"]["fixture.example"]["applied_commit"]=main
+        state=state_commit(self.record["base_state"],target)
+        self.record.update(schema_version=2,rolling_sha256=old["geosite_RU.dat"],
+                           target_main=main,target_state=state,
+                           receipt_sha256=journal.digest(receipt_path.read_bytes()))
+        with patch.object(journal,"release_metadata",return_value=metadata):
+            baseline=journal.capture_baseline(old["geosite_RU.dat"],repo="fixture/repo")
+        self.record["release_baseline"]=baseline
+        return candidate, metadata, tag, raw
+
+    def activate_recovery_fixture(self, metadata):
+        with patch.dict(os.environ,dict(self.env,GITHUB_REPOSITORY="fixture/repo")), \
+                patch.object(journal,"release_metadata",return_value=metadata):
+            return journal.persist_prepared(self.record,self.bundle,activate=True)
+
+    def test_missing_dat_and_mixed_assets_are_classified_not_published(self):
+        candidate, metadata, tag, raw = self.recovery_fixture()
+        tx, commit = self.activate_recovery_fixture(metadata)
+        self.apply_active(tx)
+        # Simulate partial publication after the exact raw branch update.
+        self.git("switch","fixture-old-release")
+        Path("geosite_RU.dat").write_bytes((self.bundle/"geosite_RU.dat").read_bytes())
+        self.git("add","geosite_RU.dat")
+        self.git("commit","-m","candidate runtime")
+        raw=self.git("rev-parse","HEAD")
+        self.git("push","origin",raw+":"+journal.RELEASE)
+        self.git("switch","main")
+        partial=copy.deepcopy(metadata)
+        partial["assets"]=[x for x in partial["assets"] if x["name"]!="geosite_RU.dat"]
+        destination=self.work.parent/"restored"
+        with patch.dict(os.environ,{"GITHUB_REPOSITORY":"fixture/repo"}), \
+                patch.object(journal,"release_metadata",return_value=partial):
+            result=journal.recovery_preflight(tx,destination)
+        self.assertTrue(result["dat_missing"])
+        self.assertEqual(result["missing"],["geosite_RU.dat"])
+        self.assertEqual(result["replace"],["geosite_RU.dat.sha256sum"])
+        self.assertEqual(result["release_commit"],raw)
+        self.assertEqual(journal.bundle_bytes(destination,self.record),
+                         journal.bundle_bytes(self.bundle,self.record))
+        self.assertEqual(journal.remote_sha(journal.ACTIVE),commit)
+        self.assertIsNone(journal.remote_sha(journal.COMPLETED+tx))
+
+    def test_third_version_wrong_tag_and_wrong_release_id_fail_closed(self):
+        candidate, metadata, tag, raw = self.recovery_fixture()
+        for key in ("unknown_digest","duplicate","null_digest","unexpected_name","release_id"):
+            bad=copy.deepcopy(metadata)
+            if key=="unknown_digest":
+                bad["assets"][0]["digest"]="sha256:"+"f"*64
+            elif key=="duplicate":
+                bad["assets"].append(bad["assets"][0])
+            elif key=="null_digest":
+                bad["assets"][0]["digest"]=None
+            elif key=="unexpected_name":
+                bad["assets"].append(dict(name="unexpected.zip",digest="sha256:"+"a"*64))
+            else:
+                bad["id"]+=1
+            with self.subTest(key=key),self.assertRaises(ValueError):
+                journal.classify_release(self.record,candidate,bad,tag,raw)
+        with self.assertRaisesRegex(ValueError,"rolling tag conflict"):
+            journal.classify_release(self.record,candidate,metadata,"f"*40,raw)
+        with self.assertRaisesRegex(ValueError,"does not descend directly"):
+            journal.classify_release(self.record,candidate,metadata,tag,self.record["target_main"])
+        self.refs_unchanged()
+
+    def test_baseline_rechecked_before_active_journal_push(self):
+        _,metadata,_,_=self.recovery_fixture()
+        bad=dict(metadata,id=metadata["id"]+1)
+        with patch.dict(os.environ,dict(self.env,GITHUB_REPOSITORY="fixture/repo")), \
+                patch.object(journal,"release_metadata",return_value=bad):
+            with self.assertRaisesRegex(ValueError,"release changed before journal push"):
+                journal.persist_prepared(self.record,self.bundle,activate=True)
+        self.refs_unchanged()
+        self.assertIsNone(journal.remote_sha(journal.ACTIVE))
+
+    def test_historical_journal_cannot_authorize_recovery(self):
+        tx,commit=self.activate()
+        self.apply_active(tx)
+        with self.assertRaisesRegex(ValueError,"baseline mismatch"):
+            journal.recovery_preflight(tx,self.work.parent/"restored")
+        self.assertEqual(journal.remote_sha(journal.ACTIVE),commit)
+
 
 if __name__ == "__main__":
     unittest.main()
