@@ -312,24 +312,6 @@ def mark_applied(state,receipt,commit):
                        applied_at=datetime.now(timezone.utc).isoformat())
     return validate(updated)
 
-def push_transaction(base,tip,commit,state,receipt,*,get_ref=remote_sha,push_git=git,make_state=state_commit):
-    if not trusted():
-        raise ValueError("writes permitted only on trusted main schedule/dispatch")
-    if get_ref(MAIN)!=base or get_ref(REF)!=tip:
-        raise ValueError("main or state moved before promotion")
-    # Main first. A rejected main push never creates an applied state commit.
-    push_git("push","origin",f"{commit}:{MAIN}",remote=True)
-    if get_ref(MAIN)!=commit or get_ref(REF)!=tip:
-        raise ValueError("main push unconfirmed or state moved; receipt in main permits manual reconciliation")
-    new_state=mark_applied(state,receipt,commit)
-    state_sha=make_state(tip,new_state)
-    if get_ref(MAIN)!=commit or get_ref(REF)!=tip:
-        raise ValueError("refs moved after main; state not marked")
-    push_git("push","origin",f"{state_sha}:{REF}",remote=True)
-    if get_ref(REF)!=state_sha:
-        raise ValueError("state push not visible")
-    return state_sha
-
 def command(args,cwd,env,timeout=300):
     subprocess.run(args,cwd=cwd,env=env,check=True,timeout=timeout)
 
