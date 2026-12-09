@@ -141,3 +141,31 @@ class DailyCycleTests(unittest.TestCase):
         row["registration_retry"]["next_cycle"]="2099-01-01"
         with self.assertRaisesRegex(ValueError,"retry interval"):
             validate(state)
+
+
+    def test_same_day_registry_retry_does_not_repeat_or_credit(self):
+        state=empty()
+        calls=[]
+        def probe(host):
+            calls.append(host)
+            return {"status":"inconclusive"}
+        for i in range(3):
+            state,_=update(state,daily(DAY+timedelta(days=i),i+1,"UNKNOWN"),probe)
+        state,_=update(state,daily(DAY+timedelta(days=2),100,"UNKNOWN",hour="02:00:00"),probe)
+        row=state["domains"]["example.com"]
+        self.assertEqual(len(calls),1)
+        self.assertEqual(row["consecutive_failure_cycles"],3)
+        self.assertEqual(row["registration_retry"]["next_cycle"],(DAY+timedelta(days=5)).isoformat())
+        self.assertNotIn("registration",row)
+        self.assertTrue(row["registration_pending"])
+
+    def test_archive_nine_day_rotation_remains_eligible(self):
+        state=empty()
+        calls=[]
+        def probe(host):
+            calls.append(host)
+            return {"status":"inconclusive"}
+        for i in range(5):
+            state,_=update(state,daily(DAY+timedelta(days=9*i),i+1,"UNKNOWN","weekly_unknown"),probe)
+        self.assertEqual(len(calls),2)
+        self.assertEqual(state["domains"]["example.com"]["consecutive_failure_cycles"],5)
