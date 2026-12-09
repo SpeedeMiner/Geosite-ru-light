@@ -731,6 +731,7 @@ jobs:
           name: weekly-vpn-shard-${{ matrix.batch }}
           path: |
             .vpn-pilot/reports/**/vpnobratno-observations.jsonl
+            .vpn-pilot/reports/**/vpn-exit-*.json
             .vpn-pilot/reports/**/geosite-vpnobratno-summary.json
             .vpn-pilot/reports/**/vpn_gate_summary.json
             .vpn-pilot/reports/**/vpn_gate_providers.tsv
