@@ -110,6 +110,92 @@ def validate_targets(record):
                     "target state does not record the exact applied main")
             count += 1
     require(count > 0, "empty promotion transaction")
+    if record["schema_version"]==2:
+        validate_exact_transition(record,receipt,path)
+
+
+def regular_blob(commit,path):
+    require(re.fullmatch(r"100644 blob [0-9a-f]{40}\t"+re.escape(path),
+                         git("ls-tree",commit,"--",path)),
+            "unexpected transaction file type: "+path)
+    return blob(commit,path)
+
+
+def validate_exact_transition(record,receipt,path):
+    """Reconstruct the prepared file/State transition using trusted code.
+
+    Not a fresh VPN observation or a full DAT rebuild. Retain the original
+    sealed bundle and all existing independent release validation.
+    """
+    from datetime import datetime, timedelta
+    from domain_verification_codec import read_state,parse
+    from apply_auto_promotion import (
+        LOCAL,APPROVED,UNREGISTERED,FULL_LOSSES,PROMOTE_CAP,EXCLUDE_CAP,
+        apply_files,digest as logical_digest,
+    )
+    base,main=record["base_main"],record["target_main"]
+    base_state,target_state=record["base_state"],record["target_state"]
+    before_raw=regular_blob(base_state,STATE)
+    after_raw=regular_blob(target_state,STATE)
+    require(parse(before_raw)["schema_version"] in (1,2)
+            and parse(after_raw)["schema_version"] in (1,2),
+            "compact State transaction writes disabled")
+    before=read_state(before_raw)
+    after=read_state(after_raw)
+    require(receipt.get("state_sha256")==logical_digest(before),
+            "promotion source State digest mismatch")
+    require(receipt.get("blocked_by_cap") is False,"promotion cap blocks transaction")
+    # The original plan includes the consumed per-cycle allowance.
+    usage=receipt.get("previous_cycle_usage")
+    require(isinstance(usage,dict) and set(usage)=={"promotions","exclusions"}
+            and all(type(v) is int and v>=0 for v in usage.values()),
+            "invalid previous cycle usage")
+    expected=parse(before_raw)
+    seen=set()
+    for key,status,ready,cap in (
+            ("promotions","promoted","ready_for_promotion",PROMOTE_CAP),
+            ("exclusions","excluded","ready_for_unregistered_exclusion",EXCLUDE_CAP)):
+        operations=receipt[key]
+        require(isinstance(operations,list) and len(operations)+usage[key]<=cap,
+                "promotion transaction cap exceeded")
+        for item in operations:
+            require(isinstance(item,dict),"invalid promotion operation")
+            host=item["host"]
+            require(isinstance(host,str) and host not in seen and host in before["domains"],
+                    "duplicate or missing promotion source row")
+            seen.add(host)
+            row=before["domains"][host]
+            require(row["quarantine_status"]==ready
+                    and item.get("state_row_sha256")==logical_digest(row),
+                    "promotion source row digest/status mismatch")
+            kind="full:" if key=="promotions" else row["rule_type"]
+            require(item.get("rule")==kind+host,"promotion operation rule mismatch")
+            applied=after["domains"].get(host,{})
+            stamp=applied.get("applied_at")
+            require(isinstance(stamp,str),"missing applied timestamp")
+            parsed=datetime.fromisoformat(stamp.replace("Z","+00:00"))
+            require(parsed.utcoffset()==timedelta(0),"invalid applied timestamp")
+            expected["domains"][host].update(quarantine_status=status,
+                    applied_commit=main,applied_at=stamp)
+    require(expected==after,"target State contains unreceipted changes")
+    require(not git("ls-tree",base,"--",path),"promotion receipt already exists")
+    require(regular_blob(main,path)==blob(main,path),"invalid receipt file")
+    paths={LOCAL,APPROVED}
+    if receipt["exclusions"]:
+        paths.update({UNREGISTERED,FULL_LOSSES})
+    changed=set(git("diff","--name-only",base,main).splitlines())
+    require(changed<=(paths|{path}) and path in changed,
+            "target main changes unexpected files")
+    with TemporaryDirectory(prefix="geosite-transition-") as directory:
+        root=Path(directory)
+        for name in paths:
+            dest=root/name
+            dest.parent.mkdir(parents=True,exist_ok=True)
+            dest.write_bytes(regular_blob(base,name))
+        apply_files(root,receipt)
+        for name in paths:
+            require((root/name).read_bytes()==regular_blob(main,name),
+                    "target main differs from receipted edits: "+name)
 
 
 def validate_descriptor(record):
