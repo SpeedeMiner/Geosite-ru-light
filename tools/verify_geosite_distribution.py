@@ -67,10 +67,9 @@ def verify_channel(jobs, offsets, *, check=verify, clock=time.monotonic, sleep=t
             print(f"Delivery {channel} attempt={offsets.index(offset)+1} offset={offset}s: {len(pending)} pending", flush=True)
     return [url for url, _ in pending]
 
-def main():
-    import sys
-    entries = manifest(Path(sys.argv[1]), os.environ["BUNDLE_SHA"])
-    repo = os.environ["GITHUB_REPOSITORY"]
+def verify_distribution(seal, expected_sha, repo, summary_path):
+    """Verify all sealed downloads; return counts only after full success."""
+    entries = manifest(seal, expected_sha)
     if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo):
         raise ValueError("invalid repository")
     release = f"https://github.com/{repo}/releases/download/latest-optimized"
@@ -85,12 +84,19 @@ def main():
     total = len(release_jobs) + len(cdn_jobs)
     summary = f"Delivery verification: {total-len(failed)}/{total} downloads matched sealed SHA-256."
     print(summary)
-    with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as out:
+    with open(summary_path, "a", encoding="utf-8") as out:
         out.write(summary + "\n")
         for url in failed:
             out.write(f"- Mismatch or unavailable: {url}\n")
     if failed:
         raise SystemExit(1)
+    return {"release": len(release_jobs), "cdn": len(cdn_jobs)}
+
+
+def main():
+    import sys
+    verify_distribution(Path(sys.argv[1]), os.environ["BUNDLE_SHA"],
+                        os.environ["GITHUB_REPOSITORY"], os.environ["GITHUB_STEP_SUMMARY"])
 
 if __name__ == "__main__":
     main()
