@@ -17,4 +17,4 @@ with open("geosite_RU_source_fetch.tsv") as stream:
 assert len(rows)==10 and all(r["status"]=="fresh" for r in rows), "live audit requires fresh inputs"
 PY
 bash tools/build_geosite_dat.sh /tmp/ru-geosite-filter > "$work/live-build.log"
-python3 tools/audit_source_attribution.py /tmp/ru-geosite-filter /tmp/geosite-delta "$OUTPUT_FILE" live "$root/geosite_RU_source_attribution_live.json"
+python3 tools/audit_source_attribution.py /tmp/ru-geosite-filter /tmp/geosite-delta "$OUTPUT_FILE" live "$root/geosite_RU_source_attribution_live.json" "$@"
