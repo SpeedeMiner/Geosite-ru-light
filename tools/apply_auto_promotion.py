@@ -19,7 +19,7 @@ from augment_weekly_vpn_plan import snapshot, excluded_names, read_reviews, forb
 from build_geosite_srs import parse_dat
 from check_domain_registration import registrable
 from domain_verification_state import validate
-from persist_domain_verification import git,remote_sha,REF,STATE,BOT,MESSAGE
+from persist_domain_verification import git,remote_sha,REF,STATE,BOT,MESSAGE,load_state
 from routing_assertions import matches,load,CATEGORIES
 from weekly_vpn_classify import SUCCESS,FAILURE,PROHIBITED,DEGRADED
 import promotion_transaction_journal as journal
@@ -288,6 +288,7 @@ def reconcile_receipts(base,state):
     return usage
 
 def state_commit(tip,state):
+    load_state(tip,existing_branch=True,allow_compact=False)
     with tempfile.TemporaryDirectory(prefix="geosite-promotion-index-") as d:
         env=dict(os.environ,GIT_INDEX_FILE=str(Path(d)/"index"),
                  GIT_AUTHOR_NAME="github-actions[bot]",GIT_AUTHOR_EMAIL=BOT,
@@ -438,6 +439,8 @@ def execute(rolling,floor,output,apply=False):
         if week != now.isoformat():
             raise ValueError("manual promotion cannot override the current UTC cycle")
         validate_saved_state(state,tip,week)
+    if apply and tip:
+        load_state(tip,existing_branch=True,allow_compact=False)
     if apply:
         journal.require_idle()
     base=remote_sha(MAIN)

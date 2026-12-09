@@ -33,7 +33,7 @@ class RecoveryWorkflowTests(unittest.TestCase):
 
     def test_normal_jobs_depend_on_build_or_its_descendants(self):
         reachable={"build"}
-        pending={"publish","post-publish","corporate-audit","weekly-vpn-plan",
+        pending={"publish","post-publish","corporate-audit","weekly-vpn-plan","weekly-vpn-kit",
                  "weekly-vpn-measure","weekly-vpn-collect","weekly-vpn-quarantine",
                  "weekly-review","auto-promotion"}
         while pending:

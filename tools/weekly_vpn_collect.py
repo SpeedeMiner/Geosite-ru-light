@@ -7,6 +7,7 @@ import hashlib
 import os
 from weekly_vpn_evidence_contract import VERSION, FIELDS, binding, validate_identity, validate_record
 from weekly_vpn_plan import BATCH_SIZE
+from weekly_vpn_partition import planned_batches
 from weekly_vpn_exit_receipt import read_receipt, verify_receipt, verify_target_window
 from weekly_vpn_classify import SUCCESS, PROHIBITED, DEGRADED
 from ipaddress import ip_address
@@ -56,13 +57,14 @@ def collect(plan, results, *, require_current=False):
         allowed = {f"weekly-vpn-shard-{i}" for i in range(manifest["batch_count"])}
         if any(p.name not in allowed or not p.is_dir() for p in results.iterdir()):
             errors.append("unexpected VPN shard artifact")
+    batches=planned_batches(manifest) if strict or "batch_policy" in manifest else None
     for i in range(manifest["batch_count"]):
         with (plan / f"batch-{i:03d}.tsv").open(newline="") as f:
             reader = csv.DictReader(f, delimiter="\t")
             batch_rows = list(reader)
             names = [r["host"] for r in batch_rows]
-            if strict:
-                planned = manifest["targets"][i*BATCH_SIZE:(i+1)*BATCH_SIZE]
+            if batches is not None:
+                planned = batches[i]
                 if tuple(reader.fieldnames or ()) != FIELDS or batch_rows != [
                         {key: row[key] for key in FIELDS} for row in planned]:
                     raise ValueError("batch TSV differs from effective manifest")

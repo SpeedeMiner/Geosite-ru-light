@@ -78,6 +78,8 @@ def main():
     def attach(transport,rows,observations_path,exclude_asns=(),tls_compare=None,primary_timeout=None):
         # Do not install the research adapter's early ASN reservation.
         # Its pinned main still validates the upstream hashes and namespace.
+        from weekly_vpn_transport_guards import install
+        install(transport)
         admission=ExitAdmission(exclude_asns)
         wait=transport.wait_for_tunnel
         active={"tun":None,"batch":None}

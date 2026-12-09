@@ -33,7 +33,7 @@ class PromotionWorkflowTest(unittest.TestCase):
             "needs.build.outputs.vpn_batches": vpn_batches,
             "needs.weekly-vpn-plan.outputs.has_targets": targets,
         }
-        for job in ("build", "publish", "post-publish", "corporate-audit", *VPN_JOBS):
+        for job in ("build", "publish", "post-publish", "corporate-audit", "weekly-vpn-kit", *VPN_JOBS):
             values[f"needs.{job}.result"] = results.get(job, "success")
 
         functions = {

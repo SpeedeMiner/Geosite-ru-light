@@ -112,6 +112,7 @@ class PromotionTest(unittest.TestCase):
             run("config","user.email","fixture@example.com",cwd=work)
             run("config","user.name","fixture",cwd=work)
             for name,content in {
+                "data/domain-verification-state.json":'{"schema_version":1,"domains":{}}\n',
                 "local/ru.txt":"# seed\n",
                 "data/v11-approved-effective-ru.txt":"# seed\n",
                 "data/v11-external-domain-review.tsv":"# none\n",

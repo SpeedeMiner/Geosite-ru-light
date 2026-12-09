@@ -99,7 +99,8 @@ def validate_targets(record):
                 "promotion receipt binding mismatch: " + key)
     require((receipt.get("cycle_key") or receipt.get("week_key")) == record["cycle"],
             "promotion receipt cycle mismatch")
-    target = json.loads(blob(record["target_state"], STATE))
+    from domain_verification_codec import read_state
+    target = read_state(blob(record["target_state"], STATE))
     count = 0
     for key, status in (("promotions", "promoted"), ("exclusions", "excluded")):
         for item in receipt[key]:

@@ -287,7 +287,8 @@ def inventory(dat, state=None):
     for name in sorted(NEEDLES):
         add_rule(targets, skipped, name, "INPUT", "probe", "requested")
     if state:
-        for host, row in json.loads(state.read_text())["domains"].items():
+        from domain_verification_codec import read_state
+        for host, row in read_state(state.read_bytes())["domains"].items():
             add_rule(targets, skipped, host, "QUEUE", row["rule_type"].rstrip(":"), "state")
     for path in (Path("docs/ru-audit-unknown-2026-11-25.txt"),
                  Path("data/v11-external-domain-review.tsv"),

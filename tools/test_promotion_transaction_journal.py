@@ -33,12 +33,20 @@ class JournalTest(unittest.TestCase):
         self.git("config", "user.name", "fixture")
         self.git("config", "user.email", "fixture@example.net")
         Path("seed").write_text("base")
-        self.git("add", "seed")
+        state_path=Path(journal.STATE)
+        state_path.parent.mkdir(parents=True)
+        state_path.write_text(json.dumps({"schema_version":1,"domains":{}}))
+        self.git("add", "seed", journal.STATE)
         self.git("commit", "-m", "base")
         base = self.git("rev-parse", "HEAD")
         self.git("remote", "add", "origin", str(self.remote))
         self.git("push", "origin", "main")
-        source = {"domains": {"fixture.example": {"quarantine_status": "ready_for_promotion"}}}
+        source = {"schema_version":1,"domains":{"fixture.example":dict(
+            domain="fixture.example",rule_type="full:",source="external_candidate",
+            quarantine_status="ready_for_promotion",last_status="ALIVE_RU",
+            last_run_id="123",last_asns=["12389","12714"],consecutive_success_cycles=2,
+            consecutive_failure_cycles=0,last_week_key="2026-12-07",
+            last_checked_at="2026-12-08T09:00:00Z")}}
         tip = state_commit(base, source)
         self.git("push", "origin", tip + ":" + journal.REF)
         names = {"geosite_RU.dat", "geosite_RU.dat.sha256sum", "geosite_RU_categories.txt",
