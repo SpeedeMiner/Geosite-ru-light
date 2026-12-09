@@ -112,3 +112,39 @@ manual external writers and stale workflow versions are outside the lock.
 The 81 downloads are a point-in-time verification, not continuous delivery
 monitoring. Tests simulate network delivery and real local Git updates; no
 production delivery or GitHub multi-ref acceptance has been exercised.
+
+## R4.3a — recovery baseline and read-only exact replay preflight
+
+New prepared descriptors use schema 2 and pin the original rolling release ID,
+tag commit, raw release branch commit, and all original release asset SHA-256
+values. Capture verifies the original rolling DAT anchor and exact raw tree;
+recheck the complete baseline before the active journal push. Old schema-1
+journals remain readable, but cannot authorize recovery without this baseline.
+
+For diagnosis in a trusted checkout (read-only GitHub credentials are enough):
+
+```sh
+python3 tools/promotion_transaction_journal.py recovery-preflight /new/bundle \\
+  --transaction-id <exact-active-transaction-sha256>
+```
+
+The destination must not exist and its parent must exist. Restore the exact
+43 assets plus manifest from Git blobs, not source inputs, a fresh build or
+an expired Actions artifact. Verify all hashes before renaming the temporary
+bundle. The preflight only accepts the exact active journal and exact already
+committed main/State pair. It prints missing, replace and obsolete files,
+including an explicitly missing DAT. The release must have its original ID,
+its old or target tag, and either the original raw tree or the direct child
+containing the full candidate runtime tree. Every visible release asset must
+have its pinned old or candidate digest; unexpected names, duplicate names,
+null/starter digests, third versions and unexpected refs fail closed.
+
+This is diagnosis and exact restoration only. It never updates a release or
+clears the lock. On a failed remote-state check a locally restored bundle may
+remain, but is not authorization to publish. Cross-run write authorization,
+missing-DAT upload, PREPARED recovery/abandonment, stale workflow exclusions,
+completion acknowledgement reconciliation, and explicit recovery dispatch
+remain R4.3b. A paused repository stays paused until a reviewed recovery lane
+exists. No automatic repair of ambiguous starter assets; no numbered release
+writes. Do not merge the integrated R4 series before these gates and combined
+CI pass.
