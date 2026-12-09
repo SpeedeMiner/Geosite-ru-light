@@ -121,6 +121,17 @@ class PromotionTest(unittest.TestCase):
                 "tests/routing_assertions.yaml":"{}"
             }.items():
                 path=work/name;path.parent.mkdir(parents=True,exist_ok=True);path.write_text(content)
+            # Use the real reviewed policy arrays in the isolated git fixture.
+            # They are mandatory at runtime; never bypass missing policy files.
+            source=Path(__file__).resolve().parents[1]
+            for rel in ("internal/ruretired/icq.go", "internal/ruretired/parked.go",
+                        "internal/ruunregistered/domains.go"):
+                path=work/rel
+                path.parent.mkdir(parents=True,exist_ok=True)
+                path.write_bytes((source/rel).read_bytes())
+            from augment_weekly_vpn_plan import excluded_names
+            self.assertIn("icq.com", excluded_names(work))
+            self.assertIn("xn--d1abkf4ap.fun", excluded_names(work))
             run("add",".",cwd=work);run("commit","-m","base",cwd=work)
             base=run("rev-parse","HEAD",cwd=work)
             run("remote","add","origin",str(remote),cwd=work);run("push","origin","main",cwd=work)
