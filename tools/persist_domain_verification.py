@@ -110,6 +110,8 @@ def report_identity(report_path, *, require_current=False):
     cycle=report.get("cycle_key") or report.get("week_key")
     if not isinstance(cycle,str) or date.fromisoformat(cycle).isoformat()!=cycle:
         raise ValueError("invalid report cycle")
+    if require_current and cycle!=os.environ.get("VPN_CYCLE_KEY"):
+        raise ValueError("report cycle differs from current CI plan")
     identity=dict(receipt_version=2,base=base,run=report["source_run"],
                   attempt=report["source_attempt"],event=report["event"],
                   full_weekly_run=bool(report.get("full_weekly_run")),
