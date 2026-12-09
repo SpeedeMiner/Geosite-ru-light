@@ -26,6 +26,7 @@ on:
       # Audit policy and comparator changes must also trigger PR checks.
       - "data/**"
       - "tools/**"
+      - "internal/**"
       - "tests/**"
       - "docs/**"
       - "go.mod"
@@ -41,6 +42,7 @@ on:
       - "local/**"
       - "data/**"
       - "tools/**"
+      - "internal/**"
       - "tests/**"
       - "go.mod"
       - "go.sum"
@@ -61,6 +63,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     outputs:
+      vpn_research_enabled: ${{ steps.vpn_mode.outputs.enabled }}
       cycle_date: ${{ steps.vpn_plan.outputs.cycle_date }}
       live_fresh: ${{ steps.source_downloads.outputs.all_tier2_fresh }}
       vpn_batches: ${{ steps.vpn_plan.outputs.batches }}
@@ -346,9 +349,17 @@ jobs:
             geosite_RU.dat
             geosite_RU.dat.sha256sum
 
+      # One read-only research entrypoint; production write jobs keep their own guards.
+      - name: Determine VPN research eligibility
+        id: vpn_mode
+        if: ${{ !cancelled() && steps.semantic_gate.outcome == 'success' }}
+        env:
+          VPN_RESEARCH_ENABLED: ${{ ((github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main')) || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (github.head_ref == 'feat/vpn-classifier-calibration-canary' || github.head_ref == 'feat/utls-russian-trusted-ca' || github.head_ref == 'feat/daily-full-pipeline' || github.head_ref == 'fix/vpn-asn-selection-budget' || github.head_ref == 'fix/daily-approved-publication' || startsWith(github.head_ref, 'automation/weekly-vpn-') || contains(github.event.pull_request.labels.*.name, 'vpn-live-test')))) }}
+        run: echo "enabled=$VPN_RESEARCH_ENABLED" >> "$GITHUB_OUTPUT"
+
       - name: Plan daily VPN evidence checks
         id: vpn_plan
-        if: ${{ !cancelled() && steps.semantic_gate.outcome == 'success' && ((github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main')) || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (github.head_ref == 'feat/vpn-classifier-calibration-canary' || github.head_ref == 'feat/utls-russian-trusted-ca' || github.head_ref == 'feat/daily-full-pipeline' || github.head_ref == 'fix/vpn-asn-selection-budget' || github.head_ref == 'fix/daily-approved-publication' || startsWith(github.head_ref, 'automation/weekly-vpn-') || contains(github.event.pull_request.labels.*.name, 'vpn-live-test')))) }}
+        if: ${{ !cancelled() && steps.semantic_gate.outcome == 'success' && steps.vpn_mode.outputs.enabled == 'true' }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -599,7 +610,7 @@ jobs:
 
   weekly-vpn-plan:
     needs: [build, corporate-audit]
-    if: ${{ !cancelled() && needs.build.result == 'success' && needs.corporate-audit.result != 'failure' && needs.corporate-audit.result != 'cancelled' && needs.build.outputs.vpn_batches != '' && ((github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main')) || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (github.head_ref == 'feat/vpn-classifier-calibration-canary' || github.head_ref == 'feat/utls-russian-trusted-ca' || github.head_ref == 'feat/daily-full-pipeline' || github.head_ref == 'fix/vpn-asn-selection-budget' || github.head_ref == 'fix/daily-approved-publication' || startsWith(github.head_ref, 'automation/weekly-vpn-') || contains(github.event.pull_request.labels.*.name, 'vpn-live-test')))) }}
+    if: ${{ !cancelled() && needs.build.result == 'success' && needs.corporate-audit.result != 'failure' && needs.corporate-audit.result != 'cancelled' && needs.build.outputs.vpn_batches != '' && needs.build.outputs.vpn_research_enabled == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -650,7 +661,7 @@ jobs:
   weekly-vpn-measure:
     # Review-only: read-only token, no release privileges, pinned existing VPN tools.
     needs: [build, weekly-vpn-plan]
-    if: ${{ !cancelled() && needs.weekly-vpn-plan.outputs.has_targets == 'true' && ((github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main')) || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (github.head_ref == 'feat/vpn-classifier-calibration-canary' || github.head_ref == 'feat/utls-russian-trusted-ca' || github.head_ref == 'feat/daily-full-pipeline' || github.head_ref == 'fix/vpn-asn-selection-budget' || startsWith(github.head_ref, 'automation/weekly-vpn-') || contains(github.event.pull_request.labels.*.name, 'vpn-live-test')))) }}
+    if: ${{ !cancelled() && needs.weekly-vpn-plan.outputs.has_targets == 'true' && needs.build.outputs.vpn_research_enabled == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     permissions:
@@ -741,7 +752,7 @@ jobs:
 
   weekly-vpn-collect:
     needs: [build, weekly-vpn-plan, weekly-vpn-measure]
-    if: ${{ !cancelled() && needs.weekly-vpn-plan.outputs.has_targets == 'true' && ((github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main')) || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (github.head_ref == 'feat/vpn-classifier-calibration-canary' || github.head_ref == 'feat/utls-russian-trusted-ca' || github.head_ref == 'feat/daily-full-pipeline' || github.head_ref == 'fix/vpn-asn-selection-budget' || startsWith(github.head_ref, 'automation/weekly-vpn-') || contains(github.event.pull_request.labels.*.name, 'vpn-live-test')))) }}
+    if: ${{ !cancelled() && needs.weekly-vpn-plan.outputs.has_targets == 'true' && needs.build.outputs.vpn_research_enabled == 'true' }}
     runs-on: ubuntu-24.04
     permissions:
       contents: read
