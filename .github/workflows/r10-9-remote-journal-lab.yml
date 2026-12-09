@@ -1,0 +1,23 @@
+name: R10.9 isolated real Git journal lifecycle
+on:
+  push:
+    branches: ['r10-9-lab/journal-replay']
+permissions:
+  contents: read
+jobs:
+  journal-scratch:
+    if: github.repository == 'SpeedeMiner/Geosite-ru-light' && github.ref == 'refs/heads/r10-9-lab/journal-replay'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exercise production journal code on guarded scratch refs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_PROMPT_DISABLED: '1'
+          GIT_TERMINAL_PROMPT: '0'
+        run: python3 tools/r10_9_remote_journal_lab.py
