@@ -165,7 +165,10 @@ def reclassify_legacy(row, *, seeds=None, traffic=None):
         if reason:
             row.update(quarantine_status="active",eligibility_reason=reason)
     if not published(row):
-        if row.pop("registration_pending",False):
+        # Keep historical false flags byte-for-byte: only a queued legacy
+        # candidate needs migration. False never authorizes registration.
+        if row.get("registration_pending") is True:
+            row.pop("registration_pending")
             row["candidate_registration_pending"]=True
         if row["quarantine_status"]=="ready_for_unregistered_exclusion":
             if row.get("last_status")=="UNREGISTERED" and (row.get("registration") or {}).get("status")=="unregistered":
