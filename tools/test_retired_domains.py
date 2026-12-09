@@ -13,7 +13,10 @@ class RetiredDomainsTest(unittest.TestCase):
         self.assertEqual(conflicts(r,"full:example.com"),["example.com"])
         self.assertEqual(conflicts(r,"full:api.example.com"),[])
         self.assertEqual(conflicts(r,"domain:example.com"),["example.com"])
-        self.assertEqual(conflicts(r,"domain:com"),["example.com"])
+        with self.assertRaises(ValueError): conflicts(r,"domain:com")
+        h="old.example.com"
+        child=dict(schema_version=1,domains={h:proposal(h,"full:"+h,"2026-12-01","a"*64,["upstream:test"])})
+        self.assertEqual(conflicts(child,"domain:example.com"),[h])
 
     def test_suffix_and_due(self):
         r=self.registry("domain")
