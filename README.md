@@ -4,7 +4,7 @@
 
 Проект объединяет отобранные внешние источники и собственные исследования, но не переносит автоматически каждое новое правило из upstream. Изменения проходят проверку покрытия, точности и согласованных доказательств. RU — решение политики маршрутизации, а не доказательство юрисдикции, безопасности или доступности каждого сайта во всех сетях.
 
-**Проверенный rolling-срез (8 декабря 2026 UTC):** 4 543 правила RU, 44 BLOCK, 27 EPICGAMES, 18 категорий. Auto-Promotion работает в режиме apply; последний проверенный [ежедневный цикл](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/48030688359) завершился успешно, без новых допустимых автоправок. Номерной [v11.21](https://github.com/SpeedeMiner/Geosite-ru-light/releases/tag/v11.21) — отдельный исторический снимок: 4 619 правил RU. См. [паспорт проекта](docs/project-passport.md) для SHA, статусов и границ доказательств.
+**Проверенный rolling-срез (9 декабря 2026 UTC):** 4 543 правила RU, 44 BLOCK, 27 EPICGAMES, 18 категорий. R10.9 внедрён; [полный ручной live-цикл](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/48339642959) success: 75/75 VPN-целей, 81/81 SHA-256 доставки, State обновлён. Auto-Promotion настроен на apply, полный ручной режим принудительно dry-run; допустимых правок нет. Production atomic apply/recovery R10.9 и post-merge schedule ещё не подтверждены. Номерной [v11.21](https://github.com/SpeedeMiner/Geosite-ru-light/releases/tag/v11.21) — отдельный исторический снимок: 4 619 правил RU. См. [паспорт проекта](docs/project-passport.md) и [журнал приёмки](docs/audit/progress.md).
 
 ## Что отличает проект
 

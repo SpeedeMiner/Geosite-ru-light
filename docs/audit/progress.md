@@ -1,5 +1,18 @@
 # Журнал аудита Geosite-ru-light
 
+## Production R10.9 — подтверждение публикации и полного ручного цикла (9 декабря 2026 UTC)
+
+**Актуальный статус:** R10.9 внедрён; регрессия публикации закрыта; полный live-цикл вручную подтверждён. Окончательная приёмка atomic production apply/recovery остаётся открытой. Это не доказательство нового schedule или реального изменения правил через atomic CAS.
+
+- PR [#114](https://github.com/SpeedeMiner/Geosite-ru-light/pull/114) merged `cbdbbafc12f3fc827043e275d047d2bc644c1806`; [#115](https://github.com/SpeedeMiner/Geosite-ru-light/pull/115) merged `3d874c36cd031595dda17aa37b24cb15cd9a03c3`; [#116](https://github.com/SpeedeMiner/Geosite-ru-light/pull/116) merged `93a12f74063e2237c6299c1ce2e3371e1c678e20`. Все финальные PR CI success; первоначальная ошибка устаревшего теста и отдельный YAML launcher исправлены.
+- [Регрессия](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/48335752111) на GitHub: skipped recovery → successful build/publish/post-publish/assert-chain. [Production push](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/48337475483) подтвердил ALLOWED=true, IDENTICAL=false, publish/post-publish/publication-check success и 81/81 SHA-256. Locked reports опубликованы, DAT не изменился. [Повторный push](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/48339184891) подтвердил verified no-op: ALLOWED=true, IDENTICAL=true, publish/post-publish skipped, publication-check success. [Launcher](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/48339184708) success; повторно не запускать.
+- [Полный ручной live cycle](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/48339642959), workflow_dispatch, exact source `93a12f74063e2237c6299c1ce2e3371e1c678e20`, success. Build 15:42:11Z → promotion завершён 15:54:52Z (761 s, от начала build; не полное wall time от создания). 329 Python tests, live freshness true, semantic gate passed, zero delta across 18 categories. Publish, post-publish, publication-check, corporate audit, weekly review, VPN kit/plan, 4 shards, collect, quarantine, auto-promotion success; recovery и schedule-alert skipped штатно. 75/75 hosts с двумя verified distinct RU ASN, skipped=0, integrity_errors=0. 27 новых/27 pending research, 40 candidates, 35 archived, 67 deferred в плане. Quarantine 74 newly recorded cycles, 250 tracked; [State](https://github.com/SpeedeMiner/Geosite-ru-light/tree/d5b07001b7179ba5a0e46a1f84a9cd11b25ee425) schema 2, commit `d5b07001b7179ba5a0e46a1f84a9cd11b25ee425`, файл data/domain-verification-state.json. Configured apply, effective dry-run; no eligible changes, no promotion refs written. [Promotion artifact](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/48339642959/artifacts/16305140111), [quarantine receipt](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/48339642959/artifacts/16305170028), [source observations](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/48339642959/artifacts/16303820487).
+- Rolling ID 397106518, source `93a12f74063e2237c6299c1ce2e3371e1c678e20`, 43 assets, DAT 113036 bytes SHA `ba098e91e33193ebb248a195f1fea7362662e45ad6ae8d3ac716fddc8e98b108`. Delivery job 148434347489: 81/81 real downloads. Release branch `32ee1093eb5e009cbd707786c5285c3785133cb4` unchanged. Live reports restored live-input digests categories `b611de68981206a0dc23f354d1bc0fa0a651fbde56ebd97f463ed7ef86967db2`, new_sources `3dcafd481a87f1aaac230d1ec5d418cbf8fa277918b67764fe85a7df6605dd9b`. Locked hashes differ legitimately (v2fly transtelecom removed and w1zardz changed); no DAT change. 157/157 is historical pre-fix evidence only, not a fresh 157-check of this run.
+- ACTIVE, transaction and completion refs absent at post-run check. No post-rollout schedule; full manual always forces dry-run. Do not manufacture eligible changes or a production fault for acceptance. Remaining: first actual schedule recovery disposition and full cycle; actual eligible atomic apply and completion, or explicitly defer capability proof until eligible evidence exists. Recovery not exercised in production; schema 3 remains deferred. 761 s manual vs 367 s pre-rollout schedule is not controlled benchmark; locked paired benchmark -36.07% is separate. Do not claim production speedup from these timings.
+- Open historical PRs #72/#60/#46/#45 unchanged. Documentation only; no new source-lock, rule or State modifications by this documentation update.
+
+---
+
 Этот файл — восстановленная точка продолжения после прерванной облачной задачи Codex; оригинальный неопубликованный журнал недоступен. Рабочая ветка `docs/current-architecture-audit`, основана на `e281cb8529f845fec6aeb9e698ae310038610b68`. Статус: этапы 1–5 завершены в указанном объёме; PR #71 остаётся Draft. Перед merge проверить CI точного финального head и ограничения отчёта этапа 5.
 
 ## Источники истины и сохранённые результаты
@@ -36,7 +49,7 @@
 
 ---
 
-## Актуальная точка продолжения — R10.9, 9 декабря 2026
+## Историческая точка продолжения — R10.9 до merge, 9 декабря 2026
 
 **Статус: разработка R1–R10.9 и изолированные испытания завершены; production-внедрение не выполнено.** Этот раздел актуальнее исторической записи об архитектурном аудите PR #71 выше; не изменяет статус и назначение того PR.
 

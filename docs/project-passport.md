@@ -1,6 +1,6 @@
 # Паспорт проекта Geosite-ru-light
 
-Проверенный срез: 8 декабря 2026 UTC, main [e281cb85](https://github.com/SpeedeMiner/Geosite-ru-light/commit/e281cb8529f845fec6aeb9e698ae310038610b68). Документ описывает контракт этого среза, а не live-статус будущих запусков. Предыдущий [паспорт от 5 декабря](https://github.com/SpeedeMiner/Geosite-ru-light/blob/e281cb8529f845fec6aeb9e698ae310038610b68/docs/project-passport.md) сохранён в истории Git.
+Проверенный срез: 9 декабря 2026 UTC, кодовый main [93a12f74](https://github.com/SpeedeMiner/Geosite-ru-light/commit/93a12f74063e2237c6299c1ce2e3371e1c678e20), после PR #114–116. Документ описывает контракт этого среза, а не live-статус будущих запусков. Исторические показатели атрибуции и State за 8 декабря сохранены с датой.
 
 ## 1. Назначение и границы
 
@@ -19,13 +19,13 @@ GeoSite RU Light — управляемая доменная база разде
 | RU MRS SHA-256 | `d89db439e56dd9eebfdcd2d979c4ee6ed397330dcdf030feb3db37116a46bd56` |
 | Numbered | [v11.21](https://github.com/SpeedeMiner/Geosite-ru-light/releases/tag/v11.21), 4619 RU, DAT 114562 байта |
 | Независимый policy floor | v11.5 |
-| Последний подтверждённый schedule | [48030688359](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/48030688359), success |
-| CI | 180 Python tests, Go/uTLS tests, 222 golden assertions (74 × 3) |
-| VPN / доставка | 74/74 целей с 2 RU ASN; 81/81 загрузок |
-| Auto-Promotion | apply, последняя проверка no eligible changes |
-| State | [27681088](https://github.com/SpeedeMiner/Geosite-ru-light/tree/27681088c073ec6f018919c1748d0a0f8350da27), schema 2, 2026-12-08 UTC |
+| Исторический schedule до R10.9 | [48030688359](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/48030688359), success |
+| Полный ручной цикл R10.9 | [48339642959](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/48339642959), success; 329 Python tests |
+| VPN / доставка | 75/75 целей с 2 RU ASN; 81/81 загрузок |
+| Auto-Promotion | configured apply, manual effective dry-run, no eligible changes |
+| State | [d5b07001](https://github.com/SpeedeMiner/Geosite-ru-light/tree/d5b07001b7179ba5a0e46a1f84a9cd11b25ee425), schema 2, 250 tracked, 74 newly recorded cycles, 2026-12-09 UTC |
 
-Numbered v11.21 — не текущий rolling. Live candidate 4552, одобренная projection 4543: девять новых правил оставлены исследованием. Публикация может изменять metadata и другие файлы без изменения DAT. SHA берутся из release metadata и проверенных CI, не из предполагаемой новой сборки.
+Numbered v11.21 — не текущий rolling. Исторический live candidate 8 декабря: 4552, одобренная projection 4543. Последний ручной live gate 9 декабря прошёл, semantic delta 0. Публикация может изменять metadata и другие файлы без изменения DAT. SHA берутся из release metadata и проверенных CI, не из предполагаемой новой сборки.
 
 ## 3. Входы и вклад
 
@@ -41,7 +41,9 @@ Corporate discovery: CORE policy/ASN, CT/SAN и seeds формируют исс�
 
 ## 5. State и применение
 
-| Статус | Число на срезе |
+Историческое распределение State за 8 декабря (215 записей); актуальный State содержит 250 записей, распределение по статусам здесь не пересчитано.
+
+| Статус | Число на 8 декабря |
 | --- | ---: |
 | quarantined | 192 |
 | active | 12 |
@@ -68,6 +70,8 @@ Ready не означает approval. Положительные кандида�
 | Release | [publisher](../tools/publish_geosite_release.sh), [delivery](../tools/verify_geosite_distribution.py), [recovery](release-recovery.md) |
 
 ## 7. Завершённые этапы и оставшиеся ограничения
+
+R10.9 и исправления #115/#116 внедрены. Реальная публикация и verified no-op проверены; полный ручной live-цикл прошёл (761 s от build до promotion). Новый schedule и фактический atomic apply/recovery ещё не доказаны. Не путать dry-run с apply. Подробные ссылки и SHA — [журнал приёмки](audit/progress.md).
 
 Модернизация внедрена, не только запланирована: daily rotation, CT/CORE, uTLS, strict trust fallback, state и exact apply. [PR68](https://github.com/SpeedeMiner/Geosite-ru-light/pull/68) — bounded VPN selection; [PR69](https://github.com/SpeedeMiner/Geosite-ru-light/pull/69) — isolation test env; [PR70](https://github.com/SpeedeMiner/Geosite-ru-light/pull/70) — strict manual/schedule guards. История: [pipeline modernization](pipeline-modernization.md). Новых воспроизведённых P0/P1 в статическом аудите нет. Это не гарантия отсутствия дефектов. T01–T08 и границы проверки — [технический отчёт](audit/stage-3-architecture.md), [runbook](operations.md).
 
