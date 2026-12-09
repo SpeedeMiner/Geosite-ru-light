@@ -319,11 +319,30 @@ def apply_active(transaction_id):
 
 
 
+def recovery_context(tx, record, env):
+    """Explicit main dispatch, never spoof the original CI run identity."""
+    if env.get("GEOSITE_RECOVERY_MODE") != "true":
+        return False
+    require(env.get("GITHUB_REF") == MAIN and env.get("GITHUB_EVENT_NAME") == "workflow_dispatch"
+            and env.get("GITHUB_SHA") == record["target_main"]
+            and record.get("schema_version") == 2, "recovery requires committed main dispatch and v2 journal")
+    checked(re.compile(r"[1-9][0-9]*"), env.get("GITHUB_RUN_ID"))
+    checked(re.compile(r"[1-9][0-9]*"), env.get("GITHUB_RUN_ATTEMPT"))
+    event = json.loads(bounded_file(Path(env["GITHUB_EVENT_PATH"])).decode("utf-8"))
+    inputs = event.get("inputs", {})
+    require(inputs.get("recovery_transaction") == tx and
+            all(inputs.get(k, "false") in (False, "false") for k in
+                ("full_weekly_run", "promotion_publish_only")),
+            "explicit exclusive recovery dispatch required")
+    return True
+
+
 def authorize_publication(bundle, env=None):
     """Normal publishers must be idle; active publishers must match all pins."""
     env = os.environ if env is None else env
     tx = env.get("GEOSITE_PROMOTION_TRANSACTION")
     if tx is None:
+        require(env.get("GEOSITE_RECOVERY_MODE") != "true", "recovery requires transaction ID")
         require_idle()
         return None
     checked(SHA, tx)
@@ -331,10 +350,14 @@ def authorize_publication(bundle, env=None):
     require(active_tx == tx and env.get("GITHUB_REF") == MAIN
             and env.get("GEOSITE_ROLLING_ONLY") == "true"
             and all(env.get(k) == record[v] for k, v in (
-                ("GITHUB_SHA", "target_main"), ("GITHUB_EVENT_NAME", "event"),
-                ("GITHUB_RUN_ID", "run_id"), ("GITHUB_RUN_ATTEMPT", "run_attempt"),
-                ("BUNDLE_SHA", "bundle_sha256"), ("CANDIDATE_SHA", "dat_sha256"),
-                ("ROLLING_SHA", "rolling_sha256"))), "publication identity mismatch")
+                ("GITHUB_SHA", "target_main"), ("BUNDLE_SHA", "bundle_sha256"),
+                ("CANDIDATE_SHA", "dat_sha256"), ("ROLLING_SHA", "rolling_sha256"))),
+            "publication identity mismatch")
+    recovering = recovery_context(tx, record, env)
+    if not recovering:
+        require(all(env.get(k) == record[v] for k, v in (
+            ("GITHUB_EVENT_NAME", "event"), ("GITHUB_RUN_ID", "run_id"),
+            ("GITHUB_RUN_ATTEMPT", "run_attempt"))), "publication identity mismatch")
     require(observe(record) == "BOTH_COMMITTED_UNVERIFIED",
             "publication requires both exact target refs")
     bundle_bytes(bundle, record)
@@ -385,8 +408,11 @@ def complete_active(transaction_id, bundle):
     check leaves ACTIVE and the immutable journal intact for future recovery.
     """
     tx, commit, record = read_active()
-    require(tx == transaction_id and os.environ.get("GITHUB_SHA") == record["base_main"],
-            "completion requires the initiating run")
+    require(tx == transaction_id, "completion transaction identity mismatch")
+    recovering = recovery_context(tx, record, os.environ)
+    if not recovering:
+        require(os.environ.get("GITHUB_SHA") == record["base_main"],
+                "completion requires the initiating run")
     env = dict(os.environ, GITHUB_SHA=record["target_main"],
                GEOSITE_PROMOTION_TRANSACTION=tx, GEOSITE_ROLLING_ONLY="true",
                BUNDLE_SHA=record["bundle_sha256"], CANDIDATE_SHA=record["dat_sha256"],
@@ -394,6 +420,8 @@ def complete_active(transaction_id, bundle):
     require(authorize_publication(bundle, env) == (tx, commit, record), "completion identity changed")
     repo = os.environ["GITHUB_REPOSITORY"]
     before = delivery_snapshot(record, bundle, repo)
+    if record["schema_version"] == 2:
+        require(before["release_id"] == record["release_baseline"]["release_id"], "completion release ID changed")
     counts = verify_distribution(bundle / SEAL, record["bundle_sha256"],
                                  repo, os.environ["GITHUB_STEP_SUMMARY"])
     require(counts == {"release": 43, "cdn": 38}, "incomplete delivery verification")
@@ -404,6 +432,9 @@ def complete_active(transaction_id, bundle):
                       target_state=record["target_state"], bundle_sha256=record["bundle_sha256"],
                       dat_sha256=record["dat_sha256"], run_id=record["run_id"],
                       run_attempt=record["run_attempt"], downloads=counts, **before)
+    if recovering:
+        completion.update(recovery_run_id=os.environ["GITHUB_RUN_ID"],
+                          recovery_run_attempt=os.environ["GITHUB_RUN_ATTEMPT"])
     raw = canonical(completion)
     ref = COMPLETED + tx
     require(remote_sha(ref) is None, "completion marker already exists")
@@ -584,16 +615,76 @@ def recovery_preflight(transaction_id, destination):
     return dict(transaction_id=tx, journal_commit=commit, bundle_sha256=record["bundle_sha256"], **result)
 
 
+
+def recovery_check(bundle, metadata_path=None, env=None):
+    """Recheck the actual release snapshot used by the publisher."""
+    env = os.environ if env is None else env
+    authorized = authorize_publication(bundle, env)
+    require(authorized is not None, "recovery requires active transaction")
+    tx, commit, record = authorized
+    require(recovery_context(tx, record, env), "recovery dispatch required")
+    candidate = manifest(bundle / SEAL, record["bundle_sha256"])
+    repo = env["GITHUB_REPOSITORY"]
+    metadata = release_metadata(repo)
+    if metadata_path is not None:
+        supplied = json.loads(bounded_file(metadata_path).decode("utf-8"))
+        require(supplied.get("id") == metadata["id"] and asset_map(supplied) == asset_map(metadata),
+                "publisher release snapshot changed")
+    tag, raw = remote_sha(ROLLING_TAG), remote_sha(RELEASE)
+    checked(OID, raw)
+    git("fetch", "--no-tags", "origin", RELEASE, remote=True)
+    result = classify_release(record, candidate, metadata, tag, raw)
+    current = release_metadata(repo)
+    require(remote_sha(ACTIVE) == commit and observe(record) == "BOTH_COMMITTED_UNVERIFIED"
+            and remote_sha(ROLLING_TAG) == tag and remote_sha(RELEASE) == raw
+            and current["id"] == metadata["id"] and asset_map(current) == asset_map(metadata),
+            "remote state changed during recovery check")
+    return result
+
+
+def recover_active(transaction_id):
+    """Resume delivery only, from a new explicitly authorized main dispatch."""
+    tx, commit, record = read_active()
+    require(tx == transaction_id and recovery_context(tx, record, os.environ),
+            "explicit recovery dispatch required")
+    require(observe(record) == "BOTH_COMMITTED_UNVERIFIED",
+            "recovery requires both target refs; manual reconciliation required")
+    require(remote_sha(COMPLETED + tx) is None, "completion marker already exists")
+    root = Path(__file__).resolve().parent.parent
+    require(Path.cwd() == root and git("rev-parse", "HEAD") == record["target_main"],
+            "recovery must execute from the exact target main checkout")
+    env = dict(os.environ, GEOSITE_PROMOTION_TRANSACTION=tx, GEOSITE_ROLLING_ONLY="true",
+               BUNDLE_SHA=record["bundle_sha256"], CANDIDATE_SHA=record["dat_sha256"],
+               ROLLING_SHA=record["rolling_sha256"])
+    with TemporaryDirectory(prefix="promotion-recovery-") as tmp:
+        bundle = Path(tmp) / "bundle"
+        restore_bundle(commit, tx, bundle)
+        recovery_check(bundle, env=env)
+        subprocess.run(["bash", "tools/publish_geosite_release.sh", str(bundle)],
+                       cwd=root, env=env, check=True, timeout=900)
+        recovery_check(bundle, env=env)
+        done = complete_active(tx, bundle)
+    print("RECOVERY verified " + tx + " completion=" + done)
+    return done
+
+
 if __name__ == "__main__":
     import argparse
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=("guard", "authorize-publication", "recovery-preflight"))
+    parser.add_argument("mode", choices=("guard", "authorize-publication", "recovery-preflight", "recovery-check", "recover"))
     parser.add_argument("--transaction-id")
+    parser.add_argument("--metadata", type=Path)
     parser.add_argument("bundle", type=Path, nargs="?")
     args = parser.parse_args()
     if args.mode == "guard":
         require_idle()
         print("Promotion journal: no active transaction")
+    elif args.mode == "recover":
+        recover_active(checked(SHA, args.transaction_id))
+    elif args.mode == "recovery-check":
+        if args.bundle is None:
+            parser.error("recovery-check requires bundle")
+        print(recovery_check(args.bundle, args.metadata)["release_commit"])
     elif args.mode == "recovery-preflight":
         if args.bundle is None or args.transaction_id is None:
             parser.error("recovery-preflight requires a new bundle directory and --transaction-id")
