@@ -804,6 +804,7 @@ jobs:
         timeout-minutes: 10
         env:
           VPN_REPORT_SHA256: ${{ needs.weekly-vpn-collect.outputs.report_sha256 }}
+          VPN_CYCLE_KEY: ${{ needs.build.outputs.cycle_date }}
           GH_TOKEN: ${{ github.token }}
           GH_PROMPT_DISABLED: "1"
           GIT_TERMINAL_PROMPT: "0"
@@ -815,6 +816,7 @@ jobs:
         timeout-minutes: 5
         env:
           VPN_REPORT_SHA256: ${{ needs.weekly-vpn-collect.outputs.report_sha256 }}
+          VPN_CYCLE_KEY: ${{ needs.build.outputs.cycle_date }}
           STATE_RECEIPT_SHA256: ${{ steps.prepare_state.outputs.receipt_sha256 }}
           GH_TOKEN: ${{ github.token }}
           GH_PROMPT_DISABLED: "1"
