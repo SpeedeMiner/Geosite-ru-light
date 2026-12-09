@@ -440,6 +440,78 @@ class JournalTest(unittest.TestCase):
             journal.recovery_preflight(tx,self.work.parent/"restored")
         self.assertEqual(journal.remote_sha(journal.ACTIVE),commit)
 
+    def recovery_env(self, tx):
+        event = self.work.parent/"event.json"
+        event.write_text(json.dumps({"inputs":{"recovery_transaction":tx,
+                                               "full_weekly_run":"false",
+                                               "promotion_publish_only":"false"}}))
+        return dict(self.publication_env(tx), GEOSITE_RECOVERY_MODE="true",
+                    GITHUB_EVENT_NAME="workflow_dispatch",GITHUB_RUN_ID="456",
+                    GITHUB_RUN_ATTEMPT="2",GITHUB_EVENT_PATH=str(event),
+                    GITHUB_REPOSITORY="fixture/repo",
+                    GITHUB_STEP_SUMMARY=str(self.work.parent/"summary"))
+
+    def test_recovery_cross_run_requires_exact_dispatch_and_committed_refs(self):
+        _, metadata, _, raw = self.recovery_fixture()
+        tx, commit = self.activate_recovery_fixture(metadata)
+        env = self.recovery_env(tx)
+        with self.assertRaisesRegex(ValueError,"both exact target refs"):
+            journal.authorize_publication(self.bundle,env)
+        self.apply_active(tx)
+        for key,value in (("GITHUB_EVENT_NAME","pull_request"),
+                          ("GITHUB_REF","refs/heads/topic"),
+                          ("GITHUB_SHA",self.record["base_main"]),
+                          ("GEOSITE_RECOVERY_MODE","false"),
+                          ("GITHUB_RUN_ID","bad")):
+            with self.subTest(key=key),self.assertRaises(ValueError):
+                journal.authorize_publication(self.bundle,dict(env,**{key:value}))
+        event=Path(env["GITHUB_EVENT_PATH"])
+        original=event.read_text()
+        for key,value in (("recovery_transaction","f"*64),("full_weekly_run","true"),
+                          ("promotion_publish_only","true")):
+            data=json.loads(original);data["inputs"][key]=value
+            event.write_text(json.dumps(data))
+            with self.assertRaisesRegex(ValueError,"exclusive recovery"):
+                journal.authorize_publication(self.bundle,env)
+        event.write_text(original)
+        partial=copy.deepcopy(metadata)
+        partial["assets"]=[a for a in partial["assets"] if a["name"]!="geosite_RU.dat"]
+        supplied=self.work.parent/"metadata.json"
+        supplied.write_text(json.dumps(partial))
+        with patch.object(journal,"release_metadata",return_value=partial):
+            result=journal.recovery_check(self.bundle,supplied,env)
+            self.assertTrue(result["dat_missing"])
+            self.assertEqual(result["release_commit"],raw)
+            supplied.write_text(json.dumps(metadata))
+            with self.assertRaisesRegex(ValueError,"publisher release snapshot changed"):
+                journal.recovery_check(self.bundle,supplied,env)
+        self.assertEqual(journal.remote_sha(journal.ACTIVE),commit)
+
+    def test_recovery_completion_records_new_run_and_retains_lock_on_failed_delivery(self):
+        _, metadata, _, raw = self.recovery_fixture()
+        tx, commit = self.activate_recovery_fixture(metadata)
+        self.apply_active(tx)
+        # GitHub/CDN transport is mocked, not the journal or completion Git writes.
+        self.git("push","--force","origin",self.record["target_main"]+":"+journal.ROLLING_TAG)
+        snapshot=dict(release_id=metadata["id"],release_commit=raw,
+                      tag_commit=self.record["target_main"])
+        with patch.dict(os.environ,self.recovery_env(tx)), \
+                patch.object(journal,"delivery_snapshot",return_value=snapshot), \
+                patch.object(journal,"verify_distribution",return_value={"release":43,"cdn":37}):
+            with self.assertRaisesRegex(ValueError,"incomplete delivery"):
+                journal.complete_active(tx,self.bundle)
+        self.assertEqual(journal.remote_sha(journal.ACTIVE),commit)
+        self.assertIsNone(journal.remote_sha(journal.COMPLETED+tx))
+        with patch.dict(os.environ,self.recovery_env(tx)), \
+                patch.object(journal,"delivery_snapshot",return_value=snapshot), \
+                patch.object(journal,"verify_distribution",return_value={"release":43,"cdn":38}):
+            done=journal.complete_active(tx,self.bundle)
+        proof=json.loads(journal.blob(done,"delivery.json"))
+        self.assertEqual(proof["run_id"],self.record["run_id"])
+        self.assertEqual(proof["recovery_run_id"],"456")
+        self.assertEqual(proof["recovery_run_attempt"],"2")
+        journal.require_idle()
+
 
 if __name__ == "__main__":
     unittest.main()
