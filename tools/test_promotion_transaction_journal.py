@@ -144,6 +144,83 @@ class JournalTest(unittest.TestCase):
         tx, commit = self.prepare()
         self.assertEqual(journal.fetch_record(tx), (commit, self.record))
 
+    def activate(self):
+        with patch.dict(os.environ, self.env):
+            return journal.persist_prepared(self.record, self.bundle, activate=True)
+
+    def apply_active(self, tx):
+        with patch.dict(os.environ, self.env):
+            return journal.apply_active(tx)
+
+    def test_active_guard_and_atomic_apply(self):
+        journal.require_idle()
+        tx, commit = self.activate()
+        self.refs_unchanged()
+        self.assertEqual(journal.read_active(), (tx, commit, self.record))
+        self.assertEqual(self.activate(), (tx, commit))
+        with self.assertRaisesRegex(ValueError, "unfinished promotion"):
+            journal.require_idle()
+        with patch.dict(os.environ, dict(self.env, GITHUB_RUN_ATTEMPT="2")):
+            with self.assertRaisesRegex(ValueError, "exact trusted initiating run"):
+                journal.apply_active(tx)
+        self.refs_unchanged()
+        self.assertEqual(self.apply_active(tx),
+                         (self.record["target_main"], self.record["target_state"]))
+        self.assertEqual(journal.observe(self.record), "BOTH_COMMITTED_UNVERIFIED")
+        self.assertEqual(journal.remote_sha(journal.ACTIVE), commit)
+        with self.assertRaisesRegex(ValueError, "unfinished promotion"):
+            journal.require_idle()
+        with self.assertRaisesRegex(ValueError, "no longer match"):
+            self.apply_active(tx)
+
+    def test_atomic_ref_update_rejected_by_one_ref_hook(self):
+        tx, commit = self.activate()
+        hook = self.remote / "hooks" / "update"
+        hook.write_text("#!/bin/sh\n[ \"$1\" != '" + journal.REF + "' ]\n")
+        hook.chmod(0o700)
+        with self.assertRaisesRegex(RuntimeError, "git push failed"):
+            self.apply_active(tx)
+        self.refs_unchanged()
+        self.assertEqual(journal.remote_sha(journal.ACTIVE), commit)
+        hook.unlink()
+        self.assertEqual(self.apply_active(tx),
+                         (self.record["target_main"], self.record["target_state"]))
+
+    def test_atomic_activation_failure_does_not_create_partial_journal(self):
+        hook = self.remote / "hooks" / "update"
+        hook.write_text("#!/bin/sh\n[ \"$1\" != '" + journal.ACTIVE + "' ]\n")
+        hook.chmod(0o700)
+        with self.assertRaisesRegex(RuntimeError, "git push failed"):
+            self.activate()
+        self.refs_unchanged()
+        journal.require_idle()
+        self.assertIsNone(journal.remote_sha(journal.PREFIX + journal.identity(self.record)))
+
+    def test_second_activation_blocked_and_bad_pointer_fails_closed(self):
+        tx, commit = self.activate()
+        other = dict(self.record, run_attempt="2")
+        with patch.dict(os.environ, dict(self.env, GITHUB_RUN_ATTEMPT="2")):
+            with self.assertRaisesRegex(ValueError, "unfinished promotion"):
+                journal.persist_prepared(other, self.bundle, activate=True)
+        self.assertIsNone(journal.remote_sha(journal.PREFIX + journal.identity(other)))
+        self.assertEqual(journal.remote_sha(journal.ACTIVE), commit)
+        # Simulate corruption by a privileged external writer, not by the journal.
+        self.git("push", "--force", "origin", self.record["base_main"] + ":" + journal.ACTIVE)
+        with self.assertRaisesRegex(ValueError, "unfinished promotion"):
+            journal.require_idle()
+        with self.assertRaises((RuntimeError, ValueError)):
+            journal.read_active()
+        self.refs_unchanged()
+
+    def test_activation_lost_confirmation_preserves_lock(self):
+        with patch.object(journal, "fetch_record", side_effect=RuntimeError("lost confirmation")):
+            with self.assertRaisesRegex(RuntimeError, "lost confirmation"):
+                self.activate()
+        self.refs_unchanged()
+        self.assertIsNotNone(journal.remote_sha(journal.ACTIVE))
+        tx, commit = self.activate()
+        self.assertEqual(journal.read_active(), (tx, commit, self.record))
+
 
 if __name__ == "__main__":
     unittest.main()
