@@ -1040,6 +1040,7 @@ jobs:
         with:
           artifact-ids: ${{ steps.toolkit_upload.outputs.artifact-id }}
           path: ${{ runner.temp }}/vpn-kit-roundtrip
+          merge-multiple: true
       - name: Clear partial download and allow artifact visibility to converge
         if: github.event_name == 'pull_request' && steps.toolkit_download_first.outcome == 'failure'
         run: |
@@ -1054,6 +1055,7 @@ jobs:
         with:
           artifact-ids: ${{ steps.toolkit_upload.outputs.artifact-id }}
           path: ${{ runner.temp }}/vpn-kit-roundtrip
+          merge-multiple: true
       - name: Clear partial retry and wait for final attempt
         if: github.event_name == 'pull_request' && steps.toolkit_download_second.outcome == 'failure'
         run: |
@@ -1066,6 +1068,7 @@ jobs:
         with:
           artifact-ids: ${{ steps.toolkit_upload.outputs.artifact-id }}
           path: ${{ runner.temp }}/vpn-kit-roundtrip
+          merge-multiple: true
       - name: Verify downloaded toolkit before execution
         if: github.event_name == 'pull_request'
         env:

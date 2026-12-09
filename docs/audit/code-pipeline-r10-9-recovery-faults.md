@@ -119,3 +119,21 @@ CDN); release 397106518, raw 32ee1093eb5e009cbd707786c5285c3785133cb4,
 tag e281cb8529f845fec6aeb9e698ae310038610b68, stable snapshot.
 The actual stale floating CDN experiment remains failed (37/38);
 no claim of forced convergence or full remote journal replay.
+
+### R10.9 remote journal replay and artifact layout
+Run 48317054555 passed all six stages using actual isolated GitHub refs:
+atomic journal/ACTIVE creation, clean repository restore of all 43 assets
+and seal, atomic main/state apply, retained ACTIVE with simulated 37/38
+CDN, atomic completion and idempotent acknowledgement with simulated
+38/38, and cleanup. GitHub API independently confirmed no remaining
+refs under refs/heads/r10-9-journal-. This is real remote journal transport,
+not real end-to-end release delivery or production branch permissions.
+At a17023a, parking/watchdog/source-lock/build job passed; workflow
+48316661801 failed only in toolkit verification. Exact artifact
+16292111225 initially unavailable; second attempt succeeded after 5 s,
+with matching ZIP SHA256 0071d259a80b261b9d38688677b635d69f49fea8ad58ea49868e908d995d6790.
+The pinned download action extracted ID-selected artifact into a named
+subdirectory, whereas sealed toolkit verifier expects the root. Set
+merge-multiple: true on all three exact-ID downloads (one artifact only).
+Original manifest/contents verification remains mandatory; no production
+VPN or publishing changes. New CI pending.
