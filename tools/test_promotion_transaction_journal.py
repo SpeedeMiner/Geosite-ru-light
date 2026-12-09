@@ -10,7 +10,7 @@ import unittest
 from unittest.mock import patch
 
 import promotion_transaction_journal as journal
-from apply_auto_promotion import state_commit
+from apply_auto_promotion import state_commit,apply_files,digest as state_digest,LOCAL,APPROVED
 from routing_assertions import CATEGORIES
 
 
@@ -36,7 +36,11 @@ class JournalTest(unittest.TestCase):
         state_path=Path(journal.STATE)
         state_path.parent.mkdir(parents=True)
         state_path.write_text(json.dumps({"schema_version":1,"domains":{}}))
-        self.git("add", "seed", journal.STATE)
+        for name in (LOCAL,APPROVED):
+            path=Path(name)
+            path.parent.mkdir(parents=True,exist_ok=True)
+            path.write_text("# seed\n")
+        self.git("add", "seed", journal.STATE, LOCAL, APPROVED)
         self.git("commit", "-m", "base")
         base = self.git("rev-parse", "HEAD")
         self.git("remote", "add", "origin", str(self.remote))
@@ -64,16 +68,22 @@ class JournalTest(unittest.TestCase):
                        validation="full_build_and_semantic_gate_passed",
                        validated_dat_sha256=dat, validated_bundle_sha256=journal.digest(seal),
                        rolling_sha256="a"*64, cycle_key="2026-12-08",
-                       promotions=[{"host": "fixture.example"}], exclusions=[])
+                       state_sha256=state_digest(source),blocked_by_cap=False,
+                       previous_cycle_usage={"promotions":0,"exclusions":0},
+                       promotions=[{"host": "fixture.example","rule":"full:fixture.example",
+                                    "state_row_sha256":state_digest(source["domains"]["fixture.example"])}],
+                       exclusions=[])
         path = Path(journal.RECEIPT_DIR) / (tip + ".json")
         path.parent.mkdir(parents=True)
         raw = journal.canonical(receipt)
         path.write_bytes(raw)
-        self.git("add", str(path))
+        apply_files(Path.cwd(),receipt)
+        self.git("add", str(path),LOCAL,APPROVED)
         self.git("commit", "-m", "target main")
         main = self.git("rev-parse", "HEAD")
         target = copy.deepcopy(source)
-        target["domains"]["fixture.example"].update(quarantine_status="promoted", applied_commit=main)
+        target["domains"]["fixture.example"].update(quarantine_status="promoted", applied_commit=main,
+            applied_at="2026-12-08T09:40:00+00:00")
         state = state_commit(tip, target)
         self.record = dict(schema_version=1, phase="PREPARED", base_main=base,
                            base_state=tip, target_main=main, target_state=state,
@@ -671,6 +681,52 @@ class JournalTest(unittest.TestCase):
         Path(env["GITHUB_EVENT_PATH"]).write_text(json.dumps({"inputs":{"recovery_transaction":tx}}))
         with self.assertRaisesRegex(ValueError,"exclusive scheduled recovery"):
             journal.recovery_context(tx,self.record,env,prepared=True)
+
+    def test_v2_target_state_unreceipted_mutation_rejected(self):
+        _,metadata,_,_=self.recovery_fixture()
+        target=json.loads(journal.blob(self.record["target_state"],journal.STATE))
+        target["domains"]["fixture.example"]["last_asns"]=["12389","99999"]
+        self.record["target_state"]=state_commit(self.record["base_state"],target)
+        with self.assertRaisesRegex(ValueError,"unreceipted changes"):
+            journal.validate_targets(self.record)
+        self.refs_unchanged()
+
+    def test_v2_target_main_extra_file_or_edit_rejected(self):
+        self.recovery_fixture()
+        original=self.record["target_main"]
+        for name in ("seed",LOCAL):
+            with self.subTest(path=name):
+                self.git("reset","--hard",original)
+                with Path(name).open("a") as out:
+                    out.write("\nunauthorized.example\n")
+                self.git("add",name)
+                self.git("commit","--amend","--no-edit")
+                main=self.git("rev-parse","HEAD")
+                target=json.loads(journal.blob(self.record["target_state"],journal.STATE))
+                target["domains"]["fixture.example"]["applied_commit"]=main
+                self.record.update(target_main=main,
+                    target_state=state_commit(self.record["base_state"],target))
+                with self.assertRaisesRegex(ValueError,"target main"):
+                    journal.validate_targets(self.record)
+                self.refs_unchanged()
+
+    def test_v2_receipt_wrong_source_row_digest_rejected(self):
+        self.recovery_fixture()
+        path=Path(journal.RECEIPT_DIR)/(self.record["base_state"]+".json")
+        receipt=json.loads(path.read_text())
+        receipt["promotions"][0]["state_row_sha256"]="f"*64
+        path.write_bytes(journal.canonical(receipt))
+        self.git("add",str(path))
+        self.git("commit","--amend","--no-edit")
+        main=self.git("rev-parse","HEAD")
+        target=json.loads(journal.blob(self.record["target_state"],journal.STATE))
+        target["domains"]["fixture.example"]["applied_commit"]=main
+        self.record.update(target_main=main,
+            target_state=state_commit(self.record["base_state"],target),
+            receipt_sha256=journal.digest(path.read_bytes()))
+        with self.assertRaisesRegex(ValueError,"source row digest"):
+            journal.validate_targets(self.record)
+        self.refs_unchanged()
 
 
 if __name__ == "__main__":
