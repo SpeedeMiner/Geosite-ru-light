@@ -510,7 +510,9 @@ def execute(rolling,floor,output,apply=False):
             receipt["applied_commit"]=commit
             save()
             state_sha=state_commit(tip,mark_applied(state,receipt,commit))
-            descriptor=dict(schema_version=1,phase="PREPARED",base_main=base,base_state=tip,
+            release_baseline=journal.capture_baseline(receipt["rolling_sha256"])
+            descriptor=dict(schema_version=2,phase="PREPARED",base_main=base,base_state=tip,
+                            release_baseline=release_baseline,
                             target_main=commit,target_state=state_sha,
                             bundle_sha256=receipt["validated_bundle_sha256"],
                             dat_sha256=receipt["validated_dat_sha256"],
