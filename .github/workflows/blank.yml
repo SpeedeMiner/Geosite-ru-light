@@ -380,6 +380,26 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+      - name: Compare original and indexed release projection
+        if: github.event_name == 'pull_request' && github.head_ref == 'perf/r8-projection-index'
+        shell: bash
+        run: |
+          set -euo pipefail
+          go test ./tools/geosite-delta -run '^$' -bench '^BenchmarkProjectionReviewIndex$' -benchmem -benchtime=200ms -count=3
+          pinned=3aeef354ea9aae7c06753e77b4c286132fc1d096
+          git fetch --no-tags --depth=1 origin "$pinned"
+          test "$(git rev-parse FETCH_HEAD)" = "$pinned"
+          tmp="$(mktemp -d)"
+          trap 'git worktree remove --force "$tmp/base" 2>/dev/null || true; rm -rf "$tmp"' EXIT
+          git worktree add --detach "$tmp/base" "$pinned"
+          (cd "$tmp/base" && go build -o "$tmp/original-delta" ./tools/geosite-delta)
+          "$tmp/original-delta" project-release /tmp/geosite-ru-released.dat "$OUTPUT_FILE" "$tmp/original.dat" "$tmp/original.md" "$RU_APPROVED_MANIFEST" "$RU_REVIEW_DECISIONS"
+          /tmp/geosite-delta project-release /tmp/geosite-ru-released.dat "$OUTPUT_FILE" "$tmp/indexed.dat" "$tmp/indexed.md" "$RU_APPROVED_MANIFEST" "$RU_REVIEW_DECISIONS"
+          cmp "$tmp/original.dat" "$tmp/indexed.dat"
+          cmp "$tmp/original.md" "$tmp/indexed.md"
+          echo "PROJECTION_INDEX exact DAT and semantic report match pinned baseline"
+          sha256sum "$tmp/indexed.dat"
+
       - name: Golden routing assertions for DAT
         run: python3 tools/routing_assertions.py --dat "$OUTPUT_FILE"
 
