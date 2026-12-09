@@ -87,6 +87,18 @@ class GeoSiteSrsTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "checksum manifest"):
             verify_assets(self.out, NAMES)
 
+    def test_incorrect_offline_archive_fails_before_extraction(self):
+        import subprocess
+        archive = self.root / "sing-box.tar.gz"
+        archive.write_bytes(b"untrusted archive")
+        script = Path(__file__).with_name("build_geosite_srs.sh")
+        run = subprocess.run(
+            ["bash", script, "--sing-box-archive", archive, "--dat", self.dat,
+             "--output-dir", self.out], capture_output=True, text=True, check=False)
+        self.assertNotEqual(run.returncode, 0)
+        self.assertIn("FAILED", run.stdout)
+        self.assertFalse(self.out.exists())
+
     def test_exact_to_suffix_widening_blocks_all_output(self):
         def widen(cmd, check, timeout=None):
             self.fake_compiler(cmd, check)
