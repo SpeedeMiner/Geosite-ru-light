@@ -80,3 +80,45 @@ class FingerprintTests(unittest.TestCase):
     def test_missing_git_object_does_not_authorize_skip(self):
         with self.assertRaises(subprocess.CalledProcessError):
             attribution_scope("a"*40,self.base)
+
+
+    def test_observation_binds_materialized_inputs_and_policy(self):
+        from unittest.mock import patch
+        from fetch_geosite_sources import Source
+        import geosite_build_fingerprint as fp
+        self.write("local/ru.txt","domain:example.org")
+        self.write("local/block.txt","domain:blocked.example")
+        self.write("data/v11-approved-effective-ru.txt","full:example.org")
+        self.commit()
+        tree=Path("domain-list-community")
+        self.write("domain-list-community/LICENSE","fixture license")
+        self.write("domain-list-community/data/category-ru","domain:example.org")
+        subprocess.run(["git","-C",str(tree),"init","-b","main"],check=True,capture_output=True)
+        for args in (("config","user.name","fixture"),("config","user.email","fixture@example.org"),
+                     ("add","."),("commit","-m","data")):
+            subprocess.run(["git","-C",str(tree),*args],check=True,capture_output=True)
+        self.write("source.dat","source-v1")
+        self.write("filter","filter-v1")
+        self.write("delta","delta-v1")
+        with patch.object(fp,"sources",return_value=[Source("fixture","https://example.org/data",Path("source.dat"),1)]), \
+                patch.dict(os.environ,{"LOCAL_RU_INPUT_FILE":"local/ru.txt",
+                                        "LOCAL_BLOCK_INPUT_FILE":"local/block.txt",
+                                        "RU_APPROVED_MANIFEST":"data/v11-approved-effective-ru.txt",
+                                        "MIN_RU_RULES":"1"}):
+            first=fp.observe(Path("filter"),Path("delta"),"locked")
+            self.assertFalse(first["authorization"])
+            self.assertEqual(first,fp.observe(Path("filter"),Path("delta"),"locked"))
+            for name,new in (("source.dat","source-v2"),
+                             ("domain-list-community/data/category-ru","domain:other.org"),
+                             ("filter","filter-v2")):
+                with self.subTest(name=name):
+                    old=Path(name).read_text()
+                    self.write(name,new)
+                    self.assertNotEqual(first["fingerprint"],
+                                        fp.observe(Path("filter"),Path("delta"),"locked")["fingerprint"])
+                    self.write(name,old)
+            self.assertNotEqual(first["fingerprint"],
+                                fp.observe(Path("filter"),Path("delta"),"live")["fingerprint"])
+            self.write("local/ru.txt","domain:other.org")
+            with self.assertRaisesRegex(ValueError,"tracked build files changed"):
+                fp.observe(Path("filter"),Path("delta"),"locked")
