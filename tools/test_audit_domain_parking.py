@@ -81,6 +81,29 @@ class ParkingAuditTest(unittest.TestCase):
         self.assertEqual(result["status"], "inconclusive")
         self.assertEqual(len(attempts), 3)
 
+    def test_authoritative_expiry_fallback_is_narrow_and_fail_closed(self):
+        from audit_parking_followup import expiry_review
+        import copy
+        host = "xn--90aifd0az.shop"
+        row = {"host": host, "dns": {host+" NS": {"answer": "ns1.expired.reg.ru. ns2.expired.reg.ru."}},
+               "https": {"status": "TRANSFER_ERROR"}, "www_https": {"status": "TRANSFER_ERROR"},
+               "http_diagnostic": {"status": "EXPIRED_SIGNAL"}, "www_http_diagnostic": {"status": "EXPIRED_SIGNAL"},
+               "independent_rdap": {"status": "inconclusive"},
+               "parent_expiry_delegation": {"status": "expired_delegation", "matches": 2}}
+        self.assertEqual(expiry_review(row), "authoritative_delegation_and_notice")
+        for key, value in (("independent_rdap", {"status": "absent"}),
+                           ("parent_expiry_delegation", {"status": "expired_delegation", "matches": 1}),
+                           ("parent_expiry_delegation", {"status": "conflict", "matches": 2}),
+                           ("www_http_diagnostic", {"status": "TRANSFER_ERROR"}),
+                           ("http_diagnostic", {"status": "RESPONDED"}),
+                           ("https", {"status": "RESPONDED"}),
+                           ("dns", {})):
+            with self.subTest(key=key, value=value):
+                changed = copy.deepcopy(row)
+                changed[key] = value
+                self.assertNotIn(expiry_review(changed), ("rdap_confirmed", "authoritative_delegation_and_notice"))
+        self.assertEqual(expiry_review(dict(row, independent_rdap={"status": "registered"})), "rdap_confirmed")
+
     def test_non_success_and_weak_signals(self):
         self.assertEqual(page_signals(b"this domain is for sale", {}, "https://example.com/", 403)[0], "WAF_OR_RESTRICTED")
         self.assertEqual(page_signals(b"Live", {}, "https://example.com/lander", 200)[0], "WEAK_SIGNAL")

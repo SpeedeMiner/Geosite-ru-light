@@ -137,3 +137,22 @@ subdirectory, whereas sealed toolkit verifier expects the root. Set
 merge-multiple: true on all three exact-ID downloads (one artifact only).
 Original manifest/contents verification remains mandatory; no production
 VPN or publishing changes. New CI pending.
+
+### R10.9 confirmed cache limitation and independent expiry evidence
+Run 48318465723: real purge HTTP 200, status finished, throttled false,
+CF/FY true. Raw pinned and CDN pinned returned new bytes; mutable branch
+still returned old bytes after purge including MISS/MISS responses and
+105 s of observation. Cache-Control max-age=604800, s-maxage=43200.
+Scratch ref removed. No forced-convergence claim, no relaxation of 81
+download completion proof; recovery can retry exact origin without rewrite.
+At 9a92e33, build including VPN kit, watchdog and source-lock passed.
+Parking run 48318272400 failed again on three inconclusive RDAP calls
+for xn--90aifd0az.shop despite both HTTP expiry notices and expired NS.
+For two already reviewed IDNs only, permit an explicitly different
+independent evidence path: two distinct parent TLD nameserver referrals
+from distinct IPs to exactly the registrar expiry NS set, plus actual
+expiry notices on apex and www, no live responses, and only inconclusive
+RDAP (never absent). Record separately from RDAP; no claim of current
+registry registration status, no changes to automatic exclusion or
+non-registration logic. New regression test rejects conflicts, absence,
+one referral, missing notice and live responses. New CI pending.

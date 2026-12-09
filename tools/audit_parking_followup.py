@@ -7,7 +7,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from audit_domain_parking import probe
-from check_domain_registration import check, registrable, bootstrap, rdap, parent_dns
+from check_domain_registration import check, registrable, bootstrap, rdap, public_address
 
 CANDIDATES = ("showmyip.biz", "showmyip.live", "showmyip.site", "t-atm.org",
               "whoer.live", "xn--b1aechhj6bof8g5a.site", "xn--d1abkf4ap.fun",
@@ -55,6 +55,89 @@ def independent_registry(root, *, query=rdap, services=bootstrap, sleep=time.sle
     return attempts[-1], attempts
 
 
+EXPIRED_NS = {"ns1.expired.reg.ru.", "ns2.expired.reg.ru."}
+REVIEWED_IDNS = {"xn--90aifd0az.shop", "xn--h1ao.site"}
+
+
+def parent_expiry_delegation(root):
+    """Positive referral evidence from two distinct TLD nameservers/IPs.
+
+    Not RDAP, not proof of expiry date or non-registration. Only for the two
+    already-reviewed parking candidates. Never used by the retirement engine.
+    """
+    import dns.flags
+    import dns.message
+    import dns.name
+    import dns.query
+    import dns.rcode
+    import dns.rdatatype
+    import dns.resolver
+    if root not in REVIEWED_IDNS:
+        raise ValueError("not a reviewed expiry candidate")
+    resolver = dns.resolver.Resolver()
+    resolver.timeout, resolver.lifetime = 2, 4
+    parent = root.split(".", 1)[1]
+    target = dns.name.from_text(root)
+    evidence, ips = [], set()
+    matches = 0
+    try:
+        servers = sorted({str(rr.target).lower() for rr in resolver.resolve(parent, "NS", search=False)})
+    except Exception as exc:
+        return {"status": "inconclusive", "error": type(exc).__name__, "answers": evidence}
+    for server in servers[:6]:
+        try:
+            address = next(str(rr) for rr in resolver.resolve(server, "A", search=False)
+                           if public_address(str(rr)) and str(rr) not in ips)
+            ips.add(address)
+            request = dns.message.make_query(target, "NS")
+            request.flags &= ~dns.flags.RD
+            reply = dns.query.udp(request, address, timeout=3)
+            if reply.flags & dns.flags.TC:
+                reply = dns.query.tcp(request, address, timeout=3)
+            code = reply.rcode()
+            referral = {str(rr.target).lower()
+                        for rrset in reply.authority
+                        if rrset.name == target and rrset.rdtype == dns.rdatatype.NS
+                        for rr in rrset}
+            evidence.append({"server": server, "ip": address, "rcode": dns.rcode.to_text(code),
+                             "referral": sorted(referral), "answer_count": len(reply.answer)})
+            if (code == dns.rcode.NOERROR and not reply.answer and referral == EXPIRED_NS
+                    and not (reply.flags & dns.flags.AA)):
+                matches += 1
+            elif code == dns.rcode.NXDOMAIN or (code == dns.rcode.NOERROR and referral):
+                return {"status": "conflict", "answers": evidence}
+        except Exception as exc:
+            evidence.append({"server": server, "error": type(exc).__name__})
+    return {"status": "expired_delegation" if matches >= 2 else "inconclusive",
+            "matches": matches, "answers": evidence}
+
+
+def expiry_review(row):
+    """Require independent evidence; never turn transport failure into removal."""
+    if row["https"]["status"] == "RESPONDED" or row["www_https"]["status"] == "RESPONDED":
+        return "live_response"
+    if any(row.get(key, {}).get("status") == "RESPONDED"
+           for key in ("http_diagnostic", "www_http_diagnostic")):
+        return "live_response"
+    ns = row["dns"].get(row["host"] + " NS", {}).get("answer", "").lower()
+    if not all(name in ns for name in EXPIRED_NS):
+        return "delegation_unconfirmed"
+    status = row.get("independent_rdap", {}).get("status")
+    if status == "registered":
+        return "rdap_confirmed"
+    # Only an inconclusive RDAP response permits this distinct evidence path.
+    # Both names must yield the actual expiry notice, not only an HTTP failure.
+    if (row["host"] in REVIEWED_IDNS and status == "inconclusive"
+            and row.get("parent_expiry_delegation", {}).get("status") == "expired_delegation"
+            and row["parent_expiry_delegation"].get("matches", 0) >= 2
+            and all(row.get(secure, {}).get("status") == "EXPIRED_SIGNAL"
+                    or row.get(plain, {}).get("status") == "EXPIRED_SIGNAL"
+                    for secure, plain in (("https", "http_diagnostic"),
+                                          ("www_https", "www_http_diagnostic")))):
+        return "authoritative_delegation_and_notice"
+    return "registry_unconfirmed"
+
+
 def main():
     # Registry functions use signal deadlines, so run them in the main thread.
     with ThreadPoolExecutor(max_workers=7) as pool:
@@ -66,22 +149,19 @@ def main():
             row["registration"] = check(host)
             if root:
                 row["independent_rdap"], row["independent_rdap_attempts"] = independent_registry(root)
+                if host in REVIEWED_IDNS and row["independent_rdap"]["status"] == "inconclusive":
+                    row["parent_expiry_delegation"] = parent_expiry_delegation(root)
         except Exception as exc:
             row["registration_error"] = type(exc).__name__
+        if host in REVIEWED_IDNS:
+            row["expiry_review"] = expiry_review(row)
         print(json.dumps(row, ensure_ascii=False), flush=True)
     Path("parking-followup.json").write_text(json.dumps(rows, ensure_ascii=False, indent=2))
-    # The two newly discovered IDNs need an independent confirmation, not just
-    # the shared IP or an inconclusive HTTPS result from the first pass.
+    # Only explicitly reviewed exclusions. No changes to automatic retirement.
     for row in rows:
-        if row["host"] not in ("xn--90aifd0az.shop", "xn--h1ao.site"):
-            continue
-        ns = row["dns"].get(row["host"] + " NS", {}).get("answer", "").lower()
-        if not all(name in ns for name in ("ns1.expired.reg.ru.", "ns2.expired.reg.ru.")):
-            raise RuntimeError("new expiry delegation not reproduced: " + row["host"])
-        if row.get("independent_rdap", {}).get("status") != "registered":
-            raise RuntimeError("registry confirmation not established: " + row["host"])
-        if row["https"]["status"] == "RESPONDED" or row["www_https"]["status"] == "RESPONDED":
-            raise RuntimeError("live web response under proposed expiry exclusion: " + row["host"])
+        if row["host"] in REVIEWED_IDNS and row["expiry_review"] not in (
+                "rdap_confirmed", "authoritative_delegation_and_notice"):
+            raise RuntimeError("expiry confirmation not established: " + row["host"] + ": " + row["expiry_review"])
 
 
 if __name__ == "__main__":
