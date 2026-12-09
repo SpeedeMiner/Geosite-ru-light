@@ -11,6 +11,7 @@ from weekly_vpn_canary import CONTROLS, evaluate
 from weekly_vpn_classify import classify
 from weekly_vpn_collect import collect
 from weekly_vpn_evidence_contract import FIELDS, VERSION, binding, producer_binding
+from weekly_vpn_exit_receipt import make_receipt, write_receipt, read_receipt, stamp
 
 
 class CurrentEvidenceTests(unittest.TestCase):
@@ -41,7 +42,19 @@ class CurrentEvidenceTests(unittest.TestCase):
             writer.writerows(self.targets)
         control = dict(hops=[dict(tcp=True, tls=True, tls_verified=True,
                                  tls_trust_store="system", http=200, body_sample="content")])
-        healthy = evaluate({host: control for host in CONTROLS})
+        self.shard = shard
+        self.receipts = {}
+        self.digests = {}
+        for asn, ip in ((12389, "8.8.8.8"), (12714, "1.1.1.1")):
+            phases = []
+            for when in ("2026-12-08T09:34:59Z", "2026-12-08T09:35:01Z"):
+                raw = {h: dict(copy.deepcopy(control), host=h, observed_at=when) for h in CONTROLS}
+                phases.append(dict(evaluate(raw), raw=raw, started=stamp(when), finished=stamp(when)))
+            receipt = make_receipt(binding(self.plan, 0),
+                {k: self.manifest[k] for k in ("source_run", "source_sha", "source_attempt", "event")},
+                asn, ip, 2, *phases)
+            self.receipts[asn] = receipt
+            self.digests[asn] = write_receipt(shard, receipt)
         self.records = []
         for target in self.targets:
             for asn, ip in ((12389, "8.8.8.8"), (12714, "1.1.1.1")):
@@ -55,7 +68,7 @@ class CurrentEvidenceTests(unittest.TestCase):
                     engine="utls-chrome", observed_at=obs["observed_at"],
                     evidence=obs, verdict=verdict, reason=reason, state="available",
                     http=200, tls_verify_result=0, tls_trust_store="system",
-                    canary=dict(pre=copy.deepcopy(healthy), post=copy.deepcopy(healthy)), source_run="123",
+                    exit_receipt_sha256=self.digests[asn], source_run="123",
                     source_attempt="1", source_sha="a"*40, **binding(self.plan, 0)))
 
     def run_collect(self, records=None):
@@ -106,13 +119,47 @@ class CurrentEvidenceTests(unittest.TestCase):
 
     def test_canary_must_be_consistent_per_exit(self):
         records = copy.deepcopy(self.records)
-        controls = records[2]["canary"]["post"]["controls"]
-        row = controls[next(iter(controls))]
-        row.update(ok=False, error="timeout")
-        records[2]["canary"]["post"]["passed"] = 4
+        records[2]["exit_receipt_sha256"] = self.digests[12714]
         report = self.run_collect(records)
         self.assertTrue(report["errors"])
         self.assertEqual(report["utls_complete"], 0)
+
+    def replace_receipt(self, asn, change):
+        old = self.digests[asn]
+        (self.shard / f"vpn-exit-{old}.json").unlink()
+        receipt = copy.deepcopy(self.receipts[asn])
+        change(receipt)
+        new = write_receipt(self.shard, receipt)
+        records = copy.deepcopy(self.records)
+        for record in records:
+            if record["vpn_asn"] == asn:
+                record["exit_receipt_sha256"] = new
+        return records
+
+    def test_recomputed_canary_rejects_forged_summary(self):
+        def change(receipt):
+            for raw in receipt["pre"]["raw"].values():
+                raw["error"] = "http_timeout"
+        result = self.run_collect(self.replace_receipt(12389, change))
+        self.assertTrue(any("summary differs" in e for e in result["errors"]))
+        self.assertEqual(result["utls_complete"], 0)
+
+    def test_target_outside_pre_post_window(self):
+        records = copy.deepcopy(self.records)
+        records[0]["observed_at"] = records[0]["evidence"]["observed_at"] = "2026-12-08T09:35:02Z"
+        result = self.run_collect(records)
+        self.assertTrue(any("outside canary window" in e for e in result["errors"]))
+        self.assertEqual(result["utls_complete"], 0)
+
+    def test_receipt_byte_tamper_and_missing_receipt(self):
+        path = self.shard / f"vpn-exit-{self.digests[12389]}.json"
+        self.assertEqual(read_receipt(path)[0], self.digests[12389])
+        path.write_bytes(path.read_bytes()+b" ")
+        result = self.run_collect()
+        self.assertTrue(any("digest mismatch" in e for e in result["errors"]))
+        self.assertEqual(result["utls_complete"], 0)
+        path.unlink()
+        self.assertEqual(self.run_collect()["utls_complete"], 0)
 
     def test_current_ci_rejects_legacy_or_stale_plan(self):
         self.env["GITHUB_RUN_ATTEMPT"] = "2"
