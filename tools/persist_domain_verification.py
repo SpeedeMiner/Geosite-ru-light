@@ -9,6 +9,8 @@ import re
 import subprocess
 import tempfile
 import sys
+from datetime import date
+from weekly_vpn_evidence_contract import VERSION as EVIDENCE_VERSION
 from domain_verification_state import update, validate, report_text, empty, REGISTRATION_DOMAIN_TIMEOUT
 from weekly_run import weekly_context, manual_full
 
@@ -76,9 +78,52 @@ def load_state(revision, *, existing_branch=False):
         raise ValueError("unexpected state file type")
     return validate(json.loads(git("show",revision+":"+STATE)))
 
-def prepare(report_path,out,summary,receipt):
-    report=json.loads(report_path.read_text())
+def digest(raw):
+    return hashlib.sha256(raw).hexdigest()
+
+
+def report_identity(report_path, *, require_current=False):
+    raw=report_path.read_bytes()
+    report=json.loads(raw)
     base=context(report)
+    current=require_current or "evidence_contract" in report
+    if current:
+        if (type(report.get("evidence_contract")) is not int or
+                report["evidence_contract"]!=EVIDENCE_VERSION or
+                not isinstance(report.get("plan_sha256"),str) or
+                not re.fullmatch(r"[0-9a-f]{64}",report["plan_sha256"]) or
+                "state_tip" not in report or not report.get("cycle_key") or
+                report.get("week_key") is not None or
+                type(report.get("full_weekly_run")) is not bool or
+                report.get("errors")!=[] or report.get("skipped")!=[] or
+                type(report.get("targets")) is not int or report["targets"]<=0 or
+                type(report.get("complete")) is not int or
+                type(report.get("utls_complete")) is not int or
+                report["complete"]!=report["targets"] or report["utls_complete"]!=report["targets"]):
+            raise ValueError("current complete daily evidence required")
+        if report["state_tip"] is not None and (not isinstance(report["state_tip"],str)
+                or not re.fullmatch(r"[0-9a-f]{40}",report["state_tip"])):
+            raise ValueError("invalid plan state tip")
+    report_sha=digest(raw)
+    if require_current and os.environ.get("VPN_REPORT_SHA256")!=report_sha:
+        raise ValueError("collector report digest mismatch")
+    cycle=report.get("cycle_key") or report.get("week_key")
+    if not isinstance(cycle,str) or date.fromisoformat(cycle).isoformat()!=cycle:
+        raise ValueError("invalid report cycle")
+    if require_current and cycle!=os.environ.get("VPN_CYCLE_KEY"):
+        raise ValueError("report cycle differs from current CI plan")
+    identity=dict(receipt_version=2,base=base,run=report["source_run"],
+                  attempt=report["source_attempt"],event=report["event"],
+                  full_weekly_run=bool(report.get("full_weekly_run")),
+                  cycle=cycle,cycle_kind="daily" if report.get("cycle_key") else "legacy_weekly",
+                  report_sha256=report_sha,plan_sha256=report.get("plan_sha256"),
+                  evidence_contract=report.get("evidence_contract"))
+    return report,identity
+
+
+def prepare(report_path,out,summary,receipt,*,require_current=False):
+    report,identity=report_identity(report_path,require_current=require_current)
+    base=identity["base"]
     if remote_sha("refs/heads/main")!=base:
         raise ValueError("main advanced during run")
     tip=remote_sha(REF)
@@ -98,24 +143,36 @@ def prepare(report_path,out,summary,receipt):
     data=json.dumps(next_state,indent=2,sort_keys=True)+"\n"
     out.write_text(data)
     summary.write_text(report_text(next_state,changed))
-    receipt.write_text(json.dumps(dict(base=base,tip=tip,sha256=hashlib.sha256(data.encode()).hexdigest(),
-                                       changed=max(len(changed),int(next_state!=previous)),run=report["source_run"])))
+    receipt.write_text(json.dumps(dict(identity,tip=tip,sha256=digest(out.read_bytes()),
+                                       changed=max(len(changed),1) if next_state!=previous else 0),
+                                  sort_keys=True)+"\n")
     print(f"Quarantine: {len(changed)} newly recorded cycles; {len(next_state['domains'])} tracked")
 
-def push(report_path,out,receipt):
-    report=json.loads(report_path.read_text())
-    base=context(report)
-    proof=json.loads(receipt.read_text())
-    data=out.read_text()
-    validate(json.loads(data))
+def push(report_path,out,receipt,*,require_current=False):
+    report,identity=report_identity(report_path,require_current=require_current)
+    base=identity["base"]
+    raw_proof=receipt.read_bytes()
+    if require_current and os.environ.get("STATE_RECEIPT_SHA256")!=digest(raw_proof):
+        raise ValueError("prepared state receipt digest mismatch")
+    proof=json.loads(raw_proof)
+    raw_data=out.read_bytes()
+    data=raw_data.decode("utf-8")
+    candidate=validate(json.loads(data))
+    if (not isinstance(proof,dict) or set(proof)!=set(identity)|{"tip","sha256","changed"} or
+            any(type(proof[k]) is not type(v) or proof[k]!=v for k,v in identity.items()) or
+            proof["sha256"]!=digest(raw_data) or
+            type(proof["changed"]) is not int or proof["changed"]<0):
+        raise ValueError("state receipt identity or content mismatch")
     tip=proof["tip"]
-    if (proof["base"]!=base or proof["run"]!=report["source_run"] or
-            proof["sha256"]!=hashlib.sha256(data.encode()).hexdigest() or
+    if (("state_tip" in report and report["state_tip"]!=tip) or
             remote_sha("refs/heads/main")!=base or remote_sha(REF)!=tip):
         raise ValueError("state changed before push")
+    parent=tip or base
+    previous=load_state(parent,existing_branch=bool(tip))
+    if bool(proof["changed"])!=(candidate!=previous):
+        raise ValueError("state receipt change flag mismatch")
     if not proof["changed"]:
         return
-    parent=tip or base
     with tempfile.TemporaryDirectory(prefix="geosite-state-index-") as tmp:
         env=dict(os.environ,GIT_INDEX_FILE=str(Path(tmp)/"index"),GIT_AUTHOR_NAME="github-actions[bot]",
                  GIT_AUTHOR_EMAIL=BOT,GIT_COMMITTER_NAME="github-actions[bot]",GIT_COMMITTER_EMAIL=BOT)
@@ -143,6 +200,6 @@ if __name__=="__main__":
     a=p.parse_args()
     if a.mode=="prepare":
         if not a.summary: p.error("prepare requires --summary")
-        prepare(a.report,a.state,a.summary,a.receipt)
+        prepare(a.report,a.state,a.summary,a.receipt,require_current=True)
     else:
-        push(a.report,a.state,a.receipt)
+        push(a.report,a.state,a.receipt,require_current=True)

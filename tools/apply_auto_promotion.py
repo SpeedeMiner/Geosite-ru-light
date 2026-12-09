@@ -22,6 +22,7 @@ from domain_verification_state import validate
 from persist_domain_verification import git,remote_sha,REF,STATE,BOT,MESSAGE
 from routing_assertions import matches,load,CATEGORIES
 from weekly_vpn_classify import SUCCESS,FAILURE,PROHIBITED,DEGRADED
+import promotion_transaction_journal as journal
 
 PROMOTE_CAP=50
 EXCLUDE_CAP=20
@@ -311,24 +312,6 @@ def mark_applied(state,receipt,commit):
                        applied_at=datetime.now(timezone.utc).isoformat())
     return validate(updated)
 
-def push_transaction(base,tip,commit,state,receipt,*,get_ref=remote_sha,push_git=git,make_state=state_commit):
-    if not trusted():
-        raise ValueError("writes permitted only on trusted main schedule/dispatch")
-    if get_ref(MAIN)!=base or get_ref(REF)!=tip:
-        raise ValueError("main or state moved before promotion")
-    # Main first. A rejected main push never creates an applied state commit.
-    push_git("push","origin",f"{commit}:{MAIN}",remote=True)
-    if get_ref(MAIN)!=commit or get_ref(REF)!=tip:
-        raise ValueError("main push unconfirmed or state moved; receipt in main permits manual reconciliation")
-    new_state=mark_applied(state,receipt,commit)
-    state_sha=make_state(tip,new_state)
-    if get_ref(MAIN)!=commit or get_ref(REF)!=tip:
-        raise ValueError("refs moved after main; state not marked")
-    push_git("push","origin",f"{state_sha}:{REF}",remote=True)
-    if get_ref(REF)!=state_sha:
-        raise ValueError("state push not visible")
-    return state_sha
-
 def command(args,cwd,env,timeout=300):
     subprocess.run(args,cwd=cwd,env=env,check=True,timeout=timeout)
 
@@ -415,10 +398,8 @@ def publish_validated(work,output,receipt,commit):
     bundle=output/"validated-bundle"
     env=dict(os.environ,GITHUB_SHA=commit,CANDIDATE_SHA=receipt["validated_dat_sha256"],
              BUNDLE_SHA=receipt["validated_bundle_sha256"],ROLLING_SHA=receipt["rolling_sha256"],
-             GEOSITE_ROLLING_ONLY="true")
+             GEOSITE_ROLLING_ONLY="true",GEOSITE_PROMOTION_TRANSACTION=receipt["transaction_id"])
     command(["bash","tools/publish_geosite_release.sh",str(bundle)],work,env,timeout=900)
-    command(["python3","tools/verify_geosite_distribution.py",str(bundle/"release-bundle.sha256sum")],
-            work,env,timeout=900)
 
 def validate_saved_state(state, tip, cycle):
     """Manual dispatch has no fresh VPN job: require a current daily snapshot."""
@@ -457,6 +438,8 @@ def execute(rolling,floor,output,apply=False):
         if week != now.isoformat():
             raise ValueError("manual promotion cannot override the current UTC cycle")
         validate_saved_state(state,tip,week)
+    if apply:
+        journal.require_idle()
     base=remote_sha(MAIN)
     if trusted() and base!=os.environ.get("GITHUB_SHA"):
         raise ValueError("main changed since workflow start")
@@ -526,11 +509,28 @@ def execute(rolling,floor,output,apply=False):
             commit=wg("rev-parse","HEAD")
             receipt["applied_commit"]=commit
             save()
-            receipt["applied_state_commit"]=push_transaction(base,tip,commit,state,receipt)
+            state_sha=state_commit(tip,mark_applied(state,receipt,commit))
+            release_baseline=journal.capture_baseline(receipt["rolling_sha256"])
+            descriptor=dict(schema_version=2,phase="PREPARED",base_main=base,base_state=tip,
+                            release_baseline=release_baseline,
+                            target_main=commit,target_state=state_sha,
+                            bundle_sha256=receipt["validated_bundle_sha256"],
+                            dat_sha256=receipt["validated_dat_sha256"],
+                            rolling_sha256=receipt["rolling_sha256"],
+                            floor_sha256=sha256(floor.read_bytes()).hexdigest(),
+                            receipt_sha256=sha256(path.read_bytes()).hexdigest(),
+                            cycle=receipt.get("cycle_key") or receipt.get("week_key"),
+                            run_id=os.environ["GITHUB_RUN_ID"],
+                            run_attempt=os.environ["GITHUB_RUN_ATTEMPT"],
+                            event=os.environ["GITHUB_EVENT_NAME"])
+            bundle=output/"validated-bundle"
+            tx,journal_commit=journal.persist_prepared(descriptor,bundle,activate=True)
+            receipt.update(transaction_id=tx,journal_commit=journal_commit,publication="pending")
             save()
-            receipt["publication"]="pending"
+            receipt["applied_commit"],receipt["applied_state_commit"]=journal.apply_active(tx)
             save()
             publish_validated(work,output,receipt,commit)
+            receipt["completion_commit"]=journal.complete_active(tx,bundle)
             receipt["publication"]="verified"
             save()
             print("AUTO_PROMOTION applied and delivered "+commit)

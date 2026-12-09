@@ -54,17 +54,31 @@ rolling=latest-optimized
 main="$(gh api "$api/git/ref/heads/main" --jq '.object.sha')"
 [[ "$main" == "$GITHUB_SHA" ]] || { echo "main changed; rerun the gate before publishing" >&2; exit 1; }
 
+# Check the singleton lock from the source checkout, never from artifact code.
+(
+  cd "$root"
+  python3 tools/promotion_transaction_journal.py authorize-publication "$bundle"
+)
+
 gh api "$api/releases/tags/$rolling" > "$tmp/release.json"
 asset_digest() {
   jq -er --arg name "$1" '.assets[] | select(.name == $name) | .digest' "$tmp/release.json"
 }
-published_dat="$(asset_digest geosite_RU.dat)"
-# On a retry the previously verified candidate may already be live. Refuse
-# any third version. This also catches external updates between build/publish.
-[[ "$published_dat" == "sha256:$ROLLING_SHA" || "$published_dat" == "sha256:$CANDIDATE_SHA" ]] || {
-  echo "rolling release changed since the gate; rerun validation" >&2
-  exit 1
-}
+recovery_raw=""
+if [[ "${GEOSITE_RECOVERY_MODE:-false}" == true ]]; then
+  # Read-only recovery admission verifies every old/new digest, release ID,
+  # tag, raw tree and explicit dispatch identity. Missing DAT is allowed only
+  # after this check, not for an ordinary publication.
+  recovery_raw="$(cd "$root" && python3 tools/promotion_transaction_journal.py recovery-check "$bundle" --metadata "$tmp/release.json")"
+  [[ "$recovery_raw" =~ ^[0-9a-f]{40}$ ]]
+  [[ "$GEOSITE_ROLLING_ONLY" == true ]]
+else
+  published_dat="$(asset_digest geosite_RU.dat)"
+  [[ "$published_dat" == "sha256:$ROLLING_SHA" || "$published_dat" == "sha256:$CANDIDATE_SHA" ]] || {
+    echo "rolling release changed since the gate; rerun validation" >&2
+    exit 1
+  }
+fi
 
 # Publish a numbered snapshot from the same verified bundle. Subsequent runs
 # verify its pinned DAT without trying to replace it with a newer rolling DAT.
@@ -141,6 +155,11 @@ fi
 # The existing release branch is kept as a normal fast-forward history.
 gh auth setup-git --hostname github.com
 git clone --quiet --depth=1 --single-branch --branch release "$repo.git" "$tmp/raw"
+if [[ -n "$recovery_raw" ]]; then
+  [[ "$(git -C "$tmp/raw" rev-parse HEAD)" == "$recovery_raw" ]] || {
+    echo "raw branch changed after recovery admission" >&2; exit 1;
+  }
+fi
 # Remove obsolete category files if the reviewed DAT changes its categories.
 current_ruleset() {
   grep -Fxq -- "$1" <<< "$srs_files"$'\n'"$mrs_files"
@@ -186,6 +205,12 @@ for file in "${files[@]}"; do
   have="$(asset_digest "$file" || true)"
   if [[ "$want" != "$have" ]]; then changed+=("$file"); fi
 done
+if [[ -n "$recovery_raw" ]]; then
+  # Recheck before any rolling upload, using the exact snapshot that determined
+  # changed assets. A third version must never be silently overwritten.
+  checked_raw="$(cd "$root" && python3 tools/promotion_transaction_journal.py recovery-check "$bundle" --metadata "$tmp/release.json")"
+  [[ "$checked_raw" == "$raw_commit" ]]
+fi
 if (( ${#changed[@]} )); then
   gh release upload "$rolling" "${changed[@]}" --clobber --repo "$GITHUB_REPOSITORY"
 fi

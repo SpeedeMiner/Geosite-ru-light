@@ -44,7 +44,7 @@ class PublishBoundaryTest(unittest.TestCase):
                         ROLLING_SHA=self.candidate_sha, GITHUB_REF="refs/heads/main",
                         GITHUB_EVENT_NAME="push", GITHUB_SHA="a" * 40,
                         GITHUB_REPOSITORY="Owner/Repo", GITHUB_STEP_SUMMARY=str(self.path / "summary"))
-        for key in ("NUMBERED_RELEASE", "NUMBERED_DAT_SHA", "NUMBERED_RECOVERY_BASELINE", "RECOVERY_SHA", "GEOSITE_ROLLING_ONLY"):
+        for key in ("NUMBERED_RELEASE", "NUMBERED_DAT_SHA", "NUMBERED_RECOVERY_BASELINE", "RECOVERY_SHA", "GEOSITE_ROLLING_ONLY", "GEOSITE_PROMOTION_TRANSACTION", "GEOSITE_RECOVERY_MODE"):
             self.env.pop(key, None)
         # The first network/remote-side command is gh. Make it observable and
         # prevent every test from using the real binary.
@@ -52,6 +52,13 @@ class PublishBoundaryTest(unittest.TestCase):
         fake = self.path / "gh"
         fake.write_text(f"#!/bin/sh\nprintf '%s\\n' \"$*\" >> '{self.called}'\nprintf '%040d\\n' 0\n")
         fake.chmod(0o700)
+        # The publisher checks the active promotion ref after the main pin.
+        # Never allow these fixtures to use the checkout's actual remote.
+        fake_git = self.path / "git"
+        fake_git.write_text("#!/bin/sh\ncase \"$*\" in\n"
+                            "  *ls-remote*automation/promotion-active*) exit 2 ;;\n"
+                            "  *) exit 99 ;;\nesac\n")
+        fake_git.chmod(0o700)
         self.env["PATH"] = f"{self.path}:{self.env['PATH']}"
 
     def run_publisher(self):
@@ -103,6 +110,41 @@ class PublishBoundaryTest(unittest.TestCase):
         self.assertIn("main changed", run.stderr)
         self.assertEqual(self.called.read_text().splitlines(),
                          ["api repos/Owner/Repo/git/ref/heads/main --jq .object.sha"])
+
+    def test_missing_dat_ordinary_denied_recovery_reaches_raw_clone_boundary(self):
+        # Exercise the real shell's missing-DAT branch. The Python journal
+        # authorization is independently covered with real Git fixtures;
+        # stub it here to avoid remote network access.
+        import sys
+        fake_python = self.path / "python3"
+        fake_python.write_text(
+            "#!/bin/sh\n"
+            "case \"$1\" in\n"
+            "  *promotion_transaction_journal.py)\n"
+            "    case \"$2\" in\n"
+            "      authorize-publication) exit 0 ;;\n"
+            "      recovery-check) printf '%040d\\n' 1; exit 0 ;;\n"
+            "    esac ;;\n"
+            "esac\n"
+            f'exec "{sys.executable}" "$@"\n')
+        fake_python.chmod(0o700)
+        fake = self.path / "gh"
+        fake.write_text(
+            f"#!/bin/sh\nprintf '%s\\n' \"$*\" >> '{self.called}'\n"
+            + f"case \"$1 $2\" in\n"
+            + f"  'api repos/Owner/Repo/git/ref/heads/main') echo '{self.env['GITHUB_SHA']}' ;;\n"
+            + "  'api repos/Owner/Repo/releases/tags/latest-optimized') echo '{\"assets\":[]}' ;;\n"
+            + "  *) exit 42 ;;\n"
+            + "esac\n"
+        )
+        ordinary = self.run_publisher()
+        self.assertNotEqual(ordinary.returncode, 0)
+        self.assertNotIn("auth setup-git", self.called.read_text())
+        self.called.unlink()
+        self.env.update(GEOSITE_RECOVERY_MODE="true", GEOSITE_ROLLING_ONLY="true")
+        recovered = self.run_publisher()
+        self.assertEqual(recovered.returncode, 42, recovered.stderr)
+        self.assertIn("auth setup-git", self.called.read_text())
 
     def test_tampered_asset_stops_before_any_remote_call(self):
         (self.bundle / FILES[2]).write_text("changed\n")

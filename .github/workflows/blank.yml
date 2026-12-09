@@ -20,6 +20,11 @@ on:
         description: 'Publish a validated auto-promotion commit; skip promotion and VPN'
         type: boolean
         default: false
+      recovery_transaction:
+        description: 'Recover exact active promotion transaction (64 hex characters); no new build'
+        type: string
+        required: false
+        default: ''
   pull_request:
     types: [opened, synchronize, reopened, labeled]
     branches:
@@ -61,9 +66,33 @@ env:
   NUMBERED_RELEASE_NOTES: docs/v11-21-reviewed-services.md
 
 jobs:
+  recovery:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.recovery_transaction != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout exact main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: ${{ github.sha }}
+      - name: Replay only the active sealed transaction
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_PROMPT_DISABLED: "1"
+          GIT_TERMINAL_PROMPT: "0"
+          GEOSITE_RECOVERY_MODE: "true"
+          RECOVERY_TRANSACTION_ID: ${{ inputs.recovery_transaction }}
+        run: |
+          set -euo pipefail
+          python3 tools/promotion_transaction_journal.py recover --transaction-id "$RECOVERY_TRANSACTION_ID"
+
   build:
     # PR builds run all tests but never publish production artifacts.
-    if: github.ref == 'refs/heads/main' || github.event_name == 'pull_request'
+    if: (github.ref == 'refs/heads/main' || github.event_name == 'pull_request') && !(github.event_name == 'workflow_dispatch' && inputs.recovery_transaction != '')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     outputs:
@@ -143,6 +172,14 @@ jobs:
           persist-credentials: false
           # PR merge commit + both parents for the targeted replay regression.
           fetch-depth: 2
+
+      - name: Refuse production run while promotion is unfinished
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_PROMPT_DISABLED: "1"
+          GIT_TERMINAL_PROMPT: "0"
+        run: python3 tools/promotion_transaction_journal.py guard
 
       - name: Report configured promotion mode (read-only)
         env:
@@ -642,7 +679,10 @@ jobs:
           ROLLING_SHA: ${{ needs.build.outputs.rolling_sha }}
           RECOVERY_SHA: ${{ needs.build.outputs.recovery_sha }}
           GEOSITE_ROLLING_ONLY: ${{ (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main')) }}
-        run: bash tools/publish_geosite_release.sh dist
+        run: |
+          set -euo pipefail
+          python3 tools/promotion_transaction_journal.py guard
+          bash tools/publish_geosite_release.sh dist
 
 
   weekly-vpn-plan:
@@ -767,7 +807,7 @@ jobs:
           upstream="$PWD/.vpn-pilot/upstream/.github/reachability"
           prefixes="$PWD/.vpn-pilot/geoip-release/geoip_RU_company_asn_core_bgp_prefixes.txt"
           if [[ -s weekly-vpn-plan/core.txt ]]; then prefixes="$PWD/weekly-vpn-plan/core.txt"; fi
-          sudo env GITHUB_SHA="$GITHUB_SHA" GITHUB_RUN_ID="$GITHUB_RUN_ID" GITHUB_RUN_ATTEMPT="$GITHUB_RUN_ATTEMPT" PYTHONDONTWRITEBYTECODE=1 \
+          sudo env GITHUB_SHA="$GITHUB_SHA" GITHUB_RUN_ID="$GITHUB_RUN_ID" GITHUB_RUN_ATTEMPT="$GITHUB_RUN_ATTEMPT" GITHUB_EVENT_NAME="$GITHUB_EVENT_NAME" PYTHONDONTWRITEBYTECODE=1 \
             UTLS_PROBE="$RUNNER_TEMP/utls-probe" UTLS_RU_PREFIXES="$prefixes" UTLS_REDIRECT_RULES="$PWD/weekly-vpn-plan/redirect-rules.txt" \
             bash "$upstream/vpn_netns_exec.sh" -- timeout --signal=TERM --kill-after=6s 8m \
               "$RUNNER_TEMP/vpn-venv/bin/python" -B tools/weekly_vpn_utls.py "$AUDIT/vpnobratno_get.py" "$plan" .vpn-pilot/inventory.tsv \
@@ -779,6 +819,7 @@ jobs:
           name: weekly-vpn-shard-${{ matrix.batch }}
           path: |
             .vpn-pilot/reports/**/vpnobratno-observations.jsonl
+            .vpn-pilot/reports/**/vpn-exit-*.json
             .vpn-pilot/reports/**/geosite-vpnobratno-summary.json
             .vpn-pilot/reports/**/vpn_gate_summary.json
             .vpn-pilot/reports/**/vpn_gate_providers.tsv
@@ -791,6 +832,8 @@ jobs:
     needs: [build, weekly-vpn-plan, weekly-vpn-measure]
     if: ${{ !cancelled() && needs.weekly-vpn-plan.outputs.has_targets == 'true' && needs.build.outputs.vpn_research_enabled == 'true' }}
     runs-on: ubuntu-24.04
+    outputs:
+      report_sha256: ${{ steps.collect.outputs.report_sha256 }}
     permissions:
       contents: read
     steps:
@@ -807,9 +850,11 @@ jobs:
           pattern: weekly-vpn-shard-*
           path: weekly-vpn-results
       - name: Verify complete per-host evidence
+        id: collect
         run: |
-          set -o pipefail
+          set -euo pipefail
           python3 tools/weekly_vpn_collect.py weekly-vpn-plan weekly-vpn-results weekly-vpn-report.json | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "report_sha256=$(sha256sum weekly-vpn-report.json | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
@@ -843,26 +888,39 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/registration"
           "$RUNNER_TEMP/registration/bin/pip" install 'dnspython==2.7.0' 'publicsuffix2==2.20191221'
       - name: Prepare quarantine state and registration evidence
+        id: prepare_state
         timeout-minutes: 10
         env:
+          VPN_REPORT_SHA256: ${{ needs.weekly-vpn-collect.outputs.report_sha256 }}
+          VPN_CYCLE_KEY: ${{ needs.build.outputs.cycle_date }}
           GH_TOKEN: ${{ github.token }}
           GH_PROMPT_DISABLED: "1"
           GIT_TERMINAL_PROMPT: "0"
         run: |
+          set -euo pipefail
+          python3 tools/promotion_transaction_journal.py guard
           "$RUNNER_TEMP/registration/bin/python" tools/persist_domain_verification.py prepare .quarantine/weekly-vpn-report.json .quarantine/state.json .quarantine/receipt.json --summary .quarantine/weekly-quarantine-report.md
+          echo "receipt_sha256=$(sha256sum .quarantine/receipt.json | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
           cat .quarantine/weekly-quarantine-report.md >> "$GITHUB_STEP_SUMMARY"
       - name: Persist state only
         timeout-minutes: 5
         env:
+          VPN_REPORT_SHA256: ${{ needs.weekly-vpn-collect.outputs.report_sha256 }}
+          VPN_CYCLE_KEY: ${{ needs.build.outputs.cycle_date }}
+          STATE_RECEIPT_SHA256: ${{ steps.prepare_state.outputs.receipt_sha256 }}
           GH_TOKEN: ${{ github.token }}
           GH_PROMPT_DISABLED: "1"
           GIT_TERMINAL_PROMPT: "0"
-        run: python3 tools/persist_domain_verification.py push .quarantine/weekly-vpn-report.json .quarantine/state.json .quarantine/receipt.json
+        run: |
+          set -euo pipefail
+          python3 tools/promotion_transaction_journal.py guard
+          python3 tools/persist_domain_verification.py push .quarantine/weekly-vpn-report.json .quarantine/state.json .quarantine/receipt.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
           name: weekly-quarantine-report
           path: |
+            .quarantine/weekly-vpn-report.json
             .quarantine/state.json
             .quarantine/receipt.json
             .quarantine/weekly-quarantine-report.md
@@ -1088,6 +1146,7 @@ jobs:
           set -euo pipefail
           args=()
           if [[ "$FULL_WEEKLY_RUN" == true ]]; then args+=(--dry-run); fi
+          python3 tools/promotion_transaction_journal.py guard
           "$RUNNER_TEMP/promotion/bin/python" tools/apply_auto_promotion.py "$RUNNER_TEMP/latest-optimized.dat" "$RUNNER_TEMP/$RELEASE_FLOOR_TAG.dat" promotion-report "${args[@]}"
           cat promotion-report/auto-promotion.md >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -1100,7 +1159,7 @@ jobs:
 
   schedule-alert:
     needs: [build, publish, post-publish, corporate-audit, weekly-vpn-plan, weekly-vpn-measure, weekly-vpn-collect, weekly-vpn-quarantine, weekly-review, auto-promotion]
-    if: ${{ always() && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main')) && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) }}
+    if: ${{ always() && !(github.event_name == 'workflow_dispatch' && inputs.recovery_transaction != '') && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main')) && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
