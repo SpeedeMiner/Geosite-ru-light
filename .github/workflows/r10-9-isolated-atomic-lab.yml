@@ -1,0 +1,60 @@
+name: R10.9 isolated GitHub atomic transport experiment
+on:
+  push:
+    branches: ['r10-9-lab/atomic-transport']
+permissions:
+  contents: read
+jobs:
+  atomic-scratch:
+    if: github.repository == 'SpeedeMiner/Geosite-ru-light' && github.ref == 'refs/heads/r10-9-lab/atomic-transport'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: true
+      - name: Test atomic create, rejected lease, apply and cleanup only on unique scratch refs
+        shell: bash
+        run: |
+          set -euo pipefail
+          a="refs/heads/r10-9-lab/scratch-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-a"
+          b="refs/heads/r10-9-lab/scratch-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-b"
+          old="$(git rev-parse HEAD)"
+          new="$(git rev-parse HEAD^)"
+          observe() { git ls-remote --refs origin "$1" | awk '{print $1}'; }
+          [[ -z "$(observe "$a")" && -z "$(observe "$b")" ]]
+          cleanup() {
+            rc=$?
+            trap - EXIT
+            set +e
+            aa="$(observe "$a")"; bb="$(observe "$b")"
+            if [[ -n "$aa" || -n "$bb" ]]; then
+              if [[ ( "$aa" == "$old" || "$aa" == "$new" ) && ( "$bb" == "$old" || "$bb" == "$new" ) ]]; then
+                git push --atomic --force-with-lease="$a:$aa" --force-with-lease="$b:$bb" origin ":$a" ":$b"
+                [[ $? == 0 ]] || rc=1
+              else
+                echo "Unexpected scratch refs; refusing cleanup" >&2
+                rc=1
+              fi
+            fi
+            exit "$rc"
+          }
+          trap cleanup EXIT
+          git push --atomic --force-with-lease="$a:" --force-with-lease="$b:" origin "$old:$a" "$old:$b"
+          [[ "$(observe "$a")" == "$old" && "$(observe "$b")" == "$old" ]]
+          echo "PASS: atomic creation"
+          if git push --atomic --force-with-lease="$a:$old" --force-with-lease="$b:$new" origin "$new:$a" "$new:$b"; then
+            echo "Unexpected stale lease success" >&2
+            exit 1
+          fi
+          [[ "$(observe "$a")" == "$old" && "$(observe "$b")" == "$old" ]]
+          echo "PASS: stale lease rejected without partial update"
+          git push --atomic --force-with-lease="$a:$old" --force-with-lease="$b:$old" origin "$new:$a" "$new:$b"
+          [[ "$(observe "$a")" == "$new" && "$(observe "$b")" == "$new" ]]
+          echo "PASS: atomic apply"
+          git push --atomic --force-with-lease="$a:$new" --force-with-lease="$b:$new" origin ":$a" ":$b"
+          [[ -z "$(observe "$a")" && -z "$(observe "$b")" ]]
+          echo "PASS: atomic deletion, scratch refs absent"
