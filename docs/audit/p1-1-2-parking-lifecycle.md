@@ -6,3 +6,5 @@ Phase A: shadow evidence only; depends on PR #120 acceptance.
 * New State readiness is diagnostic, marked parking_shadow_only. Existing planner does not consume it. Nonqualifying credited cycles reset the streak; same-day reruns do not increment it.
 * Remaining: durable exclusion registry/upstream filtering, scope/DNS/RDAP/child safety, atomic apply, recovery scheduling and relevance checks, fault injection and production acceptance.
 * Historical parked.go and icq.go unchanged. Do not merge/deploy before full acceptance.
+
+Phase B foundation: empty data/retired-domains.json and strict Python registry model; no build filtering or writes enabled. Full rules and suffix rules have distinct overlap semantics; protected compact roots rejected. Review queue due after 14 days (limit 40). The operation ID is independent of R10.9 transaction identity to avoid self-referential target commit hashes. Journal binding and recovery history remain to be implemented. PR targets main for read-only CI but must not be merged before #120 acceptance.

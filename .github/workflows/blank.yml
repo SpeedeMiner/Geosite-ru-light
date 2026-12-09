@@ -196,7 +196,7 @@ jobs:
         if: github.event_name == 'pull_request'
         run: |
           set -euo pipefail
-          if git diff --quiet HEAD^1 HEAD -- tools/weekly_vpn_toolkit.py tools/test_weekly_vpn_toolkit.py tools/weekly_vpn_requirements.txt tools/weekly_vpn_transport_guards.py tools/test_weekly_vpn_transport_guards.py tools/weekly_vpn_utls.py tools/weekly_vpn_classify.py tools/parking_fingerprints.py data/parking-fingerprints.json tools/utls-probe .github/workflows/blank.yml; then
+          if git diff --quiet HEAD^1 HEAD -- tools/weekly_vpn_toolkit.py tools/test_weekly_vpn_toolkit.py tools/weekly_vpn_requirements.txt tools/weekly_vpn_transport_guards.py tools/test_weekly_vpn_transport_guards.py tools/weekly_vpn_utls.py tools/weekly_vpn_classify.py tools/parking_fingerprints.py tools/parking_lifecycle.py tools/test_parking_lifecycle.py data/parking-fingerprints.json tools/utls-probe .github/workflows/blank.yml; then
             echo "required=false" >> "$GITHUB_OUTPUT"
           else
             rc=$?

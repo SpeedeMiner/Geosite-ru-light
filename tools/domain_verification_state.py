@@ -11,6 +11,7 @@ from weekly_vpn_plan import valid_host, compacted, DAILY_CANDIDATE_CAP, DAILY_PL
 from weekly_vpn_classify import SUCCESS, FAILURE, PROHIBITED, DEGRADED
 from weekly_run import weekly_report, ANCHOR
 from parking_lifecycle import update_parking, validate_parking
+from weekly_vpn_evidence_contract import VERSION as EVIDENCE_VERSION
 
 SOURCE={"weekly_unknown":"unknown_rotation","weekly_delta":"external_candidate",
         "weekly_hold":"external_candidate","corporate_audit":"corporate_audit"}
@@ -413,7 +414,8 @@ def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,cloc
             row["failure_receipts"]=(receipts+[cycle])[-(4 if daily and is_published else 3):]
         update_parking(row, previous, cycle, eligible=(daily and is_published and not early
                        and values=={"PARKED"} and not r.get("contradictory")
-                       and bool(report.get("evidence_contract")) and bool(SHA.fullmatch(str(report.get("plan_sha256",""))))),
+                       and type(report.get("evidence_contract")) is int and report["evidence_contract"]==EVIDENCE_VERSION
+                       and bool(SHA.fullmatch(str(report.get("plan_sha256",""))))),
                        continuous=continuous, verify=verified_cycle)
         out["domains"][host]=row
         credited=True

@@ -67,7 +67,8 @@ def context(env=None):
                             abi=sys.implementation.cache_tag,platform=sysconfig.get_platform()),
                 requirements=identity(REQUIREMENTS),
                 parking_registry=identity(Path("data/parking-fingerprints.json")),
-                parking_matcher=identity(Path("tools/parking_fingerprints.py")))
+                parking_matcher=identity(Path("tools/parking_fingerprints.py")),
+                parking_lifecycle=identity(Path("tools/parking_lifecycle.py")))
 
 
 def inventory(directory, *, sealed):
