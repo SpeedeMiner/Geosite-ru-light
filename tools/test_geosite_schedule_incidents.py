@@ -76,3 +76,18 @@ class IncidentTests(unittest.TestCase):
         altered["incidents"][0]["fingerprint"]="f"*64
         with self.assertRaisesRegex(ValueError,"invalid previous incident"):
             compare(altered,old)
+
+    def test_actual_historical_job_observations(self):
+        import json
+        from pathlib import Path
+        from geosite_schedule_watchdog import timestamp
+        fixture=json.loads((Path(__file__).resolve().parents[1]/
+            "tests/fixtures/schedule-incidents-2026-12-09.json").read_text())
+        result=proposals(observe(fixture["inventory"],timestamp(fixture["now"])),fixture["jobs"])
+        by_id={row["run_id"]:row for row in result["job_observations"]}
+        self.assertEqual(len(by_id),3)
+        self.assertEqual(by_id[48268629337]["delivery"],"skipped")
+        self.assertEqual(by_id[48030688359]["delivery"],"success")
+        self.assertFalse(by_id[48030688359]["delivery_verified"])
+        self.assertEqual(len(by_id[47759479739]["failed_jobs"]),2)
+        self.assertEqual(len(result["incidents"]),4)
