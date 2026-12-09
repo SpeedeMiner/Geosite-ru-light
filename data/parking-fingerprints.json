@@ -1,0 +1,329 @@
+{
+  "schema_version": 1,
+  "description": "Read-only parking evidence, historical audit and classifier signatures; matching never authorizes a rule loss. Generic hosting and shutdown notices are not parking proof.",
+  "sources": [
+    "docs/icq-parking-audit-2026-12-05.md",
+    "tools/audit_domain_parking.py (pre-P1.1)",
+    "tools/weekly_vpn_classify.py (pre-P1.1)"
+  ],
+  "categories": {
+    "dns_ns": {
+      "strong": [
+        {
+          "id": "registrar_parking_dns",
+          "match": "suffix",
+          "value": "expired.reg.ru"
+        },
+        {
+          "id": "registrar_parking_dns",
+          "match": "suffix",
+          "value": "lander.d.parity.domains"
+        },
+        {
+          "id": "registrar_parking_dns",
+          "match": "suffix",
+          "value": "parkingcrew.net"
+        },
+        {
+          "id": "registrar_parking_dns",
+          "match": "suffix",
+          "value": "sedoparking.com"
+        },
+        {
+          "id": "registrar_parking_dns",
+          "match": "suffix",
+          "value": "bodis.com"
+        },
+        {
+          "id": "registrar_parking_dns",
+          "match": "suffix",
+          "value": "domainmarket.com"
+        },
+        {
+          "id": "registrar_parking_dns",
+          "match": "suffix",
+          "value": "parklogic.com"
+        },
+        {
+          "id": "registrar_parking_dns",
+          "match": "suffix",
+          "value": "undeveloped.com"
+        }
+      ],
+      "supporting": []
+    },
+    "dns_cname": {
+      "strong": [
+        {
+          "id": "parking_cname",
+          "match": "suffix",
+          "value": "expired.reg.ru"
+        },
+        {
+          "id": "parking_cname",
+          "match": "suffix",
+          "value": "lander.d.parity.domains"
+        },
+        {
+          "id": "parking_cname",
+          "match": "suffix",
+          "value": "parkingcrew.net"
+        },
+        {
+          "id": "parking_cname",
+          "match": "suffix",
+          "value": "sedoparking.com"
+        },
+        {
+          "id": "parking_cname",
+          "match": "suffix",
+          "value": "bodis.com"
+        },
+        {
+          "id": "parking_cname",
+          "match": "suffix",
+          "value": "domainmarket.com"
+        },
+        {
+          "id": "parking_cname",
+          "match": "suffix",
+          "value": "parklogic.com"
+        },
+        {
+          "id": "parking_cname",
+          "match": "suffix",
+          "value": "undeveloped.com"
+        }
+      ],
+      "supporting": []
+    },
+    "ip_asn": {
+      "strong": [],
+      "supporting": [
+        {
+          "id": "known_parking_ip",
+          "match": "exact",
+          "value": "104.219.250.37"
+        },
+        {
+          "id": "known_parking_ip",
+          "match": "exact",
+          "value": "203.161.32.252"
+        },
+        {
+          "id": "known_parking_ip",
+          "match": "exact",
+          "value": "193.17.93.93"
+        },
+        {
+          "id": "known_parking_ip",
+          "match": "exact",
+          "value": "76.223.54.146"
+        },
+        {
+          "id": "known_parking_ip",
+          "match": "exact",
+          "value": "13.248.169.48"
+        }
+      ]
+    },
+    "http_redirect": {
+      "strong": [
+        {
+          "id": "parking_host",
+          "match": "suffix",
+          "value": "expired.reg.ru"
+        },
+        {
+          "id": "parking_host",
+          "match": "suffix",
+          "value": "lander.d.parity.domains"
+        },
+        {
+          "id": "parking_host",
+          "match": "suffix",
+          "value": "parkingcrew.net"
+        },
+        {
+          "id": "parking_host",
+          "match": "suffix",
+          "value": "sedoparking.com"
+        },
+        {
+          "id": "parking_host",
+          "match": "suffix",
+          "value": "bodis.com"
+        },
+        {
+          "id": "parking_host",
+          "match": "suffix",
+          "value": "dan.com"
+        },
+        {
+          "id": "parking_host",
+          "match": "suffix",
+          "value": "afternic.com"
+        },
+        {
+          "id": "parking_host",
+          "match": "suffix",
+          "value": "hugedomains.com"
+        },
+        {
+          "id": "parking_host",
+          "match": "suffix",
+          "value": "domainmarket.com"
+        },
+        {
+          "id": "parking_host",
+          "match": "suffix",
+          "value": "parklogic.com"
+        },
+        {
+          "id": "parking_host",
+          "match": "suffix",
+          "value": "undeveloped.com"
+        },
+        {
+          "id": "parking_host",
+          "match": "suffix",
+          "value": "sedo.com"
+        },
+        {
+          "id": "parking_host",
+          "match": "suffix",
+          "value": "above.com"
+        }
+      ],
+      "supporting": [
+        {
+          "id": "lander_path",
+          "match": "regex",
+          "value": "/lander(?:/|$)"
+        }
+      ]
+    },
+    "tls_cert": {
+      "strong": [],
+      "supporting": [
+        {
+          "id": "parking_certificate_san",
+          "match": "suffix",
+          "value": "expired.reg.ru"
+        },
+        {
+          "id": "parking_certificate_san",
+          "match": "suffix",
+          "value": "lander.d.parity.domains"
+        },
+        {
+          "id": "parking_certificate_san",
+          "match": "suffix",
+          "value": "parkingcrew.net"
+        },
+        {
+          "id": "parking_certificate_san",
+          "match": "suffix",
+          "value": "sedoparking.com"
+        },
+        {
+          "id": "parking_certificate_san",
+          "match": "suffix",
+          "value": "bodis.com"
+        },
+        {
+          "id": "parking_certificate_san",
+          "match": "suffix",
+          "value": "domainmarket.com"
+        },
+        {
+          "id": "parking_certificate_san",
+          "match": "suffix",
+          "value": "parklogic.com"
+        },
+        {
+          "id": "parking_certificate_san",
+          "match": "suffix",
+          "value": "undeveloped.com"
+        }
+      ]
+    },
+    "html_content": {
+      "strong": [
+        {
+          "id": "expired_ru",
+          "match": "regex",
+          "value": "срок\\s+(?:регистрации|действия)\\s+домена\\s+ист[её]к"
+        },
+        {
+          "id": "expired_en",
+          "match": "regex",
+          "value": "\\b(?:this )?domain (?:name |registration )?has expired\\b"
+        },
+        {
+          "id": "for_sale_en",
+          "match": "regex",
+          "value": "\\b(?:this )?domain(?: name)? is for sale\\b|\\bbuy this domain\\b"
+        },
+        {
+          "id": "for_sale_ru",
+          "match": "regex",
+          "value": "\\b(?:(?:этот|данный)\\s+)?домен\\s+прода[её]тся\\b|\\bкупить (?:этот )?домен\\b"
+        },
+        {
+          "id": "parked_en",
+          "match": "regex",
+          "value": "\\bthis domain (?:name )?is parked\\b|\\bthis domain has been parked\\b|\\bdomain parking\\b|\\bparked domain\\b|\\bdomain name for sale\\b"
+        },
+        {
+          "id": "parked_ru",
+          "match": "regex",
+          "value": "\\bдомен припаркован\\b"
+        }
+      ],
+      "supporting": [
+        {
+          "id": "icq_shutdown",
+          "match": "regex",
+          "value": "сервис\\s+завершил\\s+работу.{0,220}vk\\s+мессенджер"
+        },
+        {
+          "id": "shutdown_ru",
+          "match": "regex",
+          "value": "\\b(?:данный |этот )?сервис\\s+(?:завершил|прекратил)\\s+(?:свою\\s+)?работу\\b"
+        },
+        {
+          "id": "default_hosting",
+          "match": "regex",
+          "value": "\\bwelcome to nginx\\b|\\bapache2 (?:ubuntu|debian) default page\\b|\\bсайт\\s+не\\s+настроен\\b|\\bdefault web site page\\b|\\bdefault server page\\b|\\biis windows server\\b|\\bweb server is working\\b"
+        },
+        {
+          "id": "lander_script",
+          "match": "regex",
+          "value": "(?:window\\.)?location(?:\\.href)?\\s*=\\s*['\"](?:https?://[^/'\"]+)?/lander(?:[?'\"/]|$)|(?:window\\.)?location\\.(?:replace|assign)\\(\\s*['\"](?:https?://[^/'\"]+)?/lander(?:[?'\"/]|$)"
+        }
+      ]
+    },
+    "registry_status": {
+      "strong": [
+        {
+          "id": "registry_expired",
+          "match": "exact",
+          "value": "expired"
+        }
+      ],
+      "supporting": [
+        {
+          "id": "registry_redemption",
+          "match": "exact",
+          "value": "redemptionPeriod"
+        },
+        {
+          "id": "registry_pending_delete",
+          "match": "exact",
+          "value": "pendingDelete"
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,88 @@
+"""Versioned, conservative parking observations. No rule authorization."""
+import json
+import re
+from pathlib import Path
+from urllib.parse import urlsplit
+
+CATEGORIES = frozenset(("dns_ns", "dns_cname", "ip_asn", "http_redirect",
+                        "tls_cert", "html_content", "registry_status"))
+REGISTRY_PATH = Path(__file__).resolve().parents[1] / "data" / "parking-fingerprints.json"
+REGISTRY = json.loads(REGISTRY_PATH.read_text(encoding="utf-8"))
+if (REGISTRY.get("schema_version") != 1 or set(REGISTRY.get("categories", {})) != CATEGORIES
+        or REGISTRY["categories"]["ip_asn"]["strong"]):
+    raise ValueError("unsupported parking registry")
+for category, strengths in REGISTRY["categories"].items():
+    if set(strengths) != {"strong", "supporting"}:
+        raise ValueError("invalid parking strengths")
+    for strength, entries in strengths.items():
+        for item in entries:
+            if item["match"] not in {"suffix", "exact", "regex"}:
+                raise ValueError("invalid parking matcher")
+            if item["match"] == "regex":
+                re.compile(item["value"], re.I | re.S)
+
+def entries(category, strength=None):
+    groups = REGISTRY["categories"][category]
+    return groups[strength] if strength else groups["strong"] + groups["supporting"]
+
+def matches(category, values):
+    result = []
+    for strength in ("strong", "supporting"):
+        for item in entries(category, strength):
+            for value in values:
+                if not isinstance(value, str):
+                    continue
+                needle = item["value"]
+                if item["match"] == "suffix":
+                    v = value.lower().rstrip(".").removeprefix("*.")
+                    ok = v == needle or v.endswith("." + needle)
+                elif item["match"] == "exact":
+                    ok = value == needle
+                else:
+                    ok = bool(re.search(needle, value, re.I | re.S))
+                if ok:
+                    result.append({"category": category, "strength": strength,
+                                   "id": item["id"], "excerpt": value[:350]})
+                    break
+    return result
+
+def redirect_signals(url):
+    try:
+        u = urlsplit(url)
+        if u.scheme != "https" or not u.hostname or u.username or u.password:
+            return []
+        return matches("http_redirect", [u.hostname, u.path])
+    except ValueError:
+        return []
+
+def confirmed_parked(signals):
+    # Generic hosting, a script-only lander, and service closure are not
+    # independent parking proof. Require a strong page or redirect signal
+    # plus another independent category (not another marker in the same page).
+    usable = [s for s in signals if s["category"] in CATEGORIES and s["id"] not in
+              {"default_hosting", "lander_script", "shutdown_ru", "icq_shutdown", "lander_path"}]
+    strong = {s["category"] for s in usable if s["strength"] == "strong"}
+    return (len({s["category"] for s in usable}) >= 2
+            and bool(strong & {"html_content", "http_redirect"}))
+
+def hop_signals(h):
+    signals = []
+    for category in ("dns_ns", "dns_cname"):
+        values = h.get(category)
+        if isinstance(values, list):
+            signals.extend(matches(category, values))
+    signals.extend(matches("ip_asn", [h.get("ip")]))
+    if h.get("tls_verified") is not True:
+        return signals
+    # Encoded or failed responses are not inspected content.
+    headers = h.get("headers") or {}
+    if h.get("error") or headers.get("content-encoding", "").lower() not in ("", "identity"):
+        return signals
+    status = h.get("http")
+    if status in {301, 302, 303, 307, 308}:
+        signals.extend(redirect_signals(headers.get("location", "")))
+    if type(status) is int and 200 <= status < 300:
+        signals.extend(matches("html_content", [str(h.get("title", ""))+"\n"+str(h.get("body_sample", ""))[:65536]]))
+    if isinstance(h.get("san"), list):
+        signals.extend(matches("tls_cert", h["san"]))
+    return signals
