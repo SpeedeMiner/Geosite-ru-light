@@ -142,7 +142,7 @@ jobs:
         if: github.event_name == 'pull_request'
         run: |
           set -euo pipefail
-          if git diff --quiet HEAD^1 HEAD -- tools/weekly_vpn_toolkit.py tools/test_weekly_vpn_toolkit.py tools/utls-probe .github/workflows/blank.yml; then
+          if git diff --quiet HEAD^1 HEAD -- tools/weekly_vpn_toolkit.py tools/test_weekly_vpn_toolkit.py tools/weekly_vpn_requirements.txt tools/utls-probe .github/workflows/blank.yml; then
             echo "required=false" >> "$GITHUB_OUTPUT"
           else
             rc=$?
@@ -706,6 +706,14 @@ jobs:
           (cd .vpn-pilot/upstream/.github/reachability/inventory && GOTOOLCHAIN=local go build -mod=mod -o "$RUNNER_TEMP/vpn-kit/vpn-inventory" .)
           "$RUNNER_TEMP/vpn-kit/vpn-inventory" .vpn-pilot/geoip-release/geoip_RU.dat "$RUNNER_TEMP/vpn-kit/inventory.tsv"
           (cd tools/utls-probe && GOTOOLCHAIN=local go build -mod=readonly -o "$RUNNER_TEMP/vpn-kit/utls-probe" .)
+      - name: Resolve Python wheels once without VPN sessions
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/vpn-wheel-builder"
+          mkdir "$RUNNER_TEMP/vpn-kit/wheelhouse"
+          "$RUNNER_TEMP/vpn-wheel-builder/bin/python" -m pip --isolated download \
+            --disable-pip-version-check --no-cache-dir --only-binary=:all: \
+            --dest "$RUNNER_TEMP/vpn-kit/wheelhouse" -r tools/weekly_vpn_requirements.txt
       - name: Seal exact toolkit
         id: seal
         run: python3 tools/weekly_vpn_toolkit.py create "$RUNNER_TEMP/vpn-kit"
@@ -729,7 +737,15 @@ jobs:
           set -euo pipefail
           python3 tools/weekly_vpn_toolkit.py verify "$RUNNER_TEMP/vpn-kit-roundtrip"
           cmp "$RUNNER_TEMP/vpn-kit/inventory.tsv" "$RUNNER_TEMP/vpn-kit-roundtrip/inventory.tsv"
-          echo "VPN toolkit round-trip verified without VPN sessions"
+          python3 -m venv "$RUNNER_TEMP/vpn-roundtrip-venv"
+          "$RUNNER_TEMP/vpn-roundtrip-venv/bin/python" -m pip --isolated install \
+            --disable-pip-version-check --no-cache-dir --no-index --only-binary=:all: \
+            --find-links "$RUNNER_TEMP/vpn-kit-roundtrip/wheelhouse" -r tools/weekly_vpn_requirements.txt
+          "$RUNNER_TEMP/vpn-roundtrip-venv/bin/python" -m pip check
+          "$RUNNER_TEMP/vpn-roundtrip-venv/bin/python" -m unittest discover \
+            -s .vpn-pilot/research/docs/research/2026-11-14-wide-post-v11-18/get-audit \
+            -p test_vpnobratno_get.py -q
+          echo "VPN toolkit and offline Python installation verified without VPN sessions"
 
   weekly-vpn-measure:
     # Review-only: read-only token, no release privileges, pinned existing VPN tools.
@@ -789,7 +805,10 @@ jobs:
           sudo timeout 120s apt-get -o Acquire::Retries=1 update
           sudo timeout 90s apt-get -o Acquire::Retries=1 install -y --no-install-recommends openvpn iptables python3-venv
           python3 -m venv "$RUNNER_TEMP/vpn-venv"
-          "$RUNNER_TEMP/vpn-venv/bin/python" -m pip install 'aiohttp==3.11.18' 'dnspython==2.7.0' 'publicsuffix2==2.20191221'
+          "$RUNNER_TEMP/vpn-venv/bin/python" -m pip --isolated install \
+            --disable-pip-version-check --no-cache-dir --no-index --only-binary=:all: \
+            --find-links "$RUNNER_TEMP/vpn-kit/wheelhouse" -r tools/weekly_vpn_requirements.txt
+          "$RUNNER_TEMP/vpn-venv/bin/python" -m pip check
           "$RUNNER_TEMP/vpn-venv/bin/python" -m unittest discover -s "$AUDIT" -p test_vpnobratno_get.py -q
           (cd .vpn-pilot/geoip-release && sha256sum -c geoip_RU.dat.sha256sum)
           cp "$RUNNER_TEMP/vpn-kit/inventory.tsv" .vpn-pilot/inventory.tsv
