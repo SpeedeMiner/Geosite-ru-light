@@ -493,7 +493,19 @@ jobs:
         if: github.event_name == 'pull_request' && (steps.attribution_scope.outcome != 'success' || steps.attribution_scope.outputs.required != 'false')
         timeout-minutes: 8
         continue-on-error: true
-        run: bash tools/audit_live_source_attribution.sh
+        env:
+          COMPARE_ATTRIBUTION: ${{ contains(github.event.pull_request.labels.*.name, 'source-attribution') }}
+        run: |
+          set -euo pipefail
+          args=()
+          if git diff --quiet HEAD^1 HEAD -- tools/audit_source_attribution.py tools/audit_live_source_attribution.sh; then
+            if [[ "$COMPARE_ATTRIBUTION" == true ]]; then args+=(--compare-sequential); fi
+          else
+            rc=$?
+            [[ "$rc" == 1 ]] || exit "$rc"
+            args+=(--compare-sequential)
+          fi
+          bash tools/audit_live_source_attribution.sh "${args[@]}"
 
       - name: Upload source attribution receipts
         if: github.event_name == 'pull_request' && !cancelled()
