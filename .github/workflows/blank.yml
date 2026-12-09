@@ -134,6 +134,8 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+          # Compare the actual merge tree with the base parent, not branch names.
+          fetch-depth: 2
 
       - name: Report configured promotion mode (read-only)
         env:
@@ -210,6 +212,12 @@ jobs:
           go build -o /tmp/ru-geosite-filter ./tools/ru-geosite-filter
           go build -o /tmp/geosite-delta ./tools/geosite-delta
           echo "Filter compiled and policy-tested successfully."
+
+      - name: Observe actual DAT input fingerprint (not authorization)
+        continue-on-error: true
+        env:
+          FINGERPRINT_MODE: ${{ (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main')) && 'live' || 'locked' }}
+        run: python3 tools/geosite_build_fingerprint.py observe /tmp/ru-geosite-filter /tmp/geosite-delta "$FINGERPRINT_MODE" geosite_RU_build_fingerprint.json
 
       - name: Build and validate lightweight DAT
         run: bash tools/build_geosite_dat.sh /tmp/ru-geosite-filter
@@ -449,13 +457,28 @@ jobs:
             geosite_RU_suppressed_roots.tsv
             data/v11-approved-effective-ru.txt
 
-      - name: Measure locked source attribution
+      - name: Determine source attribution scope
+        id: attribution_scope
         if: github.event_name == 'pull_request'
+        continue-on-error: true
+        env:
+          FORCE_ATTRIBUTION: ${{ contains(github.event.pull_request.labels.*.name, 'source-attribution') }}
+        run: |
+          set -euo pipefail
+          args=()
+          if [[ "$FORCE_ATTRIBUTION" == true ]]; then args+=(--force); fi
+          python3 tools/geosite_build_fingerprint.py scope geosite_RU_source_attribution_scope.json "${args[@]}"
+          if [[ "$(jq -r .required geosite_RU_source_attribution_scope.json)" == false ]]; then
+            echo "### Source attribution skipped: only regular docs/audit Markdown changed. Live sources were not re-audited." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Measure locked source attribution
+        if: github.event_name == 'pull_request' && (steps.attribution_scope.outcome != 'success' || steps.attribution_scope.outputs.required != 'false')
         timeout-minutes: 5
         run: python3 tools/audit_source_attribution.py /tmp/ru-geosite-filter /tmp/geosite-delta "$OUTPUT_FILE" locked geosite_RU_source_attribution_locked.json
 
       - name: Measure isolated live source attribution
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' && (steps.attribution_scope.outcome != 'success' || steps.attribution_scope.outputs.required != 'false')
         timeout-minutes: 8
         continue-on-error: true
         run: bash tools/audit_live_source_attribution.sh
@@ -498,6 +521,7 @@ jobs:
             geosite_RU_inputs.json
             geosite_RU_suppressed_roots.tsv
             v2fly-corporate-extra-domains.txt
+            geosite_RU_build_fingerprint.json
 
       - name: Preserve live source observations
         if: (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main')) && !cancelled()
@@ -509,6 +533,7 @@ jobs:
           path: |
             geosite_RU_inputs.json
             geosite_RU_source_fetch.tsv
+            geosite_RU_build_fingerprint.json
 
       - name: Cache validated fresh Tier-2 discovery snapshots
         if: success() && github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main')) && steps.source_downloads.outputs.all_tier2_fresh == 'true'
