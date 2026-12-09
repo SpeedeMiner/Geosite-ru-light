@@ -32,7 +32,7 @@ class PromotionWorkflowTest(unittest.TestCase):
             "needs.build.outputs.vpn_batches": "[1]",
             "needs.weekly-vpn-plan.outputs.has_targets": targets,
         }
-        for job in ("build", "publish", "post-publish", "corporate-audit", *VPN_JOBS):
+        for job in ("build", "publish", "post-publish", "corporate-audit", "weekly-vpn-kit", *VPN_JOBS):
             values[f"needs.{job}.result"] = results.get(job, "success")
         expression = expression.removeprefix("${{ ").removesuffix(" }}")
         expression = re.sub(r"[a-zA-Z][\w.*-]*(?:\.[\w.*-]+)+",
