@@ -88,7 +88,7 @@ class GeoSiteSrsTest(unittest.TestCase):
             verify_assets(self.out, NAMES)
 
     def test_exact_to_suffix_widening_blocks_all_output(self):
-        def widen(cmd, check):
+        def widen(cmd, check, timeout=None):
             self.fake_compiler(cmd, check)
             if cmd[2] == "decompile" and cmd[-1].name == "geosite_RU.srs":
                 target = cmd[-2]
