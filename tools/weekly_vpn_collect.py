@@ -8,6 +8,7 @@ from weekly_vpn_classify import SUCCESS, PROHIBITED, DEGRADED
 from ipaddress import ip_address
 from weekly_vpn_classify import classify, valid_tls_trust
 from pathlib import Path
+from weekly_vpn_partition import planned_batches, verify_batch
 
 def inconsistent_infra(records):
     """A matching label is insufficient if protocol or redirect targets differ."""
@@ -40,9 +41,14 @@ def collect(plan, results):
             kind,host=line.split(":",1)
             if kind not in {"full","domain"} or not host:raise ValueError("invalid redirect snapshot")
             redirect_rules["domain" if kind=="full" else "domain_suffix"].append(host)
+    batches = planned_batches(manifest) if "batch_policy" in manifest else None
     for i in range(manifest["batch_count"]):
-        with (plan / f"batch-{i:03d}.tsv").open(newline="") as f:
-            names = [r["host"] for r in csv.DictReader(f, delimiter="\t")]
+        path = plan / f"batch-{i:03d}.tsv"
+        if batches is not None:
+            names = [r["host"] for r in verify_batch(path, batches[i])]
+        else:
+            with path.open(newline="") as f:
+                names = [r["host"] for r in csv.DictReader(f, delimiter="\t")]
         batch = set(names)
         if len(names) != len(batch) or partition & batch:
             raise ValueError("overlapping batches")
