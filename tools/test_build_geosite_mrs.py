@@ -51,7 +51,7 @@ class GeoSiteMrsTest(unittest.TestCase):
                 check_round_trip("RU", rules, "\n".join(lines))
 
     @staticmethod
-    def fake_mihomo(cmd, *, check):
+    def fake_mihomo(cmd, *, check, timeout=None):
         assert check and cmd[1:3] == ["convert-ruleset", "domain"]
         mode, source, output = cmd[3:]
         if mode == "text":
@@ -95,7 +95,7 @@ class GeoSiteMrsTest(unittest.TestCase):
         self.build_fixture()
         old = {p.name: p.read_bytes() for p in self.out.iterdir()}
 
-        def drop_exact(cmd, *, check):
+        def drop_exact(cmd, *, check, timeout=None):
             self.fake_mihomo(cmd, check=check)
             if cmd[3] == "mrs" and cmd[-2].name == "geosite_RU.mrs":
                 cmd[-1].write_text("+.xn--p1ai\n")

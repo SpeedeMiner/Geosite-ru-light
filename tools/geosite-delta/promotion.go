@@ -53,7 +53,7 @@ func verifyPromotionTransition(old,now map[string]rules,m promotionManifest)erro
 }
 func checkPromotion(oldPath,newPath,manifestPath string)error{
  old,e:=decode(oldPath);if e!=nil{return e}
- now,e:=decode(newPath);if e!=nil{return e}
+ now,e:=decodeCandidate(newPath);if e!=nil{return e}
  raw,e:=os.ReadFile(manifestPath);if e!=nil{return e}
  var m promotionManifest
  if e=json.Unmarshal(raw,&m);e!=nil{return e}

@@ -6,7 +6,7 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 import unittest
 from datetime import date,datetime,timedelta,timezone
-from apply_auto_promotion import plan,push_transaction,digest,MAIN,REF,mark_applied,apply_files
+from apply_auto_promotion import plan,digest,MAIN,REF,mark_applied,apply_files
 from routing_assertions import CATEGORIES
 
 WEEK=date(2026,12,14)
@@ -99,34 +99,6 @@ class PromotionTest(unittest.TestCase):
         self.assertEqual(len(proposal(s,c)["exclusions"]),1)
         r["registration"]["dns"]["answers"][1]["aa"]=False
         self.assertFalse(proposal(s,c)["exclusions"])
-    def test_main_failure_never_marks_state(self):
-        s=state("api.example.net");receipt=proposal(s);calls=[]
-        refs={MAIN:BASE,REF:TIP}
-        def fail(*args,**kwargs):
-            calls.append(args)
-            raise RuntimeError("main push rejected")
-        def no_state(*args):
-            self.fail("state commit created before main")
-        env={"GITHUB_REF":MAIN,"GITHUB_EVENT_NAME":"schedule"}
-        with patch.dict(os.environ,env):
-            with self.assertRaises(RuntimeError):push_transaction(BASE,TIP,NEW,s,receipt,get_ref=refs.get,push_git=fail,make_state=no_state)
-        self.assertEqual(len(calls),1)
-        self.assertEqual(s["domains"]["api.example.net"]["quarantine_status"],"ready_for_promotion")
-    def test_success_order_and_pr_refusal(self):
-        s=state("api.example.net");receipt=proposal(s);calls=[];refs={MAIN:BASE,REF:TIP}
-        def push(*args,**kwargs):
-            commit,ref=args[2].split(":",1);calls.append(ref);refs[ref]=commit
-        def make(tip,updated):
-            self.assertEqual(refs[MAIN],NEW)
-            self.assertEqual(updated["domains"]["api.example.net"]["applied_commit"],NEW)
-            return "e"*40
-        with patch.dict(os.environ,{"GITHUB_REF":MAIN,"GITHUB_EVENT_NAME":"pull_request"}):
-            with self.assertRaises(ValueError):push_transaction(BASE,TIP,NEW,s,receipt,get_ref=refs.get,push_git=push,make_state=make)
-        self.assertEqual(calls,[])
-        with patch.dict(os.environ,{"GITHUB_REF":MAIN,"GITHUB_EVENT_NAME":"schedule"}):
-            self.assertEqual(push_transaction(BASE,TIP,NEW,s,receipt,get_ref=refs.get,push_git=push,make_state=make),"e"*40)
-        self.assertEqual(calls,[MAIN,REF])
-
     def test_real_git_transaction_and_dry_run(self):
         import subprocess
         from unittest.mock import patch
@@ -140,6 +112,7 @@ class PromotionTest(unittest.TestCase):
             run("config","user.email","fixture@example.com",cwd=work)
             run("config","user.name","fixture",cwd=work)
             for name,content in {
+                "data/domain-verification-state.json":'{"schema_version":1,"domains":{}}\n',
                 "local/ru.txt":"# seed\n",
                 "data/v11-approved-effective-ru.txt":"# seed\n",
                 "data/v11-external-domain-review.tsv":"# none\n",
@@ -160,14 +133,46 @@ class PromotionTest(unittest.TestCase):
                 run("push","origin",tip+":"+REF,cwd=work)
                 rolling=root/"rolling.dat";floor=root/"floor.dat"
                 rolling.write_bytes(b"rolling");floor.write_bytes(b"floor")
-                with patch.dict(os.environ,{"GITHUB_REF":MAIN,"GITHUB_EVENT_NAME":"schedule","GITHUB_SHA":base}), \
+                import promotion_transaction_journal as journal
+                dat=journal.digest(b"fixture dat")
+                def seal_fixture(_work,output,expected):
+                    bundle=output/"validated-bundle"
+                    bundle.mkdir()
+                    names={"geosite_RU.dat","geosite_RU.dat.sha256sum","geosite_RU_categories.txt",
+                           "geosite_RU_hydra_appended_categories.txt","geosite_RU_new_sources.txt",
+                           "geosite_srs.sha256sum","geosite_mrs.sha256sum"}
+                    names.update(f"geosite_{c}.{ext}" for c in CATEGORIES for ext in ("srs","mrs"))
+                    for name in names:
+                        (bundle/name).write_bytes(name.encode())
+                    (bundle/"geosite_RU.dat").write_bytes(b"fixture dat")
+                    (bundle/"geosite_RU.dat.sha256sum").write_text(dat+"  geosite_RU.dat\n")
+                    raw="".join(journal.digest((bundle/n).read_bytes())+"  "+n+"\n" for n in sorted(names)).encode()
+                    (bundle/journal.SEAL).write_bytes(raw)
+                    return journal.digest(raw)
+                # Network delivery is mocked; all journal and ref writes use the
+                # actual temporary bare Git server.
+                def publish_fixture(_work,_output,receipt,commit):
+                    run("push","origin",commit+":"+journal.RELEASE,cwd=work)
+                    run("push","origin",commit+":"+journal.ROLLING_TAG,cwd=work)
+                def snapshot_delivery(record,*args):
+                    return dict(release_id=1,release_commit=record["target_main"],tag_commit=record["target_main"])
+                with patch.dict(os.environ,{"GITHUB_REF":MAIN,"GITHUB_EVENT_NAME":"schedule","GITHUB_SHA":base,
+                                             "GITHUB_RUN_ID":"123","GITHUB_RUN_ATTEMPT":"1",
+                                             "GITHUB_REPOSITORY":"fixture/repo","GITHUB_STEP_SUMMARY":str(root/"summary")}), \
                      patch("apply_auto_promotion.snapshot",return_value=(s,tip)), \
                      patch("apply_auto_promotion.parse_dat",return_value=categories()), \
                      patch("apply_auto_promotion.load",return_value={"must_match_ru":[]}), \
                      patch("apply_auto_promotion.plan",return_value=plan(s,categories(),{},set(),set(),{},WEEK.isoformat(),daily=True,root_for=lambda _: "example.net")), \
-                     patch("apply_auto_promotion.validate_build",return_value="d"*64), \
-                     patch("apply_auto_promotion.seal_bundle",return_value="f"*64), \
-                     patch("apply_auto_promotion.publish_validated") as publish:
+                     patch("apply_auto_promotion.validate_build",return_value=dat), \
+                     patch("apply_auto_promotion.seal_bundle",side_effect=seal_fixture), \
+                     patch("apply_auto_promotion.publish_validated",side_effect=publish_fixture) as publish, \
+                     patch.object(journal,"capture_baseline",return_value={
+                         "release_id":1,"tag_commit":base,"release_commit":base,
+                         "assets":dict.fromkeys(("geosite_RU.dat","geosite_RU.dat.sha256sum",
+                            "geosite_RU_categories.txt","geosite_RU_hydra_appended_categories.txt",
+                            "geosite_RU_new_sources.txt"),journal.digest(b"rolling"))}), \
+                     patch.object(journal,"delivery_snapshot",side_effect=snapshot_delivery), \
+                     patch.object(journal,"verify_distribution",return_value={"release":43,"cdn":38}):
                     captured = StringIO()
                     with redirect_stdout(captured):
                         execute(rolling,floor,root/"dry",False)
@@ -181,6 +186,10 @@ class PromotionTest(unittest.TestCase):
                     publish.assert_called_once()
                     main=remote_sha(MAIN);state_tip=remote_sha(REF)
                     self.assertNotEqual(main,base);self.assertNotEqual(state_tip,tip)
+                    import json
+                    applied=json.loads((root/"apply"/"auto-promotion.json").read_text())
+                    self.assertIsNone(journal.remote_sha(journal.ACTIVE))
+                    self.assertEqual(journal.remote_sha(journal.COMPLETED+applied["transaction_id"]),applied["completion_commit"])
                     import json
                     recorded=json.loads(git("show",state_tip+":data/domain-verification-state.json"))
                     self.assertEqual(recorded["domains"]["api.example.net"]["applied_commit"],main)
@@ -250,7 +259,7 @@ class PromotionTest(unittest.TestCase):
                  patch("apply_auto_promotion.snapshot",return_value=(saved,tip)), \
                  patch("apply_auto_promotion.remote_sha") as refs, \
                  patch("apply_auto_promotion.plan") as planner, \
-                 patch("apply_auto_promotion.push_transaction") as push, \
+                 patch("apply_auto_promotion.journal.apply_active") as push, \
                  patch("apply_auto_promotion.publish_validated") as publish:
                 clock.now.return_value=datetime.combine(WEEK,datetime.min.time(),tzinfo=timezone.utc)
                 with self.assertRaises(ValueError):
@@ -274,19 +283,19 @@ class PromotionTest(unittest.TestCase):
     def test_same_run_publication_binds_new_main_and_seal(self):
         from apply_auto_promotion import publish_validated
         receipt={"applied_state_commit":TIP,"validated_dat_sha256":"d"*64,
-                 "validated_bundle_sha256":"e"*64,"rolling_sha256":"f"*64}
+                 "validated_bundle_sha256":"e"*64,"rolling_sha256":"f"*64,"transaction_id":"9"*64}
         with patch.dict(os.environ,{"GITHUB_REF":MAIN,"GITHUB_EVENT_NAME":"schedule"}), \
              patch("apply_auto_promotion.remote_sha",side_effect=lambda ref:{MAIN:NEW,REF:TIP}[ref]), \
              patch("apply_auto_promotion.command") as command:
             publish_validated(Path("/work"),Path("/report"),receipt,NEW)
-            self.assertEqual(command.call_count,2)
+            self.assertEqual(command.call_count,1)
             self.assertEqual(command.call_args_list[0].args[0][:2],["bash","tools/publish_geosite_release.sh"])
-            self.assertEqual(command.call_args_list[1].args[0][:2],["python3","tools/verify_geosite_distribution.py"])
             for call in command.call_args_list:
                 env=call.args[2]
                 self.assertEqual(env["GITHUB_SHA"],NEW)
                 self.assertEqual(env["BUNDLE_SHA"],"e"*64)
                 self.assertEqual(env["GEOSITE_ROLLING_ONLY"],"true")
+                self.assertEqual(env["GEOSITE_PROMOTION_TRANSACTION"],"9"*64)
             command.reset_mock()
             command.side_effect=RuntimeError("publish failure")
             with self.assertRaisesRegex(RuntimeError,"publish failure"):

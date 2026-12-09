@@ -401,6 +401,31 @@
           "size": 3366
         }
       }
+    },
+    "v11.21": {
+      "commit": "58aca79a35a02a574e5a6be8fe390a7c5ecccc67",
+      "assets": {
+        "geosite_RU.dat": {
+          "size": 114562,
+          "sha256": "9ba9b99c015a131f813b376ff4aa55ee1ae6fcd62b12c946e52dfb8889294801"
+        },
+        "geosite_RU.dat.sha256sum": {
+          "size": 81,
+          "sha256": "b07cd0ef865fade1bf7cb289552764355ffb450432ad407908c41d8d0c55f544"
+        },
+        "geosite_RU_categories.txt": {
+          "size": 2437,
+          "sha256": "c6589a2a72e0abe72a9ec71034450b37f39781e08d4f31c793f9f1398bc4026f"
+        },
+        "geosite_RU_hydra_appended_categories.txt": {
+          "size": 245,
+          "sha256": "a31f315d68998a5ff6d6bd57fec61947d0fde95f2a2301f97029fd1b5005afd5"
+        },
+        "geosite_RU_new_sources.txt": {
+          "size": 3366,
+          "sha256": "0b05435c9371dc7da6ca4bc13ef385fceb372fa9b23eeca76eee97affe54a36c"
+        }
+      }
     }
   }
 }

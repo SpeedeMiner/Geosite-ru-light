@@ -15,6 +15,34 @@ SOURCE={"weekly_unknown":"unknown_rotation","weekly_delta":"external_candidate",
 STATES={"active","quarantined","ready_for_promotion","ready_for_unregistered_exclusion","promoted","excluded"}
 VERDICTS=SUCCESS|FAILURE|PROHIBITED|{DEGRADED,"INFRASTRUCTURE","UNREGISTERED"}
 
+# Scheduling hints only; never registry evidence or permission to exclude.
+REGISTRATION_RETRY_DAYS={"inconclusive":3,"registered":7}
+
+
+def retry_date(hint):
+    if not isinstance(hint,dict) or set(hint)!={"status","checked_cycle","next_cycle"}:
+        raise ValueError("invalid registration retry hint")
+    status=hint["status"]
+    if not isinstance(status,str) or status not in REGISTRATION_RETRY_DAYS:
+        raise ValueError("invalid registration retry status")
+    checked=date.fromisoformat(hint["checked_cycle"])
+    due=date.fromisoformat(hint["next_cycle"])
+    if (checked.isoformat()!=hint["checked_cycle"] or due.isoformat()!=hint["next_cycle"]
+            or due!=checked+timedelta(days=REGISTRATION_RETRY_DAYS[status])):
+        raise ValueError("invalid registration retry interval")
+    return due
+
+
+def registration_due(row,cycle):
+    hint=row.get("registration_retry")
+    if hint is None:
+        return True
+    due=retry_date(hint)
+    if date.fromisoformat(hint["checked_cycle"])>cycle:
+        raise ValueError("registration retry hint from future cycle")
+    return cycle>=due
+
+
 def empty():
     return {"schema_version":1,"domains":{}}
 
@@ -45,6 +73,10 @@ def validate(state):
                 or any(type(row.get(key)) is not int or not 0<=row[key]<=10000
                        for key in ("consecutive_success_cycles","consecutive_failure_cycles"))):
             raise ValueError("invalid quarantine row: "+host)
+        if "registration_retry" in row:
+            retry_date(row["registration_retry"])
+            if not row.get("cycle_key") or row["quarantine_status"]!="quarantined" or row["consecutive_failure_cycles"]<3:
+                raise ValueError("registration retry hint outside daily negative streak")
         date.fromisoformat(row.get("cycle_key") or row["last_week_key"])
         datetime.fromisoformat(row["last_checked_at"].replace("Z","+00:00"))
     return state
@@ -215,12 +247,20 @@ def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,cloc
             if not daily or source!="unknown_rotation" or (bad>=4 and len(row["failure_receipts"])==4
                     and checked-utc_time(row["failure_receipts"][0]["checked_at"])>=timedelta(days=27)):
                 row["registration_pending"]=True
+                # Carry only a scheduling hint across the same negative streak.
+                # Do not carry a registry result into a new evidence cycle.
+                if (daily and prior and prior.get("registration_retry") is not None
+                        and prior.get("source")==source and prior.get("rule_type")==row["rule_type"]
+                        and prior.get("last_status")==verdict
+                        and (continuous or prior.get("cycle_key")==week.isoformat())):
+                    row["registration_retry"]=prior["registration_retry"]
     # One real weekly update can drain at most 40 due registrations. Never
     # process backlog on a same-week rerun. Archived published UNKNOWN has
     # priority; additional candidate checks remain durable until next week.
     due=sorted((h for h,r in out["domains"].items()
                 if (not daily or r.get("cycle_key")) and r.get("registration_pending") is True and
-                r["consecutive_failure_cycles"]>=3 and r["quarantine_status"]=="quarantined"),
+                r["consecutive_failure_cycles"]>=3 and r["quarantine_status"]=="quarantined"
+                and (not daily or registration_due(r,week))),
                key=lambda h:(out["domains"][h]["source"]!="unknown_rotation",
                              (out["domains"][h].get("cycle_key") or out["domains"][h].get("last_week_key")),h))[:40] if changed and (not daily or out.get("last_registration_cycle")!=week.isoformat()) else []
     # Submit only one bounded wave at a time. Reserve the full per-domain
@@ -240,6 +280,11 @@ def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,cloc
                 row["registration"]=result
                 row["registration_checked_cycle" if daily else "registration_checked_week"]=week.isoformat()
                 row["registration_pending"]=False
+                row.pop("registration_retry",None)
+                if daily and result.get("status") in REGISTRATION_RETRY_DAYS:
+                    status=result["status"]
+                    row["registration_retry"]=dict(status=status,checked_cycle=week.isoformat(),
+                        next_cycle=(week+timedelta(days=REGISTRATION_RETRY_DAYS[status])).isoformat())
                 if result.get("status")=="unregistered":
                     row["last_status"]="UNREGISTERED"
                     row["quarantine_status"]="ready_for_unregistered_exclusion"

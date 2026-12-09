@@ -21,19 +21,19 @@ MAX_REPORT_BYTES = 2 * 1024 * 1024
 MAX_BODY_CHARS = 45_000
 
 
-def command(*args, input_text=None, env=None, allow_missing=False):
+def command(*args, input_text=None, env=None, allow_missing=False, strip_output=True):
     result = subprocess.run(
-        args, input=input_text, env=env, capture_output=True, text=True, check=False
+        args, input=input_text, env=env, capture_output=True, text=True, check=False, timeout=60
     )
     if result.returncode == 2 and allow_missing:
         return ""
     if result.returncode:
         raise RuntimeError(f"{args[0]} failed ({result.returncode}): {result.stderr.strip()}")
-    return result.stdout.strip()
+    return result.stdout.strip() if strip_output else result.stdout
 
 
-def git(*args, input_text=None, env=None):
-    return command("git", *args, input_text=input_text, env=env)
+def git(*args, input_text=None, env=None, strip_output=True):
+    return command("git", *args, input_text=input_text, env=env, strip_output=strip_output)
 
 
 def remote(*args, allow_missing=False):
@@ -130,21 +130,72 @@ def remote_sha(ref):
     return sha
 
 
-def update_branch(base, tip, report):
+def report_commit(tip):
+    email,message=git("show","-s","--format=%ae%n%s",tip).splitlines()
+    if (email,message)!=(BOT_EMAIL,COMMIT_MESSAGE):
+        raise RuntimeError("weekly branch has a human commit; leaving it unchanged")
+    parent=git("rev-parse",f"{tip}^1")
+    if git("diff","--name-only",parent,tip)!=REPORT:
+        raise RuntimeError("weekly branch contains changes beyond the report")
+    if git("ls-tree",tip,"--",REPORT).split()[:2]!=["100644","blob"]:
+        raise RuntimeError("invalid review report blob")
+    size=git("cat-file","-s",f"{tip}:{REPORT}")
+    if not size.isdecimal() or not 0<int(size)<=MAX_REPORT_BYTES:
+        raise RuntimeError("invalid review report size")
+    return git("show",f"{tip}:{REPORT}",strip_output=False)
+
+
+def original_run(tip):
+    message=git("show","-s","--format=%B",tip)
+    trailers=re.findall(r"^Geosite-Review-Run: ([0-9]+)$",message,re.MULTILINE)
+    if len(trailers)>1:
+        raise RuntimeError("ambiguous review run provenance")
+    return trailers[0] if trailers else None
+
+
+def verify_body(repo_url,pr,tip,*,cap=False):
+    """Accept only a generated body for the current or an ancestral report.
+
+    Legacy bodies have no commit-bound run trailer; validate their exact
+    generated text using the recorded link. Never accept arbitrary edits.
+    """
+    pattern=re.escape(repo_url)+r"/blob/([0-9a-f]{40})/"+re.escape(REPORT)+r"\)"
+    links=re.findall(pattern,pr["body"])
+    if len(links)!=1:
+        raise RuntimeError("draft report link missing or ambiguous; leaving it unchanged")
+    linked=links[0]
+    if linked!=tip:
+        try:
+            git("merge-base","--is-ancestor",linked,tip)
+        except RuntimeError as exc:
+            raise RuntimeError("draft points outside report ancestry") from exc
+    report=report_commit(linked)
+    if cap:
+        expected=make_cap_body(report,repo_url,linked)
+    else:
+        runs=re.findall(re.escape(repo_url)+r"/actions/runs/([0-9]+)\)",pr["body"])
+        if len(runs)!=1 or (original_run(linked) not in (None,runs[0])):
+            raise RuntimeError("draft run provenance changed; leaving it unchanged")
+        expected=make_body(report,repo_url,runs[0],linked)
+    if pr["body"].strip()!=expected.strip():
+        raise RuntimeError("draft body contains manual edits; leaving it unchanged")
+    return linked
+
+
+def make_cap_body(report,repo_url,commit):
+    body=MARKER+"\nSafety cap exceeded. This PR contains only the report; no rules or state were applied.\n\n"
+    body+=f"[Full report]({repo_url}/blob/{commit}/{REPORT})\n\n"
+    return body+report[:MAX_BODY_CHARS-len(body)]
+
+
+def update_branch(base, tip, report, *, run_id=None):
     # A temporary index builds a commit without modifying the checked-out files.
     if tip:
         remote("fetch", "--no-tags", "origin", BRANCH_REF)
         if git("rev-parse", "FETCH_HEAD") != tip:
             raise RuntimeError("weekly branch moved while fetching; refusing to overwrite it")
-        email, message = git("show", "-s", "--format=%ae%n%s", tip).splitlines()
-        if (email, message) != (BOT_EMAIL, COMMIT_MESSAGE):
-            raise RuntimeError("weekly branch has a human commit; leaving it unchanged")
-        # Automation commits have main as their first parent. Compare against
-        # that parent before reusing the branch, even when main has advanced.
-        previous_base = git("rev-parse", f"{tip}^1")
-        if git("diff", "--name-only", previous_base, tip) != REPORT:
-            raise RuntimeError("weekly branch contains changes beyond the report")
-        if git("show", f"{tip}:{REPORT}") == report.strip():
+        prior_report=report_commit(tip)
+        if prior_report == report:
             if remote_sha("refs/heads/main") != base or remote_sha(BRANCH_REF) != tip:
                 raise RuntimeError("main or report branch moved before reuse")
             return tip
@@ -162,14 +213,49 @@ def update_branch(base, tip, report):
         parents = ["-p", base]
         if tip and tip != base:
             parents.extend(("-p", tip))
-        commit = git("commit-tree", tree, *parents, "-m", COMMIT_MESSAGE, env=env)
+        message=COMMIT_MESSAGE
+        if run_id is not None:
+            if not isinstance(run_id,str) or not re.fullmatch(r"[0-9]+",run_id):
+                raise ValueError("invalid review run provenance")
+            message+=f"\n\nGeosite-Review-Run: {run_id}"
+        commit = git("commit-tree", tree, *parents, "-m", message, env=env)
     if git("diff", "--name-only", base, commit) != REPORT:
         raise RuntimeError("refusing to publish anything other than the review report")
     if remote_sha("refs/heads/main") != base or remote_sha(BRANCH_REF) != tip:
         raise RuntimeError("main or weekly branch moved; refusing to publish a stale report")
     # No force push, branch deletions, release access, approvals, or merge.
     remote("push", "origin", f"{commit}:{BRANCH_REF}")
+    if remote_sha(BRANCH_REF)!=commit:
+        raise RuntimeError("weekly branch moved after push")
     return commit
+
+
+def finish_draft(repo,base,pr,commit,body):
+    if remote_sha("refs/heads/main")!=base or remote_sha(BRANCH_REF)!=commit:
+        raise RuntimeError("main or report branch moved before draft update")
+    if pr:
+        wait_for_draft_head(repo,pr,commit)
+        if remote_sha("refs/heads/main")!=base:
+            raise RuntimeError("main moved before draft update")
+        gh("api","--method","PATCH",f"repos/{repo}/pulls/{pr['number']}",
+           "--input","-",input_text=json.dumps({"body":body}))
+        url=pr["url"]
+    else:
+        if lookup_pr(repo) is not None:
+            raise RuntimeError("another draft appeared; refusing duplicate creation")
+        try:
+            url=gh("pr","create","--repo",repo,"--base","main","--head",BRANCH,
+                   "--title",TITLE,"--draft","--body-file","-",input_text=body)
+        except RuntimeError as error:
+            if "not permitted to create or approve pull requests" in str(error).lower():
+                raise RuntimeError("repository Actions setting blocks PR creation; report remains in artifacts") from error
+            raise
+    current=lookup_pr(repo)
+    if (not current or (pr and current["number"]!=pr["number"])
+            or current["headRefOid"]!=commit or current["body"].strip()!=body.strip()
+            or remote_sha(BRANCH_REF)!=commit or remote_sha("refs/heads/main")!=base):
+        raise RuntimeError("draft update not confirmed; inspect before retrying")
+    return url
 
 
 def publish(path):
@@ -191,32 +277,22 @@ def publish(path):
     tip = remote_sha(BRANCH_REF)
     if pr and pr["headRefOid"] != tip:
         raise RuntimeError("draft PR and weekly branch are out of sync")
-    commit = update_branch(base, tip, report)
-    body = make_body(report, f"{server}/{repo}", run_id, commit)
-    if pr:
-        # Unchanged semantic content retains the existing report link and
-        # original run provenance. Recover only an interrupted body update.
-        current_link=f"/blob/{commit}/{REPORT}"
-        unchanged=commit==tip and current_link in pr["body"]
-        if not unchanged and body.strip() != pr["body"].strip():
-            wait_for_draft_head(repo, pr, commit)
-            gh("api", "--method", "PATCH", f"repos/{repo}/pulls/{pr['number']}",
-               "--input", "-", input_text=json.dumps({"body": body}))
-        url = pr["url"]
+    repo_url=f"{server}/{repo}"
+    if tip:
+        remote("fetch","--no-tags","origin",BRANCH_REF)
+        if git("rev-parse","FETCH_HEAD")!=tip:
+            raise RuntimeError("weekly branch moved while fetching")
+        report_commit(tip)
+    linked=verify_body(repo_url,pr,tip) if pr else None
+    commit=update_branch(base,tip,report,run_id=run_id)
+    if pr and linked==commit:
+        url=pr["url"]
     else:
-        try:
-            url = gh(
-                "pr", "create", "--repo", repo, "--base", "main", "--head", BRANCH,
-                "--title", TITLE, "--draft", "--body-file", "-", input_text=body,
-            )
-        except RuntimeError as error:
-            if "not permitted to create or approve pull requests" in str(error).lower():
-                raise RuntimeError(
-                    "repository Actions setting blocks PR creation. Enable "
-                    "'Allow GitHub Actions to create and approve pull requests'; "
-                    "the candidate remains unpublished and the report is in run artifacts."
-                ) from error
-            raise
+        provenance=original_run(commit)
+        if provenance is None:
+            raise RuntimeError("legacy report has no original run provenance; manual reconciliation required")
+        body=make_body(report,repo_url,provenance,commit)
+        url=finish_draft(repo,base,pr,commit,body)
     with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a", encoding="utf-8") as summary:
         print(f"### [Weekly RU review draft]({url})\n\nNo candidate was published.", file=summary)
     print(url)
@@ -232,7 +308,8 @@ def publish_promotion_cap(path, base):
     repo=os.environ["GITHUB_REPOSITORY"]
     if not re.fullmatch(r"[\w.-]+/[\w.-]+",repo):
         raise ValueError("invalid repository")
-    raw=Path(path).read_bytes()
+    with Path(path).open("rb") as handle:
+        raw=handle.read(MAX_REPORT_BYTES+1)
     if len(raw)>MAX_REPORT_BYTES:
         raise ValueError("cap report too large")
     report=raw.decode("utf-8")
@@ -250,18 +327,17 @@ def publish_promotion_cap(path, base):
         tip=remote_sha(BRANCH_REF)
         if pr and pr["headRefOid"]!=tip:
             raise RuntimeError("cap draft and report branch out of sync")
-        commit=update_branch(base,tip,report)
-        body=MARKER+"\nSafety cap exceeded. This PR contains only the report; no rules or state were applied.\n\n"
-        body+=f"[Full report](https://github.com/{repo}/blob/{commit}/{REPORT})\n\n"
-        body+=report[:MAX_BODY_CHARS-len(body)]
-        if pr:
-            if body.strip()!=pr["body"].strip():
-                wait_for_draft_head(repo,pr,commit)
-                gh("api","--method","PATCH",f"repos/{repo}/pulls/{pr['number']}",
-                   "--input","-",input_text=json.dumps({"body":body}))
+        if tip:
+            remote("fetch","--no-tags","origin",BRANCH_REF)
+            if git("rev-parse","FETCH_HEAD")!=tip:
+                raise RuntimeError("cap report branch moved while fetching")
+            report_commit(tip)
+        repo_url=f"https://github.com/{repo}"
+        linked=verify_body(repo_url,pr,tip,cap=True) if pr else None
+        commit=update_branch(base,tip,report,run_id=os.environ.get("GITHUB_RUN_ID"))
+        if pr and linked==commit:
             return pr["url"]
-        return gh("pr","create","--repo",repo,"--base","main","--head",BRANCH,
-                  "--title",TITLE,"--draft","--body-file","-",input_text=body)
+        return finish_draft(repo,base,pr,commit,make_cap_body(report,repo_url,commit))
     finally:
         BRANCH,BRANCH_REF,REPORT,TITLE,COMMIT_MESSAGE,MARKER=old
 
@@ -269,6 +345,6 @@ def publish_promotion_cap(path, base):
 if __name__ == "__main__":
     try:
         publish(sys.argv[1])
-    except (OSError, ValueError, RuntimeError, KeyError) as error:
+    except (OSError, ValueError, RuntimeError, KeyError, subprocess.SubprocessError) as error:
         print(f"Weekly Draft PR not updated: {error}", file=sys.stderr)
         sys.exit(1)

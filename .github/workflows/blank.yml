@@ -1,8 +1,12 @@
 name: Build Ultimate Light RU Geosite (Optimized v11.21)
 
 concurrency:
-  group: build-ultimate-light-ru-geosite
-  # Never cancel a run that may be halfway through publishing; queue instead.
+  # Keep the existing production lock across upgrades. PRs are read-only and
+  # use their own per-PR group, independent of push/schedule/manual writers.
+  group: ${{ github.event_name == 'pull_request' && format('build-ultimate-light-ru-geosite-pr-{0}', github.event.pull_request.number) || 'build-ultimate-light-ru-geosite' }}
+  # Retain pending runs instead of replacing them (up to GitHub's queue limit).
+  # queue:max cannot be combined with cancel-in-progress:true.
+  queue: max
   cancel-in-progress: false
 
 on:
@@ -16,6 +20,11 @@ on:
         description: 'Publish a validated auto-promotion commit; skip promotion and VPN'
         type: boolean
         default: false
+      recovery_transaction:
+        description: 'Recover exact active promotion transaction (64 hex characters); no new build'
+        type: string
+        required: false
+        default: ''
   pull_request:
     types: [opened, synchronize, reopened, labeled]
     branches:
@@ -26,6 +35,7 @@ on:
       # Audit policy and comparator changes must also trigger PR checks.
       - "data/**"
       - "tools/**"
+      - "internal/**"
       - "tests/**"
       - "docs/**"
       - "go.mod"
@@ -41,6 +51,7 @@ on:
       - "local/**"
       - "data/**"
       - "tools/**"
+      - "internal/**"
       - "tests/**"
       - "go.mod"
       - "go.sum"
@@ -55,12 +66,47 @@ env:
   NUMBERED_RELEASE_NOTES: docs/v11-21-reviewed-services.md
 
 jobs:
+  recovery:
+    outputs:
+      disposition: ${{ steps.recover.outputs.disposition }}
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.recovery_transaction != ''))
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout exact main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: ${{ github.sha }}
+      - name: Replay only the active sealed transaction
+        id: recover
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_PROMPT_DISABLED: "1"
+          GIT_TERMINAL_PROMPT: "0"
+          GEOSITE_RECOVERY_MODE: "true"
+          RECOVERY_TRANSACTION_ID: ${{ inputs.recovery_transaction }}
+          GEOSITE_SCHEDULE_RECOVERY: ${{ github.event_name == 'schedule' }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == schedule ]]; then
+            python3 tools/promotion_transaction_journal.py recover-scheduled
+          else
+            python3 tools/promotion_transaction_journal.py recover --transaction-id "$RECOVERY_TRANSACTION_ID"
+          fi
+
   build:
     # PR builds run all tests but never publish production artifacts.
-    if: github.ref == 'refs/heads/main' || github.event_name == 'pull_request'
+    needs: recovery
+    if: ${{ !cancelled() && (github.ref == 'refs/heads/main' || github.event_name == 'pull_request') && !(github.event_name == 'workflow_dispatch' && inputs.recovery_transaction != '') && ((github.event_name == 'schedule' && needs.recovery.result == 'success' && needs.recovery.outputs.disposition == 'idle') || (github.event_name != 'schedule' && needs.recovery.result == 'skipped')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     outputs:
+      vpn_research_enabled: ${{ steps.vpn_mode.outputs.enabled }}
+      vpn_kit_test: ${{ steps.vpn_kit_test.outputs.required }}
       cycle_date: ${{ steps.vpn_plan.outputs.cycle_date }}
       live_fresh: ${{ steps.source_downloads.outputs.all_tier2_fresh }}
       vpn_batches: ${{ steps.vpn_plan.outputs.batches }}
@@ -134,6 +180,29 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+          # PR merge commit + both parents for the targeted replay regression.
+          fetch-depth: 2
+
+      - name: Refuse production run while promotion is unfinished
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_PROMPT_DISABLED: "1"
+          GIT_TERMINAL_PROMPT: "0"
+        run: python3 tools/promotion_transaction_journal.py guard
+
+      - name: Select offline VPN toolkit CI
+        id: vpn_kit_test
+        if: github.event_name == 'pull_request'
+        run: |
+          set -euo pipefail
+          if git diff --quiet HEAD^1 HEAD -- tools/weekly_vpn_toolkit.py tools/test_weekly_vpn_toolkit.py tools/weekly_vpn_requirements.txt tools/weekly_vpn_transport_guards.py tools/test_weekly_vpn_transport_guards.py tools/weekly_vpn_utls.py tools/utls-probe .github/workflows/blank.yml; then
+            echo "required=false" >> "$GITHUB_OUTPUT"
+          else
+            rc=$?
+            [[ "$rc" == 1 ]] || exit "$rc"
+            echo "required=true" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Report configured promotion mode (read-only)
         env:
@@ -147,6 +216,16 @@ jobs:
         run: |
           echo "::error::full_weekly_run and promotion_publish_only are mutually exclusive"
           exit 1
+
+      - name: Verify additions to numbered recovery registry
+        if: github.event_name == 'pull_request'
+        run: |
+          set -euo pipefail
+          git rev-parse --verify HEAD^2 >/dev/null
+          base="$(mktemp)"
+          trap 'rm -f "$base"' EXIT
+          git show HEAD^1:data/geosite-recovery-releases.json > "$base"
+          python3 tools/verify_recovery_registry_update.py "$base"
 
       - name: Read reviewed source revisions
         id: input_lock
@@ -211,8 +290,106 @@ jobs:
           go build -o /tmp/geosite-delta ./tools/geosite-delta
           echo "Filter compiled and policy-tested successfully."
 
+      - name: Shadow State codec round-trip against pinned historical State
+        if: github.event_name == 'pull_request' && ((github.head_ref == 'integration/r10-build-core' || github.head_ref == 'integration/r10-observability') || github.head_ref == 'integration/r10-vpn-state' || github.head_ref == 'feat/r7-lossless-state-codec' || github.head_ref == 'feat/r7-state-reader-compat' || contains(github.event.pull_request.labels.*.name, 'state-codec-test'))
+        run: |
+          set -euo pipefail
+          pinned=27681088c073ec6f018919c1748d0a0f8350da27
+          git fetch --no-tags --depth=1 origin "$pinned"
+          test "$(git rev-parse FETCH_HEAD)" = "$pinned"
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          git show "$pinned:data/domain-verification-state.json" > "$tmp/legacy.json"
+          python3 tools/domain_verification_codec.py "$tmp/legacy.json"
+          python3 tools/domain_verification_codec.py "$tmp/legacy.json" --compact --output "$tmp/compact.json"
+          python3 tools/domain_verification_codec.py "$tmp/compact.json" --expand --output "$tmp/restored.json"
+          PYTHONPATH=tools python3 - "$tmp" <<'PY'
+          import sys
+          from pathlib import Path
+          from domain_verification_codec import read_state, canonical
+          from apply_auto_promotion import digest
+          root=Path(sys.argv[1])
+          states=[read_state((root/name).read_bytes()) for name in ("legacy.json","compact.json","restored.json")]
+          if any(canonical(s)!=canonical(states[0]) or digest(s)!=digest(states[0]) for s in states[1:]):
+              raise SystemExit("historical logical state or promotion digest changed")
+          print("STATE_READER historical conversion and promotion digest verified")
+          PY
+          git grep -n -E 'domain-verification-state[.]json|load_state\(|state_commit\(' -- tools .github/workflows || test "$?" = 1
+
+      - name: Observe actual DAT input fingerprint (not authorization)
+        continue-on-error: true
+        env:
+          FINGERPRINT_MODE: ${{ (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main')) && 'live' || 'locked' }}
+        run: python3 tools/geosite_build_fingerprint.py observe /tmp/ru-geosite-filter /tmp/geosite-delta "$FINGERPRINT_MODE" geosite_RU_build_fingerprint.json
+
+      - name: Compare original and shared v2fly graph
+        if: github.event_name == 'pull_request' && (github.head_ref == 'perf/r8-source-graph' || (github.head_ref == 'integration/r10-build-core' || github.head_ref == 'integration/r10-observability'))
+        shell: bash
+        run: |
+          set -euo pipefail
+          pinned=3aeef354ea9aae7c06753e77b4c286132fc1d096
+          git fetch --no-tags --depth=1 origin "$pinned"
+          test "$(git rev-parse FETCH_HEAD)" = "$pinned"
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          git show "$pinned:tools/build_ru_category_manifest.py" > "$tmp/original.py"
+          python3 - "$tmp" <<'PY'
+          import hashlib
+          import os
+          from pathlib import Path
+          import statistics
+          import subprocess
+          import sys
+          import time
+          root=Path.cwd()
+          tmp=Path(sys.argv[1])
+          scripts={"legacy":tmp/"original.py","shared":root/"tools/build_ru_category_manifest.py"}
+          names=("categories.txt","hydra.txt","v2fly-corporate-extra-domains.txt")
+          timings={key:[] for key in scripts}
+          baseline=None
+          for i in range(3):
+              for key in (("legacy","shared") if i%2==0 else ("shared","legacy")):
+                  work=tmp/f"{key}-{i}"
+                  work.mkdir()
+                  (work/"domain-list-community").symlink_to(root/"domain-list-community",target_is_directory=True)
+                  env=dict(os.environ,CATEGORY_FILE="categories.txt",HYDRA_APPEND_FILE="hydra.txt")
+                  start=time.perf_counter()
+                  subprocess.run([sys.executable,str(scripts[key])],cwd=work,env=env,check=True)
+                  timings[key].append(time.perf_counter()-start)
+                  result=[(work/name).read_bytes() for name in names]
+                  if baseline is None:
+                      baseline=result
+                  elif result!=baseline:
+                      raise SystemExit("v2fly graph output bytes changed")
+          print("SOURCE_GRAPH_EQUIVALENT 3/3 outputs match pinned baseline")
+          for name,data in zip(names,baseline):
+              print(name,hashlib.sha256(data).hexdigest())
+          print("SOURCE_GRAPH_TIMING", {key:round(statistics.median(values),6) for key,values in timings.items()})
+          PY
+
       - name: Build and validate lightweight DAT
         run: bash tools/build_geosite_dat.sh /tmp/ru-geosite-filter
+
+      - name: Compare indexed and original exclusion policy on identical inputs
+        if: github.event_name == 'pull_request' && (github.head_ref == 'perf/r8-exclusion-index' || (github.head_ref == 'integration/r10-build-core' || github.head_ref == 'integration/r10-observability'))
+        shell: bash
+        run: |
+          set -euo pipefail
+          go test ./tools/ru-geosite-filter -run '^$' -bench '^BenchmarkExclusionIndex$' -benchmem -benchtime=200ms -count=3
+          pinned=3aeef354ea9aae7c06753e77b4c286132fc1d096
+          git fetch --no-tags --depth=1 origin "$pinned"
+          test "$(git rev-parse FETCH_HEAD)" = "$pinned"
+          tmp="$(mktemp -d)"
+          trap 'git worktree remove --force "$tmp/base" 2>/dev/null || true; rm -rf "$tmp"' EXIT
+          git worktree add --detach "$tmp/base" "$pinned"
+          (cd "$tmp/base" && go build -o "$tmp/original-filter" ./tools/ru-geosite-filter)
+          OUTPUT_FILE="$tmp/original.dat" NEW_SOURCES_REPORT_FILE="$tmp/original-sources.txt" RU_SUPPRESSED_ROOTS_REPORT="$tmp/original-suppressed.tsv" \
+            bash tools/build_geosite_dat.sh "$tmp/original-filter"
+          cmp "$OUTPUT_FILE" "$tmp/original.dat"
+          cmp "$NEW_SOURCES_REPORT_FILE" "$tmp/original-sources.txt"
+          cmp "$RU_SUPPRESSED_ROOTS_REPORT" "$tmp/original-suppressed.tsv"
+          echo "EXCLUSION_INDEX exact DAT and both reports match pinned baseline"
+          sha256sum "$OUTPUT_FILE"
 
       # ------------------------------------------------------------
       # 9. Calculate checksum
@@ -224,6 +401,27 @@ jobs:
 
           sha256sum "$OUTPUT_FILE" > "$OUTPUT_SHA_FILE"
           cat "$OUTPUT_SHA_FILE"
+
+      - name: Verify current locked input recovery on relevant PRs
+        if: github.event_name == 'pull_request'
+        run: |
+          set -euo pipefail
+          # actions/checkout uses the PR merge commit. Compare to its base parent,
+          # not to a mutable main ref. A missing parent or failed diff is fatal.
+          git rev-parse --verify HEAD^2 >/dev/null
+          if git diff --quiet HEAD^1 HEAD -- \
+            .github/workflows/blank.yml go.mod go.sum internal/ data/ local/ \
+            tools/ru-geosite-filter/ tools/build_geosite_dat.sh \
+            tools/build_ru_category_manifest.py tools/fetch_geosite_sources.py \
+            tools/locked_geosite_inputs.py tools/geosite_input_archive.py \
+            tools/stage_geosite_rollback.py tools/verify_numbered_geosite_recovery.py \
+            tools/test_verify_numbered_geosite_recovery.py tools/test_geosite_recovery.py; then
+            echo "No recovery-relevant changes; offline replay not needed."
+          else
+            result=$?
+            test "$result" -eq 1
+            python3 tools/verify_numbered_geosite_recovery.py replay-current
+          fi
 
       # ------------------------------------------------------------
       # 9b. Reproducible semantic delta against the currently published DAT.
@@ -315,8 +513,10 @@ jobs:
           echo "Research baseline (not release authorization):"
           cat "$OUTPUT_SHA_FILE"
 
+      # Permanent synthetic regression runs in ordinary Go tests.
+      # Exact old DAT replay remains opt-in while its artifact exists.
       - name: Download retained run 515 regression evidence
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'fix/daily-approved-publication'
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'fix/daily-approved-publication' && contains(github.event.pull_request.labels.*.name, 'historical-replay-515')
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: geosite-ru-main-blocked-update-review
@@ -325,7 +525,7 @@ jobs:
           path: ${{ runner.temp }}/replay515
 
       - name: Replay run 515 DAT evidence through strict release gate
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'fix/daily-approved-publication'
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'fix/daily-approved-publication' && contains(github.event.pull_request.labels.*.name, 'historical-replay-515')
         run: |
           set -euo pipefail
           GEOSITE_REPLAY_DIR="$RUNNER_TEMP/replay515" GEOSITE_REPLAY_FLOOR=/tmp/geosite-ru-release-floor.dat \
@@ -346,9 +546,17 @@ jobs:
             geosite_RU.dat
             geosite_RU.dat.sha256sum
 
+      # One read-only research entrypoint; production write jobs keep their own guards.
+      - name: Determine VPN research eligibility
+        id: vpn_mode
+        if: ${{ !cancelled() && steps.semantic_gate.outcome == 'success' }}
+        env:
+          VPN_RESEARCH_ENABLED: ${{ ((github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main')) || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (github.head_ref == 'feat/vpn-classifier-calibration-canary' || github.head_ref == 'feat/utls-russian-trusted-ca' || github.head_ref == 'feat/daily-full-pipeline' || github.head_ref == 'fix/vpn-asn-selection-budget' || github.head_ref == 'fix/daily-approved-publication' || startsWith(github.head_ref, 'automation/weekly-vpn-') || contains(github.event.pull_request.labels.*.name, 'vpn-live-test')))) }}
+        run: echo "enabled=$VPN_RESEARCH_ENABLED" >> "$GITHUB_OUTPUT"
+
       - name: Plan daily VPN evidence checks
         id: vpn_plan
-        if: ${{ !cancelled() && steps.semantic_gate.outcome == 'success' && ((github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main')) || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (github.head_ref == 'feat/vpn-classifier-calibration-canary' || github.head_ref == 'feat/utls-russian-trusted-ca' || github.head_ref == 'feat/daily-full-pipeline' || github.head_ref == 'fix/vpn-asn-selection-budget' || github.head_ref == 'fix/daily-approved-publication' || startsWith(github.head_ref, 'automation/weekly-vpn-') || contains(github.event.pull_request.labels.*.name, 'vpn-live-test')))) }}
+        if: ${{ !cancelled() && steps.semantic_gate.outcome == 'success' && steps.vpn_mode.outputs.enabled == 'true' }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -380,6 +588,26 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+      - name: Compare original and indexed release projection
+        if: github.event_name == 'pull_request' && (github.head_ref == 'perf/r8-projection-index' || (github.head_ref == 'integration/r10-build-core' || github.head_ref == 'integration/r10-observability'))
+        shell: bash
+        run: |
+          set -euo pipefail
+          go test ./tools/geosite-delta -run '^$' -bench '^BenchmarkProjectionReviewIndex$' -benchmem -benchtime=200ms -count=3
+          pinned=3aeef354ea9aae7c06753e77b4c286132fc1d096
+          git fetch --no-tags --depth=1 origin "$pinned"
+          test "$(git rev-parse FETCH_HEAD)" = "$pinned"
+          tmp="$(mktemp -d)"
+          trap 'git worktree remove --force "$tmp/base" 2>/dev/null || true; rm -rf "$tmp"' EXIT
+          git worktree add --detach "$tmp/base" "$pinned"
+          (cd "$tmp/base" && go build -o "$tmp/original-delta" ./tools/geosite-delta)
+          "$tmp/original-delta" project-release /tmp/geosite-ru-released.dat "$OUTPUT_FILE" "$tmp/original.dat" "$tmp/original.md" "$RU_APPROVED_MANIFEST" "$RU_REVIEW_DECISIONS"
+          /tmp/geosite-delta project-release /tmp/geosite-ru-released.dat "$OUTPUT_FILE" "$tmp/indexed.dat" "$tmp/indexed.md" "$RU_APPROVED_MANIFEST" "$RU_REVIEW_DECISIONS"
+          cmp "$tmp/original.dat" "$tmp/indexed.dat"
+          cmp "$tmp/original.md" "$tmp/indexed.md"
+          echo "PROJECTION_INDEX exact DAT and semantic report match pinned baseline"
+          sha256sum "$tmp/indexed.dat"
+
       - name: Golden routing assertions for DAT
         run: python3 tools/routing_assertions.py --dat "$OUTPUT_FILE"
 
@@ -387,13 +615,23 @@ jobs:
         if: steps.semantic_gate.outputs.publish_allowed == 'true' || steps.semantic_gate.outputs.review_pending == 'true' || env.FULL_WEEKLY_RUN == 'true'
         env:
           GEOSITE_ROUTING_ASSERTIONS: ${{ github.workspace }}/tests/routing_assertions.yaml
-        run: bash tools/build_geosite_srs.sh --dat "$OUTPUT_FILE"
+          COMPARE_FORMATS: ${{ github.event_name == 'pull_request' && (github.head_ref == 'perf/r8-parallel-formats' || (github.head_ref == 'integration/r10-build-core' || github.head_ref == 'integration/r10-observability')) }}
+        run: |
+          set -euo pipefail
+          args=()
+          if [[ "$COMPARE_FORMATS" == true ]]; then args+=(--compare-sequential); fi
+          bash tools/build_geosite_srs.sh --dat "$OUTPUT_FILE" "${args[@]}"
 
       - name: Build and round-trip verify mihomo domain rule-sets
         if: steps.semantic_gate.outputs.publish_allowed == 'true' || steps.semantic_gate.outputs.review_pending == 'true' || env.FULL_WEEKLY_RUN == 'true'
         env:
           GEOSITE_ROUTING_ASSERTIONS: ${{ github.workspace }}/tests/routing_assertions.yaml
-        run: bash tools/build_geosite_mrs.sh --dat "$OUTPUT_FILE"
+          COMPARE_FORMATS: ${{ github.event_name == 'pull_request' && (github.head_ref == 'perf/r8-parallel-formats' || (github.head_ref == 'integration/r10-build-core' || github.head_ref == 'integration/r10-observability')) }}
+        run: |
+          set -euo pipefail
+          args=()
+          if [[ "$COMPARE_FORMATS" == true ]]; then args+=(--compare-sequential); fi
+          bash tools/build_geosite_mrs.sh --dat "$OUTPUT_FILE" "${args[@]}"
 
       - name: Verify numbered release recovery
         id: numbered_recovery
@@ -449,16 +687,90 @@ jobs:
             geosite_RU_suppressed_roots.tsv
             data/v11-approved-effective-ru.txt
 
-      - name: Measure locked source attribution
+      - name: Determine source attribution scope
+        id: attribution_scope
         if: github.event_name == 'pull_request'
+        continue-on-error: true
+        env:
+          FORCE_ATTRIBUTION: ${{ contains(github.event.pull_request.labels.*.name, 'source-attribution') }}
+        run: |
+          set -euo pipefail
+          args=()
+          if [[ "$FORCE_ATTRIBUTION" == true ]]; then args+=(--force); fi
+          python3 tools/geosite_build_fingerprint.py scope geosite_RU_source_attribution_scope.json "${args[@]}"
+          if [[ "$(jq -r .required geosite_RU_source_attribution_scope.json)" == false ]]; then
+            echo "### Source attribution skipped: only regular docs/audit Markdown changed. Live sources were not re-audited." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Measure locked source attribution
+        if: github.event_name == 'pull_request' && (steps.attribution_scope.outcome != 'success' || steps.attribution_scope.outputs.required != 'false')
         timeout-minutes: 5
-        run: python3 tools/audit_source_attribution.py /tmp/ru-geosite-filter /tmp/geosite-delta "$OUTPUT_FILE" locked geosite_RU_source_attribution_locked.json
+        env:
+          COMPARE_ATTRIBUTION: ${{ contains(github.event.pull_request.labels.*.name, 'source-attribution') }}
+        run: |
+          set -euo pipefail
+          args=()
+          if git diff --quiet HEAD^1 HEAD -- tools/audit_source_attribution.py tools/audit_live_source_attribution.sh; then
+            if [[ "$COMPARE_ATTRIBUTION" == true ]]; then args+=(--compare-sequential); fi
+          else
+            rc=$?
+            [[ "$rc" == 1 ]] || exit "$rc"
+            args+=(--compare-sequential)
+          fi
+          python3 tools/audit_source_attribution.py /tmp/ru-geosite-filter /tmp/geosite-delta "$OUTPUT_FILE" locked geosite_RU_source_attribution_locked.json "${args[@]}"
 
       - name: Measure isolated live source attribution
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' && (steps.attribution_scope.outcome != 'success' || steps.attribution_scope.outputs.required != 'false')
         timeout-minutes: 8
         continue-on-error: true
-        run: bash tools/audit_live_source_attribution.sh
+        env:
+          COMPARE_ATTRIBUTION: ${{ contains(github.event.pull_request.labels.*.name, 'source-attribution') }}
+        run: |
+          set -euo pipefail
+          args=()
+          if git diff --quiet HEAD^1 HEAD -- tools/audit_source_attribution.py tools/audit_live_source_attribution.sh; then
+            if [[ "$COMPARE_ATTRIBUTION" == true ]]; then args+=(--compare-sequential); fi
+          else
+            rc=$?
+            [[ "$rc" == 1 ]] || exit "$rc"
+            args+=(--compare-sequential)
+          fi
+          bash tools/audit_live_source_attribution.sh "${args[@]}"
+
+      - name: Ten paired warm-input benchmark samples
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'integration/r10-benchmark'
+        timeout-minutes: 18
+        shell: bash
+        run: |
+          set -euo pipefail
+          pinned=3aeef354ea9aae7c06753e77b4c286132fc1d096
+          git fetch --no-tags --depth=1 origin "$pinned"
+          test "$(git rev-parse FETCH_HEAD)" = "$pinned"
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          curl -fsSL --retry 2 --connect-timeout 15 --max-time 120 \
+            -o "$tmp/sing.tar.gz" https://github.com/SagerNet/sing-box/releases/download/v1.13.12/sing-box-1.13.12-linux-amd64.tar.gz
+          printf '%s  %s\n' 1540533adb3df24f5ad5f14b5c7ca3dbc2401b10a1c1eb278fcadcada47ec6c4 "$tmp/sing.tar.gz" | sha256sum --check --strict
+          tar -xzf "$tmp/sing.tar.gz" -C "$tmp" sing-box-1.13.12-linux-amd64/sing-box
+          curl -fsSL --retry 2 --connect-timeout 15 --max-time 120 \
+            -o "$tmp/mihomo.gz" https://github.com/MetaCubeX/mihomo/releases/download/v1.19.27/mihomo-linux-amd64-v1-v1.19.27.gz
+          printf '%s  %s\n' b922f6fc90a232b9265db1cc9c5206fee8479dc2047bb037ebf09bc3c9e3b352 "$tmp/mihomo.gz" | sha256sum --check --strict
+          gzip -dc "$tmp/mihomo.gz" > "$tmp/mihomo"
+          chmod 700 "$tmp/mihomo"
+          python3 tools/benchmark_geosite_pipeline.py \
+            --rolling /tmp/geosite-ru-released.dat \
+            --floor /tmp/geosite-ru-release-floor.dat \
+            --sing "$tmp/sing-box-1.13.12-linux-amd64/sing-box" \
+            --mihomo "$tmp/mihomo" --output geosite-paired-benchmark.json
+
+      - name: Retain paired benchmark measurements
+        if: github.event_name == 'pull_request' && github.head_ref == 'integration/r10-benchmark' && !cancelled()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: geosite-paired-benchmark
+          path: geosite-paired-benchmark.json
+          if-no-files-found: error
+          retention-days: 30
 
       - name: Upload source attribution receipts
         if: github.event_name == 'pull_request' && !cancelled()
@@ -498,6 +810,7 @@ jobs:
             geosite_RU_inputs.json
             geosite_RU_suppressed_roots.tsv
             v2fly-corporate-extra-domains.txt
+            geosite_RU_build_fingerprint.json
 
       - name: Preserve live source observations
         if: (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main')) && !cancelled()
@@ -509,6 +822,7 @@ jobs:
           path: |
             geosite_RU_inputs.json
             geosite_RU_source_fetch.tsv
+            geosite_RU_build_fingerprint.json
 
       - name: Cache validated fresh Tier-2 discovery snapshots
         if: success() && github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main')) && steps.source_downloads.outputs.all_tier2_fresh == 'true'
@@ -594,12 +908,15 @@ jobs:
           ROLLING_SHA: ${{ needs.build.outputs.rolling_sha }}
           RECOVERY_SHA: ${{ needs.build.outputs.recovery_sha }}
           GEOSITE_ROLLING_ONLY: ${{ (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main')) }}
-        run: bash tools/publish_geosite_release.sh dist
+        run: |
+          set -euo pipefail
+          python3 tools/promotion_transaction_journal.py guard
+          bash tools/publish_geosite_release.sh dist
 
 
   weekly-vpn-plan:
     needs: [build, corporate-audit]
-    if: ${{ !cancelled() && needs.build.result == 'success' && needs.corporate-audit.result != 'failure' && needs.corporate-audit.result != 'cancelled' && needs.build.outputs.vpn_batches != '' && ((github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main')) || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (github.head_ref == 'feat/vpn-classifier-calibration-canary' || github.head_ref == 'feat/utls-russian-trusted-ca' || github.head_ref == 'feat/daily-full-pipeline' || github.head_ref == 'fix/vpn-asn-selection-budget' || github.head_ref == 'fix/daily-approved-publication' || startsWith(github.head_ref, 'automation/weekly-vpn-') || contains(github.event.pull_request.labels.*.name, 'vpn-live-test')))) }}
+    if: ${{ !cancelled() && needs.build.result == 'success' && needs.corporate-audit.result != 'failure' && needs.corporate-audit.result != 'cancelled' && needs.build.outputs.vpn_batches != '' && needs.build.outputs.vpn_research_enabled == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -647,10 +964,135 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+  weekly-vpn-kit:
+    # Build once alongside corporate discovery; never establish VPN sessions.
+    needs: build
+    if: ${{ !cancelled() && needs.build.result == 'success' && ((github.event_name == 'pull_request' && needs.build.outputs.vpn_kit_test == 'true') || (needs.build.outputs.vpn_batches != '' && needs.build.outputs.vpn_research_enabled == 'true')) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    permissions:
+      contents: read
+    outputs:
+      manifest_sha256: ${{ steps.seal.outputs.manifest_sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: c84fc559733525194da3f899cc5b10bc8a1bdebf
+          path: .vpn-pilot/research
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: SpeedeMiner/Geoip-ru-server
+          ref: 30e797f05ddb8e38ccc2c44938b64846b4fce2fb
+          path: .vpn-pilot/upstream
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: SpeedeMiner/Geoip-ru-server
+          ref: 7eef1efcaafbdbe259f3aa4e56a07c38979afbfb
+          path: .vpn-pilot/geoip-release
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e
+        with:
+          go-version: '1.26.10'
+          cache: false
+      - name: Compile pinned VPN toolkit without network measurements
+        run: |
+          set -euo pipefail
+          test "$(go version | awk '{print $3}')" = go1.26.10
+          mkdir "$RUNNER_TEMP/vpn-kit"
+          (cd .vpn-pilot/geoip-release && sha256sum -c geoip_RU.dat.sha256sum)
+          (cd .vpn-pilot/upstream/.github/reachability/inventory && GOTOOLCHAIN=local go build -mod=mod -o "$RUNNER_TEMP/vpn-kit/vpn-inventory" .)
+          "$RUNNER_TEMP/vpn-kit/vpn-inventory" .vpn-pilot/geoip-release/geoip_RU.dat "$RUNNER_TEMP/vpn-kit/inventory.tsv"
+          (cd tools/utls-probe && GOTOOLCHAIN=local go build -mod=readonly -o "$RUNNER_TEMP/vpn-kit/utls-probe" .)
+      - name: Resolve Python wheels once without VPN sessions
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/vpn-wheel-builder"
+          mkdir "$RUNNER_TEMP/vpn-kit/wheelhouse"
+          "$RUNNER_TEMP/vpn-wheel-builder/bin/python" -m pip --isolated download \
+            --disable-pip-version-check --no-cache-dir --only-binary=:all: \
+            --dest "$RUNNER_TEMP/vpn-kit/wheelhouse" -r tools/weekly_vpn_requirements.txt
+      - name: Seal exact toolkit
+        id: seal
+        run: python3 tools/weekly_vpn_toolkit.py create "$RUNNER_TEMP/vpn-kit"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        id: toolkit_upload
+        with:
+          name: weekly-vpn-toolkit-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/vpn-kit/
+          retention-days: 2
+          if-no-files-found: error
+      - name: Validate exact uploaded toolkit identity
+        if: github.event_name == 'pull_request'
+        env:
+          ARTIFACT_ID: ${{ steps.toolkit_upload.outputs.artifact-id }}
+        run: |
+          [[ "$ARTIFACT_ID" =~ ^[1-9][0-9]*$ ]]
+      - name: Check uploaded toolkit round-trip on offline CI
+        id: toolkit_download_first
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          artifact-ids: ${{ steps.toolkit_upload.outputs.artifact-id }}
+          path: ${{ runner.temp }}/vpn-kit-roundtrip
+          merge-multiple: true
+      - name: Clear partial download and allow artifact visibility to converge
+        if: github.event_name == 'pull_request' && steps.toolkit_download_first.outcome == 'failure'
+        run: |
+          set -euo pipefail
+          rm -rf -- "$RUNNER_TEMP/vpn-kit-roundtrip"
+          sleep 5
+      - name: Retry exact toolkit artifact
+        id: toolkit_download_second
+        if: github.event_name == 'pull_request' && steps.toolkit_download_first.outcome == 'failure'
+        continue-on-error: true
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          artifact-ids: ${{ steps.toolkit_upload.outputs.artifact-id }}
+          path: ${{ runner.temp }}/vpn-kit-roundtrip
+          merge-multiple: true
+      - name: Clear partial retry and wait for final attempt
+        if: github.event_name == 'pull_request' && steps.toolkit_download_second.outcome == 'failure'
+        run: |
+          set -euo pipefail
+          rm -rf -- "$RUNNER_TEMP/vpn-kit-roundtrip"
+          sleep 15
+      - name: Final exact toolkit artifact download
+        if: github.event_name == 'pull_request' && steps.toolkit_download_second.outcome == 'failure'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          artifact-ids: ${{ steps.toolkit_upload.outputs.artifact-id }}
+          path: ${{ runner.temp }}/vpn-kit-roundtrip
+          merge-multiple: true
+      - name: Verify downloaded toolkit before execution
+        if: github.event_name == 'pull_request'
+        env:
+          VPN_KIT_SHA256: ${{ steps.seal.outputs.manifest_sha256 }}
+        run: |
+          set -euo pipefail
+          python3 tools/weekly_vpn_toolkit.py verify "$RUNNER_TEMP/vpn-kit-roundtrip"
+          cmp "$RUNNER_TEMP/vpn-kit/inventory.tsv" "$RUNNER_TEMP/vpn-kit-roundtrip/inventory.tsv"
+          python3 -m venv "$RUNNER_TEMP/vpn-roundtrip-venv"
+          "$RUNNER_TEMP/vpn-roundtrip-venv/bin/python" -m pip --isolated install \
+            --disable-pip-version-check --no-cache-dir --no-index --only-binary=:all: \
+            --no-deps "$RUNNER_TEMP/vpn-kit-roundtrip/wheelhouse/"*.whl -r tools/weekly_vpn_requirements.txt
+          "$RUNNER_TEMP/vpn-roundtrip-venv/bin/python" -m pip check
+          "$RUNNER_TEMP/vpn-roundtrip-venv/bin/python" -m unittest discover \
+            -s .vpn-pilot/research/docs/research/2026-11-14-wide-post-v11-18/get-audit \
+            -p test_vpnobratno_get.py -q
+          "$RUNNER_TEMP/vpn-roundtrip-venv/bin/python" tools/test_weekly_vpn_transport_guards.py \
+            "$PWD/.vpn-pilot/upstream/.github/reachability"
+          echo "VPN toolkit and offline Python installation verified without VPN sessions"
+
   weekly-vpn-measure:
     # Review-only: read-only token, no release privileges, pinned existing VPN tools.
-    needs: [build, weekly-vpn-plan]
-    if: ${{ !cancelled() && needs.weekly-vpn-plan.outputs.has_targets == 'true' && ((github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main')) || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (github.head_ref == 'feat/vpn-classifier-calibration-canary' || github.head_ref == 'feat/utls-russian-trusted-ca' || github.head_ref == 'feat/daily-full-pipeline' || github.head_ref == 'fix/vpn-asn-selection-budget' || startsWith(github.head_ref, 'automation/weekly-vpn-') || contains(github.event.pull_request.labels.*.name, 'vpn-live-test')))) }}
+    needs: [build, weekly-vpn-plan, weekly-vpn-kit]
+    if: ${{ !cancelled() && needs.weekly-vpn-kit.result == 'success' && needs.weekly-vpn-plan.outputs.has_targets == 'true' && needs.build.outputs.vpn_research_enabled == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     permissions:
@@ -689,38 +1131,48 @@ jobs:
         with:
           name: weekly-vpn-effective-plan
           path: weekly-vpn-plan
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
-          go-version: '1.26.10'
-          cache: false
+          name: weekly-vpn-toolkit-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/vpn-kit
+      - name: Verify same-run toolkit before any privileged execution
+        env:
+          VPN_KIT_SHA256: ${{ needs.weekly-vpn-kit.outputs.manifest_sha256 }}
+        run: python3 tools/weekly_vpn_toolkit.py verify "$RUNNER_TEMP/vpn-kit"
       - name: Prepare existing verified VPN tools and inventory
         timeout-minutes: 8
+        env:
+          VPN_KIT_SHA256: ${{ needs.weekly-vpn-kit.outputs.manifest_sha256 }}
         run: |
           set -euo pipefail
           test -c /dev/net/tun
           sudo timeout 120s apt-get -o Acquire::Retries=1 update
           sudo timeout 90s apt-get -o Acquire::Retries=1 install -y --no-install-recommends openvpn iptables python3-venv
+          # Recheck interpreter ABI and wheel bytes after apt, before install.
+          python3 tools/weekly_vpn_toolkit.py verify "$RUNNER_TEMP/vpn-kit"
           python3 -m venv "$RUNNER_TEMP/vpn-venv"
-          "$RUNNER_TEMP/vpn-venv/bin/python" -m pip install 'aiohttp==3.11.18' 'dnspython==2.7.0' 'publicsuffix2==2.20191221'
+          "$RUNNER_TEMP/vpn-venv/bin/python" -m pip --isolated install \
+            --disable-pip-version-check --no-cache-dir --no-index --only-binary=:all: \
+            --no-deps "$RUNNER_TEMP/vpn-kit/wheelhouse/"*.whl -r tools/weekly_vpn_requirements.txt
+          "$RUNNER_TEMP/vpn-venv/bin/python" -m pip check
           "$RUNNER_TEMP/vpn-venv/bin/python" -m unittest discover -s "$AUDIT" -p test_vpnobratno_get.py -q
           (cd .vpn-pilot/geoip-release && sha256sum -c geoip_RU.dat.sha256sum)
-          (cd .vpn-pilot/upstream/.github/reachability/inventory && GOTOOLCHAIN=local go build -mod=mod -o "$RUNNER_TEMP/vpn-inventory" .)
-          "$RUNNER_TEMP/vpn-inventory" .vpn-pilot/geoip-release/geoip_RU.dat .vpn-pilot/inventory.tsv
-          (cd tools/utls-probe && GOTOOLCHAIN=local go build -mod=readonly -o "$RUNNER_TEMP/utls-probe" .)
+          cp "$RUNNER_TEMP/vpn-kit/inventory.tsv" .vpn-pilot/inventory.tsv
           test -s .vpn-pilot/geoip-release/geoip_RU_company_asn_core_bgp_prefixes.txt
       - name: Measure DNS and HTTPS via two verified Russian ASNs
         timeout-minutes: 10
         run: |
           set -euo pipefail
           printf -v plan 'weekly-vpn-plan/batch-%03d.tsv' "$BATCH"
+          python3 tools/weekly_vpn_partition.py "$plan"
           # A shard fits in one wave of the pinned 24-worker wrapper.
           rows="$(awk 'END { print NR-1 }' "$plan")"
           [[ "$rows" =~ ^[0-9]+$ ]] && (( rows >= 1 && rows <= 20 ))
           upstream="$PWD/.vpn-pilot/upstream/.github/reachability"
           prefixes="$PWD/.vpn-pilot/geoip-release/geoip_RU_company_asn_core_bgp_prefixes.txt"
           if [[ -s weekly-vpn-plan/core.txt ]]; then prefixes="$PWD/weekly-vpn-plan/core.txt"; fi
-          sudo env GITHUB_SHA="$GITHUB_SHA" GITHUB_RUN_ID="$GITHUB_RUN_ID" GITHUB_RUN_ATTEMPT="$GITHUB_RUN_ATTEMPT" PYTHONDONTWRITEBYTECODE=1 \
-            UTLS_PROBE="$RUNNER_TEMP/utls-probe" UTLS_RU_PREFIXES="$prefixes" UTLS_REDIRECT_RULES="$PWD/weekly-vpn-plan/redirect-rules.txt" \
+          sudo env GITHUB_SHA="$GITHUB_SHA" GITHUB_RUN_ID="$GITHUB_RUN_ID" GITHUB_RUN_ATTEMPT="$GITHUB_RUN_ATTEMPT" GITHUB_EVENT_NAME="$GITHUB_EVENT_NAME" PYTHONDONTWRITEBYTECODE=1 \
+            UTLS_PROBE="$RUNNER_TEMP/vpn-kit/utls-probe" UTLS_RU_PREFIXES="$prefixes" UTLS_REDIRECT_RULES="$PWD/weekly-vpn-plan/redirect-rules.txt" \
             bash "$upstream/vpn_netns_exec.sh" -- timeout --signal=TERM --kill-after=6s 8m \
               "$RUNNER_TEMP/vpn-venv/bin/python" -B tools/weekly_vpn_utls.py "$AUDIT/vpnobratno_get.py" "$plan" .vpn-pilot/inventory.tsv \
                 "$upstream" .vpn-pilot/reports/main --exits 2 --attempts 6 --connect-timeout 16
@@ -731,6 +1183,7 @@ jobs:
           name: weekly-vpn-shard-${{ matrix.batch }}
           path: |
             .vpn-pilot/reports/**/vpnobratno-observations.jsonl
+            .vpn-pilot/reports/**/vpn-exit-*.json
             .vpn-pilot/reports/**/geosite-vpnobratno-summary.json
             .vpn-pilot/reports/**/vpn_gate_summary.json
             .vpn-pilot/reports/**/vpn_gate_providers.tsv
@@ -741,8 +1194,10 @@ jobs:
 
   weekly-vpn-collect:
     needs: [build, weekly-vpn-plan, weekly-vpn-measure]
-    if: ${{ !cancelled() && needs.weekly-vpn-plan.outputs.has_targets == 'true' && ((github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main')) || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (github.head_ref == 'feat/vpn-classifier-calibration-canary' || github.head_ref == 'feat/utls-russian-trusted-ca' || github.head_ref == 'feat/daily-full-pipeline' || github.head_ref == 'fix/vpn-asn-selection-budget' || startsWith(github.head_ref, 'automation/weekly-vpn-') || contains(github.event.pull_request.labels.*.name, 'vpn-live-test')))) }}
+    if: ${{ !cancelled() && needs.weekly-vpn-plan.outputs.has_targets == 'true' && needs.build.outputs.vpn_research_enabled == 'true' }}
     runs-on: ubuntu-24.04
+    outputs:
+      report_sha256: ${{ steps.collect.outputs.report_sha256 }}
     permissions:
       contents: read
     steps:
@@ -759,9 +1214,11 @@ jobs:
           pattern: weekly-vpn-shard-*
           path: weekly-vpn-results
       - name: Verify complete per-host evidence
+        id: collect
         run: |
-          set -o pipefail
+          set -euo pipefail
           python3 tools/weekly_vpn_collect.py weekly-vpn-plan weekly-vpn-results weekly-vpn-report.json | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "report_sha256=$(sha256sum weekly-vpn-report.json | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
@@ -795,26 +1252,39 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/registration"
           "$RUNNER_TEMP/registration/bin/pip" install 'dnspython==2.7.0' 'publicsuffix2==2.20191221'
       - name: Prepare quarantine state and registration evidence
+        id: prepare_state
         timeout-minutes: 10
         env:
+          VPN_REPORT_SHA256: ${{ needs.weekly-vpn-collect.outputs.report_sha256 }}
+          VPN_CYCLE_KEY: ${{ needs.build.outputs.cycle_date }}
           GH_TOKEN: ${{ github.token }}
           GH_PROMPT_DISABLED: "1"
           GIT_TERMINAL_PROMPT: "0"
         run: |
+          set -euo pipefail
+          python3 tools/promotion_transaction_journal.py guard
           "$RUNNER_TEMP/registration/bin/python" tools/persist_domain_verification.py prepare .quarantine/weekly-vpn-report.json .quarantine/state.json .quarantine/receipt.json --summary .quarantine/weekly-quarantine-report.md
+          echo "receipt_sha256=$(sha256sum .quarantine/receipt.json | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
           cat .quarantine/weekly-quarantine-report.md >> "$GITHUB_STEP_SUMMARY"
       - name: Persist state only
         timeout-minutes: 5
         env:
+          VPN_REPORT_SHA256: ${{ needs.weekly-vpn-collect.outputs.report_sha256 }}
+          VPN_CYCLE_KEY: ${{ needs.build.outputs.cycle_date }}
+          STATE_RECEIPT_SHA256: ${{ steps.prepare_state.outputs.receipt_sha256 }}
           GH_TOKEN: ${{ github.token }}
           GH_PROMPT_DISABLED: "1"
           GIT_TERMINAL_PROMPT: "0"
-        run: python3 tools/persist_domain_verification.py push .quarantine/weekly-vpn-report.json .quarantine/state.json .quarantine/receipt.json
+        run: |
+          set -euo pipefail
+          python3 tools/promotion_transaction_journal.py guard
+          python3 tools/persist_domain_verification.py push .quarantine/weekly-vpn-report.json .quarantine/state.json .quarantine/receipt.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
           name: weekly-quarantine-report
           path: |
+            .quarantine/weekly-vpn-report.json
             .quarantine/state.json
             .quarantine/receipt.json
             .quarantine/weekly-quarantine-report.md
@@ -1040,6 +1510,7 @@ jobs:
           set -euo pipefail
           args=()
           if [[ "$FULL_WEEKLY_RUN" == true ]]; then args+=(--dry-run); fi
+          python3 tools/promotion_transaction_journal.py guard
           "$RUNNER_TEMP/promotion/bin/python" tools/apply_auto_promotion.py "$RUNNER_TEMP/latest-optimized.dat" "$RUNNER_TEMP/$RELEASE_FLOOR_TAG.dat" promotion-report "${args[@]}"
           cat promotion-report/auto-promotion.md >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -1051,8 +1522,8 @@ jobs:
           retention-days: 30
 
   schedule-alert:
-    needs: [build, publish, post-publish, corporate-audit, weekly-vpn-plan, weekly-vpn-measure, weekly-vpn-collect, weekly-vpn-quarantine, weekly-review, auto-promotion]
-    if: ${{ always() && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main')) && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) }}
+    needs: [recovery, build, publish, post-publish, corporate-audit, weekly-vpn-plan, weekly-vpn-kit, weekly-vpn-measure, weekly-vpn-collect, weekly-vpn-quarantine, weekly-review, auto-promotion]
+    if: ${{ always() && !(github.event_name == 'workflow_dispatch' && inputs.recovery_transaction != '') && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main')) && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -1062,12 +1533,14 @@ jobs:
       - name: Create or update scheduled failure issue
         env:
           GH_TOKEN: ${{ github.token }}
+          RECOVERY_RESULT: ${{ needs.recovery.result }}
           BUILD_RESULT: ${{ needs.build.result }}
           PUBLISH_RESULT: ${{ needs.publish.result }}
           DELIVERY_RESULT: ${{ needs.post-publish.result }}
           CORPORATE_RESULT: ${{ needs.corporate-audit.result }}
           REVIEW_RESULT: ${{ needs.weekly-review.result }}
           PLAN_RESULT: ${{ needs.weekly-vpn-plan.result }}
+          KIT_RESULT: ${{ needs.weekly-vpn-kit.result }}
           VPN_RESULT: ${{ needs.weekly-vpn-measure.result }}
           COLLECT_RESULT: ${{ needs.weekly-vpn-collect.result }}
           QUARANTINE_RESULT: ${{ needs.weekly-vpn-quarantine.result }}
@@ -1075,7 +1548,7 @@ jobs:
         run: |
           set -euo pipefail
           title="Scheduled GeoSite pipeline failure"
-          body="$(printf 'Run: %s/%s/actions/runs/%s (attempt %s)\n\nBuild: %s\nPublish: %s\nDelivery: %s\nCorporate: %s\nWeekly review: %s\nVPN plan: %s\nVPN: %s\nCollector: %s\nQuarantine: %s\nAuto-promotion: %s\n' "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$BUILD_RESULT" "$PUBLISH_RESULT" "$DELIVERY_RESULT" "$CORPORATE_RESULT" "$REVIEW_RESULT" "$PLAN_RESULT" "$VPN_RESULT" "$COLLECT_RESULT" "$QUARANTINE_RESULT" "$PROMOTION_RESULT")"
+          body="$(printf 'Run: %s/%s/actions/runs/%s (attempt %s)\n\nRecovery: %s\nBuild: %s\nPublish: %s\nDelivery: %s\nCorporate: %s\nWeekly review: %s\nVPN plan: %s\nVPN toolkit: %s\nVPN: %s\nCollector: %s\nQuarantine: %s\nAuto-promotion: %s\n' "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$RECOVERY_RESULT" "$BUILD_RESULT" "$PUBLISH_RESULT" "$DELIVERY_RESULT" "$CORPORATE_RESULT" "$REVIEW_RESULT" "$PLAN_RESULT" "$KIT_RESULT" "$VPN_RESULT" "$COLLECT_RESULT" "$QUARANTINE_RESULT" "$PROMOTION_RESULT")"
           issue="$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues?state=open&per_page=100" --jq '.[] | select(.pull_request == null and .title == "Scheduled GeoSite pipeline failure") | .number' | sed -n '1p')"
           if [[ -n "$issue" ]]; then
             gh issue comment "$issue" --repo "$GITHUB_REPOSITORY" --body "$body"

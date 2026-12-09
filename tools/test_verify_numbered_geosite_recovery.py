@@ -2,6 +2,7 @@
 import hashlib
 import json
 import os
+import shutil
 from pathlib import Path
 import tempfile
 import unittest
@@ -99,6 +100,63 @@ class NumberedRecoveryTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 recovery.selection(tag, self.sha, previous)
         recovery.selection("v11.7.1", self.sha, "v11.7")
+
+
+class ReplayIntegrationTests(unittest.TestCase):
+    @unittest.skipUnless(shutil.which("go") and shutil.which("bash"), "Go and bash required")
+    def test_real_replay_compiles_internal_packages_and_uses_isolated_inputs(self):
+        # Real replay() and real Go compiler; only upstream payloads and the
+        # full DAT builder are replaced by tiny deterministic fixtures.
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory)
+            root, snapshot, work = base / "source", base / "snapshot", base / "replay"
+            for part in ("data", "local", "tools/ru-geosite-filter",
+                         "internal/ruretired", "internal/ruunregistered"):
+                (root / part).mkdir(parents=True)
+            (snapshot / "domain-list-community/data").mkdir(parents=True)
+            (snapshot / "domain-list-community/data/fixture").write_text("locked tree")
+            (snapshot / "input").write_text("locked input")
+            module = "github.com/SpeedeMiner/Geosite-ru-light"
+            (root / "go.mod").write_text(f"module {module}\n\ngo 1.20\n")
+            (root / "go.sum").touch()
+            for package in ("ruretired", "ruunregistered"):
+                (root / "internal" / package / "fixture.go").write_text(
+                    f'package {package}\nconst Value = "{package}"\n')
+            (root / "tools/ru-geosite-filter/main.go").write_text(
+                'package main\nimport ("fmt"; '
+                f'"{module}/internal/ruretired"; '
+                f'"{module}/internal/ruunregistered")\n'
+                'func main() { fmt.Print(ruretired.Value + ":" + ruunregistered.Value) }\n')
+            (root / "tools/locked_geosite_inputs.py").write_text(
+                'from pathlib import Path\nimport os, sys\n'
+                'assert sys.argv[1] == "materialize-archive"\n'
+                'assert os.environ["GOPROXY"] == os.environ["GOSUMDB"] == "off"\n'
+                'assert os.environ["GOTOOLCHAIN"] == "local"\n'
+                'assert os.environ["GOWORK"] == "off"\n'
+                'assert "OUTPUT_FILE" not in os.environ\n'
+                'assert "RU_APPROVED_MANIFEST" not in os.environ\n'
+                'assert Path("domain-list-community/data/fixture").read_text() == "locked tree"\n'
+                'Path("materialized").write_text((Path(sys.argv[2]) / "input").read_text())\n')
+            (root / "tools/build_geosite_dat.sh").write_text(
+                'set -eu\n"$1" > geosite_RU.dat\ncat materialized >> geosite_RU.dat\n')
+            sentinel = base / "must-not-write"
+            with patch.dict(os.environ, {"OUTPUT_FILE": str(sentinel),
+                                         "RU_APPROVED_MANIFEST": str(sentinel)}):
+                recovery.replay(root, snapshot, work)
+            self.assertEqual((work / recovery.DAT).read_text(),
+                             "ruretired:ruunregisteredlocked input")
+            self.assertEqual((work / recovery.CHECK).read_text(),
+                             f"{recovery.digest(work / recovery.DAT)}  {recovery.DAT}\n")
+            self.assertFalse(sentinel.exists())
+            self.assertFalse((root / recovery.DAT).exists())
+            self.assertFalse((snapshot / recovery.DAT).exists())
+
+    def test_current_replay_does_not_stage_or_authorize_release(self):
+        with patch.object(recovery, "verify_archive_replay") as replay, \
+                patch.object(recovery, "stage_release") as stage:
+            recovery.replay_current()
+            replay.assert_called_once()
+            stage.assert_not_called()
 
 
 if __name__ == "__main__":

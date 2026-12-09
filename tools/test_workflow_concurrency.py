@@ -1,0 +1,64 @@
+"""Static regression contract for the workflow-level concurrency boundary.
+
+GitHub interprets the expression and enforces the queue. These tests check
+the declared configuration, not the service's scheduler implementation.
+"""
+import re
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+WORKFLOW = (ROOT / ".github/workflows/blank.yml").read_text(encoding="utf-8")
+PRODUCTION = "build-ultimate-light-ru-geosite"
+
+
+class WorkflowConcurrencyTest(unittest.TestCase):
+    def settings(self):
+        block = re.search(r"^concurrency:\n((?:  [^\n]+\n)+)", WORKFLOW, re.M)[1]
+        return dict(re.findall(r"^  ([\w-]+): (.+)$", block, re.M))
+
+    def test_per_pr_group_and_unchanged_production_lock(self):
+        group = self.settings()["group"]
+        # Match the supported expression shape, including a numeric PR
+        # identifier rather than a branch name supplied by the contributor.
+        expected = (
+            "${{ github.event_name == 'pull_request' && "
+            "format('build-ultimate-light-ru-geosite-pr-{0}', "
+            "github.event.pull_request.number) || "
+            "'build-ultimate-light-ru-geosite' }}"
+        )
+        self.assertEqual(group, expected)
+
+    def test_no_running_writer_is_cancelled_and_pending_queue_is_retained(self):
+        settings = self.settings()
+        self.assertEqual(settings["queue"], "max")
+        self.assertEqual(settings["cancel-in-progress"], "false")
+
+    def test_no_additional_direct_production_writer_workflow(self):
+        # The historical launcher only dispatches blank.yml, where it acquires
+        # the same production lock. The parking audit is read-only.
+        # New workflow files must explicitly review this invariant.
+        paths = ROOT / ".github/workflows"
+        self.assertEqual(
+            {p.name for p in paths.iterdir() if p.suffix in (".yml", ".yaml")},
+            {"blank.yml", "domain-parking-audit.yml",
+             "launch-weekly-rehearsal-2026-12-05.yml",
+             "schedule-watchdog.yml", "source-lock-proposal.yml"},
+        )
+        for name in ("schedule-watchdog.yml","source-lock-proposal.yml"):
+            observer=(paths/name).read_text(encoding="utf-8")
+            self.assertRegex(observer,r"(?m)^permissions:\n  contents: read$")
+            self.assertNotRegex(observer,r"(?m)^\s+\w[\w-]*: write$")
+            self.assertNotIn("gh workflow run",observer)
+            self.assertNotIn(PRODUCTION,observer)
+            self.assertNotIn("pull_request_target:",observer)
+        parking = (paths / "domain-parking-audit.yml").read_text(encoding="utf-8")
+        self.assertRegex(parking, r"(?m)^permissions:\n  contents: read$")
+        self.assertNotRegex(parking, r"(?m)^\s+(contents|actions|issues|pull-requests): write$")
+        launcher = (paths / "launch-weekly-rehearsal-2026-12-05.yml").read_text(encoding="utf-8")
+        self.assertIn("gh workflow run blank.yml", launcher)
+        self.assertNotRegex(launcher, r"(?m)^\s+(contents|issues|pull-requests): write$")
+
+
+if __name__ == "__main__":
+    unittest.main()

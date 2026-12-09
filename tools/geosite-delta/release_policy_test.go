@@ -78,7 +78,7 @@ func TestLockedReleaseGate(t *testing.T) {
 		{"4pda descendant not allowed", "4pda.to", ledger, base, append(base, rule(exact, "other.4pda.to")), hydra, true, false},
 		{"rolling contamination no delta", "locked release policy", ledger, append(base, rule(suffix, "bad.example")), append(base, rule(suffix, "bad.example")), hydra, true, false},
 		{"rolling contamination with fresh delta", "rolling baseline contains", ledger, append(base, rule(suffix, "bad.example")), append(base, rule(suffix, "bad.example"), rule(suffix, "new.example")), hydra, true, false},
-		{"rolling missing locked RU", "locked release floor", ledger, nil, nil, hydra, true, false},
+		{"rolling missing locked RU", "locked release floor", ledger, []*router.Domain{rule(suffix, "other.example")}, []*router.Domain{rule(suffix, "other.example")}, hydra, true, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			write("decisions.tsv", tc.decisions)

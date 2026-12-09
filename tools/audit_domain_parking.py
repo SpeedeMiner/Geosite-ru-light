@@ -85,17 +85,17 @@ def public(value):
         return False
 
 
-def allowed_url(url):
+def allowed_url(url, *, scheme="https"):
     u = urlsplit(url)
     host = ascii_host(u.hostname or "")
-    if (u.scheme != "https" or u.username is not None or u.password is not None or
-            u.port not in (None, 443) or not valid_host(host) or compacted(host)
+    if (scheme not in ("http", "https") or u.scheme != scheme or u.username is not None or u.password is not None or
+            u.port not in (None, 443 if scheme == "https" else 80) or not valid_host(host) or compacted(host)
             or "\\" in url or any(ord(ch) < 32 for ch in url)):
         raise ValueError("unsupported, non-public or compacted redirect")
     return host
 
 
-def dns(host):
+def dns(host, *, retry_ipv4=False):
     result = []
     for kind in ("A", "AAAA", "NS"):
         try:
@@ -105,13 +105,31 @@ def dns(host):
             result.append({"type": kind, "output": proc.stdout[:8192], "exit": proc.returncode})
         except subprocess.TimeoutExpired:
             result.append({"type": kind, "error": "dns_timeout"})
-    ips = []
-    for row in result:
-        for line in row.get("output", "").splitlines():
-            cells = line.split()
-            if len(cells) == 5 and cells[3] in ("A", "AAAA") and public(cells[4]):
-                ips.append(cells[4])
-    return list(dict.fromkeys(ips)), result
+    def addresses(rows):
+        ips = []
+        for row in rows:
+            for line in row.get("output", "").splitlines():
+                cells = line.split()
+                if len(cells) == 5 and cells[3] in ("A", "AAAA") and public(cells[4]):
+                    ips.append(cells[4])
+        return list(dict.fromkeys(ips))
+    ips = addresses(result)
+    # Bounded fallback only for reviewed expiry candidates.
+    if retry_ipv4 and not any(":" not in ip for ip in ips):
+        for resolver in ("1.1.1.1", "8.8.8.8"):
+            try:
+                proc = subprocess.run(["dig", "@" + resolver, "+tcp", "+time=2", "+tries=1",
+                                       "+noall", "+answer", "+comments", host, "A"],
+                                      capture_output=True, text=True, timeout=4, check=False)
+                result.append({"type": "A", "resolver": resolver, "transport": "tcp",
+                               "output": proc.stdout[:8192], "exit": proc.returncode})
+            except subprocess.TimeoutExpired:
+                result.append({"type": "A", "resolver": resolver, "transport": "tcp",
+                               "error": "dns_timeout"})
+            ips = addresses(result)
+            if any(":" not in ip for ip in ips):
+                break
+    return sorted(ips, key=lambda ip: ":" in ip), result
 
 
 def dns_parking_signals(ips, evidence):
@@ -196,10 +214,12 @@ def get_one(url, host, ip, directory):
     body.unlink(missing_ok=True)
     hdr.unlink(missing_ok=True)
     address = "[" + ip + "]" if ":" in ip else ip
+    scheme = urlsplit(url).scheme
+    port = 443 if scheme == "https" else 80
     proc = subprocess.run([
-        "curl", "--disable", "--noproxy", "*", "--proto", "=https",
+        "curl", "--disable", "--noproxy", "*", "--proto", "=" + scheme,
         "--connect-timeout", "4", "--max-time", "10", "--max-filesize", "1048576",
-        "--resolve", host + ":443:" + address,
+        "--resolve", host + ":" + str(port) + ":" + address,
         "-sS", "-A", "GeoSite-read-only-audit/1.0", "-H", "Accept: text/html,*/*;q=0.5",
         "-D", str(hdr), "-o", str(body), "-w", "%{http_code}", "--", url],
         capture_output=True, text=True, timeout=13, check=False)
@@ -218,20 +238,24 @@ def get_one(url, host, ip, directory):
             "body_bytes": len(data), "body_sha256": sha256(data).hexdigest()}, data
 
 
-def probe(host):
+def probe(host, *, retry_ipv4=False, diagnostic_http=False):
+    scheme = "http" if diagnostic_http else "https"
     row = {"domain": host, "unicode": unicode_host(host), "hops": [],
            "checked_at": datetime.now(timezone.utc).isoformat()}
-    url = "https://" + host + "/"
+    if diagnostic_http:
+        row["diagnostic_only"] = True
+        row["authenticated_transport"] = False
+    url = scheme + "://" + host + "/"
     seen = set()
     try:
         with tempfile.TemporaryDirectory() as directory:
             for _ in range(5):
-                target = allowed_url(url)
+                target = allowed_url(url, scheme=scheme)
                 if url in seen:
                     row["status"] = "REDIRECT_LOOP"
                     break
                 seen.add(url)
-                ips, evidence = dns(target)
+                ips, evidence = dns(target, retry_ipv4=retry_ipv4)
                 signals = dns_parking_signals(ips, evidence)
                 if signals:
                     row.setdefault("dns_parking_signals", []).extend(signals)
@@ -253,6 +277,10 @@ def probe(host):
                 if code in (301, 302, 303, 307, 308) and hop["headers"].get("location"):
                     url = urljoin(url, hop["headers"]["location"])
                     row["redirect_target"] = url
+                    if diagnostic_http:
+                        # Plain HTTP evidence is untrusted; never follow its redirects.
+                        row["status"] = "HTTP_REDIRECT"
+                        break
                     continue
                 row["status"], row["title"], row["markers"] = page_signals(body, hop["headers"], url, code)
                 break
@@ -287,7 +315,8 @@ def inventory(dat, state=None):
     for name in sorted(NEEDLES):
         add_rule(targets, skipped, name, "INPUT", "probe", "requested")
     if state:
-        for host, row in json.loads(state.read_text())["domains"].items():
+        from domain_verification_codec import read_state
+        for host, row in read_state(state.read_bytes())["domains"].items():
             add_rule(targets, skipped, host, "QUEUE", row["rule_type"].rstrip(":"), "state")
     for path in (Path("docs/ru-audit-unknown-2026-11-25.txt"),
                  Path("data/v11-external-domain-review.tsv"),

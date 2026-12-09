@@ -10,6 +10,8 @@ import re
 import subprocess
 import tempfile
 
+from geosite_format_parallel import compile_categories, COMPILER_TIMEOUT, MAX_WORKERS
+
 
 VERSION = 1
 CHECKSUM = "geosite_srs.sha256sum"
@@ -92,10 +94,10 @@ def compile_and_check(compiler, work, category, expected):
     decoded = work / "decompiled.json"
     source.write_text(json.dumps({"version": VERSION, "rules": [expected]}) + "\n",
                       encoding="utf-8")
-    subprocess.run([compiler, "rule-set", "compile", "-o", binary, source], check=True)
+    subprocess.run([compiler, "rule-set", "compile", "-o", binary, source], check=True, timeout=COMPILER_TIMEOUT)
     if not binary.is_file() or not binary.stat().st_size:
         raise ValueError(f"empty or missing binary {name}")
-    subprocess.run([compiler, "rule-set", "decompile", "-o", decoded, binary], check=True)
+    subprocess.run([compiler, "rule-set", "decompile", "-o", decoded, binary], check=True, timeout=COMPILER_TIMEOUT)
     doc = json.loads(decoded.read_text(encoding="utf-8"))
     decoded.unlink()
     rules = doc.get("rules")
@@ -140,7 +142,7 @@ def verify_assets(folder, names):
         raise ValueError("SRS checksum manifest does not match exported files")
 
 
-def build(categories, compiler, output):
+def build(categories, compiler, output, *, workers=2, compare_sequential=False):
     output.mkdir(parents=True, exist_ok=True)
     names = [srs_name(category) for category in sorted(categories)]
     unexpected = {path.name for path in output.glob("geosite_*.srs")} - set(names)
@@ -148,8 +150,7 @@ def build(categories, compiler, output):
         raise ValueError(f"use a clean output directory, found stale rule-sets: {sorted(unexpected)}")
     with tempfile.TemporaryDirectory(prefix=".geosite-srs-", dir=output) as tmp:
         work = Path(tmp)
-        for category, rules in sorted(categories.items()):
-            compile_and_check(compiler, work, category, rules)
+        compile_categories(categories, compiler, work, compile_and_check, srs_name, workers=workers, compare_sequential=compare_sequential)
         (work / CHECKSUM).write_text("".join(checksum_lines(work, names)), encoding="ascii")
         for name in [*names, CHECKSUM]:
             (work / name).replace(output / name)
@@ -161,11 +162,13 @@ def main():
     parser.add_argument("--dat", type=Path, required=True)
     parser.add_argument("--output-dir", type=Path, default=Path("."))
     parser.add_argument("--sing-box", default="sing-box")
+    parser.add_argument("--workers", type=int, choices=range(1, MAX_WORKERS+1), default=2)
+    parser.add_argument("--compare-sequential", action="store_true")
     args = parser.parse_args()
     try:
         categories = parse_dat(args.dat)
         if args.mode == "build":
-            build(categories, args.sing_box, args.output_dir)
+            build(categories, args.sing_box, args.output_dir, workers=args.workers, compare_sequential=args.compare_sequential)
         else:
             names = [srs_name(category) for category in sorted(categories)]
             verify_assets(args.output_dir, names)

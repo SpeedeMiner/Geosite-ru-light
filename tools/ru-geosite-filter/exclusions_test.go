@@ -1,0 +1,88 @@
+package main
+
+import (
+	"fmt"
+	"strings"
+	"testing"
+
+	router "github.com/v2fly/v2ray-core/v5/app/router/routercommon"
+)
+
+// Independent reference retains the pre-index algorithm and priority.
+func linearExclusion(names []string, typ router.Domain_Type, value string) string {
+	name := normalizeName(value)
+	for _, apex := range names {
+		if name == apex || strings.HasSuffix(name, "."+apex) ||
+			typ == router.Domain_RootDomain && strings.HasSuffix(apex, "."+name) {
+			return apex
+		}
+	}
+	return ""
+}
+
+func TestExclusionIndexMatchesReference(t *testing.T) {
+	for _, names := range [][]string{
+		forbiddenNames(),
+		{"x.example.com", "example.com", "com", "example.com", "a.b.example.com"},
+		{"com", "example.com", "x.example.com", "пример.com"},
+	} {
+		idx := newExclusionIndex(names)
+		cases := []string{"", ".", "com", "unrelated.example", "EXAMPLE.COM", "x..example.com", "example.com.", "notexample.com"}
+		for _, name := range names {
+			cases = append(cases, name, "sub."+name, "a.b."+name, "not"+name, name+".other", " "+strings.ToUpper(name)+" ")
+			for i := strings.IndexByte(name,'.'); i >= 0; i = strings.IndexByte(name,'.') {
+				name = name[i+1:]
+				cases = append(cases, name)
+			}
+		}
+		for _, typ := range []router.Domain_Type{router.Domain_RootDomain,router.Domain_Full,router.Domain_Plain,router.Domain_Regex} {
+			for _, name := range cases {
+				if got,want := idx.match(typ,name),linearExclusion(names,typ,name); got != want {
+					t.Fatalf("type=%v name=%q got=%q want=%q",typ,name,got,want)
+				}
+			}
+		}
+	}
+}
+
+func FuzzExclusionIndex(f *testing.F) {
+	names := forbiddenNames()
+	idx := newExclusionIndex(names)
+	for _, name := range append(names,"", "x..example.com", "com") {
+		f.Add(name,true)
+		f.Add(name,false)
+	}
+	f.Fuzz(func(t *testing.T,name string,root bool) {
+		typ := router.Domain_Full
+		if root { typ=router.Domain_RootDomain }
+		if got,want:=idx.match(typ,name),linearExclusion(names,typ,name);got!=want {
+			t.Fatalf("name=%q got=%q want=%q",name,got,want)
+		}
+	})
+}
+
+var exclusionSink string
+
+func BenchmarkExclusionIndex(b *testing.B) {
+	names:=forbiddenNames()
+	inputs:=make([]string,0,512)
+	for i:=0;i<256;i++ {
+		inputs=append(inputs,fmt.Sprintf("host%d.example.net",i))
+	}
+	for _,name:=range names {
+		inputs=append(inputs,name,"a."+name)
+	}
+	b.Run("legacy",func(b *testing.B){
+		b.ReportAllocs()
+		for i:=0;i<b.N;i++ {
+			// Include legacy concatenation/copy cost on every lookup.
+			exclusionSink=linearExclusion(forbiddenNames(),router.Domain_RootDomain,inputs[i%len(inputs)])
+		}
+	})
+	b.Run("indexed",func(b *testing.B){
+		b.ReportAllocs()
+		for i:=0;i<b.N;i++ {
+			exclusionSink=forbiddenSubtreeInRU(router.Domain_RootDomain,inputs[i%len(inputs)])
+		}
+	})
+}
