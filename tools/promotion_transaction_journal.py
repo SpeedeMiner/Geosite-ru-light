@@ -305,6 +305,11 @@ def apply_active(transaction_id):
                 ("base_main", "GITHUB_SHA"), ("event", "GITHUB_EVENT_NAME"),
                 ("run_id", "GITHUB_RUN_ID"), ("run_attempt", "GITHUB_RUN_ATTEMPT"))),
             "apply requires the exact trusted initiating run")
+    return commit_prepared(commit, record)
+
+
+def commit_prepared(commit, record):
+    """Internal exact-ref CAS; caller must authorize and validate the journal."""
     require(observe(record) == "PREPARED", "production refs no longer match prepared transaction")
     require(remote_sha(ACTIVE) == commit, "active journal changed before apply")
     # Targets have already been proven direct descendants. Leases prevent
@@ -319,18 +324,18 @@ def apply_active(transaction_id):
 
 
 
-def recovery_context(tx, record, env):
+def recovery_context(tx, record, env, *, prepared=False):
     """Explicit main dispatch, never spoof the original CI run identity."""
     if env.get("GEOSITE_RECOVERY_MODE") != "true":
         return False
     require(env.get("GITHUB_REF") == MAIN and env.get("GITHUB_EVENT_NAME") == "workflow_dispatch"
-            and env.get("GITHUB_SHA") == record["target_main"]
-            and record.get("schema_version") == 2, "recovery requires committed main dispatch and v2 journal")
+            and env.get("GITHUB_SHA") == record["base_main" if prepared else "target_main"]
+            and record.get("schema_version") == 2, "recovery requires exact main dispatch and v2 journal")
     checked(re.compile(r"[1-9][0-9]*"), env.get("GITHUB_RUN_ID"))
     checked(re.compile(r"[1-9][0-9]*"), env.get("GITHUB_RUN_ATTEMPT"))
     event = json.loads(bounded_file(Path(env["GITHUB_EVENT_PATH"])).decode("utf-8"))
     inputs = event.get("inputs", {})
-    require(inputs.get("recovery_transaction") == tx and
+    require(isinstance(inputs, dict) and inputs.get("recovery_transaction") == tx and
             all(inputs.get(k, "false") in (False, "false") for k in
                 ("full_weekly_run", "promotion_publish_only")),
             "explicit exclusive recovery dispatch required")
@@ -642,12 +647,37 @@ def recovery_check(bundle, metadata_path=None, env=None):
     return result
 
 
+def resume_prepared(tx, commit, record):
+    """Apply already validated commits; a new main dispatch is needed to deliver."""
+    require(recovery_context(tx, record, os.environ, prepared=True),
+            "explicit prepared recovery dispatch required")
+    require(remote_sha(COMPLETED + tx) is None, "completion marker already exists")
+    require(observe(record) == "PREPARED", "prepared refs changed")
+    baseline = capture_baseline(record["rolling_sha256"])
+    require(baseline == record["release_baseline"], "release baseline changed before prepared recovery")
+    require(read_active() == (tx, commit, record), "active journal changed")
+    require(capture_baseline(record["rolling_sha256"]) == baseline, "release baseline changed")
+    return commit_prepared(commit, record)
+
+
 def recover_active(transaction_id):
-    """Resume delivery only, from a new explicitly authorized main dispatch."""
+    """Resume exact active transaction, or reverify durable completion."""
+    checked(SHA, transaction_id)
+    if remote_sha(ACTIVE) is None:
+        return confirm_completed(transaction_id)
     tx, commit, record = read_active()
-    require(tx == transaction_id and recovery_context(tx, record, os.environ),
+    require(tx == transaction_id, "active transaction identity mismatch")
+    phase = observe(record)
+    root = Path(__file__).resolve().parent.parent
+    if phase == "PREPARED":
+        require(Path.cwd() == root and git("rev-parse", "HEAD") == record["base_main"],
+                "prepared recovery requires exact base main checkout")
+        resume_prepared(tx, commit, record)
+        print("RECOVERY refs committed; delivery pending. Dispatch same transaction at new main.")
+        return None
+    require(recovery_context(tx, record, os.environ),
             "explicit recovery dispatch required")
-    require(observe(record) == "BOTH_COMMITTED_UNVERIFIED",
+    require(phase == "BOTH_COMMITTED_UNVERIFIED",
             "recovery requires both target refs; manual reconciliation required")
     require(remote_sha(COMPLETED + tx) is None, "completion marker already exists")
     root = Path(__file__).resolve().parent.parent
