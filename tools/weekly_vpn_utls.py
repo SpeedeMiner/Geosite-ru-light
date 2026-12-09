@@ -60,6 +60,8 @@ def finish_evidence_code(upstream_status, summary, requested_exits, requested_ur
     return 0 if len(asns) == requested_exits else 2
 
 def main():
+    from weekly_vpn_evidence_contract import producer_binding
+    provenance = producer_binding(Path(sys.argv[2]).resolve())
     adapter_path = Path(sys.argv[1]).resolve()
     binary = Path(os.environ["UTLS_PROBE"]).resolve()
     prefixes = Path(os.environ["UTLS_RU_PREFIXES"]).resolve()
@@ -129,6 +131,7 @@ def main():
                         curl_exit=0 if ok else -1,observed_at=obs["observed_at"],http_method="GET",
                         verdict=verdict,reason=reason,tls_trust_store=hop.get("tls_trust_store"),evidence=obs,canary={"pre":pre,"post":post},source_run=os.environ.get("GITHUB_RUN_ID"),
                         source_sha=os.environ.get("GITHUB_SHA"),source_attempt=os.environ.get("GITHUB_RUN_ATTEMPT"))
+                    record.update(provenance)
                     stream.write(json.dumps(record,ensure_ascii=False)+"\n")
             print("UTLS_BATCH",json.dumps({"requested":len(rows),"completed":len(observations),"http":answered,"asn":asn}),flush=True)
             return {"SOURCE":"vpn_gate","OBSERVED_AT":transport.utc_now(),"TARGET_ID":target["id"],
