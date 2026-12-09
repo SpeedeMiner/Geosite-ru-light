@@ -68,6 +68,7 @@ class ResearchQueueTest(unittest.TestCase):
             expected.update(re.findall(r'(?m)^\s*"([^"]+)",\s*$',(ROOT/filename).read_text(encoding="utf-8")))
         names=excluded_names(ROOT)
         self.assertEqual(names,expected)
+        self.assertIn("gosuslugi.app",names)
         self.assertIn("аська-скачать.com",names)
         self.assertIn("xn----7sbaba0dc6cdn7cxcj.com",names)
         for h in expected:
@@ -100,7 +101,7 @@ class ResearchQueueTest(unittest.TestCase):
             "geo.example.net":measured(previous,reasons=["ru_asn_ip"]),
             "archive-done.example.net":measured(day),
             "archive-excluded.example.net":measured(previous,status="excluded"),
-        }, "research_queue":{h:{"reasons":["corporate_san_or_seed"]} for h in blocked-{"same-day.example.net","no-reason.example.net","gosuslugi.app"}}}
+        }, "research_queue":{h:{"reasons":["corporate_san_or_seed"]} for h in blocked-{"same-day.example.net","no-reason.example.net"}}}
         cats={"RU":{"domain":["cabinet-web-service.com","archive.example.net","archive-done.example.net","archive-excluded.example.net","archive-retired.example.net"],
                     "domain_suffix":["example.org","covered.example.net"]}}
         exclusions=excluded_names(ROOT)|{"archive-retired.example.net"}

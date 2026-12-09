@@ -17,7 +17,6 @@ var reviewedWeeklyHeldRoots = map[string]bool{
 	"dzen.com": true,
 	"gamestores.app": true,
 	"geomyip.com": true,
-	"gosuslugi.app": true,
 	"hassle.online": true,
 	"ip.admin.io.vn": true,
 	"ip.api.skk.moe": true,
