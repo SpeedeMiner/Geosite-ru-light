@@ -19,6 +19,9 @@ class ToolkitTests(unittest.TestCase):
             p=self.root/name
             p.write_bytes(name.encode())
             p.chmod(0o600)
+        (self.root/"wheelhouse").mkdir()
+        self.wheel=self.root/"wheelhouse"/"fixture-1.0-py3-none-any.whl"
+        self.wheel.write_bytes(b"fixture wheel")
         self.context_mock=patch.object(kit,"context",return_value=self.context)
         self.context_mock.start()
         self.addCleanup(self.context_mock.stop)
@@ -62,3 +65,26 @@ class ToolkitTests(unittest.TestCase):
         m.write_bytes(kit.canonical(record))
         with self.assertRaisesRegex(ValueError,"manifest digest mismatch"):
             kit.verify(self.root,self.sha)
+
+
+    def test_changed_wheel_rejected_before_permission_change(self):
+        self.wheel.write_bytes(b"changed wheel")
+        with self.assertRaisesRegex(ValueError,"bytes mismatch"):
+            kit.verify(self.root,self.sha)
+        self.assertEqual((self.root/"utls-probe").stat().st_mode & 0o111,0)
+
+    def test_wheelhouse_rejects_extra_nonwheel_and_symlink(self):
+        extra=self.wheel.parent/"requirements.txt"
+        extra.write_text("fixture")
+        with self.assertRaisesRegex(ValueError,"unexpected wheelhouse file"):
+            kit.verify(self.root,self.sha)
+        extra.unlink()
+        self.wheel.unlink()
+        self.wheel.symlink_to("../inventory.tsv")
+        with self.assertRaisesRegex(ValueError,"invalid toolkit file"):
+            kit.verify(self.root,self.sha)
+
+    def test_wrong_python_environment_rejected(self):
+        with patch.object(kit,"context",return_value=dict(self.context,python={"abi":"cpython-313"})):
+            with self.assertRaisesRegex(ValueError,"source mismatch"):
+                kit.verify(self.root,self.sha)
