@@ -737,6 +737,41 @@ jobs:
           fi
           bash tools/audit_live_source_attribution.sh "${args[@]}"
 
+      - name: Ten paired warm-input benchmark samples
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'integration/r10-benchmark'
+        timeout-minutes: 18
+        shell: bash
+        run: |
+          set -euo pipefail
+          pinned=3aeef354ea9aae7c06753e77b4c286132fc1d096
+          git fetch --no-tags --depth=1 origin "$pinned"
+          test "$(git rev-parse FETCH_HEAD)" = "$pinned"
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          curl -fsSL --retry 2 --connect-timeout 15 --max-time 120 \
+            -o "$tmp/sing.tar.gz" https://github.com/SagerNet/sing-box/releases/download/v1.13.12/sing-box-1.13.12-linux-amd64.tar.gz
+          printf '%s  %s\n' 1540533adb3df24f5ad5f14b5c7ca3dbc2401b10a1c1eb278fcadcada47ec6c4 "$tmp/sing.tar.gz" | sha256sum --check --strict
+          tar -xzf "$tmp/sing.tar.gz" -C "$tmp" sing-box-1.13.12-linux-amd64/sing-box
+          curl -fsSL --retry 2 --connect-timeout 15 --max-time 120 \
+            -o "$tmp/mihomo.gz" https://github.com/MetaCubeX/mihomo/releases/download/v1.19.27/mihomo-linux-amd64-v1-v1.19.27.gz
+          printf '%s  %s\n' b922f6fc90a232b9265db1cc9c5206fee8479dc2047bb037ebf09bc3c9e3b352 "$tmp/mihomo.gz" | sha256sum --check --strict
+          gzip -dc "$tmp/mihomo.gz" > "$tmp/mihomo"
+          chmod 700 "$tmp/mihomo"
+          python3 tools/benchmark_geosite_pipeline.py \
+            --rolling /tmp/geosite-ru-released.dat \
+            --floor /tmp/geosite-ru-release-floor.dat \
+            --sing "$tmp/sing-box-1.13.12-linux-amd64/sing-box" \
+            --mihomo "$tmp/mihomo" --output geosite-paired-benchmark.json
+
+      - name: Retain paired benchmark measurements
+        if: github.event_name == 'pull_request' && github.head_ref == 'integration/r10-benchmark' && !cancelled()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: geosite-paired-benchmark
+          path: geosite-paired-benchmark.json
+          if-no-files-found: error
+          retention-days: 30
+
       - name: Upload source attribution receipts
         if: github.event_name == 'pull_request' && !cancelled()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
