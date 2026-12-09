@@ -106,4 +106,5 @@ class ProposalTests(unittest.TestCase):
         self.assertFalse(result["authorization"])
         self.assertFalse(result["semantic_gate_verified"])
         self.assertFalse(result["offline_recovery_verified"])
-        self.assertTrue(result["requires_review"])
+        self.assertTrue(result["baseline_change_requires_review"])
+        self.assertEqual(result["rolling_publication_gate_effect"],"none")
