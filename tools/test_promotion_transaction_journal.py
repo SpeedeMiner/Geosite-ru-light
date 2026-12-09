@@ -571,6 +571,99 @@ class JournalTest(unittest.TestCase):
             journal.completed_record(tx)
         self.assertEqual(journal.remote_sha(journal.COMPLETED+tx),self.record["target_main"])
 
+    def scheduled_env(self,sha):
+        event=self.work.parent/"schedule-event.json"
+        event.write_text(json.dumps({"schedule":"0 0 * * *"}))
+        return dict(self.env,GITHUB_SHA=sha,GITHUB_EVENT_NAME="schedule",
+                    GITHUB_RUN_ID="456",GITHUB_RUN_ATTEMPT="1",
+                    GITHUB_EVENT_PATH=str(event),GITHUB_REPOSITORY="fixture/repo",
+                    GITHUB_STEP_SUMMARY=str(self.work.parent/"summary"),
+                    GEOSITE_RECOVERY_MODE="true",GEOSITE_SCHEDULE_RECOVERY="true",
+                    RECOVERY_TRANSACTION_ID="")
+
+    def test_scheduled_idle_requires_exact_current_main(self):
+        base=self.record["base_main"]
+        self.git("checkout","--detach",base)
+        env=self.scheduled_env(base)
+        with patch.dict(os.environ,env),patch.object(journal,"__file__",str(self.work/"tools"/"journal.py")), \
+                patch.object(journal,"recover_active") as recover:
+            self.assertEqual(journal.recover_scheduled(),"idle")
+            recover.assert_not_called()
+            for key,value in (("GITHUB_EVENT_NAME","pull_request"),
+                              ("GEOSITE_SCHEDULE_RECOVERY","false"),
+                              ("RECOVERY_TRANSACTION_ID","f"*64),
+                              ("GITHUB_SHA","a"*40)):
+                with self.subTest(key=key),patch.dict(os.environ,{key:value}),self.assertRaises(ValueError):
+                    journal.recover_scheduled()
+            recover.assert_not_called()
+        self.refs_unchanged()
+
+    def test_scheduled_prepared_then_next_run_completion(self):
+        _,metadata,_,raw=self.recovery_fixture()
+        tx,commit=self.activate_recovery_fixture(metadata)
+        base=self.record["base_main"]
+        target=self.record["target_main"]
+        self.git("checkout","--detach",base)
+        with patch.dict(os.environ,self.scheduled_env(base)), \
+                patch.object(journal,"__file__",str(self.work/"tools"/"journal.py")), \
+                patch.object(journal,"release_metadata",return_value=metadata):
+            self.assertEqual(journal.recover_scheduled(),"refs_committed")
+            self.assertEqual(journal.observe(self.record),"BOTH_COMMITTED_UNVERIFIED")
+            self.assertEqual(journal.remote_sha(journal.ACTIVE),commit)
+            self.assertIsNone(journal.remote_sha(journal.COMPLETED+tx))
+            with self.assertRaisesRegex(ValueError,"exact current main"):
+                journal.recover_scheduled()
+        self.git("checkout","--detach",target)
+        self.git("push","--force","origin",target+":"+journal.ROLLING_TAG)
+        snapshot=dict(release_id=metadata["id"],release_commit=raw,tag_commit=target)
+        # Simulate the publisher's already delivered bytes, exercising real
+        # completion and atomic lock deletion against the local bare remote.
+        def complete(transaction):
+            self.assertEqual(transaction,tx)
+            return journal.complete_active(transaction,self.bundle)
+        with patch.dict(os.environ,self.scheduled_env(target)), \
+                patch.object(journal,"__file__",str(self.work/"tools"/"journal.py")), \
+                patch.object(journal,"recover_active",side_effect=complete), \
+                patch.object(journal,"delivery_snapshot",return_value=snapshot):
+            with patch.object(journal,"verify_distribution",return_value={"release":43,"cdn":37}):
+                with self.assertRaisesRegex(ValueError,"incomplete delivery"):
+                    journal.recover_scheduled()
+            self.assertEqual(journal.remote_sha(journal.ACTIVE),commit)
+            with patch.object(journal,"verify_distribution",return_value={"release":43,"cdn":38}):
+                self.assertEqual(journal.recover_scheduled(),"delivery_verified")
+            proof=journal.completed_record(tx)[2]
+            self.assertEqual(proof["recovery_run_id"],"456")
+            self.assertEqual(journal.recover_scheduled(),"idle")
+
+    def test_scheduled_conflict_never_enters_recovery_writer(self):
+        _,metadata,_,_=self.recovery_fixture()
+        tx,commit=self.activate_recovery_fixture(metadata)
+        self.git("checkout","--detach",self.record["base_main"])
+        # Move only State, simulating a competing writer.
+        self.git("push","origin",self.record["target_state"]+":"+journal.REF)
+        with patch.dict(os.environ,self.scheduled_env(self.record["base_main"])), \
+                patch.object(journal,"__file__",str(self.work/"tools"/"journal.py")), \
+                patch.object(journal,"recover_active") as recover:
+            with self.assertRaisesRegex(ValueError,"conflicting active transaction"):
+                journal.recover_scheduled()
+            recover.assert_not_called()
+        self.assertEqual(journal.remote_sha(journal.ACTIVE),commit)
+        self.assertIsNone(journal.remote_sha(journal.COMPLETED+tx))
+
+    def test_scheduled_context_requires_transaction_and_actual_event(self):
+        _,metadata,_,_=self.recovery_fixture()
+        tx,commit=self.activate_recovery_fixture(metadata)
+        env=self.scheduled_env(self.record["base_main"])
+        env["RECOVERY_TRANSACTION_ID"]=tx
+        self.assertTrue(journal.recovery_context(tx,self.record,env,prepared=True))
+        for key,value in (("RECOVERY_TRANSACTION_ID","f"*64),("GEOSITE_SCHEDULE_RECOVERY","false"),
+                          ("GITHUB_EVENT_NAME","push"),("GITHUB_SHA",self.record["target_main"])):
+            with self.subTest(key=key),self.assertRaises(ValueError):
+                journal.recovery_context(tx,self.record,dict(env,**{key:value}),prepared=True)
+        Path(env["GITHUB_EVENT_PATH"]).write_text(json.dumps({"inputs":{"recovery_transaction":tx}}))
+        with self.assertRaisesRegex(ValueError,"exclusive scheduled recovery"):
+            journal.recovery_context(tx,self.record,env,prepared=True)
+
 
 if __name__ == "__main__":
     unittest.main()
