@@ -13,6 +13,7 @@ from datetime import date
 from weekly_vpn_evidence_contract import VERSION as EVIDENCE_VERSION
 from domain_verification_state import update, validate, report_text, empty, REGISTRATION_DOMAIN_TIMEOUT
 from weekly_run import weekly_context, manual_full
+from domain_verification_codec import read_state, parse, MAX_BYTES
 
 REF="refs/heads/automation/domain-verification-state"
 STATE="data/domain-verification-state.json"
@@ -65,7 +66,7 @@ def bounded_check(host):
     except (OSError,ValueError,subprocess.SubprocessError):
         return {"status":"inconclusive","reason":"registration_deadline_or_error"}
 
-def load_state(revision, *, existing_branch=False):
+def load_state(revision, *, existing_branch=False, allow_compact=True):
     # Distinguish a missing blob from a broken Git read or malformed JSON.
     # A new branch may start from a main without the seed file. Never erase
     # historical state if a previously initialized branch lost its file.
@@ -76,7 +77,14 @@ def load_state(revision, *, existing_branch=False):
         return empty()
     if not re.fullmatch(r"100644 blob [0-9a-f]{40}\t"+re.escape(STATE),entry):
         raise ValueError("unexpected state file type")
-    return validate(json.loads(git("show",revision+":"+STATE)))
+    size=git("cat-file","-s",revision+":"+STATE)
+    if not size.isdecimal() or not 0<int(size)<=MAX_BYTES:
+        raise ValueError("state blob exceeds size limit")
+    raw=git("show",revision+":"+STATE).encode()
+    state=read_state(raw)
+    if not allow_compact and parse(raw)["schema_version"]==3:
+        raise ValueError("compact State writes disabled until migration integration")
+    return state
 
 def digest(raw):
     return hashlib.sha256(raw).hexdigest()
@@ -138,7 +146,7 @@ def prepare(report_path,out,summary,receipt,*,require_current=False):
         if git("diff","--name-only",tip+"^",tip)!=STATE:
             raise ValueError("state branch changed other files")
     prior=tip or base
-    previous=load_state(prior,existing_branch=bool(tip))
+    previous=load_state(prior,existing_branch=bool(tip),allow_compact=False)
     next_state,changed=update(previous,report,bounded_check)
     data=json.dumps(next_state,indent=2,sort_keys=True)+"\n"
     out.write_text(data)
@@ -168,7 +176,7 @@ def push(report_path,out,receipt,*,require_current=False):
             remote_sha("refs/heads/main")!=base or remote_sha(REF)!=tip):
         raise ValueError("state changed before push")
     parent=tip or base
-    previous=load_state(parent,existing_branch=bool(tip))
+    previous=load_state(parent,existing_branch=bool(tip),allow_compact=False)
     if bool(proof["changed"])!=(candidate!=previous):
         raise ValueError("state receipt change flag mismatch")
     if not proof["changed"]:
