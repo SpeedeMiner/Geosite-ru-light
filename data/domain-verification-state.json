@@ -839,24 +839,24 @@
           "asns": {
             "12389": {
               "dns": false,
-              "exit_ip": "46.48.197.87",
+              "exit_ip": "178.34.136.169",
               "ip": null,
               "ru_core": false,
-              "sha256": "b2bcd263e1bdf4dc711ff967c9a13d1b311260f2657c558a43df5c7276e727f7",
+              "sha256": "9f92d1f22617949afe59d7ed76da73f3e785634deb6d6ab2be9a2ac6898e5175",
               "tls": false,
               "verdict": "UNKNOWN"
             },
-            "28840": {
+            "8402": {
               "dns": false,
-              "exit_ip": "178.206.212.182",
+              "exit_ip": "95.25.29.6",
               "ip": null,
               "ru_core": false,
-              "sha256": "af0c99e1d24a4d8fcb9322af1914bc1d48560f8fe027ef9ea91d13455d598813",
+              "sha256": "f07b106844a7811fcb617aae3de38b5351835498c073a97eb17a25d3e93bb5f6",
               "tls": false,
               "verdict": "UNKNOWN"
             }
           },
-          "checked_at": "2026-12-09T09:18:28+00:00",
+          "checked_at": "2026-12-09T15:50:14+00:00",
           "core_snapshot": {
             "assets": {
               "geoip_RU_company_asn_core_bgp_prefixes.txt": {
@@ -882,17 +882,17 @@
           "early_rehearsal": false,
           "reasons": [],
           "research": null,
-          "run_id": "48268629337",
-          "source_sha": "3aeef354ea9aae7c06753e77b4c286132fc1d096",
+          "run_id": "48339642959",
+          "source_sha": "93a12f74063e2237c6299c1ce2e3371e1c678e20",
           "verdict": "UNKNOWN"
         }
       ],
       "last_asns": [
         "12389",
-        "28840"
+        "8402"
       ],
-      "last_checked_at": "2026-12-09T09:18:28+00:00",
-      "last_run_id": "48268629337",
+      "last_checked_at": "2026-12-09T15:50:14+00:00",
+      "last_run_id": "48339642959",
       "last_status": "UNKNOWN",
       "previous_daily_cycle": {},
       "quarantine_status": "quarantined",
@@ -1559,24 +1559,24 @@
           "asns": {
             "12389": {
               "dns": false,
-              "exit_ip": "46.48.197.87",
+              "exit_ip": "178.34.136.169",
               "ip": null,
               "ru_core": false,
-              "sha256": "55f68e75526f1930bdf7aeafce83d4fc74b8a0d32dd47d2ab4f54c473ee43508",
+              "sha256": "25285141680ea2ebe9b89663ca65b3d7c3ee8322c82a900d38dd5bcc108647bc",
               "tls": false,
               "verdict": "UNKNOWN"
             },
-            "28840": {
+            "8402": {
               "dns": false,
-              "exit_ip": "178.206.212.182",
+              "exit_ip": "95.25.29.6",
               "ip": null,
               "ru_core": false,
-              "sha256": "c5f14fafed0d9c9a960518ceac29c2ce40c74b068d627e666f0ce9df2a287e6c",
+              "sha256": "54b5c24b2ae80918d4244ae4bf93f8f11f9baeb93fa68a1b10b8480b3c075057",
               "tls": false,
               "verdict": "UNKNOWN"
             }
           },
-          "checked_at": "2026-12-09T09:18:28+00:00",
+          "checked_at": "2026-12-09T15:50:14+00:00",
           "core_snapshot": {
             "assets": {
               "geoip_RU_company_asn_core_bgp_prefixes.txt": {
@@ -1602,17 +1602,17 @@
           "early_rehearsal": false,
           "reasons": [],
           "research": null,
-          "run_id": "48268629337",
-          "source_sha": "3aeef354ea9aae7c06753e77b4c286132fc1d096",
+          "run_id": "48339642959",
+          "source_sha": "93a12f74063e2237c6299c1ce2e3371e1c678e20",
           "verdict": "UNKNOWN"
         }
       ],
       "last_asns": [
         "12389",
-        "28840"
+        "8402"
       ],
-      "last_checked_at": "2026-12-09T09:18:28+00:00",
-      "last_run_id": "48268629337",
+      "last_checked_at": "2026-12-09T15:50:14+00:00",
+      "last_run_id": "48339642959",
       "last_status": "UNKNOWN",
       "previous_daily_cycle": {},
       "quarantine_status": "quarantined",
@@ -2595,24 +2595,24 @@
           "asns": {
             "12389": {
               "dns": false,
-              "exit_ip": "46.48.197.87",
+              "exit_ip": "178.34.136.169",
               "ip": null,
               "ru_core": false,
-              "sha256": "7525344fdc4e07a8fa801dc497d0641ca85fb73f2f6db5988da0573252e795df",
+              "sha256": "0e5fef7dc6ffdd29144dfa4107be5b2a090879bea760b4aff9ceee4514ec2a3c",
               "tls": false,
               "verdict": "UNKNOWN"
             },
-            "28840": {
+            "8402": {
               "dns": false,
-              "exit_ip": "178.206.212.182",
+              "exit_ip": "95.25.29.6",
               "ip": null,
               "ru_core": false,
-              "sha256": "cc1cda53eeddf11ffd8b0fbf54c3fa7a7e5d4607f58a085dd96d57cbf8ca5c54",
+              "sha256": "c5908213b972a8c4f95dc4d5c48742b77f523961b99037e416b0eee0c72af3ec",
               "tls": false,
               "verdict": "UNKNOWN"
             }
           },
-          "checked_at": "2026-12-09T09:18:28+00:00",
+          "checked_at": "2026-12-09T15:50:14+00:00",
           "core_snapshot": {
             "assets": {
               "geoip_RU_company_asn_core_bgp_prefixes.txt": {
@@ -2638,17 +2638,17 @@
           "early_rehearsal": false,
           "reasons": [],
           "research": null,
-          "run_id": "48268629337",
-          "source_sha": "3aeef354ea9aae7c06753e77b4c286132fc1d096",
+          "run_id": "48339642959",
+          "source_sha": "93a12f74063e2237c6299c1ce2e3371e1c678e20",
           "verdict": "UNKNOWN"
         }
       ],
       "last_asns": [
         "12389",
-        "28840"
+        "8402"
       ],
-      "last_checked_at": "2026-12-09T09:18:28+00:00",
-      "last_run_id": "48268629337",
+      "last_checked_at": "2026-12-09T15:50:14+00:00",
+      "last_run_id": "48339642959",
       "last_status": "UNKNOWN",
       "previous_daily_cycle": {},
       "quarantine_status": "quarantined",
@@ -3246,24 +3246,24 @@
           "asns": {
             "12389": {
               "dns": false,
-              "exit_ip": "46.48.197.87",
+              "exit_ip": "178.34.136.169",
               "ip": null,
               "ru_core": false,
-              "sha256": "3c18c0c53e93191faf37de602f344fcfd93ec58942891dc77f2bf234ca322c90",
+              "sha256": "9ff2fcdbdc2cf6f001ea55d85fde32a7c5323b24c5d798ab3b32724f11b82d6b",
               "tls": false,
               "verdict": "UNKNOWN"
             },
-            "28840": {
+            "8402": {
               "dns": false,
-              "exit_ip": "178.206.212.182",
+              "exit_ip": "95.25.29.6",
               "ip": null,
               "ru_core": false,
-              "sha256": "2e338f12ec64ed08728fc4e86b4f1927effa4fcdcb305286669d92f398010c58",
+              "sha256": "b16ce755c84e1b95a5ef822da962928cc75c2ff13e1a99df610e07702da1bd5f",
               "tls": false,
               "verdict": "UNKNOWN"
             }
           },
-          "checked_at": "2026-12-09T09:18:28+00:00",
+          "checked_at": "2026-12-09T15:50:14+00:00",
           "core_snapshot": {
             "assets": {
               "geoip_RU_company_asn_core_bgp_prefixes.txt": {
@@ -3289,17 +3289,17 @@
           "early_rehearsal": false,
           "reasons": [],
           "research": null,
-          "run_id": "48268629337",
-          "source_sha": "3aeef354ea9aae7c06753e77b4c286132fc1d096",
+          "run_id": "48339642959",
+          "source_sha": "93a12f74063e2237c6299c1ce2e3371e1c678e20",
           "verdict": "UNKNOWN"
         }
       ],
       "last_asns": [
         "12389",
-        "28840"
+        "8402"
       ],
-      "last_checked_at": "2026-12-09T09:18:28+00:00",
-      "last_run_id": "48268629337",
+      "last_checked_at": "2026-12-09T15:50:14+00:00",
+      "last_run_id": "48339642959",
       "last_status": "UNKNOWN",
       "previous_daily_cycle": {},
       "quarantine_status": "quarantined",
@@ -3880,24 +3880,24 @@
           "asns": {
             "12389": {
               "dns": false,
-              "exit_ip": "46.48.197.87",
+              "exit_ip": "178.34.136.169",
               "ip": null,
               "ru_core": false,
-              "sha256": "6e6ccdc734769c44f2b761717f276ea79ae24a4febca1b8c09813bcbe32107b0",
+              "sha256": "e639a25eaa7a9c4e19144cbe79f2a116c69b00a262896c80bcb6e9bd56663ce3",
               "tls": false,
               "verdict": "UNKNOWN"
             },
-            "28840": {
+            "8402": {
               "dns": false,
-              "exit_ip": "178.206.212.182",
+              "exit_ip": "95.25.29.6",
               "ip": null,
               "ru_core": false,
-              "sha256": "6da21633c7aa1c68b3c1fcabef447d7eda1b739d6dc920cb69c58f135cdf067e",
+              "sha256": "5a7dc80359051126d68f4f128c11cf1511f7d97b36a0ead0eb21f0535184485a",
               "tls": false,
               "verdict": "UNKNOWN"
             }
           },
-          "checked_at": "2026-12-09T09:18:28+00:00",
+          "checked_at": "2026-12-09T15:50:14+00:00",
           "core_snapshot": {
             "assets": {
               "geoip_RU_company_asn_core_bgp_prefixes.txt": {
@@ -3923,17 +3923,17 @@
           "early_rehearsal": false,
           "reasons": [],
           "research": null,
-          "run_id": "48268629337",
-          "source_sha": "3aeef354ea9aae7c06753e77b4c286132fc1d096",
+          "run_id": "48339642959",
+          "source_sha": "93a12f74063e2237c6299c1ce2e3371e1c678e20",
           "verdict": "UNKNOWN"
         }
       ],
       "last_asns": [
         "12389",
-        "28840"
+        "8402"
       ],
-      "last_checked_at": "2026-12-09T09:18:28+00:00",
-      "last_run_id": "48268629337",
+      "last_checked_at": "2026-12-09T15:50:14+00:00",
+      "last_run_id": "48339642959",
       "last_status": "UNKNOWN",
       "previous_daily_cycle": {},
       "quarantine_status": "quarantined",
@@ -5746,24 +5746,24 @@
           "asns": {
             "12389": {
               "dns": false,
-              "exit_ip": "46.48.197.87",
+              "exit_ip": "178.34.136.169",
               "ip": null,
               "ru_core": false,
-              "sha256": "f42315caeeea41680453a06f294ec83b8db5429d3583552be998669909b71b98",
+              "sha256": "ef45f4e49bafcc28f7f46935979952da44b6e943333ba3810a27308e0e480e48",
               "tls": false,
               "verdict": "UNKNOWN"
             },
-            "28840": {
+            "8402": {
               "dns": false,
-              "exit_ip": "178.206.212.182",
+              "exit_ip": "95.25.29.6",
               "ip": null,
               "ru_core": false,
-              "sha256": "34a028a0e5e30fc588e2a7f0e3d85e86a7805ad080f8a83a6af3f6107fc47c50",
+              "sha256": "89ace0e9604b4ec3581ab795c0c0cda59bb256549a64552148d248727996e46d",
               "tls": false,
               "verdict": "UNKNOWN"
             }
           },
-          "checked_at": "2026-12-09T09:18:28+00:00",
+          "checked_at": "2026-12-09T15:50:14+00:00",
           "core_snapshot": {
             "assets": {
               "geoip_RU_company_asn_core_bgp_prefixes.txt": {
@@ -5789,17 +5789,17 @@
           "early_rehearsal": false,
           "reasons": [],
           "research": null,
-          "run_id": "48268629337",
-          "source_sha": "3aeef354ea9aae7c06753e77b4c286132fc1d096",
+          "run_id": "48339642959",
+          "source_sha": "93a12f74063e2237c6299c1ce2e3371e1c678e20",
           "verdict": "UNKNOWN"
         }
       ],
       "last_asns": [
         "12389",
-        "28840"
+        "8402"
       ],
-      "last_checked_at": "2026-12-09T09:18:28+00:00",
-      "last_run_id": "48268629337",
+      "last_checked_at": "2026-12-09T15:50:14+00:00",
+      "last_run_id": "48339642959",
       "last_status": "UNKNOWN",
       "previous_daily_cycle": {},
       "quarantine_status": "quarantined",
@@ -6811,24 +6811,24 @@
           "asns": {
             "12389": {
               "dns": false,
-              "exit_ip": "46.48.197.87",
+              "exit_ip": "178.34.136.169",
               "ip": null,
               "ru_core": false,
-              "sha256": "eb060f5456b92a9be2b4053b2e70438782ec089cdb5ac14a890b7bb38550b3ad",
+              "sha256": "f557354afd2041829853e6a8a95c2967118074089e1ae1199c56af25ada43401",
               "tls": false,
               "verdict": "UNKNOWN"
             },
-            "28840": {
+            "8402": {
               "dns": false,
-              "exit_ip": "178.206.212.182",
+              "exit_ip": "95.25.29.6",
               "ip": null,
               "ru_core": false,
-              "sha256": "6c85edac05b5818027630818281d2be4e7fafefea6afb6d6aaac72ae78e7a200",
+              "sha256": "be3c9392528b67e914c392b3794ce2bd58d3544bb885b6624112c809b79c72d9",
               "tls": false,
               "verdict": "UNKNOWN"
             }
           },
-          "checked_at": "2026-12-09T09:18:28+00:00",
+          "checked_at": "2026-12-09T15:50:14+00:00",
           "core_snapshot": {
             "assets": {
               "geoip_RU_company_asn_core_bgp_prefixes.txt": {
@@ -6854,17 +6854,17 @@
           "early_rehearsal": false,
           "reasons": [],
           "research": null,
-          "run_id": "48268629337",
-          "source_sha": "3aeef354ea9aae7c06753e77b4c286132fc1d096",
+          "run_id": "48339642959",
+          "source_sha": "93a12f74063e2237c6299c1ce2e3371e1c678e20",
           "verdict": "UNKNOWN"
         }
       ],
       "last_asns": [
         "12389",
-        "28840"
+        "8402"
       ],
-      "last_checked_at": "2026-12-09T09:18:28+00:00",
-      "last_run_id": "48268629337",
+      "last_checked_at": "2026-12-09T15:50:14+00:00",
+      "last_run_id": "48339642959",
       "last_status": "UNKNOWN",
       "previous_daily_cycle": {},
       "quarantine_status": "quarantined",
@@ -9530,24 +9530,24 @@
           "asns": {
             "12389": {
               "dns": false,
-              "exit_ip": "46.48.197.87",
+              "exit_ip": "178.34.136.169",
               "ip": null,
               "ru_core": false,
-              "sha256": "2e2b83adc34b2253ba80089bf0760e3ad42702c1e287e53cf958d58d6e460679",
+              "sha256": "c467c0147e8c396e61afc0c1a0649d4473ecbfe24e75cb07cc9b1f8c287b5a80",
               "tls": false,
               "verdict": "UNKNOWN"
             },
-            "28840": {
+            "8402": {
               "dns": false,
-              "exit_ip": "178.206.212.182",
+              "exit_ip": "95.25.29.6",
               "ip": null,
               "ru_core": false,
-              "sha256": "53dd3b0560150f5761cd01a854f4725353655ca19b84aaa701ff27012cc4c935",
+              "sha256": "c3759d8c636bc0894cd1de297d9b7d836f7b305685ef7909427005938cdcb154",
               "tls": false,
               "verdict": "UNKNOWN"
             }
           },
-          "checked_at": "2026-12-09T09:18:28+00:00",
+          "checked_at": "2026-12-09T15:50:14+00:00",
           "core_snapshot": {
             "assets": {
               "geoip_RU_company_asn_core_bgp_prefixes.txt": {
@@ -9573,17 +9573,17 @@
           "early_rehearsal": false,
           "reasons": [],
           "research": null,
-          "run_id": "48268629337",
-          "source_sha": "3aeef354ea9aae7c06753e77b4c286132fc1d096",
+          "run_id": "48339642959",
+          "source_sha": "93a12f74063e2237c6299c1ce2e3371e1c678e20",
           "verdict": "UNKNOWN"
         }
       ],
       "last_asns": [
         "12389",
-        "28840"
+        "8402"
       ],
-      "last_checked_at": "2026-12-09T09:18:28+00:00",
-      "last_run_id": "48268629337",
+      "last_checked_at": "2026-12-09T15:50:14+00:00",
+      "last_run_id": "48339642959",
       "last_status": "UNKNOWN",
       "previous_daily_cycle": {},
       "quarantine_status": "quarantined",
@@ -10727,24 +10727,24 @@
           "asns": {
             "12389": {
               "dns": false,
-              "exit_ip": "46.48.197.87",
+              "exit_ip": "178.34.136.169",
               "ip": null,
               "ru_core": false,
-              "sha256": "6db1bb36aa7883d9fdd70dccea1d4143316663f585e753d4676c7e99c2878d5d",
+              "sha256": "56361618a492009e6dd3e1bd27a333c7b36b8f8b8e94897b93a6d2001a2ce23d",
               "tls": false,
               "verdict": "UNKNOWN"
             },
-            "28840": {
+            "8402": {
               "dns": false,
-              "exit_ip": "178.206.212.182",
+              "exit_ip": "95.25.29.6",
               "ip": null,
               "ru_core": false,
-              "sha256": "9a4a27c73f127768ead9909af5fb60374decce7b13ad0d1f2e1ac661a4a3565d",
+              "sha256": "fc281a0210c5be1bdfe6f811d0512e1ba75cc84ea2c520d59ebe96b36632a79b",
               "tls": false,
               "verdict": "UNKNOWN"
             }
           },
-          "checked_at": "2026-12-09T09:18:28+00:00",
+          "checked_at": "2026-12-09T15:50:14+00:00",
           "core_snapshot": {
             "assets": {
               "geoip_RU_company_asn_core_bgp_prefixes.txt": {
@@ -10770,17 +10770,17 @@
           "early_rehearsal": false,
           "reasons": [],
           "research": null,
-          "run_id": "48268629337",
-          "source_sha": "3aeef354ea9aae7c06753e77b4c286132fc1d096",
+          "run_id": "48339642959",
+          "source_sha": "93a12f74063e2237c6299c1ce2e3371e1c678e20",
           "verdict": "UNKNOWN"
         }
       ],
       "last_asns": [
         "12389",
-        "28840"
+        "8402"
       ],
-      "last_checked_at": "2026-12-09T09:18:28+00:00",
-      "last_run_id": "48268629337",
+      "last_checked_at": "2026-12-09T15:50:14+00:00",
+      "last_run_id": "48339642959",
       "last_status": "UNKNOWN",
       "previous_daily_cycle": {},
       "quarantine_status": "quarantined",
@@ -13904,24 +13904,24 @@
           "asns": {
             "12389": {
               "dns": false,
-              "exit_ip": "46.48.197.87",
+              "exit_ip": "178.34.136.169",
               "ip": null,
               "ru_core": false,
-              "sha256": "d427d9c2380d1b32722dd60d25a31556213e86b654f35e0af8036e4d0fa2d75e",
+              "sha256": "640e58e0d821e75fa14430a6ecda528b4f3de8f540bbc9a0ee18d3ccf60abd18",
               "tls": false,
               "verdict": "UNKNOWN"
             },
-            "28840": {
+            "8402": {
               "dns": false,
-              "exit_ip": "178.206.212.182",
+              "exit_ip": "95.25.29.6",
               "ip": null,
               "ru_core": false,
-              "sha256": "7ace31d66d25791bbd86c709d362919058f07241bebf77ab16e00003922ad72f",
+              "sha256": "fcd1e1216791dc64e4913cbdbea82587cd5bd2e74feefec7ac562f9fbeb46d9d",
               "tls": false,
               "verdict": "UNKNOWN"
             }
           },
-          "checked_at": "2026-12-09T09:18:28+00:00",
+          "checked_at": "2026-12-09T15:50:14+00:00",
           "core_snapshot": {
             "assets": {
               "geoip_RU_company_asn_core_bgp_prefixes.txt": {
@@ -13947,17 +13947,17 @@
           "early_rehearsal": false,
           "reasons": [],
           "research": null,
-          "run_id": "48268629337",
-          "source_sha": "3aeef354ea9aae7c06753e77b4c286132fc1d096",
+          "run_id": "48339642959",
+          "source_sha": "93a12f74063e2237c6299c1ce2e3371e1c678e20",
           "verdict": "UNKNOWN"
         }
       ],
       "last_asns": [
         "12389",
-        "28840"
+        "8402"
       ],
-      "last_checked_at": "2026-12-09T09:18:28+00:00",
-      "last_run_id": "48268629337",
+      "last_checked_at": "2026-12-09T15:50:14+00:00",
+      "last_run_id": "48339642959",
       "last_status": "UNKNOWN",
       "previous_daily_cycle": {},
       "quarantine_status": "quarantined",
@@ -16136,10 +16136,10 @@
       "domain": "ip6.admin.io.vn",
       "last_asns": [
         "12389",
-        "28840"
+        "8402"
       ],
-      "last_checked_at": "2026-12-09T09:18:28+00:00",
-      "last_run_id": "48268629337",
+      "last_checked_at": "2026-12-09T15:50:14+00:00",
+      "last_run_id": "48339642959",
       "last_status": "ALIVE_RU",
       "legacy_weekly": {
         "consecutive_failure_cycles": 0,
@@ -16278,24 +16278,24 @@
           "asns": {
             "12389": {
               "dns": true,
-              "exit_ip": "46.48.197.87",
-              "ip": "104.21.89.88",
+              "exit_ip": "178.34.136.169",
+              "ip": "172.67.157.99",
               "ru_core": false,
-              "sha256": "82cf702911993a5cb7932b4d4d0c4d1b621de1732955fc730d1e363d0c170b65",
+              "sha256": "0cdf92a3b48467352739a408035de5f7694cc811403ef7462c221684d1884c19",
               "tls": true,
               "verdict": "ALIVE_RU"
             },
-            "28840": {
+            "8402": {
               "dns": true,
-              "exit_ip": "178.206.212.182",
-              "ip": "172.67.157.99",
+              "exit_ip": "95.25.29.6",
+              "ip": "104.21.89.88",
               "ru_core": false,
-              "sha256": "cbb245824443ed08150b5595e296f4786544d1f0dedb1d244fac342579a6e726",
+              "sha256": "02df1db484ef572f17988912f477cb5780b947de2f5fe72d8b0f44f89aaca95b",
               "tls": true,
               "verdict": "ALIVE_RU"
             }
           },
-          "checked_at": "2026-12-09T09:18:28+00:00",
+          "checked_at": "2026-12-09T15:50:14+00:00",
           "core_snapshot": {
             "assets": {
               "geoip_RU_company_asn_core_bgp_prefixes.txt": {
@@ -16321,8 +16321,8 @@
           "early_rehearsal": false,
           "reasons": [],
           "research": null,
-          "run_id": "48268629337",
-          "source_sha": "3aeef354ea9aae7c06753e77b4c286132fc1d096",
+          "run_id": "48339642959",
+          "source_sha": "93a12f74063e2237c6299c1ce2e3371e1c678e20",
           "verdict": "ALIVE_RU"
         }
       ]
@@ -16546,24 +16546,24 @@
           "asns": {
             "12389": {
               "dns": false,
-              "exit_ip": "46.48.197.87",
+              "exit_ip": "178.34.136.169",
               "ip": null,
               "ru_core": false,
-              "sha256": "d937de3a3acd5061c2bfb531ee026302ec68f7581bd2b6c8cd8e438582454bf7",
+              "sha256": "b0d5d182053771687f45d3167e42489393b34a73ce9e805fbd1da4bb1dd8cded",
               "tls": false,
               "verdict": "UNKNOWN"
             },
-            "28840": {
+            "8402": {
               "dns": false,
-              "exit_ip": "178.206.212.182",
+              "exit_ip": "95.25.29.6",
               "ip": null,
               "ru_core": false,
-              "sha256": "c267f5f32365c279b1904677e400cd1d4c2e3cefec7248a22e58391e31076da8",
+              "sha256": "2a186b43f691953bf790f70153727fd00e7a60397544980761219042639bfb01",
               "tls": false,
               "verdict": "UNKNOWN"
             }
           },
-          "checked_at": "2026-12-09T09:18:28+00:00",
+          "checked_at": "2026-12-09T15:50:14+00:00",
           "core_snapshot": {
             "assets": {
               "geoip_RU_company_asn_core_bgp_prefixes.txt": {
@@ -16589,17 +16589,17 @@
           "early_rehearsal": false,
           "reasons": [],
           "research": null,
-          "run_id": "48268629337",
-          "source_sha": "3aeef354ea9aae7c06753e77b4c286132fc1d096",
+          "run_id": "48339642959",
+          "source_sha": "93a12f74063e2237c6299c1ce2e3371e1c678e20",
           "verdict": "UNKNOWN"
         }
       ],
       "last_asns": [
         "12389",
-        "28840"
+        "8402"
       ],
-      "last_checked_at": "2026-12-09T09:18:28+00:00",
-      "last_run_id": "48268629337",
+      "last_checked_at": "2026-12-09T15:50:14+00:00",
+      "last_run_id": "48339642959",
       "last_status": "UNKNOWN",
       "previous_daily_cycle": {},
       "quarantine_status": "quarantined",
@@ -16892,10 +16892,10 @@
       "domain": "ipsearch.com.cn",
       "last_asns": [
         "12389",
-        "28840"
+        "8402"
       ],
-      "last_checked_at": "2026-12-09T09:18:28+00:00",
-      "last_run_id": "48268629337",
+      "last_checked_at": "2026-12-09T15:50:14+00:00",
+      "last_run_id": "48339642959",
       "last_status": "UNKNOWN",
       "previous_daily_cycle": {},
       "quarantine_status": "quarantined",
@@ -16909,10 +16909,10 @@
       "domain": "ipshu.com",
       "last_asns": [
         "12389",
-        "28840"
+        "8402"
       ],
-      "last_checked_at": "2026-12-09T09:18:28+00:00",
-      "last_run_id": "48268629337",
+      "last_checked_at": "2026-12-09T15:50:14+00:00",
+      "last_run_id": "48339642959",
       "last_status": "ALIVE_RU",
       "legacy_weekly": {
         "consecutive_failure_cycles": 0,
@@ -17051,24 +17051,24 @@
           "asns": {
             "12389": {
               "dns": true,
-              "exit_ip": "46.48.197.87",
-              "ip": "8.6.112.0",
+              "exit_ip": "178.34.136.169",
+              "ip": "8.47.69.0",
               "ru_core": false,
-              "sha256": "d6f87af86c672b1dac4fe77340c608a0cc3611398846e3c9e617539d4427c4b6",
+              "sha256": "82d568bd9bcd31d5e9c366ec13dbcd1803e891f11d67bc37053609c7ff81a58b",
               "tls": true,
               "verdict": "ALIVE_RU"
             },
-            "28840": {
+            "8402": {
               "dns": true,
-              "exit_ip": "178.206.212.182",
+              "exit_ip": "95.25.29.6",
               "ip": "8.6.112.0",
               "ru_core": false,
-              "sha256": "6858ac18e316a00110ccfd49dd58cfe376363e69f5e714948b4af5f559551935",
+              "sha256": "e4ebeff2cf71f4e9504a422a0bad089666f49b92dbdeadb5414e66c5233c97be",
               "tls": true,
               "verdict": "ALIVE_RU"
             }
           },
-          "checked_at": "2026-12-09T09:18:28+00:00",
+          "checked_at": "2026-12-09T15:50:14+00:00",
           "core_snapshot": {
             "assets": {
               "geoip_RU_company_asn_core_bgp_prefixes.txt": {
@@ -17094,8 +17094,8 @@
           "early_rehearsal": false,
           "reasons": [],
           "research": null,
-          "run_id": "48268629337",
-          "source_sha": "3aeef354ea9aae7c06753e77b4c286132fc1d096",
+          "run_id": "48339642959",
+          "source_sha": "93a12f74063e2237c6299c1ce2e3371e1c678e20",
           "verdict": "ALIVE_RU"
         }
       ]
@@ -17110,24 +17110,24 @@
           "asns": {
             "12389": {
               "dns": false,
-              "exit_ip": "46.48.197.87",
+              "exit_ip": "178.34.136.169",
               "ip": null,
               "ru_core": false,
-              "sha256": "91fcf2e95833aa85fd90b7cf02f0b9de83dc2372eea5f25e8b052218e07b2d88",
+              "sha256": "75cd06979583196259def88283f8b051e303225c4ca0ce8190f500c184003ab9",
               "tls": false,
               "verdict": "UNKNOWN"
             },
-            "28840": {
+            "8402": {
               "dns": false,
-              "exit_ip": "178.206.212.182",
+              "exit_ip": "95.25.29.6",
               "ip": null,
               "ru_core": false,
-              "sha256": "4ab190fa29d08ec2ac45bcf1006e86d380ab94384adc06be652ab70d016c341d",
+              "sha256": "3ce0970086c31205d02469b24a491b7c3695c0b4585813e8d49c91812d4f8fc0",
               "tls": false,
               "verdict": "UNKNOWN"
             }
           },
-          "checked_at": "2026-12-09T09:18:28+00:00",
+          "checked_at": "2026-12-09T15:50:14+00:00",
           "core_snapshot": {
             "assets": {
               "geoip_RU_company_asn_core_bgp_prefixes.txt": {
@@ -17153,17 +17153,17 @@
           "early_rehearsal": false,
           "reasons": [],
           "research": null,
-          "run_id": "48268629337",
-          "source_sha": "3aeef354ea9aae7c06753e77b4c286132fc1d096",
+          "run_id": "48339642959",
+          "source_sha": "93a12f74063e2237c6299c1ce2e3371e1c678e20",
           "verdict": "UNKNOWN"
         }
       ],
       "last_asns": [
         "12389",
-        "28840"
+        "8402"
       ],
-      "last_checked_at": "2026-12-09T09:18:28+00:00",
-      "last_run_id": "48268629337",
+      "last_checked_at": "2026-12-09T15:50:14+00:00",
+      "last_run_id": "48339642959",
       "last_status": "UNKNOWN",
       "legacy_weekly": {
         "consecutive_failure_cycles": 1,
@@ -17249,24 +17249,24 @@
           "asns": {
             "12389": {
               "dns": true,
-              "exit_ip": "46.48.197.87",
+              "exit_ip": "178.34.136.169",
               "ip": "104.21.32.1",
               "ru_core": false,
-              "sha256": "b672725d9f1a4f4d147263c8275fa8ab11c74877995ea61a7a957f49041a73b4",
+              "sha256": "39f4cfae416a388e3c5a0488c422256bcdb6d219da6be4b5cb38d08a5bb8d570",
               "tls": true,
               "verdict": "UNKNOWN"
             },
-            "28840": {
+            "8402": {
               "dns": true,
-              "exit_ip": "178.206.212.182",
-              "ip": "104.21.16.1",
+              "exit_ip": "95.25.29.6",
+              "ip": "104.21.32.1",
               "ru_core": false,
-              "sha256": "4631cdb1076bfaab7feaa04ef5850138176b7cc7fde5debf75d10834e78d4a4f",
+              "sha256": "049635c7db3978f4ca6186dce114ad22232fc6df110336ba3dd0e3bf72e9475c",
               "tls": true,
               "verdict": "UNKNOWN"
             }
           },
-          "checked_at": "2026-12-09T09:18:28+00:00",
+          "checked_at": "2026-12-09T15:50:14+00:00",
           "core_snapshot": {
             "assets": {
               "geoip_RU_company_asn_core_bgp_prefixes.txt": {
@@ -17292,17 +17292,17 @@
           "early_rehearsal": false,
           "reasons": [],
           "research": null,
-          "run_id": "48268629337",
-          "source_sha": "3aeef354ea9aae7c06753e77b4c286132fc1d096",
+          "run_id": "48339642959",
+          "source_sha": "93a12f74063e2237c6299c1ce2e3371e1c678e20",
           "verdict": "UNKNOWN"
         }
       ],
       "last_asns": [
         "12389",
-        "28840"
+        "8402"
       ],
-      "last_checked_at": "2026-12-09T09:18:28+00:00",
-      "last_run_id": "48268629337",
+      "last_checked_at": "2026-12-09T15:50:14+00:00",
+      "last_run_id": "48339642959",
       "last_status": "UNKNOWN",
       "legacy_weekly": {
         "consecutive_failure_cycles": 1,
@@ -17385,10 +17385,10 @@
       "domain": "ipwho.org",
       "last_asns": [
         "12389",
-        "28840"
+        "8402"
       ],
-      "last_checked_at": "2026-12-09T09:18:28+00:00",
-      "last_run_id": "48268629337",
+      "last_checked_at": "2026-12-09T15:50:14+00:00",
+      "last_run_id": "48339642959",
       "last_status": "ALIVE_RU",
       "legacy_weekly": {
         "consecutive_failure_cycles": 0,
@@ -17468,24 +17468,24 @@
           "asns": {
             "12389": {
               "dns": true,
-              "exit_ip": "46.48.197.87",
-              "ip": "8.47.69.0",
+              "exit_ip": "178.34.136.169",
+              "ip": "8.6.112.0",
               "ru_core": false,
-              "sha256": "46f5c85387f3de7af5d228c8f362eaf757c89230787223ed357e13e73b206d9c",
+              "sha256": "f25fb05f97ab1d1bfdc43a4207eebe49f256d9814fc80cf0f99d06c1d29121d0",
               "tls": true,
               "verdict": "ALIVE_RU"
             },
-            "28840": {
+            "8402": {
               "dns": true,
-              "exit_ip": "178.206.212.182",
-              "ip": "8.6.112.0",
+              "exit_ip": "95.25.29.6",
+              "ip": "8.47.69.0",
               "ru_core": false,
-              "sha256": "cb4b2689bfc6f81775fb19863ced8ebf689039c48a18eccee5539592fa934adc",
+              "sha256": "4765dd11c5a41ea832b583b50e33a9c10f2c930ba2d3708b180dd504cfec9567",
               "tls": true,
               "verdict": "ALIVE_RU"
             }
           },
-          "checked_at": "2026-12-09T09:18:28+00:00",
+          "checked_at": "2026-12-09T15:50:14+00:00",
           "core_snapshot": {
             "assets": {
               "geoip_RU_company_asn_core_bgp_prefixes.txt": {
@@ -17511,8 +17511,8 @@
           "early_rehearsal": false,
           "reasons": [],
           "research": null,
-          "run_id": "48268629337",
-          "source_sha": "3aeef354ea9aae7c06753e77b4c286132fc1d096",
+          "run_id": "48339642959",
+          "source_sha": "93a12f74063e2237c6299c1ce2e3371e1c678e20",
           "verdict": "ALIVE_RU"
         }
       ]
@@ -17524,10 +17524,10 @@
       "domain": "ivicdn.com",
       "last_asns": [
         "12389",
-        "28840"
+        "8402"
       ],
-      "last_checked_at": "2026-12-09T09:18:28+00:00",
-      "last_run_id": "48268629337",
+      "last_checked_at": "2026-12-09T15:50:14+00:00",
+      "last_run_id": "48339642959",
       "last_status": "INFRA_EXPECTED",
       "legacy_weekly": {
         "consecutive_failure_cycles": 1,
@@ -17607,24 +17607,24 @@
           "asns": {
             "12389": {
               "dns": true,
-              "exit_ip": "46.48.197.87",
+              "exit_ip": "178.34.136.169",
               "ip": "80.67.43.65",
               "ru_core": true,
-              "sha256": "a0886d46582ef14d146e36bbb4d8868cfa013a60ecea2962dc90a511e430f30e",
+              "sha256": "2f598a268511a491e6e51c87ab14c559a2843697677a2285dde2361c8ed53e50",
               "tls": true,
               "verdict": "INFRA_EXPECTED"
             },
-            "28840": {
+            "8402": {
               "dns": true,
-              "exit_ip": "178.206.212.182",
+              "exit_ip": "95.25.29.6",
               "ip": "80.67.43.33",
               "ru_core": true,
-              "sha256": "8b828eba5ab0051d7c4b907df71c80b46aa8affec96503192bff6622da0f29e3",
+              "sha256": "269518d00f27606bb32e062ab5308f77de8558318d163b0e40b84c0d28c0adc5",
               "tls": true,
               "verdict": "INFRA_EXPECTED"
             }
           },
-          "checked_at": "2026-12-09T09:18:28+00:00",
+          "checked_at": "2026-12-09T15:50:14+00:00",
           "core_snapshot": {
             "assets": {
               "geoip_RU_company_asn_core_bgp_prefixes.txt": {
@@ -17652,8 +17652,8 @@
             "ru_asn_ip"
           ],
           "research": null,
-          "run_id": "48268629337",
-          "source_sha": "3aeef354ea9aae7c06753e77b4c286132fc1d096",
+          "run_id": "48339642959",
+          "source_sha": "93a12f74063e2237c6299c1ce2e3371e1c678e20",
           "verdict": "INFRA_EXPECTED"
         }
       ]
@@ -17894,24 +17894,24 @@
           "asns": {
             "12389": {
               "dns": false,
-              "exit_ip": "46.48.197.87",
+              "exit_ip": "178.34.136.169",
               "ip": null,
               "ru_core": false,
-              "sha256": "328fe46d42613821288f8e901060fca2d62eb7a6f5fa55f64b0a1ee430e15620",
+              "sha256": "1031d5b944fa6433e9280ec1058a35596db530e44603cd3f0c24d580cb97eae3",
               "tls": false,
               "verdict": "UNKNOWN"
             },
-            "28840": {
+            "6856": {
               "dns": false,
-              "exit_ip": "178.206.212.182",
+              "exit_ip": "217.25.228.130",
               "ip": null,
               "ru_core": false,
-              "sha256": "e701cbe77d164d6a32f4a02fb6a9c72b52848a48eea53ff1b1db100c0160db09",
+              "sha256": "265ee5644636e56e8471302e0ccea6ab1899162ed136be391fc80138cff15d02",
               "tls": false,
               "verdict": "UNKNOWN"
             }
           },
-          "checked_at": "2026-12-09T09:18:28+00:00",
+          "checked_at": "2026-12-09T15:50:27+00:00",
           "core_snapshot": {
             "assets": {
               "geoip_RU_company_asn_core_bgp_prefixes.txt": {
@@ -17937,17 +17937,17 @@
           "early_rehearsal": false,
           "reasons": [],
           "research": null,
-          "run_id": "48268629337",
-          "source_sha": "3aeef354ea9aae7c06753e77b4c286132fc1d096",
+          "run_id": "48339642959",
+          "source_sha": "93a12f74063e2237c6299c1ce2e3371e1c678e20",
           "verdict": "UNKNOWN"
         }
       ],
       "last_asns": [
         "12389",
-        "28840"
+        "6856"
       ],
-      "last_checked_at": "2026-12-09T09:18:28+00:00",
-      "last_run_id": "48268629337",
+      "last_checked_at": "2026-12-09T15:50:27+00:00",
+      "last_run_id": "48339642959",
       "last_status": "UNKNOWN",
       "previous_daily_cycle": {},
       "quarantine_status": "quarantined",
@@ -17961,10 +17961,10 @@
       "domain": "kchr.info",
       "last_asns": [
         "12389",
-        "28840"
+        "6856"
       ],
-      "last_checked_at": "2026-12-09T09:18:39+00:00",
-      "last_run_id": "48268629337",
+      "last_checked_at": "2026-12-09T15:50:27+00:00",
+      "last_run_id": "48339642959",
       "last_status": "ALIVE_RU",
       "legacy_weekly": {
         "consecutive_failure_cycles": 1,
@@ -18044,24 +18044,24 @@
           "asns": {
             "12389": {
               "dns": true,
-              "exit_ip": "46.48.197.87",
+              "exit_ip": "178.34.136.169",
               "ip": "45.130.41.190",
               "ru_core": false,
-              "sha256": "9489d6b2d68d8c80c8ac435e991641ec046a93fe3d4c0b37ebf8e38de7f4da09",
+              "sha256": "10bc0957661fca8576d570937e8f35c4ea1df77c9b3768a518b3c9172e11d724",
               "tls": true,
               "verdict": "ALIVE_RU"
             },
-            "28840": {
+            "6856": {
               "dns": true,
-              "exit_ip": "178.206.212.182",
+              "exit_ip": "217.25.228.130",
               "ip": "45.130.41.190",
               "ru_core": false,
-              "sha256": "90d9ca606b1f6207450f0785edf224b10d43f701effc3f5c197adb936f61d34f",
+              "sha256": "d3c539712def5c6d787eb180551ec141b26b19fae597442d4355d93b17f3df71",
               "tls": true,
               "verdict": "ALIVE_RU"
             }
           },
-          "checked_at": "2026-12-09T09:18:39+00:00",
+          "checked_at": "2026-12-09T15:50:27+00:00",
           "core_snapshot": {
             "assets": {
               "geoip_RU_company_asn_core_bgp_prefixes.txt": {
@@ -18087,8 +18087,8 @@
           "early_rehearsal": false,
           "reasons": [],
           "research": null,
-          "run_id": "48268629337",
-          "source_sha": "3aeef354ea9aae7c06753e77b4c286132fc1d096",
+          "run_id": "48339642959",
+          "source_sha": "93a12f74063e2237c6299c1ce2e3371e1c678e20",
           "verdict": "ALIVE_RU"
         }
       ]
@@ -18100,10 +18100,10 @@
       "domain": "khural.org",
       "last_asns": [
         "12389",
-        "28840"
+        "6856"
       ],
-      "last_checked_at": "2026-12-09T09:18:39+00:00",
-      "last_run_id": "48268629337",
+      "last_checked_at": "2026-12-09T15:50:27+00:00",
+      "last_run_id": "48339642959",
       "last_status": "HTTPS_INVALID",
       "legacy_weekly": {
         "consecutive_failure_cycles": 1,
@@ -18189,24 +18189,24 @@
           "asns": {
             "12389": {
               "dns": false,
-              "exit_ip": "46.48.197.87",
+              "exit_ip": "178.34.136.169",
               "ip": null,
               "ru_core": false,
-              "sha256": "de1df1773d66ade949e2bc7c90d1098ea4d6cc407afbd691d05f0d8bb50bc427",
+              "sha256": "f0f0b804338e962a3504346ea239eb90cad8e01d62bb9959f78092bf0851e29e",
               "tls": false,
               "verdict": "UNKNOWN"
             },
-            "28840": {
+            "6856": {
               "dns": false,
-              "exit_ip": "178.206.212.182",
+              "exit_ip": "217.25.228.130",
               "ip": null,
               "ru_core": false,
-              "sha256": "33206f96a1c9889a12b023713f1851a9a661d7f29a919440fd667db5459f0207",
+              "sha256": "0227d2488ff2fc90e575b1a23a8511bca7bc5ead3fefa31db6704239c53ff335",
               "tls": false,
               "verdict": "UNKNOWN"
             }
           },
-          "checked_at": "2026-12-09T09:18:39+00:00",
+          "checked_at": "2026-12-09T15:50:27+00:00",
           "core_snapshot": {
             "assets": {
               "geoip_RU_company_asn_core_bgp_prefixes.txt": {
@@ -18232,17 +18232,17 @@
           "early_rehearsal": false,
           "reasons": [],
           "research": null,
-          "run_id": "48268629337",
-          "source_sha": "3aeef354ea9aae7c06753e77b4c286132fc1d096",
+          "run_id": "48339642959",
+          "source_sha": "93a12f74063e2237c6299c1ce2e3371e1c678e20",
           "verdict": "UNKNOWN"
         }
       ],
       "last_asns": [
         "12389",
-        "28840"
+        "6856"
       ],
-      "last_checked_at": "2026-12-09T09:18:39+00:00",
-      "last_run_id": "48268629337",
+      "last_checked_at": "2026-12-09T15:50:27+00:00",
+      "last_run_id": "48339642959",
       "last_status": "UNKNOWN",
       "legacy_weekly": {
         "consecutive_failure_cycles": 1,
@@ -18607,24 +18607,24 @@
           "asns": {
             "12389": {
               "dns": true,
-              "exit_ip": "46.48.197.87",
+              "exit_ip": "178.34.136.169",
               "ip": "185.169.134.132",
               "ru_core": false,
-              "sha256": "284d819bca7e7995963ae87079bfde7cff08e1f9b260e9b576bbf7f721617660",
+              "sha256": "4a5510542a2090bd7f007f2e65e1e88ba1541a71cc1087fd83487211525912b3",
               "tls": true,
               "verdict": "UNKNOWN"
             },
-            "28840": {
+            "6856": {
               "dns": true,
-              "exit_ip": "178.206.212.182",
+              "exit_ip": "217.25.228.130",
               "ip": "185.169.134.132",
               "ru_core": false,
-              "sha256": "f44dc090a647bf23d7e23e279958d4be6b5c1d1ee6d66ef1e75a6ea9c84d9ae4",
+              "sha256": "8c6a1e40107d3f0481c03b721ac34d0ebac1fad77abde9fcaf0f5ccb467924d1",
               "tls": true,
               "verdict": "UNKNOWN"
             }
           },
-          "checked_at": "2026-12-09T09:18:39+00:00",
+          "checked_at": "2026-12-09T15:50:27+00:00",
           "core_snapshot": {
             "assets": {
               "geoip_RU_company_asn_core_bgp_prefixes.txt": {
@@ -18650,17 +18650,17 @@
           "early_rehearsal": false,
           "reasons": [],
           "research": null,
-          "run_id": "48268629337",
-          "source_sha": "3aeef354ea9aae7c06753e77b4c286132fc1d096",
+          "run_id": "48339642959",
+          "source_sha": "93a12f74063e2237c6299c1ce2e3371e1c678e20",
           "verdict": "UNKNOWN"
         }
       ],
       "last_asns": [
         "12389",
-        "28840"
+        "6856"
       ],
-      "last_checked_at": "2026-12-09T09:18:39+00:00",
-      "last_run_id": "48268629337",
+      "last_checked_at": "2026-12-09T15:50:27+00:00",
+      "last_run_id": "48339642959",
       "last_status": "UNKNOWN",
       "legacy_weekly": {
         "consecutive_failure_cycles": 1,
@@ -18746,24 +18746,24 @@
           "asns": {
             "12389": {
               "dns": true,
-              "exit_ip": "46.48.197.87",
+              "exit_ip": "178.34.136.169",
               "ip": "91.234.16.49",
               "ru_core": false,
-              "sha256": "5fee97ba8b5744c13fd2974e1f92693d128c67dd43a5bc3ae073279f04d856d8",
+              "sha256": "aeca6a25dc55418757b01978ef353fafb454239e4482505dbfe9a8934d9bc10c",
               "tls": false,
               "verdict": "UNKNOWN"
             },
-            "28840": {
+            "6856": {
               "dns": true,
-              "exit_ip": "178.206.212.182",
+              "exit_ip": "217.25.228.130",
               "ip": "91.234.16.49",
               "ru_core": false,
-              "sha256": "07769101cf8d14df35213e0d6163d993eedefb4fbf77c3f38977d9fa610f8210",
+              "sha256": "43da2192449b1f430d3b11b2516632d67a1f6cc5af7ccce1fcf1bf0258392f99",
               "tls": false,
               "verdict": "UNKNOWN"
             }
           },
-          "checked_at": "2026-12-09T09:18:39+00:00",
+          "checked_at": "2026-12-09T15:50:27+00:00",
           "core_snapshot": {
             "assets": {
               "geoip_RU_company_asn_core_bgp_prefixes.txt": {
@@ -18789,17 +18789,17 @@
           "early_rehearsal": false,
           "reasons": [],
           "research": null,
-          "run_id": "48268629337",
-          "source_sha": "3aeef354ea9aae7c06753e77b4c286132fc1d096",
+          "run_id": "48339642959",
+          "source_sha": "93a12f74063e2237c6299c1ce2e3371e1c678e20",
           "verdict": "UNKNOWN"
         }
       ],
       "last_asns": [
         "12389",
-        "28840"
+        "6856"
       ],
-      "last_checked_at": "2026-12-09T09:18:39+00:00",
-      "last_run_id": "48268629337",
+      "last_checked_at": "2026-12-09T15:50:27+00:00",
+      "last_run_id": "48339642959",
       "last_status": "UNKNOWN",
       "previous_daily_cycle": {},
       "quarantine_status": "quarantined",
@@ -18969,10 +18969,10 @@
       "domain": "match.tv",
       "last_asns": [
         "12389",
-        "28840"
+        "6856"
       ],
-      "last_checked_at": "2026-12-09T09:18:39+00:00",
-      "last_run_id": "48268629337",
+      "last_checked_at": "2026-12-09T15:50:27+00:00",
+      "last_run_id": "48339642959",
       "last_status": "HTTPS_INVALID",
       "legacy_weekly": {
         "consecutive_failure_cycles": 1,
@@ -19128,24 +19128,24 @@
           "asns": {
             "12389": {
               "dns": false,
-              "exit_ip": "46.48.197.87",
+              "exit_ip": "178.34.136.169",
               "ip": null,
               "ru_core": false,
-              "sha256": "8c4d8aade2053e0e9abf69216abb99f407431b200f1fa66dce89027473f65d55",
+              "sha256": "976acd0a53f483ea01c250f76e71bc1f0cfda1a3acc3502768af40e4335c1f09",
               "tls": false,
               "verdict": "UNKNOWN"
             },
-            "28840": {
+            "6856": {
               "dns": false,
-              "exit_ip": "178.206.212.182",
+              "exit_ip": "217.25.228.130",
               "ip": null,
               "ru_core": false,
-              "sha256": "60c83517de9613826a41611a1b965b7ad26b0e69429ef85efd078ffcb759ef2e",
+              "sha256": "bfba7435180bacefa99ebdf5dfa9696aa8b63cc2cef2847edd3d045cdb40dcdc",
               "tls": false,
               "verdict": "UNKNOWN"
             }
           },
-          "checked_at": "2026-12-09T09:18:39+00:00",
+          "checked_at": "2026-12-09T15:50:27+00:00",
           "core_snapshot": {
             "assets": {
               "geoip_RU_company_asn_core_bgp_prefixes.txt": {
@@ -19171,17 +19171,17 @@
           "early_rehearsal": false,
           "reasons": [],
           "research": null,
-          "run_id": "48268629337",
-          "source_sha": "3aeef354ea9aae7c06753e77b4c286132fc1d096",
+          "run_id": "48339642959",
+          "source_sha": "93a12f74063e2237c6299c1ce2e3371e1c678e20",
           "verdict": "UNKNOWN"
         }
       ],
       "last_asns": [
         "12389",
-        "28840"
+        "6856"
       ],
-      "last_checked_at": "2026-12-09T09:18:39+00:00",
-      "last_run_id": "48268629337",
+      "last_checked_at": "2026-12-09T15:50:27+00:00",
+      "last_run_id": "48339642959",
       "last_status": "UNKNOWN",
       "previous_daily_cycle": {},
       "quarantine_status": "quarantined",
@@ -19198,24 +19198,24 @@
           "asns": {
             "12389": {
               "dns": false,
-              "exit_ip": "46.48.197.87",
+              "exit_ip": "178.34.136.169",
               "ip": null,
               "ru_core": false,
-              "sha256": "f7638579c31fff067c3acbec5d9613fcf9aeb61812d8c8d4baf47245a35e02fb",
+              "sha256": "b176b449118e1c36fa544f6227ba7ddc4b91cf973b1f0ef6f652319fed1a1c4c",
               "tls": false,
               "verdict": "UNKNOWN"
             },
-            "28840": {
+            "6856": {
               "dns": false,
-              "exit_ip": "178.206.212.182",
+              "exit_ip": "217.25.228.130",
               "ip": null,
               "ru_core": false,
-              "sha256": "84c964cb70ca816905e816eeffc73e12ce6eee2ace8a0fdb3d776d96423bc591",
+              "sha256": "f73b8e29c77f9b89cb7d21e850e2dd05bee2520bb5b8a260f36254bae8e3c40b",
               "tls": false,
               "verdict": "UNKNOWN"
             }
           },
-          "checked_at": "2026-12-09T09:18:39+00:00",
+          "checked_at": "2026-12-09T15:50:27+00:00",
           "core_snapshot": {
             "assets": {
               "geoip_RU_company_asn_core_bgp_prefixes.txt": {
@@ -19241,17 +19241,17 @@
           "early_rehearsal": false,
           "reasons": [],
           "research": null,
-          "run_id": "48268629337",
-          "source_sha": "3aeef354ea9aae7c06753e77b4c286132fc1d096",
+          "run_id": "48339642959",
+          "source_sha": "93a12f74063e2237c6299c1ce2e3371e1c678e20",
           "verdict": "UNKNOWN"
         }
       ],
       "last_asns": [
         "12389",
-        "28840"
+        "6856"
       ],
-      "last_checked_at": "2026-12-09T09:18:39+00:00",
-      "last_run_id": "48268629337",
+      "last_checked_at": "2026-12-09T15:50:27+00:00",
+      "last_run_id": "48339642959",
       "last_status": "UNKNOWN",
       "legacy_weekly": {
         "consecutive_failure_cycles": 1,
@@ -19404,10 +19404,10 @@
       "domain": "mng.tl",
       "last_asns": [
         "12389",
-        "28840"
+        "6856"
       ],
-      "last_checked_at": "2026-12-09T09:18:39+00:00",
-      "last_run_id": "48268629337",
+      "last_checked_at": "2026-12-09T15:50:27+00:00",
+      "last_run_id": "48339642959",
       "last_status": "HTTPS_INVALID",
       "legacy_weekly": {
         "consecutive_failure_cycles": 1,
@@ -19576,10 +19576,10 @@
       "domain": "moscow.ovh",
       "last_asns": [
         "12389",
-        "28840"
+        "6856"
       ],
-      "last_checked_at": "2026-12-09T09:18:39+00:00",
-      "last_run_id": "48268629337",
+      "last_checked_at": "2026-12-09T15:50:27+00:00",
+      "last_run_id": "48339642959",
       "last_status": "ALIVE_RU",
       "legacy_weekly": {
         "consecutive_failure_cycles": 0,
@@ -19607,24 +19607,24 @@
           "asns": {
             "12389": {
               "dns": true,
-              "exit_ip": "46.48.197.87",
+              "exit_ip": "178.34.136.169",
               "ip": "213.5.228.2",
               "ru_core": false,
-              "sha256": "476151acf3e7e1418cd1447e4981d5e15aaa6f64440f93bb2f5d06af8427a81f",
+              "sha256": "af61193fec252b5b20b02ba73b6fbd3d1780596cfe2f113a33391f07e1a145b1",
               "tls": true,
               "verdict": "ALIVE_RU"
             },
-            "28840": {
+            "6856": {
               "dns": true,
-              "exit_ip": "178.206.212.182",
+              "exit_ip": "217.25.228.130",
               "ip": "213.5.228.2",
               "ru_core": false,
-              "sha256": "d35d0b85106da9813c2572415e8a276900a1e92f8a508571f3853bcb700a3a88",
+              "sha256": "7a11ac468d68ac6d05fef0fcb36ce4e9ae2aeda28417c0c18cc1b84bd8280fa9",
               "tls": true,
               "verdict": "ALIVE_RU"
             }
           },
-          "checked_at": "2026-12-09T09:18:39+00:00",
+          "checked_at": "2026-12-09T15:50:27+00:00",
           "core_snapshot": {
             "assets": {
               "geoip_RU_company_asn_core_bgp_prefixes.txt": {
@@ -19650,8 +19650,8 @@
           "early_rehearsal": false,
           "reasons": [],
           "research": null,
-          "run_id": "48268629337",
-          "source_sha": "3aeef354ea9aae7c06753e77b4c286132fc1d096",
+          "run_id": "48339642959",
+          "source_sha": "93a12f74063e2237c6299c1ce2e3371e1c678e20",
           "verdict": "ALIVE_RU"
         }
       ]
@@ -19733,10 +19733,10 @@
       "domain": "movika.com",
       "last_asns": [
         "12389",
-        "28840"
+        "6856"
       ],
-      "last_checked_at": "2026-12-09T09:18:39+00:00",
-      "last_run_id": "48268629337",
+      "last_checked_at": "2026-12-09T15:50:27+00:00",
+      "last_run_id": "48339642959",
       "last_status": "HTTPS_INVALID",
       "previous_daily_cycle": {},
       "quarantine_status": "quarantined",
@@ -19750,10 +19750,10 @@
       "domain": "mts.digital",
       "last_asns": [
         "12389",
-        "28840"
+        "6856"
       ],
-      "last_checked_at": "2026-12-09T09:18:39+00:00",
-      "last_run_id": "48268629337",
+      "last_checked_at": "2026-12-09T15:50:27+00:00",
+      "last_run_id": "48339642959",
       "last_status": "PARKED",
       "legacy_weekly": {
         "consecutive_failure_cycles": 1,
@@ -20115,10 +20115,10 @@
       "domain": "my.fesco.com",
       "last_asns": [
         "12389",
-        "28840"
+        "6856"
       ],
-      "last_checked_at": "2026-12-09T09:18:39+00:00",
-      "last_run_id": "48268629337",
+      "last_checked_at": "2026-12-09T15:50:27+00:00",
+      "last_run_id": "48339642959",
       "last_status": "ALIVE_RU",
       "previous_daily_cycle": {},
       "quarantine_status": "active",
@@ -20129,24 +20129,24 @@
           "asns": {
             "12389": {
               "dns": true,
-              "exit_ip": "46.48.197.87",
+              "exit_ip": "178.34.136.169",
               "ip": "91.226.49.40",
               "ru_core": false,
-              "sha256": "cd0318adb478ad37dd079573a76328dfb04f07e0975ca9cda2176cbfaaf1376f",
+              "sha256": "5524f4159d8448dfae40b2f10e85e62a343cb6593f2471013566488db8def6e9",
               "tls": true,
               "verdict": "ALIVE_RU"
             },
-            "28840": {
+            "6856": {
               "dns": true,
-              "exit_ip": "178.206.212.182",
-              "ip": "91.226.49.40",
+              "exit_ip": "217.25.228.130",
+              "ip": "91.226.49.34",
               "ru_core": false,
-              "sha256": "1e7db57addfe414f37d7c9b4dbf2c90d281e37ce089342058b50565a22693813",
+              "sha256": "8e9b83228cdc5185de33ee9ab58227d59f8768dd722c3cd1f517312b9e1686b6",
               "tls": true,
               "verdict": "ALIVE_RU"
             }
           },
-          "checked_at": "2026-12-09T09:18:39+00:00",
+          "checked_at": "2026-12-09T15:50:27+00:00",
           "core_snapshot": {
             "assets": {
               "geoip_RU_company_asn_core_bgp_prefixes.txt": {
@@ -20172,8 +20172,8 @@
           "early_rehearsal": false,
           "reasons": [],
           "research": null,
-          "run_id": "48268629337",
-          "source_sha": "3aeef354ea9aae7c06753e77b4c286132fc1d096",
+          "run_id": "48339642959",
+          "source_sha": "93a12f74063e2237c6299c1ce2e3371e1c678e20",
           "verdict": "ALIVE_RU"
         }
       ]
@@ -20185,10 +20185,10 @@
       "domain": "myip.ai",
       "last_asns": [
         "12389",
-        "28840"
+        "6856"
       ],
-      "last_checked_at": "2026-12-09T09:18:39+00:00",
-      "last_run_id": "48268629337",
+      "last_checked_at": "2026-12-09T15:50:27+00:00",
+      "last_run_id": "48339642959",
       "last_status": "ALIVE_RU",
       "legacy_weekly": {
         "consecutive_failure_cycles": 0,
@@ -20216,24 +20216,24 @@
           "asns": {
             "12389": {
               "dns": true,
-              "exit_ip": "46.48.197.87",
+              "exit_ip": "178.34.136.169",
               "ip": "100.24.87.158",
               "ru_core": false,
-              "sha256": "6bd4971ac59f13079c515a63625369e12aecc13f4693656ea74ec6fdcc6289f9",
+              "sha256": "5b99c6f3fbb04976480cb6629896445eeabcdd0cada6ba9e7789702114869e13",
               "tls": true,
               "verdict": "ALIVE_RU"
             },
-            "28840": {
+            "6856": {
               "dns": true,
-              "exit_ip": "178.206.212.182",
+              "exit_ip": "217.25.228.130",
               "ip": "100.24.87.158",
               "ru_core": false,
-              "sha256": "5522ba0d6b597b92b5a1440fafed413d90f2bdd0a504292d1cbe30a1649998eb",
+              "sha256": "6a8427504736494128705f1726f4fb1fd0a68d3f20db0656a1eb5efe9b721255",
               "tls": true,
               "verdict": "ALIVE_RU"
             }
           },
-          "checked_at": "2026-12-09T09:18:39+00:00",
+          "checked_at": "2026-12-09T15:50:27+00:00",
           "core_snapshot": {
             "assets": {
               "geoip_RU_company_asn_core_bgp_prefixes.txt": {
@@ -20259,24 +20259,24 @@
           "early_rehearsal": false,
           "reasons": [],
           "research": null,
-          "run_id": "48268629337",
-          "source_sha": "3aeef354ea9aae7c06753e77b4c286132fc1d096",
+          "run_id": "48339642959",
+          "source_sha": "93a12f74063e2237c6299c1ce2e3371e1c678e20",
           "verdict": "ALIVE_RU"
         }
       ]
     },
     "myip.bg": {
       "consecutive_failure_cycles": 0,
-      "consecutive_success_cycles": 0,
+      "consecutive_success_cycles": 1,
       "cycle_key": "2026-12-09",
       "domain": "myip.bg",
       "last_asns": [
         "12389",
-        "28840"
+        "6856"
       ],
-      "last_checked_at": "2026-12-09T09:18:39+00:00",
-      "last_run_id": "48268629337",
-      "last_status": "UNKNOWN",
+      "last_checked_at": "2026-12-09T15:50:27+00:00",
+      "last_run_id": "48339642959",
+      "last_status": "ALIVE_RU",
       "legacy_weekly": {
         "consecutive_failure_cycles": 1,
         "consecutive_success_cycles": 0,
@@ -20347,9 +20347,62 @@
         "source": "external_candidate"
       },
       "previous_daily_cycle": {},
-      "quarantine_status": "quarantined",
+      "quarantine_status": "active",
       "rule_type": "domain:",
-      "source": "external_candidate"
+      "source": "external_candidate",
+      "success_receipts": [
+        {
+          "asns": {
+            "12389": {
+              "dns": true,
+              "exit_ip": "178.34.136.169",
+              "ip": "109.199.123.187",
+              "ru_core": false,
+              "sha256": "1c6acbe544bea3bf897fc85c51afd510f9ddcd2a5d522b33b09beed005b6c4da",
+              "tls": true,
+              "verdict": "ALIVE_RU"
+            },
+            "6856": {
+              "dns": true,
+              "exit_ip": "217.25.228.130",
+              "ip": "109.199.123.187",
+              "ru_core": false,
+              "sha256": "e8c982349e664103923178d84666c47788bf2492f509b33b9965a328a4b6b335",
+              "tls": true,
+              "verdict": "ALIVE_RU"
+            }
+          },
+          "checked_at": "2026-12-09T15:50:27+00:00",
+          "core_snapshot": {
+            "assets": {
+              "geoip_RU_company_asn_core_bgp_prefixes.txt": {
+                "id": 851673211,
+                "sha256": "3b587828f40ca6da8e29b5a918d47ed3465f945a1816cf674ea803e54e0c297e",
+                "size": 16573,
+                "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asn_core_bgp_prefixes.txt"
+              },
+              "geoip_RU_company_asn_policy.tsv": {
+                "id": 851673213,
+                "sha256": "e5652c877087f84fef813554f384995d55abcefcbe54eb0c53a4eb44262e9a39",
+                "size": 25797,
+                "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asn_policy.tsv"
+              }
+            },
+            "release_id": 443012073,
+            "repository": "SpeedeMiner/Geoip-ru-server",
+            "tag": "latest-geoip-client-v41",
+            "validated_core_prefixes": 604,
+            "validated_policy_asns": 275
+          },
+          "cycle_key": "2026-12-09",
+          "early_rehearsal": false,
+          "reasons": [],
+          "research": null,
+          "run_id": "48339642959",
+          "source_sha": "93a12f74063e2237c6299c1ce2e3371e1c678e20",
+          "verdict": "ALIVE_RU"
+        }
+      ]
     },
     "myip.com.au": {
       "consecutive_failure_cycles": 0,
@@ -20358,10 +20411,10 @@
       "domain": "myip.com.au",
       "last_asns": [
         "12389",
-        "28840"
+        "6856"
       ],
-      "last_checked_at": "2026-12-09T09:18:39+00:00",
-      "last_run_id": "48268629337",
+      "last_checked_at": "2026-12-09T15:50:27+00:00",
+      "last_run_id": "48339642959",
       "last_status": "UNKNOWN",
       "legacy_weekly": {
         "consecutive_failure_cycles": 1,
@@ -20439,16 +20492,16 @@
     },
     "myip.foo": {
       "consecutive_failure_cycles": 0,
-      "consecutive_success_cycles": 0,
+      "consecutive_success_cycles": 1,
       "cycle_key": "2026-12-09",
       "domain": "myip.foo",
       "last_asns": [
         "12389",
-        "28840"
+        "6856"
       ],
-      "last_checked_at": "2026-12-09T09:18:39+00:00",
-      "last_run_id": "48268629337",
-      "last_status": "UNKNOWN",
+      "last_checked_at": "2026-12-09T15:50:27+00:00",
+      "last_run_id": "48339642959",
+      "last_status": "ALIVE_RU",
       "legacy_weekly": {
         "consecutive_failure_cycles": 1,
         "consecutive_success_cycles": 0,
@@ -20519,9 +20572,62 @@
         "source": "external_candidate"
       },
       "previous_daily_cycle": {},
-      "quarantine_status": "quarantined",
+      "quarantine_status": "active",
       "rule_type": "domain:",
-      "source": "external_candidate"
+      "source": "external_candidate",
+      "success_receipts": [
+        {
+          "asns": {
+            "12389": {
+              "dns": true,
+              "exit_ip": "178.34.136.169",
+              "ip": "104.21.95.210",
+              "ru_core": false,
+              "sha256": "89e8b5bcba0abe961f17a1b679efe147869f6def531fae910a687050edc66a20",
+              "tls": true,
+              "verdict": "ALIVE_RU"
+            },
+            "6856": {
+              "dns": true,
+              "exit_ip": "217.25.228.130",
+              "ip": "104.21.95.210",
+              "ru_core": false,
+              "sha256": "2416c8482b6a3160ba25cf2425c067b33ddb8ea95b07c23925f72263cde77879",
+              "tls": true,
+              "verdict": "ALIVE_RU"
+            }
+          },
+          "checked_at": "2026-12-09T15:50:27+00:00",
+          "core_snapshot": {
+            "assets": {
+              "geoip_RU_company_asn_core_bgp_prefixes.txt": {
+                "id": 851673211,
+                "sha256": "3b587828f40ca6da8e29b5a918d47ed3465f945a1816cf674ea803e54e0c297e",
+                "size": 16573,
+                "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asn_core_bgp_prefixes.txt"
+              },
+              "geoip_RU_company_asn_policy.tsv": {
+                "id": 851673213,
+                "sha256": "e5652c877087f84fef813554f384995d55abcefcbe54eb0c53a4eb44262e9a39",
+                "size": 25797,
+                "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asn_policy.tsv"
+              }
+            },
+            "release_id": 443012073,
+            "repository": "SpeedeMiner/Geoip-ru-server",
+            "tag": "latest-geoip-client-v41",
+            "validated_core_prefixes": 604,
+            "validated_policy_asns": 275
+          },
+          "cycle_key": "2026-12-09",
+          "early_rehearsal": false,
+          "reasons": [],
+          "research": null,
+          "run_id": "48339642959",
+          "source_sha": "93a12f74063e2237c6299c1ce2e3371e1c678e20",
+          "verdict": "ALIVE_RU"
+        }
+      ]
     },
     "myip.now": {
       "consecutive_failure_cycles": 0,
@@ -20530,10 +20636,10 @@
       "domain": "myip.now",
       "last_asns": [
         "12389",
-        "28840"
+        "6856"
       ],
-      "last_checked_at": "2026-12-09T09:18:39+00:00",
-      "last_run_id": "48268629337",
+      "last_checked_at": "2026-12-09T15:50:27+00:00",
+      "last_run_id": "48339642959",
       "last_status": "ALIVE_RU",
       "legacy_weekly": {
         "consecutive_failure_cycles": 1,
@@ -20613,24 +20719,24 @@
           "asns": {
             "12389": {
               "dns": true,
-              "exit_ip": "46.48.197.87",
+              "exit_ip": "178.34.136.169",
               "ip": "104.36.228.216",
               "ru_core": false,
-              "sha256": "b8d1d0d7eb75d1646a0f518afafd40c5493b6b87ed01896b6236bc1b0f5aac2e",
+              "sha256": "a585a687f7f4c481d6475e043bb7ce733607bbf9b54543889763208392a5d77c",
               "tls": true,
               "verdict": "ALIVE_RU"
             },
-            "28840": {
+            "6856": {
               "dns": true,
-              "exit_ip": "178.206.212.182",
+              "exit_ip": "217.25.228.130",
               "ip": "104.36.228.216",
               "ru_core": false,
-              "sha256": "c127559904f7319ec1c765a13b1bb120dd75fe1ba079d0f6b68c8b9dc78d4411",
+              "sha256": "1b8221ad2e2e671a4eb94b4938dbc5543f9cbce62e8bd51982471ccdf3b5c59b",
               "tls": true,
               "verdict": "ALIVE_RU"
             }
           },
-          "checked_at": "2026-12-09T09:18:39+00:00",
+          "checked_at": "2026-12-09T15:50:27+00:00",
           "core_snapshot": {
             "assets": {
               "geoip_RU_company_asn_core_bgp_prefixes.txt": {
@@ -20656,8 +20762,8 @@
           "early_rehearsal": false,
           "reasons": [],
           "research": null,
-          "run_id": "48268629337",
-          "source_sha": "3aeef354ea9aae7c06753e77b4c286132fc1d096",
+          "run_id": "48339642959",
+          "source_sha": "93a12f74063e2237c6299c1ce2e3371e1c678e20",
           "verdict": "ALIVE_RU"
         }
       ]
@@ -20669,10 +20775,10 @@
       "domain": "myip.tech",
       "last_asns": [
         "12389",
-        "28840"
+        "8402"
       ],
-      "last_checked_at": "2026-12-09T09:18:39+00:00",
-      "last_run_id": "48268629337",
+      "last_checked_at": "2026-12-09T15:50:31+00:00",
+      "last_run_id": "48339642959",
       "last_status": "HTTPS_INVALID",
       "legacy_weekly": {
         "consecutive_failure_cycles": 1,
@@ -20758,24 +20864,24 @@
           "asns": {
             "12389": {
               "dns": true,
-              "exit_ip": "46.48.197.87",
+              "exit_ip": "178.34.136.169",
               "ip": "104.21.8.142",
               "ru_core": false,
-              "sha256": "885fe4f697d37ac18bf2967d9dcd4ba0ee2d02da181f82cf782c33266709e3bf",
+              "sha256": "2b3099260808372d94cbbfecb13ff06b18dbb43bc4f83794057889ab2f765887",
               "tls": true,
               "verdict": "UNKNOWN"
             },
-            "28840": {
+            "8402": {
               "dns": true,
-              "exit_ip": "178.206.212.182",
-              "ip": "104.21.8.142",
+              "exit_ip": "95.25.29.6",
+              "ip": "172.67.139.135",
               "ru_core": false,
-              "sha256": "361971eb05c4b75b5965f721822b7488cecbe2b68d7d615f19f569dd71ee70fd",
+              "sha256": "f848f0f3cce9dafbbd6e8225a77b2dead9d2d90bffd786017732ad6fec32c040",
               "tls": true,
               "verdict": "UNKNOWN"
             }
           },
-          "checked_at": "2026-12-09T09:18:39+00:00",
+          "checked_at": "2026-12-09T15:50:31+00:00",
           "core_snapshot": {
             "assets": {
               "geoip_RU_company_asn_core_bgp_prefixes.txt": {
@@ -20801,17 +20907,17 @@
           "early_rehearsal": false,
           "reasons": [],
           "research": null,
-          "run_id": "48268629337",
-          "source_sha": "3aeef354ea9aae7c06753e77b4c286132fc1d096",
+          "run_id": "48339642959",
+          "source_sha": "93a12f74063e2237c6299c1ce2e3371e1c678e20",
           "verdict": "UNKNOWN"
         }
       ],
       "last_asns": [
         "12389",
-        "28840"
+        "8402"
       ],
-      "last_checked_at": "2026-12-09T09:18:39+00:00",
-      "last_run_id": "48268629337",
+      "last_checked_at": "2026-12-09T15:50:31+00:00",
+      "last_run_id": "48339642959",
       "last_status": "UNKNOWN",
       "legacy_weekly": {
         "consecutive_failure_cycles": 1,
@@ -20894,10 +21000,10 @@
       "domain": "myip.ws",
       "last_asns": [
         "12389",
-        "28840"
+        "8402"
       ],
-      "last_checked_at": "2026-12-09T09:18:18+00:00",
-      "last_run_id": "48268629337",
+      "last_checked_at": "2026-12-09T15:50:31+00:00",
+      "last_run_id": "48339642959",
       "last_status": "HTTPS_DOWNGRADE",
       "legacy_weekly": {
         "consecutive_failure_cycles": 1,
@@ -20980,10 +21086,10 @@
       "domain": "myip.xyz",
       "last_asns": [
         "12389",
-        "28840"
+        "8402"
       ],
-      "last_checked_at": "2026-12-09T09:18:18+00:00",
-      "last_run_id": "48268629337",
+      "last_checked_at": "2026-12-09T15:50:31+00:00",
+      "last_run_id": "48339642959",
       "last_status": "HTTPS_INVALID",
       "legacy_weekly": {
         "consecutive_failure_cycles": 1,
@@ -21278,24 +21384,24 @@
           "asns": {
             "12389": {
               "dns": true,
-              "exit_ip": "46.48.197.87",
-              "ip": "8.47.69.0",
+              "exit_ip": "178.34.136.169",
+              "ip": "8.6.112.0",
               "ru_core": false,
-              "sha256": "1892eee2f16a965ae7ed8d16168b0859f8c86ee53a51f5bf26c813b48bb3c9ea",
+              "sha256": "7bedede974416aac6f886f56473d66107909f022bc732dd3d7cb27b04229fdc2",
               "tls": true,
               "verdict": "UNKNOWN"
             },
-            "28840": {
+            "8402": {
               "dns": true,
-              "exit_ip": "178.206.212.182",
-              "ip": "8.47.69.0",
+              "exit_ip": "95.25.29.6",
+              "ip": "8.6.112.0",
               "ru_core": false,
-              "sha256": "ce4162641bad064e489f635ce0141f9cf2267dde921486c203f6ba92e0ec72bd",
+              "sha256": "dddfd72537ec5473ae5adc8efb1c038ca941cd214142c252631e7ad3be3bb907",
               "tls": true,
               "verdict": "UNKNOWN"
             }
           },
-          "checked_at": "2026-12-09T09:18:18+00:00",
+          "checked_at": "2026-12-09T15:50:31+00:00",
           "core_snapshot": {
             "assets": {
               "geoip_RU_company_asn_core_bgp_prefixes.txt": {
@@ -21321,17 +21427,17 @@
           "early_rehearsal": false,
           "reasons": [],
           "research": null,
-          "run_id": "48268629337",
-          "source_sha": "3aeef354ea9aae7c06753e77b4c286132fc1d096",
+          "run_id": "48339642959",
+          "source_sha": "93a12f74063e2237c6299c1ce2e3371e1c678e20",
           "verdict": "UNKNOWN"
         }
       ],
       "last_asns": [
         "12389",
-        "28840"
+        "8402"
       ],
-      "last_checked_at": "2026-12-09T09:18:18+00:00",
-      "last_run_id": "48268629337",
+      "last_checked_at": "2026-12-09T15:50:31+00:00",
+      "last_run_id": "48339642959",
       "last_status": "UNKNOWN",
       "legacy_weekly": {
         "consecutive_failure_cycles": 1,
@@ -21484,10 +21590,10 @@
       "domain": "nspk.com",
       "last_asns": [
         "12389",
-        "28840"
+        "8402"
       ],
-      "last_checked_at": "2026-12-09T09:18:18+00:00",
-      "last_run_id": "48268629337",
+      "last_checked_at": "2026-12-09T15:50:31+00:00",
+      "last_run_id": "48339642959",
       "last_status": "ALIVE_RU",
       "legacy_weekly": {
         "consecutive_failure_cycles": 1,
@@ -21567,24 +21673,24 @@
           "asns": {
             "12389": {
               "dns": true,
-              "exit_ip": "46.48.197.87",
+              "exit_ip": "178.34.136.169",
               "ip": "194.190.0.23",
               "ru_core": false,
-              "sha256": "242a053637dfcd9626178008735bd6338082c4cc4bb3f1d8c3a963a460dd7c22",
+              "sha256": "ceb8ac92c5c31a176cd16a54520a1202689f2e667cdb24b07a49c2ef1964a18a",
               "tls": true,
               "verdict": "ALIVE_RU"
             },
-            "28840": {
+            "8402": {
               "dns": true,
-              "exit_ip": "178.206.212.182",
+              "exit_ip": "95.25.29.6",
               "ip": "194.190.0.23",
               "ru_core": false,
-              "sha256": "e49e54a5cb784dc82b865ec0a9ba7f6b58c09e2e25cb14c3b056df564d99522a",
+              "sha256": "c8f2a7cd1bc850c4371fca2563300c6de57539f3dff3c83c74348acf92017dd1",
               "tls": true,
               "verdict": "ALIVE_RU"
             }
           },
-          "checked_at": "2026-12-09T09:18:18+00:00",
+          "checked_at": "2026-12-09T15:50:31+00:00",
           "core_snapshot": {
             "assets": {
               "geoip_RU_company_asn_core_bgp_prefixes.txt": {
@@ -21612,8 +21718,8 @@
             "trusted_external_ru_feed"
           ],
           "research": null,
-          "run_id": "48268629337",
-          "source_sha": "3aeef354ea9aae7c06753e77b4c286132fc1d096",
+          "run_id": "48339642959",
+          "source_sha": "93a12f74063e2237c6299c1ce2e3371e1c678e20",
           "verdict": "ALIVE_RU"
         }
       ]
@@ -21628,24 +21734,24 @@
           "asns": {
             "12389": {
               "dns": false,
-              "exit_ip": "46.48.197.87",
+              "exit_ip": "178.34.136.169",
               "ip": null,
               "ru_core": false,
-              "sha256": "f0755e93ec3cfa9a84d2fadd154c2d620e6e808ed3f71ad1ad1f44c6d4232152",
+              "sha256": "4a7a8c6166f40ec02407d7b7e11049e2a8956b8b28f1fbc6515d454242125dcb",
               "tls": false,
               "verdict": "UNKNOWN"
             },
-            "28840": {
+            "8402": {
               "dns": false,
-              "exit_ip": "178.206.212.182",
+              "exit_ip": "95.25.29.6",
               "ip": null,
               "ru_core": false,
-              "sha256": "fd52e9024a952287f4d49e602f90cc1964f352048f72c5ef2371a132e85bd715",
+              "sha256": "e9381d2f6df081d667d876286be161ae212ec1135fad3c239ce7d65ac55b6867",
               "tls": false,
               "verdict": "UNKNOWN"
             }
           },
-          "checked_at": "2026-12-09T09:18:18+00:00",
+          "checked_at": "2026-12-09T15:50:31+00:00",
           "core_snapshot": {
             "assets": {
               "geoip_RU_company_asn_core_bgp_prefixes.txt": {
@@ -21671,17 +21777,17 @@
           "early_rehearsal": false,
           "reasons": [],
           "research": null,
-          "run_id": "48268629337",
-          "source_sha": "3aeef354ea9aae7c06753e77b4c286132fc1d096",
+          "run_id": "48339642959",
+          "source_sha": "93a12f74063e2237c6299c1ce2e3371e1c678e20",
           "verdict": "UNKNOWN"
         }
       ],
       "last_asns": [
         "12389",
-        "28840"
+        "8402"
       ],
-      "last_checked_at": "2026-12-09T09:18:18+00:00",
-      "last_run_id": "48268629337",
+      "last_checked_at": "2026-12-09T15:50:31+00:00",
+      "last_run_id": "48339642959",
       "last_status": "UNKNOWN",
       "previous_daily_cycle": {},
       "quarantine_status": "quarantined",
@@ -21695,10 +21801,10 @@
       "domain": "o7.com",
       "last_asns": [
         "12389",
-        "28840"
+        "8402"
       ],
-      "last_checked_at": "2026-12-09T09:18:18+00:00",
-      "last_run_id": "48268629337",
+      "last_checked_at": "2026-12-09T15:50:31+00:00",
+      "last_run_id": "48339642959",
       "last_status": "INFRA_EXPECTED",
       "legacy_weekly": {
         "consecutive_failure_cycles": 1,
@@ -21778,24 +21884,24 @@
           "asns": {
             "12389": {
               "dns": true,
-              "exit_ip": "46.48.197.87",
+              "exit_ip": "178.34.136.169",
               "ip": "85.193.72.17",
               "ru_core": false,
-              "sha256": "d261820651df20a89ee0e4e83db68e899a393ff3ef8e112c12a78c5964fc7082",
+              "sha256": "e7815df063955c9d7824fb5126699a40858aeae3d9b3b31b686c0d8798596b31",
               "tls": true,
               "verdict": "INFRA_EXPECTED"
             },
-            "28840": {
+            "8402": {
               "dns": true,
-              "exit_ip": "178.206.212.182",
+              "exit_ip": "95.25.29.6",
               "ip": "85.193.72.17",
               "ru_core": false,
-              "sha256": "bbb9bb39a17124603fb3eb295a42e09b1af495328e0607ca2f0147af0b7b24bc",
+              "sha256": "e15d75349bbb05e2f4b7077372dde7d07188dfa443c695b6940d2f3bac24dbc3",
               "tls": true,
               "verdict": "INFRA_EXPECTED"
             }
           },
-          "checked_at": "2026-12-09T09:18:18+00:00",
+          "checked_at": "2026-12-09T15:50:31+00:00",
           "core_snapshot": {
             "assets": {
               "geoip_RU_company_asn_core_bgp_prefixes.txt": {
@@ -21821,8 +21927,8 @@
           "early_rehearsal": false,
           "reasons": [],
           "research": null,
-          "run_id": "48268629337",
-          "source_sha": "3aeef354ea9aae7c06753e77b4c286132fc1d096",
+          "run_id": "48339642959",
+          "source_sha": "93a12f74063e2237c6299c1ce2e3371e1c678e20",
           "verdict": "INFRA_EXPECTED"
         }
       ]
@@ -22007,10 +22113,10 @@
       "domain": "ok.games",
       "last_asns": [
         "12389",
-        "28840"
+        "8402"
       ],
-      "last_checked_at": "2026-12-09T09:18:18+00:00",
-      "last_run_id": "48268629337",
+      "last_checked_at": "2026-12-09T15:50:31+00:00",
+      "last_run_id": "48339642959",
       "last_status": "HTTPS_INVALID",
       "legacy_weekly": {
         "consecutive_failure_cycles": 1,
@@ -22096,24 +22202,24 @@
           "asns": {
             "12389": {
               "dns": false,
-              "exit_ip": "46.48.197.87",
+              "exit_ip": "178.34.136.169",
               "ip": null,
               "ru_core": false,
-              "sha256": "087ae3319990abeab0013b74e4377105278cdfee9c87f8e53ee3b5daeb261950",
+              "sha256": "efca1b321369638c800566e6246b63ece98318170f9e434564a14943f596b1dd",
               "tls": false,
               "verdict": "UNKNOWN"
             },
-            "28840": {
+            "8402": {
               "dns": false,
-              "exit_ip": "178.206.212.182",
+              "exit_ip": "95.25.29.6",
               "ip": null,
               "ru_core": false,
-              "sha256": "dedda0ccfef603b256f40b48dbbc09783c0ada682333c4abb8fed9f6c850fc9b",
+              "sha256": "c9f5f49e2884b331549213451423b79967bf08e8f4648e350ce3497adedf5c70",
               "tls": false,
               "verdict": "UNKNOWN"
             }
           },
-          "checked_at": "2026-12-09T09:18:18+00:00",
+          "checked_at": "2026-12-09T15:50:31+00:00",
           "core_snapshot": {
             "assets": {
               "geoip_RU_company_asn_core_bgp_prefixes.txt": {
@@ -22139,17 +22245,17 @@
           "early_rehearsal": false,
           "reasons": [],
           "research": null,
-          "run_id": "48268629337",
-          "source_sha": "3aeef354ea9aae7c06753e77b4c286132fc1d096",
+          "run_id": "48339642959",
+          "source_sha": "93a12f74063e2237c6299c1ce2e3371e1c678e20",
           "verdict": "UNKNOWN"
         }
       ],
       "last_asns": [
         "12389",
-        "28840"
+        "8402"
       ],
-      "last_checked_at": "2026-12-09T09:18:18+00:00",
-      "last_run_id": "48268629337",
+      "last_checked_at": "2026-12-09T15:50:31+00:00",
+      "last_run_id": "48339642959",
       "last_status": "UNKNOWN",
       "previous_daily_cycle": {},
       "quarantine_status": "quarantined",
@@ -22163,10 +22269,10 @@
       "domain": "online-service-account.com",
       "last_asns": [
         "12389",
-        "28840"
+        "8402"
       ],
-      "last_checked_at": "2026-12-09T09:18:18+00:00",
-      "last_run_id": "48268629337",
+      "last_checked_at": "2026-12-09T15:50:31+00:00",
+      "last_run_id": "48339642959",
       "last_status": "INFRA_EXPECTED",
       "legacy_weekly": {
         "consecutive_failure_cycles": 1,
@@ -22246,24 +22352,24 @@
           "asns": {
             "12389": {
               "dns": true,
-              "exit_ip": "46.48.197.87",
+              "exit_ip": "178.34.136.169",
               "ip": "178.130.128.27",
               "ru_core": true,
-              "sha256": "4be851687387476ad591df6be2e7c116e86ce1a064df5c1939ef7fc0374cde14",
+              "sha256": "6bd6c1740612c27ffec15897cf15ccb7226e88d5caf7fc4e9b804b6d47b7af54",
               "tls": true,
               "verdict": "INFRA_EXPECTED"
             },
-            "28840": {
+            "8402": {
               "dns": true,
-              "exit_ip": "178.206.212.182",
+              "exit_ip": "95.25.29.6",
               "ip": "178.130.128.27",
               "ru_core": true,
-              "sha256": "ef3b2802b6fe573942ae75e7a0751c556f606c563a4b9cd7c9b2ed54a441de1c",
+              "sha256": "e3fb0ba105cb1798d19874e1b873a9c55e46727c2a36464632a64c02739f7c2d",
               "tls": true,
               "verdict": "INFRA_EXPECTED"
             }
           },
-          "checked_at": "2026-12-09T09:18:18+00:00",
+          "checked_at": "2026-12-09T15:50:31+00:00",
           "core_snapshot": {
             "assets": {
               "geoip_RU_company_asn_core_bgp_prefixes.txt": {
@@ -22291,8 +22397,8 @@
             "ru_asn_ip"
           ],
           "research": null,
-          "run_id": "48268629337",
-          "source_sha": "3aeef354ea9aae7c06753e77b4c286132fc1d096",
+          "run_id": "48339642959",
+          "source_sha": "93a12f74063e2237c6299c1ce2e3371e1c678e20",
           "verdict": "INFRA_EXPECTED"
         }
       ]
@@ -22307,24 +22413,24 @@
           "asns": {
             "12389": {
               "dns": true,
-              "exit_ip": "46.48.197.87",
+              "exit_ip": "178.34.136.169",
               "ip": "153.76.164.239",
               "ru_core": false,
-              "sha256": "6a8863f82d2607db70435b8a77a3b25083dfe69577163204dea2e90146b6c145",
+              "sha256": "574987622f6dd99ab6e13ffddf56b15b17d742e36336ab60b8ca6b600b85df28",
               "tls": true,
               "verdict": "UNKNOWN"
             },
-            "28840": {
+            "8402": {
               "dns": true,
-              "exit_ip": "178.206.212.182",
+              "exit_ip": "95.25.29.6",
               "ip": "153.76.164.239",
               "ru_core": false,
-              "sha256": "63c76b9e1a486403745c7f0de45e5b8219889d35967f72a743b7101da0bfd392",
+              "sha256": "fa5a6650ad6bf9311da19164d54ea8f8c83bbb448494812f13512378c3973e91",
               "tls": true,
               "verdict": "UNKNOWN"
             }
           },
-          "checked_at": "2026-12-09T09:18:18+00:00",
+          "checked_at": "2026-12-09T15:50:31+00:00",
           "core_snapshot": {
             "assets": {
               "geoip_RU_company_asn_core_bgp_prefixes.txt": {
@@ -22350,17 +22456,17 @@
           "early_rehearsal": false,
           "reasons": [],
           "research": null,
-          "run_id": "48268629337",
-          "source_sha": "3aeef354ea9aae7c06753e77b4c286132fc1d096",
+          "run_id": "48339642959",
+          "source_sha": "93a12f74063e2237c6299c1ce2e3371e1c678e20",
           "verdict": "UNKNOWN"
         }
       ],
       "last_asns": [
         "12389",
-        "28840"
+        "8402"
       ],
-      "last_checked_at": "2026-12-09T09:18:18+00:00",
-      "last_run_id": "48268629337",
+      "last_checked_at": "2026-12-09T15:50:31+00:00",
+      "last_run_id": "48339642959",
       "last_status": "UNKNOWN",
       "legacy_weekly": {
         "consecutive_failure_cycles": 0,
@@ -22619,24 +22725,24 @@
           "asns": {
             "12389": {
               "dns": false,
-              "exit_ip": "46.48.197.87",
+              "exit_ip": "178.34.136.169",
               "ip": null,
               "ru_core": false,
-              "sha256": "8efecfac36bab620a8c17742617672f55e5b1f3ad1cf3aeb3cb2a97009a1c058",
+              "sha256": "4e1c099ad85248baf0bda35664fd98a8ba4460f917f233fdf8f264b35e30ce88",
               "tls": false,
               "verdict": "UNKNOWN"
             },
-            "28840": {
+            "8402": {
               "dns": false,
-              "exit_ip": "178.206.212.182",
+              "exit_ip": "95.25.29.6",
               "ip": null,
               "ru_core": false,
-              "sha256": "120486beb40e126ddb261f19d2bcf9760f19c9f716bff1843d17d9574c0c7df4",
+              "sha256": "81a9678784b9bc812f0f8d1dbaf7546feff4ea3efecacd36d6124bceb7ba7669",
               "tls": false,
               "verdict": "UNKNOWN"
             }
           },
-          "checked_at": "2026-12-09T09:18:18+00:00",
+          "checked_at": "2026-12-09T15:50:31+00:00",
           "core_snapshot": {
             "assets": {
               "geoip_RU_company_asn_core_bgp_prefixes.txt": {
@@ -22662,17 +22768,17 @@
           "early_rehearsal": false,
           "reasons": [],
           "research": null,
-          "run_id": "48268629337",
-          "source_sha": "3aeef354ea9aae7c06753e77b4c286132fc1d096",
+          "run_id": "48339642959",
+          "source_sha": "93a12f74063e2237c6299c1ce2e3371e1c678e20",
           "verdict": "UNKNOWN"
         }
       ],
       "last_asns": [
         "12389",
-        "28840"
+        "8402"
       ],
-      "last_checked_at": "2026-12-09T09:18:18+00:00",
-      "last_run_id": "48268629337",
+      "last_checked_at": "2026-12-09T15:50:31+00:00",
+      "last_run_id": "48339642959",
       "last_status": "UNKNOWN",
       "legacy_weekly": {
         "consecutive_failure_cycles": 1,
@@ -22750,16 +22856,16 @@
     },
     "payzonaecom.com": {
       "consecutive_failure_cycles": 0,
-      "consecutive_success_cycles": 0,
+      "consecutive_success_cycles": 1,
       "cycle_key": "2026-12-09",
       "domain": "payzonaecom.com",
       "last_asns": [
         "12389",
-        "28840"
+        "8402"
       ],
-      "last_checked_at": "2026-12-09T09:18:18+00:00",
-      "last_run_id": "48268629337",
-      "last_status": "UNKNOWN",
+      "last_checked_at": "2026-12-09T15:50:31+00:00",
+      "last_run_id": "48339642959",
+      "last_status": "INFRA_EXPECTED",
       "legacy_weekly": {
         "consecutive_failure_cycles": 1,
         "consecutive_success_cycles": 0,
@@ -22830,9 +22936,65 @@
         "source": "external_candidate"
       },
       "previous_daily_cycle": {},
-      "quarantine_status": "quarantined",
+      "quarantine_status": "active",
       "rule_type": "domain:",
-      "source": "external_candidate"
+      "source": "external_candidate",
+      "success_receipts": [
+        {
+          "asns": {
+            "12389": {
+              "dns": true,
+              "exit_ip": "178.34.136.169",
+              "ip": "217.12.98.151",
+              "ru_core": true,
+              "sha256": "e5fb19f94ea4b1bdc0ef8ead4c27028bd2c3152e046dc84daf322d069e7113d6",
+              "tls": true,
+              "verdict": "INFRA_EXPECTED"
+            },
+            "8402": {
+              "dns": true,
+              "exit_ip": "95.25.29.6",
+              "ip": "217.12.98.151",
+              "ru_core": true,
+              "sha256": "38168ec1d2985aa9c50366bceefe74b89260358e7bc7a37771524be8e7eb7eb6",
+              "tls": true,
+              "verdict": "INFRA_EXPECTED"
+            }
+          },
+          "checked_at": "2026-12-09T15:50:31+00:00",
+          "core_snapshot": {
+            "assets": {
+              "geoip_RU_company_asn_core_bgp_prefixes.txt": {
+                "id": 851673211,
+                "sha256": "3b587828f40ca6da8e29b5a918d47ed3465f945a1816cf674ea803e54e0c297e",
+                "size": 16573,
+                "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asn_core_bgp_prefixes.txt"
+              },
+              "geoip_RU_company_asn_policy.tsv": {
+                "id": 851673213,
+                "sha256": "e5652c877087f84fef813554f384995d55abcefcbe54eb0c53a4eb44262e9a39",
+                "size": 25797,
+                "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asn_policy.tsv"
+              }
+            },
+            "release_id": 443012073,
+            "repository": "SpeedeMiner/Geoip-ru-server",
+            "tag": "latest-geoip-client-v41",
+            "validated_core_prefixes": 604,
+            "validated_policy_asns": 275
+          },
+          "cycle_key": "2026-12-09",
+          "early_rehearsal": false,
+          "reasons": [
+            "ru_asn_ip",
+            "trusted_external_ru_feed"
+          ],
+          "research": null,
+          "run_id": "48339642959",
+          "source_sha": "93a12f74063e2237c6299c1ce2e3371e1c678e20",
+          "verdict": "INFRA_EXPECTED"
+        }
+      ]
     },
     "perekrestok.com": {
       "consecutive_failure_cycles": 1,
@@ -22844,24 +23006,24 @@
           "asns": {
             "12389": {
               "dns": false,
-              "exit_ip": "46.48.197.87",
+              "exit_ip": "178.34.136.169",
               "ip": null,
               "ru_core": false,
-              "sha256": "bbfe7ec0d264b994f0208410bac29e958f98657fa8ab0d78e99785070dfbc6da",
+              "sha256": "8b64b612369dd8dc9953344c4f99e27699fb67dab248866603eb49a9ffd88cbb",
               "tls": false,
               "verdict": "UNKNOWN"
             },
-            "28840": {
+            "8402": {
               "dns": false,
-              "exit_ip": "178.206.212.182",
+              "exit_ip": "95.25.29.6",
               "ip": null,
               "ru_core": false,
-              "sha256": "182eeb4fe15ac1741f1e7fbe24bb2110ef169edb2a658bc9eebb975d626be6be",
+              "sha256": "6434272abae6b79eaea6e71fd234528b665a806ae204642e2b75278b8d335a1d",
               "tls": false,
               "verdict": "UNKNOWN"
             }
           },
-          "checked_at": "2026-12-09T09:18:18+00:00",
+          "checked_at": "2026-12-09T15:50:31+00:00",
           "core_snapshot": {
             "assets": {
               "geoip_RU_company_asn_core_bgp_prefixes.txt": {
@@ -22887,17 +23049,17 @@
           "early_rehearsal": false,
           "reasons": [],
           "research": null,
-          "run_id": "48268629337",
-          "source_sha": "3aeef354ea9aae7c06753e77b4c286132fc1d096",
+          "run_id": "48339642959",
+          "source_sha": "93a12f74063e2237c6299c1ce2e3371e1c678e20",
           "verdict": "UNKNOWN"
         }
       ],
       "last_asns": [
         "12389",
-        "28840"
+        "8402"
       ],
-      "last_checked_at": "2026-12-09T09:18:18+00:00",
-      "last_run_id": "48268629337",
+      "last_checked_at": "2026-12-09T15:50:31+00:00",
+      "last_run_id": "48339642959",
       "last_status": "UNKNOWN",
       "previous_daily_cycle": {},
       "quarantine_status": "quarantined",
@@ -22914,24 +23076,24 @@
           "asns": {
             "12389": {
               "dns": true,
-              "exit_ip": "46.48.197.87",
-              "ip": "37.187.82.222",
+              "exit_ip": "178.34.136.169",
+              "ip": "51.38.30.32",
               "ru_core": false,
-              "sha256": "68458c8e15c32b88c5271436f9bdee6ffbca6a2ef203edb1b76185d5347b7ebe",
+              "sha256": "3e71daec46f53edd74b37cea9d7bd13eb26ce206508d0eced28ffa93212d24dc",
               "tls": true,
               "verdict": "UNKNOWN"
             },
-            "28840": {
+            "8402": {
               "dns": true,
-              "exit_ip": "178.206.212.182",
-              "ip": "37.187.82.52",
+              "exit_ip": "95.25.29.6",
+              "ip": "91.134.85.186",
               "ru_core": false,
-              "sha256": "ca90411cde0652730058f362f2789d1a9a66dd24cfe7d987f6e02bbc01ffe368",
+              "sha256": "b3fa5df44b8abe3af2b3f76c324ac7760e9b4c5aaaf6943255f068f6b921a455",
               "tls": true,
               "verdict": "UNKNOWN"
             }
           },
-          "checked_at": "2026-12-09T09:18:18+00:00",
+          "checked_at": "2026-12-09T15:50:31+00:00",
           "core_snapshot": {
             "assets": {
               "geoip_RU_company_asn_core_bgp_prefixes.txt": {
@@ -22966,17 +23128,17 @@
               "CSP"
             ]
           },
-          "run_id": "48268629337",
-          "source_sha": "3aeef354ea9aae7c06753e77b4c286132fc1d096",
+          "run_id": "48339642959",
+          "source_sha": "93a12f74063e2237c6299c1ce2e3371e1c678e20",
           "verdict": "UNKNOWN"
         }
       ],
       "last_asns": [
         "12389",
-        "28840"
+        "8402"
       ],
-      "last_checked_at": "2026-12-09T09:18:18+00:00",
-      "last_run_id": "48268629337",
+      "last_checked_at": "2026-12-09T15:50:31+00:00",
+      "last_run_id": "48339642959",
       "last_status": "UNKNOWN",
       "legacy_weekly": {
         "consecutive_failure_cycles": 1,
@@ -23350,24 +23512,24 @@
           "asns": {
             "12389": {
               "dns": false,
-              "exit_ip": "46.48.197.87",
+              "exit_ip": "178.34.136.169",
               "ip": null,
               "ru_core": false,
-              "sha256": "17f4a15b834220cb9aeffd4b0265489f0c2c3ce9bab91201c11d41cd3b561bfe",
+              "sha256": "c1adec75bb9ebca194c194b38e03bf3894ebe838baf9d3a9daddd060789cdaa8",
               "tls": false,
               "verdict": "UNKNOWN"
             },
-            "28840": {
+            "8402": {
               "dns": false,
-              "exit_ip": "178.206.212.182",
+              "exit_ip": "95.25.29.6",
               "ip": null,
               "ru_core": false,
-              "sha256": "457a85272aa6dc4bf915a069f2eed1513de66b92b0c2f3a4e5d28a08945af3b5",
+              "sha256": "e324c43d48da7ebb04bffbe54c7c17472dceb0380841c75aa1e06180f8da7928",
               "tls": false,
               "verdict": "UNKNOWN"
             }
           },
-          "checked_at": "2026-12-09T09:18:18+00:00",
+          "checked_at": "2026-12-09T15:50:31+00:00",
           "core_snapshot": {
             "assets": {
               "geoip_RU_company_asn_core_bgp_prefixes.txt": {
@@ -23393,17 +23555,17 @@
           "early_rehearsal": false,
           "reasons": [],
           "research": null,
-          "run_id": "48268629337",
-          "source_sha": "3aeef354ea9aae7c06753e77b4c286132fc1d096",
+          "run_id": "48339642959",
+          "source_sha": "93a12f74063e2237c6299c1ce2e3371e1c678e20",
           "verdict": "UNKNOWN"
         }
       ],
       "last_asns": [
         "12389",
-        "28840"
+        "8402"
       ],
-      "last_checked_at": "2026-12-09T09:18:18+00:00",
-      "last_run_id": "48268629337",
+      "last_checked_at": "2026-12-09T15:50:31+00:00",
+      "last_run_id": "48339642959",
       "last_status": "UNKNOWN",
       "legacy_weekly": {
         "consecutive_failure_cycles": 1,
@@ -23489,24 +23651,24 @@
           "asns": {
             "12389": {
               "dns": false,
-              "exit_ip": "46.48.197.87",
+              "exit_ip": "178.34.136.169",
               "ip": null,
               "ru_core": false,
-              "sha256": "c7ca8616334f5fc4a9d1708e735dd5ddc93bcb64a69c69ebcc0f75ff8bdbfeb0",
+              "sha256": "55dc99dd1500f954a5a70687151e2a6b76179a7a0aa48063ddaa19e6db2e739e",
               "tls": false,
               "verdict": "UNKNOWN"
             },
-            "28840": {
+            "8402": {
               "dns": false,
-              "exit_ip": "178.206.212.182",
+              "exit_ip": "95.25.29.6",
               "ip": null,
               "ru_core": false,
-              "sha256": "09a0d1ce2fefa0c44e5c933db4f0ecd51a50591237b4dc02f2cdde7247bb1818",
+              "sha256": "04b9738ff7e5918045172a7eddadbbb0dcc8107bbbef255fef67f70cb37bbbe3",
               "tls": false,
               "verdict": "UNKNOWN"
             }
           },
-          "checked_at": "2026-12-09T09:18:18+00:00",
+          "checked_at": "2026-12-09T15:50:31+00:00",
           "core_snapshot": {
             "assets": {
               "geoip_RU_company_asn_core_bgp_prefixes.txt": {
@@ -23532,17 +23694,17 @@
           "early_rehearsal": false,
           "reasons": [],
           "research": null,
-          "run_id": "48268629337",
-          "source_sha": "3aeef354ea9aae7c06753e77b4c286132fc1d096",
+          "run_id": "48339642959",
+          "source_sha": "93a12f74063e2237c6299c1ce2e3371e1c678e20",
           "verdict": "UNKNOWN"
         }
       ],
       "last_asns": [
         "12389",
-        "28840"
+        "8402"
       ],
-      "last_checked_at": "2026-12-09T09:18:18+00:00",
-      "last_run_id": "48268629337",
+      "last_checked_at": "2026-12-09T15:50:31+00:00",
+      "last_run_id": "48339642959",
       "last_status": "UNKNOWN",
       "previous_daily_cycle": {},
       "quarantine_status": "quarantined",
@@ -23559,24 +23721,24 @@
           "asns": {
             "12389": {
               "dns": true,
-              "exit_ip": "46.48.197.87",
+              "exit_ip": "178.34.136.169",
               "ip": "185.79.236.174",
               "ru_core": true,
-              "sha256": "fdc5ce343eb6b103ce99b56fc18de7076a9237a4ab974939b8f6de29284d6ddd",
+              "sha256": "704dd57043124cbd5ac3f3e9ef7d9dea6c2a4500682687eda11aab785859e914",
               "tls": true,
               "verdict": "UNKNOWN"
             },
-            "28840": {
+            "8402": {
               "dns": true,
-              "exit_ip": "178.206.212.182",
-              "ip": "185.79.236.174",
-              "ru_core": true,
-              "sha256": "f208d9a8bc6ca06c992b9bc8845f32d58954a01ecc0748f5a231b3d382eff83e",
+              "exit_ip": "95.25.29.6",
+              "ip": "89.191.237.192",
+              "ru_core": false,
+              "sha256": "2aec961a35a4cc2d3e3a2314afec2ed5e9c257d4596f17939d348cef724fd1fb",
               "tls": true,
               "verdict": "UNKNOWN"
             }
           },
-          "checked_at": "2026-12-09T09:18:18+00:00",
+          "checked_at": "2026-12-09T15:50:31+00:00",
           "core_snapshot": {
             "assets": {
               "geoip_RU_company_asn_core_bgp_prefixes.txt": {
@@ -23602,17 +23764,17 @@
           "early_rehearsal": false,
           "reasons": [],
           "research": null,
-          "run_id": "48268629337",
-          "source_sha": "3aeef354ea9aae7c06753e77b4c286132fc1d096",
+          "run_id": "48339642959",
+          "source_sha": "93a12f74063e2237c6299c1ce2e3371e1c678e20",
           "verdict": "UNKNOWN"
         }
       ],
       "last_asns": [
         "12389",
-        "28840"
+        "8402"
       ],
-      "last_checked_at": "2026-12-09T09:18:18+00:00",
-      "last_run_id": "48268629337",
+      "last_checked_at": "2026-12-09T15:50:31+00:00",
+      "last_run_id": "48339642959",
       "last_status": "UNKNOWN",
       "legacy_weekly": {
         "consecutive_failure_cycles": 0,
@@ -23924,24 +24086,24 @@
           "asns": {
             "12389": {
               "dns": false,
-              "exit_ip": "46.48.197.87",
+              "exit_ip": "178.34.136.169",
               "ip": null,
               "ru_core": false,
-              "sha256": "71dcc2d797bb7b17fa20f72ad249c07a5ca1ed8859c84bb48205a4d020bd9f35",
+              "sha256": "d7146da35f2dddc7115d787e4c6452406e0297f6b535168bac035a5c28651ea6",
               "tls": false,
               "verdict": "UNKNOWN"
             },
-            "28840": {
+            "8402": {
               "dns": false,
-              "exit_ip": "178.206.212.182",
+              "exit_ip": "95.25.29.6",
               "ip": null,
               "ru_core": false,
-              "sha256": "3ccadec779c8fdf4d40961f1953b30858fe353589fb8e3515e9b599998836c98",
+              "sha256": "f74b57ebaed8c50ad20ed28f8b56a72bc7487ca64683b7b7e501b9611970a4db",
               "tls": false,
               "verdict": "UNKNOWN"
             }
           },
-          "checked_at": "2026-12-09T09:18:18+00:00",
+          "checked_at": "2026-12-09T15:53:24+00:00",
           "core_snapshot": {
             "assets": {
               "geoip_RU_company_asn_core_bgp_prefixes.txt": {
@@ -23967,17 +24129,17 @@
           "early_rehearsal": false,
           "reasons": [],
           "research": null,
-          "run_id": "48268629337",
-          "source_sha": "3aeef354ea9aae7c06753e77b4c286132fc1d096",
+          "run_id": "48339642959",
+          "source_sha": "93a12f74063e2237c6299c1ce2e3371e1c678e20",
           "verdict": "UNKNOWN"
         }
       ],
       "last_asns": [
         "12389",
-        "28840"
+        "8402"
       ],
-      "last_checked_at": "2026-12-09T09:18:18+00:00",
-      "last_run_id": "48268629337",
+      "last_checked_at": "2026-12-09T15:53:24+00:00",
+      "last_run_id": "48339642959",
       "last_status": "UNKNOWN",
       "previous_daily_cycle": {},
       "quarantine_status": "quarantined",
@@ -23994,24 +24156,24 @@
           "asns": {
             "12389": {
               "dns": false,
-              "exit_ip": "46.48.197.87",
+              "exit_ip": "178.34.136.169",
               "ip": null,
               "ru_core": false,
-              "sha256": "ff778567ca3df92389e39bac35b35a336a872729045474a08f7e6d327cd0daeb",
+              "sha256": "c7aca256edcfb41e4b40193641856315f3d14166d359bc37ae5e4b1c6fc7e54c",
               "tls": false,
               "verdict": "UNKNOWN"
             },
-            "28840": {
+            "8402": {
               "dns": false,
-              "exit_ip": "178.206.212.182",
+              "exit_ip": "95.25.29.6",
               "ip": null,
               "ru_core": false,
-              "sha256": "7b386c45d44b437a9b8fc56dc31154868712e1d052113a58ad650842cc110716",
+              "sha256": "f273433ce6d3b47d13e7cf2eb91e6fbf2549384e854ffcf08b9607176c6de3f9",
               "tls": false,
               "verdict": "UNKNOWN"
             }
           },
-          "checked_at": "2026-12-09T09:18:18+00:00",
+          "checked_at": "2026-12-09T15:53:24+00:00",
           "core_snapshot": {
             "assets": {
               "geoip_RU_company_asn_core_bgp_prefixes.txt": {
@@ -24037,17 +24199,17 @@
           "early_rehearsal": false,
           "reasons": [],
           "research": null,
-          "run_id": "48268629337",
-          "source_sha": "3aeef354ea9aae7c06753e77b4c286132fc1d096",
+          "run_id": "48339642959",
+          "source_sha": "93a12f74063e2237c6299c1ce2e3371e1c678e20",
           "verdict": "UNKNOWN"
         }
       ],
       "last_asns": [
         "12389",
-        "28840"
+        "8402"
       ],
-      "last_checked_at": "2026-12-09T09:18:18+00:00",
-      "last_run_id": "48268629337",
+      "last_checked_at": "2026-12-09T15:53:24+00:00",
+      "last_run_id": "48339642959",
       "last_status": "UNKNOWN",
       "legacy_weekly": {
         "consecutive_failure_cycles": 1,
@@ -24130,10 +24292,10 @@
       "domain": "rutube.tv",
       "last_asns": [
         "12389",
-        "28840"
+        "8402"
       ],
-      "last_checked_at": "2026-12-09T09:18:18+00:00",
-      "last_run_id": "48268629337",
+      "last_checked_at": "2026-12-09T15:53:24+00:00",
+      "last_run_id": "48339642959",
       "last_status": "INFRA_EXPECTED",
       "legacy_weekly": {
         "consecutive_failure_cycles": 1,
@@ -24213,24 +24375,24 @@
           "asns": {
             "12389": {
               "dns": true,
-              "exit_ip": "46.48.197.87",
+              "exit_ip": "178.34.136.169",
               "ip": "109.238.90.239",
               "ru_core": false,
-              "sha256": "c42f2437b1ebd6f2b9cdf51015b193a9d11ebd2883c94835d5f6096719bf30b4",
+              "sha256": "0adb649145bbc33d7798ea308fef3dc611f61f0225213382bdf3f1f44e10c32f",
               "tls": true,
               "verdict": "INFRA_EXPECTED"
             },
-            "28840": {
+            "8402": {
               "dns": true,
-              "exit_ip": "178.206.212.182",
+              "exit_ip": "95.25.29.6",
               "ip": "109.238.90.239",
               "ru_core": false,
-              "sha256": "3a819dc6c9edd4968a7f91eaf96bee95941f793a203ed4fab6742646df65cbd4",
+              "sha256": "bd20f03eb04b93d6a6739638d21844a4b2675fb9cfd99ce0cc5d232c22673132",
               "tls": true,
               "verdict": "INFRA_EXPECTED"
             }
           },
-          "checked_at": "2026-12-09T09:18:18+00:00",
+          "checked_at": "2026-12-09T15:53:24+00:00",
           "core_snapshot": {
             "assets": {
               "geoip_RU_company_asn_core_bgp_prefixes.txt": {
@@ -24256,8 +24418,8 @@
           "early_rehearsal": false,
           "reasons": [],
           "research": null,
-          "run_id": "48268629337",
-          "source_sha": "3aeef354ea9aae7c06753e77b4c286132fc1d096",
+          "run_id": "48339642959",
+          "source_sha": "93a12f74063e2237c6299c1ce2e3371e1c678e20",
           "verdict": "INFRA_EXPECTED"
         }
       ]
@@ -24272,24 +24434,24 @@
           "asns": {
             "12389": {
               "dns": false,
-              "exit_ip": "46.48.197.87",
+              "exit_ip": "178.34.136.169",
               "ip": null,
               "ru_core": false,
-              "sha256": "594800573e9f11135e18cb17a25285a91c9cf96a2eb7ca6b5eeaeadb03c7a772",
+              "sha256": "ce3e469cda78a53d5faee3ab80de42d912de051cb51f95742c1910b7167fc2ed",
               "tls": false,
               "verdict": "UNKNOWN"
             },
-            "28840": {
+            "8402": {
               "dns": false,
-              "exit_ip": "178.206.212.182",
+              "exit_ip": "95.25.29.6",
               "ip": null,
               "ru_core": false,
-              "sha256": "ae462aa7a9c501aa332e18422981ced41133c7165d61158d7f6e7ae9d665cf1f",
+              "sha256": "7e506044f1dea4522a4414dca9c1429c32fa8f54f1d997da6a7525fe73d0f203",
               "tls": false,
               "verdict": "UNKNOWN"
             }
           },
-          "checked_at": "2026-12-09T09:18:55+00:00",
+          "checked_at": "2026-12-09T15:53:24+00:00",
           "core_snapshot": {
             "assets": {
               "geoip_RU_company_asn_core_bgp_prefixes.txt": {
@@ -24315,17 +24477,17 @@
           "early_rehearsal": false,
           "reasons": [],
           "research": null,
-          "run_id": "48268629337",
-          "source_sha": "3aeef354ea9aae7c06753e77b4c286132fc1d096",
+          "run_id": "48339642959",
+          "source_sha": "93a12f74063e2237c6299c1ce2e3371e1c678e20",
           "verdict": "UNKNOWN"
         }
       ],
       "last_asns": [
         "12389",
-        "28840"
+        "8402"
       ],
-      "last_checked_at": "2026-12-09T09:18:55+00:00",
-      "last_run_id": "48268629337",
+      "last_checked_at": "2026-12-09T15:53:24+00:00",
+      "last_run_id": "48339642959",
       "last_status": "UNKNOWN",
       "legacy_weekly": {
         "consecutive_failure_cycles": 1,
@@ -24411,24 +24573,24 @@
           "asns": {
             "12389": {
               "dns": false,
-              "exit_ip": "46.48.197.87",
+              "exit_ip": "178.34.136.169",
               "ip": null,
               "ru_core": false,
-              "sha256": "acc9051f1ee8d8117af3700340b335765153fd496ee525c03e0c3394d8a470b8",
+              "sha256": "e3302baeffce47eb9637644feaffa29e7a656af1e716a6b336249cd0f529dd70",
               "tls": false,
               "verdict": "UNKNOWN"
             },
-            "28840": {
+            "8402": {
               "dns": false,
-              "exit_ip": "178.206.212.182",
+              "exit_ip": "95.25.29.6",
               "ip": null,
               "ru_core": false,
-              "sha256": "0505256368402e5e10afa59671936f832d03d47793a2c151759960413b755e8c",
+              "sha256": "f0c72f7942368389fb682f3402bad76c9e94e7c2d8751425f15b60b6585d2942",
               "tls": false,
               "verdict": "UNKNOWN"
             }
           },
-          "checked_at": "2026-12-09T09:18:55+00:00",
+          "checked_at": "2026-12-09T15:53:24+00:00",
           "core_snapshot": {
             "assets": {
               "geoip_RU_company_asn_core_bgp_prefixes.txt": {
@@ -24454,17 +24616,17 @@
           "early_rehearsal": false,
           "reasons": [],
           "research": null,
-          "run_id": "48268629337",
-          "source_sha": "3aeef354ea9aae7c06753e77b4c286132fc1d096",
+          "run_id": "48339642959",
+          "source_sha": "93a12f74063e2237c6299c1ce2e3371e1c678e20",
           "verdict": "UNKNOWN"
         }
       ],
       "last_asns": [
         "12389",
-        "28840"
+        "8402"
       ],
-      "last_checked_at": "2026-12-09T09:18:55+00:00",
-      "last_run_id": "48268629337",
+      "last_checked_at": "2026-12-09T15:53:24+00:00",
+      "last_run_id": "48339642959",
       "last_status": "UNKNOWN",
       "legacy_weekly": {
         "consecutive_failure_cycles": 1,
@@ -24829,24 +24991,24 @@
           "asns": {
             "12389": {
               "dns": true,
-              "exit_ip": "46.48.197.87",
+              "exit_ip": "178.34.136.169",
               "ip": "185.157.96.117",
               "ru_core": true,
-              "sha256": "a46c926f35299f11a3bbd74e6da1429009e3d72b54c8ad4f702cf375bd80b6fe",
+              "sha256": "d6bf27e638980780d9a38b65def6904450c2b76e60f66aa7a6e6e53f55dd8f0a",
               "tls": true,
               "verdict": "UNKNOWN"
             },
-            "28840": {
+            "8402": {
               "dns": true,
-              "exit_ip": "178.206.212.182",
+              "exit_ip": "95.25.29.6",
               "ip": "185.157.96.117",
               "ru_core": true,
-              "sha256": "390a2130609f060e66263e73567b1ce79a28cb989195a4f7fcca8a3c384be7b5",
+              "sha256": "db5be7e1ff1b5568591a5db3d9ba9414337bdf189c7beafe321b2d629eebf05d",
               "tls": true,
               "verdict": "UNKNOWN"
             }
           },
-          "checked_at": "2026-12-09T09:18:55+00:00",
+          "checked_at": "2026-12-09T15:53:24+00:00",
           "core_snapshot": {
             "assets": {
               "geoip_RU_company_asn_core_bgp_prefixes.txt": {
@@ -24872,17 +25034,17 @@
           "early_rehearsal": false,
           "reasons": [],
           "research": null,
-          "run_id": "48268629337",
-          "source_sha": "3aeef354ea9aae7c06753e77b4c286132fc1d096",
+          "run_id": "48339642959",
+          "source_sha": "93a12f74063e2237c6299c1ce2e3371e1c678e20",
           "verdict": "UNKNOWN"
         }
       ],
       "last_asns": [
         "12389",
-        "28840"
+        "8402"
       ],
-      "last_checked_at": "2026-12-09T09:18:55+00:00",
-      "last_run_id": "48268629337",
+      "last_checked_at": "2026-12-09T15:53:24+00:00",
+      "last_run_id": "48339642959",
       "last_status": "UNKNOWN",
       "previous_daily_cycle": {},
       "quarantine_status": "quarantined",
@@ -25195,24 +25357,24 @@
           "asns": {
             "12389": {
               "dns": false,
-              "exit_ip": "46.48.197.87",
+              "exit_ip": "178.34.136.169",
               "ip": null,
               "ru_core": false,
-              "sha256": "e151b5f09a2ca13650fb4cc7f99e671b935bc6736e0c3e75fa4e80ddfa54dff3",
+              "sha256": "41bfaad7450a50f138989b31509b842b90024a130b11d923c89d117ec85d3e75",
               "tls": false,
               "verdict": "UNKNOWN"
             },
-            "28840": {
+            "8402": {
               "dns": false,
-              "exit_ip": "178.206.212.182",
+              "exit_ip": "95.25.29.6",
               "ip": null,
               "ru_core": false,
-              "sha256": "7a307adb69bdd40e77bc583b2d74984a27081b660da21950d80352a80ab61186",
+              "sha256": "9da051e7b9e0a53c4f8a3f6ff4e3c309c329edd3114335bf353ba4148d281c61",
               "tls": false,
               "verdict": "UNKNOWN"
             }
           },
-          "checked_at": "2026-12-09T09:18:55+00:00",
+          "checked_at": "2026-12-09T15:53:24+00:00",
           "core_snapshot": {
             "assets": {
               "geoip_RU_company_asn_core_bgp_prefixes.txt": {
@@ -25238,17 +25400,17 @@
           "early_rehearsal": false,
           "reasons": [],
           "research": null,
-          "run_id": "48268629337",
-          "source_sha": "3aeef354ea9aae7c06753e77b4c286132fc1d096",
+          "run_id": "48339642959",
+          "source_sha": "93a12f74063e2237c6299c1ce2e3371e1c678e20",
           "verdict": "UNKNOWN"
         }
       ],
       "last_asns": [
         "12389",
-        "28840"
+        "8402"
       ],
-      "last_checked_at": "2026-12-09T09:18:55+00:00",
-      "last_run_id": "48268629337",
+      "last_checked_at": "2026-12-09T15:53:24+00:00",
+      "last_run_id": "48339642959",
       "last_status": "UNKNOWN",
       "previous_daily_cycle": {},
       "quarantine_status": "quarantined",
@@ -25645,24 +25807,24 @@
           "asns": {
             "12389": {
               "dns": false,
-              "exit_ip": "46.48.197.87",
+              "exit_ip": "178.34.136.169",
               "ip": null,
               "ru_core": false,
-              "sha256": "c70dc9de2a71d6f3571dfd7f0260bd5e49c62d98dbd931d2dd5ab3ed36ad6ad4",
+              "sha256": "8e5200db0f39444cbbca509e5179618681571e169382c67ea5b085b48f91794d",
               "tls": false,
               "verdict": "UNKNOWN"
             },
-            "28840": {
+            "8402": {
               "dns": false,
-              "exit_ip": "178.206.212.182",
+              "exit_ip": "95.25.29.6",
               "ip": null,
               "ru_core": false,
-              "sha256": "36bddbd02246e42d13b00025b616ddd6ecf2d9af6b7fedf91d31799932f31624",
+              "sha256": "1fb26625886f3d7a90a968fb2d558d2dc7ed6ae1aa74fd37458c6877987aba3c",
               "tls": false,
               "verdict": "UNKNOWN"
             }
           },
-          "checked_at": "2026-12-09T09:18:55+00:00",
+          "checked_at": "2026-12-09T15:53:24+00:00",
           "core_snapshot": {
             "assets": {
               "geoip_RU_company_asn_core_bgp_prefixes.txt": {
@@ -25688,17 +25850,17 @@
           "early_rehearsal": false,
           "reasons": [],
           "research": null,
-          "run_id": "48268629337",
-          "source_sha": "3aeef354ea9aae7c06753e77b4c286132fc1d096",
+          "run_id": "48339642959",
+          "source_sha": "93a12f74063e2237c6299c1ce2e3371e1c678e20",
           "verdict": "UNKNOWN"
         }
       ],
       "last_asns": [
         "12389",
-        "28840"
+        "8402"
       ],
-      "last_checked_at": "2026-12-09T09:18:55+00:00",
-      "last_run_id": "48268629337",
+      "last_checked_at": "2026-12-09T15:53:24+00:00",
+      "last_run_id": "48339642959",
       "last_status": "UNKNOWN",
       "previous_daily_cycle": {},
       "quarantine_status": "quarantined",
@@ -26158,24 +26320,24 @@
           "asns": {
             "12389": {
               "dns": false,
-              "exit_ip": "46.48.197.87",
+              "exit_ip": "178.34.136.169",
               "ip": null,
               "ru_core": false,
-              "sha256": "24c0f8d5b52685ebea5f1e0bbabca9332f43db184c68995a6f0a44155523a758",
+              "sha256": "4b5656170c98cecdff4c3a5fba3f7f197504ae42f48bcae167e9f543da04bae5",
               "tls": false,
               "verdict": "UNKNOWN"
             },
-            "28840": {
+            "8402": {
               "dns": false,
-              "exit_ip": "178.206.212.182",
+              "exit_ip": "95.25.29.6",
               "ip": null,
               "ru_core": false,
-              "sha256": "80965d86f6b1e7b3e187dddc0922807e759f9986d8ec8e532389d5128b3aacf7",
+              "sha256": "2c8546f4a9752aa5e5a7debc55616aec3140579c2481ddad7363b499564c1c38",
               "tls": false,
               "verdict": "UNKNOWN"
             }
           },
-          "checked_at": "2026-12-09T09:18:55+00:00",
+          "checked_at": "2026-12-09T15:53:24+00:00",
           "core_snapshot": {
             "assets": {
               "geoip_RU_company_asn_core_bgp_prefixes.txt": {
@@ -26201,17 +26363,17 @@
           "early_rehearsal": false,
           "reasons": [],
           "research": null,
-          "run_id": "48268629337",
-          "source_sha": "3aeef354ea9aae7c06753e77b4c286132fc1d096",
+          "run_id": "48339642959",
+          "source_sha": "93a12f74063e2237c6299c1ce2e3371e1c678e20",
           "verdict": "UNKNOWN"
         }
       ],
       "last_asns": [
         "12389",
-        "28840"
+        "8402"
       ],
-      "last_checked_at": "2026-12-09T09:18:55+00:00",
-      "last_run_id": "48268629337",
+      "last_checked_at": "2026-12-09T15:53:24+00:00",
+      "last_run_id": "48339642959",
       "last_status": "UNKNOWN",
       "previous_daily_cycle": {},
       "quarantine_status": "quarantined",
@@ -26507,24 +26669,24 @@
           "asns": {
             "12389": {
               "dns": false,
-              "exit_ip": "46.48.197.87",
+              "exit_ip": "178.34.136.169",
               "ip": null,
               "ru_core": false,
-              "sha256": "7c09dd0d681b499e435f40cf98852aec104094990da4da9ad63d4803b3771b94",
+              "sha256": "96cb86f99c5c06001d32b393bd4b1d44640ee9175f337c8f3e655e56595a7cca",
               "tls": false,
               "verdict": "UNKNOWN"
             },
-            "28840": {
+            "8402": {
               "dns": false,
-              "exit_ip": "178.206.212.182",
+              "exit_ip": "95.25.29.6",
               "ip": null,
               "ru_core": false,
-              "sha256": "926cacf50704525bfe171eaa732d52fa3cdff9599730989793c82cf4e823d7bc",
+              "sha256": "37b1046899e13ff3cb04b18ba9887eeded8b891cd02fd6598bea39e4a061ed04",
               "tls": false,
               "verdict": "UNKNOWN"
             }
           },
-          "checked_at": "2026-12-09T09:18:55+00:00",
+          "checked_at": "2026-12-09T15:53:24+00:00",
           "core_snapshot": {
             "assets": {
               "geoip_RU_company_asn_core_bgp_prefixes.txt": {
@@ -26550,17 +26712,17 @@
           "early_rehearsal": false,
           "reasons": [],
           "research": null,
-          "run_id": "48268629337",
-          "source_sha": "3aeef354ea9aae7c06753e77b4c286132fc1d096",
+          "run_id": "48339642959",
+          "source_sha": "93a12f74063e2237c6299c1ce2e3371e1c678e20",
           "verdict": "UNKNOWN"
         }
       ],
       "last_asns": [
         "12389",
-        "28840"
+        "8402"
       ],
-      "last_checked_at": "2026-12-09T09:18:55+00:00",
-      "last_run_id": "48268629337",
+      "last_checked_at": "2026-12-09T15:53:24+00:00",
+      "last_run_id": "48339642959",
       "last_status": "UNKNOWN",
       "previous_daily_cycle": {},
       "quarantine_status": "quarantined",
@@ -26856,24 +27018,24 @@
           "asns": {
             "12389": {
               "dns": false,
-              "exit_ip": "46.48.197.87",
+              "exit_ip": "178.34.136.169",
               "ip": null,
               "ru_core": false,
-              "sha256": "6504f8ee5e65ba9be424c8b1fcbdb0b2f8aefd6e938a1416c175a365adcb395a",
+              "sha256": "9db5a26298d1c2cf195d21d5542c9e4f1cbd43339f601c3f3ee8672832cba894",
               "tls": false,
               "verdict": "UNKNOWN"
             },
-            "28840": {
+            "8402": {
               "dns": false,
-              "exit_ip": "178.206.212.182",
+              "exit_ip": "95.25.29.6",
               "ip": null,
               "ru_core": false,
-              "sha256": "9bcf37d7c65aba7973d0dff9adb912dbef5dd91313b8eb838a3ba24a51bf0cfc",
+              "sha256": "dda2ece765631734441a681cd4c2062eabb94ce3851703061c507a06e7007e4e",
               "tls": false,
               "verdict": "UNKNOWN"
             }
           },
-          "checked_at": "2026-12-09T09:18:55+00:00",
+          "checked_at": "2026-12-09T15:53:24+00:00",
           "core_snapshot": {
             "assets": {
               "geoip_RU_company_asn_core_bgp_prefixes.txt": {
@@ -26899,17 +27061,17 @@
           "early_rehearsal": false,
           "reasons": [],
           "research": null,
-          "run_id": "48268629337",
-          "source_sha": "3aeef354ea9aae7c06753e77b4c286132fc1d096",
+          "run_id": "48339642959",
+          "source_sha": "93a12f74063e2237c6299c1ce2e3371e1c678e20",
           "verdict": "UNKNOWN"
         }
       ],
       "last_asns": [
         "12389",
-        "28840"
+        "8402"
       ],
-      "last_checked_at": "2026-12-09T09:18:55+00:00",
-      "last_run_id": "48268629337",
+      "last_checked_at": "2026-12-09T15:53:24+00:00",
+      "last_run_id": "48339642959",
       "last_status": "UNKNOWN",
       "previous_daily_cycle": {},
       "quarantine_status": "quarantined",
@@ -27455,24 +27617,24 @@
           "asns": {
             "12389": {
               "dns": false,
-              "exit_ip": "46.48.197.87",
+              "exit_ip": "178.34.136.169",
               "ip": null,
               "ru_core": false,
-              "sha256": "f34b49c5dbb917466a2d33a4dc916053c7df94cd710862d7f619983829cd9caa",
+              "sha256": "0960853af30b801677aad707b7875c4f8446f27def663c5930abeab733ab13de",
               "tls": false,
               "verdict": "UNKNOWN"
             },
-            "28840": {
+            "8402": {
               "dns": false,
-              "exit_ip": "178.206.212.182",
+              "exit_ip": "95.25.29.6",
               "ip": null,
               "ru_core": false,
-              "sha256": "c9ea2122948a25259ad7c89f690e3ede0a5966313208659dc2b46738d9563591",
+              "sha256": "c2cde7aeb494ba3b65b4746e3ae0387ddc9c9c493d819b1b699298c01f6694ea",
               "tls": false,
               "verdict": "UNKNOWN"
             }
           },
-          "checked_at": "2026-12-09T09:18:55+00:00",
+          "checked_at": "2026-12-09T15:53:24+00:00",
           "core_snapshot": {
             "assets": {
               "geoip_RU_company_asn_core_bgp_prefixes.txt": {
@@ -27498,17 +27660,17 @@
           "early_rehearsal": false,
           "reasons": [],
           "research": null,
-          "run_id": "48268629337",
-          "source_sha": "3aeef354ea9aae7c06753e77b4c286132fc1d096",
+          "run_id": "48339642959",
+          "source_sha": "93a12f74063e2237c6299c1ce2e3371e1c678e20",
           "verdict": "UNKNOWN"
         }
       ],
       "last_asns": [
         "12389",
-        "28840"
+        "8402"
       ],
-      "last_checked_at": "2026-12-09T09:18:55+00:00",
-      "last_run_id": "48268629337",
+      "last_checked_at": "2026-12-09T15:53:24+00:00",
+      "last_run_id": "48339642959",
       "last_status": "UNKNOWN",
       "previous_daily_cycle": {},
       "quarantine_status": "quarantined",
@@ -27873,24 +28035,24 @@
           "asns": {
             "12389": {
               "dns": true,
-              "exit_ip": "46.48.197.87",
+              "exit_ip": "178.34.136.169",
               "ip": "87.240.129.187",
               "ru_core": true,
-              "sha256": "e40ade89a0d9f56a5173c8c09141c8ffb0507007349783bd28e7044023ebf50a",
+              "sha256": "aca497d73f32c3a2618f9da39a52b974ce0e1726ea1147a336ee2c437f47a1cc",
               "tls": true,
               "verdict": "UNKNOWN"
             },
-            "28840": {
+            "8402": {
               "dns": true,
-              "exit_ip": "178.206.212.182",
+              "exit_ip": "95.25.29.6",
               "ip": "87.240.129.187",
               "ru_core": true,
-              "sha256": "169baeefcc4d4ebcba4f7217860a6f4c38932a3bc49b8c4b5f895bc30c4efdb6",
+              "sha256": "b6d62d2edbcc4a758355857750123c1838be39459379f9b14534df691e09d0cb",
               "tls": true,
               "verdict": "UNKNOWN"
             }
           },
-          "checked_at": "2026-12-09T09:18:55+00:00",
+          "checked_at": "2026-12-09T15:53:24+00:00",
           "core_snapshot": {
             "assets": {
               "geoip_RU_company_asn_core_bgp_prefixes.txt": {
@@ -27916,17 +28078,17 @@
           "early_rehearsal": false,
           "reasons": [],
           "research": null,
-          "run_id": "48268629337",
-          "source_sha": "3aeef354ea9aae7c06753e77b4c286132fc1d096",
+          "run_id": "48339642959",
+          "source_sha": "93a12f74063e2237c6299c1ce2e3371e1c678e20",
           "verdict": "UNKNOWN"
         }
       ],
       "last_asns": [
         "12389",
-        "28840"
+        "8402"
       ],
-      "last_checked_at": "2026-12-09T09:18:55+00:00",
-      "last_run_id": "48268629337",
+      "last_checked_at": "2026-12-09T15:53:24+00:00",
+      "last_run_id": "48339642959",
       "last_status": "UNKNOWN",
       "previous_daily_cycle": {},
       "quarantine_status": "quarantined",
@@ -28291,24 +28453,24 @@
           "asns": {
             "12389": {
               "dns": false,
-              "exit_ip": "46.48.197.87",
+              "exit_ip": "178.34.136.169",
               "ip": null,
               "ru_core": false,
-              "sha256": "bb57181680aa6138c9d8c534cdc27d88ada24d6557ab6c1466762cf777b13dc6",
+              "sha256": "44868deae33682bd1b4f568e26e5f35b0a0e848d5d3d02fb19d487ea7e06751f",
               "tls": false,
               "verdict": "UNKNOWN"
             },
-            "28840": {
+            "8402": {
               "dns": false,
-              "exit_ip": "178.206.212.182",
+              "exit_ip": "95.25.29.6",
               "ip": null,
               "ru_core": false,
-              "sha256": "1c700a08cb31bb64c3f3c824f069b2ec9f5bcbbfc843f33d6fe1b4adb73d7030",
+              "sha256": "04445c6e001a96a0248992a35e8d399346b2f25db2b9e6d5af5a8c38296972a9",
               "tls": false,
               "verdict": "UNKNOWN"
             }
           },
-          "checked_at": "2026-12-09T09:18:55+00:00",
+          "checked_at": "2026-12-09T15:53:24+00:00",
           "core_snapshot": {
             "assets": {
               "geoip_RU_company_asn_core_bgp_prefixes.txt": {
@@ -28334,17 +28496,17 @@
           "early_rehearsal": false,
           "reasons": [],
           "research": null,
-          "run_id": "48268629337",
-          "source_sha": "3aeef354ea9aae7c06753e77b4c286132fc1d096",
+          "run_id": "48339642959",
+          "source_sha": "93a12f74063e2237c6299c1ce2e3371e1c678e20",
           "verdict": "UNKNOWN"
         }
       ],
       "last_asns": [
         "12389",
-        "28840"
+        "8402"
       ],
-      "last_checked_at": "2026-12-09T09:18:55+00:00",
-      "last_run_id": "48268629337",
+      "last_checked_at": "2026-12-09T15:53:24+00:00",
+      "last_run_id": "48339642959",
       "last_status": "UNKNOWN",
       "previous_daily_cycle": {},
       "quarantine_status": "quarantined",
@@ -28916,24 +29078,24 @@
           "asns": {
             "12389": {
               "dns": false,
-              "exit_ip": "46.48.197.87",
+              "exit_ip": "178.34.136.169",
               "ip": null,
               "ru_core": false,
-              "sha256": "c37a703565933c496f8b3111ba0b461e9f1189cbff234955062c31c810bcccac",
+              "sha256": "2dcc3fbb0c83b2aba4a8c0aea1560e787615ad9b355e61012e1ff23b40aeae16",
               "tls": false,
               "verdict": "UNKNOWN"
             },
-            "28840": {
+            "8402": {
               "dns": false,
-              "exit_ip": "178.206.212.182",
+              "exit_ip": "95.25.29.6",
               "ip": null,
               "ru_core": false,
-              "sha256": "c0be89f0c400e950a6d697c545d818117706dbe41c997b050b42dcc7bea9b94f",
+              "sha256": "c738e8bdf2920f6ce0b04b9ad085e6ff40d40fa9fd8cf3b68363acac869ed9ec",
               "tls": false,
               "verdict": "UNKNOWN"
             }
           },
-          "checked_at": "2026-12-09T09:18:55+00:00",
+          "checked_at": "2026-12-09T15:53:24+00:00",
           "core_snapshot": {
             "assets": {
               "geoip_RU_company_asn_core_bgp_prefixes.txt": {
@@ -28959,17 +29121,17 @@
           "early_rehearsal": false,
           "reasons": [],
           "research": null,
-          "run_id": "48268629337",
-          "source_sha": "3aeef354ea9aae7c06753e77b4c286132fc1d096",
+          "run_id": "48339642959",
+          "source_sha": "93a12f74063e2237c6299c1ce2e3371e1c678e20",
           "verdict": "UNKNOWN"
         }
       ],
       "last_asns": [
         "12389",
-        "28840"
+        "8402"
       ],
-      "last_checked_at": "2026-12-09T09:18:55+00:00",
-      "last_run_id": "48268629337",
+      "last_checked_at": "2026-12-09T15:53:24+00:00",
+      "last_run_id": "48339642959",
       "last_status": "UNKNOWN",
       "previous_daily_cycle": {},
       "quarantine_status": "quarantined",
@@ -29156,10 +29318,10 @@
       "domain": "www.darrail.com",
       "last_asns": [
         "12389",
-        "28840"
+        "8402"
       ],
-      "last_checked_at": "2026-12-09T09:18:55+00:00",
-      "last_run_id": "48268629337",
+      "last_checked_at": "2026-12-09T15:53:24+00:00",
+      "last_run_id": "48339642959",
       "last_status": "ALIVE_RU",
       "previous_daily_cycle": {},
       "quarantine_status": "active",
@@ -29170,24 +29332,24 @@
           "asns": {
             "12389": {
               "dns": true,
-              "exit_ip": "46.48.197.87",
+              "exit_ip": "178.34.136.169",
               "ip": "91.147.82.10",
               "ru_core": false,
-              "sha256": "aaad01b647529eaf07073519abec1e4eda1965f4b1011d67925ef3730a19a20b",
+              "sha256": "65c909b244ce5318514d9f31ad753746d08bc6402c3ef86ae0e87f69e41f0d77",
               "tls": true,
               "verdict": "ALIVE_RU"
             },
-            "28840": {
+            "8402": {
               "dns": true,
-              "exit_ip": "178.206.212.182",
+              "exit_ip": "95.25.29.6",
               "ip": "91.147.82.10",
               "ru_core": false,
-              "sha256": "834e74285bc2eed45fe42a7183c026091525306c737e21b4b83c782bf12eb440",
+              "sha256": "c763a200c173aa675ab1223b19d11688cdbf9ec5fd8b7b9b7732d96b45896a92",
               "tls": true,
               "verdict": "ALIVE_RU"
             }
           },
-          "checked_at": "2026-12-09T09:18:55+00:00",
+          "checked_at": "2026-12-09T15:53:24+00:00",
           "core_snapshot": {
             "assets": {
               "geoip_RU_company_asn_core_bgp_prefixes.txt": {
@@ -29213,8 +29375,8 @@
           "early_rehearsal": false,
           "reasons": [],
           "research": null,
-          "run_id": "48268629337",
-          "source_sha": "3aeef354ea9aae7c06753e77b4c286132fc1d096",
+          "run_id": "48339642959",
+          "source_sha": "93a12f74063e2237c6299c1ce2e3371e1c678e20",
           "verdict": "ALIVE_RU"
         }
       ]
@@ -29837,24 +29999,24 @@
           "asns": {
             "12389": {
               "dns": false,
-              "exit_ip": "46.48.197.87",
+              "exit_ip": "178.34.136.169",
               "ip": null,
               "ru_core": false,
-              "sha256": "3f1e284b93507851076d59e10c4e420effe2fcadc6157f083d8f11ab7c35dc51",
+              "sha256": "f8432732481da3dabdeb237667914e84b3ef7a835f6f85dd99c87bf69eb72c6b",
               "tls": false,
               "verdict": "UNKNOWN"
             },
-            "28840": {
+            "8402": {
               "dns": false,
-              "exit_ip": "178.206.212.182",
+              "exit_ip": "95.25.29.6",
               "ip": null,
               "ru_core": false,
-              "sha256": "b74badc451237b74e4b06efff27c9b86ba1cdd22c9af9ab8de4c590d234bf214",
+              "sha256": "6079ea442245d775b3558fe8457231c45c5761ef7e1ddf934a7d44682f9374dd",
               "tls": false,
               "verdict": "UNKNOWN"
             }
           },
-          "checked_at": "2026-12-09T09:18:55+00:00",
+          "checked_at": "2026-12-09T15:53:24+00:00",
           "core_snapshot": {
             "assets": {
               "geoip_RU_company_asn_core_bgp_prefixes.txt": {
@@ -29880,17 +30042,17 @@
           "early_rehearsal": false,
           "reasons": [],
           "research": null,
-          "run_id": "48268629337",
-          "source_sha": "3aeef354ea9aae7c06753e77b4c286132fc1d096",
+          "run_id": "48339642959",
+          "source_sha": "93a12f74063e2237c6299c1ce2e3371e1c678e20",
           "verdict": "UNKNOWN"
         }
       ],
       "last_asns": [
         "12389",
-        "28840"
+        "8402"
       ],
-      "last_checked_at": "2026-12-09T09:18:55+00:00",
-      "last_run_id": "48268629337",
+      "last_checked_at": "2026-12-09T15:53:24+00:00",
+      "last_run_id": "48339642959",
       "last_status": "UNKNOWN",
       "previous_daily_cycle": {},
       "quarantine_status": "quarantined",
@@ -30393,24 +30555,24 @@
           "asns": {
             "12389": {
               "dns": false,
-              "exit_ip": "46.48.197.87",
+              "exit_ip": "178.34.136.169",
               "ip": null,
               "ru_core": false,
-              "sha256": "2d60205be4d30015219384b4f328112ada9350cc72155ec6b4467c3f11b8f1ae",
+              "sha256": "578daffea147b99a74023ac641e26e86ddf671f468ed2c71f52d716732a80971",
               "tls": false,
               "verdict": "UNKNOWN"
             },
-            "28840": {
+            "8402": {
               "dns": false,
-              "exit_ip": "178.206.212.182",
+              "exit_ip": "95.25.29.6",
               "ip": null,
               "ru_core": false,
-              "sha256": "4bb96cd97be928d9a6ec1c262d46b50520296fd6c1cb642f5a6000a0d905c3c4",
+              "sha256": "249aa9adf579a30bffc0964beb58906e3f262e8ae0bdcaf1167dca1478e4a00e",
               "tls": false,
               "verdict": "UNKNOWN"
             }
           },
-          "checked_at": "2026-12-09T09:18:55+00:00",
+          "checked_at": "2026-12-09T15:53:24+00:00",
           "core_snapshot": {
             "assets": {
               "geoip_RU_company_asn_core_bgp_prefixes.txt": {
@@ -30436,17 +30598,17 @@
           "early_rehearsal": false,
           "reasons": [],
           "research": null,
-          "run_id": "48268629337",
-          "source_sha": "3aeef354ea9aae7c06753e77b4c286132fc1d096",
+          "run_id": "48339642959",
+          "source_sha": "93a12f74063e2237c6299c1ce2e3371e1c678e20",
           "verdict": "UNKNOWN"
         }
       ],
       "last_asns": [
         "12389",
-        "28840"
+        "8402"
       ],
-      "last_checked_at": "2026-12-09T09:18:55+00:00",
-      "last_run_id": "48268629337",
+      "last_checked_at": "2026-12-09T15:53:24+00:00",
+      "last_run_id": "48339642959",
       "last_status": "UNKNOWN",
       "previous_daily_cycle": {},
       "quarantine_status": "quarantined",
