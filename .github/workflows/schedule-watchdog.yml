@@ -12,6 +12,7 @@ on:
       - "tools/test_geosite_schedule_watchdog.py"
       - "tools/geosite_schedule_incidents.py"
       - "tools/test_geosite_schedule_incidents.py"
+      - "tests/fixtures/schedule-incidents-2026-12-09.json"
 
 permissions:
   contents: read
