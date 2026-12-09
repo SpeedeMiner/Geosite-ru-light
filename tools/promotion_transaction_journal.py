@@ -86,7 +86,9 @@ def validate_targets(record):
                        record["target_main"]).splitlines(), "missing target main receipt")
     raw = blob(record["target_main"], path)
     require(digest(raw) == record["receipt_sha256"], "promotion receipt hash mismatch")
-    receipt = json.loads(raw)
+    from domain_verification_codec import parse
+    receipt = parse(raw)
+    require(isinstance(receipt,dict),"invalid promotion receipt")
     for key, expected in {
         "schema_version": 1, "base_main": record["base_main"],
         "state_tip": record["base_state"], "dry_run": False,
@@ -131,7 +133,7 @@ def validate_exact_transition(record,receipt,path):
     from domain_verification_codec import read_state,parse
     from apply_auto_promotion import (
         LOCAL,APPROVED,UNREGISTERED,FULL_LOSSES,PROMOTE_CAP,EXCLUDE_CAP,
-        apply_files,digest as logical_digest,
+        apply_files,reconcile_receipts,digest as logical_digest,
     )
     base,main=record["base_main"],record["target_main"]
     base_state,target_state=record["base_state"],record["target_state"]
@@ -150,6 +152,8 @@ def validate_exact_transition(record,receipt,path):
     require(isinstance(usage,dict) and set(usage)=={"promotions","exclusions"}
             and all(type(v) is int and v>=0 for v in usage.values()),
             "invalid previous cycle usage")
+    actual_usage=reconcile_receipts(base,before).get(record["cycle"],{"promotions":0,"exclusions":0})
+    require(usage==actual_usage,"previous cycle usage mismatch")
     expected=parse(before_raw)
     seen=set()
     for key,status,ready,cap in (
@@ -179,7 +183,7 @@ def validate_exact_transition(record,receipt,path):
                     applied_commit=main,applied_at=stamp)
     require(expected==after,"target State contains unreceipted changes")
     require(not git("ls-tree",base,"--",path),"promotion receipt already exists")
-    require(regular_blob(main,path)==blob(main,path),"invalid receipt file")
+    regular_blob(main,path)
     paths={LOCAL,APPROVED}
     if receipt["exclusions"]:
         paths.update({UNREGISTERED,FULL_LOSSES})
