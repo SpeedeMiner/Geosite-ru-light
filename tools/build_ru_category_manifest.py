@@ -1,8 +1,10 @@
 from pathlib import Path
 import os
 import re
+from v2fly_category_graph import CategoryGraph
 
 DATA = Path("domain-list-community/data")
+graph = CategoryGraph(DATA)
 output = Path(os.environ["CATEGORY_FILE"])
 
 selected = set()
@@ -41,35 +43,15 @@ def visit(name: str):
         return
 
     visited.add(name)
-    path = DATA / name
-
-    if not path.is_file():
+    entries = graph.entries(name)
+    if entries is None:
         missing_v2fly.add(name)
         return
-
     selected.add(f"runetfreedom|{name}")
-
-    try:
-        text = path.read_text(encoding="utf-8", errors="ignore")
-    except Exception as exc:
-        raise RuntimeError(f"failed to read v2fly category {name}: {exc}") from exc
-
-    for raw_line in text.splitlines():
-        line = raw_line.split("#", 1)[0].strip()
-        if not line:
-            continue
-
-        if line.lower().startswith("include:"):
-            payload = line.split(":", 1)[1].strip()
-            parts = payload.split()
-            # Selective includes with attributes are filters, not whole-list
-            # includes. The resolved category-ru in the upstream DAT already
-            # contains the effective rules, so do not promote the child here.
-            if len(parts) != 1:
-                continue
-            target = parts[0]
-            if re.fullmatch(r"[A-Za-z0-9_.!+-]+", target):
-                visit(target)
+    for line in entries:
+        target = graph.selection_child(line)
+        if target is not None:
+            visit(target)
 
 visit("category-ru")
 # Explicit root: category-ru does not include this upstream category.
@@ -159,21 +141,17 @@ def import_corporate_category(name: str):
     if name in corporate_visited or is_excluded(name):
         return
     corporate_visited.add(name)
-    path = DATA / name
-    if not path.is_file():
+    entries = graph.entries(name)
+    if entries is None:
         corporate_missing.add(name)
         return
-    for raw in path.read_text(encoding="utf-8", errors="ignore").splitlines():
-        entry = raw.split("#", 1)[0].strip()
-        if not entry:
-            continue
+    for entry in entries:
         parts = entry.split()
         token = parts[0]
         if token.lower().startswith("include:"):
-            if len(parts) == 1:
-                child = token.split(":", 1)[1]
-                if re.fullmatch(r"[A-Za-z0-9_.!+-]+", child):
-                    import_corporate_category(child)
+            child = graph.direct_child(parts)
+            if child is not None:
+                import_corporate_category(child)
             continue
         if not safe_corporate_suffix_tokens(parts):
             continue
@@ -190,7 +168,7 @@ def import_corporate_category(name: str):
 # This catches bank/retail/entertainment source-only rules, not just
 # manually enumerated corporate categories.
 for category in sorted(visited):
-    if (DATA / category).is_file():
+    if graph.entries(category) is not None:
         import_corporate_category(category)
 if corporate_missing:
     raise SystemExit("missing v2fly dependencies: " + ", ".join(sorted(corporate_missing)))
