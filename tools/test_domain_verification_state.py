@@ -25,7 +25,7 @@ class QuarantineTest(unittest.TestCase):
         week=date(2026,12,7);v={"1":"UNKNOWN","2":"UNKNOWN"}
         calls=[]
         def absent(host):
-            calls.append(host);return {"status":"unregistered"}
+            calls.append(host);return {"status":"unregistered","registrable_domain":host}
         s=empty()
         for i in range(3):
             s,_=update(s,report(week+timedelta(days=63*i),i+1,v),absent)

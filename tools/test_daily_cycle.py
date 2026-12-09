@@ -41,7 +41,7 @@ class DailyCycleTests(unittest.TestCase):
     def test_unknown_27_elapsed_days(self):
         s=empty();calls=[]
         def check(h):
-            calls.append(h);return {"status":"unregistered"}
+            calls.append(h);return {"status":"unregistered","registrable_domain":h}
         for i in range(4):
             s,_=update(s,daily(DAY+timedelta(days=9*i),i+1,"UNKNOWN","weekly_unknown"),check)
             if i<3:self.assertFalse(calls)
@@ -242,7 +242,7 @@ class P03StateTests(unittest.TestCase):
         calls=[]
         def absent(host):
             calls.append(host)
-            return {"status":"unregistered"}
+            return {"status":"unregistered","registrable_domain":host}
         for i in range(4):
             r=daily(DAY+timedelta(days=i*9),i+1,"UNKNOWN")
             r["rows"][0]["published_rule"]=True
@@ -260,3 +260,33 @@ class P03StateTests(unittest.TestCase):
             s,_=update(s,self.positive(DAY+timedelta(days=i),i+1,["ru_asn_ip"]),registry("registered"))
         self.assertEqual(s["domains"]["example.com"]["quarantine_status"],"active")
         self.assertEqual(s["domains"]["example.com"]["eligibility_reason"],"verified_no_direct_reason")
+
+    def test_published_child_registry_absence_is_manual_only(self):
+        state=empty()
+        for i in range(4):
+            r=daily(DAY+timedelta(days=9*i),i+1,"UNKNOWN","weekly_unknown")
+            r["rows"][0]["host"]="sub.example.com"
+            state,_=update(state,r,lambda h:{"status":"unregistered","registrable_domain":"example.com"})
+        row=state["domains"]["sub.example.com"]
+        self.assertEqual(row["quarantine_status"],"quarantined")
+        self.assertEqual(row["eligibility_reason"],"unregistered_parent_scope")
+        self.assertTrue(row["manual_removal_review"])
+        self.assertFalse(row["registration_pending"])
+
+    def test_delayed_published_registry_result_cannot_create_stale_ready(self):
+        state=empty()
+        for i in range(4):
+            r=daily(DAY+timedelta(days=9*i),i+1,"UNKNOWN","weekly_unknown")
+            state,_=update(state,r,registry("unregistered"),budget=0)
+        self.assertTrue(state["domains"]["example.com"]["registration_pending"])
+        r=daily(DAY+timedelta(days=28),5,"UNKNOWN")
+        r["rows"][0]["host"]="another.example.net"
+        state,_=update(state,r,registry("unregistered"))
+        row=state["domains"]["example.com"]
+        self.assertEqual(row["quarantine_status"],"quarantined")
+        self.assertEqual(row["eligibility_reason"],"registration_requires_fresh_cycle")
+        self.assertEqual(row["registration"]["status"],"unregistered")
+        # A new complete archive cycle can still establish readiness.
+        r=daily(DAY+timedelta(days=36),6,"UNKNOWN","weekly_unknown")
+        state,_=update(state,r,registry("unregistered"))
+        self.assertEqual(state["domains"]["example.com"]["quarantine_status"],"ready_for_unregistered_exclusion")

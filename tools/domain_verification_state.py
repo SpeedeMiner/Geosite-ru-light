@@ -452,7 +452,15 @@ def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,cloc
         if result.get("status")=="unregistered":
             row["last_status"]="UNREGISTERED"
             if published(row):
-                row["quarantine_status"]="ready_for_unregistered_exclusion"
+                # A registry result for an eTLD+1 is not authorization to
+                # remove a published child rule. A delayed check also
+                # cannot turn an old VPN cycle into a fresh exclusion.
+                if result.get("registrable_domain")!=host:
+                    row.update(eligibility_reason="unregistered_parent_scope",manual_removal_review=True)
+                elif row.get("cycle_key" if daily else "last_week_key")!=week.isoformat():
+                    row["eligibility_reason"]="registration_requires_fresh_cycle"
+                else:
+                    row["quarantine_status"]="ready_for_unregistered_exclusion"
             else:
                 row.update(quarantine_status="evicted",eligibility_reason="unregistered_candidate")
         if host not in changed:
@@ -477,8 +485,8 @@ def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,cloc
                 wave=due[start:start+workers]
                 for host,result in zip(wave,pool.map(registration,wave)):
                     record_registration(host,result)
-    if (changed or (daily and out.get("daily_plan")!=state.get("daily_plan"))) and "research_queue" in report:
-        queue=report["research_queue"]
+    if (changed or (daily and out.get("daily_plan")!=state.get("daily_plan"))) and ("research_queue" in report or "research_queue" in out):
+        queue=report.get("research_queue",out.get("research_queue",{}))
         if not isinstance(queue,dict) or len(queue)>2000 or any(not valid_host(h) or compacted(h) for h in queue):
             raise ValueError("invalid durable research queue")
         out["research_queue"]={h:m for h,m in queue.items() if out["domains"].get(h,{}).get("quarantine_status")!="evicted"}

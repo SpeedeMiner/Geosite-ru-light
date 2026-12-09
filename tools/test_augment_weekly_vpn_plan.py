@@ -126,6 +126,16 @@ class ResearchQueueTest(unittest.TestCase):
         self.assertEqual(candidates,{"delta.example.net"})
         self.assertLessEqual(candidates,set(state["daily_plan"]["candidates"]))
 
+    def test_evicted_candidate_cannot_reenter_research_queue(self):
+        host="gone.example.net"
+        metadata={"reasons":["direct_traffic_candidate"]}
+        state={"domains":{host:measured("2026-12-08",status="evicted",verdict="UNREGISTERED")},
+               "research_queue":{host:metadata}}
+        manifest={"cycle_key":"2026-12-09","targets":[],"base_candidates":[target(host,"weekly_delta")]}
+        out=augment(manifest,{"RU":{}},{},set(),state,{host:metadata},fresh=True)
+        self.assertEqual(out["targets"],[])
+        self.assertEqual(out["research_queue"],{})
+
     def test_reasonless_diagnostics_not_repeated_or_reserved(self):
         day="2026-12-09"
         previous="2026-12-08"

@@ -159,6 +159,9 @@ def parent_dns(root):
             reply=dns.query.udp(query,addr,timeout=3)
             if reply.flags & dns.flags.TC:
                 reply=dns.query.tcp(query,addr,timeout=3)
+            if reply.flags & dns.flags.TC:
+                evidence.append({"ns":server,"ip":addr,"error":"truncated_dns_reply"})
+                continue
             aa=bool(reply.flags & dns.flags.AA)
             soa=any(rr.rdtype==dns.rdatatype.SOA and rr.name==dns.name.from_text(parent) for rr in reply.authority)
             code=dns.rcode.to_text(reply.rcode())
@@ -166,7 +169,7 @@ def parent_dns(root):
             referral=any(rr.rdtype==dns.rdatatype.NS and rr.name==owner and len(rr)>0 for rr in reply.authority)
             authoritative_ns=aa and any(rr.rdtype==dns.rdatatype.NS and rr.name==owner and len(rr)>0 for rr in reply.answer)
             evidence.append({"ns":server,"ip":addr,"rcode":code,"aa":aa,"parent_soa":soa,"ns_referral":referral})
-            if aa and reply.rcode()==dns.rcode.NXDOMAIN and soa and not reply.answer:
+            if aa and reply.rcode()==dns.rcode.NXDOMAIN and soa and not reply.answer and not referral:
                 absent.append(server)
             elif reply.rcode()==dns.rcode.NOERROR and (referral or authoritative_ns):
                 return {"status":"delegated","answers":evidence}
@@ -267,7 +270,10 @@ def whois(root):
 
 def check(host, *, root_for=registrable, dns_check=parent_dns, rdap_check=rdap,
           whois_check=whois, services_for=bootstrap):
-    root=root_for(host)
+    try:
+        root=root_for(host)
+    except Exception as exc:
+        return {"status":"inconclusive","reason":"registrable_lookup_error","error":type(exc).__name__}
     if not root or not valid_host(root) or compacted(root) or not (host==root or host.endswith("."+root)):
         return {"status":"inconclusive","reason":"no_safe_registrable_domain"}
     result={"registrable_domain":root,"status":"inconclusive"}
@@ -352,7 +358,11 @@ def main():
     if a.batch:
         if a.domain:
             p.error("--batch uses stdin or --input")
-        raw=a.input.read_text(encoding="utf-8") if a.input else sys.stdin.read(16384)
+        if a.input:
+            with a.input.open(encoding="utf-8") as stream:
+                raw=stream.read(16385)
+        else:
+            raw=sys.stdin.read(16385)
         if len(raw)>16384:
             p.error("registration batch input too large")
         hosts=[h.strip() for h in raw.splitlines() if h.strip()]
@@ -360,7 +370,12 @@ def main():
     else:
         if not a.domain or a.input:
             p.error("a domain or --batch is required")
-        print(json.dumps(check(a.domain),indent=2))
+        try:
+            with wall_limit(DOMAIN_TIMEOUT,RegistryDeadline()):
+                result=check(a.domain)
+        except RegistryDeadline:
+            result={"status":"inconclusive","reason":"registration_domain_deadline"}
+        print(json.dumps(result,indent=2))
 
 if __name__=="__main__":
     main()

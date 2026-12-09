@@ -1,0 +1,29 @@
+name: Registry integration (read-only)
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/registration-regression.yml'
+      - 'tools/check_domain_registration.py'
+      - 'tools/persist_domain_verification.py'
+      - 'tools/domain_verification_state.py'
+      - 'tools/test_check_domain_registration.py'
+      - 'tests/registration_integration.py'
+permissions:
+  contents: read
+jobs:
+  registry-integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Install production-pinned registry libraries
+        run: |
+          python3 -m venv "$RUNNER_TEMP/registration"
+          "$RUNNER_TEMP/registration/bin/pip" install 'dnspython==2.7.0' 'publicsuffix2==2.20191221'
+      - name: Verify DNS wire replies, actual ICANN PSL and batch CLI
+        run: |
+          PYTHONPATH=tools "$RUNNER_TEMP/registration/bin/python" tests/registration_integration.py
+          "$RUNNER_TEMP/registration/bin/python" -m unittest discover -s tools -p 'test_check_domain_registration.py' -v
