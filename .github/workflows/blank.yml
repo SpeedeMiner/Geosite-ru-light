@@ -822,6 +822,7 @@ jobs:
         run: |
           set -euo pipefail
           printf -v plan 'weekly-vpn-plan/batch-%03d.tsv' "$BATCH"
+          python3 tools/weekly_vpn_partition.py "$plan"
           # A shard fits in one wave of the pinned 24-worker wrapper.
           rows="$(awk 'END { print NR-1 }' "$plan")"
           [[ "$rows" =~ ^[0-9]+$ ]] && (( rows >= 1 && rows <= 20 ))
