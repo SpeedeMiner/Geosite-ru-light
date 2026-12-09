@@ -211,6 +211,51 @@ jobs:
           go build -o /tmp/geosite-delta ./tools/geosite-delta
           echo "Filter compiled and policy-tested successfully."
 
+      - name: Compare original and shared v2fly graph
+        if: github.event_name == 'pull_request' && github.head_ref == 'perf/r8-source-graph'
+        shell: bash
+        run: |
+          set -euo pipefail
+          pinned=3aeef354ea9aae7c06753e77b4c286132fc1d096
+          git fetch --no-tags --depth=1 origin "$pinned"
+          test "$(git rev-parse FETCH_HEAD)" = "$pinned"
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          git show "$pinned:tools/build_ru_category_manifest.py" > "$tmp/original.py"
+          python3 - "$tmp" <<'PY'
+          import hashlib
+          import os
+          from pathlib import Path
+          import statistics
+          import subprocess
+          import sys
+          import time
+          root=Path.cwd()
+          tmp=Path(sys.argv[1])
+          scripts={"legacy":tmp/"original.py","shared":root/"tools/build_ru_category_manifest.py"}
+          names=("categories.txt","hydra.txt","v2fly-corporate-extra-domains.txt")
+          timings={key:[] for key in scripts}
+          baseline=None
+          for i in range(3):
+              for key in (("legacy","shared") if i%2==0 else ("shared","legacy")):
+                  work=tmp/f"{key}-{i}"
+                  work.mkdir()
+                  (work/"domain-list-community").symlink_to(root/"domain-list-community",target_is_directory=True)
+                  env=dict(os.environ,CATEGORY_FILE="categories.txt",HYDRA_APPEND_FILE="hydra.txt")
+                  start=time.perf_counter()
+                  subprocess.run([sys.executable,str(scripts[key])],cwd=work,env=env,check=True)
+                  timings[key].append(time.perf_counter()-start)
+                  result=[(work/name).read_bytes() for name in names]
+                  if baseline is None:
+                      baseline=result
+                  elif result!=baseline:
+                      raise SystemExit("v2fly graph output bytes changed")
+          print("SOURCE_GRAPH_EQUIVALENT 3/3 outputs match pinned baseline")
+          for name,data in zip(names,baseline):
+              print(name,hashlib.sha256(data).hexdigest())
+          print("SOURCE_GRAPH_TIMING", {key:round(statistics.median(values),6) for key,values in timings.items()})
+          PY
+
       - name: Build and validate lightweight DAT
         run: bash tools/build_geosite_dat.sh /tmp/ru-geosite-filter
 
