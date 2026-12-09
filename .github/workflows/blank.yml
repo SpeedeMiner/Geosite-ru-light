@@ -744,6 +744,8 @@ jobs:
     needs: [build, weekly-vpn-plan, weekly-vpn-measure]
     if: ${{ !cancelled() && needs.weekly-vpn-plan.outputs.has_targets == 'true' && ((github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main')) || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (github.head_ref == 'feat/vpn-classifier-calibration-canary' || github.head_ref == 'feat/utls-russian-trusted-ca' || github.head_ref == 'feat/daily-full-pipeline' || github.head_ref == 'fix/vpn-asn-selection-budget' || startsWith(github.head_ref, 'automation/weekly-vpn-') || contains(github.event.pull_request.labels.*.name, 'vpn-live-test')))) }}
     runs-on: ubuntu-24.04
+    outputs:
+      report_sha256: ${{ steps.collect.outputs.report_sha256 }}
     permissions:
       contents: read
     steps:
@@ -760,9 +762,11 @@ jobs:
           pattern: weekly-vpn-shard-*
           path: weekly-vpn-results
       - name: Verify complete per-host evidence
+        id: collect
         run: |
-          set -o pipefail
+          set -euo pipefail
           python3 tools/weekly_vpn_collect.py weekly-vpn-plan weekly-vpn-results weekly-vpn-report.json | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "report_sha256=$(sha256sum weekly-vpn-report.json | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
@@ -796,17 +800,22 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/registration"
           "$RUNNER_TEMP/registration/bin/pip" install 'dnspython==2.7.0' 'publicsuffix2==2.20191221'
       - name: Prepare quarantine state and registration evidence
+        id: prepare_state
         timeout-minutes: 10
         env:
+          VPN_REPORT_SHA256: ${{ needs.weekly-vpn-collect.outputs.report_sha256 }}
           GH_TOKEN: ${{ github.token }}
           GH_PROMPT_DISABLED: "1"
           GIT_TERMINAL_PROMPT: "0"
         run: |
           "$RUNNER_TEMP/registration/bin/python" tools/persist_domain_verification.py prepare .quarantine/weekly-vpn-report.json .quarantine/state.json .quarantine/receipt.json --summary .quarantine/weekly-quarantine-report.md
+          echo "receipt_sha256=$(sha256sum .quarantine/receipt.json | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
           cat .quarantine/weekly-quarantine-report.md >> "$GITHUB_STEP_SUMMARY"
       - name: Persist state only
         timeout-minutes: 5
         env:
+          VPN_REPORT_SHA256: ${{ needs.weekly-vpn-collect.outputs.report_sha256 }}
+          STATE_RECEIPT_SHA256: ${{ steps.prepare_state.outputs.receipt_sha256 }}
           GH_TOKEN: ${{ github.token }}
           GH_PROMPT_DISABLED: "1"
           GIT_TERMINAL_PROMPT: "0"
@@ -816,6 +825,7 @@ jobs:
         with:
           name: weekly-quarantine-report
           path: |
+            .quarantine/weekly-vpn-report.json
             .quarantine/state.json
             .quarantine/receipt.json
             .quarantine/weekly-quarantine-report.md
