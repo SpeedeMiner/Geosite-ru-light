@@ -61,6 +61,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     outputs:
+      vpn_kit_test: ${{ steps.vpn_kit_test.outputs.required }}
       cycle_date: ${{ steps.vpn_plan.outputs.cycle_date }}
       live_fresh: ${{ steps.source_downloads.outputs.all_tier2_fresh }}
       vpn_batches: ${{ steps.vpn_plan.outputs.batches }}
@@ -134,6 +135,20 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+          fetch-depth: 2
+
+      - name: Select offline VPN toolkit CI
+        id: vpn_kit_test
+        if: github.event_name == 'pull_request'
+        run: |
+          set -euo pipefail
+          if git diff --quiet HEAD^1 HEAD -- tools/weekly_vpn_toolkit.py tools/test_weekly_vpn_toolkit.py tools/utls-probe .github/workflows/blank.yml; then
+            echo "required=false" >> "$GITHUB_OUTPUT"
+          else
+            rc=$?
+            [[ "$rc" == 1 ]] || exit "$rc"
+            echo "required=true" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Report configured promotion mode (read-only)
         env:
@@ -647,10 +662,79 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+  weekly-vpn-kit:
+    # Build once alongside corporate discovery; never establish VPN sessions.
+    needs: build
+    if: ${{ !cancelled() && needs.build.result == 'success' && ((github.event_name == 'pull_request' && needs.build.outputs.vpn_kit_test == 'true') || (needs.build.outputs.vpn_batches != '' && ((github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main')) || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (github.head_ref == 'feat/vpn-classifier-calibration-canary' || github.head_ref == 'feat/utls-russian-trusted-ca' || github.head_ref == 'feat/daily-full-pipeline' || github.head_ref == 'fix/vpn-asn-selection-budget' || startsWith(github.head_ref, 'automation/weekly-vpn-') || contains(github.event.pull_request.labels.*.name, 'vpn-live-test')))))) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    permissions:
+      contents: read
+    outputs:
+      manifest_sha256: ${{ steps.seal.outputs.manifest_sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: c84fc559733525194da3f899cc5b10bc8a1bdebf
+          path: .vpn-pilot/research
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: SpeedeMiner/Geoip-ru-server
+          ref: 30e797f05ddb8e38ccc2c44938b64846b4fce2fb
+          path: .vpn-pilot/upstream
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: SpeedeMiner/Geoip-ru-server
+          ref: 7eef1efcaafbdbe259f3aa4e56a07c38979afbfb
+          path: .vpn-pilot/geoip-release
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e
+        with:
+          go-version: '1.26.10'
+          cache: false
+      - name: Compile pinned VPN toolkit without network measurements
+        run: |
+          set -euo pipefail
+          test "$(go version | awk '{print $3}')" = go1.26.10
+          mkdir "$RUNNER_TEMP/vpn-kit"
+          (cd .vpn-pilot/geoip-release && sha256sum -c geoip_RU.dat.sha256sum)
+          (cd .vpn-pilot/upstream/.github/reachability/inventory && GOTOOLCHAIN=local CGO_ENABLED=0 go build -mod=mod -o "$RUNNER_TEMP/vpn-kit/vpn-inventory" .)
+          "$RUNNER_TEMP/vpn-kit/vpn-inventory" .vpn-pilot/geoip-release/geoip_RU.dat "$RUNNER_TEMP/vpn-kit/inventory.tsv"
+          (cd tools/utls-probe && GOTOOLCHAIN=local CGO_ENABLED=0 go build -mod=readonly -o "$RUNNER_TEMP/vpn-kit/utls-probe" .)
+      - name: Seal exact toolkit
+        id: seal
+        run: python3 tools/weekly_vpn_toolkit.py create "$RUNNER_TEMP/vpn-kit"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: weekly-vpn-toolkit-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/vpn-kit/
+          retention-days: 2
+          if-no-files-found: error
+      - name: Check uploaded toolkit round-trip on offline CI
+        if: github.event_name == 'pull_request'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: weekly-vpn-toolkit-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/vpn-kit-roundtrip
+      - name: Verify downloaded toolkit before execution
+        if: github.event_name == 'pull_request'
+        env:
+          VPN_KIT_SHA256: ${{ steps.seal.outputs.manifest_sha256 }}
+        run: |
+          set -euo pipefail
+          python3 tools/weekly_vpn_toolkit.py verify "$RUNNER_TEMP/vpn-kit-roundtrip"
+          cmp "$RUNNER_TEMP/vpn-kit/inventory.tsv" "$RUNNER_TEMP/vpn-kit-roundtrip/inventory.tsv"
+          echo "VPN toolkit round-trip verified without VPN sessions"
+
   weekly-vpn-measure:
     # Review-only: read-only token, no release privileges, pinned existing VPN tools.
-    needs: [build, weekly-vpn-plan]
-    if: ${{ !cancelled() && needs.weekly-vpn-plan.outputs.has_targets == 'true' && ((github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main')) || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (github.head_ref == 'feat/vpn-classifier-calibration-canary' || github.head_ref == 'feat/utls-russian-trusted-ca' || github.head_ref == 'feat/daily-full-pipeline' || github.head_ref == 'fix/vpn-asn-selection-budget' || startsWith(github.head_ref, 'automation/weekly-vpn-') || contains(github.event.pull_request.labels.*.name, 'vpn-live-test')))) }}
+    needs: [build, weekly-vpn-plan, weekly-vpn-kit]
+    if: ${{ !cancelled() && needs.weekly-vpn-kit.result == 'success' && needs.weekly-vpn-plan.outputs.has_targets == 'true' && ((github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main')) || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (github.head_ref == 'feat/vpn-classifier-calibration-canary' || github.head_ref == 'feat/utls-russian-trusted-ca' || github.head_ref == 'feat/daily-full-pipeline' || github.head_ref == 'fix/vpn-asn-selection-budget' || startsWith(github.head_ref, 'automation/weekly-vpn-') || contains(github.event.pull_request.labels.*.name, 'vpn-live-test')))) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     permissions:
@@ -689,10 +773,14 @@ jobs:
         with:
           name: weekly-vpn-effective-plan
           path: weekly-vpn-plan
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
-          go-version: '1.26.10'
-          cache: false
+          name: weekly-vpn-toolkit-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/vpn-kit
+      - name: Verify same-run toolkit before any privileged execution
+        env:
+          VPN_KIT_SHA256: ${{ needs.weekly-vpn-kit.outputs.manifest_sha256 }}
+        run: python3 tools/weekly_vpn_toolkit.py verify "$RUNNER_TEMP/vpn-kit"
       - name: Prepare existing verified VPN tools and inventory
         timeout-minutes: 8
         run: |
@@ -704,9 +792,7 @@ jobs:
           "$RUNNER_TEMP/vpn-venv/bin/python" -m pip install 'aiohttp==3.11.18' 'dnspython==2.7.0' 'publicsuffix2==2.20191221'
           "$RUNNER_TEMP/vpn-venv/bin/python" -m unittest discover -s "$AUDIT" -p test_vpnobratno_get.py -q
           (cd .vpn-pilot/geoip-release && sha256sum -c geoip_RU.dat.sha256sum)
-          (cd .vpn-pilot/upstream/.github/reachability/inventory && GOTOOLCHAIN=local go build -mod=mod -o "$RUNNER_TEMP/vpn-inventory" .)
-          "$RUNNER_TEMP/vpn-inventory" .vpn-pilot/geoip-release/geoip_RU.dat .vpn-pilot/inventory.tsv
-          (cd tools/utls-probe && GOTOOLCHAIN=local go build -mod=readonly -o "$RUNNER_TEMP/utls-probe" .)
+          cp "$RUNNER_TEMP/vpn-kit/inventory.tsv" .vpn-pilot/inventory.tsv
           test -s .vpn-pilot/geoip-release/geoip_RU_company_asn_core_bgp_prefixes.txt
       - name: Measure DNS and HTTPS via two verified Russian ASNs
         timeout-minutes: 10
@@ -720,7 +806,7 @@ jobs:
           prefixes="$PWD/.vpn-pilot/geoip-release/geoip_RU_company_asn_core_bgp_prefixes.txt"
           if [[ -s weekly-vpn-plan/core.txt ]]; then prefixes="$PWD/weekly-vpn-plan/core.txt"; fi
           sudo env GITHUB_SHA="$GITHUB_SHA" GITHUB_RUN_ID="$GITHUB_RUN_ID" GITHUB_RUN_ATTEMPT="$GITHUB_RUN_ATTEMPT" PYTHONDONTWRITEBYTECODE=1 \
-            UTLS_PROBE="$RUNNER_TEMP/utls-probe" UTLS_RU_PREFIXES="$prefixes" UTLS_REDIRECT_RULES="$PWD/weekly-vpn-plan/redirect-rules.txt" \
+            UTLS_PROBE="$RUNNER_TEMP/vpn-kit/utls-probe" UTLS_RU_PREFIXES="$prefixes" UTLS_REDIRECT_RULES="$PWD/weekly-vpn-plan/redirect-rules.txt" \
             bash "$upstream/vpn_netns_exec.sh" -- timeout --signal=TERM --kill-after=6s 8m \
               "$RUNNER_TEMP/vpn-venv/bin/python" -B tools/weekly_vpn_utls.py "$AUDIT/vpnobratno_get.py" "$plan" .vpn-pilot/inventory.tsv \
                 "$upstream" .vpn-pilot/reports/main --exits 2 --attempts 6 --connect-timeout 16
