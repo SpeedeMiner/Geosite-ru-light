@@ -1,0 +1,62 @@
+name: R10.9 read-only current delivery and pinned CDN comparison
+on:
+  push:
+    branches: ['r10-9-lab/current-delivery']
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.repository == 'SpeedeMiner/Geosite-ru-light' && github.ref == 'refs/heads/r10-9-lab/current-delivery'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Compare current release metadata, immutable raw and CDN, and floating CDN
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          PYTHONPATH=tools python3 - <<'PY'
+          from verify_geosite_distribution import CDN, manifest, verify_channel
+          import concurrent.futures, hashlib, json, os, subprocess, tempfile
+          from pathlib import Path
+          repo = os.environ["GITHUB_REPOSITORY"]
+          assert repo == "SpeedeMiner/Geosite-ru-light"
+          def snapshot():
+              data = json.loads(subprocess.check_output(["gh","api","repos/"+repo+"/releases/latest"], timeout=30))
+              assert data["tag_name"] == "latest-optimized" and not data["draft"] and not data["prerelease"]
+              assert len(data["assets"]) == 43
+              entries = {}
+              for asset in data["assets"]:
+                  assert asset["name"] not in entries
+                  assert asset["digest"].startswith("sha256:")
+                  entries[asset["name"]] = asset["digest"][7:]
+              raw = subprocess.check_output(["git","ls-remote","--refs","https://github.com/"+repo+".git","refs/heads/release"], text=True, timeout=30).split()[0]
+              tag = subprocess.check_output(["git","ls-remote","--refs","https://github.com/"+repo+".git","refs/tags/latest-optimized"], text=True, timeout=30).split()[0]
+              return data["id"], raw, tag, entries
+          before = snapshot()
+          release_id, raw, tag, entries = before
+          with tempfile.TemporaryDirectory() as tmp:
+              seal = Path(tmp)/"seal"
+              seal.write_text("".join(f"{h}  {n}\n" for n,h in sorted(entries.items())), encoding="ascii")
+              entries = manifest(seal, hashlib.sha256(seal.read_bytes()).hexdigest())
+              cdn = {n:h for n,h in entries.items() if CDN.fullmatch(n)}
+              assert len(cdn)==38
+              channels = {
+                  "release": (f"https://github.com/{repo}/releases/download/latest-optimized", entries),
+                  "raw-pinned": (f"https://raw.githubusercontent.com/{repo}/{raw}", cdn),
+                  "cdn-pinned": (f"https://cdn.jsdelivr.net/gh/{repo}@{raw}", cdn),
+                  "cdn-floating": (f"https://cdn.jsdelivr.net/gh/{repo}@release", cdn),
+              }
+              def run(item):
+                  name,(prefix,files)=item
+                  failed=verify_channel([(prefix+"/"+n,h) for n,h in files.items()], (0,15,45), channel=name)
+                  return name, {"passed":len(files)-len(failed),"total":len(files),"failed":failed}
+              with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
+                  results=dict(pool.map(run,channels.items()))
+              assert snapshot()==before, "release snapshot changed during verification"
+              print("DELIVERY_BASELINE "+json.dumps({"release_id":release_id,"raw":raw,"tag":tag,"channels":results},sort_keys=True),flush=True)
+              assert all(x["passed"]==x["total"] for x in results.values()), "one or more current channels differ"
+          PY
