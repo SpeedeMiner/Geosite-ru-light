@@ -53,3 +53,22 @@ def verify_batch(path, rows):
         ]:
             raise ValueError("batch TSV differs from effective manifest")
     return actual
+
+
+if __name__=="__main__":
+    import argparse
+    import json
+    import re
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("batch",type=Path)
+    a=p.parse_args()
+    match=re.fullmatch(r"batch-([0-9]{3})\.tsv",a.batch.name)
+    if not match:
+        raise ValueError("invalid batch filename")
+    manifest=json.loads((a.batch.parent/"manifest.json").read_text())
+    batches=planned_batches(manifest)
+    index=int(match[1])
+    if manifest.get("batch_policy")!=POLICY or not 0<=index<len(batches):
+        raise ValueError("invalid effective partition")
+    verify_batch(a.batch,batches[index])
+    print(f"VPN batch {index}: verified {len(batches[index])} exact targets")
