@@ -56,7 +56,7 @@ class CurrentEvidenceTests(unittest.TestCase):
                     evidence=obs, verdict=verdict, reason=reason, state="available",
                     http=200, tls_verify_result=0, tls_trust_store="system",
                     canary=dict(pre=copy.deepcopy(healthy), post=copy.deepcopy(healthy)), source_run="123",
-                    source_attempt="1", source_sha="a"*40", **binding(self.plan, 0)))
+                    source_attempt="1", source_sha="a"*40, **binding(self.plan, 0)))
 
     def run_collect(self, records=None):
         self.output.write_text("\n".join(json.dumps(r) for r in
