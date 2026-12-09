@@ -36,6 +36,7 @@ class ParkingAuditTest(unittest.TestCase):
         run.side_effect = [SimpleNamespace(stdout="", returncode=0),
                            SimpleNamespace(stdout="example.com. 60 IN AAAA 2606:4700::1", returncode=0),
                            SimpleNamespace(stdout="", returncode=0),
+                           SimpleNamespace(stdout="", returncode=0),
                            SimpleNamespace(stdout="example.com. 60 IN A 1.1.1.1", returncode=0)]
         ips, evidence = dns("example.com", retry_ipv4=True)
         self.assertEqual(ips, ["1.1.1.1", "2606:4700::1"])

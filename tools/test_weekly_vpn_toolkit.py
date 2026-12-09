@@ -88,3 +88,9 @@ class ToolkitTests(unittest.TestCase):
         with patch.object(kit,"context",return_value=dict(self.context,python={"abi":"cpython-313"})):
             with self.assertRaisesRegex(ValueError,"source mismatch"):
                 kit.verify(self.root,self.sha)
+
+    def test_changed_parking_registry_rejected(self):
+        self.context["parking_registry"]={"sha256":"b"*64,"size":100}
+        with self.assertRaisesRegex(ValueError,"source mismatch"):
+            kit.verify(self.root,self.sha)
+        self.assertEqual((self.root/"utls-probe").stat().st_mode & 0o111,0)

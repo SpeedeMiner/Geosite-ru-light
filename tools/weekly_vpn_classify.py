@@ -197,11 +197,14 @@ def classify(evidence):
         return "INFRA_EXPECTED","corporate_https_redirect"
     if (status in SERVICE_CODES or status==204 or (200<=status<300 and not body)) and (grpc or auth or (structured and ru_core and status!=403) or (structured and service_san and status!=403) or empty_service or expected_status):
         return "INFRA_EXPECTED", "protocol_service_identity"
-    direct_document=(len(hops)==1 and status==200 and
-                     str(h.get("url",""))==str(evidence.get("final_url","")) and
-                     urlsplit(h.get("url","")).hostname==host and
-                     len(body.encode("utf-8"))>=32768 and
-                     verified_truncated_document(h,h["url"]))
+    try:
+        direct_document=(len(hops)==1 and status==200 and
+                         str(h.get("url",""))==str(evidence.get("final_url","")) and
+                         urlsplit(h.get("url","")).hostname==host and
+                         len(body.encode("utf-8"))>=32768 and
+                         verified_truncated_document(h,h["url"]))
+    except (ValueError, TypeError, AttributeError):
+        direct_document=False
     if 200<=status<300 and (contentful(body,ctype) or direct_document) and not ERROR_PAGE.search(title) and not structured:
         return "ALIVE_RU", "verified_nonempty_content"
     # A generic 403/404, a redirect not followed to verified content, or
@@ -236,20 +239,24 @@ def reason_code(evidence, *, registration=None, reviewed_state=None):
         if status == 451 or re.search(r"country|region|регион|стран",text,re.I):
             return "geo_restricted"
         return "waf_antibot"
-    if status in {401,403} and h.get("tls_verified") is True and (h.get("headers") or {}).get("www-authenticate"):
+    if status in {401,403} and h.get("tls_verified") is True and (h.get("headers") or {}).get("www-authenticate") and not (evidence.get("error") or h.get("error")):
         return "auth_required"
     if verdict in SUCCESS:
         if reviewed_state in {"active_irrelevant","service_migrated","ownership_changed"}:
             return reviewed_state
         return "active_infrastructure" if verdict=="INFRA_EXPECTED" else "active_web"
     if (registration and registration.get("status")=="unregistered"
-            and registration.get("root")==evidence.get("host")
+            and registration.get("registrable_domain")==evidence.get("host")
+            and registration.get("dns",{}).get("status")=="absent"
+            and (registration.get("rdap",{}).get("status")=="absent" or
+                 (registration.get("rdap",{}).get("status")=="no_bootstrap" and
+                  registration.get("whois",{}).get("status")=="absent"))
             and reason=="dns_nxdomain"):
         return "unregistered"
     if reviewed_state=="service_closed" and reason=="parking_or_default":
         return "service_closed"
     if (type(status) is int and 500<=status<=599) or "timeout" in reason or reason in {"dns_error","dns_servfail"}:
         return "temporarily_unavailable"
-    if verdict=="HTTP_ONLY" or (reviewed_state=="dns_only_non_http" and reason in {"tcp_refused","tls_not_tls"}):
+    if (reviewed_state=="dns_only_non_http" and reason in {"tcp_refused","tls_not_tls"}):
         return "dns_only_non_http"
     return "unknown"

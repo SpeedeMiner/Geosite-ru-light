@@ -15,7 +15,7 @@ import (
  "golang.org/x/text/encoding/charmap"
 )
 
-var metaCharset = regexp.MustCompile(`(?i)<meta\b[^>]{0,1024}\bcharset\s*=\s*["']?([a-z0-9_-]+)`)
+var metaCharset = regexp.MustCompile(`(?i)<meta\b[^>]{0,1000}\bcharset\s*=\s*["']?([a-z0-9_-]+)`)
 
 // readSample never requests more than bodyLimit decompressed bytes. An
 // exactly full sample is conservatively marked truncated, without a further

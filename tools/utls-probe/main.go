@@ -112,6 +112,7 @@ type engine struct {
  dial func(context.Context,string)(net.Conn,error)
  roots *x509.CertPool
  russianRoots *x509.CertPool
+ russianIntermediate *x509.Certificate
  prefixes []prefix
 }
 func classifyError(stage string,err error)string{
@@ -169,7 +170,7 @@ func (e engine) hop(ctx context.Context,u *url.URL) (h Hop) {
   InsecureSkipVerify:true, // Required for the two isolated verification passes below.
   VerifyConnection:func(st utls.ConnectionState)error{
    var verifyErr error
-   store,verifyErr=verifyTLSChain(st.PeerCertificates,u.Hostname(),e.roots,e.russianRoots,time.Now())
+   store,verifyErr=verifyTLSChain(st.PeerCertificates,u.Hostname(),e.roots,e.russianRoots,time.Now(),e.russianIntermediate)
    verificationFailed=verifyErr!=nil
    return verifyErr
   }},utls.HelloChrome_Auto)
@@ -333,7 +334,8 @@ func run()error{
  }
  resolver:=&net.Resolver{PreferGo:true,Dial:func(ctx context.Context,network,address string)(net.Conn,error){return d.DialContext(ctx,network,address)}}
  russianRoots,e:=loadRussianRoots();if e!=nil{return e}
- en:=engine{dnsRecords:func(ctx context.Context,h string)([]string,[]string){return lookupDNSRecords(ctx,d,h)},russianRoots:russianRoots,canary:*control,redirectRules:redirects,resolve:func(ctx context.Context,h string)([]netip.Addr,error){ips,err:=resolver.LookupNetIP(ctx,"ip",h+".");if isNotFound(err)&&confirmNXDOMAIN(ctx,d,h){return nil,errNXDOMAIN};return ips,err},dial:func(ctx context.Context,a string)(net.Conn,error){return d.DialContext(ctx,"tcp",a)},prefixes:prefixes}
+ russianIntermediate,e:=loadRussianIntermediate();if e!=nil{return e}
+ en:=engine{dnsRecords:func(ctx context.Context,h string)([]string,[]string){return lookupDNSRecords(ctx,d,h)},russianRoots:russianRoots,russianIntermediate:russianIntermediate,canary:*control,redirectRules:redirects,resolve:func(ctx context.Context,h string)([]netip.Addr,error){ips,err:=resolver.LookupNetIP(ctx,"ip",h+".");if isNotFound(err)&&confirmNXDOMAIN(ctx,d,h){return nil,errNXDOMAIN};return ips,err},dial:func(ctx context.Context,a string)(net.Conn,error){return d.DialContext(ctx,"tcp",a)},prefixes:prefixes}
  jobs:=make(chan string,len(names));for _,h:=range names{jobs<-h};close(jobs)
  results:=make(chan Result,len(names));var wg sync.WaitGroup
  for i:=0;i<*workers;i++{wg.Add(1);go func(){defer wg.Done();for h:=range jobs{ctx,cancel:=context.WithTimeout(context.Background(),*timeout);results<-en.probe(ctx,h);cancel()}}()}
