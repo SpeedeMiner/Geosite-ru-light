@@ -19,7 +19,7 @@ from augment_weekly_vpn_plan import snapshot, excluded_names, read_reviews, forb
 from build_geosite_srs import parse_dat
 from check_domain_registration import registrable
 from domain_verification_state import validate
-from persist_domain_verification import git,remote_sha,REF,STATE,BOT,MESSAGE
+from persist_domain_verification import git,remote_sha,REF,STATE,BOT,MESSAGE,load_state
 from routing_assertions import matches,load,CATEGORIES
 from weekly_vpn_classify import SUCCESS,FAILURE,PROHIBITED,DEGRADED
 
@@ -287,6 +287,7 @@ def reconcile_receipts(base,state):
     return usage
 
 def state_commit(tip,state):
+    load_state(tip,existing_branch=True,allow_compact=False)
     with tempfile.TemporaryDirectory(prefix="geosite-promotion-index-") as d:
         env=dict(os.environ,GIT_INDEX_FILE=str(Path(d)/"index"),
                  GIT_AUTHOR_NAME="github-actions[bot]",GIT_AUTHOR_EMAIL=BOT,
@@ -451,6 +452,8 @@ def execute(rolling,floor,output,apply=False):
     if apply and (not trusted() or manual_full()):
         raise ValueError("PR and other refs are dry-run only")
     state,tip=snapshot()
+    if apply and tip:
+        load_state(tip,existing_branch=True,allow_compact=False)
     now=datetime.now(timezone.utc).date()
     week=os.environ.get("WEEKLY_CYCLE_DATE") or now.isoformat()
     if os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch" and not manual_full():
