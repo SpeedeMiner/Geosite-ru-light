@@ -4,6 +4,8 @@ GitHub interprets the expression and enforces the queue. These tests check
 the declared configuration, not the service's scheduler implementation.
 """
 import re
+import subprocess
+import textwrap
 import unittest
 from pathlib import Path
 
@@ -59,6 +61,18 @@ class WorkflowConcurrencyTest(unittest.TestCase):
         launcher = (paths / "launch-weekly-rehearsal-2026-12-05.yml").read_text(encoding="utf-8")
         self.assertIn("gh workflow run blank.yml", launcher)
         self.assertNotRegex(launcher, r"(?m)^\s+(contents|issues|pull-requests): write$")
+
+
+    def test_one_time_launcher_shell_syntax(self):
+        launcher=(ROOT / ".github/workflows/launch-weekly-rehearsal-2026-12-05.yml").read_text()
+        script=textwrap.dedent(launcher.split("        run: |\n",1)[1])
+        self.assertTrue(all(not line or line.startswith("          ") for line in
+                            launcher.split("        run: |\n",1)[1].splitlines()))
+        result=subprocess.run(["bash","-n"],input=script,text=True,capture_output=True)
+        self.assertEqual(result.returncode,0,result.stderr)
+        self.assertIn("completed:success",script)
+        self.assertIn("promotion-active",script)
+        self.assertIn("full_weekly_run=true",script)
 
 
 if __name__ == "__main__":

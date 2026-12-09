@@ -8,7 +8,7 @@ permissions:
   actions: write
 jobs:
   dispatch:
-    if: github.event.before == '261fa1a5da091fb62b0fc2cc5181c4315f86666b' && github.ref == 'refs/heads/main' && github.run_attempt == 1
+    if: github.event.before == '3d874c36cd031595dda17aa37b24cb15cd9a03c3' && github.ref == 'refs/heads/main' && github.run_attempt == 1
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
@@ -17,15 +17,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          # Dispatch only after the exact rollout push has independently passed.
-          # No repeat on rerun; no policy or production-ref mutations here.
           ok=false
           for attempt in $(seq 1 40); do
-            status="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/blank.yml/runs?event=push&head_sha=$GITHUB_SHA&per_page=10" --jq '.workflow_runs[] | select(.head_sha == env.GITHUB_SHA and .head_branch == "main") | [.status,.conclusion] | @tsv' | head -n 1)"
-            if [[ "$status" == 
-completed\tsuccess' ]]; then ok=true; break; fi
-            if [[ "$status" == completed
-\t'* ]]; then echo "Rollout push did not succeed"; exit 1; fi
+            status="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/blank.yml/runs?event=push&head_sha=$GITHUB_SHA&per_page=10" --jq '.workflow_runs[] | select(.head_sha == env.GITHUB_SHA and .head_branch == "main") | [.status,.conclusion] | join(":")' | head -n 1)"
+            if [[ "$status" == completed:success ]]; then ok=true; break; fi
+            if [[ "$status" == completed:* ]]; then echo "Rollout push did not succeed"; exit 1; fi
             sleep 15
           done
           test "$ok" = true
