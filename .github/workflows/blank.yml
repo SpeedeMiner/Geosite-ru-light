@@ -135,6 +135,14 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Refuse production run while promotion is unfinished
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_PROMPT_DISABLED: "1"
+          GIT_TERMINAL_PROMPT: "0"
+        run: python3 tools/promotion_transaction_journal.py guard
+
       - name: Report configured promotion mode (read-only)
         env:
           AUTOPROMOTION_MODE: ${{ vars.AUTOPROMOTION_MODE }}
@@ -594,7 +602,10 @@ jobs:
           ROLLING_SHA: ${{ needs.build.outputs.rolling_sha }}
           RECOVERY_SHA: ${{ needs.build.outputs.recovery_sha }}
           GEOSITE_ROLLING_ONLY: ${{ (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main')) }}
-        run: bash tools/publish_geosite_release.sh dist
+        run: |
+          set -euo pipefail
+          python3 tools/promotion_transaction_journal.py guard
+          bash tools/publish_geosite_release.sh dist
 
 
   weekly-vpn-plan:
@@ -801,6 +812,8 @@ jobs:
           GH_PROMPT_DISABLED: "1"
           GIT_TERMINAL_PROMPT: "0"
         run: |
+          set -euo pipefail
+          python3 tools/promotion_transaction_journal.py guard
           "$RUNNER_TEMP/registration/bin/python" tools/persist_domain_verification.py prepare .quarantine/weekly-vpn-report.json .quarantine/state.json .quarantine/receipt.json --summary .quarantine/weekly-quarantine-report.md
           cat .quarantine/weekly-quarantine-report.md >> "$GITHUB_STEP_SUMMARY"
       - name: Persist state only
@@ -809,7 +822,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_PROMPT_DISABLED: "1"
           GIT_TERMINAL_PROMPT: "0"
-        run: python3 tools/persist_domain_verification.py push .quarantine/weekly-vpn-report.json .quarantine/state.json .quarantine/receipt.json
+        run: |
+          set -euo pipefail
+          python3 tools/promotion_transaction_journal.py guard
+          python3 tools/persist_domain_verification.py push .quarantine/weekly-vpn-report.json .quarantine/state.json .quarantine/receipt.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
@@ -1040,6 +1056,7 @@ jobs:
           set -euo pipefail
           args=()
           if [[ "$FULL_WEEKLY_RUN" == true ]]; then args+=(--dry-run); fi
+          python3 tools/promotion_transaction_journal.py guard
           "$RUNNER_TEMP/promotion/bin/python" tools/apply_auto_promotion.py "$RUNNER_TEMP/latest-optimized.dat" "$RUNNER_TEMP/$RELEASE_FLOOR_TAG.dat" promotion-report "${args[@]}"
           cat promotion-report/auto-promotion.md >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
