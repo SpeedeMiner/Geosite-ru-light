@@ -1,0 +1,64 @@
+"""Toolkit admission tests, without VPN sessions or privileged execution."""
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+
+import weekly_vpn_toolkit as kit
+
+
+class ToolkitTests(unittest.TestCase):
+    def setUp(self):
+        temp=TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root=Path(temp.name)
+        self.context={"GITHUB_SHA":"a"*40,"GITHUB_RUN_ID":"123","GITHUB_RUN_ATTEMPT":"1",
+                      "GITHUB_EVENT_NAME":"schedule","pins":kit.PINS,"platform":"linux-amd64"}
+        for name in kit.FILES:
+            p=self.root/name
+            p.write_bytes(name.encode())
+            p.chmod(0o600)
+        self.context_mock=patch.object(kit,"context",return_value=self.context)
+        self.context_mock.start()
+        self.addCleanup(self.context_mock.stop)
+        self.sha=kit.create(self.root)
+
+    def test_verified_roundtrip(self):
+        kit.verify(self.root,self.sha)
+        self.assertEqual((self.root/"utls-probe").stat().st_mode & 0o777,0o700)
+        self.assertEqual((self.root/"vpn-inventory").stat().st_mode & 0o777,0o700)
+
+    def test_modified_bytes_rejected_before_execution(self):
+        (self.root/"inventory.tsv").write_bytes(b"tamper")
+        with self.assertRaisesRegex(ValueError,"bytes mismatch"):
+            kit.verify(self.root,self.sha)
+        self.assertEqual((self.root/"utls-probe").stat().st_mode & 0o111,0)
+
+    def test_wrong_run_attempt_rejected(self):
+        with patch.object(kit,"context",return_value=dict(self.context,GITHUB_RUN_ATTEMPT="2")):
+            with self.assertRaisesRegex(ValueError,"source mismatch"):
+                kit.verify(self.root,self.sha)
+
+    def test_missing_wrong_digest_and_extra_file_rejected(self):
+        for bad in (None,"b"*64):
+            with self.subTest(bad=bad),self.assertRaises(ValueError):
+                kit.verify(self.root,bad)
+        (self.root/"unexpected").touch()
+        with self.assertRaisesRegex(ValueError,"unexpected toolkit contents"):
+            kit.verify(self.root,self.sha)
+
+    def test_symlink_and_resealed_manifest_rejected(self):
+        p=self.root/"utls-probe"
+        p.unlink()
+        p.symlink_to("vpn-inventory")
+        with self.assertRaisesRegex(ValueError,"invalid toolkit file"):
+            kit.verify(self.root,self.sha)
+        p.unlink()
+        p.write_bytes(b"utls-probe")
+        m=self.root/"manifest.json"
+        record=json.loads(m.read_bytes())
+        record["context"]["GITHUB_RUN_ID"]="999"
+        m.write_bytes(kit.canonical(record))
+        with self.assertRaisesRegex(ValueError,"manifest digest mismatch"):
+            kit.verify(self.root,self.sha)
