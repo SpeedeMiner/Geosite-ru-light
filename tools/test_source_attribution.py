@@ -94,6 +94,15 @@ class AttributionTest(unittest.TestCase):
                     with patch.object(audit.subprocess,"run",side_effect=corrupted):
                         with self.assertRaisesRegex(ValueError,"differs from sequential"):
                             audit.run(root/"filter",root/"delta",baseline,"locked",workers=2,compare_sequential=True)
+                    seen.clear()
+                    def changed(args,**kwargs):
+                        reply=fake_run(args,**kwargs)
+                        if args[1]=="build" and Path(args[-1]).parent.name=="local":
+                            inputs[0].output.write_bytes(b"changed input")
+                        return reply
+                    with patch.object(audit.subprocess,"run",side_effect=changed):
+                        with self.assertRaisesRegex(ValueError,"shared attribution inputs changed"):
+                            audit.run(root/"filter",root/"delta",baseline,"locked",workers=2)
             finally:
                 os.chdir(previous)
 
