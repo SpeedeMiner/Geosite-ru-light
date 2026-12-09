@@ -169,11 +169,7 @@ def page_signals(body, headers, final_url, code):
     page.feed(raw)
     title = " ".join(" ".join(page.title).split())[:300]
     visible = " ".join(" ".join(page.visible).split())
-    markers = []
-    for label, pattern in MARKERS.items():
-        m = re.search(pattern, visible, re.I)
-        if m:
-            markers.extend(matches("html_content", [visible[max(0, m.start()-40):m.end()+40]]) )
+    markers = matches("html_content", [visible])
     u = urlsplit(final_url)
     if any(under(u.hostname or "", h) for h in PARK_HOSTS):
         markers.extend(redirect_signals(final_url))
@@ -188,7 +184,7 @@ def page_signals(body, headers, final_url, code):
         status = "SERVICE_CLOSED_SIGNAL"
     elif ids & {"expired_ru", "expired_en"}:
         status = "EXPIRED_SIGNAL"
-    elif ids & {"for_sale_en", "for_sale_ru", "parked_en", "parking_host"}:
+    elif ids & {"for_sale_en", "for_sale_ru", "parked_en", "parked_ru", "parking_host"}:
         status = "PARKING_SIGNAL"
     elif ids & {"shutdown_ru", "default_hosting", "lander_path"}:
         status = "WEAK_SIGNAL"
@@ -277,7 +273,8 @@ def probe(host, *, retry_ipv4=False, diagnostic_http=False):
                 # Exact target DNS, not inherited parent or earlier redirect hops.
                 row["confirmed_parked"] = (not diagnostic_http and 200 <= code < 300
                     and row["status"] not in {"WAF_OR_RESTRICTED", "RESPONDED"}
-                    and confirmed_parked(signals + row["markers"]))
+                    and confirmed_parked(signals + [m for m in row["markers"]
+                        if m["category"]!="http_redirect" or target!=host]))
                 break
             else:
                 row["status"] = "REDIRECT_LIMIT"

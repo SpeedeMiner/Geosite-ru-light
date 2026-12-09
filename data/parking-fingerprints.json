@@ -1,10 +1,11 @@
 {
   "schema_version": 1,
-  "description": "Read-only parking evidence, historical audit and classifier signatures; matching never authorizes a rule loss. Generic hosting and shutdown notices are not parking proof.",
+  "description": "Read-only parking evidence, historical audit and classifier signatures; matching never authorizes a rule loss. Generic hosting and shutdown notices are not parking proof. Marketplace hosts are supporting only; historical IPs may be shared.",
   "sources": [
     "docs/icq-parking-audit-2026-12-05.md",
     "tools/audit_domain_parking.py (pre-P1.1)",
-    "tools/weekly_vpn_classify.py (pre-P1.1)"
+    "tools/weekly_vpn_classify.py (pre-P1.1)",
+    "Global provider suffixes are candidate fingerprints, not live confirmation of a specific domain."
   ],
   "categories": {
     "dns_ns": {
@@ -157,6 +158,23 @@
         {
           "id": "parking_host",
           "match": "suffix",
+          "value": "parklogic.com"
+        },
+        {
+          "id": "parking_host",
+          "match": "suffix",
+          "value": "undeveloped.com"
+        }
+      ],
+      "supporting": [
+        {
+          "id": "lander_path",
+          "match": "regex",
+          "value": "/lander(?:/|$)"
+        },
+        {
+          "id": "parking_host",
+          "match": "suffix",
           "value": "dan.com"
         },
         {
@@ -172,34 +190,17 @@
         {
           "id": "parking_host",
           "match": "suffix",
-          "value": "domainmarket.com"
-        },
-        {
-          "id": "parking_host",
-          "match": "suffix",
-          "value": "parklogic.com"
-        },
-        {
-          "id": "parking_host",
-          "match": "suffix",
-          "value": "undeveloped.com"
-        },
-        {
-          "id": "parking_host",
-          "match": "suffix",
           "value": "sedo.com"
         },
         {
           "id": "parking_host",
           "match": "suffix",
           "value": "above.com"
-        }
-      ],
-      "supporting": [
+        },
         {
-          "id": "lander_path",
-          "match": "regex",
-          "value": "/lander(?:/|$)"
+          "id": "parking_host",
+          "match": "suffix",
+          "value": "domainmarket.com"
         }
       ]
     },

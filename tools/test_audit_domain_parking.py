@@ -140,3 +140,11 @@ class ParkingAuditTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+    def test_default_hosting_never_confirmed(self):
+        from parking_fingerprints import confirmed_parked
+        _,_,signals=page_signals(b"Welcome to nginx",{},"https://metricreport.ispsystem.net/",200)
+        dns_signals=dns_parking_signals(["104.219.250.37"],[{"output":"example.com. 900 IN NS ns1.expired.reg.ru."}])
+        self.assertFalse(confirmed_parked(signals+dns_signals))
+        _,_,signals=page_signals("Срок регистрации домена истёк".encode("koi8-r"),{"content-type":"text/html; charset=koi8-r"},"https://example.com/",200)
+        self.assertTrue(confirmed_parked(signals+dns_signals))

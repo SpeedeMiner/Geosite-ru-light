@@ -6,12 +6,11 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from audit_domain_parking import probe
+from audit_domain_parking import probe, EXPIRY_CANDIDATES
+from parking_fingerprints import entries
 from check_domain_registration import check, registrable, bootstrap, rdap, public_address
 
-CANDIDATES = ("showmyip.biz", "showmyip.live", "showmyip.site", "t-atm.org",
-              "whoer.live", "xn--b1aechhj6bof8g5a.site", "xn--d1abkf4ap.fun",
-              "xn--90aifd0az.shop", "xn--h1ao.site")
+CANDIDATES = tuple(EXPIRY_CANDIDATES)
 
 
 def examine(host):
@@ -55,7 +54,11 @@ def independent_registry(root, *, query=rdap, services=bootstrap, sleep=time.sle
     return attempts[-1], attempts
 
 
-EXPIRED_NS = {"ns1.expired.reg.ru.", "ns2.expired.reg.ru."}
+EXPIRED_NS = {
+    label+"."+item["value"]+"." for item in entries("dns_ns","strong")
+    if item["value"]=="expired.reg.ru" for label in ("ns1","ns2")}
+if len(EXPIRED_NS)!=2:
+    raise ValueError("missing reviewed expiry nameservers")
 REVIEWED_IDNS = {"xn--90aifd0az.shop", "xn--h1ao.site"}
 
 

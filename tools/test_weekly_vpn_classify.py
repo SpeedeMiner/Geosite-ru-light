@@ -1,5 +1,8 @@
 import unittest
-from weekly_vpn_classify import classify, valid_tls_trust
+from weekly_vpn_classify import classify, valid_tls_trust, reason_code, REASON_CODES_15
+from pathlib import Path
+import json
+from parking_fingerprints import CATEGORIES, confirmed_parked, entries
 
 def evidence(status=200,body="content",title="",headers=None,ru=False,error=""):
     return dict(host="example.com",error=error,hops=[dict(tcp=True,tls=True,tls_verified=True,
@@ -189,3 +192,36 @@ class ClassifierTest(unittest.TestCase):
         self.assertEqual(classify(ev)[0],"UNKNOWN")
         h["body_sample"]="Active API documentation"
         self.assertEqual(classify(ev)[0],"ALIVE_RU")
+
+    def test_calibration_all_reason_codes(self):
+        fixture=json.loads((Path(__file__).resolve().parents[1]/"tests/fixtures/parking-calibration-set.json").read_text())
+        self.assertEqual({case["expected"] for case in fixture["cases"]}, REASON_CODES_15)
+        for case in fixture["cases"]:
+            with self.subTest(case=case["id"]):
+                self.assertEqual(reason_code(case["evidence"],**case["context"]),case["expected"])
+                if case["expected"] not in {"confirmed_parked","registration_expired"}:
+                    self.assertNotEqual(classify(case["evidence"])[0],"PARKED")
+
+    def test_never_confirm_one_type(self):
+        self.assertFalse(entries("ip_asn","strong"))
+        for category in CATEGORIES:
+            for strength in ("strong","supporting"):
+                for count in (1,2,10):
+                    signals=[{"category":category,"strength":strength,"id":str(i)} for i in range(count)]
+                    self.assertFalse(confirmed_parked(signals))
+        self.assertFalse(confirmed_parked([
+            {"category":"html_content","strength":"supporting","id":"default_hosting"},
+            {"category":"dns_ns","strength":"strong","id":"registrar_parking_dns"}]))
+
+    def test_direct_large_head(self):
+        url="https://example.com/"
+        title="Example corporate website"
+        head=('<html><head><title>'+title+'</title><meta name="description" content="Official company website and useful service information.">'
+              '<meta property="og:title" content="'+title+'"><meta property="og:url" content="'+url+'">'
+              '<link rel="canonical" href="'+url+'"><style>'+"x"*40000)
+        ev=evidence(200,head,title=title,headers={"content-type":"text/html"})
+        ev["final_url"]=url
+        ev["hops"][0].update(url=url,truncated=True)
+        self.assertEqual(classify(ev)[0],"ALIVE_RU")
+        ev["hops"][0]["body_sample"]=head.replace(url,"https://other.example/")
+        self.assertEqual(classify(ev)[0],"UNKNOWN")

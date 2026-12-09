@@ -1,7 +1,7 @@
 """Conservative classification of bounded uTLS evidence; no rule authorization."""
 import re
 import unicodedata
-from parking_fingerprints import hop_signals, confirmed_parked
+from parking_fingerprints import hop_signals, confirmed_parked, registry_signals
 from urllib.parse import urlsplit
 
 TLS_TRUST_STORES = frozenset(("system","russian_trusted_ca"))
@@ -232,8 +232,17 @@ def reason_code(evidence, *, registration=None, reviewed_state=None):
     h = hops[-1] if hops else {}
     status = h.get("http")
     if verdict == "PARKED":
-        ids = {s["id"] for hop in hops for s in hop_signals(hop)}
-        return "registration_expired" if ids & {"expired_ru", "expired_en"} else "confirmed_parked"
+        for hop in hops:
+            signals=hop_signals(hop)
+            if not confirmed_parked(signals):
+                continue
+            ids={s["id"] for s in signals}
+            expired_delegation=any(s["category"]=="dns_ns" and
+                s["excerpt"].lower().rstrip(".").endswith(".expired.reg.ru") for s in signals)
+            expiry_proof=expired_delegation or any(s["id"]=="registry_expired" for s in registry_signals(registration,evidence.get("host")))
+            if ids & {"expired_ru","expired_en"} and expiry_proof:
+                return "registration_expired"
+        return "confirmed_parked"
     if verdict == "GEO_OR_WAF_BLOCKED":
         text = str(h.get("body_sample",""))+" "+str(h.get("title",""))
         if status == 451 or re.search(r"country|region|регион|стран",text,re.I):
@@ -242,7 +251,9 @@ def reason_code(evidence, *, registration=None, reviewed_state=None):
     if status in {401,403} and h.get("tls_verified") is True and (h.get("headers") or {}).get("www-authenticate") and not (evidence.get("error") or h.get("error")):
         return "auth_required"
     if verdict in SUCCESS:
-        if reviewed_state in {"active_irrelevant","service_migrated","ownership_changed"}:
+        if reviewed_state in {"active_irrelevant","ownership_changed"}:
+            return reviewed_state
+        if reviewed_state=="service_migrated" and reason=="corporate_https_redirect":
             return reviewed_state
         return "active_infrastructure" if verdict=="INFRA_EXPECTED" else "active_web"
     if (registration and registration.get("status")=="unregistered"
@@ -253,10 +264,11 @@ def reason_code(evidence, *, registration=None, reviewed_state=None):
                   registration.get("whois",{}).get("status")=="absent"))
             and reason=="dns_nxdomain"):
         return "unregistered"
-    if reviewed_state=="service_closed" and reason=="parking_or_default":
+    if reviewed_state=="service_closed" and reason=="parking_or_default" and any(
+            s["id"] in {"icq_shutdown","shutdown_ru"} for hop in hops for s in hop_signals(hop)):
         return "service_closed"
     if (type(status) is int and 500<=status<=599) or "timeout" in reason or reason in {"dns_error","dns_servfail"}:
         return "temporarily_unavailable"
-    if (reviewed_state=="dns_only_non_http" and reason in {"tcp_refused","tls_not_tls"}):
+    if (reviewed_state=="dns_only_non_http" and reason in {"tcp_refused","tls_not_tls"} and (h.get("ipv4") or h.get("ipv6") or h.get("ip"))):
         return "dns_only_non_http"
     return "unknown"

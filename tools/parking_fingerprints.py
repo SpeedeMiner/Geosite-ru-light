@@ -2,6 +2,7 @@
 import json
 import re
 from pathlib import Path
+from html.parser import HTMLParser
 from urllib.parse import urlsplit
 
 CATEGORIES = frozenset(("dns_ns", "dns_cname", "ip_asn", "http_redirect",
@@ -65,6 +66,44 @@ def confirmed_parked(signals):
     return (len({s["category"] for s in usable}) >= 2
             and bool(strong & {"html_content", "http_redirect"}))
 
+class VisiblePage(HTMLParser):
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.hidden = []
+        self.parts = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag in {"script","style","template","noscript"}:
+            self.hidden.append(tag)
+
+    def handle_endtag(self, tag):
+        if self.hidden and tag == self.hidden[-1]:
+            self.hidden.pop()
+
+    def handle_data(self, data):
+        if not self.hidden:
+            self.parts.append(data)
+
+def page_markers(text, title=""):
+    page = VisiblePage()
+    page.feed(text[:65536])
+    visible = " ".join((" ".join(page.parts)+" "+title).split())
+    signals = matches("html_content", [visible])
+    # Script-only redirects are weak and never count towards confirmation.
+    signals.extend(s for s in matches("html_content", [text[:65536]])
+                   if s["id"] == "lander_script" and s not in signals)
+    return signals
+
+def registry_signals(registration, host):
+    # An independently checked registry result must refer to the exact apex.
+    if not isinstance(registration, dict) or registration.get("registrable_domain") != host:
+        return []
+    rdap = registration.get("rdap")
+    if not isinstance(rdap, dict) or rdap.get("status") != "registered":
+        return []
+    statuses = rdap.get("domain_status", [])
+    return matches("registry_status", statuses) if isinstance(statuses,list) else []
+
 def hop_signals(h):
     signals = []
     for category in ("dns_ns", "dns_cname"):
@@ -82,7 +121,7 @@ def hop_signals(h):
     if status in {301, 302, 303, 307, 308}:
         signals.extend(redirect_signals(headers.get("location", "")))
     if type(status) is int and 200 <= status < 300:
-        signals.extend(matches("html_content", [str(h.get("title", ""))+"\n"+str(h.get("body_sample", ""))[:65536]]))
+        signals.extend(page_markers(str(h.get("body_sample", "")), str(h.get("title", ""))))
     if isinstance(h.get("san"), list):
         signals.extend(matches("tls_cert", h["san"]))
     return signals
