@@ -15,11 +15,11 @@ from build_geosite_srs import parse_dat
 from routing_assertions import matches
 from weekly_vpn_plan import valid_host, compacted, BATCH_SIZE, DAILY_CANDIDATE_CAP, DAILY_PLAN_CAP
 from weekly_run import weekly_report, manual_full
+from weekly_vpn_partition import POLICY, balanced_batches, FIELDS
 from persist_domain_verification import REF, remote_sha, git, load_state, BOT, MESSAGE
 
 MAX_QUEUE=2000
 MAX_NEW=40
-FIELDS=["cohort","type","rule","host","url","markers","source"]
 ALLOWED_REASONS={"corporate_san_or_seed","trusted_external_ru_feed","direct_traffic_candidate","ru_asn_ip"}
 
 def excluded_names(root=Path(".")):
@@ -215,8 +215,11 @@ def main():
         (a.output/"core.txt").write_bytes((a.corporate/"core.txt").read_bytes())
         (a.output/"policy.tsv").write_bytes((a.corporate/"policy.tsv").read_bytes())
         (a.output/"geosite_RU_geoip_upstream.json").write_text(json.dumps(proof))
-    for i in range(out["batch_count"]):
-        rows=out["targets"][i*BATCH_SIZE:(i+1)*BATCH_SIZE]
+    batches=balanced_batches(out["targets"])
+    if len(batches)!=out["batch_count"]:
+        raise ValueError("effective plan batch count mismatch")
+    out["batch_policy"]=POLICY
+    for i,rows in enumerate(batches):
         with (a.output/f"batch-{i:03d}.tsv").open("w",newline="") as stream:
             writer=csv.DictWriter(stream,fieldnames=FIELDS,delimiter="\t",extrasaction="ignore")
             writer.writeheader();writer.writerows(rows)
