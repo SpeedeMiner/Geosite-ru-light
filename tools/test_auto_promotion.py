@@ -6,7 +6,7 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 import unittest
 from datetime import date,datetime,timedelta,timezone
-from apply_auto_promotion import plan,push_transaction,digest,MAIN,REF,mark_applied,apply_files
+from apply_auto_promotion import plan,digest,MAIN,REF,mark_applied,apply_files
 from routing_assertions import CATEGORIES
 
 WEEK=date(2026,12,14)
@@ -99,34 +99,6 @@ class PromotionTest(unittest.TestCase):
         self.assertEqual(len(proposal(s,c)["exclusions"]),1)
         r["registration"]["dns"]["answers"][1]["aa"]=False
         self.assertFalse(proposal(s,c)["exclusions"])
-    def test_main_failure_never_marks_state(self):
-        s=state("api.example.net");receipt=proposal(s);calls=[]
-        refs={MAIN:BASE,REF:TIP}
-        def fail(*args,**kwargs):
-            calls.append(args)
-            raise RuntimeError("main push rejected")
-        def no_state(*args):
-            self.fail("state commit created before main")
-        env={"GITHUB_REF":MAIN,"GITHUB_EVENT_NAME":"schedule"}
-        with patch.dict(os.environ,env):
-            with self.assertRaises(RuntimeError):push_transaction(BASE,TIP,NEW,s,receipt,get_ref=refs.get,push_git=fail,make_state=no_state)
-        self.assertEqual(len(calls),1)
-        self.assertEqual(s["domains"]["api.example.net"]["quarantine_status"],"ready_for_promotion")
-    def test_success_order_and_pr_refusal(self):
-        s=state("api.example.net");receipt=proposal(s);calls=[];refs={MAIN:BASE,REF:TIP}
-        def push(*args,**kwargs):
-            commit,ref=args[2].split(":",1);calls.append(ref);refs[ref]=commit
-        def make(tip,updated):
-            self.assertEqual(refs[MAIN],NEW)
-            self.assertEqual(updated["domains"]["api.example.net"]["applied_commit"],NEW)
-            return "e"*40
-        with patch.dict(os.environ,{"GITHUB_REF":MAIN,"GITHUB_EVENT_NAME":"pull_request"}):
-            with self.assertRaises(ValueError):push_transaction(BASE,TIP,NEW,s,receipt,get_ref=refs.get,push_git=push,make_state=make)
-        self.assertEqual(calls,[])
-        with patch.dict(os.environ,{"GITHUB_REF":MAIN,"GITHUB_EVENT_NAME":"schedule"}):
-            self.assertEqual(push_transaction(BASE,TIP,NEW,s,receipt,get_ref=refs.get,push_git=push,make_state=make),"e"*40)
-        self.assertEqual(calls,[MAIN,REF])
-
     def test_real_git_transaction_and_dry_run(self):
         import subprocess
         from unittest.mock import patch
@@ -281,7 +253,7 @@ class PromotionTest(unittest.TestCase):
                  patch("apply_auto_promotion.snapshot",return_value=(saved,tip)), \
                  patch("apply_auto_promotion.remote_sha") as refs, \
                  patch("apply_auto_promotion.plan") as planner, \
-                 patch("apply_auto_promotion.push_transaction") as push, \
+                 patch("apply_auto_promotion.journal.apply_active") as push, \
                  patch("apply_auto_promotion.publish_validated") as publish:
                 clock.now.return_value=datetime.combine(WEEK,datetime.min.time(),tzinfo=timezone.utc)
                 with self.assertRaises(ValueError):
