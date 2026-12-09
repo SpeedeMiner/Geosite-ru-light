@@ -62,6 +62,25 @@ class ParkingAuditTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             allowed_url("http://example.com/")
 
+    def test_registry_retry_keeps_confirmation_strict(self):
+        from audit_parking_followup import independent_registry
+        from unittest.mock import Mock
+        query = Mock(side_effect=[{"status": "inconclusive"}, {"status": "registered"}])
+        sleep = Mock()
+        result, attempts = independent_registry("example.com", query=query, services=lambda: {}, sleep=sleep)
+        self.assertEqual(result["status"], "registered")
+        self.assertEqual(len(attempts), 2)
+        sleep.assert_called_once_with(2)
+        for status in ("absent", "no_bootstrap"):
+            query = Mock(return_value={"status": status})
+            result, attempts = independent_registry("example.com", query=query, services=lambda: {}, sleep=Mock())
+            self.assertEqual(result["status"], status)
+            self.assertEqual(len(attempts), 1)
+        query = Mock(return_value={"status": "inconclusive"})
+        result, attempts = independent_registry("example.com", query=query, services=lambda: {}, sleep=Mock())
+        self.assertEqual(result["status"], "inconclusive")
+        self.assertEqual(len(attempts), 3)
+
     def test_non_success_and_weak_signals(self):
         self.assertEqual(page_signals(b"this domain is for sale", {}, "https://example.com/", 403)[0], "WAF_OR_RESTRICTED")
         self.assertEqual(page_signals(b"Live", {}, "https://example.com/lander", 200)[0], "WEAK_SIGNAL")

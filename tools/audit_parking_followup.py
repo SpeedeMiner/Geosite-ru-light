@@ -2,6 +2,7 @@
 """Second-pass evidence for expiry candidates, never edits policy."""
 import json
 import subprocess
+import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -38,6 +39,22 @@ def examine(host):
     return row
 
 
+def independent_registry(root, *, query=rdap, services=bootstrap, sleep=time.sleep):
+    """Retry transient registry failures; never accept an unconfirmed result."""
+    attempts = []
+    for delay in (0, 2, 5):
+        if delay:
+            sleep(delay)
+        try:
+            result = query(root, services())
+        except (OSError, ValueError, TimeoutError) as exc:
+            result = {"status": "inconclusive", "error": type(exc).__name__}
+        attempts.append(result)
+        if result.get("status") in ("registered", "absent", "no_bootstrap"):
+            break
+    return attempts[-1], attempts
+
+
 def main():
     # Registry functions use signal deadlines, so run them in the main thread.
     with ThreadPoolExecutor(max_workers=7) as pool:
@@ -48,7 +65,7 @@ def main():
             root = registrable(host)
             row["registration"] = check(host)
             if root:
-                row["independent_rdap"] = rdap(root, bootstrap())
+                row["independent_rdap"], row["independent_rdap_attempts"] = independent_registry(root)
         except Exception as exc:
             row["registration_error"] = type(exc).__name__
         print(json.dumps(row, ensure_ascii=False), flush=True)

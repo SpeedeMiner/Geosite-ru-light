@@ -69,3 +69,16 @@ diagnostic evidence for registrar parking signals, no HTTP redirects,
 no TLS bypass, no changes to registry confirmation or retirement policy.
 Tests cover exact supplied notice, encoding, fallback and HTTP isolation.
 New CI pending; production remote recovery proof still outstanding.
+
+### Live expiry follow-up, 2026-12-09
+Run 48311449697: full audit passed (8 tests), build, source-lock and
+watchdog passed. Independent registry follow-up failed on transient RDAP.
+The new HTTP diagnostics successfully retrieved the exact REG.RU expiry
+notice from apex 194.67.71.111 (HTTP 200, 10707 bytes) and www
+194.67.71.27 (HTTP 200, 10815 bytes); both expired_ru / EXPIRED_SIGNAL.
+Strict HTTPS failed on both. Prior run 48309347270 attempt 2 confirmed
+registered via https://rdap.gmoregistry.net/rdap/domain/xn--90aifd0az.shop.
+The domain and its U-label are already in main's reviewed retirement
+registry; this follow-up does not alter exclusion policy. Add bounded
+RDAP retry (0, 2, 5 s delays), preserving every attempt and the strict
+registered-only gate. No fallback from page text to registry status.
