@@ -291,7 +291,7 @@ jobs:
           echo "Filter compiled and policy-tested successfully."
 
       - name: Shadow State codec round-trip against pinned historical State
-        if: github.event_name == 'pull_request' && (github.head_ref == 'integration/r10-vpn-state' || github.head_ref == 'feat/r7-lossless-state-codec' || github.head_ref == 'feat/r7-state-reader-compat' || contains(github.event.pull_request.labels.*.name, 'state-codec-test'))
+        if: github.event_name == 'pull_request' && (github.head_ref == 'integration/r10-build-core' || github.head_ref == 'integration/r10-vpn-state' || github.head_ref == 'feat/r7-lossless-state-codec' || github.head_ref == 'feat/r7-state-reader-compat' || contains(github.event.pull_request.labels.*.name, 'state-codec-test'))
         run: |
           set -euo pipefail
           pinned=27681088c073ec6f018919c1748d0a0f8350da27
