@@ -1,8 +1,12 @@
 name: Build Ultimate Light RU Geosite (Optimized v11.21)
 
 concurrency:
-  group: build-ultimate-light-ru-geosite
-  # Never cancel a run that may be halfway through publishing; queue instead.
+  # Keep the existing production lock across upgrades. PRs are read-only and
+  # use their own per-PR group, independent of push/schedule/manual writers.
+  group: ${{ github.event_name == 'pull_request' && format('build-ultimate-light-ru-geosite-pr-{0}', github.event.pull_request.number) || 'build-ultimate-light-ru-geosite' }}
+  # Retain pending runs instead of replacing them (up to GitHub's queue limit).
+  # queue:max cannot be combined with cancel-in-progress:true.
+  queue: max
   cancel-in-progress: false
 
 on:
@@ -26,6 +30,7 @@ on:
       # Audit policy and comparator changes must also trigger PR checks.
       - "data/**"
       - "tools/**"
+      - "internal/**"
       - "tests/**"
       - "docs/**"
       - "go.mod"
@@ -41,6 +46,7 @@ on:
       - "local/**"
       - "data/**"
       - "tools/**"
+      - "internal/**"
       - "tests/**"
       - "go.mod"
       - "go.sum"
@@ -61,6 +67,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     outputs:
+      vpn_research_enabled: ${{ steps.vpn_mode.outputs.enabled }}
       cycle_date: ${{ steps.vpn_plan.outputs.cycle_date }}
       live_fresh: ${{ steps.source_downloads.outputs.all_tier2_fresh }}
       vpn_batches: ${{ steps.vpn_plan.outputs.batches }}
@@ -134,6 +141,8 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+          # PR merge commit + both parents for the targeted replay regression.
+          fetch-depth: 2
 
       - name: Report configured promotion mode (read-only)
         env:
@@ -147,6 +156,16 @@ jobs:
         run: |
           echo "::error::full_weekly_run and promotion_publish_only are mutually exclusive"
           exit 1
+
+      - name: Verify additions to numbered recovery registry
+        if: github.event_name == 'pull_request'
+        run: |
+          set -euo pipefail
+          git rev-parse --verify HEAD^2 >/dev/null
+          base="$(mktemp)"
+          trap 'rm -f "$base"' EXIT
+          git show HEAD^1:data/geosite-recovery-releases.json > "$base"
+          python3 tools/verify_recovery_registry_update.py "$base"
 
       - name: Read reviewed source revisions
         id: input_lock
@@ -224,6 +243,27 @@ jobs:
 
           sha256sum "$OUTPUT_FILE" > "$OUTPUT_SHA_FILE"
           cat "$OUTPUT_SHA_FILE"
+
+      - name: Verify current locked input recovery on relevant PRs
+        if: github.event_name == 'pull_request'
+        run: |
+          set -euo pipefail
+          # actions/checkout uses the PR merge commit. Compare to its base parent,
+          # not to a mutable main ref. A missing parent or failed diff is fatal.
+          git rev-parse --verify HEAD^2 >/dev/null
+          if git diff --quiet HEAD^1 HEAD -- \
+            .github/workflows/blank.yml go.mod go.sum internal/ data/ local/ \
+            tools/ru-geosite-filter/ tools/build_geosite_dat.sh \
+            tools/build_ru_category_manifest.py tools/fetch_geosite_sources.py \
+            tools/locked_geosite_inputs.py tools/geosite_input_archive.py \
+            tools/stage_geosite_rollback.py tools/verify_numbered_geosite_recovery.py \
+            tools/test_verify_numbered_geosite_recovery.py tools/test_geosite_recovery.py; then
+            echo "No recovery-relevant changes; offline replay not needed."
+          else
+            result=$?
+            test "$result" -eq 1
+            python3 tools/verify_numbered_geosite_recovery.py replay-current
+          fi
 
       # ------------------------------------------------------------
       # 9b. Reproducible semantic delta against the currently published DAT.
@@ -346,9 +386,17 @@ jobs:
             geosite_RU.dat
             geosite_RU.dat.sha256sum
 
+      # One read-only research entrypoint; production write jobs keep their own guards.
+      - name: Determine VPN research eligibility
+        id: vpn_mode
+        if: ${{ !cancelled() && steps.semantic_gate.outcome == 'success' }}
+        env:
+          VPN_RESEARCH_ENABLED: ${{ ((github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main')) || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (github.head_ref == 'feat/vpn-classifier-calibration-canary' || github.head_ref == 'feat/utls-russian-trusted-ca' || github.head_ref == 'feat/daily-full-pipeline' || github.head_ref == 'fix/vpn-asn-selection-budget' || github.head_ref == 'fix/daily-approved-publication' || startsWith(github.head_ref, 'automation/weekly-vpn-') || contains(github.event.pull_request.labels.*.name, 'vpn-live-test')))) }}
+        run: echo "enabled=$VPN_RESEARCH_ENABLED" >> "$GITHUB_OUTPUT"
+
       - name: Plan daily VPN evidence checks
         id: vpn_plan
-        if: ${{ !cancelled() && steps.semantic_gate.outcome == 'success' && ((github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main')) || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (github.head_ref == 'feat/vpn-classifier-calibration-canary' || github.head_ref == 'feat/utls-russian-trusted-ca' || github.head_ref == 'feat/daily-full-pipeline' || github.head_ref == 'fix/vpn-asn-selection-budget' || github.head_ref == 'fix/daily-approved-publication' || startsWith(github.head_ref, 'automation/weekly-vpn-') || contains(github.event.pull_request.labels.*.name, 'vpn-live-test')))) }}
+        if: ${{ !cancelled() && steps.semantic_gate.outcome == 'success' && steps.vpn_mode.outputs.enabled == 'true' }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -599,7 +647,7 @@ jobs:
 
   weekly-vpn-plan:
     needs: [build, corporate-audit]
-    if: ${{ !cancelled() && needs.build.result == 'success' && needs.corporate-audit.result != 'failure' && needs.corporate-audit.result != 'cancelled' && needs.build.outputs.vpn_batches != '' && ((github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main')) || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (github.head_ref == 'feat/vpn-classifier-calibration-canary' || github.head_ref == 'feat/utls-russian-trusted-ca' || github.head_ref == 'feat/daily-full-pipeline' || github.head_ref == 'fix/vpn-asn-selection-budget' || github.head_ref == 'fix/daily-approved-publication' || startsWith(github.head_ref, 'automation/weekly-vpn-') || contains(github.event.pull_request.labels.*.name, 'vpn-live-test')))) }}
+    if: ${{ !cancelled() && needs.build.result == 'success' && needs.corporate-audit.result != 'failure' && needs.corporate-audit.result != 'cancelled' && needs.build.outputs.vpn_batches != '' && needs.build.outputs.vpn_research_enabled == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -650,7 +698,7 @@ jobs:
   weekly-vpn-measure:
     # Review-only: read-only token, no release privileges, pinned existing VPN tools.
     needs: [build, weekly-vpn-plan]
-    if: ${{ !cancelled() && needs.weekly-vpn-plan.outputs.has_targets == 'true' && ((github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main')) || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (github.head_ref == 'feat/vpn-classifier-calibration-canary' || github.head_ref == 'feat/utls-russian-trusted-ca' || github.head_ref == 'feat/daily-full-pipeline' || github.head_ref == 'fix/vpn-asn-selection-budget' || startsWith(github.head_ref, 'automation/weekly-vpn-') || contains(github.event.pull_request.labels.*.name, 'vpn-live-test')))) }}
+    if: ${{ !cancelled() && needs.weekly-vpn-plan.outputs.has_targets == 'true' && needs.build.outputs.vpn_research_enabled == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     permissions:
@@ -741,7 +789,7 @@ jobs:
 
   weekly-vpn-collect:
     needs: [build, weekly-vpn-plan, weekly-vpn-measure]
-    if: ${{ !cancelled() && needs.weekly-vpn-plan.outputs.has_targets == 'true' && ((github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main')) || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (github.head_ref == 'feat/vpn-classifier-calibration-canary' || github.head_ref == 'feat/utls-russian-trusted-ca' || github.head_ref == 'feat/daily-full-pipeline' || github.head_ref == 'fix/vpn-asn-selection-budget' || startsWith(github.head_ref, 'automation/weekly-vpn-') || contains(github.event.pull_request.labels.*.name, 'vpn-live-test')))) }}
+    if: ${{ !cancelled() && needs.weekly-vpn-plan.outputs.has_targets == 'true' && needs.build.outputs.vpn_research_enabled == 'true' }}
     runs-on: ubuntu-24.04
     permissions:
       contents: read

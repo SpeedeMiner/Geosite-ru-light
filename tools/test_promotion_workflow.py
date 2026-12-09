@@ -17,35 +17,50 @@ def job_condition(job):
 class PromotionWorkflowTest(unittest.TestCase):
     def condition(self, expression, event, *, full=False, publish_only=False,
                   ref="refs/heads/main", same_repo=True, labels=(), cancelled=False,
-                  results=None, targets="true"):
+                  results=None, targets="true", head_ref="fix/isolate-manual-auto-promotion",
+                  semantic_outcome="success", vpn_batches="[1]", mode_output=None):
         results = results or {}
         values = {
             "github.event_name": event,
             "inputs.full_weekly_run": full,
             "inputs.promotion_publish_only": publish_only,
             "github.ref": ref,
-            "github.head_ref": "fix/isolate-manual-auto-promotion",
+            "github.head_ref": head_ref,
             "github.event.pull_request.head.repo.full_name": "owner/repo" if same_repo else "fork/repo",
             "github.repository": "owner/repo",
             "github.event.pull_request.labels.*.name": labels,
-            "steps.semantic_gate.outcome": "success",
-            "needs.build.outputs.vpn_batches": "[1]",
+            "steps.semantic_gate.outcome": semantic_outcome,
+            "needs.build.outputs.vpn_batches": vpn_batches,
             "needs.weekly-vpn-plan.outputs.has_targets": targets,
         }
         for job in ("build", "publish", "post-publish", "corporate-audit", *VPN_JOBS):
             values[f"needs.{job}.result"] = results.get(job, "success")
-        expression = expression.removeprefix("${{ ").removesuffix(" }}")
-        expression = re.sub(r"[a-zA-Z][\w.*-]*(?:\.[\w.*-]+)+",
-                            lambda match: repr(values[match[0]]), expression)
-        expression = expression.replace("&&", " and ").replace("||", " or ")
-        expression = re.sub(r"!(?!=)", " not ", expression)
+
         functions = {
             "cancelled": lambda: cancelled,
             "always": lambda: True,
             "startsWith": lambda value, prefix: value.startswith(prefix),
             "contains": lambda values, value: value in values,
         }
-        return eval(expression.strip(), {"__builtins__": {}}, functions)
+        def evaluate(expr):
+            expr = expr.removeprefix("${{ ").removesuffix(" }}")
+            expr = re.sub(r"[a-zA-Z][\w.*-]*(?:\.[\w.*-]+)+",
+                          lambda match: repr(values[match[0]]), expr)
+            expr = expr.replace("&&", " and ").replace("||", " or ")
+            expr = re.sub(r"!(?!=)", " not ", expr)
+            return eval(expr.strip(), {"__builtins__": {}}, functions)
+
+        # Model the actual step's eligibility expression and its string output.
+        # This evaluator tests the workflow's explicit predicates, not GitHub's
+        # complete expression engine or implicit job-status semantics.
+        mode = re.search(r"^          VPN_RESEARCH_ENABLED: (.+)$", WORKFLOW, re.M)[1]
+        mode_if = re.search(r"id: vpn_mode\n        if: (.+)", WORKFLOW)[1]
+        enabled = str(bool(evaluate(mode))).lower() if evaluate(mode_if) else ""
+        if mode_output is not None:
+            enabled = mode_output
+        values["steps.vpn_mode.outputs.enabled"] = enabled
+        values["needs.build.outputs.vpn_research_enabled"] = enabled
+        return evaluate(expression)
 
     def test_vpn_entrypoints(self):
         conditions = [re.search(r"id: vpn_plan\n        if: (.+)", WORKFLOW)[1]]
@@ -65,6 +80,53 @@ class PromotionWorkflowTest(unittest.TestCase):
             ):
                 with self.subTest(expression=expression, event=event, options=options):
                     self.assertEqual(self.condition(expression, event, **options), expected)
+
+    def test_all_research_branches_share_entrypoint_without_pr_writes(self):
+        base = re.search(r"id: vpn_plan\n        if: (.+)", WORKFLOW)[1]
+        readers = [base] + [job_condition(job) for job in VPN_JOBS[:-1]]
+        branches = (
+            "feat/vpn-classifier-calibration-canary", "feat/utls-russian-trusted-ca",
+            "feat/daily-full-pipeline", "fix/vpn-asn-selection-budget",
+            "fix/daily-approved-publication", "automation/weekly-vpn-fixture",
+        )
+        for branch in branches + ("ordinary-feature",):
+            for same_repo in (True, False):
+                for labels in ((), ("vpn-live-test",)):
+                    expected = same_repo and (branch in branches or bool(labels))
+                    opts = dict(head_ref=branch, same_repo=same_repo, labels=labels)
+                    with self.subTest(**opts):
+                        for expression in readers:
+                            self.assertEqual(self.condition(expression, "pull_request", **opts), expected)
+                        for job in ("weekly-vpn-quarantine", "auto-promotion"):
+                            self.assertFalse(self.condition(job_condition(job), "pull_request", **opts))
+
+    def test_research_fails_closed_and_collects_failed_measurements(self):
+        base = re.search(r"id: vpn_plan\n        if: (.+)", WORKFLOW)[1]
+        readers = [base] + [job_condition(job) for job in VPN_JOBS[:-1]]
+        for expression in readers:
+            self.assertFalse(self.condition(expression, "schedule", cancelled=True))
+            self.assertFalse(self.condition(expression, "schedule", semantic_outcome="failure"))
+            self.assertFalse(self.condition(expression, "schedule", mode_output=""))
+            self.assertFalse(self.condition(expression, "schedule", mode_output="false"))
+        self.assertFalse(self.condition(job_condition("weekly-vpn-plan"), "schedule", vpn_batches=""))
+        for result in ("failure", "cancelled"):
+            self.assertFalse(self.condition(job_condition("weekly-vpn-plan"), "schedule",
+                                            results={"corporate-audit": result}))
+        for job in ("weekly-vpn-measure", "weekly-vpn-collect"):
+            self.assertFalse(self.condition(job_condition(job), "schedule", targets="false"))
+        self.assertTrue(self.condition(job_condition("weekly-vpn-collect"), "schedule",
+                                       results={"weekly-vpn-measure": "failure"}))
+        self.assertFalse(self.condition(job_condition("weekly-vpn-quarantine"), "schedule",
+                                        results={"weekly-vpn-measure": "failure"}))
+
+    def test_main_ci_covers_internal_packages(self):
+        for event in ("pull_request", "push"):
+            body = re.search(rf"^  {event}:\n(.*?)(?=^  [\w-]+:|^\w+:|\Z)",
+                             WORKFLOW, re.M | re.S)[1]
+            paths = re.search(r"^    paths:\n((?:      - .+\n|      #.*\n)+)", body, re.M)[1]
+            self.assertIn('      - "internal/**"', paths, event)
+        self.assertIn('vpn_research_enabled: ${{ steps.vpn_mode.outputs.enabled }}', WORKFLOW)
+        self.assertEqual(WORKFLOW.count("VPN_RESEARCH_ENABLED: "), 1)
 
     def test_full_cycles_require_all_vpn_jobs_to_succeed(self):
         expression = job_condition("auto-promotion")
