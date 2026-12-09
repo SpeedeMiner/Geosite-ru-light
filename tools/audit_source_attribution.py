@@ -7,7 +7,7 @@ only its positive RU inputs, not its sixteen protected output categories.
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 import time
-from hashlib import sha256
+from hashlib import sha256, file_digest
 import json
 import os
 from pathlib import Path
@@ -45,7 +45,23 @@ def varint(n):
 def field(n,data):
     return varint(n*8+2)+varint(len(data))+data
 
-def run(filter_bin,delta_bin,baseline,mode,*,workers=2,compare_sequential=False):
+def shared_identity(paths):
+    """Bind actual shared inputs, including the binary and implicit local rules."""
+    result={}
+    for path in sorted(set(Path(p).resolve() for p in paths)):
+        before=path.stat()
+        if not path.is_file():
+            raise ValueError("nonregular attribution input: "+str(path))
+        with path.open("rb") as stream:
+            sha=file_digest(stream,"sha256").hexdigest()
+        after=path.stat()
+        if (before.st_size,before.st_mtime_ns,before.st_ino)!=(after.st_size,after.st_mtime_ns,after.st_ino):
+            raise ValueError("attribution input changed while hashing: "+str(path))
+        result[str(path)]=(after.st_size,sha)
+    return result
+
+
+def run(filter_bin,delta_bin,baseline,mode,*,workers=2,compare_sequential=False,reuse=True):
     if type(workers) is not int or not 1 <= workers <= 4:
         raise ValueError('attribution workers must be in 1..4')
     original=parse_dat(baseline)
@@ -74,7 +90,18 @@ def run(filter_bin,delta_bin,baseline,mode,*,workers=2,compare_sequential=False)
         no_dat.write_bytes(field(1,field(1,b"category-ru")))
         no_text=tmp/"empty-positive.txt"
         no_text.write_text("domain:attribution-placeholder.ru\n")
-        def build(omit, directory):
+        # The only implicit data reads by the Go builder are local/categories
+        # and the approved manifest; all remaining inputs are positional.
+        category_dir=Path("local/categories")
+        implicit=list(category_dir.rglob("*")) if category_dir.exists() else []
+        shared=[filter_bin,delta_bin,baseline,manifest,hydra,local,block,v2fly,
+                Path(env["RU_APPROVED_MANIFEST"]),research_only,no_dat,no_text,*inputs.values(),
+                *(p for p in implicit if not p.is_dir())]
+        before=shared_identity(shared)
+        control_key=None
+        control_bytes=None
+
+        def build(omit, directory, allow_reuse=False):
             directory.mkdir()
             task_env=dict(env,RU_SUPPRESSED_ROOTS_REPORT=str(directory/"suppressed.tsv"))
             selected=directory/"manifest.txt"
@@ -88,17 +115,26 @@ def run(filter_bin,delta_bin,baseline,mode,*,workers=2,compare_sequential=False)
             texts=[str(no_text if omit==name else inputs[name]) for name in TEXT_NAMES]
             args=dats+[texts[0],str(selected),str(hydra),str(merged),str(block),
                        texts[1],texts[2],str(directory/"new-sources.txt"),str(output)]
+            # Paths of generated inputs may differ; their exact bytes must
+            # match. Every other positional input is the same shared file,
+            # and all shared bytes are checked again before returning a report.
+            key=(tuple(dats),tuple(texts),selected.read_bytes(),merged.read_bytes(),
+                 str(hydra),str(block),env["RU_APPROVED_MANIFEST"],env["MIN_RU_RULES"])
+            if allow_reuse and control_key==key:
+                output.write_bytes(control_bytes)
+                return output,key,True
             proc=subprocess.run([str(filter_bin),"build",*args],env=task_env,check=False,
                                 capture_output=True,text=True,timeout=90)
             if proc.returncode:
                 raise RuntimeError("ablation "+str(omit)+": "+proc.stderr[-1600:])
-            return output
-        control=build(None,tmp/"control")
-        if control.read_bytes()!=baseline_bytes:
+            return output,key,False
+        control,control_key,_=build(None,tmp/"control")
+        control_bytes=control.read_bytes()
+        if control_bytes!=baseline_bytes:
             raise ValueError("attribution control does not reproduce baseline bytes")
         total=sum(len(v) for v in original["RU"].values())
-        def measure(name, directory):
-            output=build(name,directory)
+        def measure(name, directory, allow_reuse):
+            output,_,hit=build(name,directory,allow_reuse)
             categories=parse_dat(output)
             protected=all(categories.get(c)==original[c] for c in original if c!="RU") and set(categories)==set(original)
             lost=delta(original["RU"],categories["RU"])
@@ -118,28 +154,34 @@ def run(filter_bin,delta_bin,baseline,mode,*,workers=2,compare_sequential=False)
                      protected_identical=protected,typed_identical=exact,
                      dat_identical=output.read_bytes()==baseline_bytes,
                      lost=lost,added=added)
-            return row,digest(output)
+            return row,digest(output),hit
 
-        def batch(count, label):
+        def batch(count, label, allow_reuse):
             directory=tmp/label
             directory.mkdir()
             start=time.perf_counter()
             if count==1:
-                result=[measure(name,directory/name) for name in NAMES]
+                result=[measure(name,directory/name,allow_reuse) for name in NAMES]
             else:
                 with ThreadPoolExecutor(max_workers=count) as pool:
-                    result=list(pool.map(lambda name:measure(name,directory/name),NAMES))
+                    result=list(pool.map(lambda name:measure(name,directory/name,allow_reuse),NAMES))
             elapsed=time.perf_counter()-start
             print(f"ATTRIBUTION_TIMING {mode} {label} workers={count} ablations={len(result)} seconds={elapsed:.3f}",flush=True)
-            return result,elapsed
+            hits=[row["source"] for row,_,hit in result if hit]
+            print(f"ATTRIBUTION_REUSE {mode} {label} hits={len(hits)} sources={','.join(hits)}",flush=True)
+            return [(row,sha) for row,sha,_ in result],elapsed
 
         # Preserve report schema/order; compare all rows and exact DAT digests.
-        result,parallel_time=batch(workers,"primary")
+        result,parallel_time=batch(workers,"primary",reuse)
         if compare_sequential:
-            serial,serial_time=batch(1,"reference")
+            serial,serial_time=batch(1,"reference",False)
             if result!=serial:
                 raise ValueError("parallel attribution differs from sequential reference")
             print(f"ATTRIBUTION_EQUIVALENT {mode} {len(result)}/{len(NAMES)} report rows and DAT digests; speedup={serial_time/max(parallel_time,1e-9):.3f}",flush=True)
+        after_implicit=list(category_dir.rglob("*")) if category_dir.exists() else []
+        after_shared=[p for p in shared if p not in implicit]+[p for p in after_implicit if not p.is_dir()]
+        if shared_identity(after_shared)!=before:
+            raise ValueError("shared attribution inputs changed during evaluation")
         rows=[row for row,_ in result]
         for row in rows:
             print(f"ATTRIBUTION {mode} {row['source']} lost={row['ru_lost']} added={row['ru_added']} typed_identical={str(row['typed_identical']).lower()} protected={str(row['protected_identical']).lower()}",flush=True)
@@ -157,9 +199,10 @@ def main():
     p.add_argument("output",type=Path)
     p.add_argument("--workers",type=int,choices=range(1,5),default=2)
     p.add_argument("--compare-sequential",action="store_true")
+    p.add_argument("--no-reuse",action="store_true")
     a=p.parse_args()
     result=run(a.filter.resolve(),a.delta.resolve(),a.baseline.resolve(),a.mode,
-               workers=a.workers,compare_sequential=a.compare_sequential)
+               workers=a.workers,compare_sequential=a.compare_sequential,reuse=not a.no_reuse)
     a.output.write_text(json.dumps(result,indent=2,sort_keys=True)+"\n")
 
 if __name__=="__main__":
