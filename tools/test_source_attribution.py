@@ -31,6 +31,8 @@ class AttributionTest(unittest.TestCase):
                     ("RU_APPROVED_MANIFEST","approved"))}
                 for path in files.values():
                     path.write_text("fixture\n")
+                manifest="".join(name+"|category-ru\n" for name in audit.DAT_NAMES[1:] if name!="digne")
+                files["CATEGORY_FILE"].write_text(manifest)
                 (root/"v2fly-corporate-extra-domains.txt").write_text("fixture\n")
                 baseline=root/"baseline.dat"
                 baseline.write_bytes(b"control")
@@ -84,13 +86,13 @@ class AttributionTest(unittest.TestCase):
                             Path(args[-1]).write_bytes(b"different bytes")
                         return reply
                     seen.clear()
-                    files["CATEGORY_FILE"].write_text("digne|category-ru\n")
+                    files["CATEGORY_FILE"].write_text(manifest+"digne|category-ru\n")
                     # Digne now changes the selected manifest, so its primary
                     # build must execute, not use the cached control.
                     audit.run(root/"filter",root/"delta",baseline,"locked",workers=2,compare_sequential=True)
                     self.assertEqual(len(seen),1+2*len(audit.NAMES))
                     seen.clear()
-                    files["CATEGORY_FILE"].write_text("fixture\n")
+                    files["CATEGORY_FILE"].write_text(manifest)
                     with patch.object(audit.subprocess,"run",side_effect=corrupted):
                         with self.assertRaisesRegex(ValueError,"differs from sequential"):
                             audit.run(root/"filter",root/"delta",baseline,"locked",workers=2,compare_sequential=True)
