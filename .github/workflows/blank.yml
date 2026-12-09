@@ -212,16 +212,30 @@ jobs:
           echo "Filter compiled and policy-tested successfully."
 
       - name: Shadow State codec round-trip against pinned historical State
-        if: github.event_name == 'pull_request' && (github.head_ref == 'feat/r7-lossless-state-codec' || contains(github.event.pull_request.labels.*.name, 'state-codec-test'))
+        if: github.event_name == 'pull_request' && (github.head_ref == 'feat/r7-lossless-state-codec' || github.head_ref == 'feat/r7-state-reader-compat' || contains(github.event.pull_request.labels.*.name, 'state-codec-test'))
         run: |
           set -euo pipefail
           pinned=27681088c073ec6f018919c1748d0a0f8350da27
           git fetch --no-tags --depth=1 origin "$pinned"
           test "$(git rev-parse FETCH_HEAD)" = "$pinned"
-          tmp="$(mktemp)"
-          trap 'rm -f "$tmp"' EXIT
-          git show "$pinned:data/domain-verification-state.json" > "$tmp"
-          python3 tools/domain_verification_codec.py "$tmp"
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          git show "$pinned:data/domain-verification-state.json" > "$tmp/legacy.json"
+          python3 tools/domain_verification_codec.py "$tmp/legacy.json"
+          python3 tools/domain_verification_codec.py "$tmp/legacy.json" --compact --output "$tmp/compact.json"
+          python3 tools/domain_verification_codec.py "$tmp/compact.json" --expand --output "$tmp/restored.json"
+          PYTHONPATH=tools python3 - "$tmp" <<'PY'
+          import sys
+          from pathlib import Path
+          from domain_verification_codec import read_state, canonical
+          from apply_auto_promotion import digest
+          root=Path(sys.argv[1])
+          states=[read_state((root/name).read_bytes()) for name in ("legacy.json","compact.json","restored.json")]
+          if any(canonical(s)!=canonical(states[0]) or digest(s)!=digest(states[0]) for s in states[1:]):
+              raise SystemExit("historical logical state or promotion digest changed")
+          print("STATE_READER historical conversion and promotion digest verified")
+          PY
+          git grep -n -E 'domain-verification-state[.]json|load_state\(|state_commit\(' -- tools .github/workflows || test "$?" = 1
 
       - name: Build and validate lightweight DAT
         run: bash tools/build_geosite_dat.sh /tmp/ru-geosite-filter
