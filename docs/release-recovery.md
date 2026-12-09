@@ -3,8 +3,11 @@
 Use a numbered GitHub release for recovery, not a rolling URL, the current
 release branch, or an unverified CDN response. The recovery registry records
 the source commit and exact size and SHA-256 of each of the five published
-assets for registered numbered snapshots v11.5 through v11.20 at the audited baseline. v11.21 is the configured numbered release but is not yet a recovery-registry entry; do not select an unregistered tag for staging. Extend it in a reviewed change after publishing
-another numbered release. A checksum downloaded alongside a DAT is not the
+assets for registered numbered snapshots v11.5 through v11.21. Do not select
+an unregistered tag for staging. Extend the registry in a reviewed append-only
+change after publishing another numbered release. PR CI verifies the new tag's
+source commit, downloads all five assets against the proposed pins, and stages
+them again offline; historical pins cannot be changed by this validation path. A checksum downloaded alongside a DAT is not the
 independent trust anchor. The registry in a trusted checkout is.
 
 From the GeoSite repository root, stage the numbered release in a new
