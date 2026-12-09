@@ -165,6 +165,11 @@ class PromotionTest(unittest.TestCase):
                      patch("apply_auto_promotion.validate_build",return_value=dat), \
                      patch("apply_auto_promotion.seal_bundle",side_effect=seal_fixture), \
                      patch("apply_auto_promotion.publish_validated",side_effect=publish_fixture) as publish, \
+                     patch.object(journal,"capture_baseline",return_value={
+                         "release_id":1,"tag_commit":base,"release_commit":base,
+                         "assets":dict.fromkeys(("geosite_RU.dat","geosite_RU.dat.sha256sum",
+                            "geosite_RU_categories.txt","geosite_RU_hydra_appended_categories.txt",
+                            "geosite_RU_new_sources.txt"),journal.digest(b"rolling"))}), \
                      patch.object(journal,"delivery_snapshot",side_effect=snapshot_delivery), \
                      patch.object(journal,"verify_distribution",return_value={"release":43,"cdn":38}):
                     captured = StringIO()
