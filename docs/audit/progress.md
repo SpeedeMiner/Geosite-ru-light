@@ -32,3 +32,59 @@
 5. PR остаётся Draft. Merge только после явного разрешения пользователя и успешного CI финального head.
 
 Все этапы и ограничения сохранены непосредственно в удалённой ветке GitHub.
+
+
+---
+
+## Актуальная точка продолжения — R10.9, 9 декабря 2026
+
+**Статус: разработка R1–R10.9 и изолированные испытания завершены; production-внедрение не выполнено.** Этот раздел актуальнее исторической записи об архитектурном аудите PR #71 выше; не изменяет статус и назначение того PR.
+
+- Репозиторий: [SpeedeMiner/Geosite-ru-light](https://github.com/SpeedeMiner/Geosite-ru-light).
+- Единый интеграционный [PR #114](https://github.com/SpeedeMiner/Geosite-ru-light/pull/114), ветка `integration/r10-recovery-faults`, Draft, open, mergeable.
+- Последний проверенный **кодовый** head до этой записи: `e0d6b61cae45ccf87e8b167252827b95095fbdd2`. На момент проверки 233 коммита впереди main, 0 позади, 112 изменённых файлов. Эта запись изменяет только Markdown; новый head и его CI проверять отдельно.
+- Main: `3aeef354ea9aae7c06753e77b4c286132fc1d096`; State (`automation/domain-verification-state`): `b82d7d6912b47fc86d413d1eecdc8e8306227496`; release: `32ee1093eb5e009cbd707786c5285c3785133cb4` (снимок перед записью).
+- ACTIVE отсутствовал, временные refs журналов и CDN удалены, выполняющихся main runs не обнаружено. Снимок не заменяет проверку перед внедрением.
+- [Подробный отчёт R10.9](code-pipeline-r10-9-recovery-faults.md), [журнал транзакций](../promotion-transaction-journal.md), [результаты benchmark](benchmark-r10-7-2026-12-09.json), финальный раздел описания PR #114. Ранние промежуточные статусы в отчётах исторические.
+
+### Что сделано
+
+| Направление | Результат |
+|---|---|
+| R1–R4 | Изоляция CI и production concurrency; recovery registry; строгая привязка VPN evidence и State; Git-backed неизменяемый журнал, ACTIVE, атомарные CAS main/State, квитанция завершения и автоматическое восстановление по расписанию из точного архива. |
+| R5–R8 | Точные входные fingerprints и повторное использование, параллельная атрибуция/форматы, общий герметичный VPN toolkit и offline wheels, сбалансированные shards, строгие transport guards, совместимые State readers и bounded registry retry, индексы исключений и projection, strict candidate gate. Миграция State schema 3 намеренно не включена. |
+| R9–R10 | Независимые watchdog/incident diagnostics/source-lock proposals; интеграция R1–R9, измерения производительности, проверки точных переходов и fault injection. |
+| Производительность | 10 парных измерений на идентичных locked inputs: p50 28.338 → 18.117 с (−36.07%, 1.564×); p95 28.495 → 18.329 с. Это измеренная часть сборки, не полный live VPN/scheduled cycle. |
+| Парковочные домены | Для xn--90aifd0az.shop и xn--h1ao.site подтверждены HTTP EXPIRED_SIGNAL на apex и www и RDAP registered. Добавлены IPv4 DNS fallback, диагностический HTTP, bounded RDAP retry, отдельная альтернатива по двум независимым TLD referrals и двум заглушкам для двух ранее проверенных IDN. Альтернативный путь покрыт регрессией, не понадобился в финальном сетевом запуске. Автоматическое исключение/правила регистрации не изменены; бизнес.shop уже исключён в main. |
+| VPN toolkit | Скачивание точного artifact ID, ограниченные retries 5/15 с, очистка частичного результата, merge-multiple для корректного корня распаковки, обязательная проверка seal и offline установка. |
+
+### CI последнего кодового head — 4/4 SUCCESS
+
+- [Build + corporate audit + offline VPN toolkit](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/48319549887): 326 Python tests, 58.238 s, DAT/SRS/MRS validation, seal и offline установка успешны. Реальные VPN-сеансы, recovery, publish, auto-promotion пропущены в PR.
+- [Parking + expiry follow-up](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/48319549879): SUCCESS.
+- [Schedule watchdog](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/48319550256): SUCCESS.
+- [Source lock proposal](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/48319549870): SUCCESS.
+
+### Реальные удалённые испытания и границы доказательств
+
+| Испытание | Результат |
+|---|---|
+| [Atomic transport](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/48312712804) | Реальные изолированные refs GitHub: создание, неверный lease без частичного обновления, корректный повтор, удаление — PASS. |
+| [Remote journal replay](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/48317054555) | 6/6 PASS: создание журнала/ACTIVE, восстановление 43 файлов и seal в чистом репозитории, атомарное применение refs, сохранение ACTIVE при моделируемой 80/81, завершение при моделируемой 81/81, повторное подтверждение и cleanup. Доставка моделировалась; Git операции реальны. |
+| [Draft release/CDN lab](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/48313078297) | Реальный черновик с синтетическими файлами восстановлен 43/43 и повторно проверен; плавающий CDN 37/38 после 555 с. Лабораторный run FAILURE, не считать успешной CDN recovery. Черновик и scratch ref удалены. |
+| [Purge diagnosis](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/48318465723) | HTTP 200, finished, CF/FY true, но floating URL остался старым; pinned raw/CDN новые. Cache-Control max-age=604800, s-maxage=43200. Нельзя гарантировать мгновенную сходимость. |
+| [Current production read-only baseline](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/48315535741) | 157/157: Release 43, pinned Raw 38, pinned CDN 38, floating @release 38. Rolling release ID 397106518, tag e281cb8529f845fec6aeb9e698ae310038610b68, стабильный snapshot. Это не доказательство полного production recovery. |
+
+При повторном восстановлении не перезаписывать уже корректный origin, не запускать новую сборку или VPN, восстанавливать строго сохранённый bundle. ACTIVE остаётся до подтверждения всех 43 Release + 38 floating CDN хешей. Успешный purge, pinned URL или неполная доставка не заменяют этот gate. Никакого sequential fallback, ручного снятия ACTIVE либо force rollback при неопределённом состоянии.
+
+### Что осталось — порядок продолжения
+
+1. Получить явное разрешение на production-внедрение. Текущий режим `AUTOPROMOTION_MODE=apply` подтверждён логом build job 148358017845 (PR effective dry-run). Слияние меняет production workflow; при последующем schedule возможны реальные записи. Не изменять режим без отдельного указания.
+2. Перед merge повторно проверить актуальный head #114 и все четыре CI именно этого head (включая этот docs-only commit), отсутствие конфликтов, актуальные main/State/release/tag, незавершённые и ожидающие production runs, ACTIVE, rulesets/branch protections и доступные права Actions-токена. В предыдущем снимке main/State/release protected=false и rulesets=[]; детальный protection API вернул 403, фактические права production Actions-токена не доказаны. Не выдавать права на scratch refs за права на production.
+3. Только после разрешения и проверки условий вывести из Draft и влить **только #114** в main, с expected head SHA, не вливать по отдельности пересекающиеся #73–113. Не удалять исторические ветки до подтверждения результата. Не трогать отдельные PR #45, #46, #60 и аудит #71, сторонние репозитории, включая GeoIP.
+4. Проверить новый main SHA, push CI, штатную публикацию/отсутствие ненужной публикации, rolling tag и полный delivery 43+38. При возможности повторить read-only 157 проверок каналов. Не перезаписывать нумерованные релизы вне утверждённого процесса.
+5. Проверить первый штатный schedule (ежедневно 00:00 UTC / 05:00 UTC+5 по интеграционному workflow), результаты реального VPN, State/квитанции и auto-promotion, длительность полного конвейера. Не симулировать production-отказ путём повреждения действующих файлов. Если CDN задержан, сохранить ACTIVE и использовать штатный exact recovery; не снижать контроль SHA-256.
+6. После подтверждения production проверить покрытие исторических PR #73–113 и закрыть только действительно заменённые PR с ссылкой на #114; сохранить архивы/лабораторные ветки для воспроизводимости до отдельного решения. #72 — исходный аудит, не закрывать механически. Обновить этот журнал фактическими SHA, CI и результатом внедрения.
+7. Открытые остаточные риски: сходимость jsDelivr без гарантий; фактические права production token; полное реальное end-to-end recovery и длительность live VPN не испытаны; State schema 3 migration отложена; ambiguous/corrupt transactions fail closed. Не вводить новый ручной gate для штатных циклов, не менять доменные списки или политику ради зелёного CI.
+
+**Точка остановки:** R10.9 готов к рассмотрению внедрения, не к утверждению успешного production. PR #114 остаётся Draft; main, State, release и текущий релиз этой записью не меняются. Не повторять уже подтверждённые лабораторные тесты без новых дефектов или изменения кода.
