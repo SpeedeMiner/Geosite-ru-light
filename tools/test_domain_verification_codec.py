@@ -84,3 +84,66 @@ class CodecTests(unittest.TestCase):
         state["unrelated"]={REF_KEY:"a"*64}
         with self.assertRaisesRegex(ValueError,"reserved storage reference"):
             encode(state)
+
+
+    def test_offline_conversion_roundtrip_never_overwrites(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from domain_verification_codec import convert_file, read_state, serialize
+        from apply_auto_promotion import digest as promotion_digest
+        state=fixture()
+        with TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            original=root/"legacy.json"
+            compact=root/"compact.json"
+            restored=root/"restored.json"
+            original.write_bytes(serialize(state))
+            before=original.read_bytes()
+            result=convert_file(original,compact,compact=True)
+            self.assertEqual(result["storage_version"],3)
+            self.assertEqual(promotion_digest(read_state(compact.read_bytes())),
+                             promotion_digest(state))
+            for host,row in state["domains"].items():
+                self.assertEqual(promotion_digest(row),
+                    promotion_digest(read_state(compact.read_bytes())["domains"][host]))
+            convert_file(compact,restored,compact=False)
+            self.assertEqual(restored.read_bytes(),before)
+            with self.assertRaises(FileExistsError):
+                convert_file(compact,original,compact=False)
+            self.assertEqual(original.read_bytes(),before)
+
+    def test_git_reader_accepts_compact_but_writer_is_blocked(self):
+        import os
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        import subprocess
+        from domain_verification_codec import serialize
+        from persist_domain_verification import load_state, STATE
+        from apply_auto_promotion import state_commit
+        previous=Path.cwd()
+        with TemporaryDirectory() as tmp:
+            os.chdir(tmp)
+            try:
+                def git(*args):
+                    return subprocess.check_output(["git",*args],text=True,stderr=subprocess.STDOUT).strip()
+                git("init","-b","main")
+                git("config","user.email","fixture@example.org")
+                git("config","user.name","fixture")
+                path=Path(STATE)
+                path.parent.mkdir()
+                state=fixture()
+                path.write_bytes(serialize(state))
+                git("add",".");git("commit","-m","legacy")
+                legacy=git("rev-parse","HEAD")
+                path.write_bytes(serialize(state,version=3))
+                git("add",".");git("commit","-m","compact")
+                compact=git("rev-parse","HEAD")
+                self.assertEqual(load_state(legacy),state)
+                self.assertEqual(load_state(compact),state)
+                with self.assertRaisesRegex(ValueError,"compact State writes disabled"):
+                    load_state(compact,allow_compact=False)
+                with self.assertRaisesRegex(ValueError,"compact State writes disabled"):
+                    state_commit(compact,state)
+                self.assertEqual(git("rev-parse","HEAD"),compact)
+            finally:
+                os.chdir(previous)
