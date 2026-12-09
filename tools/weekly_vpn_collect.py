@@ -11,8 +11,38 @@ from weekly_vpn_partition import planned_batches
 from weekly_vpn_exit_receipt import read_receipt, verify_receipt, verify_target_window
 from weekly_vpn_classify import SUCCESS, PROHIBITED, DEGRADED
 from ipaddress import ip_address
-from weekly_vpn_classify import classify, valid_tls_trust
+from weekly_vpn_classify import classify, valid_tls_trust, TLS_TRUST_STORES
+from weekly_vpn_plan import valid_host
+from urllib.parse import urlsplit
 from pathlib import Path
+
+# Only known machine codes, not arbitrary remote error text, URLs or bodies.
+ERROR_CODES=set("""dns_timeout dns_nxdomain dns_no_answer dns_error dns_no_public_address
+tls_timeout tls_not_tls tls_cert_invalid tls_handshake_failed tls_error
+tcp_timeout tcp_reset tcp_refused tcp_error http_timeout http_error unsupported_alpn
+invalid_target redirect_limit redirect_loop redirect_invalid redirect_unverified
+https_to_http_downgrade""".split())
+REASON_CODES=ERROR_CODES|set("""missing_evidence missing_hops malformed_hop invalid_tls_trust_store
+malformed_headers invalid_redirect_location explicit_block_or_challenge parking_or_default
+redirect_target_tls_cert_invalid http_upgrade_without_working_https plaintext_http_without_https
+tls_not_verified missing_http_status uninspected_encoded_body corporate_https_redirect
+protocol_service_identity verified_nonempty_content ambiguous_http""".split())
+
+def diagnostic(obs):
+    last=(obs.get("hops") or [{}])[-1]
+    reason=classify(obs)[1]
+    error=obs.get("error") or last.get("error")
+    http=last.get("http")
+    store=last.get("tls_trust_store")
+    try:
+        host=urlsplit(obs.get("final_url") or last.get("url") or "").hostname
+    except (ValueError,TypeError):
+        host=None
+    return dict(reason=reason if isinstance(reason,str) and reason in REASON_CODES else "other",
+                http=http if type(http) is int and 100<=http<=599 else None,
+                error=error if isinstance(error,str) and error in ERROR_CODES else ("other" if error else None),
+                tls_trust_store=store if isinstance(store,str) and store in TLS_TRUST_STORES else None,
+                final_host=host if host and len(host)<=253 and valid_host(host) else None)
 
 def inconsistent_infra(records):
     """A matching label is insufficient if protocol or redirect targets differ."""
@@ -218,7 +248,7 @@ def collect(plan, results, *, require_current=False):
                 dns=bool(ip and ip in (first.get("ipv4") or [])+(first.get("ipv6") or []))
                 tls=first.get("tls_verified") is True
                 core_ip=bool(dns and tls and prefixes and any(ip_address(ip) in net for net,_ in prefixes))
-                proof[asn]={"verdict":verdicts[asn],"dns":dns,"tls":tls,"ip":ip,"ru_core":core_ip,
+                proof[asn]={**diagnostic(obs),"verdict":verdicts[asn],"dns":dns,"tls":tls,"ip":ip,"ru_core":core_ip,
                             "exit_ip":record["vpn_exit_ip"],"sha256":hashlib.sha256(json.dumps(record,sort_keys=True).encode()).hexdigest()}
         reasons=list(expected[host].get("direct_reasons",[]))
         if proof and all(x["ru_core"] for x in proof.values()):
@@ -227,6 +257,7 @@ def collect(plan, results, *, require_current=False):
             reasons=[]
         rows.append(dict(host=host, cohort=expected[host]["cohort"], status=status,
                          cycle_evidence=proof,direct_reasons=sorted(set(reasons)),
+                         published_rule=expected[host].get("published_rule") is True,
                          research=expected[host].get("research"),core_snapshot=core,
                          distinct_asns=sorted(by_asn), valid_http_asns=replies, available_asns=available,
                          tls_trust_store={a:[{"url":h.get("url"),"tls_trust_store":h.get("tls_trust_store"),"tls_verified":h.get("tls_verified"),"error":h.get("error")} for h in r["evidence"].get("hops",[])] for a,r in new.items()},

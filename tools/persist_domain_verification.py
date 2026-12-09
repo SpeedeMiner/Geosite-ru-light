@@ -11,7 +11,7 @@ import tempfile
 import sys
 from datetime import date
 from weekly_vpn_evidence_contract import VERSION as EVIDENCE_VERSION
-from domain_verification_state import update, validate, report_text, empty, REGISTRATION_DOMAIN_TIMEOUT
+from domain_verification_state import update, validate, report_text, empty, REGISTRATION_DOMAIN_TIMEOUT, REGISTRATION_BUDGET
 from weekly_run import weekly_context, manual_full
 from domain_verification_codec import read_state, parse, MAX_BYTES
 
@@ -65,6 +65,32 @@ def bounded_check(host):
         return data
     except (OSError,ValueError,subprocess.SubprocessError):
         return {"status":"inconclusive","reason":"registration_deadline_or_error"}
+
+def bounded_batch(hosts, *, budget=REGISTRATION_BUDGET):
+    # One credential-stripped worker. Reserve time for process startup/JSON
+    # serialization; incomplete roots remain queued in State.
+    if not hosts:
+        return {}
+    if len(hosts)>40 or not 0<budget<=REGISTRATION_BUDGET:
+        raise ValueError("invalid registration batch")
+    env={k:v for k,v in os.environ.items() if k not in ("GH_TOKEN","GITHUB_TOKEN","GH_ENTERPRISE_TOKEN","GITHUB_ENTERPRISE_TOKEN")}
+    try:
+        result=subprocess.run([sys.executable,str(Path(__file__).with_name("check_domain_registration.py")),
+                               "--batch","--budget",str(max(0.001,budget-2))],
+                              input="\n".join(hosts)+"\n",capture_output=True,text=True,check=True,timeout=budget,env=env)
+        data=json.loads(result.stdout)
+        if not isinstance(data,dict) or set(data)!=set(hosts):
+            raise ValueError("invalid registration batch membership")
+        for host,value in data.items():
+            if not isinstance(value,dict) or value.get("status") not in ("registered","unregistered","inconclusive"):
+                raise ValueError("invalid registration report")
+            if value["status"]=="unregistered":
+                root=value.get("registrable_domain")
+                if not isinstance(root,str) or not (host==root or host.endswith("."+root)):
+                    raise ValueError("registration root mismatch")
+        return data
+    except (OSError,ValueError,subprocess.SubprocessError):
+        return {h:{"status":"inconclusive","reason":"registration_batch_deadline_or_error"} for h in hosts}
 
 def load_state(revision, *, existing_branch=False, allow_compact=True):
     # Distinguish a missing blob from a broken Git read or malformed JSON.
@@ -147,7 +173,12 @@ def prepare(report_path,out,summary,receipt,*,require_current=False):
             raise ValueError("state branch changed other files")
     prior=tip or base
     previous=load_state(prior,existing_branch=bool(tip),allow_compact=False)
-    next_state,changed=update(previous,report,bounded_check)
+    from augment_weekly_vpn_plan import traffic_candidates
+    from discover_corporate_domains import load_seeds
+    policy_root=Path(__file__).resolve().parent.parent
+    seeds={h for _,h in load_seeds(policy_root/"data/corporate_discovery_seeds.tsv")}
+    next_state,changed=update(previous,report,bounded_check,registration_batch=bounded_batch,
+                              seeds=seeds,traffic=traffic_candidates(policy_root))
     data=json.dumps(next_state,indent=2,sort_keys=True)+"\n"
     out.write_text(data)
     summary.write_text(report_text(next_state,changed))

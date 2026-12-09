@@ -449,3 +449,14 @@ class PromotionValidationEnvironmentTest(unittest.TestCase):
             for name in self.FIXTURE_TESTS:
                 self.assertIn(name.rsplit(".", 1)[1], seen[0])
             print("[TEST] Auto-Promotion environment regression: all 3 original SRS/MRS fixtures passed")
+
+class LegacyStateDryRunTest(unittest.TestCase):
+    def test_actual_schema2_dead_ends_are_readable_but_not_actionable(self):
+        import json
+        from domain_verification_state import validate
+        path=Path(__file__).resolve().parent.parent/"tests/fixtures/p03-state-schema2-2026-12-09.json"
+        s=json.loads(path.read_text())
+        validate(s)
+        p=plan(s,categories(),{},set(),set(),{},"2026-12-09",daily=True,root_for=lambda h:h)
+        self.assertEqual(p["promotions"],[])
+        self.assertEqual(p["exclusions"],[])

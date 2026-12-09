@@ -147,7 +147,7 @@ def augment(manifest,categories,reviews,excluded,state,new,*,fresh=False,pilot=F
     ru=categories["RU"]
     cycle_key=manifest.get("cycle_key")
     def terminal(host):
-        return domains.get(host,{}).get("quarantine_status") in {"promoted","excluded"}
+        return domains.get(host,{}).get("quarantine_status") in {"promoted","excluded","evicted"}
     def blocked(host):
         return terminal(host) or forbidden(host,categories,reviews,excluded)
     def covered(host):
@@ -162,7 +162,9 @@ def augment(manifest,categories,reviews,excluded,state,new,*,fresh=False,pilot=F
     suffix=set(ru.get("domain_suffix",[]))
     def admissible(host,row):
         if blocked(host):
-            return False
+            if not (row["cohort"]=="weekly_unknown" and domains.get(host,{}).get("quarantine_status")=="evicted"
+                    and not forbidden(host,categories,reviews,excluded)):
+                return False
         prior=domains.get(host,{})
         if cycle_key and prior.get("cycle_key")==cycle_key and credited_measurement(prior):
             return False
@@ -195,6 +197,7 @@ def augment(manifest,categories,reviews,excluded,state,new,*,fresh=False,pilot=F
                            url="https://"+host+"/",markers="",source="corporate research queue",
                            direct_reasons=metadata["reasons"],research=metadata)
     for host,row in targets.items():
+        row["published_rule"]=(row["cohort"]=="weekly_unknown" and host in (exact if row["type"]=="full" else suffix))
         if row["cohort"]=="weekly_delta" and fresh:
             row["direct_reasons"]=["trusted_external_ru_feed"]
         else:

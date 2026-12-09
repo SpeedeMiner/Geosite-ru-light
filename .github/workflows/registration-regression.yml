@@ -1,0 +1,56 @@
+name: Registry integration (read-only)
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/registration-regression.yml'
+      - 'tools/check_domain_registration.py'
+      - 'tools/persist_domain_verification.py'
+      - 'tools/domain_verification_state.py'
+      - 'tools/test_check_domain_registration.py'
+      - 'tests/registration_integration.py'
+      - 'tests/p03_state_replay.py'
+permissions:
+  contents: read
+jobs:
+  registry-integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Install production-pinned registry libraries
+        run: |
+          python3 -m venv "$RUNNER_TEMP/registration"
+          "$RUNNER_TEMP/registration/bin/pip" install 'dnspython==2.7.0' 'publicsuffix2==2.20191221'
+      - name: Verify DNS wire replies, actual ICANN PSL and batch CLI
+        run: |
+          PYTHONPATH=tools "$RUNNER_TEMP/registration/bin/python" tests/registration_integration.py
+          "$RUNNER_TEMP/registration/bin/python" -m unittest discover -s tools -p 'test_check_domain_registration.py' -v
+      - name: Replay pinned complete production State in isolated Git mirror
+        run: |
+          set -euo pipefail
+          base=c65141a80b37ed3b24641151ee945b8a6b2a9422
+          state=d5b07001b7179ba5a0e46a1f84a9cd11b25ee425
+          release=32ee1093eb5e009cbd707786c5285c3785133cb4
+          work="$RUNNER_TEMP/p03-replay"
+          mkdir -p "$work"
+          git fetch --no-tags origin "$base" "$state" "$release"
+          git show "$release:geosite_RU.dat" > "$work/rolling.dat"
+          printf '%s  %s\n' ba098e91e33193ebb248a195f1fea7362662e45ad6ae8d3ac716fddc8e98b108 "$work/rolling.dat" | sha256sum -c -
+          curl --fail --silent --show-error --location --retry 2 --connect-timeout 10 --max-time 60 \
+            https://github.com/SpeedeMiner/Geosite-ru-light/releases/download/v11.5/geosite_RU.dat -o "$work/floor.dat"
+          printf '%s  %s\n' 9e13ae5da4122ea9567bb99c5c108503079083ed3eb5d7c97ca0f940ac9e068f "$work/floor.dat" | sha256sum -c -
+          git clone --shared --bare . "$work/remote.git"
+          git --git-dir="$work/remote.git" update-ref refs/heads/main "$base"
+          git --git-dir="$work/remote.git" update-ref refs/heads/automation/domain-verification-state "$state"
+          git remote set-url origin "$work/remote.git"
+          git --git-dir="$work/remote.git" show-ref | sort > "$work/refs-before"
+          WEEKLY_CYCLE_DATE=2026-12-09 "$RUNNER_TEMP/registration/bin/python" tools/apply_auto_promotion.py \
+            "$work/rolling.dat" "$work/floor.dat" "$work/dry-run" --dry-run
+          PYTHONPATH=tools "$RUNNER_TEMP/registration/bin/python" tests/p03_state_replay.py "$work" "$base" "$state"
+          git --git-dir="$work/remote.git" show-ref | sort > "$work/refs-after"
+          diff -u "$work/refs-before" "$work/refs-after"
+          echo 'Pinned dry-run and full State replay: no refs changed.'

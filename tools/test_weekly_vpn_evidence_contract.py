@@ -84,6 +84,26 @@ class CurrentEvidenceTests(unittest.TestCase):
         self.assertEqual(report["utls_complete"], 2)
         self.assertTrue(all(row["verdict"] == "ALIVE_RU" for row in report["rows"]))
 
+    def test_unknown_diagnostics_survive_actual_collector(self):
+        records=copy.deepcopy(self.records)
+        for rec in records:
+            obs=rec["evidence"]
+            obs["hops"][-1].update(http=403,body_sample="private content",headers={})
+            obs["final_url"]=rec["url"]+"?token=fixture-secret"
+            rec.update(verdict="UNKNOWN",reason="ambiguous_http",http=403,state="UNKNOWN")
+        result=self.run_collect(records)
+        self.assertEqual(result["errors"],[])
+        self.assertEqual(result["utls_complete"],2)
+        for row in result["rows"]:
+            self.assertEqual(row["verdict"],"UNKNOWN")
+            for proof in row["cycle_evidence"].values():
+                self.assertEqual(proof["reason"],"ambiguous_http")
+                self.assertEqual(proof["http"],403)
+                self.assertEqual(proof["tls_trust_store"],"system")
+                self.assertEqual(proof["final_host"],row["host"])
+                self.assertNotIn("fixture-secret",str(proof))
+                self.assertNotIn("private content",str(proof))
+
     def test_balanced_multi_shard_receipts_and_exact_partition(self):
         from weekly_vpn_partition import POLICY, balanced_batches
         self.targets=[dict(self.targets[0],host=f"h{i}.example.com",rule=f"h{i}.example.com",

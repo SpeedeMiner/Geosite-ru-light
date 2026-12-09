@@ -41,7 +41,7 @@ class DailyCycleTests(unittest.TestCase):
     def test_unknown_27_elapsed_days(self):
         s=empty();calls=[]
         def check(h):
-            calls.append(h);return {"status":"unregistered"}
+            calls.append(h);return {"status":"unregistered","registrable_domain":h}
         for i in range(4):
             s,_=update(s,daily(DAY+timedelta(days=9*i),i+1,"UNKNOWN","weekly_unknown"),check)
             if i<3:self.assertFalse(calls)
@@ -110,13 +110,13 @@ class DailyCycleTests(unittest.TestCase):
                     state,_=update(state,daily(DAY+timedelta(days=i),i+1,"UNKNOWN"),probe)
                     row=state["domains"]["example.com"]
                     self.assertEqual(len(calls),1)
-                    self.assertTrue(row["registration_pending"])
+                    self.assertTrue(row["candidate_registration_pending"])
                     self.assertNotIn("registration",row)
                     self.assertEqual(row["quarantine_status"],"quarantined")
                 state,_=update(state,daily(DAY+timedelta(days=2+delay),100,"UNKNOWN"),probe)
                 self.assertEqual(len(calls),2)
                 row=state["domains"]["example.com"]
-                self.assertEqual(row["quarantine_status"],"ready_for_unregistered_exclusion")
+                self.assertEqual(row["quarantine_status"],"evicted")
                 self.assertNotIn("registration_retry",row)
 
     def test_registry_retry_reset_on_positive_evidence(self):
@@ -157,7 +157,7 @@ class DailyCycleTests(unittest.TestCase):
         self.assertEqual(row["consecutive_failure_cycles"],3)
         self.assertEqual(row["registration_retry"]["next_cycle"],(DAY+timedelta(days=5)).isoformat())
         self.assertNotIn("registration",row)
-        self.assertTrue(row["registration_pending"])
+        self.assertTrue(row["candidate_registration_pending"])
 
     def test_archive_nine_day_rotation_remains_eligible(self):
         state=empty()
@@ -169,3 +169,124 @@ class DailyCycleTests(unittest.TestCase):
             state,_=update(state,daily(DAY+timedelta(days=9*i),i+1,"UNKNOWN","weekly_unknown"),probe)
         self.assertEqual(len(calls),2)
         self.assertEqual(state["domains"]["example.com"]["consecutive_failure_cycles"],5)
+
+class P03StateTests(unittest.TestCase):
+    def positive(self,day,run,reasons):
+        r=daily(day,run)
+        r["source_sha"]="a"*40
+        r["rows"][0].update(cycle_evidence=cycle(run-1)["asns"],direct_reasons=reasons)
+        return r
+
+    def test_reason_intersection_and_legacy_reclassification(self):
+        from copy import deepcopy
+        s=empty()
+        s,_=update(s,self.positive(DAY,1,["trusted_external_ru_feed"]),registry("registered"))
+        s,_=update(s,self.positive(DAY+timedelta(days=1),2,["direct_traffic_candidate"]),registry("registered"))
+        row=s["domains"]["example.com"]
+        self.assertEqual(row["quarantine_status"],"active")
+        self.assertEqual(row["eligibility_reason"],"verified_no_direct_reason")
+        for i in range(9):
+            h=f"legacy{i}.example.net"
+            old=deepcopy(row)
+            old.update(domain=h,quarantine_status="ready_for_promotion")
+            for receipt in old["success_receipts"]:
+                receipt["reasons"]=[]
+            s["domains"][h]=old
+        legacy=deepcopy(row)
+        legacy.update(domain="gosuslugi.app",quarantine_status="ready_for_unregistered_exclusion",
+                      last_status="UNREGISTERED",registration={"status":"unregistered"},
+                      consecutive_success_cycles=0,consecutive_failure_cycles=3)
+        s["domains"]["gosuslugi.app"]=legacy
+        validate(s)
+        s,_=update(s,self.positive(DAY+timedelta(days=2),3,["trusted_external_ru_feed"]),registry("registered"))
+        self.assertEqual(s["domains"]["gosuslugi.app"]["quarantine_status"],"evicted")
+        self.assertTrue(all(s["domains"][f"legacy{i}.example.net"]["quarantine_status"]=="active" for i in range(9)))
+        self.assertFalse(plan(s,categories(),{},set(),set(),{},(DAY+timedelta(days=2)).isoformat(),daily=True,root_for=lambda h:h)["promotions"])
+
+    def test_prohibited_receipts_and_replacement(self):
+        s=empty()
+        for i,verdict in enumerate(["PARKED","HTTPS_INVALID","GEO_OR_WAF_BLOCKED","HTTP_ONLY"]):
+            r=daily(DAY+timedelta(days=i),i+1,verdict)
+            r["rows"][0]["cycle_evidence"]={"1":{"reason":"ambiguous_http","http":403,"tls_trust_store":"system"}}
+            s,_=update(s,r,registry("registered"))
+        row=s["domains"]["example.com"]
+        self.assertEqual(row["consecutive_prohibited_cycles"],4)
+        self.assertEqual([r["verdict"] for r in row["prohibited_receipts"]],["HTTPS_INVALID","GEO_OR_WAF_BLOCKED","HTTP_ONLY"])
+        s,_=update(s,daily(DAY+timedelta(days=3),10,"HTTPS_DOWNGRADE",hour="02:00:00"),registry("registered"))
+        row=s["domains"]["example.com"]
+        self.assertEqual(row["consecutive_prohibited_cycles"],4)
+        self.assertEqual(row["prohibited_receipts"][-1]["verdict"],"HTTPS_DOWNGRADE")
+        s,_=update(s,daily(DAY+timedelta(days=4),11,"UNKNOWN"),registry("registered"))
+        self.assertEqual(s["domains"]["example.com"]["consecutive_prohibited_cycles"],0)
+        self.assertEqual(len(s["domains"]["example.com"]["prohibited_receipts"]),3)
+
+    def test_pinned_production_schema2_fixture(self):
+        import json
+        from pathlib import Path
+        path=Path(__file__).resolve().parent.parent/"tests/fixtures/p03-state-schema2-2026-12-09.json"
+        old=json.loads(path.read_text())
+        validate(old)
+        self.assertEqual(sum(row["quarantine_status"]=="ready_for_promotion" for row in old["domains"].values()),9)
+        r=daily(date(2026,12,10),123,"UNKNOWN")
+        r["rows"][0]["host"]="gosuslugi.app"
+        new,changed=update(old,r,lambda h:self.fail("evicted row must not recheck"))
+        self.assertEqual(len(changed),10)
+        self.assertEqual(new["domains"]["gosuslugi.app"]["quarantine_status"],"evicted")
+        self.assertTrue(all(row["quarantine_status"]=="active" and row["eligibility_reason"]=="verified_no_direct_reason"
+                            for h,row in new["domains"].items() if h!="gosuslugi.app"))
+        self.assertEqual(old["domains"]["gosuslugi.app"]["quarantine_status"],"ready_for_unregistered_exclusion")
+        validate(new)
+
+    def test_published_marker_requires_archive_streak(self):
+        state=empty()
+        calls=[]
+        def absent(host):
+            calls.append(host)
+            return {"status":"unregistered","registrable_domain":host}
+        for i in range(4):
+            r=daily(DAY+timedelta(days=i*9),i+1,"UNKNOWN")
+            r["rows"][0]["published_rule"]=True
+            state,_=update(state,r,absent)
+            if i<3:
+                self.assertFalse(calls)
+        row=state["domains"]["example.com"]
+        self.assertEqual(row["quarantine_status"],"ready_for_unregistered_exclusion")
+        self.assertEqual(calls,["example.com"])
+        self.assertNotIn("candidate_registration_pending",row)
+
+    def test_unproven_core_reason_never_becomes_ready(self):
+        s=empty()
+        for i in range(2):
+            s,_=update(s,self.positive(DAY+timedelta(days=i),i+1,["ru_asn_ip"]),registry("registered"))
+        self.assertEqual(s["domains"]["example.com"]["quarantine_status"],"active")
+        self.assertEqual(s["domains"]["example.com"]["eligibility_reason"],"verified_no_direct_reason")
+
+    def test_published_child_registry_absence_is_manual_only(self):
+        state=empty()
+        for i in range(4):
+            r=daily(DAY+timedelta(days=9*i),i+1,"UNKNOWN","weekly_unknown")
+            r["rows"][0]["host"]="sub.example.com"
+            state,_=update(state,r,lambda h:{"status":"unregistered","registrable_domain":"example.com"})
+        row=state["domains"]["sub.example.com"]
+        self.assertEqual(row["quarantine_status"],"quarantined")
+        self.assertEqual(row["eligibility_reason"],"unregistered_parent_scope")
+        self.assertTrue(row["manual_removal_review"])
+        self.assertFalse(row["registration_pending"])
+
+    def test_delayed_published_registry_result_cannot_create_stale_ready(self):
+        state=empty()
+        for i in range(4):
+            r=daily(DAY+timedelta(days=9*i),i+1,"UNKNOWN","weekly_unknown")
+            state,_=update(state,r,registry("unregistered"),budget=0)
+        self.assertTrue(state["domains"]["example.com"]["registration_pending"])
+        r=daily(DAY+timedelta(days=28),5,"UNKNOWN")
+        r["rows"][0]["host"]="another.example.net"
+        state,_=update(state,r,registry("unregistered"))
+        row=state["domains"]["example.com"]
+        self.assertEqual(row["quarantine_status"],"quarantined")
+        self.assertEqual(row["eligibility_reason"],"registration_requires_fresh_cycle")
+        self.assertEqual(row["registration"]["status"],"unregistered")
+        # A new complete archive cycle can still establish readiness.
+        r=daily(DAY+timedelta(days=36),6,"UNKNOWN","weekly_unknown")
+        state,_=update(state,r,registry("unregistered"))
+        self.assertEqual(state["domains"]["example.com"]["quarantine_status"],"ready_for_unregistered_exclusion")

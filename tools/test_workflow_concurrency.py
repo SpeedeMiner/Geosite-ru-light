@@ -46,15 +46,24 @@ class WorkflowConcurrencyTest(unittest.TestCase):
             {"blank.yml", "domain-parking-audit.yml",
              "launch-weekly-rehearsal-2026-12-05.yml",
              "schedule-watchdog.yml", "source-lock-proposal.yml",
-             "publication-guard-regression.yml"},
+             "publication-guard-regression.yml", "registration-regression.yml"},
         )
-        for name in ("schedule-watchdog.yml","source-lock-proposal.yml","publication-guard-regression.yml"):
+        for name in ("schedule-watchdog.yml","source-lock-proposal.yml","publication-guard-regression.yml","registration-regression.yml"):
             observer=(paths/name).read_text(encoding="utf-8")
             self.assertRegex(observer,r"(?m)^permissions:\n  contents: read$")
             self.assertNotRegex(observer,r"(?m)^\s+\w[\w-]*: write$")
             self.assertNotIn("gh workflow run",observer)
             self.assertNotIn(PRODUCTION,observer)
             self.assertNotIn("pull_request_target:",observer)
+        registry=(paths/"registration-regression.yml").read_text(encoding="utf-8")
+        self.assertRegex(registry,r"(?m)^on:\n  pull_request:\n    branches: \[main\]$")
+        self.assertNotRegex(registry,r"(?m)^  (push|schedule|workflow_dispatch):")
+        self.assertIn("persist-credentials: false",registry)
+        self.assertIn('git remote set-url origin "$work/remote.git"',registry)
+        self.assertIn('--dry-run',registry)
+        self.assertNotIn("git push",registry)
+        self.assertNotIn("--apply",registry)
+        self.assertIn('diff -u "$work/refs-before" "$work/refs-after"',registry)
         parking = (paths / "domain-parking-audit.yml").read_text(encoding="utf-8")
         self.assertRegex(parking, r"(?m)^permissions:\n  contents: read$")
         self.assertNotRegex(parking, r"(?m)^\s+(contents|actions|issues|pull-requests): write$")
