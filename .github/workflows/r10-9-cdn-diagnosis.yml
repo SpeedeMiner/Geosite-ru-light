@@ -1,0 +1,23 @@
+name: R10.9 isolated CDN purge diagnostics
+on:
+  push:
+    branches: ['r10-9-lab/cdn-diagnosis']
+permissions:
+  contents: read
+jobs:
+  diagnose:
+    if: github.repository == 'SpeedeMiner/Geosite-ru-light' && github.ref == 'refs/heads/r10-9-lab/cdn-diagnosis'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: true
+      - name: Compare mutable cache, pinned origin and purge response
+        run: |
+          set -euo pipefail
+          git config user.name 'R10.9 isolated lab'
+          git config user.email 'r10-9-lab@users.noreply.github.com'
+          python3 tools/r10_9_cdn_diagnosis.py
