@@ -102,7 +102,7 @@ def verify_assets(folder, names):
         raise ValueError("MRS checksum manifest does not match exported files")
 
 
-def build(categories, compiler, output, *, workers=2):
+def build(categories, compiler, output, *, workers=2, compare_sequential=False):
     output.mkdir(parents=True, exist_ok=True)
     names = [mrs_name(category) for category in sorted(categories)]
     unexpected = {path.name for path in output.glob("geosite_*.mrs")} - set(names)
@@ -110,7 +110,7 @@ def build(categories, compiler, output, *, workers=2):
         raise ValueError(f"use a clean output directory, found stale rule-sets: {sorted(unexpected)}")
     with tempfile.TemporaryDirectory(prefix=".geosite-mrs-", dir=output) as tmp:
         work = Path(tmp)
-        compile_categories(categories, compiler, work, compile_and_check, mrs_name, workers=workers)
+        compile_categories(categories, compiler, work, compile_and_check, mrs_name, workers=workers, compare_sequential=compare_sequential)
         (work / CHECKSUM).write_bytes(checksum_manifest(work, names))
         for name in [*names, CHECKSUM]:
             (work / name).replace(output / name)
@@ -123,6 +123,7 @@ def main():
     parser.add_argument("--output-dir", type=Path, default=Path("."))
     parser.add_argument("--mihomo")
     parser.add_argument("--workers", type=int, choices=range(1, MAX_WORKERS+1), default=2)
+    parser.add_argument("--compare-sequential", action="store_true")
     args = parser.parse_args()
     # Only the shell wrapper is the supported build entry point. The
     # publisher uses verify-assets without downloading or executing mihomo.
@@ -131,7 +132,7 @@ def main():
     try:
         categories = parse_dat(args.dat)
         if args.mode == "build":
-            build(categories, args.mihomo, args.output_dir, workers=args.workers)
+            build(categories, args.mihomo, args.output_dir, workers=args.workers, compare_sequential=args.compare_sequential)
         else:
             names = [mrs_name(category) for category in sorted(categories)]
             verify_assets(args.output_dir, names)
