@@ -67,7 +67,7 @@ class GeoSiteSrsTest(unittest.TestCase):
                     parse_dat(self.dat)
 
     @staticmethod
-    def fake_compiler(cmd, check):
+    def fake_compiler(cmd, check, timeout=None):
         source, output = cmd[-1], cmd[-2]
         data = json.loads(source.read_text())
         if cmd[2] == "decompile":
