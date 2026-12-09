@@ -53,7 +53,7 @@ def encode(state):
             "invalid logical state version")
     require(len(canonical(state))<=MAX_BYTES,"expanded state exceeds size limit")
     objects={}
-    def walk(value,depth=0):
+    def walk(value,depth=0,inside_snapshot=False):
         require(depth<=MAX_DEPTH,"state nesting exceeds limit")
         if isinstance(value,dict):
             require(REF_KEY not in value,"reserved storage reference in logical state")
@@ -61,7 +61,8 @@ def encode(state):
             for k,v in value.items():
                 if k=="core_snapshot" and isinstance(v,dict):
                     # Walk first to reject reserved references inside evidence.
-                    checked=walk(v,depth+1)
+                    require(not inside_snapshot,"nested core snapshot")
+                    walk(v,depth+1,True)
                     key=digest(v)
                     require(key not in objects or canonical(objects[key])==canonical(v),
                             "snapshot hash collision")
@@ -69,10 +70,10 @@ def encode(state):
                     require(len(objects)<=MAX_OBJECTS,"snapshot table exceeds limit")
                     result[k]={REF_KEY:key}
                 else:
-                    result[k]=walk(v,depth+1)
+                    result[k]=walk(v,depth+1,inside_snapshot)
             return result
         if isinstance(value,list):
-            return [walk(v,depth+1) for v in value]
+            return [walk(v,depth+1,inside_snapshot) for v in value]
         return value
     body=walk(state)
     return dict(schema_version=3,encoding="core-snapshot-sha256-v1",
