@@ -245,19 +245,14 @@ func main(){
     }
     check:=checkRelease
     if os.Args[1]=="release-check-live" {check=checkLiveRelease}
-    if err:=check(os.Args[2:]);err!=nil{
-      var drift *liveReviewPending
-      if errors.As(err,&drift) {
-        fmt.Fprintln(os.Stderr,"PENDING_UPSTREAM_DRIFT:",err)
-        os.Exit(4)
-      }
-      var pending *pendingRUReview
-      if errors.As(err,&pending) {
-        fmt.Fprintln(os.Stderr,"PENDING_RU_REVIEW:",err)
-        os.Exit(3)
-      }
-      fmt.Fprintln(os.Stderr,"ERROR:",err)
-      os.Exit(1)
+    outcome:=gateOutcome(os.Args[1],check(os.Args[2:]))
+    // Diagnostic only. The existing exit code remains the gate contract.
+    payload,err:=json.Marshal(outcome)
+    if err!=nil {fmt.Fprintln(os.Stderr,"ERROR:",err);os.Exit(1)}
+    fmt.Printf("SEMANTIC_GATE_RESULT %s\n",payload)
+    if outcome.ExitCode!=0 {
+      fmt.Fprintln(os.Stderr,outcome.Prefix,outcome.Reason)
+      os.Exit(outcome.ExitCode)
     }
     return
   }
