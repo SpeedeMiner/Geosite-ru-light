@@ -131,6 +131,48 @@ def decode(envelope):
     return state
 
 
+def read_state(raw):
+    """Read supported storage versions as unchanged logical State."""
+    value=parse(raw)
+    require(isinstance(value,dict),"invalid state document")
+    version=value.get("schema_version")
+    require(type(version) is int and version in (1,2,3),"unsupported state storage version")
+    if version==3:
+        return decode(value)
+    return validate(value)
+
+
+def storage_version(raw):
+    """Validate full storage before reporting its version."""
+    value=parse(raw)
+    read_state(raw)
+    return value["schema_version"]
+
+
+def serialize(state,*,version=None):
+    """Offline conversion; production writers stay on their current policy."""
+    validate(state)
+    version=state["schema_version"] if version is None else version
+    require(version in (state["schema_version"],3),"cannot change logical schema")
+    stored=encode(state) if version==3 else state
+    raw=(json.dumps(stored,sort_keys=True,indent=2,allow_nan=False)+"\n").encode()
+    require(canonical(read_state(raw))==canonical(state),"serialization roundtrip mismatch")
+    return raw
+
+
+def convert_file(source,destination,*,compact):
+    """Read-only input, exclusive new output; no Git or remote writes."""
+    require(source.is_file() and not source.is_symlink()
+            and 0<source.stat().st_size<=MAX_BYTES,"invalid state input")
+    raw=source.read_bytes()
+    state=read_state(raw)
+    result=serialize(state,version=3 if compact else state["schema_version"])
+    with destination.open("xb") as stream:
+        stream.write(result)
+    return dict(source_bytes=len(raw),destination_bytes=len(result),
+                logical_sha256=digest(state),storage_version=3 if compact else state["schema_version"])
+
+
 def compare(state):
     envelope=encode(state)
     restored=decode(parse(canonical(envelope)))
@@ -145,7 +187,18 @@ def compare(state):
 if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("state",type=Path)
+    p.add_argument("--output",type=Path)
+    modes=p.add_mutually_exclusive_group()
+    modes.add_argument("--compact",action="store_true")
+    modes.add_argument("--expand",action="store_true")
     a=p.parse_args()
+    if a.compact or a.expand:
+        if not a.output:
+            p.error("conversion requires a new --output path")
+        print("STATE_CONVERSION "+json.dumps(convert_file(a.state,a.output,compact=a.compact),sort_keys=True))
+        raise SystemExit(0)
+    if a.output:
+        p.error("--output requires --compact or --expand")
     require(a.state.is_file() and not a.state.is_symlink() and
             0<a.state.stat().st_size<=MAX_BYTES,"invalid state input")
-    print("STATE_CODEC "+json.dumps(compare(parse(a.state.read_bytes())),sort_keys=True))
+    print("STATE_CODEC "+json.dumps(compare(read_state(a.state.read_bytes())),sort_keys=True))
