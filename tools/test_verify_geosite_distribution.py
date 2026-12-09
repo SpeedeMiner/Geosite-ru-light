@@ -70,3 +70,49 @@ class DeliveryTests(unittest.TestCase):
                 with self.assertRaises(SystemExit):
                     verify_distribution(seal, expected, "fixture/repo", root/"summary")
             self.assertIn("80/81", (root/"summary").read_text())
+
+    def test_purge_only_initially_failed_then_verify_again(self):
+        from unittest.mock import patch
+        from verify_geosite_distribution import purge_pending_cdn
+        prefix="https://cdn.jsdelivr.net/gh/fixture/repo@release/"
+        entries={"geosite_RU.dat":"a"*64,"geosite_APPLE.srs":"b"*64}
+        jobs=[(prefix+n,h) for n,h in entries.items()]
+        stale=jobs[1]
+        attempts=[]
+        purged=[]
+        def check(item):
+            attempts.append(item)
+            return item!=stale or item in purged
+        def repair(pending):
+            self.assertEqual(pending,(stale,))
+            with patch("verify_geosite_distribution.subprocess.run") as call:
+                purge_pending_cdn("fixture/repo",entries,pending)
+                self.assertEqual(call.call_count,1)
+                self.assertEqual(call.call_args.args[0][-1],
+                    "https://purge.jsdelivr.net/gh/fixture/repo@release/geosite_APPLE.srs")
+            purged.extend(pending)
+        self.assertEqual(verify_channel(jobs,(0,1),check=check,sleep=lambda _:None,
+                                        on_first_pending=repair),[])
+        self.assertEqual(attempts.count(jobs[0]),1)
+        self.assertEqual(attempts.count(stale),2)
+        self.assertEqual(purged,[stale])
+
+    def test_purge_rejects_unknown_url_duplicate_or_wrong_digest(self):
+        from unittest.mock import patch
+        from verify_geosite_distribution import purge_pending_cdn
+        url="https://cdn.jsdelivr.net/gh/fixture/repo@release/geosite_RU.dat"
+        entries={"geosite_RU.dat":"a"*64}
+        row=(url,"a"*64)
+        for pending in ((row,row),((url,"b"*64),),
+                        (("https://example.net/geosite_RU.dat","a"*64),)):
+            with self.subTest(pending=pending),patch("verify_geosite_distribution.subprocess.run") as call:
+                with self.assertRaisesRegex(ValueError,"outside sealed"):
+                    purge_pending_cdn("fixture/repo",entries,pending)
+                call.assert_not_called()
+
+    def test_purge_success_cannot_replace_byte_verification(self):
+        repaired=[]
+        jobs=[("stale","digest")]
+        self.assertEqual(verify_channel(jobs,(0,1,2),check=lambda _:False,
+                                        sleep=lambda _:None,on_first_pending=repaired.append),["stale"])
+        self.assertEqual(repaired,[tuple(jobs)])
