@@ -84,6 +84,54 @@ class CurrentEvidenceTests(unittest.TestCase):
         self.assertEqual(report["utls_complete"], 2)
         self.assertTrue(all(row["verdict"] == "ALIVE_RU" for row in report["rows"]))
 
+    def test_balanced_multi_shard_receipts_and_exact_partition(self):
+        from weekly_vpn_partition import POLICY, balanced_batches
+        self.targets=[dict(self.targets[0],host=f"h{i}.example.com",rule=f"h{i}.example.com",
+                           url=f"https://h{i}.example.com/") for i in range(21)]
+        self.manifest.update(targets=self.targets,batch_count=2,batch_policy=POLICY)
+        (self.plan/"manifest.json").write_text(json.dumps(self.manifest))
+        templates={r["vpn_asn"]:r for r in self.records}
+        for path in self.shard.glob("vpn-exit-*.json"):
+            path.unlink()
+        for i,targets in enumerate(balanced_batches(self.targets)):
+            batch=self.plan/f"batch-{i:03d}.tsv"
+            shard=self.results/f"weekly-vpn-shard-{i}"
+            shard.mkdir(exist_ok=True)
+            with batch.open("w",newline="") as stream:
+                writer=csv.DictWriter(stream,fieldnames=FIELDS,delimiter="\t")
+                writer.writeheader()
+                writer.writerows(targets)
+            identity={k:self.manifest[k] for k in ("source_run","source_sha","source_attempt","event")}
+            records=[]
+            for asn,ip in ((12389,"8.8.8.8"),(12714,"1.1.1.1")):
+                # Reuse actual raw pre/post controls, recompute receipt for this shard.
+                phases=[]
+                control=dict(hops=[dict(tcp=True,tls=True,tls_verified=True,
+                    tls_trust_store="system",http=200,body_sample="content")])
+                for when in ("2026-12-08T09:34:59Z","2026-12-08T09:35:01Z"):
+                    raw={h:dict(copy.deepcopy(control),host=h,observed_at=when) for h in CONTROLS}
+                    phases.append(dict(evaluate(raw),raw=raw,started=stamp(when),finished=stamp(when)))
+                receipt=make_receipt(binding(self.plan,i),identity,asn,ip,2,*phases)
+                digest=write_receipt(shard,receipt)
+                for target in targets:
+                    record=copy.deepcopy(templates[asn])
+                    record.update(host=target["host"],rule=target["rule"],url=target["url"],
+                                  exit_receipt_sha256=digest,**binding(self.plan,i))
+                    record["evidence"]["host"]=target["host"]
+                    records.append(record)
+            (shard/"vpnobratno-observations.jsonl").write_text(
+                "\n".join(json.dumps(r) for r in records)+"\n")
+        with patch.dict("os.environ",self.env):
+            result=collect(self.plan,self.results,require_current=True)
+            self.assertEqual(result["errors"],[])
+            self.assertEqual(result["utls_complete"],21)
+            # Moving a row across shards is forbidden even before receipt validation.
+            batch=self.plan/"batch-001.tsv"
+            raw=batch.read_text()
+            batch.write_text(raw.replace("h11.example.com","h0.example.com"))
+            with self.assertRaisesRegex(ValueError,"batch TSV differs"):
+                collect(self.plan,self.results,require_current=True)
+
     def test_wrong_engine_rule_binding_and_exit_metadata(self):
         for change in (dict(engine="legacy"), dict(rule="other.example.com"),
                        dict(plan_sha256="b"*64), dict(batch_sha256="b"*64),
