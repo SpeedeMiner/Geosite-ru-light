@@ -7,32 +7,44 @@ ROOT = Path(__file__).resolve().parents[1]
 BANNED = ("habr.com", "4pda.to", "stream.kick.com")
 
 
-def _array(path, name):
-    text = path.read_text(encoding="utf-8")
-    match = re.search(r"var " + name + r" = \[\.\.\.\]string\{(.*?)\}", text, re.S)
-    if not match:
-        raise ValueError(f"missing reviewed domain array: {path}:{name}")
-    values = re.findall(r'^\s*"([^"]+)",\s*$', match[1], re.M)
-    if not values:
-        raise ValueError(f"empty reviewed domain array: {path}:{name}")
-    return values
-
+GO_EXCLUSION_ARRAYS=(
+    ("internal/ruunregistered/domains.go","domains"),
+    ("internal/ruretired/icq.go","icqNames"),
+    ("internal/ruretired/parked.go","parkedNames"),
+    ("internal/ruretired/parked.go","unicodeAliases"),
+)
+MANDATORY_BANS={"habr.com","4pda.to","stream.kick.com"}
 
 @lru_cache(maxsize=8)
 def reviewed_exclusions(root=ROOT):
-    root = Path(root)
-    names = set(BANNED)
-    for rel, name in (
-        ("internal/ruretired/icq.go", "icqNames"),
-        ("internal/ruretired/parked.go", "parkedNames"),
-        ("internal/ruretired/parked.go", "unicodeAliases"),
-        ("internal/ruunregistered/domains.go", "domains"),
-    ):
-        names.update(x.encode("idna").decode("ascii") for x in _array(root / rel, name))
-    return frozenset(names)
+    result=set(MANDATORY_BANS)
+    for filename,name in GO_EXCLUSION_ARRAYS:
+        source=(root/filename).read_text(encoding="utf-8")
+        blocks=re.findall(r"(?m)^var\s+"+re.escape(name)+r"\s*=\s*\[\.\.\.\]string\s*\{([^}]+)\}",source)
+        if len(blocks)!=1:
+            raise ValueError("missing or ambiguous Go exclusion array: "+name)
+        rows=[]
+        for raw in blocks[0].splitlines():
+            line=raw.split("//",1)[0].strip()
+            if not line:
+                continue
+            m=re.fullmatch(r'"([^"\\]+)",',line)
+            if not m:
+                raise ValueError("invalid Go exclusion entry: "+line)
+            rows.append(m[1])
+        if not rows or len(rows)!=len(set(rows)):
+            raise ValueError("empty or duplicate Go exclusion array: "+name)
+        result.update(rows)
+    return frozenset(result)
+
+
+@lru_cache(maxsize=1)
+def canonical_exclusions():
+    names = reviewed_exclusions()
+    return frozenset(names | {x.encode("idna").decode("ascii") for x in names})
 
 
 def excluded_target(host, names=None):
-    names = reviewed_exclusions() if names is None else names
+    names = canonical_exclusions() if names is None else names
     labels = host.lower().rstrip(".").split(".")
     return any(".".join(labels[i:]) in names for i in range(len(labels)))
