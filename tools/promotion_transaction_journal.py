@@ -233,7 +233,7 @@ def persist_prepared(record, bundle):
                 ("bundle/" + n, data) for n, data in sorted(assets.items())]:
             file = root / "blob"
             file.write_bytes(raw)
-            oid = git("hash-object", "-w", str(file), env=env)
+            oid = git("hash-object", "-w", "--no-filters", str(file), env=env)
             git("update-index", "--add", "--cacheinfo", "100644," + oid + "," + name, env=env)
         tree = git("write-tree", env=env)
         commit = git("commit-tree", tree, "-p", record["target_main"],
