@@ -211,6 +211,18 @@ jobs:
           go build -o /tmp/geosite-delta ./tools/geosite-delta
           echo "Filter compiled and policy-tested successfully."
 
+      - name: Shadow State codec round-trip against pinned historical State
+        if: github.event_name == 'pull_request' && (github.head_ref == 'feat/r7-lossless-state-codec' || contains(github.event.pull_request.labels.*.name, 'state-codec-test'))
+        run: |
+          set -euo pipefail
+          pinned=27681088c073ec6f018919c1748d0a0f8350da27
+          git fetch --no-tags --depth=1 origin "$pinned"
+          test "$(git rev-parse FETCH_HEAD)" = "$pinned"
+          tmp="$(mktemp)"
+          trap 'rm -f "$tmp"' EXIT
+          git show "$pinned:data/domain-verification-state.json" > "$tmp"
+          python3 tools/domain_verification_codec.py "$tmp"
+
       - name: Build and validate lightweight DAT
         run: bash tools/build_geosite_dat.sh /tmp/ru-geosite-filter
 
