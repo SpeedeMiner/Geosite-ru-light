@@ -151,6 +151,31 @@ class CurrentEvidenceTests(unittest.TestCase):
         self.assertTrue(any("outside canary window" in e for e in result["errors"]))
         self.assertEqual(result["utls_complete"], 0)
 
+    def test_independent_threshold_is_preserved(self):
+        def reduce(receipt, passing):
+            for phase in ("pre", "post"):
+                row = receipt[phase]
+                for host in list(CONTROLS)[passing:]:
+                    row["raw"][host]["error"] = "http_timeout"
+                row.update(evaluate(row["raw"]))
+        # Use distinct fixture resets for each scenario; restore original file.
+        records = self.replace_receipt(12389, lambda r: reduce(r, 3))
+        result = self.run_collect(records)
+        self.assertEqual(result["errors"], [])
+        self.assertEqual(result["utls_complete"], 2)
+        (self.shard / f"vpn-exit-{records[0]['exit_receipt_sha256']}.json").unlink()
+        write_receipt(self.shard, self.receipts[12389])
+        result = self.run_collect(self.replace_receipt(12389, lambda r: reduce(r, 2)))
+        self.assertTrue(any("VPN_EXIT_DEGRADED" in e for e in result["errors"]))
+        self.assertEqual(result["utls_complete"], 0)
+
+    def test_exit_window_has_bounded_duration(self):
+        def change(receipt):
+            receipt["pre"]["started"] -= 121
+        result = self.run_collect(self.replace_receipt(12389, change))
+        self.assertTrue(any("invalid exit observation window" in e for e in result["errors"]))
+        self.assertEqual(result["utls_complete"], 0)
+
     def test_receipt_byte_tamper_and_missing_receipt(self):
         path = self.shard / f"vpn-exit-{self.digests[12389]}.json"
         self.assertEqual(read_receipt(path)[0], self.digests[12389])
