@@ -1,4 +1,5 @@
 import json
+import hashlib
 import os
 from pathlib import Path
 import subprocess
@@ -8,6 +9,8 @@ from unittest.mock import patch
 from persist_domain_verification import prepare,push,REF,STATE
 from test_domain_verification_state import report
 from datetime import date
+from test_daily_cycle import daily
+from weekly_vpn_evidence_contract import VERSION
 
 class PersistenceTest(unittest.TestCase):
     def test_real_git_branch_write_idempotence_and_scope(self):
@@ -16,7 +19,10 @@ class PersistenceTest(unittest.TestCase):
     def test_bootstrap_without_seed_file_or_remote_branch(self):
         self.exercise_bootstrap(False)
 
-    def exercise_bootstrap(self, seeded):
+    def test_current_report_and_receipt_binding_real_git(self):
+        self.exercise_bootstrap(False, current=True)
+
+    def exercise_bootstrap(self, seeded, current=False):
         old=os.getcwd()
         with tempfile.TemporaryDirectory() as tmp:
             top=Path(tmp)
@@ -39,18 +45,81 @@ class PersistenceTest(unittest.TestCase):
                 run("remote","add","origin",str(remote));run("push","origin","main")
                 self.assertEqual(run("ls-remote","origin",REF),"")
                 raw=report(date(2026,12,7),1,{"1":"ALIVE_RU","2":"ALIVE_RU"},"weekly_delta")
+                if current:
+                    raw=daily(date(2026,12,7),1)
+                    raw.update(evidence_contract=VERSION,plan_sha256="a"*64,
+                               complete=1,state_tip=None,full_weekly_run=False)
                 raw.update(source_sha=base,source_attempt="1")
                 rp=top/"report.json";rp.write_text(json.dumps(raw))
                 out=top/"state.json";receipt=top/"receipt.json";summary=top/"report.md"
                 env=dict(GITHUB_EVENT_NAME="schedule",GITHUB_REF="refs/heads/main",GITHUB_SHA=base,
                          GITHUB_RUN_ID="1",GITHUB_RUN_ATTEMPT="1")
+                def hash_file(path):
+                    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+                def prepare_state():
+                    if current:
+                        os.environ["VPN_REPORT_SHA256"]=hash_file(rp)
+                    prepare(rp,out,summary,receipt,require_current=current)
+                    if current:
+                        os.environ["STATE_RECEIPT_SHA256"]=hash_file(receipt)
+
+                def push_state():
+                    push(rp,out,receipt,require_current=current)
+
                 with patch.dict(os.environ,env):
-                    prepare(rp,out,summary,receipt);push(rp,out,receipt)
+                    prepare_state()
+                    if current:
+                        original_report=rp.read_bytes()
+                        original_receipt=receipt.read_bytes()
+                        original_state=out.read_bytes()
+                        # The original digest from collector is not recomputed
+                        # by the write job after an artifact substitution.
+                        rp.write_bytes(original_report+b" ")
+                        with self.assertRaisesRegex(ValueError,"collector report digest"):
+                            push_state()
+                        # Even with a new collector digest, the old prepare
+                        # receipt must not authorize another report.
+                        os.environ["VPN_REPORT_SHA256"]=hash_file(rp)
+                        with self.assertRaisesRegex(ValueError,"receipt identity"):
+                            push_state()
+                        rp.write_bytes(original_report)
+                        os.environ["VPN_REPORT_SHA256"]=hash_file(rp)
+                        receipt.write_bytes(original_receipt+b" ")
+                        with self.assertRaisesRegex(ValueError,"prepared state receipt digest"):
+                            push_state()
+                        receipt.write_bytes(original_receipt)
+                        out.write_bytes(original_state+b" ")
+                        with self.assertRaisesRegex(ValueError,"receipt identity"):
+                            push_state()
+                        out.write_bytes(original_state)
+                        for key,value in (("attempt","2"),("cycle","2026-12-08"),
+                                          ("plan_sha256","b"*64),("changed",False)):
+                            bad=json.loads(original_receipt)
+                            bad[key]=value
+                            receipt.write_text(json.dumps(bad))
+                            os.environ["STATE_RECEIPT_SHA256"]=hash_file(receipt)
+                            with self.assertRaisesRegex(ValueError,"receipt identity"):
+                                push_state()
+                        bad=json.loads(original_receipt)
+                        bad["changed"]=0
+                        receipt.write_text(json.dumps(bad))
+                        os.environ["STATE_RECEIPT_SHA256"]=hash_file(receipt)
+                        with self.assertRaisesRegex(ValueError,"change flag"):
+                            push_state()
+                        receipt.write_bytes(original_receipt)
+                        os.environ["STATE_RECEIPT_SHA256"]=hash_file(receipt)
+                        self.assertEqual(run("ls-remote","origin",REF),"")
+                    push_state()
                     tip=run("ls-remote","origin",REF).split()[0]
                     self.assertEqual(run("diff","--name-only",base,tip),STATE)
                     self.assertEqual(run("ls-remote","origin","refs/heads/main").split()[0],base)
                     self.assertEqual(json.loads(run("show",tip+":"+STATE))["domains"]["example.com"]["consecutive_success_cycles"],1)
-                    prepare(rp,out,summary,receipt);push(rp,out,receipt)
+                    if current:
+                        # A later plan must explicitly bind the observed tip.
+                        raw["state_tip"]=tip
+                        rp.write_text(json.dumps(raw))
+                    prepare_state();push_state()
                     self.assertEqual(run("ls-remote","origin",REF).split()[0],tip)
                     self.assertEqual(json.loads(receipt.read_text())["changed"],0)
                     self.assertEqual(json.loads(run("show",tip+":"+STATE))["domains"]["example.com"]["consecutive_success_cycles"],1)
