@@ -48,9 +48,9 @@ def field(n,data):
 def shared_identity(paths):
     """Bind actual shared inputs, including the binary and implicit local rules."""
     result={}
-    for path in sorted(set(Path(p).resolve() for p in paths)):
+    for path in sorted(set(Path(p).absolute() for p in paths)):
         before=path.stat()
-        if not path.is_file():
+        if path.is_symlink() or not path.is_file():
             raise ValueError("nonregular attribution input: "+str(path))
         with path.open("rb") as stream:
             sha=file_digest(stream,"sha256").hexdigest()
@@ -59,6 +59,15 @@ def shared_identity(paths):
             raise ValueError("attribution input changed while hashing: "+str(path))
         result[str(path)]=(after.st_size,sha)
     return result
+
+
+def implicit_inputs(directory):
+    if directory.is_symlink():
+        raise ValueError("symlink local categories directory")
+    paths=list(directory.rglob("*")) if directory.exists() else []
+    if any(p.is_symlink() for p in paths):
+        raise ValueError("symlink local category input")
+    return [p for p in paths if not p.is_dir()]
 
 
 def run(filter_bin,delta_bin,baseline,mode,*,workers=2,compare_sequential=False,reuse=True):
@@ -93,10 +102,10 @@ def run(filter_bin,delta_bin,baseline,mode,*,workers=2,compare_sequential=False,
         # The only implicit data reads by the Go builder are local/categories
         # and the approved manifest; all remaining inputs are positional.
         category_dir=Path("local/categories")
-        implicit=list(category_dir.rglob("*")) if category_dir.exists() else []
+        implicit=implicit_inputs(category_dir)
         shared=[filter_bin,delta_bin,baseline,manifest,hydra,local,block,v2fly,
                 Path(env["RU_APPROVED_MANIFEST"]),research_only,no_dat,no_text,*inputs.values(),
-                *(p for p in implicit if not p.is_dir())]
+                *implicit]
         before=shared_identity(shared)
         control_key=None
         control_bytes=None
@@ -178,8 +187,7 @@ def run(filter_bin,delta_bin,baseline,mode,*,workers=2,compare_sequential=False,
             if result!=serial:
                 raise ValueError("parallel attribution differs from sequential reference")
             print(f"ATTRIBUTION_EQUIVALENT {mode} {len(result)}/{len(NAMES)} report rows and DAT digests; speedup={serial_time/max(parallel_time,1e-9):.3f}",flush=True)
-        after_implicit=list(category_dir.rglob("*")) if category_dir.exists() else []
-        after_shared=[p for p in shared if p not in implicit]+[p for p in after_implicit if not p.is_dir()]
+        after_shared=[p for p in shared if p not in implicit]+implicit_inputs(category_dir)
         if shared_identity(after_shared)!=before:
             raise ValueError("shared attribution inputs changed during evaluation")
         rows=[row for row,_ in result]
