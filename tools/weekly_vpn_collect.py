@@ -7,6 +7,7 @@ import hashlib
 import os
 from weekly_vpn_evidence_contract import VERSION, FIELDS, binding, validate_identity, validate_record
 from weekly_vpn_plan import BATCH_SIZE
+from weekly_vpn_exit_receipt import read_receipt, verify_receipt, verify_target_window
 from weekly_vpn_classify import SUCCESS, PROHIBITED, DEGRADED
 from ipaddress import ip_address
 from weekly_vpn_classify import classify, valid_tls_trust
@@ -73,7 +74,22 @@ def collect(plan, results, *, require_current=False):
         if len(names) != len(batch) or partition & batch:
             raise ValueError("overlapping batches")
         partition |= batch
-        files = list((results / f"weekly-vpn-shard-{i}").rglob("vpnobratno-observations.jsonl"))
+        shard = results / f"weekly-vpn-shard-{i}"
+        files = list(shard.rglob("vpnobratno-observations.jsonl"))
+        receipts, checked_receipts = {}, {}
+        if strict:
+            receipt_paths = list(shard.rglob("vpn-exit-*.json"))
+            if len(receipt_paths) != 2:
+                errors.append(f"batch {i}: expected exactly two exit receipt files")
+            else:
+                for receipt_path in receipt_paths:
+                    try:
+                        digest, receipt = read_receipt(receipt_path)
+                        if digest in receipts:
+                            raise ValueError("duplicate exit receipt")
+                        receipts[digest] = receipt
+                    except (OSError, ValueError, TypeError, AttributeError) as e:
+                        errors.append(f"batch {i}: {e}")
         if not files:
             errors.append(f"batch {i}: missing observations")
         elif strict and len(files) != 1:
@@ -97,12 +113,23 @@ def collect(plan, results, *, require_current=False):
                             raise ValueError("exit IP shared by distinct ASNs")
                         if exit_asn not in exits and len(exits) >= 2:
                             raise ValueError("more than two exits in batch")
-                        if exit_asn in canaries and canaries[exit_asn] != r.get("canary"):
+                        digest = r.get("exit_receipt_sha256")
+                        if "canary" in r or not isinstance(digest, str) or digest not in receipts:
+                            raise ValueError("missing or invalid exit receipt reference")
+                        if exit_asn in canaries and canaries[exit_asn] != digest:
                             raise ValueError("inconsistent canary receipt within exit")
+                        identity = (exit_asn, address, r["verified_by_sources"])
+                        if digest not in checked_receipts:
+                            bounds = verify_receipt(receipts[digest], batch_binding, manifest, r)
+                            checked_receipts[digest] = (identity, bounds)
+                        previous_identity, bounds = checked_receipts[digest]
+                        if identity != previous_identity:
+                            raise ValueError("exit receipt reused with different identity")
+                        verify_target_window(r, bounds)
                     if asn in evidence[host]:
                         raise ValueError("duplicate host/ASN observation")
                     if r.get("engine") == "utls-chrome":
-                        if manifest.get("canary_required"):
+                        if manifest.get("canary_required") and not strict:
                             from weekly_vpn_canary import valid_receipt
                             if not valid_receipt(r.get("canary")):
                                 raise ValueError("VPN_EXIT_DEGRADED or missing canary proof")
@@ -133,12 +160,12 @@ def collect(plan, results, *, require_current=False):
                                 or r.get("state") != ("available" if verdict == "ALIVE_RU" else verdict)):
                             raise ValueError("derived evidence fields mismatch")
                         exits[exit_asn] = address
-                        canaries[exit_asn] = r["canary"]
+                        canaries[exit_asn] = digest
                     evidence[host][asn] = r
                 except (KeyError, ValueError, TypeError, AttributeError) as e:
                     errors.append(f"batch {i}: {e}")
-        if strict and (len(exits) != 2 or any(
-                set(evidence[h]) != {str(a) for a in exits} for h in batch)):
+        if strict and (len(exits) != 2 or set(canaries.values()) != set(receipts)
+                or any(set(evidence[h]) != {str(a) for a in exits} for h in batch)):
             errors.append(f"batch {i}: incomplete or inconsistent exit pair")
         if strict and len(errors) != error_start:
             # Never credit a modern shard with any integrity error.
