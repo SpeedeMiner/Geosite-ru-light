@@ -512,6 +512,65 @@ class JournalTest(unittest.TestCase):
         self.assertEqual(proof["recovery_run_attempt"],"2")
         journal.require_idle()
 
+    def test_prepared_recovery_requires_base_dispatch_and_unchanged_release(self):
+        _, metadata, _, _ = self.recovery_fixture()
+        tx, commit = self.activate_recovery_fixture(metadata)
+        env = self.recovery_env(tx)
+        with patch.dict(os.environ, env):
+            with self.assertRaisesRegex(ValueError,"exact main dispatch"):
+                journal.resume_prepared(tx,commit,self.record)
+        env["GITHUB_SHA"] = self.record["base_main"]
+        changed = dict(self.record["release_baseline"], release_id=999)
+        with patch.dict(os.environ,env), \
+                patch.object(journal,"capture_baseline",return_value=changed):
+            with self.assertRaisesRegex(ValueError,"release baseline changed"):
+                journal.resume_prepared(tx,commit,self.record)
+        self.refs_unchanged()
+        with patch.dict(os.environ,env), \
+                patch.object(journal,"release_metadata",return_value=metadata):
+            self.assertEqual(journal.resume_prepared(tx,commit,self.record),
+                             (self.record["target_main"],self.record["target_state"]))
+        self.assertEqual(journal.observe(self.record),"BOTH_COMMITTED_UNVERIFIED")
+        self.assertEqual(journal.remote_sha(journal.ACTIVE),commit)
+        self.assertIsNone(journal.remote_sha(journal.COMPLETED+tx))
+
+    def test_completed_acknowledgment_is_read_only_and_checks_delivery_again(self):
+        _, metadata, _, raw = self.recovery_fixture()
+        tx, commit = self.activate_recovery_fixture(metadata)
+        self.apply_active(tx)
+        self.git("push","--force","origin",self.record["target_main"]+":"+journal.ROLLING_TAG)
+        snapshot=dict(release_id=metadata["id"],release_commit=raw,
+                      tag_commit=self.record["target_main"])
+        with patch.dict(os.environ,self.recovery_env(tx)), \
+                patch.object(journal,"delivery_snapshot",return_value=snapshot), \
+                patch.object(journal,"verify_distribution",return_value={"release":43,"cdn":38}):
+            done=journal.complete_active(tx,self.bundle)
+            # Simulate a new recovery dispatch after the previous response was lost.
+            os.environ["GITHUB_RUN_ID"]="789"
+            self.assertEqual(journal.completed_record(tx)[0],done)
+            self.assertEqual(journal.recover_active(tx),done)
+            with patch.object(journal,"verify_distribution",return_value={"release":43,"cdn":37}):
+                with self.assertRaisesRegex(ValueError,"incomplete delivery"):
+                    journal.recover_active(tx)
+            with patch.object(journal,"delivery_snapshot",return_value=dict(snapshot,release_id=999)):
+                with self.assertRaisesRegex(ValueError,"snapshot changed"):
+                    journal.recover_active(tx)
+        self.assertEqual(journal.remote_sha(journal.COMPLETED+tx),done)
+        self.assertIsNone(journal.remote_sha(journal.ACTIVE))
+
+    def test_unknown_completion_and_corrupt_completion_fail_closed(self):
+        _, metadata, _, raw = self.recovery_fixture()
+        tx, commit = self.activate_recovery_fixture(metadata)
+        self.apply_active(tx)
+        with self.assertRaisesRegex(ValueError,"active promotion"):
+            journal.completed_record(tx)
+        # A corrupt marker with an unrelated parent must not be accepted.
+        self.git("push","origin",self.record["target_main"]+":"+journal.COMPLETED+tx)
+        self.git("push","origin",":"+journal.ACTIVE)
+        with self.assertRaisesRegex(ValueError,"does not descend directly"):
+            journal.completed_record(tx)
+        self.assertEqual(journal.remote_sha(journal.COMPLETED+tx),self.record["target_main"])
+
 
 if __name__ == "__main__":
     unittest.main()
