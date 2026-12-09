@@ -13,11 +13,14 @@ import subprocess
 from tempfile import TemporaryDirectory
 
 from persist_domain_verification import BOT, REF, STATE, git, remote_sha
-from verify_geosite_distribution import manifest
+from verify_geosite_distribution import CDN, manifest, verify_distribution
 
 MAIN = "refs/heads/main"
 PREFIX = "refs/heads/automation/promotion-transactions/"
 ACTIVE = "refs/heads/automation/promotion-active"
+COMPLETED = "refs/heads/automation/promotion-completed/"
+RELEASE = "refs/heads/release"
+ROLLING_TAG = "refs/tags/latest-optimized"
 RECEIPT_DIR = "data/auto-promotion-receipts"
 SEAL = "release-bundle.sha256sum"
 OID = re.compile(r"[0-9a-f]{40}")
@@ -309,10 +312,126 @@ def apply_active(transaction_id):
     return record["target_main"], record["target_state"]
 
 
+
+def authorize_publication(bundle, env=None):
+    """Normal publishers must be idle; active publishers must match all pins."""
+    env = os.environ if env is None else env
+    tx = env.get("GEOSITE_PROMOTION_TRANSACTION")
+    if tx is None:
+        require_idle()
+        return None
+    checked(SHA, tx)
+    active_tx, commit, record = read_active()
+    require(active_tx == tx and env.get("GITHUB_REF") == MAIN
+            and env.get("GEOSITE_ROLLING_ONLY") == "true"
+            and all(env.get(k) == record[v] for k, v in (
+                ("GITHUB_SHA", "target_main"), ("GITHUB_EVENT_NAME", "event"),
+                ("GITHUB_RUN_ID", "run_id"), ("GITHUB_RUN_ATTEMPT", "run_attempt"),
+                ("BUNDLE_SHA", "bundle_sha256"), ("CANDIDATE_SHA", "dat_sha256"),
+                ("ROLLING_SHA", "rolling_sha256"))), "publication identity mismatch")
+    require(observe(record) == "BOTH_COMMITTED_UNVERIFIED",
+            "publication requires both exact target refs")
+    bundle_bytes(bundle, record)
+    require(remote_sha(ACTIVE) == commit, "active journal changed")
+    return tx, commit, record
+
+
+def delivery_snapshot(record, bundle, repo):
+    """Bind the delivery check to exact rolling metadata, tag and raw tree."""
+    require(isinstance(repo, str) and re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo),
+            "invalid repository")
+    require(remote_sha(ROLLING_TAG) == record["target_main"], "rolling tag mismatch")
+    raw_commit = remote_sha(RELEASE)
+    checked(OID, raw_commit)
+    entries = manifest(bundle / SEAL, record["bundle_sha256"])
+    latest = json.loads(subprocess.check_output(
+        ["gh", "api", "repos/" + repo + "/releases/latest"], text=True, timeout=30))
+    require(latest.get("tag_name") == "latest-optimized" and latest.get("draft") is False
+            and latest.get("prerelease") is False and type(latest.get("id")) is int
+            and latest["id"] > 0 and
+            "- Source commit: [" + chr(96) + record["target_main"] + chr(96) + "]" in latest.get("body", "")
+            and "- DAT SHA-256: " + chr(96) + record["dat_sha256"] + chr(96) in latest.get("body", ""),
+            "rolling metadata mismatch")
+    assets = latest["assets"]
+    require(isinstance(assets, list) and len(assets) == len(entries), "rolling asset set mismatch")
+    require({item["name"]: item["digest"] for item in assets} ==
+            {name: "sha256:" + sha for name, sha in entries.items()}, "rolling asset digest mismatch")
+    git("fetch", "--no-tags", "origin", RELEASE, remote=True)
+    require(remote_sha(RELEASE) == raw_commit, "release branch moved")
+    raw_entries = {name: sha for name, sha in entries.items() if CDN.fullmatch(name)}
+    tree = git("ls-tree", "-r", raw_commit).splitlines()
+    seen = set()
+    for row in tree:
+        meta, name = row.split("\t", 1)
+        require(re.fullmatch(r"100644 blob [0-9a-f]{40}", meta)
+                and name in raw_entries and name not in seen, "unexpected release tree")
+        require(digest(blob(raw_commit, name)) == raw_entries[name], "raw asset hash mismatch")
+        seen.add(name)
+    require(seen == set(raw_entries), "incomplete release tree")
+    return {"release_id": latest["id"], "release_commit": raw_commit,
+            "tag_commit": record["target_main"]}
+
+
+def complete_active(transaction_id, bundle):
+    """Independently verify all channels; persist receipt and release lock atomically.
+
+    Only the original trusted invocation may complete in this phase. A failed
+    check leaves ACTIVE and the immutable journal intact for future recovery.
+    """
+    tx, commit, record = read_active()
+    require(tx == transaction_id and os.environ.get("GITHUB_SHA") == record["base_main"],
+            "completion requires the initiating run")
+    env = dict(os.environ, GITHUB_SHA=record["target_main"],
+               GEOSITE_PROMOTION_TRANSACTION=tx, GEOSITE_ROLLING_ONLY="true",
+               BUNDLE_SHA=record["bundle_sha256"], CANDIDATE_SHA=record["dat_sha256"],
+               ROLLING_SHA=record["rolling_sha256"])
+    require(authorize_publication(bundle, env) == (tx, commit, record), "completion identity changed")
+    repo = os.environ["GITHUB_REPOSITORY"]
+    before = delivery_snapshot(record, bundle, repo)
+    counts = verify_distribution(bundle / SEAL, record["bundle_sha256"],
+                                 repo, os.environ["GITHUB_STEP_SUMMARY"])
+    require(counts == {"release": 43, "cdn": 38}, "incomplete delivery verification")
+    require(delivery_snapshot(record, bundle, repo) == before, "delivery refs or metadata changed")
+    require(authorize_publication(bundle, env) == (tx, commit, record), "completion identity changed")
+    completion = dict(schema_version=1, phase="VERIFIED", transaction_id=tx,
+                      journal_commit=commit, target_main=record["target_main"],
+                      target_state=record["target_state"], bundle_sha256=record["bundle_sha256"],
+                      dat_sha256=record["dat_sha256"], run_id=record["run_id"],
+                      run_attempt=record["run_attempt"], downloads=counts, **before)
+    raw = canonical(completion)
+    ref = COMPLETED + tx
+    require(remote_sha(ref) is None, "completion marker already exists")
+    with TemporaryDirectory(prefix="promotion-completion-index-") as tmp:
+        index_env = dict(os.environ, GIT_INDEX_FILE=str(Path(tmp) / "index"),
+                         GIT_AUTHOR_NAME="github-actions[bot]", GIT_AUTHOR_EMAIL=BOT,
+                         GIT_COMMITTER_NAME="github-actions[bot]", GIT_COMMITTER_EMAIL=BOT)
+        git("read-tree", "--empty", env=index_env)
+        oid = git("hash-object", "-w", "--stdin", input_text=raw.decode("ascii"), env=index_env)
+        git("update-index", "--add", "--cacheinfo", "100644," + oid + ",delivery.json", env=index_env)
+        tree = git("write-tree", env=index_env)
+        done = git("commit-tree", tree, "-p", commit, "-m", "verify promotion " + tx, env=index_env)
+    require(blob(done, "delivery.json") == raw, "completion bytes changed")
+    require(observe(record) == "BOTH_COMMITTED_UNVERIFIED"
+            and remote_sha(ACTIVE) == commit and remote_sha(RELEASE) == before["release_commit"]
+            and remote_sha(ROLLING_TAG) == before["tag_commit"], "refs changed before completion")
+    git("push", "--atomic", "--force-with-lease=" + ref + ":",
+        "--force-with-lease=" + ACTIVE + ":" + commit, "origin",
+        done + ":" + ref, ":" + ACTIVE, remote=True)
+    require(remote_sha(ref) == done and remote_sha(ACTIVE) is None, "completion not confirmed")
+    return done
+
+
 if __name__ == "__main__":
     import argparse
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=("guard",))
-    parser.parse_args()
-    require_idle()
-    print("Promotion journal: no active transaction")
+    parser.add_argument("mode", choices=("guard", "authorize-publication"))
+    parser.add_argument("bundle", type=Path, nargs="?")
+    args = parser.parse_args()
+    if args.mode == "guard":
+        require_idle()
+        print("Promotion journal: no active transaction")
+    else:
+        if args.bundle is None:
+            parser.error("authorize-publication requires bundle")
+        authorize_publication(args.bundle)
+        print("Promotion journal: publication authorized")
