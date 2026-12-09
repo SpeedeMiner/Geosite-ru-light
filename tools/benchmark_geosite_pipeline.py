@@ -79,6 +79,8 @@ def manifest(root):
 
 
 def one(work,env,filter_bin,delta_bin,rolling,floor,sing,mihomo):
+    for name in OUTPUTS:
+        (work/name).unlink(missing_ok=True)
     for name in ("srs","mrs"):
         if (work/name).exists():
             shutil.rmtree(work/name)
