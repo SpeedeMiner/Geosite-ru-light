@@ -134,6 +134,8 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+          # PR merge commit + both parents for the targeted replay regression.
+          fetch-depth: 2
 
       - name: Report configured promotion mode (read-only)
         env:
@@ -224,6 +226,27 @@ jobs:
 
           sha256sum "$OUTPUT_FILE" > "$OUTPUT_SHA_FILE"
           cat "$OUTPUT_SHA_FILE"
+
+      - name: Verify current locked input recovery on relevant PRs
+        if: github.event_name == 'pull_request'
+        run: |
+          set -euo pipefail
+          # actions/checkout uses the PR merge commit. Compare to its base parent,
+          # not to a mutable main ref. A missing parent or failed diff is fatal.
+          git rev-parse --verify HEAD^2 >/dev/null
+          if git diff --quiet HEAD^1 HEAD -- \
+            .github/workflows/blank.yml go.mod go.sum internal/ data/ local/ \
+            tools/ru-geosite-filter/ tools/build_geosite_dat.sh \
+            tools/build_ru_category_manifest.py tools/fetch_geosite_sources.py \
+            tools/locked_geosite_inputs.py tools/geosite_input_archive.py \
+            tools/stage_geosite_rollback.py tools/verify_numbered_geosite_recovery.py \
+            tools/test_verify_numbered_geosite_recovery.py tools/test_geosite_recovery.py; then
+            echo "No recovery-relevant changes; offline replay not needed."
+          else
+            result=$?
+            test "$result" -eq 1
+            python3 tools/verify_numbered_geosite_recovery.py replay-current
+          fi
 
       # ------------------------------------------------------------
       # 9b. Reproducible semantic delta against the currently published DAT.
