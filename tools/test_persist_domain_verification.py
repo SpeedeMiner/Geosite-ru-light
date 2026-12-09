@@ -128,3 +128,38 @@ class PersistenceTest(unittest.TestCase):
                     with self.assertRaises(ValueError):prepare(rp,out,summary,receipt)
             finally:
                 os.chdir(old)
+
+class RegistrationBatchPersistenceTest(unittest.TestCase):
+    def test_one_subprocess_and_no_credentials(self):
+        from persist_domain_verification import bounded_batch
+        from types import SimpleNamespace
+        hosts=["a.example.com","b.example.com"]
+        output={h:{"status":"unregistered","registrable_domain":"example.com"} for h in hosts}
+        with patch.dict(os.environ,{"GH_TOKEN":"fixture-secret","GITHUB_TOKEN":"fixture-secret"}), \
+             patch("persist_domain_verification.subprocess.run",return_value=SimpleNamespace(stdout=json.dumps(output))) as run:
+            self.assertEqual(bounded_batch(hosts,budget=60),output)
+        self.assertEqual(run.call_count,1)
+        args,kwargs=run.call_args
+        self.assertIn("--batch",args[0])
+        self.assertEqual(kwargs["input"],"a.example.com\nb.example.com\n")
+        self.assertEqual(kwargs["timeout"],60)
+        self.assertNotIn("GH_TOKEN",kwargs["env"])
+        self.assertNotIn("GITHUB_TOKEN",kwargs["env"])
+
+    def test_batch_budget_tail_remains_pending(self):
+        from datetime import timedelta
+        from domain_verification_state import empty,update
+        s=empty()
+        day=date(2026,12,7)
+        for i in range(3):
+            r=daily(day+timedelta(days=i),i+1,"UNKNOWN")
+            r["rows"].append(dict(r["rows"][0],host="other.example.net"))
+            r["targets"]=r["utls_complete"]=2
+            def batch(hosts, *, budget):
+                self.assertEqual(hosts,["example.com","other.example.net"])
+                return {"example.com":{"status":"unregistered"},
+                        "other.example.net":{"status":"inconclusive","reason":"batch_budget_exhausted"}}
+            s,_=update(s,r,lambda h:self.fail("individual callback"),registration_batch=batch)
+        self.assertEqual(s["domains"]["example.com"]["quarantine_status"],"evicted")
+        self.assertTrue(s["domains"]["other.example.net"]["candidate_registration_pending"])
+        self.assertNotIn("registration",s["domains"]["other.example.net"])

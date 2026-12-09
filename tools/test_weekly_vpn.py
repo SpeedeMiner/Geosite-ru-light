@@ -98,3 +98,18 @@ class WeeklyVPNTest(unittest.TestCase):
         b=evidence(405,'{"error":"method"}',ru=True)
         self.assertTrue(inconsistent_infra([{"evidence":a},{"evidence":b}]))
         self.assertFalse(inconsistent_infra([{"evidence":a},{"evidence":a}]))
+
+class CycleDiagnosticTest(unittest.TestCase):
+    def test_bounded_diagnostics_without_urls_bodies_or_tokens(self):
+        from weekly_vpn_collect import diagnostic
+        obs={"host":"example.com","final_url":"https://example.com/private?token=secret",
+             "hops":[{"http":403,"tls_verified":True,"tcp":True,"tls":True,
+                      "tls_trust_store":"system","headers":{},"body_sample":"private body"}]}
+        d=diagnostic(obs)
+        self.assertEqual(d,{"reason":"ambiguous_http","http":403,"error":None,
+                            "tls_trust_store":"system","final_host":"example.com"})
+        obs["error"]="token=secret"
+        d=diagnostic(obs)
+        self.assertEqual(d["reason"],"other")
+        self.assertEqual(d["error"],"other")
+        self.assertNotIn("secret",str(d))
