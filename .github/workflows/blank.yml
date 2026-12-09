@@ -1,8 +1,12 @@
 name: Build Ultimate Light RU Geosite (Optimized v11.21)
 
 concurrency:
-  group: build-ultimate-light-ru-geosite
-  # Never cancel a run that may be halfway through publishing; queue instead.
+  # Keep the existing production lock across upgrades. PRs are read-only and
+  # use their own per-PR group, independent of push/schedule/manual writers.
+  group: ${{ github.event_name == 'pull_request' && format('build-ultimate-light-ru-geosite-pr-{0}', github.event.pull_request.number) || 'build-ultimate-light-ru-geosite' }}
+  # Retain pending runs instead of replacing them (up to GitHub's queue limit).
+  # queue:max cannot be combined with cancel-in-progress:true.
+  queue: max
   cancel-in-progress: false
 
 on:
