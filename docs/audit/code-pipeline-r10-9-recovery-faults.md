@@ -1,0 +1,56 @@
+# R10.9 — fault injection and readiness review
+
+Parent #113 cb69f1354638f96a14072076c54eb17f112a26a9: all four CI
+passed (build 48307742161, parking 48307742037, watchdog 48307741985,
+source-lock 48307742047). Live VPN, recovery and publish were skipped.
+Main, State and release remain the unchanged production refs.
+Latest scheduled main run 48268629337 succeeded; this predates integration.
+
+## Additional fault cases
+
+Existing publisher spot-checks five CDN files; a successful spot check
+does not ensure all 38 distributed files converged. During authorized
+active transaction recovery only, the independent distribution verifier
+now sends one bounded, best-effort cache purge for each initially failed
+CDN URL in the sealed inventory. Exact repo/path/digest validation,
+maximum eight parallel requests, no redirects, no release asset purges.
+Continue original bounded retry schedule and require all 43 release and
+38 CDN hashes; purge success itself confers no delivery credit.
+No purge in ordinary read-only verification or completed receipt recheck.
+Three offline tests: selective purge and re-download, wrong URL/digest
+or duplicate refusal, successful purge with stale bytes remains failure.
+
+Real local bare Git receive-pack with receive.advertiseAtomic=false
+exercises activation, application and completion. Two additional tests:
+no partial journal creation, unchanged refs and retained ACTIVE on
+unsupported atomic operations, successful retry after capability
+restored. Existing hook rejection, corrupt bundle, stale refs,
+receipt mismatch and interrupted publication tests are retained.
+No sequential fallback or weakening of required proof.
+
+## Rollout status
+
+| Criterion | Result at this PR creation |
+|---|---|
+| Integrated R1–R9 regression suite | #113 passed |
+| Ten paired exact warm-input measurements | #112 passed, p50 28.338 -> 18.117s (36.07% reduction) |
+| Permanent report of raw benchmark samples | committed in #113 |
+| Exact State/main transition reconstruction | #113 passed |
+| Additional no-atomic and CDN fault cases | new CI pending |
+| Actual GitHub atomic capability, permissions and branch protections | not exercised |
+| Actual interrupted GitHub release/CDN writes and recovery | not exercised |
+| Live VPN performance and full scheduled wall time | not measured |
+| State schema 3 migration | intentionally disabled |
+| Corrupt/conflicting active transaction and unverified starter assets | fail closed; unresolved operational cases |
+| Autonomous source ingestion and publication | existing scheduled policy retained |
+| Configured Auto-Promotion repository variable | API unavailable during this review |
+
+The fault tests use actual local Git transport but mocked GitHub/CDN
+network calls. They do NOT establish that GitHub production refs can
+be updated atomically or that every real external failure recovers.
+External edits may race non-atomic REST writes; no claims of distributed
+atomicity. No live dispatch, production changes, write-enabled PR jobs
+or temporary remote test refs created. A rollout decision requires
+separate controlled remote capability and delivery tests or explicit
+acceptance of that residual risk. Do not merge the overlapping historical
+drafts individually. No new human approvals for normal production cycles.
