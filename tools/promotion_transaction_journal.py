@@ -17,6 +17,7 @@ from verify_geosite_distribution import manifest
 
 MAIN = "refs/heads/main"
 PREFIX = "refs/heads/automation/promotion-transactions/"
+ACTIVE = "refs/heads/automation/promotion-active"
 RECEIPT_DIR = "data/auto-promotion-receipts"
 SEAL = "release-bundle.sha256sum"
 OID = re.compile(r"[0-9a-f]{40}")
@@ -202,7 +203,7 @@ def fetch_record(transaction_id):
     return commit, read_record(commit, transaction_id)
 
 
-def persist_prepared(record, bundle):
+def persist_prepared(record, bundle, *, activate=False):
     """Store and confirm an immutable PREPARED journal before any ref writes.
 
     Intended for the future guarded orchestrator. No automatic recovery.
@@ -221,7 +222,12 @@ def persist_prepared(record, bundle):
     if existing is not None:
         commit, saved = fetch_record(tx)
         require(saved == record, "conflicting journal record")
+        if activate:
+            require(remote_sha(ACTIVE) == commit and observe(record) == "PREPARED",
+                    "existing journal is not the active prepared transaction")
         return tx, commit
+    if activate:
+        require_idle()
     require(observe(record) == "PREPARED", "source refs moved before journaling")
     with TemporaryDirectory(prefix="promotion-journal-index-") as tmp:
         root = Path(tmp)
@@ -241,7 +247,72 @@ def persist_prepared(record, bundle):
     require(read_record(commit, tx) == record, "local journal verification failed")
     require(observe(record) == "PREPARED", "source refs moved before journal push")
     # Create-only CAS. Never replace a pre-existing transaction branch.
-    git("push", "--force-with-lease=" + ref + ":", "origin", commit + ":" + ref, remote=True)
+    if activate:
+        # Atomic create-only pair: no active ref without a journal, and no
+        # new activated journal without the singleton active ref.
+        git("push", "--atomic", "--force-with-lease=" + ref + ":",
+            "--force-with-lease=" + ACTIVE + ":", "origin",
+            commit + ":" + ref, commit + ":" + ACTIVE, remote=True)
+    else:
+        git("push", "--force-with-lease=" + ref + ":", "origin", commit + ":" + ref, remote=True)
     confirmed, saved = fetch_record(tx)
     require(confirmed == commit and saved == record, "journal push not confirmed")
+    if activate:
+        require(remote_sha(ACTIVE) == commit, "active journal push not confirmed")
     return tx, commit
+
+
+def require_idle(get_ref=remote_sha):
+    """Fail closed on any active journal, including a malformed one."""
+    require(get_ref(ACTIVE) is None,
+            "unfinished promotion transaction; production writes blocked")
+
+
+def read_active():
+    """Read the singleton active pointer, verifying immutable journal identity."""
+    commit = remote_sha(ACTIVE)
+    require(commit is not None, "no active promotion transaction")
+    git("fetch", "--no-tags", "origin", ACTIVE, remote=True)
+    require(remote_sha(ACTIVE) == commit, "active journal moved during fetch")
+    record = json.loads(blob(commit, "transaction.json"))
+    tx = identity(record)
+    require(remote_sha(PREFIX + tx) == commit, "active journal has no matching immutable record")
+    verified = read_record(commit, tx)
+    require(remote_sha(ACTIVE) == commit, "active journal moved during verification")
+    return tx, commit, verified
+
+
+def apply_active(transaction_id):
+    """Commit both prepared refs atomically, never fall back to sequential pushes.
+
+    This does not publish, clear the lock, or resume a partially applied
+    transaction. The caller must hold the common serialized production lane.
+    """
+    checked(SHA, transaction_id)
+    tx, commit, record = read_active()
+    require(tx == transaction_id, "another promotion transaction is active")
+    require(os.environ.get("GITHUB_REF") == MAIN and
+            all(record[key] == os.environ.get(env) for key, env in (
+                ("base_main", "GITHUB_SHA"), ("event", "GITHUB_EVENT_NAME"),
+                ("run_id", "GITHUB_RUN_ID"), ("run_attempt", "GITHUB_RUN_ATTEMPT"))),
+            "apply requires the exact trusted initiating run")
+    require(observe(record) == "PREPARED", "production refs no longer match prepared transaction")
+    require(remote_sha(ACTIVE) == commit, "active journal changed before apply")
+    # Targets have already been proven direct descendants. Leases prevent
+    # updating from a changed base; atomic support is mandatory.
+    git("push", "--atomic", "--force-with-lease=" + MAIN + ":" + record["base_main"],
+        "--force-with-lease=" + REF + ":" + record["base_state"], "origin",
+        record["target_main"] + ":" + MAIN, record["target_state"] + ":" + REF,
+        remote=True)
+    require(observe(record) == "BOTH_COMMITTED_UNVERIFIED"
+            and remote_sha(ACTIVE) == commit, "atomic promotion not confirmed")
+    return record["target_main"], record["target_state"]
+
+
+if __name__ == "__main__":
+    import argparse
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("mode", choices=("guard",))
+    parser.parse_args()
+    require_idle()
+    print("Promotion journal: no active transaction")
