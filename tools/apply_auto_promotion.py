@@ -18,7 +18,7 @@ import tempfile
 from augment_weekly_vpn_plan import snapshot, excluded_names, read_reviews, forbidden, traffic_candidates
 from build_geosite_srs import parse_dat
 from check_domain_registration import registrable
-from domain_verification_state import validate
+from domain_verification_state import validate, published
 from persist_domain_verification import git,remote_sha,REF,STATE,BOT,MESSAGE,load_state
 from routing_assertions import matches,load,CATEGORIES
 from weekly_vpn_classify import SUCCESS,FAILURE,PROHIBITED,DEGRADED
@@ -168,7 +168,7 @@ def plan(state,categories,reviews,banned,seeds,traffic,week,*,root_for=registrab
             if row.get("last_status") in PROHIBITED or row.get("last_status")==DEGRADED:
                 holds.append({"host":host,"reason":"prohibited_or_degraded_evidence"});continue
             cycles=streak(row,"success_receipts",2,1 if daily else 7,SUCCESS,True,daily=daily)
-            if row["consecutive_success_cycles"]<2 or row["last_status"] not in SUCCESS or row["source"]=="unknown_rotation" or not cycles:
+            if row["consecutive_success_cycles"]<2 or row["last_status"] not in SUCCESS or published(row) or not cycles:
                 holds.append({"host":host,"reason":"missing_two_verified_success_receipts"});continue
             reasons=reason_set(host,cycles[0],row["source"],seeds,traffic)&reason_set(host,cycles[1],row["source"],seeds,traffic)
             if not reasons:
@@ -180,7 +180,7 @@ def plan(state,categories,reviews,banned,seeds,traffic,week,*,root_for=registrab
         else:
             cycles=streak(row,"failure_receipts",4 if daily else 3,9 if daily else 63,FAILURE,False,daily=daily)
             kind=row["rule_type"]
-            if (row["source"]!="unknown_rotation" or row["consecutive_failure_cycles"]<3 or
+            if (not published(row) or row["consecutive_failure_cycles"]<3 or
                     row["last_status"]!="UNREGISTERED" or not cycles or root_for(host)!=host or not registration_proof(host,row,week,daily=daily)):
                 holds.append({"host":host,"reason":"missing_three_cycles_or_registry_proof"});continue
             if ((kind=="full:" and host not in full) or (kind=="domain:" and host not in roots) or

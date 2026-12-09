@@ -12,7 +12,7 @@ from weekly_run import weekly_report, ANCHOR
 
 SOURCE={"weekly_unknown":"unknown_rotation","weekly_delta":"external_candidate",
         "weekly_hold":"external_candidate","corporate_audit":"corporate_audit"}
-STATES={"active","quarantined","ready_for_promotion","ready_for_unregistered_exclusion","promoted","excluded"}
+STATES={"active","quarantined","ready_for_promotion","ready_for_unregistered_exclusion","promoted","excluded","evicted"}
 VERDICTS=SUCCESS|FAILURE|PROHIBITED|{DEGRADED,"INFRASTRUCTURE","UNREGISTERED"}
 
 # Scheduling hints only; never registry evidence or permission to exclude.
@@ -42,6 +42,70 @@ def registration_due(row,cycle):
         raise ValueError("registration retry hint from future cycle")
     return cycle>=due
 
+
+ALLOWED_DIRECT_REASONS={"corporate_san_or_seed","trusted_external_ru_feed","direct_traffic_candidate","ru_asn_ip"}
+
+def published(row):
+    return row.get("source")=="unknown_rotation" or row.get("published_rule") is True
+
+def registration_key(row):
+    return "registration_pending" if published(row) else "candidate_registration_pending"
+
+def promotion_eligibility(row):
+    """Only complete, consecutive daily receipts can create new readiness."""
+    receipts=row.get("success_receipts",[])
+    if published(row) or row.get("consecutive_success_cycles",0)<2 or not row.get("cycle_key"):
+        return "missing_verified_success_receipts"
+    if len(receipts)!=2:
+        return "missing_verified_success_receipts"
+    try:
+        # Receipts already come from the trusted collector. Keep source-specific
+        # reason filtering here; the planner additionally checks live policy.
+        reasons=[]
+        for c in receipts:
+            allowed=set(ALLOWED_DIRECT_REASONS)
+            if row["source"]!="corporate_audit":
+                allowed.discard("corporate_san_or_seed")
+            if row["source"]!="external_candidate":
+                allowed.discard("trusted_external_ru_feed")
+            reasons.append(set(c.get("reasons",[])) & allowed)
+        if not reasons[0]&reasons[1]:
+            return "verified_no_direct_reason"
+        days=[date.fromisoformat(c["cycle_key"]) for c in receipts]
+        times=[utc_time(c["checked_at"]) for c in receipts]
+        if (days[1]-days[0]!=timedelta(days=1) or times[1]-times[0]<timedelta(hours=20)
+                or any(t.date()!=d for t,d in zip(times,days))
+                or days[1].isoformat()!=row["cycle_key"]
+                or receipts[0]["run_id"]==receipts[1]["run_id"]
+                or str(receipts[1]["run_id"])!=str(row["last_run_id"])):
+            return "missing_verified_success_receipts"
+        for c in receipts:
+            asns=c["asns"]
+            if (not isinstance(asns,dict) or len({int(a) for a in asns if str(a).isdecimal() and int(a)>0})<2
+                    or c["verdict"] not in SUCCESS
+                    or any(x.get("verdict")!=c["verdict"] or x.get("dns") is not True or x.get("tls") is not True for x in asns.values())
+                    or len({x.get("exit_ip") for x in asns.values() if x.get("exit_ip")})<2):
+                return "missing_verified_success_receipts"
+    except (KeyError,TypeError,ValueError,AttributeError,IndexError):
+        return "missing_verified_success_receipts"
+    return None
+
+def reclassify_legacy(row):
+    # validate() intentionally accepts historic schema 1/2 rows. Only a
+    # trusted subsequent update changes their status, never a read/dry-run.
+    before=dict(row)
+    if row["quarantine_status"]=="ready_for_promotion" and row.get("cycle_key"):
+        reason=promotion_eligibility(row)
+        if reason:
+            row.update(quarantine_status="active",eligibility_reason=reason)
+    if not published(row):
+        if row.pop("registration_pending",False):
+            row["candidate_registration_pending"]=True
+        if row["quarantine_status"]=="ready_for_unregistered_exclusion":
+            row.update(quarantine_status="evicted",eligibility_reason="unregistered_candidate",
+                       candidate_registration_pending=False)
+            row.pop("registration_retry",None)
+    return before!=row
 
 def empty():
     return {"schema_version":1,"domains":{}}
@@ -93,13 +157,14 @@ def baseline(row):
     if not row or not row.get("cycle_key"):
         return {}
     keys=("cycle_key","last_checked_at","source","rule_type","consecutive_success_cycles",
-          "consecutive_failure_cycles","success_receipts","failure_receipts")
+          "consecutive_failure_cycles","success_receipts","failure_receipts",
+          "published_rule","prohibited_receipts","consecutive_prohibited_cycles")
     return {k:row[k] for k in keys if k in row}
 
 REGISTRATION_DOMAIN_TIMEOUT = 45
 REGISTRATION_BUDGET = 360
 
-def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,clock=time.monotonic):
+def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,clock=time.monotonic,registration_batch=None):
     if workers<1 or workers>4 or budget<0:
         raise ValueError("invalid registration budget")
     # A complete trusted schedule run only. No credit from a manual run,
@@ -150,7 +215,9 @@ def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,cloc
         checked=utc_time(r["last_checked_at"])
         prior=out["domains"].get(host)
         source=SOURCE[r["cohort"]]
-        if prior and prior["quarantine_status"] in ("promoted","excluded"):
+        is_published=source=="unknown_rotation" or r.get("published_rule") is True
+        if prior and (prior["quarantine_status"] in ("promoted","excluded")
+                      or (prior["quarantine_status"]=="evicted" and not is_published)):
             continue
         if daily:
             early=False
@@ -166,8 +233,8 @@ def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,cloc
                     previous=prior.get("previous_daily_cycle",{})
                 elif checked-last<timedelta(hours=20):
                     continue
-            interval=9 if source=="unknown_rotation" else 1
-            continuous=bool(previous and previous["source"]==source and previous["rule_type"]==r["rule_type"]+":"
+            interval=9 if is_published else 1
+            continuous=bool(previous and previous["source"]==source and published(previous)==is_published and previous["rule_type"]==r["rule_type"]+":"
                             and week-date.fromisoformat(previous["cycle_key"])==timedelta(days=interval)
                             and checked-utc_time(previous["last_checked_at"])>=timedelta(hours=20))
             good=previous["consecutive_success_cycles"] if continuous else 0
@@ -187,8 +254,8 @@ def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,cloc
                 continue
             source=SOURCE[r["cohort"]]
             # A missed expected cycle or a changed rule/cohort invalidates a streak.
-            interval=63 if source=="unknown_rotation" else 7
-            continuous=bool(prior and prior["source"]==source and prior["rule_type"]==r["rule_type"]+":"
+            interval=63 if is_published else 7
+            continuous=bool(prior and prior["source"]==source and published(prior)==is_published and prior["rule_type"]==r["rule_type"]+":"
                             and week-date.fromisoformat(prior["last_week_key"])==timedelta(days=interval))
             good=prior["consecutive_success_cycles"] if continuous else 0
             bad=prior["consecutive_failure_cycles"] if continuous else 0
@@ -200,7 +267,7 @@ def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,cloc
             verdict=next((v for v in ("PARKED","HTTPS_INVALID","HTTP_ONLY","HTTPS_DOWNGRADE","GEO_OR_WAF_BLOCKED") if v in values),"UNKNOWN")
         elif values<=SUCCESS and len(values)==1:
             good+=1;bad=0
-            status="ready_for_promotion" if good>=2 and source!="unknown_rotation" else "active"
+            status="active"
             verdict=next(iter(values))
         elif values<=FAILURE and len(values)==1:
             good=0;bad+=1;status="quarantined";verdict=next(iter(values))
@@ -210,6 +277,8 @@ def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,cloc
                  consecutive_success_cycles=good,consecutive_failure_cycles=bad,
                  last_run_id=run,last_status=verdict,
                  last_asns=asns,last_checked_at=checked.isoformat(),quarantine_status=status)
+        if r.get("published_rule") is True:
+            row["published_rule"]=True
         # New stage-3 receipts preserve bounded evidence across cycles.
         # Old counters alone cannot authorize automatic changes.
         if daily:
@@ -233,20 +302,37 @@ def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,cloc
             cycle.update(cycle_key=week.isoformat(),checked_at=checked.isoformat())
         else:
             cycle["week_key"]=week.isoformat()
+        # Keep a bounded diagnostic history even across a reset of the
+        # eligibility streak. Same-day replacement uses the previous snapshot.
+        history=(previous or {}).get("prohibited_receipts",[]) if daily else (prior or {}).get("prohibited_receipts",[])
+        if daily and prior and prior.get("cycle_key")!=week.isoformat():
+            history=prior.get("prohibited_receipts",history)
+        prohibited=bool(values & PROHIBITED)
+        row["consecutive_prohibited_cycles"]=(previous.get("consecutive_prohibited_cycles",0) if continuous and previous else 0)+1 if prohibited else 0
+        if history or prohibited:
+            row["prohibited_receipts"]=(history+([cycle] if prohibited else []))[-3:]
         if good:
             receipts=previous.get("success_receipts",[]) if continuous and previous else []
             row["success_receipts"]=(receipts+[cycle])[-2:]
+            if good>=2 and not is_published:
+                reason=promotion_eligibility(row)
+                if reason is None:
+                    row["quarantine_status"]="ready_for_promotion"
+                else:
+                    row["eligibility_reason"]=reason
+        elif not bad and not prohibited:
+            row["last_cycle_evidence"]=cycle
         if bad:
             receipts=previous.get("failure_receipts",[]) if continuous and previous else []
-            row["failure_receipts"]=(receipts+[cycle])[-(4 if daily and source=="unknown_rotation" else 3):]
+            row["failure_receipts"]=(receipts+[cycle])[-(4 if daily and is_published else 3):]
         out["domains"][host]=row
         changed.append(host)
         if bad>=3:
             # Three 9-day samples span only 18 days; require a fourth
             # confirmation at >=27 elapsed days for archive exclusions.
-            if not daily or source!="unknown_rotation" or (bad>=4 and len(row["failure_receipts"])==4
+            if not daily or not is_published or (bad>=4 and len(row["failure_receipts"])==4
                     and checked-utc_time(row["failure_receipts"][0]["checked_at"])>=timedelta(days=27)):
-                row["registration_pending"]=True
+                row[registration_key(row)]=True
                 # Carry only a scheduling hint across the same negative streak.
                 # Do not carry a registry result into a new evidence cycle.
                 if (daily and prior and prior.get("registration_retry") is not None
@@ -254,47 +340,65 @@ def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,cloc
                         and prior.get("last_status")==verdict
                         and (continuous or prior.get("cycle_key")==week.isoformat())):
                     row["registration_retry"]=prior["registration_retry"]
+    if changed:
+        for host,row in out["domains"].items():
+            if reclassify_legacy(row) and host not in changed:
+                changed.append(host)
     # One real weekly update can drain at most 40 due registrations. Never
     # process backlog on a same-week rerun. Archived published UNKNOWN has
     # priority; additional candidate checks remain durable until next week.
     due=sorted((h for h,r in out["domains"].items()
-                if (not daily or r.get("cycle_key")) and r.get("registration_pending") is True and
+                if (not daily or r.get("cycle_key")) and r.get(registration_key(r)) is True and
                 r["consecutive_failure_cycles"]>=3 and r["quarantine_status"]=="quarantined"
                 and (not daily or registration_due(r,week))),
-               key=lambda h:(out["domains"][h]["source"]!="unknown_rotation",
+               key=lambda h:(not published(out["domains"][h]),
                              (out["domains"][h].get("cycle_key") or out["domains"][h].get("last_week_key")),h))[:40] if changed and (not daily or out.get("last_registration_cycle")!=week.isoformat()) else []
-    # Submit only one bounded wave at a time. Reserve the full per-domain
-    # deadline plus a small margin before launching any additional work.
-    # The production callback is a subprocess with a hard 45s timeout.
-    # Never enqueue the entire backlog in an executor.
+    def record_registration(host,result):
+        row=out["domains"][host]
+        # Unsubmitted roots remain queued; budget exhaustion is not evidence.
+        if result.get("reason")=="batch_budget_exhausted":
+            return
+        row["registration"]=result
+        row["registration_checked_cycle" if daily else "registration_checked_week"]=week.isoformat()
+        row[registration_key(row)]=False
+        row.pop("registration_retry",None)
+        if daily and result.get("status") in REGISTRATION_RETRY_DAYS:
+            status=result["status"]
+            row["registration_retry"]=dict(status=status,checked_cycle=week.isoformat(),
+                next_cycle=(week+timedelta(days=REGISTRATION_RETRY_DAYS[status])).isoformat())
+        if result.get("status")=="unregistered":
+            row["last_status"]="UNREGISTERED"
+            if published(row):
+                row["quarantine_status"]="ready_for_unregistered_exclusion"
+            else:
+                row.update(quarantine_status="evicted",eligibility_reason="unregistered_candidate")
+        if host not in changed:
+            changed.append(host)
     deadline=clock()+budget
-    with ThreadPoolExecutor(max_workers=workers) as pool:
-        for start in range(0,len(due),workers):
-            if deadline-clock()<REGISTRATION_DOMAIN_TIMEOUT+2:
-                break
+    if registration_batch is not None:
+        if due and deadline-clock()>=REGISTRATION_DOMAIN_TIMEOUT+2:
             if daily:
                 out["last_registration_cycle"]=week.isoformat()
-            wave=due[start:start+workers]
-            for host,result in zip(wave,pool.map(registration,wave)):
-                row=out["domains"][host]
-                row["registration"]=result
-                row["registration_checked_cycle" if daily else "registration_checked_week"]=week.isoformat()
-                row["registration_pending"]=False
-                row.pop("registration_retry",None)
-                if daily and result.get("status") in REGISTRATION_RETRY_DAYS:
-                    status=result["status"]
-                    row["registration_retry"]=dict(status=status,checked_cycle=week.isoformat(),
-                        next_cycle=(week+timedelta(days=REGISTRATION_RETRY_DAYS[status])).isoformat())
-                if result.get("status")=="unregistered":
-                    row["last_status"]="UNREGISTERED"
-                    row["quarantine_status"]="ready_for_unregistered_exclusion"
-                if host not in changed:
-                    changed.append(host)
+            results=registration_batch(due,budget=max(0,deadline-clock()))
+            for host in due:
+                if host in results:
+                    record_registration(host,results[host])
+    else:
+        # Compatibility for injected per-host callbacks and historical tests.
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            for start in range(0,len(due),workers):
+                if deadline-clock()<REGISTRATION_DOMAIN_TIMEOUT+2:
+                    break
+                if daily:
+                    out["last_registration_cycle"]=week.isoformat()
+                wave=due[start:start+workers]
+                for host,result in zip(wave,pool.map(registration,wave)):
+                    record_registration(host,result)
     if (changed or (daily and out.get("daily_plan")!=state.get("daily_plan"))) and "research_queue" in report:
         queue=report["research_queue"]
         if not isinstance(queue,dict) or len(queue)>2000 or any(not valid_host(h) or compacted(h) for h in queue):
             raise ValueError("invalid durable research queue")
-        out["research_queue"]=queue
+        out["research_queue"]={h:m for h,m in queue.items() if out["domains"].get(h,{}).get("quarantine_status")!="evicted"}
     if daily and changed:
         out["schema_version"]=2
     validate(out)
@@ -307,11 +411,11 @@ def report_text(state,changed):
            "|---|---|---|---:|---:|---|"]
     for host in sorted(changed):
         r=state["domains"][host]
-        lines.append(f'| {host} | {r["source"]} | {r["last_status"]} | {r["consecutive_success_cycles"]} | {r["consecutive_failure_cycles"]} | {r["quarantine_status"]}' + (" (registration queued)" if r.get("registration_pending") else "") + " |")
+        lines.append(f'| {host} | {r["source"]} | {r["last_status"]} | {r["consecutive_success_cycles"]} | {r["consecutive_failure_cycles"]} | {r["quarantine_status"]}' + (" (registration queued)" if r.get(registration_key(r)) else "") + " |")
     lines.extend(["","## Manual-only removal review"])
     manual=[h for h in changed if state["domains"][h].get("manual_removal_review")]
     lines.extend([f"- {h}: {state['domains'][h]['last_status']} (no automatic exclusion)" for h in sorted(manual)] or ["None"])
-    lines.extend(["", f"Deferred registration checks: {sum(r.get('registration_pending') is True for r in state['domains'].values())}"])
+    lines.extend(["", f"Deferred registration checks: {sum(r.get(registration_key(r)) is True for r in state['domains'].values())}"])
     if not changed:
         lines.insert(5,"| — | — | No new cycles (idempotent) | — | — | — |")
     return "\n".join(lines)+"\n"

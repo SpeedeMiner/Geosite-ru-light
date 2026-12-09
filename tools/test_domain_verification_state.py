@@ -20,7 +20,7 @@ class QuarantineTest(unittest.TestCase):
         self.assertEqual(same,s);self.assertEqual(changed,[])
         s,_=update(s,report(week+timedelta(days=7),3,v,"weekly_delta"),registry("registered"))
         self.assertEqual(s["domains"]["example.com"]["consecutive_success_cycles"],2)
-        self.assertEqual(s["domains"]["example.com"]["quarantine_status"],"ready_for_promotion")
+        self.assertEqual(s["domains"]["example.com"]["quarantine_status"],"active")
     def test_three_unknown_cycles(self):
         week=date(2026,12,7);v={"1":"UNKNOWN","2":"UNKNOWN"}
         calls=[]
@@ -68,14 +68,14 @@ class QuarantineTest(unittest.TestCase):
             raw["targets"]=raw["utls_complete"]=41
             s,_=update(s,raw,absent)
         self.assertEqual(len(calls),40)
-        self.assertEqual(sum(r.get("registration_pending",False) for r in s["domains"].values()),1)
+        self.assertEqual(sum(r.get("candidate_registration_pending",False) for r in s["domains"].values()),1)
         before=s
         s,changed=update(s,raw,absent)
         self.assertEqual(s,before);self.assertEqual(changed,[]);self.assertEqual(len(calls),40)
         next_run=report(week+timedelta(days=21),4,v,"weekly_delta")
         s,_=update(s,next_run,absent)
         self.assertEqual(len(calls),41)
-        self.assertEqual(sum(r["quarantine_status"]=="ready_for_unregistered_exclusion" for r in s["domains"].values()),41)
+        self.assertEqual(sum(r["quarantine_status"]=="evicted" for r in s["domains"].values()),41)
 
     def test_wall_clock_budget_keeps_unsubmitted_tail(self):
         week=date(2026,12,7);v={"1":"UNKNOWN","2":"UNKNOWN"}
@@ -96,8 +96,8 @@ class QuarantineTest(unittest.TestCase):
         s,changed=update(s,raw(2),absent,budget=60,clock=lambda:next(ticks))
         self.assertEqual(len(calls),4)
         self.assertEqual(len(changed),9)
-        self.assertEqual(sum(r.get("registration_pending",False) for r in s["domains"].values()),5)
-        self.assertEqual(sum(r["quarantine_status"]=="ready_for_unregistered_exclusion" for r in s["domains"].values()),4)
+        self.assertEqual(sum(r.get("candidate_registration_pending",False) for r in s["domains"].values()),5)
+        self.assertEqual(sum(r["quarantine_status"]=="evicted" for r in s["domains"].values()),4)
         before=s
         s,changed=update(s,raw(2),absent)
         self.assertEqual(s,before);self.assertEqual(changed,[]);self.assertEqual(len(calls),4)
@@ -105,7 +105,7 @@ class QuarantineTest(unittest.TestCase):
         next_run=report(week+timedelta(days=21),4,v,"weekly_delta")
         s,_=update(s,next_run,absent)
         self.assertEqual(len(calls),9)
-        self.assertEqual(sum(r.get("registration_pending",False) for r in s["domains"].values()),0)
+        self.assertEqual(sum(r.get("candidate_registration_pending",False) for r in s["domains"].values()),0)
 
     def test_registry_request_has_hard_deadline(self):
         from unittest.mock import patch
