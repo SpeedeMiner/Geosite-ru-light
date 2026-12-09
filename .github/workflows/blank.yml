@@ -134,6 +134,8 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+          # PR merge commit + both parents for the targeted replay regression.
+          fetch-depth: 2
 
       - name: Report configured promotion mode (read-only)
         env:
@@ -147,6 +149,16 @@ jobs:
         run: |
           echo "::error::full_weekly_run and promotion_publish_only are mutually exclusive"
           exit 1
+
+      - name: Verify additions to numbered recovery registry
+        if: github.event_name == 'pull_request'
+        run: |
+          set -euo pipefail
+          git rev-parse --verify HEAD^2 >/dev/null
+          base="$(mktemp)"
+          trap 'rm -f "$base"' EXIT
+          git show HEAD^1:data/geosite-recovery-releases.json > "$base"
+          python3 tools/verify_recovery_registry_update.py "$base"
 
       - name: Read reviewed source revisions
         id: input_lock
