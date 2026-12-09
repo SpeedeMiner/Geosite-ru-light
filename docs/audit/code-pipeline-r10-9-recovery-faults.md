@@ -82,3 +82,21 @@ The domain and its U-label are already in main's reviewed retirement
 registry; this follow-up does not alter exclusion policy. Add bounded
 RDAP retry (0, 2, 5 s delays), preserving every attempt and the strict
 registered-only gate. No fallback from page text to registry status.
+
+### Remote fault results and recovery-only retry
+Run 48312712804: real GitHub atomic create, stale-lease rejection with
+no partial update, retry and cleanup passed using isolated scratch refs.
+Run 48313078297: real unpublished draft release 41/43 -> 43/43, repeat
+43/43; mutable jsDelivr scratch branch remained 37/38 after 8 attempts
+over 555 seconds and one targeted purge request. The draft and scratch
+branch were removed. No production mutation or full production proof.
+jsDelivr documents 12-hour branch caching and purge restrictions:
+https://github.com/jsdelivr/jsdelivr#caching
+Do not weaken the 43+38 gate or count immutable URLs as proof of the
+mutable endpoint. On exact origin recovery (verified assets, raw tree,
+tag and matching source/DAT notes), skip the redundant publisher and
+re-run independent delivery verification; ACTIVE still survives any
+failure. Partial origin continues through the existing publisher and
+requires a fresh exact origin check before completion. Tests cover
+metadata and raw-baseline mismatch, CDN-only retry and repair recheck.
+PR #114 5d066963 CI: all four passed; new code pending CI.

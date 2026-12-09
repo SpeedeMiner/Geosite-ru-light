@@ -469,6 +469,44 @@ class JournalTest(unittest.TestCase):
                     GITHUB_REPOSITORY="fixture/repo",
                     GITHUB_STEP_SUMMARY=str(self.work.parent/"summary"))
 
+    def test_origin_ready_requires_exact_tag_assets_runtime_and_notes(self):
+        candidate, metadata, tag, raw = self.recovery_fixture()
+        snapshot = dict(missing=[], replace=[], obsolete=[], tag_commit=self.record["target_main"],
+                        release_commit="f"*40)
+        metadata["body"] = "- Source commit: [`" + self.record["target_main"] + "`]\n- DAT SHA-256: `" + self.record["dat_sha256"] + "`"
+        self.assertTrue(journal.origin_ready(self.record, candidate, metadata, snapshot))
+        for key, value in (("missing", ["geosite_RU.dat"]), ("replace", ["geosite_RU.dat"]),
+                           ("obsolete", ["geosite_OLD.srs"]), ("tag_commit", tag),
+                           ("release_commit", raw)):
+            with self.subTest(key=key):
+                self.assertFalse(journal.origin_ready(self.record, candidate, metadata, dict(snapshot, **{key:value})))
+        self.assertFalse(journal.origin_ready(self.record, candidate, dict(metadata, body="old"), snapshot))
+
+    def test_cdn_only_retry_does_not_republish_or_accept_partial_delivery(self):
+        with patch.object(journal, "recovery_check", return_value={"origin_ready":True}) as check, \
+                patch.object(journal.subprocess, "run") as publisher, \
+                patch.object(journal, "complete_active", side_effect=SystemExit(1)) as complete:
+            with self.assertRaises(SystemExit):
+                journal.resume_delivery("tx", self.bundle, self.work, {})
+            publisher.assert_not_called()
+            complete.assert_called_once_with("tx", self.bundle)
+            check.assert_called_once_with(self.bundle, env={})
+
+    def test_origin_repair_requires_verified_recheck_before_completion(self):
+        with patch.object(journal, "recovery_check", side_effect=[{"origin_ready":False},{"origin_ready":False}]), \
+                patch.object(journal.subprocess, "run") as publisher, \
+                patch.object(journal, "complete_active") as complete:
+            with self.assertRaisesRegex(ValueError, "origin not ready"):
+                journal.resume_delivery("tx", self.bundle, self.work, {})
+            publisher.assert_called_once()
+            complete.assert_not_called()
+        with patch.object(journal, "recovery_check", side_effect=[{"origin_ready":False},{"origin_ready":True}]), \
+                patch.object(journal.subprocess, "run") as publisher, \
+                patch.object(journal, "complete_active", return_value="done") as complete:
+            self.assertEqual(journal.resume_delivery("tx", self.bundle, self.work, {}), "done")
+            publisher.assert_called_once()
+            complete.assert_called_once_with("tx", self.bundle)
+
     def test_recovery_cross_run_requires_exact_dispatch_and_committed_refs(self):
         _, metadata, _, raw = self.recovery_fixture()
         tx, commit = self.activate_recovery_fixture(metadata)

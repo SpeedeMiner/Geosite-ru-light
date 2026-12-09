@@ -720,6 +720,23 @@ def recovery_preflight(transaction_id, destination):
 
 
 
+def origin_ready(record, candidate, metadata, snapshot):
+    """True only for an already delivered exact origin, not CDN convergence."""
+    if any(snapshot[key] for key in ("missing", "replace", "obsolete")):
+        return False
+    if snapshot["tag_commit"] != record["target_main"]:
+        return False
+    baseline = record["release_baseline"]
+    if snapshot["release_commit"] == baseline["release_commit"]:
+        # classify_release verified the old tree in this case, not the new one.
+        runtime = lambda entries: {n: h for n, h in entries.items() if CDN.fullmatch(n)}
+        if runtime(baseline["assets"]) != runtime(candidate):
+            return False
+    body = metadata.get("body") or ""
+    return ("- Source commit: [" + chr(96) + record["target_main"] + chr(96) + "]" in body
+            and "- DAT SHA-256: " + chr(96) + record["dat_sha256"] + chr(96) in body)
+
+
 def recovery_check(bundle, metadata_path=None, env=None):
     """Recheck the actual release snapshot used by the publisher."""
     env = os.environ if env is None else env
@@ -741,9 +758,10 @@ def recovery_check(bundle, metadata_path=None, env=None):
     current = release_metadata(repo)
     require(remote_sha(ACTIVE) == commit and observe(record) == "BOTH_COMMITTED_UNVERIFIED"
             and remote_sha(ROLLING_TAG) == tag and remote_sha(RELEASE) == raw
-            and current["id"] == metadata["id"] and asset_map(current) == asset_map(metadata),
+            and current["id"] == metadata["id"] and asset_map(current) == asset_map(metadata)
+            and current.get("body") == metadata.get("body"),
             "remote state changed during recovery check")
-    return result
+    return dict(result, origin_ready=origin_ready(record, candidate, current, result))
 
 
 def resume_prepared(tx, commit, record):
@@ -827,6 +845,20 @@ def confirm_completed(transaction_id):
     return done
 
 
+def resume_delivery(tx, bundle, root, env):
+    """Do not rewrite an already exact origin while a mutable CDN URL is stale."""
+    snapshot = recovery_check(bundle, env=env)
+    if snapshot["origin_ready"]:
+        print("RECOVERY origin already matches; skip publisher, verify delivery again", flush=True)
+    else:
+        subprocess.run(["bash", "tools/publish_geosite_release.sh", str(bundle)],
+                       cwd=root, env=env, check=True, timeout=900)
+        require(recovery_check(bundle, env=env)["origin_ready"], "recovery origin not ready")
+    # complete_active independently checks actual latest release, raw bytes,
+    # tag, all 43+38 downloads and unchanged refs. Any mismatch retains ACTIVE.
+    return complete_active(tx, bundle)
+
+
 def recover_active(transaction_id):
     """Resume exact active transaction, or reverify durable completion."""
     checked(SHA, transaction_id)
@@ -856,11 +888,7 @@ def recover_active(transaction_id):
     with TemporaryDirectory(prefix="promotion-recovery-") as tmp:
         bundle = Path(tmp) / "bundle"
         restore_bundle(commit, tx, bundle)
-        recovery_check(bundle, env=env)
-        subprocess.run(["bash", "tools/publish_geosite_release.sh", str(bundle)],
-                       cwd=root, env=env, check=True, timeout=900)
-        recovery_check(bundle, env=env)
-        done = complete_active(tx, bundle)
+        done = resume_delivery(tx, bundle, root, env)
     print("RECOVERY verified " + tx + " completion=" + done)
     return done
 
