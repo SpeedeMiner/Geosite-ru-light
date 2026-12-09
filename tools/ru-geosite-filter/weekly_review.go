@@ -8,7 +8,6 @@ var reviewedWeeklyHeldRoots = map[string]bool{
 	"amediateka.tech": true,
 	"amocrm.com": true,
 	"avito.io": true,
-	"cabinet-web-service.com": true,
 	"cdek.com": true,
 	"cloudpayments.com": true,
 	"ddos-guard.com": true,

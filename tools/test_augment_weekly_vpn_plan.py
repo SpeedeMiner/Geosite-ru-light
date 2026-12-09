@@ -1,5 +1,17 @@
 import unittest
-from augment_weekly_vpn_plan import augment
+from augment_weekly_vpn_plan import augment, excluded_names, forbidden
+from pathlib import Path
+import re
+
+ROOT=Path(__file__).resolve().parents[1]
+
+def measured(day, *, reasons=(), status='active', verdict='ALIVE_RU'):
+    return dict(cycle_key=day,last_checked_at=day+'T10:00:00Z',last_asns=['1','2'],
+                last_run_id='123',last_status=verdict,quarantine_status=status,
+                consecutive_success_cycles=1,success_receipts=[dict(cycle_key=day,run_id='123',reasons=list(reasons))])
+
+def target(h,cohort='weekly_hold',kind='full',**extra):
+    return dict(host=h,cohort=cohort,type=kind,rule=h,url='https://'+h+'/',markers='',source='test',**extra)
 
 class ResearchQueueTest(unittest.TestCase):
     def test_queue_filter_and_revisit(self):
@@ -19,9 +31,9 @@ class ResearchQueueTest(unittest.TestCase):
         old=[row(f"archive{i}.example.net","weekly_unknown") for i in range(37)]
         candidates=[row(f"hold{i:03}.example.net","weekly_hold") for i in range(100)]
         manifest={"cycle_key":"2026-12-08","targets":old+candidates[:40],"base_candidates":candidates}
-        domains={candidates[-1]["host"]:{"cycle_key":"2026-12-07","consecutive_success_cycles":1}}
+        domains={candidates[-1]["host"]:measured("2026-12-07",reasons=["ru_asn_ip"])}
         new={f"corp{i}.example.net":{"reasons":["corporate_san_or_seed"]} for i in range(60)}
-        out=augment(manifest,{"RU":{"domain_suffix":["ru"]}}, {},set(),{"domains":domains},new)
+        out=augment(manifest,{"RU":{"domain_suffix":["ru"],"domain":[r["host"] for r in old]}}, {},set(),{"domains":domains},new)
         self.assertEqual(len(out["targets"]),77)
         self.assertEqual(out["batch_count"],4)
         self.assertEqual(len(out["deferred_candidates"]),120)
@@ -38,12 +50,90 @@ class ResearchQueueTest(unittest.TestCase):
         cats={"RU":{"domain_suffix":["ru"]}}
         first=augment(manifest,cats,{},set(),{"domains":{}},{})
         names=[r["host"] for r in first["targets"]]
-        state={"domains":{h:{"cycle_key":"2026-12-08"} for h in names},
+        state={"domains":{h:measured("2026-12-08") for h in names},
                "daily_plan":{"cycle_key":"2026-12-08","candidates":names}}
         new={h:{"reasons":["corporate_san_or_seed"]} for h in ("archive.example.net","new.example.net")}
         second=augment(manifest,cats,{},set(),state,new)
-        self.assertEqual([r["host"] for r in second["targets"]],names)
+        self.assertEqual(second["targets"],[])
+        self.assertLessEqual({r["host"] for r in second["targets"]},set(state["daily_plan"]["candidates"]))
         self.assertNotIn("archive.example.net",second["research_queue"])
         self.assertIn("new.example.net",second["deferred_candidates"])
         tomorrow=augment(dict(manifest,cycle_key="2026-12-09"),cats,{},set(),state,new)
         self.assertNotEqual([r["host"] for r in tomorrow["targets"]],names)
+
+    def test_go_exclusion_parity(self):
+        # Independent inventory from all quoted array rows, including U-labels.
+        expected={"habr.com","4pda.to","stream.kick.com"}
+        for filename in ("internal/ruunregistered/domains.go","internal/ruretired/icq.go","internal/ruretired/parked.go"):
+            expected.update(re.findall(r'(?m)^\s*"([^"]+)",\s*$',(ROOT/filename).read_text(encoding="utf-8")))
+        names=excluded_names(ROOT)
+        self.assertEqual(names,expected)
+        self.assertIn("аська-скачать.com",names)
+        self.assertIn("xn----7sbaba0dc6cdn7cxcj.com",names)
+        for h in expected:
+            with self.subTest(host=h):
+                self.assertTrue(forbidden(h,{"RU":{}},{},names))
+                self.assertTrue(forbidden("www."+h,{"RU":{}},{},names))
+
+    def test_level0_replay_all_cohorts_and_queue(self):
+        day="2026-12-09"
+        previous="2026-12-08"
+        held={"2gis.io","kinopoisk.net","ok.games"}
+        blocked={"cabinet-web-service.com","showmyip.biz","icq.com",
+                 "same-day.example.net","no-reason.example.net","covered.example.net",
+                 "excluded.example.net","gosuslugi.app"}|held
+        rows=[target(h) for h in sorted(blocked)]
+        rows += [target("delta.example.net","weekly_delta"),
+                 target("diagnostic.example.net"),
+                 target("geo.example.net"),
+                 target("archive.example.net","weekly_unknown"),
+                 target("archive-done.example.net","weekly_unknown"),
+                 target("archive-excluded.example.net","weekly_unknown"),
+                 target("archive-retired.example.net","weekly_unknown"),
+                 target("archive-absent.example.net","weekly_unknown")]
+        state={"domains":{
+            "cabinet-web-service.com":measured(previous,status="promoted"),
+            "same-day.example.net":measured(day),
+            "no-reason.example.net":measured(previous),
+            "excluded.example.net":measured(previous,status="excluded"),
+            "gosuslugi.app":measured(previous,status="ready_for_unregistered_exclusion",verdict="UNREGISTERED"),
+            "geo.example.net":measured(previous,reasons=["ru_asn_ip"]),
+            "archive-done.example.net":measured(day),
+            "archive-excluded.example.net":measured(previous,status="excluded"),
+        }, "research_queue":{h:{"reasons":["corporate_san_or_seed"]} for h in blocked-{"same-day.example.net","no-reason.example.net","gosuslugi.app"}}}
+        cats={"RU":{"domain":["cabinet-web-service.com","archive.example.net","archive-done.example.net","archive-excluded.example.net","archive-retired.example.net"],
+                    "domain_suffix":["example.org","covered.example.net"]}}
+        exclusions=excluded_names(ROOT)|{"archive-retired.example.net"}
+        reviews={h:"hold" for h in held}
+        manifest={"cycle_key":day,"targets":[r for r in rows if r["cohort"]=="weekly_unknown"],
+                  "base_candidates":[r for r in rows if r["cohort"]!="weekly_unknown"]}
+        out=augment(manifest,cats,reviews,exclusions,state,{},fresh=True)
+        names={r["host"] for r in out["targets"]}
+        self.assertEqual(names,{"archive.example.net","diagnostic.example.net","delta.example.net","geo.example.net"})
+        self.assertFalse(names & blocked)
+        self.assertEqual(out["research_queue"],{})
+        self.assertEqual(out["batch_count"],1)
+        self.assertEqual(next(r for r in out["targets"] if r["host"]=="geo.example.net")["direct_reasons"],[])
+        # State lock restricts candidate membership, not rotation. A missing
+        # completed row (e.g. degraded exit) can still retry on the same day.
+        state["daily_plan"]={"cycle_key":day,"candidates":["diagnostic.example.net","delta.example.net"]}
+        state["domains"]["diagnostic.example.net"]=measured(day)
+        state["domains"]["delta.example.net"]={"cycle_key":day}
+        replay=augment(manifest,cats,reviews,exclusions,state,
+                       {"new.example.net":{"reasons":["direct_traffic_candidate"]}},fresh=True)
+        candidates={r["host"] for r in replay["targets"] if r["cohort"]!="weekly_unknown"}
+        self.assertEqual(candidates,{"delta.example.net"})
+        self.assertLessEqual(candidates,set(state["daily_plan"]["candidates"]))
+
+    def test_reasonless_diagnostics_not_repeated_or_reserved(self):
+        day="2026-12-09"
+        previous="2026-12-08"
+        rows=[target(f"candidate{i:02}.example.net","weekly_delta") for i in range(40)]
+        rows+=[target("z-diagnostic.example.net"),target("z-confirm.example.net")]
+        state={"domains":{"z-diagnostic.example.net":measured(previous),
+                          "z-confirm.example.net":measured(previous,reasons=["ru_asn_ip"])}}
+        out=augment({"cycle_key":day,"targets":rows},{"RU":{}},{},set(),state,{},fresh=True)
+        names={r["host"] for r in out["targets"]}
+        self.assertNotIn("z-diagnostic.example.net",names)
+        self.assertIn("z-confirm.example.net",names)
+        self.assertEqual(len(names),40)

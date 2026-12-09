@@ -1,0 +1,7 @@
+# P0.2 — VPN plan Level 0 hygiene
+
+Baseline main: 433850c1c455e16c2e841792e8233177a19dd87c. No production State schema change. The plan filters terminal state, current valid observations, review holds/rejects, retired/unregistered registry entries and effective RU coverage before VPN budget assignment. UNKNOWN rotation retains explicit typed RU rules (its purpose is liveness audit), but drops prohibited, terminal, same-day completed and no-longer-explicit rules. A reasonless diagnostic can run once; a prior credited CORE reason permits confirmation only when the collector independently proves it again. Daily lock remains an upper bound. Queue is rebuilt deterministically.
+
+State read on 2026-12-09: cabinet-web-service.com is promoted and exact-approved; gosuslugi.app is ready_for_unregistered_exclusion, last_status UNREGISTERED, with RDAP 404 and two authoritative NXDOMAIN observations (cycle 2026-12-08). The latter is not in the Go unregistered registry: retain its Go non-import guard until a dedicated policy review, but skip repeated reasonless VPN diagnostics. Cabinet's obsolete hold is removed; approved exact ancestor suppression still prevents suffix expansion. Do not merge unless the locked-input semantic gate reports zero delta across all 18 categories. No new static loss authorization has been added.
+
+Acceptance: replay, parity and daily lock tests added; CI and semantic gate results pending at commit time. No measured production percentage is claimed.
