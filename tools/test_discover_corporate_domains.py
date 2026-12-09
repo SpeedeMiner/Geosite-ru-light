@@ -138,7 +138,9 @@ class CorporateDiscoveryTests(unittest.TestCase):
 
 class P01Tests(unittest.TestCase):
     def test_seed_policy_and_rank(self):
-        for root in ("ru", "su", "by", "kz", "yandex", "sber", "moscow"):
+        roots = set("ru su by kz xn--90ais xn--80ao21a xn--p1ai moscow tatar xn--80adxhks xn--p1acf xn--d1acj3b xn--c1avg xn--j1aef xn--80aswg xn--80asehdb yandex sber".split())
+        self.assertEqual(mod.COMPACT_ROOTS, roots)
+        for root in roots:
             self.assertTrue(mod.is_valid_seed("seed." + root))
             self.assertFalse(mod.is_target("seed." + root))
         for host in ("habr.com", "forum.4pda.to", "stream.kick.com"):
@@ -215,6 +217,33 @@ class P01Tests(unittest.TestCase):
             inventory=["covered.example.net", "inventory.example.net"], max_inventory_dns=1)
         self.assertEqual(calls, ["new.example.net", "inventory.example.net"])
         self.assertEqual({r["domain"] for r in rows}, {"new.example.net", "weak.example.net", "inventory.example.net"})
+
+    def test_all_compact_roots_excluded_from_every_source_before_dns(self):
+        from unittest.mock import patch
+        blocked = ["asset." + root for root in sorted(mod.COMPACT_ROOTS)]
+        calls = []
+        counts = {}
+        def resolve(host):
+            calls.append(host)
+            return ["8.8.8.8"]
+        headers = {"content-security-policy": "script-src " + " ".join(blocked),
+                   "content-security-policy-report-only": "img-src " + " ".join(blocked),
+                   "x-geosite-verified-redirect": ",".join(blocked)}
+        body = "".join('<link rel="preconnect" href="https://' + host + '">'
+                       for host in blocked).encode()
+        with patch.object(mod, "parse_ct", return_value=blocked + ["ct.example.net"]):
+            rows, errors, successes, total = mod.discover(
+                [("X", "seed.ru")], [], {}, 1, 200, 60,
+                probe=lambda *_: (blocked + ["new.example.net", "covered.example.net"], headers, body),
+                resolver=resolve, inventory=blocked + ["covered.example.net", "inventory.example.net"],
+                max_inventory_dns=25, ct_query=lambda _: [], max_ct=1,
+                covered=lambda h: h == "covered.example.net", exclusion_counts=counts)
+        self.assertEqual(set(calls), {"new.example.net", "ct.example.net", "inventory.example.net"})
+        self.assertEqual({r["domain"] for r in rows}, set(calls))
+        self.assertEqual(total, 2)
+        self.assertEqual(successes, 1)
+        self.assertFalse(errors)
+        self.assertEqual(counts, {"compact_roots_skipped": 18, "covered_dns_skipped": 1})
 
     def test_actual_chain_and_hostname_validation(self):
         # Real local TLS handshakes using fixture CA pins, no external network.

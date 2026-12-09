@@ -72,9 +72,12 @@ print("CORPORATE_RESEARCH_ADMISSION " + json.dumps({"accepted":len(queue),
     "reasons":dict(reason_counts), "empty_reasons":0}, sort_keys=True))
 print("CORPORATE_COLLECTION_STATUS " + json.dumps({"state":state,
     "covered_dns_skipped":status["covered_dns_skipped"],
+    "compact_roots_skipped":status["compact_roots_skipped"],
     "errors":status["errors"]}, sort_keys=True))
 report = Path("geosite_RU_discovered_candidates.md")
 title, rest = report.read_text().split("\n", 1)
+rest = (f"**Excluded before candidate ranking/DNS: {status['compact_roots_skipped']} "
+        f"unique compact-root names; {status['covered_dns_skipped']} unique names already in RU/BLOCK.**\n\n" + rest)
 warnings = status.get("ct_warnings", [])
 if warnings:
     note = ("**CT unavailable for " + str(len(warnings)) +

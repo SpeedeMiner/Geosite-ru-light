@@ -31,9 +31,6 @@ IP_ORIGINS = re.compile(r"\bAS(\d+)\b", re.IGNORECASE)
 DOMAIN_RE = re.compile(r"(?=.{1,253}$)[a-z0-9-]+(?:\.[a-z0-9-]+)+$")
 ALLOWED_CSP = {"img-src", "script-src", "style-src", "connect-src",
                "media-src", "font-src", "worker-src"}
-EXCLUDED_TLDS = {"ru", "su", "by", "kz", "xn--p1ai", "xn--90ais",
-                 "xn--80ao21a", "yandex", "sber", "local", "localhost",
-                 "internal", "invalid", "test", "example", "onion", "arpa"}
 FIELDS = ["domain", "signals", "seeds", "evidence", "public_dns_ips",
           "matched_core_asns", "matched_core_groups", "dns_checked"]
 USER_AGENT = "GeoSiteCorporateAudit/1.0 (review-only; no automatic routing)"
@@ -96,7 +93,7 @@ def is_valid_seed(name: str) -> bool:
 
 
 def is_target(name: str) -> bool:
-    return is_valid_seed(name) and name.rsplit(".", 1)[-1] not in (EXCLUDED_TLDS | COMPACT_ROOTS)
+    return is_valid_seed(name) and name.rsplit(".", 1)[-1] not in COMPACT_ROOTS
 
 
 def rank(item):
@@ -377,10 +374,27 @@ def core_matches(ips: list[str], prefixes, policy) -> tuple[list[str], list[str]
 
 def discover(seeds, prefixes, policy, timeout: float, max_candidates: int,
              max_dns: int, probe=probe_seed, resolver=public_dns_ips,
-             inventory=(), max_inventory_dns=0, workers=1, ct_query=None, max_ct=0, ct_day=None, ct_budget=CT_WALL_BUDGET, clock=time.monotonic, covered=None):
+             inventory=(), max_inventory_dns=0, workers=1, ct_query=None, max_ct=0, ct_day=None, ct_budget=CT_WALL_BUDGET, clock=time.monotonic, covered=None, exclusion_counts=None):
     discovered: dict[str, dict[str, set[str]]] = {}
     errors: list[dict[str, str]] = []
     successes = 0
+    covered = covered or (lambda _: False)
+    skipped_compact = set()
+    skipped_covered = set()
+
+    def eligible_target(name):
+        # Seed validity is intentionally separate: compact roots may be
+        # curated discovery sources but never research targets.
+        if name.rsplit(".", 1)[-1] in COMPACT_ROOTS:
+            skipped_compact.add(name)
+            return False
+        if not is_target(name):
+            return False
+        if covered(name):
+            skipped_covered.add(name)
+            return False
+        return True
+
     ct_seeds = []
     eligible_ct=daily_seeds((seed for _,seed in seeds if is_valid_seed(seed)),ct_day) if ct_day else None
     def inspect(item):
@@ -429,7 +443,7 @@ def discover(seeds, prefixes, policy, timeout: float, max_candidates: int,
             except ValueError:
                 pass
         for name, kind, detail in evidence:
-            if not is_target(name):
+            if not eligible_target(name):
                 continue
             cell = discovered.setdefault(name, {"signals": set(), "seeds": set(),
                                                "evidence": set()})
@@ -461,25 +475,18 @@ def discover(seeds, prefixes, policy, timeout: float, max_candidates: int,
             if error:
                 errors.append({"seed":seed,"error":"CT: "+error})
             for name in names:
-                if not is_target(name):
+                if not eligible_target(name):
                     continue
                 cell=discovered.setdefault(name,{"signals":set(),"seeds":set(),"evidence":set()})
                 cell["signals"].add("CT_SAN")
                 cell["seeds"].add(seed+" ("+group+")")
                 cell["evidence"].add("CT co-SAN with exact verified seed "+seed)
     # Prefer certificate evidence before weak page dependencies.
-    covered = covered or (lambda _: False)
-    eligible = sorted({name for name in inventory if is_target(name) and not covered(name)})
-    eligible = [name for name in eligible if name not in discovered]
+    eligible = sorted({name for name in inventory if eligible_target(name) and name not in discovered})
     reserved = min(max_inventory_dns, max_dns, max_candidates, len(eligible))
-    # Keep covered observations in the review artifact when capacity permits,
-    # but never spend research DNS slots on them or let them displace new names.
-    ranked = sorted(discovered.items(), key=rank)
-    uncovered = [item for item in ranked if not covered(item[0])]
-    already = [item for item in ranked if covered(item[0])]
-    site = uncovered[:max_candidates-reserved]
-    lookups = [name for name, _ in site[:max_dns-reserved]]
-    ordered = site + already[:max_candidates-reserved-len(site)]
+    # No excluded or already routed name may enter the bounded candidate list.
+    ordered = sorted(discovered.items(), key=rank)[:max_candidates-reserved]
+    lookups = [name for name, _ in ordered[:max_dns-reserved]]
     for name in eligible[:reserved]:
         ordered.append((name, {"signals": {"EXTERNAL_INVENTORY"}, "seeds": set(),
                                "evidence": {"Unreviewed upstream inventory (DNS only)"}}))
@@ -501,6 +508,9 @@ def discover(seeds, prefixes, policy, timeout: float, max_candidates: int,
             "matched_core_groups": ",".join(groups),
             "dns_checked": "yes" if checked else "no",
         })
+    if exclusion_counts is not None:
+        exclusion_counts.update(compact_roots_skipped=len(skipped_compact),
+                                covered_dns_skipped=len(skipped_covered))
     return sorted(rows, key=lambda x: x["domain"]), errors, successes, len(discovered)
 
 
@@ -540,11 +550,12 @@ def main() -> int:
         from routing_assertions import matches
         categories = parse_dat(args.covered_dat)
         covered = lambda host: any(matches(host, categories[cat]) for cat in ("RU", "BLOCK"))
+    exclusion_counts = {}
     rows, errors, successes, total = discover(seeds, prefixes, policy, args.timeout,
                                                args.max_candidates, args.max_dns,
                                                inventory=inventory,
                                                max_inventory_dns=args.max_inventory_dns,
-                                               workers=args.workers, ct_query=query_ct, max_ct=args.max_ct,ct_day=args.ct_day, covered=covered)
+                                               workers=args.workers, ct_query=query_ct, max_ct=args.max_ct,ct_day=args.ct_day, covered=covered, exclusion_counts=exclusion_counts)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     with args.output.open("w", encoding="utf-8", newline="") as stream:
         writer = csv.DictWriter(stream, fieldnames=FIELDS, delimiter="\t", lineterminator="\n")
@@ -556,7 +567,7 @@ def main() -> int:
         "collection_state": collection_state,
         "seeds_configured": len(seeds), "seeds_successful": successes,
         "seed_https_warnings": [row for row in errors if row["error"].startswith("HTTPS: ")],
-        "covered_dns_skipped": sum(covered(row["domain"]) for row in rows) if covered else 0,
+        **exclusion_counts,
         "observed_domain_count": total, "rows": len(rows),
         "policy_asns": len(policy),
         "shared_infra_asns": sum(role == "SHARED_INFRA" for role, _ in policy.values()),

@@ -10,6 +10,7 @@ from urllib.parse import quote
 
 
 def read_audit(path: Path):
+    from weekly_vpn_plan import compacted
     for number, raw in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
         if not raw.startswith("| `"):
             continue
@@ -20,7 +21,7 @@ def read_audit(path: Path):
         domain = domain.strip("`").lower()
         if not domain or any(ch.isspace() for ch in domain):
             raise ValueError(f"{path}:{number}: invalid domain")
-        if coverage == "already_covered_RU" or decision != "unreviewed":
+        if compacted(domain) or coverage == "already_covered_RU" or decision != "unreviewed":
             continue
         if coverage not in ("manual_review_uncovered", "uncovered_with_upstream_warning"):
             continue
