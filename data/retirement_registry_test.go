@@ -3,6 +3,7 @@ package data
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"strings"
 	"testing"
@@ -23,6 +24,22 @@ func TestRetirementRegistry(t *testing.T){
 	recovered:=strings.Replace(strings.Replace(raw,"\"status\":\"retired\"","\"status\":\"restored\"",1),"\"history\":[]","\"history\":["+event+"]",1)
 	entries,err:=Parse([]byte(recovered));if err!=nil{t.Fatal(err)}
 	if NewMatcher(entries).Match(h,false)!=""{t.Fatal("restored name still blocked")}
+	var generations map[string]json.RawMessage
+	if err:=json.Unmarshal([]byte(recovered),&generations);err!=nil{t.Fatal(err)}
+	var old map[string]Entry
+	if err:=json.Unmarshal(generations["domains"],&old);err!=nil{t.Fatal(err)}
+	second:=old[h]
+	second.Status="retired";second.ExcludedOn="2027-01-03";second.NextReviewOn="2027-01-17";second.History=[]json.RawMessage{}
+	identity=fmt.Sprintf("{\"evidence_sha256\":\"%s\",\"excluded_on\":\"%s\",\"host\":\"%s\",\"rule\":\"%s\"}",second.EvidenceSHA,second.ExcludedOn,h,second.Rule)
+	secondHash:=sha256.Sum256([]byte(identity));second.OperationID=hex.EncodeToString(secondHash[:])
+	rawSecond,err:=json.Marshal(registry{Schema:1,Domains:map[string]Entry{h:second},Completed:map[string][]Entry{h:{old[h]}}})
+	if err!=nil{t.Fatal(err)}
+	entries,err=Parse(rawSecond);if err!=nil{t.Fatal(err)}
+	if NewMatcher(entries).Match(h,false)!=h{t.Fatal("second generation not blocked")}
+	// An unrestored previous generation is never a legal predecessor.
+	oldEntry:=old[h];oldEntry.Status="retired";oldEntry.History=[]json.RawMessage{}
+	badSecond,_:=json.Marshal(registry{Schema:1,Domains:map[string]Entry{h:second},Completed:map[string][]Entry{h:{oldEntry}}})
+	if _,err:=Parse(badSecond);err==nil{t.Fatal("accepted overlapping active generations")}
 	for _,bad:=range []string{strings.Replace(recovered,"2026-12-15\",\"recovery_id","2026-12-14\",\"recovery_id",1),strings.Replace(recovered,hex.EncodeToString(hash[:]),strings.Repeat("d",64),1)}{
 		if _,err:=Parse([]byte(bad));err==nil{t.Fatal("accepted forged recovery event")}
 	}

@@ -124,8 +124,30 @@ class RecoveryTransactionTest(unittest.TestCase):
                 PATH.write_text(json.dumps(reg))
                 self.git("add",str(PATH));self.git("commit","-m","unreceipted registry rollback")
                 with self.assertRaisesRegex(ValueError,"registry diverges"): reconcile_receipts(self.git("rev-parse","HEAD"),recovered)
-                del recovered["recovery_applied"][op["operation_id"]]
-                with self.assertRaises(ValueError): reconcile_receipts(recovered_main,recovered)
+                missing=deepcopy(recovered);del missing["recovery_applied"][op["operation_id"]]
+                with self.assertRaises(ValueError): reconcile_receipts(recovered_main,missing)
+                # Replay a complete new retirement generation using real Git
+                # commits and a freshly observed State, not copied old proof.
+                self.git("reset","--hard",recovered_main)
+                from test_repeat_parking import RepeatParkingTest
+                from parking_retirement_plan import shadow_plan as retirement_plan
+                reg=read(PATH);second=deepcopy(recovered)
+                for i,day in enumerate(("2027-01-04","2027-01-13","2027-01-22")):
+                    second=RepeatParkingTest().observe(second,reg,h,day,100+i,source_sha=recovered_main)
+                second_tip=state_commit(recovered_tip,second)
+                self.assertEqual(reconcile_receipts(recovered_main,second),usage)
+                cats={k:dict(domain=[],domain_suffix=[]) for k in CATEGORIES};cats["RU"]["domain"]=[h,"api."+h]
+                candidate=retirement_plan(second,cats,{},set(),reg,day,root_for=lambda _:"example.net",
+                    sources=lambda _:["data/v11-approved-effective-ru.txt","local/ru.txt"])["proposals"][0]
+                again=self.receipt(second,second_tip,recovered_main,day,[],[retirement_materialize(candidate)])
+                again_main,again_path=self.main_commit(again)
+                again_state=mark_applied(second,again,again_main);again_tip=state_commit(second_tip,again_state)
+                again_record=dict(base_main=recovered_main,target_main=again_main,base_state=second_tip,target_state=again_tip,cycle=day,event="schedule")
+                journal.validate_exact_transition(again_record,again,again_path)
+                counts=reconcile_receipts(again_main,again_state)
+                self.assertEqual(counts[day]["exclusions"],1)
+                self.assertEqual(len(read(PATH)["completed"][h]),1)
+                self.assertEqual(again_state["retirement_archive"][op["operation_id"]],retired["domains"][h])
             finally:
                 os.chdir(old)
 
