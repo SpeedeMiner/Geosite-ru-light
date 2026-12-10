@@ -101,6 +101,10 @@ class DossierPolicyTest(unittest.TestCase):
             root_for=lambda h:h,scope_checker=lambda h:self.fail("scope"),child_checker=lambda h:self.fail("dns"))
         self.assertEqual(rows,[])
         self.assertEqual(holds[0]["reason"],"need_current_three_verified_parking_cycles")
+    def test_covered_official_descendants_still_block_parking(self):
+        names=maintenance.known_names({"domains":{}},{"RU":{"domain_suffix":["vendor.net"]}},
+            {"domain":set(),"domain_suffix":set()},{},{"candidates":[],"observed_hosts":["api.vendor.net"]})
+        self.assertEqual(maintenance.children_of("vendor.net",names),["api.vendor.net"])
     def test_no_verified_hold_receipt(self):
         self.assertEqual(maintenance.hold_dossier({"domains":{}},{"vendor.net":"hold"},"2026-12-10")[0],[])
 

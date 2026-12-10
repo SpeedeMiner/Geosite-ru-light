@@ -10,14 +10,14 @@ import re
 
 import publish_weekly_review as writer
 from apply_auto_promotion import digest, overlaps, proposals
-from augment_weekly_vpn_plan import excluded_names, read_reviews
+from augment_weekly_vpn_plan import read_reviews
 from build_geosite_srs import parse_dat
 from check_domain_registration import registrable
 from domain_verification_codec import read_state
 from domain_verification_state import published, streak, validate, verified_cycle
-from fetch_official_endpoints import level0
+from fetch_official_endpoints import level0, maintenance_exclusions
 from parking_lifecycle import consecutive, valid_scope, valid_receipt
-from routing_assertions import CATEGORIES, matches
+from routing_assertions import CATEGORIES, matches, load as load_assertions
 from weekly_vpn_classify import SUCCESS
 from weekly_vpn_plan import valid_host, compacted
 
@@ -75,6 +75,7 @@ def known_names(state,categories,approved,reviews,official):
         for values in rules.values():
             names.update(values)
     names.update(x["host"] for x in official.get("candidates",[]))
+    names.update(official.get("observed_hosts",[]))
     return {h.encode("idna").decode("ascii").lower() for h in names}
 
 
@@ -125,7 +126,7 @@ def absent_children(host,rows):
         return False
 
 
-def parking_dossier(state,categories,approved,reviews,banned,names,cycle,*,root_for,scope_checker,child_checker):
+def parking_dossier(state,categories,approved,reviews,banned,names,cycle,*,root_for,scope_checker,child_checker,golden=()):
     candidates=[]
     holds=[]
     pending=[]
@@ -154,7 +155,7 @@ def parking_dossier(state,categories,approved,reviews,banned,names,cycle,*,root_
             reason="not_a_published_suffix_for_parked_go"
         elif host not in approved["domain_suffix"] or root_for(host)!=host:
             reason="unapproved_or_non_apex_scope"
-        elif compacted(host) or not valid_host(host) or host in reviews or overlaps(host,categories,reviews,banned):
+        elif compacted(host) or not valid_host(host) or host in reviews or overlaps(host,categories,reviews,banned) or any(h==host or h.endswith("."+host) for h in golden):
             reason="protected_or_reviewed_scope"
         elif any(host!=r and host.endswith("."+r) for r in ru.get("domain_suffix",[])):
             reason="covered_by_parent_suffix"
@@ -235,10 +236,10 @@ def hold_dossier(state,reviews,cycle):
     return confirmed,unconfirmed
 
 
-def make_dossier(state,categories,approved,reviews,banned,promotion,official,cycle,*,root_for,shared_zone,scope_checker,child_checker):
+def make_dossier(state,categories,approved,reviews,banned,promotion,official,cycle,*,root_for,shared_zone,scope_checker,child_checker,golden=()):
     names=known_names(state,categories,approved,reviews,official)
     parked,parking_holds=parking_dossier(state,categories,approved,reviews,banned,names,cycle,
-        root_for=root_for,scope_checker=scope_checker,child_checker=child_checker)
+        root_for=root_for,scope_checker=scope_checker,child_checker=child_checker,golden=golden)
     confirmed,holds=hold_dossier(state,reviews,cycle)
     endpoints=[row for row in official["candidates"] if level0(row["host"],categories,reviews,banned) is None]
     return {"schema_version":1,"production_authorization":False,
@@ -306,13 +307,13 @@ def load_dossier(args):
         raise ValueError("unexpected DAT category inventory")
     approved=approved_rules(Path("data/v11-approved-effective-ru.txt"))
     reviews=read_reviews(Path("data/v11-external-domain-review.tsv"))
-    banned=excluded_names()
-    banned=banned|{h.encode("idna").decode("ascii") for h in banned}
+    banned=maintenance_exclusions()
+    golden=load_assertions(Path("tests/routing_assertions.yaml"))["must_match_ru"]
     psl=PublicSuffixList()
     out=make_dossier(state,categories,approved,reviews,banned,promotion,official,receipt["cycle"],
         root_for=registrable,shared_zone=lambda root:psl.get_tld(root,strict=True)==root,
         scope_checker=lambda hosts:bounded_batch(hosts,budget=100,parking_scope=True),
-        child_checker=dns_children)
+        child_checker=dns_children,golden=golden)
     out["input_provenance"]={"base_main":base,"state_sha256":promotion["state_sha256"],
         "state_tip":promotion["state_tip"],"rolling_sha256":promotion["rolling_sha256"],
         "official_rolling_sha256":official["rolling_sha256"],"cycle":receipt["cycle"],

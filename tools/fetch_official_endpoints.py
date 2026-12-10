@@ -10,7 +10,6 @@ import re
 import signal
 import socket
 import ssl
-import time
 from urllib.parse import urljoin, urlsplit
 
 CAP = 2 * 1024 * 1024
@@ -291,6 +290,7 @@ def collect(sources, cache, filter_host, *, transport=fetch):
     next_cache = {}
     reports = []
     candidates = {}
+    observed_hosts = set()
     for source in sources:
         sid = source["id"]
         previous = prior_entry(source,cache.get(sid,{}))
@@ -326,12 +326,13 @@ def collect(sources, cache, filter_host, *, transport=fetch):
                 else:
                     admitted.append(host)
             next_cache[sid]=entry
+            observed_hosts.update(entry["hosts"])
             for host in admitted:
                 candidates.setdefault(host,[]).append(dict(source_id=sid,owner=source["owner"],
                     documentation_url=source["url"],content_sha256=entry["sha256"]))
             row.update(source_health="healthy",http_status=status,content_sha256=entry["sha256"],
                        extracted=len(entry["hosts"]),candidates=len(admitted),filtered=filtered)
-        except (SourceTimeout,OSError,ValueError,TypeError,KeyError,AttributeError,http.client.HTTPException):
+        except (SourceTimeout,OSError,ValueError,TypeError,KeyError,AttributeError,RecursionError,http.client.HTTPException):
             # No untrusted exception body, remote content, or raw headers in
             # reports. Previous validators may be retried; stale hosts are
             # NOT emitted from a degraded source.
@@ -339,13 +340,22 @@ def collect(sources, cache, filter_host, *, transport=fetch):
                 next_cache[sid]=previous
             row.update(source_health="degraded",reason="fetch_or_parse_failed")
         reports.append(row)
-    return {"schema_version":1,"production_authorization":False,"sources":reports,
+    return {"schema_version":1,"production_authorization":False,"sources":reports,"observed_hosts":sorted(observed_hosts),
             "candidates":[{"host":h,"rule":"full:"+h,"provenance":sorted(v,key=lambda x:x["source_id"])}
                           for h,v in sorted(candidates.items())]},next_cache
 
 
+def maintenance_exclusions():
+    from augment_weekly_vpn_plan import excluded_names
+    from retired_domains import read, PATH
+    names=excluded_names()
+    if PATH.is_file():
+        names=names|{h for h,row in read()["domains"].items() if row["status"]=="retired"}
+    return names|{h.encode("idna").decode("ascii") for h in names}
+
+
 def main():
-    from augment_weekly_vpn_plan import excluded_names, read_reviews
+    from augment_weekly_vpn_plan import read_reviews
     from build_geosite_srs import parse_dat
     from routing_assertions import CATEGORIES
     p=argparse.ArgumentParser(description=__doc__)
@@ -357,8 +367,7 @@ def main():
     cats=parse_dat(args.rolling)
     if set(cats)!=CATEGORIES:
         raise ValueError("unexpected rolling category inventory")
-    banned=excluded_names()
-    banned=banned|{h.encode("idna").decode("ascii") for h in banned}
+    banned=maintenance_exclusions()
     reviews=read_reviews(Path("data/v11-external-domain-review.tsv"))
     cache={}
     try:

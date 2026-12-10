@@ -36,6 +36,7 @@ class TestOfficialEndpoints(unittest.TestCase):
         report,new=collect([source()],cache,lambda h:"covered" if h.startswith("auth") else None,transport=unchanged)
         self.assertEqual([x["host"] for x in report["candidates"]],["api.vendor.net"])
         self.assertEqual(new,cache)
+        self.assertEqual(report["observed_hosts"],["api.vendor.net","auth.vendor.net"])
     def test_ssrf_and_size(self):
         for ip in ("127.0.0.1","169.254.169.254","10.0.0.1","100.64.1.1","::1","ff02::1","::ffff:127.0.0.1"):
             with self.subTest(ip=ip),self.assertRaises(ValueError):
