@@ -285,6 +285,7 @@ def first_observation(row, *, research=None, checked_at=None, source=None):
     later discovery feed. An exact first observation survives streak resets.
     """
     candidates=[]
+    fallback=(row or {}).get("first_source") or (row or {}).get("source") or source
     def add(stamp, label, quality):
         if not isinstance(stamp,str):
             return
@@ -292,7 +293,7 @@ def first_observation(row, *, research=None, checked_at=None, source=None):
             dt=utc_time(stamp)
         except (ValueError,TypeError,AttributeError):
             return
-        candidates.append((dt,quality,label))
+        candidates.append((dt,quality,label or fallback))
     def history(item):
         if not isinstance(item,dict):
             return

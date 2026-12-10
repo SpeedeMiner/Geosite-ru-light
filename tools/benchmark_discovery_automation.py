@@ -39,7 +39,9 @@ def worker(root,fixture,arm):
     waste=sum(f["outcomes"][h]["waste"] for h in hosts)
     unknown=sum(f["outcomes"][h]["verdict"]=="UNKNOWN" for h in hosts)
     reasons=sum(bool(r.get("direct_reasons")) for r in rows)
+    waste_total=sum(row["waste"] for row in f["outcomes"].values())
     return dict(hosts=hosts,targets=n,waste=waste,waste_ratio=waste/n if n else None,
+                waste_total=waste_total,waste_filtered=waste_total-waste,
                 reasons_nonempty=reasons,reasons_ratio=reasons/n if n else None,
                 unknown=unknown,unknown_ratio=unknown/n if n else None,
                 deferred=len(plan.get("deferred_candidates",[])),
@@ -109,7 +111,9 @@ def network_evaluate(plan,observations):
         if len(reports)!=2:
             raise ValueError("both alternating rounds required")
         tp=fp=fn=tn=unknown=0
+        rounds=[]
         for report in reports:
+            rt=rf=rn=rz=ru=0
             if report["sample_sha256"]!=plan["sample_sha256"]:
                 raise ValueError("wrong sample")
             rows=report["rows"]
@@ -118,12 +122,16 @@ def network_evaluate(plan,observations):
             for row in rows:
                 predicted=row.get("parked")
                 if type(predicted) is not bool:
-                    unknown+=1; continue
+                    unknown+=1; ru+=1; continue
                 truth=labels[row["host"]]
                 tp+=predicted and truth; fp+=predicted and not truth
                 fn+=not predicted and truth; tn+=not predicted and not truth
-        result[arm]=dict(tp=tp,fp=fp,fn=fn,tn=tn,unknown=unknown,
-            precision=ratio(tp,tp+fp,ci95_wilson=wilson(tp,tp+fp)),
+                rt+=predicted and truth; rf+=predicted and not truth
+                rn+=not predicted and truth; rz+=not predicted and not truth
+            rounds.append(dict(tp=rt,fp=rf,fn=rn,tn=rz,unknown=ru,
+                precision=ratio(rt,rt+rf,ci95_wilson=wilson(rt,rt+rf)),recall=ratio(rt,rt+rn)))
+        result[arm]=dict(tp=tp,fp=fp,fn=fn,tn=tn,unknown=unknown,rounds=rounds,
+            precision=ratio(tp,tp+fp),
             recall=ratio(tp,tp+fn),operation_counts=combine([r.get("operation_counts") for r in reports]))
     return dict(mode="network_ab_report",sample_sha256=plan["sample_sha256"],results=result,
                 production_writes=False,scope="conditional on classified observations; repeated hosts not independent")

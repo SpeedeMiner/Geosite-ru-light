@@ -299,7 +299,10 @@ def augment(manifest,categories,reviews,excluded,state,new,*,fresh=False,pilot=F
             if h in domains:
                 continue
             research=queue.get(h)
-            observed=manifest.get("planned_at") if h not in state.get("scheduler_seen",{}) else None
+            legacy_day=state.get("scheduler_seen",{}).get(h)
+            if legacy_day and h not in prior_meta and research and research.get("first_seen_at","")[:10]>legacy_day:
+                research=dict(research,first_seen_quality="retained_only")
+            observed=manifest.get("planned_at") if not legacy_day else None
             meta=first_observation(prior_meta.get(h,{}),research=research,
                                    checked_at=observed,source=SOURCE.get(targets[h]["cohort"],targets[h]["cohort"]))
             if not meta:

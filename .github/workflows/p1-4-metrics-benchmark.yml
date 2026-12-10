@@ -38,7 +38,18 @@ jobs:
       - name: Five paired offline replays
         run: |
           python tools/benchmark_discovery_automation.py replay --old "$RUNNER_TEMP/old" --new "$PWD" --fixture tools/fixtures/discovery-automation-replay-v1.json --repeats 5 --output "$RUNNER_TEMP/benchmark.json"
+      - name: Backoff underfilled-queue replay
+        run: |
+          python tools/benchmark_discovery_automation.py replay --old "$RUNNER_TEMP/old" --new "$PWD" --fixture tools/fixtures/discovery-automation-backoff-v1.json --repeats 5 --output "$RUNNER_TEMP/backoff-benchmark.json"
+      - name: Audit real State and fixed parking calibration
+        run: |
+          python tools/audit_pipeline_metrics.py --state "$RUNNER_TEMP/state-v2.json" --calibration tests/fixtures/parking-calibration-set.json --as-of 2026-12-10T00:00:00Z --json "$RUNNER_TEMP/pipeline-metrics.json" --markdown "$RUNNER_TEMP/pipeline-metrics.md"
+          cat "$RUNNER_TEMP/pipeline-metrics.md" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: discovery-automation-benchmark
-          path: ${{ runner.temp }}/benchmark.json
+          path: |
+            ${{ runner.temp }}/benchmark.json
+            ${{ runner.temp }}/backoff-benchmark.json
+            ${{ runner.temp }}/pipeline-metrics.json
+            ${{ runner.temp }}/pipeline-metrics.md

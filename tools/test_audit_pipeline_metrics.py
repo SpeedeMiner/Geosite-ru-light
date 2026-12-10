@@ -27,6 +27,25 @@ class MetricsTest(unittest.TestCase):
         self.assertEqual(m["Time-to-promotion"]["n"],2)
         self.assertEqual(m["Time-to-discovery"]["status"],NOT)
 
+    def test_real_calibration_and_review_denominators(self):
+        import json
+        from pathlib import Path
+        from audit_pipeline_metrics import parking_calibration,error_rate,runner_minutes
+        fixture=Path(__file__).resolve().parents[1]/"tests/fixtures/parking-calibration-set.json"
+        p=parking_calibration(json.loads(fixture.read_text()))
+        self.assertEqual(p["status"],"measured")
+        self.assertIsNotNone(p["ci95_wilson"])
+        rows=[dict(kind="promotion",operation_id="a",judgment="false"),
+              dict(kind="promotion",operation_id="b",judgment="correct"),
+              dict(kind="promotion",operation_id="c",judgment="unresolved")]
+        self.assertEqual(error_rate(rows,"promotion")["value"],0.5)
+        self.assertEqual(error_rate(rows,"promotion")["unresolved"],1)
+        self.assertEqual(error_rate(rows,"retirement")["status"],NOT)
+        job=dict(id=1,name="weekly-vpn-measure (0)",started_at="2026-12-10T00:00:00Z",
+                 completed_at="2026-12-10T00:02:00Z",conclusion="success")
+        self.assertEqual(runner_minutes(dict(total_count=1,jobs=[job])),2)
+        self.assertIsNone(runner_minutes(dict(total_count=2,jobs=[job])))
+
     def test_missing_counts_and_manual_unresolved(self):
         now=datetime(2026,12,10,tzinfo=timezone.utc)
         state={"domains":{"a.example":dict(quarantine_status="promoted",applied_commit="a"),
