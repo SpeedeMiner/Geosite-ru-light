@@ -95,3 +95,60 @@ def parse_ct(rows,seed,normalize):
             continue
         found.update(n for n in names if n and n!=seed)
     return sorted(found)[:MAX_NAMES]
+
+
+class CircuitBreaker:
+    """Cycle-local consecutive failure counter, evaluated in query order."""
+    def __init__(self, limit=3):
+        self.limit = limit
+        self.failures = 0
+
+    @property
+    def open(self):
+        return self.failures >= self.limit
+
+    def record(self, success):
+        self.failures = 0 if success else self.failures + 1
+
+
+def incremental_ct(rows, seed, normalize, previous=None):
+    """Local crt.sh high-water mark; crt.sh has no stable public cursor API.
+
+    A complete response must have valid entry IDs and timestamps. A failure,
+    malformed row, or truncated result must not change the stored cursor.
+    The crt.sh entry ID is the watermark, not the certificate serial (which
+    is issuer-local and not necessarily monotonic). Keep not_before for audit.
+    """
+    previous = previous or {}
+    last = previous.get("entry_id", 0)
+    if type(last) is not int or last < 0 or not isinstance(rows, list):
+        raise CTUnavailable("invalid CT cursor or response")
+    fresh = {}
+    for row in rows:
+        if not isinstance(row, dict):
+            raise CTUnavailable("invalid CT row")
+        entry = row.get("id")
+        stamp = row.get("not_before")
+        raw = row.get("name_value")
+        if (type(entry) is not int or entry <= 0 or not isinstance(stamp, str)
+                or not re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?", stamp)
+                or not isinstance(raw, str) or len(raw) > 16384):
+            raise CTUnavailable("incomplete CT row")
+        if entry > last:
+            if entry in fresh and fresh[entry] != row:
+                raise CTUnavailable("conflicting CT entry")
+            fresh[entry] = row
+    if not fresh:
+        return [], dict(previous)
+    names = set()
+    # Do not use parse_ct's historic response slice here: it could commit a
+    # cursor beyond unseen entries. Process a bounded complete response.
+    for entry in sorted(fresh):
+        raw_names = fresh[entry]["name_value"].splitlines()
+        normalized = {normalize(x) for x in raw_names if "*" not in x}
+        if seed in normalized and not oversized_certificate(raw_names, normalize):
+            names.update(n for n in normalized if n and n != seed)
+        if len(names) > MAX_NAMES:
+            raise CTUnavailable("CT candidate budget exceeded; cursor retained")
+    latest = max(fresh)
+    return sorted(names), {"entry_id": latest, "not_before": fresh[latest]["not_before"]}
