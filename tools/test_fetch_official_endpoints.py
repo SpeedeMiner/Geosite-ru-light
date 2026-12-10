@@ -74,6 +74,8 @@ class TestOfficialEndpoints(unittest.TestCase):
                      "child.covered.net","api.blocked.net","bad.vendor.net","child.banned.net"):
             self.assertIsNotNone(level0(host,cats,{"bad.vendor.net":"hold"},{"banned.net"}),host)
         self.assertIsNone(level0("auth.vendor.net",cats,{},set()))
+        self.assertIsNotNone(level0("vendor.net",cats,{},set(),{"vendor.net"}))
+        self.assertIsNone(level0("auth.vendor.net",cats,{},set(),{"vendor.net"}))
 
 if __name__=="__main__":
     unittest.main()

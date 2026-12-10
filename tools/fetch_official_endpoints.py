@@ -260,13 +260,13 @@ def prior_entry(source,entry):
         return {}
 
 
-def level0(host,categories,reviews,banned):
+def level0(host,categories,reviews,banned,weekly_holds=()):
     from augment_weekly_vpn_plan import forbidden
     from routing_assertions import matches
     from research_exclusions import excluded_target
     if any(within(host,s) for s in RESERVED) or SANDBOX.intersection(re.split(r"[.-]",host)):
         return "reserved_or_sandbox"
-    if excluded_target(host,banned) or forbidden(host,categories,reviews,banned):
+    if host in weekly_holds or excluded_target(host,banned) or forbidden(host,categories,reviews,banned):
         return "forbidden_or_compact"
     if matches(host,categories["RU"]):
         return "already_covered"
@@ -368,6 +368,7 @@ def main():
     from augment_weekly_vpn_plan import read_reviews
     from build_geosite_srs import parse_dat
     from routing_assertions import CATEGORIES
+    from weekly_vpn_plan import reviewed_weekly_holds
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("rolling",type=Path)
     p.add_argument("cache",type=Path)
@@ -389,7 +390,8 @@ def main():
                 cache=cached
     except (OSError,ValueError):
         pass
-    report,updated=collect(sources,cache,lambda h:level0(h,cats,reviews,banned))
+    weekly_holds=reviewed_weekly_holds()
+    report,updated=collect(sources,cache,lambda h:level0(h,cats,reviews,banned,weekly_holds))
     report["rolling_sha256"]=sha256(args.rolling.read_bytes()).hexdigest()
     args.cache.parent.mkdir(parents=True,exist_ok=True)
     args.cache.write_text(json.dumps(updated,sort_keys=True,indent=2)+"\n")

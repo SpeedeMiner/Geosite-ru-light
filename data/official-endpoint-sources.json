@@ -147,6 +147,22 @@
       "required_hosts": [
         "iam.ru-moscow-1.hc.sbercloud.ru"
       ]
+    },
+    {
+      "id": "payselection-sdk",
+      "owner": "Payselection",
+      "url": "https://raw.githubusercontent.com/Payselection/Payselection-PayApp-SDK-PHP/master/README.md",
+      "parser_type": "markdown",
+      "license_note": "Public vendor-maintained SDK documentation; extract hostname facts only, not documentation text. No redistribution license assumed.",
+      "max_bytes": 2097152,
+      "enabled": true,
+      "host_suffixes": [
+        "payselection.com"
+      ],
+      "required_hosts": [
+        "gw.payselection.com",
+        "webform.payselection.com"
+      ]
     }
   ]
 }

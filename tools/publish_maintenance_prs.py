@@ -261,7 +261,7 @@ def make_dossier(state,categories,approved,reviews,banned,promotion,official,cyc
     parked,parking_holds=parking_dossier(state,categories,approved,reviews,banned,names,cycle,
         root_for=root_for,scope_checker=scope_checker,child_checker=child_checker,golden=golden)
     confirmed,holds=hold_dossier(state,reviews,cycle,weekly_holds)
-    endpoints=[row for row in official["candidates"] if level0(row["host"],categories,reviews,banned) is None]
+    endpoints=[row for row in official["candidates"] if level0(row["host"],categories,reviews,banned,weekly_holds) is None]
     return {"schema_version":1,"production_authorization":False,
             "parking_candidates":[x for x in parked if x["evidence_kind"]=="PARKED"],"parking_holds":parking_holds,
             "service_closed":{"candidates":[x for x in parked if x["evidence_kind"]=="SERVICE_CLOSED"],
