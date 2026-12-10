@@ -3,7 +3,7 @@
 import argparse
 from weekly_run import manual_full
 import csv
-from datetime import date, timedelta
+from datetime import date, timedelta, datetime, timezone
 import json
 import os
 import re
@@ -139,7 +139,7 @@ def make_plan(report, held, out, unknown=(), rotation_info=None, cycle_date=None
             writer = csv.DictWriter(f, fieldnames=["cohort","type","rule","host","url","markers","source"], delimiter="\t")
             writer.writeheader()
             writer.writerows(rows[start:start+BATCH_SIZE])
-    manifest = dict(source_run=os.environ.get("GITHUB_RUN_ID"), source_sha=os.environ.get("GITHUB_SHA"),
+    manifest = dict(planned_at=datetime.now(timezone.utc).isoformat(),source_run=os.environ.get("GITHUB_RUN_ID"), source_sha=os.environ.get("GITHUB_SHA"),
                     source_attempt=os.environ.get("GITHUB_RUN_ATTEMPT"), event=os.environ.get("GITHUB_EVENT_NAME"),
                     full_weekly_run=manual_full(),
                     cycle_key=cycle_date.isoformat() if cycle_date else None, targets=rows,

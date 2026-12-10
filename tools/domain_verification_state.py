@@ -214,6 +214,16 @@ def validate(state):
                 v=v["since"]
             if not isinstance(v,str) or date.fromisoformat(v).isoformat()!=v:
                 raise ValueError("invalid scheduler date")
+    first_pending=state.get("scheduler_first_observation",{})
+    if not isinstance(first_pending,dict) or len(first_pending)>SEEN_CAP:
+        raise ValueError("invalid scheduler provenance")
+    for h,meta in first_pending.items():
+        if (h not in state.get("scheduler_seen",{}) or not isinstance(meta,dict)
+                or set(meta)!={"first_seen_at","first_source","first_seen_quality"}
+                or meta["first_seen_quality"] not in ("observed","retained_only")
+                or not isinstance(meta["first_source"],str)):
+            raise ValueError("invalid pending first observation")
+        utc_time(meta["first_seen_at"])
     for host,row in state["domains"].items():
         validate_backoff(row)
         if (not valid_host(host) or compacted(host) or row.get("domain")!=host
@@ -304,7 +314,7 @@ def first_observation(row, *, research=None, checked_at=None, source=None):
                 add(child.get("first_seen_at"),child.get("first_source"),child.get("first_seen_quality","retained_only"))
                 add(child.get("last_checked_at"),label,"retained_only")
                 for receipts in ("success_receipts","failure_receipts","prohibited_receipts","parking_receipts"):
-                    for receipt in child.get(receipts,[]):
+                    for receipt in child.get(receipts,[]) or []:
                         if isinstance(receipt,dict):
                             add(receipt.get("checked_at"),label,"retained_only")
     history(row)
@@ -382,6 +392,8 @@ def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,cloc
             if not isinstance(seen,dict):
                 raise ValueError("invalid scheduler seen map")
             out["scheduler_seen"]=seen
+        if "scheduler_first_observation" in report:
+            out["scheduler_first_observation"]=report["scheduler_first_observation"]
     # An outstanding omitted target remains protected until its next
     # observation actually earns credit (including the 20-hour gate).
     pending=out.get("vpn_pending",{}) if daily else {}
@@ -501,7 +513,7 @@ def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,cloc
                  consecutive_success_cycles=good,consecutive_failure_cycles=bad,
                  last_run_id=run,last_status=verdict,
                  last_asns=asns,last_checked_at=checked.isoformat(),quarantine_status=status)
-        research=(report.get("research_queue",{}).get(host) or state.get("research_queue",{}).get(host) or r.get("research"))
+        research=(report.get("research_queue",{}).get(host) or state.get("research_queue",{}).get(host) or r.get("research") or out.get("scheduler_first_observation",{}).get(host))
         row.update(first_observation(origin,research=research,checked_at=checked.isoformat(),source=source))
         if r.get("published_rule") is True:
             row["published_rule"]=True
@@ -665,6 +677,8 @@ def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,cloc
         for host,row in out["domains"].items():
             if "first_seen_at" not in row:
                 row.update(first_observation(row,research=out.get("research_queue",{}).get(host)))
+    if "scheduler_first_observation" in out:
+        out["scheduler_first_observation"]={h:m for h,m in out["scheduler_first_observation"].items() if h not in out["domains"]}
     if daily and changed:
         out["schema_version"]=2
     validate(out)

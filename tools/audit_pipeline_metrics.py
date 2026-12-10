@@ -168,9 +168,12 @@ def runner_minutes(actions):
     if not isinstance(actions,dict) or not isinstance(actions.get("jobs"),list):
         return None
     # Require a complete pagination/export, explicitly scoped to verification jobs.
-    if actions.get("complete") is not True:
-        return None
     jobs=actions["jobs"]
+    if actions.get("complete") is not True:
+        if actions.get("total_count")!=len(jobs):
+            return None
+        names=("corporate-audit","weekly-vpn-plan","weekly-vpn-kit","weekly-vpn-measure","weekly-vpn-collect","weekly-vpn-quarantine","auto-promotion")
+        jobs=[j for j in jobs if any(j.get("name","")==n or j.get("name","").startswith(n+" (") for n in names)]
     if not jobs or len({j["id"] for j in jobs})!=len(jobs):
         return None
     total=0.

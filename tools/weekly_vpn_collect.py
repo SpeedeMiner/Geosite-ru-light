@@ -303,6 +303,8 @@ def collect(plan, results, *, require_current=False, strict_all_shards=False):
     contract = dict(evidence_contract=VERSION, plan_sha256=hashlib.sha256((plan / "manifest.json").read_bytes()).hexdigest()) if strict else {}
     if "scheduler_seen" in manifest:
         contract["scheduler_seen"]=manifest["scheduler_seen"]
+    if "scheduler_first_observation" in manifest:
+        contract["scheduler_first_observation"]=manifest["scheduler_first_observation"]
     from pipeline_telemetry import combine, shard_operation_counts
     counts=combine([shard_operation_counts(results/f"weekly-vpn-shard-{i}",manifest) for i in range(manifest["batch_count"])] or [None])
     previous=manifest.get("previously_credited_this_cycle")

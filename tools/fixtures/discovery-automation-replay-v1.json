@@ -545,7 +545,8 @@
       }
     ],
     "base_candidates": [],
-    "archive_hosts": []
+    "archive_hosts": [],
+    "planned_at": "2026-12-10T00:00:00+00:00"
   },
   "categories": {
     "RU": {

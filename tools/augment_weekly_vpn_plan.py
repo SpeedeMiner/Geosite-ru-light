@@ -274,6 +274,8 @@ def augment(manifest,categories,reviews,excluded,state,new,*,fresh=False,pilot=F
                             scheduler_degradation=h in triggered)
             monitor.append(h)
     deferred=[]
+    first_pending={}
+    discovery_cohort=[]
     if daily:
         archived={h for h,row in targets.items() if row["cohort"]=="weekly_unknown"}
         day=date.fromisoformat(manifest["cycle_key"])
@@ -289,6 +291,23 @@ def augment(manifest,categories,reviews,excluded,state,new,*,fresh=False,pilot=F
         # promotion authority or liveness data is attached to this map.
         seen={h:v for h,v in seen.items() if not blocked(h) and not covered(h) and (h in queue or h in domains or h in pending or h in candidates)} | {h:oldest_date(h,targets[h],domains.get(h,{}),seen,day).isoformat()
               for h in sorted(candidates)}
+        # Keep only pending first-observation metadata, not a second history.
+        # Legacy day-only scheduler entries are not fabricated into timestamps.
+        from domain_verification_state import first_observation, SOURCE
+        prior_meta=state.get("scheduler_first_observation",{})
+        for h in sorted(candidates):
+            if h in domains:
+                continue
+            research=queue.get(h)
+            observed=manifest.get("planned_at") if h not in state.get("scheduler_seen",{}) else None
+            meta=first_observation(prior_meta.get(h,{}),research=research,
+                                   checked_at=observed,source=SOURCE.get(targets[h]["cohort"],targets[h]["cohort"]))
+            if not meta:
+                continue
+            if h not in queue:
+                first_pending[h]=meta
+            if h not in prior_meta and h not in state.get("research_queue",{}) and h not in state.get("scheduler_seen",{}) and meta.get("first_seen_quality")=="observed":
+                discovery_cohort.append(dict(host=h,**meta))
         if len(seen)>SEEN_CAP:
             raise ValueError("VPN scheduler backlog exceeds cap")
         cap=min(DAILY_CANDIDATE_CAP,DAILY_PLAN_CAP-len(archived))
@@ -310,6 +329,8 @@ def augment(manifest,categories,reviews,excluded,state,new,*,fresh=False,pilot=F
              batch_count=(len(targets)+BATCH_SIZE-1)//BATCH_SIZE)
     if daily:
         out["scheduler_seen"]=seen
+        out["scheduler_first_observation"]=first_pending
+        out["discovery_cohort"]=discovery_cohort
         out["scheduler_lanes"]={str(k):len(v) for k,v in lanes.items()}
         out["deferred_queue_age_days"]=[(day-date.fromisoformat(seen[h])).days for h in deferred if h in seen]
         out["deferred_queue_age_missing"]=sum(h not in seen for h in deferred)

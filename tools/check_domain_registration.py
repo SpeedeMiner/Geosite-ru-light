@@ -73,10 +73,10 @@ def public_address(value):
     addr=ip_address(value)
     return addr.is_global and not addr.is_multicast and not addr.is_reserved
 
-@request_deadline
 from pipeline_telemetry import COUNTERS
 
 
+@request_deadline
 def read_https(url, limit=1048576):
     u=urlsplit(url)
     if u.scheme!="https" or not u.hostname or u.username or u.password or u.port not in (None,443):
