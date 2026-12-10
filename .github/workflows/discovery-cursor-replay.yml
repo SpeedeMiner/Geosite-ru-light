@@ -51,20 +51,22 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: ${{ github.event.pull_request.head.sha }}
-          fetch-depth: 2
+          fetch-depth: 3
           persist-credentials: false
-      - name: Verify single-commit scope and clean revert (local runner only)
+      - name: Verify full PR scope and clean revert (local runner only)
         run: |
           set -euo pipefail
           git config user.name 'Discovery revert test'
           git config user.email 'discovery-revert-test@example.invalid'
           test -z "$(git status --porcelain)"
-          base="$(git rev-parse HEAD^)"
-          test "$base" = 'ffedf348c0a28f1aa63d9f1850470c3c89651aa9'
-          expected="$(printf '%s\n' '.github/workflows/discovery-cursor-replay.yml' 'data/corporate_discovery_seeds.tsv' 'tools/test_discover_corporate_domains.py' | sort)"
+          base='ffedf348c0a28f1aa63d9f1850470c3c89651aa9'
+          test "$(git rev-parse HEAD^^)" = "$base"
+          test "$(git rev-list --count "$base..HEAD")" = 2
+          test -z "$(git rev-list --merges "$base..HEAD")"
+          expected="$(printf '%s\n' '.github/workflows/discovery-cursor-replay.yml' 'data/corporate_discovery_seeds.tsv' 'tools/test_discover_corporate_domains.py' 'tools/test_workflow_concurrency.py' | sort)"
           actual="$(git diff --name-only "$base" HEAD | sort)"
           test "$actual" = "$expected"
-          git revert --no-commit HEAD
+          git revert --no-commit "$base..HEAD"
           test "$(git write-tree)" = "$(git rev-parse "$base^{tree}")"
           git diff --quiet
           echo "REVERT_TREE_MATCH $(git write-tree)"
