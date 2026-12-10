@@ -13,10 +13,12 @@ def sources_for(root,host):
         if not path.is_file():
             continue
         for line in path.read_text(encoding="utf-8").splitlines():
-            if line.split("#",1)[0].strip()=="full:"+host:
+            value=line.split("#",1)[0].strip().lower()
+            if value in ("domain:"+host,"domain-suffix,"+host):
+                return []  # never silently delete a broader declared source
+            if value in ("full:"+host,"domain-full,"+host,host) and p not in result:
                 result.append(p)
-                break
-    return result
+    return result if "data/v11-approved-effective-ru.txt" in result else []
 
 def shadow_plan(state,categories,reviews,banned,registry,cycle,*,golden=(),root_for,sources):
     validate(registry)

@@ -133,8 +133,10 @@ def validate_exact_transition(record,receipt,path):
     from domain_verification_codec import read_state,parse
     from apply_auto_promotion import (
         LOCAL,APPROVED,UNREGISTERED,FULL_LOSSES,PROMOTE_CAP,EXCLUDE_CAP,
-        apply_files,reconcile_receipts,digest as logical_digest,
+        apply_files,reconcile_receipts,digest as logical_digest,mutation_paths,
     )
+    from parking_transaction import KIND as PARKING_KIND, mark_retired, split_operations
+    split_operations(receipt["exclusions"])
     base,main=record["base_main"],record["target_main"]
     base_state,target_state=record["base_state"],record["target_state"]
     before_raw=regular_blob(base_state,STATE)
@@ -169,7 +171,9 @@ def validate_exact_transition(record,receipt,path):
                     "duplicate or missing promotion source row")
             seen.add(host)
             row=before["domains"][host]
-            require(row["quarantine_status"]==ready
+            parking=key=="exclusions" and item.get("kind")==PARKING_KIND
+            expected_ready="ready_for_parked_exclusion" if parking else ready
+            require(row["quarantine_status"]==expected_ready
                     and item.get("state_row_sha256")==logical_digest(row),
                     "promotion source row digest/status mismatch")
             kind="full:" if key=="promotions" else row["rule_type"]
@@ -179,14 +183,15 @@ def validate_exact_transition(record,receipt,path):
             require(isinstance(stamp,str),"missing applied timestamp")
             parsed=datetime.fromisoformat(stamp.replace("Z","+00:00"))
             require(parsed.utcoffset()==timedelta(0),"invalid applied timestamp")
+            if parking:
+                require(record["event"]=="schedule","parking transaction requires scheduled evidence")
+                mark_retired(expected["domains"][host],item,record["cycle"],base_main=base)
             expected["domains"][host].update(quarantine_status=status,
                     applied_commit=main,applied_at=stamp)
     require(expected==after,"target State contains unreceipted changes")
     require(not git("ls-tree",base,"--",path),"promotion receipt already exists")
     regular_blob(main,path)
-    paths={LOCAL,APPROVED}
-    if receipt["exclusions"]:
-        paths.update({UNREGISTERED,FULL_LOSSES})
+    paths=mutation_paths(receipt)
     changed=set(git("diff","--name-only",base,main).splitlines())
     require(changed<=(paths|{path}) and path in changed,
             "target main changes unexpected files")

@@ -25,6 +25,7 @@ from weekly_vpn_classify import SUCCESS,FAILURE,PROHIBITED,DEGRADED
 import promotion_transaction_journal as journal
 from retired_domains import read as read_retirement_registry, PATH as RETIREMENT_PATH
 from parking_retirement_plan import shadow_plan, sources_for
+from parking_transaction import split_operations, prepare_registry, write_registry, mark_retired, materialize, validate_operation, KIND as PARKING_KIND
 
 PROMOTE_CAP=50
 EXCLUDE_CAP=20
@@ -134,7 +135,8 @@ def report_text(receipt):
     for row in receipt["promotions"]:
         lines.append(f"| Add | {row['rule']} | {', '.join(row['reasons'])} |")
     for row in receipt["exclusions"]:
-        lines.append(f"| Exclude | {row['rule']} | Independent cycles + DNS and registry |")
+        evidence="Parking receipts + DNS/RDAP scope" if row.get("kind")==PARKING_KIND else "Independent cycles + DNS and registry"
+        lines.append(f"| Exclude | {row['rule']} | {evidence} |")
     lines.extend(["","## Suffix proposals — never automatic"])
     for row in receipt["suffix_proposals"]:
         lines.append(f"- {row['rule']}: {len(row['full_hosts'])} full hosts")
@@ -164,13 +166,26 @@ def edit_list(path,adds,removes):
         lines+=["","# Verified automatic exact additions"]+[x["rule"] for x in adds]
     path.write_text("\n".join(lines).rstrip()+"\n")
 
+def mutation_paths(receipt):
+    parking,unregistered=split_operations(receipt["exclusions"])
+    paths={LOCAL,APPROVED}
+    if unregistered: paths.update({UNREGISTERED,FULL_LOSSES})
+    if parking: paths.add(str(RETIREMENT_PATH))
+    return paths
+
 def apply_files(root,receipt):
     if receipt["blocked_by_cap"]:
         raise ValueError("safety cap exceeded")
     adds,removes=receipt["promotions"],receipt["exclusions"]
+    parking,unregistered=split_operations(removes)
+    names=[op["host"] for op in adds+removes]
+    if len(set(names))!=len(names):
+        raise ValueError("duplicate transaction operations")
+    reg=prepare_registry(root,parking,receipt.get("cycle_key"))
     edit_list(root/LOCAL,adds,removes)
     edit_list(root/APPROVED,adds,removes)
-    if removes:
+    write_registry(root,reg)
+    if unregistered:
         path=root/UNREGISTERED
         def append_names(text,anchor,names):
             before,body=text.split(anchor,1)
@@ -180,11 +195,11 @@ def apply_files(root,receipt):
                 raise ValueError("unexpected exclusion registry format")
             values=sorted(set(old)|set(names))
             return before+anchor+"".join('\t"'+h+'",\n' for h in values)+"}\n"+after
-        text=append_names(path.read_text(),"var domains = [...]string{\n",[x["host"] for x in removes])
+        text=append_names(path.read_text(),"var domains = [...]string{\n",[x["host"] for x in unregistered])
         path.write_text(text)
         typed=root/FULL_LOSSES
         typed.write_text(append_names(typed.read_text(),"var autoVerifiedFullLosses = [...]string{\n",
-                         [x["host"] for x in removes if x["rule"].startswith("full:")]))
+                         [x["host"] for x in unregistered if x["rule"].startswith("full:")]))
 
 def trusted():
     return (os.environ.get("GITHUB_REF")=="refs/heads/main" and
@@ -246,6 +261,8 @@ def mark_applied(state,receipt,commit):
             row=updated["domains"][item["host"]]
             if digest(row)!=item["state_row_sha256"]:
                 raise ValueError("state evidence changed before marking")
+            if key=="exclusions" and item.get("kind")==PARKING_KIND:
+                mark_retired(row,item,receipt.get("cycle_key"),base_main=receipt.get("base_main"))
             row.update(quarantine_status=status,applied_commit=commit,
                        applied_at=datetime.now(timezone.utc).isoformat())
     return validate(updated)
@@ -397,6 +414,16 @@ def execute(rolling,floor,output,apply=False):
             read_retirement_registry(root/RETIREMENT_PATH),week,
             golden=load(root/"tests/routing_assertions.yaml")["must_match_ru"],
             root_for=registrable,sources=lambda host:sources_for(root,host))
+    # Production activation intentionally prohibited until recovery and fault
+    # acceptance. The new path can be tested using an isolated dry-run.
+    parking_mode=os.getenv("AUTOPARKING_MODE","shadow") or "shadow"
+    if parking_mode not in {"shadow","validate"}:
+        raise ValueError("parking apply is not enabled; use shadow or validate")
+    if parking_mode=="validate" and not apply and trusted() and os.environ.get("GITHUB_EVENT_NAME")=="schedule":
+        for candidate in receipt.get("parking_retirement_shadow",{}).get("proposals",[]):
+            op=materialize(candidate)
+            validate_operation(op,state["domains"][op["host"]],week,base_main=base)
+            receipt["exclusions"].append(op)
     consumed=usage.get(week,{"promotions":0,"exclusions":0})
     receipt["previous_cycle_usage"]=consumed
     receipt["blocked_by_cap"]=bool(receipt["blocked_by_cap"] or
@@ -441,8 +468,7 @@ def execute(rolling,floor,output,apply=False):
                 return
             if not trusted() or remote_sha(MAIN)!=base or remote_sha(REF)!=tip:
                 raise ValueError("refs changed before validated commit")
-            expected={LOCAL,APPROVED,str(path.relative_to(work))}
-            if receipt["exclusions"]: expected.update({UNREGISTERED,FULL_LOSSES})
+            expected=mutation_paths(receipt)|{str(path.relative_to(work))}
             # Stage only known paths, then verify the complete staged diff.
             def wg(*args,env=None):
                 return subprocess.check_output(["git","-C",str(work),*args],env=env,text=True).strip()
