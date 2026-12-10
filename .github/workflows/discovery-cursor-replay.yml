@@ -1,6 +1,7 @@
 name: P2.1 discovery cursor artifact replay
 on:
   pull_request:
+    branches: [main]
 permissions:
   contents: read
   actions: read
