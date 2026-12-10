@@ -1,12 +1,12 @@
 """Deterministic, bounded discovery provenance. No routing authorization."""
 from bisect import bisect_right
-from collections import deque
 import json
 from pathlib import Path
 import os
 import tempfile
 
-from weekly_vpn_plan import compacted
+from weekly_vpn_plan import compacted, valid_host
+from corporate_ct import _psl
 from research_exclusions import excluded_target
 
 MAX_DEPTH = 2
@@ -57,13 +57,28 @@ class DiscoveryGraph:
         for group, host in sorted(set(seeds)):
             org = self._node("Organization", group)
             service = self._node("Service", group + ":" + host)
-            domain = self._node("Domain", host)
+            domain = self._host_node(host)
             self.edges.update({(org, service, "OPERATES"), (service, domain, "CURATED_SEED")})
 
     def _node(self, kind, value):
         key = kind + ":" + value
         self.nodes[key] = {"id": key, "type": kind, "value": value}
         return key
+
+    def _host_node(self, host):
+        lib, ctx = _psl()
+        root = lib.psl_registrable_domain(ctx, host.encode("ascii"))
+        kind = "Subdomain/API" if root and root != host.encode("ascii") else "Domain"
+        return self._node(kind, host)
+
+    def infrastructure(self, host, ips, asns):
+        # Address and ASN edges are terminal attributes, never reverse lookups.
+        if host not in self.depth or self.shared(host):
+            return
+        node = self._host_node(host)
+        for value, kind in [(ip, "SHARED_IP") for ip in ips] + [(asn, "ASN") for asn in asns]:
+            dest = self._node("Infrastructure", kind + ":" + value)
+            self.edges.add((node, dest, kind))
 
     def shared(self, host):
         return any(matches_suffix(host, suffix) for suffix in self.denylist)
@@ -74,7 +89,7 @@ class DiscoveryGraph:
         if kind not in TECHNICAL | DOCUMENT:
             raise ValueError("unknown discovery edge")
         if (source not in self.depth or self.depth[source] >= MAX_DEPTH
-                or self.shared(source) or source == target or excluded_target(target)
+                or self.shared(source) or source == target or not valid_host(target) or excluded_target(target)
                 or compacted(target) or certificate_roots > 50):
             return False
         # A compact source is allowed only when explicitly curated.
@@ -83,8 +98,8 @@ class DiscoveryGraph:
         if kind in {"SHARED_IP", "ASN"}:
             # Infrastructure attributes are not hostname traversal pivots.
             return False
-        source_id = self._node("Domain", source)
-        target_id = self._node("Domain", target)
+        source_id = self._host_node(source)
+        target_id = self._host_node(target)
         shared = self.shared(target)
         if kind.startswith("DNS_"):
             dep = self._node("DNS Dependency", source + ":" + kind + ":" + target)
