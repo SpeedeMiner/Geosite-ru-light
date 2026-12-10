@@ -1,0 +1,44 @@
+name: P2.1 discovery cursor artifact replay
+on:
+  pull_request:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  first-cycle:
+    if: github.head_ref == 'feat/p2-1-discovery-graph-and-regional-seeds' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      artifact_id: ${{ steps.cursor.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Generate isolated discovery cursor
+        run: python3 tools/discovery_cursor_replay.py first replay/geosite_RU_discovery_state.json
+      - id: cursor
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: p2-1-isolated-cursor-${{ github.run_attempt }}
+          path: replay/geosite_RU_discovery_state.json
+          if-no-files-found: error
+          retention-days: 7
+  next-cycle:
+    needs: first-cycle
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Restore exact isolated cursor using production reader
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: ${{ needs.first-cycle.outputs.artifact_id }}
+        run: |
+          set -euo pipefail
+          [[ "$ARTIFACT_ID" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID/zip" > "$RUNNER_TEMP/cursor.zip"
+          python3 tools/discovery_cursor_artifact.py "$RUNNER_TEMP/cursor.zip" replay/geosite_RU_discovery_state.json
+          python3 tools/discovery_cursor_replay.py second replay/geosite_RU_discovery_state.json
