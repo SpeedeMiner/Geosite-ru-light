@@ -26,6 +26,7 @@ from urllib.parse import urlsplit, urljoin
 from verify_service_tls import pinned, RU_ROOT_SHA256, RU_SUB_SHA256
 from weekly_vpn_plan import COMPACT_ROOTS
 from research_exclusions import BANNED, excluded_target
+from discovery_graph import DiscoveryGraph, rotate_inventory, atomic_json
 from corporate_ct import query_ct, parse_ct, MAX_QUERIES, CTUnavailable, daily_seeds, CT_WALL_BUDGET, CT_QUERY_DEADLINE, oversized_certificate
 
 CORE_CLASS = "CORE_CORPORATE"
@@ -382,7 +383,9 @@ def core_matches(ips: list[str], prefixes, policy) -> tuple[list[str], list[str]
 
 def discover(seeds, prefixes, policy, timeout: float, max_candidates: int,
              max_dns: int, probe=probe_seed, resolver=public_dns_ips,
-             inventory=(), max_inventory_dns=0, workers=1, ct_query=None, max_ct=0, ct_day=None, ct_budget=CT_WALL_BUDGET, clock=time.monotonic, covered=None, exclusion_counts=None, discovery_counts=None):
+             inventory=(), max_inventory_dns=0, workers=1, ct_query=None, max_ct=0, ct_day=None, ct_budget=CT_WALL_BUDGET, clock=time.monotonic, covered=None, exclusion_counts=None, discovery_counts=None, graph=None, discovery_state=None):
+    graph = graph if graph is not None else DiscoveryGraph(seeds)
+    discovery_state = discovery_state if discovery_state is not None else {}
     discovered: dict[str, dict[str, set[str]]] = {}
     errors: list[dict[str, str]] = []
     successes = 0
@@ -460,7 +463,8 @@ def discover(seeds, prefixes, policy, timeout: float, max_candidates: int,
             except ValueError:
                 pass
         for name, kind, detail in evidence:
-            if not eligible_target(name):
+            eligible = eligible_target(name)
+            if not graph.observe(seed, name, kind) or not eligible:
                 continue
             cell = discovered.setdefault(name, {"signals": set(), "seeds": set(),
                                                "evidence": set()})
@@ -492,7 +496,8 @@ def discover(seeds, prefixes, policy, timeout: float, max_candidates: int,
             if error:
                 errors.append({"seed":seed,"error":"CT: "+error})
             for name in names:
-                if not eligible_target(name):
+                eligible = eligible_target(name)
+                if not graph.observe(seed, name, "CT_SAN") or not eligible:
                     continue
                 cell=discovered.setdefault(name,{"signals":set(),"seeds":set(),"evidence":set()})
                 cell["signals"].add("CT_SAN")
@@ -504,12 +509,15 @@ def discover(seeds, prefixes, policy, timeout: float, max_candidates: int,
     # No excluded or already routed name may enter the bounded candidate list.
     ordered = sorted(discovered.items(), key=rank)[:max_candidates-reserved]
     lookups = [name for name, _ in ordered[:max_dns-reserved]]
-    for name in eligible[:reserved]:
+    eligible = [name for name in eligible if not graph.shared(name)]
+    selected, cursor = rotate_inventory(eligible, reserved, discovery_state.get("inventory_cursor", ""))
+    for name in selected:
         ordered.append((name, {"signals": {"EXTERNAL_INVENTORY"}, "seeds": set(),
                                "evidence": {"Unreviewed upstream inventory (DNS only)"}}))
         lookups.append(name)
     with ThreadPoolExecutor(max_workers=workers) as pool:
         ips_by_name = dict(zip(lookups, pool.map(resolver, lookups)))
+    discovery_state["inventory_cursor"] = cursor
     rows = []
     for domain, data in ordered:
         checked = domain in ips_by_name
@@ -542,6 +550,8 @@ def main() -> int:
     ap.add_argument("--asn-policy", type=Path, required=True)
     ap.add_argument("--output", type=Path, required=True)
     ap.add_argument("--status", type=Path, required=True)
+    ap.add_argument("--graph", type=Path)
+    ap.add_argument("--discovery-state", type=Path)
     ap.add_argument("--timeout", type=float, default=4)
     ap.add_argument("--max-candidates", type=int, default=200)
     ap.add_argument("--max-dns", type=int, default=80)
@@ -571,12 +581,18 @@ def main() -> int:
         from routing_assertions import matches
         categories = parse_dat(args.covered_dat)
         covered = lambda host: any(matches(host, categories[cat]) for cat in ("RU", "BLOCK"))
+    discovery_state = {}
+    if args.discovery_state and args.discovery_state.is_file():
+        discovery_state = json.loads(args.discovery_state.read_text())
+        if not isinstance(discovery_state, dict) or not isinstance(discovery_state.get("inventory_cursor", ""), str):
+            raise ValueError("invalid discovery cursor")
+    graph = DiscoveryGraph(seeds)
     exclusion_counts = {}; discovery_counts = {}
     rows, errors, successes, total = discover(seeds, prefixes, policy, args.timeout,
                                                args.max_candidates, args.max_dns,
                                                inventory=inventory,
                                                max_inventory_dns=args.max_inventory_dns,
-                                               workers=args.workers, ct_query=query_ct, max_ct=args.max_ct,ct_day=args.ct_day, covered=covered, exclusion_counts=exclusion_counts,discovery_counts=discovery_counts)
+                                               workers=args.workers, ct_query=query_ct, max_ct=args.max_ct,ct_day=args.ct_day, covered=covered, exclusion_counts=exclusion_counts,discovery_counts=discovery_counts,graph=graph,discovery_state=discovery_state)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     with args.output.open("w", encoding="utf-8", newline="") as stream:
         writer = csv.DictWriter(stream, fieldnames=FIELDS, delimiter="\t", lineterminator="\n")
@@ -611,6 +627,10 @@ def main() -> int:
     }
     args.status.write_text(json.dumps(status, indent=2, ensure_ascii=False, sort_keys=True) + "\n",
                            encoding="utf-8")
+    if args.graph:
+        atomic_json(args.graph, graph.artifact())
+    if args.discovery_state:
+        atomic_json(args.discovery_state, discovery_state)
     print(f"CORPORATE_DISCOVERY seeds={successes}/{len(seeds)} found={total} "
           f"rows={len(rows)} dns_checked={status['dns_checked']} "
           f"core_prefixes={len(prefixes)} mode=audit-only")
