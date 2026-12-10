@@ -27,7 +27,7 @@ from verify_service_tls import pinned, RU_ROOT_SHA256, RU_SUB_SHA256
 from weekly_vpn_plan import COMPACT_ROOTS
 from research_exclusions import BANNED, excluded_target
 from discovery_graph import DiscoveryGraph, rotate_inventory, atomic_json
-from corporate_ct import query_ct, parse_ct, MAX_QUERIES, CTUnavailable, daily_seeds, CT_WALL_BUDGET, CT_QUERY_DEADLINE, oversized_certificate
+from corporate_ct import CircuitBreaker, incremental_ct, query_ct, parse_ct, MAX_QUERIES, CTUnavailable, daily_seeds, CT_WALL_BUDGET, CT_QUERY_DEADLINE, oversized_certificate
 
 CORE_CLASS = "CORE_CORPORATE"
 IP_ORIGINS = re.compile(r"\bAS(\d+)\b", re.IGNORECASE)
@@ -385,6 +385,7 @@ def discover(seeds, prefixes, policy, timeout: float, max_candidates: int,
              max_dns: int, probe=probe_seed, resolver=public_dns_ips,
              inventory=(), max_inventory_dns=0, workers=1, ct_query=None, max_ct=0, ct_day=None, ct_budget=CT_WALL_BUDGET, clock=time.monotonic, covered=None, exclusion_counts=None, discovery_counts=None, graph=None, discovery_state=None):
     graph = graph if graph is not None else DiscoveryGraph(seeds)
+    incremental = discovery_state is not None
     discovery_state = discovery_state if discovery_state is not None else {}
     discovered: dict[str, dict[str, set[str]]] = {}
     errors: list[dict[str, str]] = []
@@ -416,6 +417,9 @@ def discover(seeds, prefixes, policy, timeout: float, max_candidates: int,
         return True
 
     ct_seeds = []
+    ct_cursors = discovery_state.setdefault("ct_cursors", {})
+    if not isinstance(ct_cursors, dict):
+        raise ValueError("invalid CT cursor map")
     eligible_ct=daily_seeds((seed for _,seed in seeds if is_valid_seed(seed)),ct_day) if ct_day else None
     def inspect(item):
         group, seed = item
@@ -438,7 +442,8 @@ def discover(seeds, prefixes, policy, timeout: float, max_candidates: int,
         if warning := headers.get("x-geosite-probe-warning"):
             errors.append({"seed": seed, "error": "HTTPS: " + warning})
         if eligible_ct is None or seed in eligible_ct:
-            ct_seeds.append((group,seed))
+            if not graph.shared(seed):
+                ct_seeds.append((group,seed))
         evidence = []
         try:
             shared = oversized_certificate(sans, normalize_domain)
@@ -477,24 +482,33 @@ def discover(seeds, prefixes, policy, timeout: float, max_candidates: int,
         def ct_inspect(item):
             group,seed=item
             try:
-                return group,seed,parse_ct(ct_query(seed),seed,normalize_domain),None
+                raw = ct_query(seed)
+                if incremental:
+                    names, cursor = incremental_ct(raw, seed, normalize_domain, ct_cursors.get(seed))
+                    return group, seed, names, None, cursor
+                return group,seed,parse_ct(raw,seed,normalize_domain),None,None
             except (OSError,ValueError,TimeoutError,subprocess.SubprocessError) as exc:
                 detail=str(exc) if isinstance(exc,CTUnavailable) else type(exc).__name__
-                return group,seed,[],detail
-        # Bound each wave by the real curl subprocess deadline. No retry
-        # on HTTP 429/502/503, and do not enqueue unstarted requests.
+                return group,seed,[],detail,None
+        # Start queries in deterministic order; after three consecutive
+        # failures do not contact crt.sh again during this cycle. Existing
+        # independently verified live TLS SANs remain the free fallback.
         deadline=clock()+ct_budget
-        ct_results=[]
+        breaker = CircuitBreaker()
         chosen=list(dict.fromkeys(ct_seeds))[:min(max_ct,MAX_QUERIES)]
-        with ThreadPoolExecutor(max_workers=workers) as pool:
-            for start in range(0,len(chosen),workers):
-                if deadline-clock()<CT_QUERY_DEADLINE+1:
-                    errors.append({"seed":"daily-shard","error":"CT: budget exhausted"})
-                    break
-                ct_results.extend(pool.map(ct_inspect,chosen[start:start+workers]))
-        for group,seed,names,error in ct_results:
+        for group, seed in chosen:
+            if breaker.open:
+                errors.append({"seed":seed,"error":"CT: circuit open; live SAN fallback"})
+                continue
+            if deadline-clock()<CT_QUERY_DEADLINE+1:
+                errors.append({"seed":"daily-shard","error":"CT: budget exhausted"})
+                break
+            group,seed,names,error,cursor = ct_inspect((group,seed))
+            breaker.record(error is None)
             if error:
                 errors.append({"seed":seed,"error":"CT: "+error})
+            elif cursor is not None:
+                ct_cursors[seed] = cursor
             for name in names:
                 eligible = eligible_target(name)
                 if not graph.observe(seed, name, "CT_SAN") or not eligible:
@@ -505,11 +519,11 @@ def discover(seeds, prefixes, policy, timeout: float, max_candidates: int,
                 cell["evidence"].add("CT co-SAN with exact verified seed "+seed)
     # Prefer certificate evidence before weak page dependencies.
     eligible = sorted({name for name in inventory if eligible_target(name) and name not in discovered})
+    eligible = [name for name in eligible if not graph.shared(name)]
     reserved = min(max_inventory_dns, max_dns, max_candidates, len(eligible))
     # No excluded or already routed name may enter the bounded candidate list.
     ordered = sorted(discovered.items(), key=rank)[:max_candidates-reserved]
     lookups = [name for name, _ in ordered[:max_dns-reserved]]
-    eligible = [name for name in eligible if not graph.shared(name)]
     selected, cursor = rotate_inventory(eligible, reserved, discovery_state.get("inventory_cursor", ""))
     for name in selected:
         ordered.append((name, {"signals": {"EXTERNAL_INVENTORY"}, "seeds": set(),
