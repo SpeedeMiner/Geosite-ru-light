@@ -66,6 +66,14 @@ class PublishBoundaryTest(unittest.TestCase):
                               cwd=SCRIPT.parent.parent, env=self.env,
                               capture_output=True, text=True, check=False)
 
+    def test_origin_publisher_does_not_purge_or_poll_cdn(self):
+        source = SCRIPT.read_text()
+        self.assertNotIn("purge.jsdelivr.net", source)
+        self.assertNotIn("cdn.jsdelivr.net", source)
+        self.assertIn("raw.githubusercontent.com", source)
+        self.assertIn('gh release upload "$rolling" "${changed[@]}"', source)
+        self.assertIn("CDN delivery: pending independent sealed verification", source)
+
     def test_verified_bundle_reaches_main_revision_check(self):
         run = self.run_publisher()
         self.assertNotEqual(run.returncode, 0)

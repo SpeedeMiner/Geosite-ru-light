@@ -48,8 +48,15 @@ def verify(item):
         try:
             subprocess.run(["curl", "-fsSL", "--connect-timeout", "8", "--max-time", "15",
                             "--max-filesize", "2097152", "-o", str(path), url], check=True)
-            return digest(path) == expected
-        except (OSError, subprocess.SubprocessError):
+            actual = digest(path)
+            if actual == expected:
+                return True
+            print(f"Delivery mismatch: {url} expected_sha256={expected} actual_sha256={actual}", flush=True)
+            return False
+        except (OSError, subprocess.SubprocessError) as exc:
+            code = getattr(exc, "returncode", None)
+            print(f"Delivery unavailable: {url} expected_sha256={expected} "
+                  f"error={type(exc).__name__} curl_exit={code}", flush=True)
             return False
 
 def verify_channel(jobs, offsets, *, check=verify, clock=time.monotonic, sleep=time.sleep,
@@ -117,7 +124,9 @@ def verify_distribution(seal, expected_sha, repo, summary_path, *, repair_cdn=Fa
         failed = release_result.result() + cdn_result.result()
     total = len(release_jobs) + len(cdn_jobs)
     summary = f"Delivery verification: {total-len(failed)}/{total} downloads matched sealed SHA-256."
-    print(summary)
+    print(summary, flush=True)
+    for url in failed:
+        print(f"Delivery final failure: {url}", flush=True)
     with open(summary_path, "a", encoding="utf-8") as out:
         out.write(summary + "\n")
         for url in failed:
@@ -128,9 +137,19 @@ def verify_distribution(seal, expected_sha, repo, summary_path, *, repair_cdn=Fa
 
 
 def main():
-    import sys
-    verify_distribution(Path(sys.argv[1]), os.environ["BUNDLE_SHA"],
-                        os.environ["GITHUB_REPOSITORY"], os.environ["GITHUB_STEP_SUMMARY"])
+    import argparse
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("seal", type=Path)
+    parser.add_argument("--repair-cdn", action="store_true",
+                        help="purge only initially failed sealed CDN URLs, then verify bytes")
+    args = parser.parse_args()
+    if args.repair_cdn and (os.environ.get("GITHUB_REF") != "refs/heads/main"
+                            or os.environ.get("GITHUB_EVENT_NAME") not in
+                            {"push", "schedule", "workflow_dispatch"}):
+        parser.error("CDN repair requires a trusted main production run")
+    verify_distribution(args.seal, os.environ["BUNDLE_SHA"],
+                        os.environ["GITHUB_REPOSITORY"], os.environ["GITHUB_STEP_SUMMARY"],
+                        repair_cdn=args.repair_cdn)
 
 if __name__ == "__main__":
     main()

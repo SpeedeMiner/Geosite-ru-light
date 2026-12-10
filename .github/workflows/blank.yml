@@ -1441,7 +1441,7 @@ jobs:
       - name: Verify all Release and CDN downloads
         env:
           BUNDLE_SHA: ${{ needs.build.outputs.manifest_sha }}
-        run: python3 tools/verify_geosite_distribution.py dist/release-bundle.sha256sum
+        run: python3 tools/verify_geosite_distribution.py dist/release-bundle.sha256sum --repair-cdn
 
 
   publication-check:
