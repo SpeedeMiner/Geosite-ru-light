@@ -113,6 +113,22 @@ class IncrementalCTTests(unittest.TestCase):
         self.assertEqual(incremental_ct([row], "seed.ru", normalize_domain, next_cursor),
                          ([], next_cursor))
 
+    def test_bounded_pages_resume_inside_one_certificate(self):
+        from corporate_ct import incremental_ct
+        from discover_corporate_domains import normalize_domain
+        hosts = [f"s{i:03d}.example.net" for i in range(125)]
+        row = {"id": 11, "not_before": "2026-12-02T00:00:00",
+               "name_value": "\n".join(["seed.ru"] + hosts)}
+        first, cursor = incremental_ct([row], "seed.ru", normalize_domain)
+        self.assertEqual(len(first), 100)
+        self.assertEqual(cursor.get("entry_id", 0), 0)
+        self.assertEqual(cursor["pending_id"], 11)
+        second, cursor = incremental_ct([row], "seed.ru", normalize_domain, cursor)
+        self.assertEqual(len(second), 25)
+        self.assertEqual(set(first+second), set(hosts))
+        self.assertEqual(cursor["entry_id"], 11)
+        self.assertNotIn("pending_id", cursor)
+
     def test_breaker_and_fallback_leave_failed_seed_cursors(self):
         from corporate_ct import CTUnavailable
         from discover_corporate_domains import discover
