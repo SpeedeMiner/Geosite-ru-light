@@ -8,3 +8,5 @@ Phase A: shadow evidence only; depends on PR #120 acceptance.
 * Historical parked.go and icq.go unchanged. Do not merge/deploy before full acceptance.
 
 Phase B foundation: empty data/retired-domains.json and strict Python registry model; no build filtering or writes enabled. Full rules and suffix rules have distinct overlap semantics; protected compact roots rejected. Review queue due after 14 days (limit 40). The operation ID is independent of R10.9 transaction identity to avoid self-referential target commit hashes. Journal binding and recovery history remain to be implemented. PR targets main for read-only CI but must not be merged before #120 acceptance.
+
+Phase B filter: registry is embedded in Go at compile time, strict parser rejects duplicate/unknown fields and invalid identities. Full retirement prevents exactly that name and covering suffixes; children may remain. Suffix retirement blocks its subtree and covering suffixes. Static bans retain priority. Empty registry is a no-op. No runtime registry writes yet; current recovery schema still deliberately disabled.

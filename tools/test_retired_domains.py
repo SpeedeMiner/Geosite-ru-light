@@ -6,7 +6,7 @@ from retired_domains import proposal,validate,conflicts,due,read
 class RetiredDomainsTest(unittest.TestCase):
     def registry(self,kind="full"):
         h="example.com"
-        return dict(schema_version=1,domains={h:proposal(h,kind+":"+h,"2026-12-01","a"*64",["upstream:test"])})
+        return dict(schema_version=1,domains={h:proposal(h,kind+":"+h,"2026-12-01","a"*64,["upstream:test"])})
 
     def test_full_is_not_suffix(self):
         r=self.registry()
