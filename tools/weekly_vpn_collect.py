@@ -17,6 +17,7 @@ from urllib.parse import urlsplit
 from pathlib import Path
 from parking_lifecycle import observation
 from maintenance_closure import observation as closure_observation
+from weekly_vpn_jsonl import lines as jsonl_lines
 
 # Only known machine codes, not arbitrary remote error text, URLs or bodies.
 ERROR_CODES=set("""dns_timeout dns_nxdomain dns_no_answer dns_error dns_no_public_address
@@ -144,7 +145,7 @@ def collect(plan, results, *, require_current=False, strict_all_shards=False):
             if path.is_symlink() or not path.is_file():
                 errors.append(f"batch {i}: invalid observation file")
                 continue
-            for line in path.read_text().splitlines():
+            for line in jsonl_lines(path.read_bytes().decode('utf-8')):
                 try:
                     r = json.loads(line)
                     host, asn = r["host"], str(r["vpn_asn"])
