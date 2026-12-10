@@ -5,6 +5,7 @@ import (
 	"os"
 	"sort"
 	"strings"
+	retirement "github.com/SpeedeMiner/Geosite-ru-light/data"
 
 	router "github.com/v2fly/v2ray-core/v5/app/router/routercommon"
 	"google.golang.org/protobuf/proto"
@@ -58,7 +59,8 @@ func projectRU(live, rolling []*router.Domain, approved map[string]bool, reviews
 		return "full:"+d.Value
 	}
 	reviewIndex := indexProjectionReviews(reviews)
-	admit := func(d *router.Domain) bool {return reviewIndex.admit(d)&&retirementAdmit(d)}
+	retired:=retirement.NewMatcher(dynamicRetirement)
+	admit := func(d *router.Domain) bool {return reviewIndex.admit(d)&&retired.Match(d.Value,d.Type==router.Domain_RootDomain)==""}
 	for _, d := range live {
 		if d.Type != router.Domain_RootDomain && d.Type != router.Domain_Full {
 			return nil, fmt.Errorf("unsupported RU rule in research DAT: %v", d)

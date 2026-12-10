@@ -14,12 +14,12 @@ var dynamicRetirement=func()map[string]retirement.Entry{
 }()
 
 func dynamicConflict(r rules, entries map[string]retirement.Entry)error{
- for host,e:=range entries{
-  if e.Rule=="full:"+host{
-   if covered(r,host,false){return fmt.Errorf("retired exact host covered: %s",host)}
-  }else if conflict:=rejectedSubtreeConflict(r,host);conflict!=""{
-   return fmt.Errorf("retired subtree %s: %s",host,conflict)
-  }
+ m:=retirement.NewMatcher(entries)
+ for host:=range r.full{
+  if name:=m.Match(host,false);name!=""{return fmt.Errorf("retired exact/subtree %s covered by full:%s",name,host)}
+ }
+ for host:=range r.roots{
+  if name:=m.Match(host,true);name!=""{return fmt.Errorf("retired exact/subtree %s covered by domain:%s",name,host)}
  }
  return nil
 }
@@ -27,15 +27,11 @@ func dynamicConflict(r rules, entries map[string]retirement.Entry)error{
 // The retirement authorization is exact and typed, never a generic
 // "all descendants may be lost" exception to the release floor.
 func dynamicLossAllowed(rule string)bool{
- _,h,ok:=strings.Cut(rule,":")
- return ok && dynamicRetirement[h].Rule==rule
+ kind,h,ok:=strings.Cut(rule,":")
+ h=retirement.CanonicalName(h)
+ return ok && dynamicRetirement[h].Rule==kind+":"+h
 }
 
 func retirementAdmit(d *router.Domain)bool{
- h:=strings.TrimSuffix(strings.ToLower(strings.TrimSpace(d.Value)),".")
- for host,e:=range dynamicRetirement{
-  if h==host || (e.Rule=="domain:"+host && strings.HasSuffix(h,"."+host)) ||
-     (d.Type==router.Domain_RootDomain && strings.HasSuffix(host,"."+h)){return false}
- }
- return true
+ return retirement.NewMatcher(dynamicRetirement).Match(d.Value,d.Type==router.Domain_RootDomain)==""
 }

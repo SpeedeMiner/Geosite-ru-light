@@ -2,7 +2,6 @@ package main
 
 import (
 	"strings"
-	"sort"
 	retirement "github.com/SpeedeMiner/Geosite-ru-light/data"
 
 	"github.com/SpeedeMiner/Geosite-ru-light/internal/ruretired"
@@ -69,33 +68,14 @@ var ruExclusions = newExclusionIndex(forbiddenNames())
 // Separate exact retired names from suffix bans; a full loss must not
 // block an independently valid child. A covering parent would still
 // reintroduce the retired name and must be suppressed.
-type retirementIndex struct {
-	full map[string]bool
-	suffix exclusionIndex
-	ancestors map[string]string
-}
+type retirementIndex struct { matcher retirement.Matcher }
 
 func newRetirementIndex(entries map[string]retirement.Entry) retirementIndex {
-	idx:=retirementIndex{full:map[string]bool{},ancestors:map[string]string{}}
-	names:=[]string{}
-	for h,e:=range entries{
-		if e.Rule=="full:"+h {idx.full[h]=true} else {names=append(names,h)}
-		for p:=h;strings.Contains(p,".");{
-			p=p[strings.IndexByte(p,'.')+1:]
-			if old:=idx.ancestors[p];old==""||h<old{idx.ancestors[p]=h}
-		}
-	}
-	sort.Strings(names)
-	idx.suffix=newExclusionIndex(names)
-	return idx
+ return retirementIndex{matcher:retirement.NewMatcher(entries)}
 }
 
 func (idx retirementIndex) match(typ router.Domain_Type,value string) string {
-	name:=normalizeName(value)
-	if idx.full[name] {return name}
-	if h:=idx.suffix.match(typ,name);h!="" {return h}
-	if typ==router.Domain_RootDomain{return idx.ancestors[name]}
-	return ""
+ return idx.matcher.Match(value,typ==router.Domain_RootDomain)
 }
 
 var retiredRU=func() retirementIndex {

@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+	"golang.org/x/net/idna"
 )
 
 //go:embed retired-domains.json
@@ -40,6 +41,8 @@ var numeric=regexp.MustCompile("^[0-9]+$")
 var protected = strings.Fields("ru su by kz xn--90ais xn--80ao21a xn--p1ai moscow tatar xn--80adxhks xn--p1acf xn--d1acj3b xn--c1avg xn--j1aef xn--80aswg xn--80asehdb yandex sber local localhost internal arpa")
 
 func validHost(h string) bool {
+	canonical,err:=idna.Lookup.ToASCII(h)
+	if err!=nil||canonical!=h{return false}
 	parts:=strings.Split(h,".")
 	if len(h)>253 || len(parts)<2 || numeric.MatchString(parts[len(parts)-1]) {return false}
 	for _,p:=range parts {if !label.MatchString(p) {return false}}
