@@ -18,6 +18,24 @@ class DiscoveryGraphTest(unittest.TestCase):
         self.assertEqual(before, graph.artifact())
         self.assertEqual(graph.artifact()["depth"]["second.com"], 2)
 
+    def test_inventory_not_a_pivot_and_artifact_validation(self):
+        from validate_discovery_artifact import validate
+        graph = DiscoveryGraph([("A", "seed.ru")], {"shared.net"})
+        graph.inventory("inventory.example.net")
+        graph.infrastructure("inventory.example.net", ["8.8.8.8"], ["AS100"])
+        self.assertFalse(graph.observe("inventory.example.net", "unrelated.com", "CT_SAN"))
+        self.assertTrue(graph.observe("seed.ru", "first.example.net", "TLS_SAN"))
+        self.assertFalse(graph.observe("seed.ru", "edge.shared.net", "DNS_CNAME"))
+        self.assertTrue(graph.observe("first.example.net", "second.example.net", "DNS_HTTPS"))
+        result = validate(graph.artifact(), [{"domain":"inventory.example.net"},
+                                              {"domain":"first.example.net"}],
+                          {"seed.ru"}, {"shared.net"}, {"schema_version":1})
+        self.assertEqual(result["max_observed_depth"], 2)
+        self.assertFalse(result["authorization"])
+        with self.assertRaises(ValueError):
+            validate(graph.artifact(), [{"domain":"edge.shared.net"}], {"seed.ru"},
+                     {"shared.net"}, {"schema_version":1})
+
     def test_rotation(self):
         for n in (1, 24, 25, 26, 51, 103):
             inventory = ["x%04d.com" % i for i in range(n)]
