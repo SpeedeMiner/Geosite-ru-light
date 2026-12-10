@@ -178,7 +178,9 @@ def augment(manifest,categories,reviews,excluded,state,new,*,fresh=False,pilot=F
                     targets.setdefault(h,dict(host=h,cohort=cohort,type=prior["rule_type"].rstrip(":"),rule=h,
                         url="https://"+h+"/",markers="",source="U1/U2 revival"))
     manual_holds=set(manual_holds)
-    if daily and manifest.get("event")=="schedule":
+    manual_context=daily and (manifest.get("event")=="schedule" or
+                              (manifest.get("event")=="workflow_dispatch" and manifest.get("full_weekly_run") is True))
+    if manual_context:
         # The Go list is the authoritative cohort. A same-name delta must not
         # silently replace a checked-in non-import decision with DIRECT evidence.
         for h in manual_holds & set(targets) - archive:
@@ -187,7 +189,7 @@ def augment(manifest,categories,reviews,excluded,state,new,*,fresh=False,pilot=F
     def explicit_hold(host,row):
         # Only current reviewed HOLD entries in a trusted scheduled plan.
         # Reject, protected categories, compact roots and retired names remain blocked.
-        if not (daily and manifest.get("event")=="schedule" and row["cohort"]=="weekly_hold"
+        if not (manual_context and row["cohort"]=="weekly_hold"
                 and (host in manual_holds or reviews.get(host)=="hold")
                 and reviews.get(host)!="reject" and host not in archive and not terminal(host)):
             return False
@@ -197,6 +199,8 @@ def augment(manifest,categories,reviews,excluded,state,new,*,fresh=False,pilot=F
             return False
         return not forbidden(host,categories,{h:s for h,s in reviews.items() if h!=host},excluded)
     def admissible(host,row):
+        if manual_context and host in manual_holds and row["cohort"]!="weekly_unknown" and not explicit_hold(host,row):
+            return False
         if blocked(host) and not explicit_hold(host,row):
             if not (row["cohort"]=="weekly_unknown" and domains.get(host,{}).get("quarantine_status")=="evicted"
                     and not forbidden(host,categories,reviews,excluded)):
@@ -230,7 +234,7 @@ def augment(manifest,categories,reviews,excluded,state,new,*,fresh=False,pilot=F
         return (0 if prior.get("consecutive_success_cycles")==1 else 1,
                 prior.get("cycle_key") or prior.get("last_week_key",""),host)
     selected=[h for h in sorted(queue,key=rank)
-              if not (daily and manifest.get("event")=="schedule" and h in manual_holds)
+              if not (manual_context and h in manual_holds)
               and admissible(h,{"cohort":"corporate_audit"})
               and (queue[h]["reasons"] or not credited_measurement(domains.get(h,{}))
                    or "ru_asn_ip" in prior_direct_reasons(domains.get(h,{})))]

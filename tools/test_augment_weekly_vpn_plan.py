@@ -161,6 +161,13 @@ class ResearchQueueTest(unittest.TestCase):
         self.assertEqual(row["research"]["reasons"],["corporate_san_or_seed"])
         rejected=augment(manifest,{"RU":{}},{host:"reject"},set(),{"domains":{}},new,fresh=True,manual_holds=holds)
         self.assertEqual(rejected["targets"],[])
+        retired=augment(manifest,{"RU":{}},{},set(),{"domains":{}},new,fresh=True,manual_holds=holds,
+                        retirement_registry={"domains":{host:{"status":"retired"}}})
+        self.assertEqual(retired["targets"],[])
+        full=augment(dict(manifest,event="workflow_dispatch",full_weekly_run=True),{"RU":{}},{},set(),
+                     {"domains":{}},new,fresh=True,manual_holds=holds)
+        self.assertEqual(full["targets"][0]["direct_reasons"],[])
+        self.assertEqual(full["targets"][0]["source"],"manual hold review only")
 
     def test_evicted_candidate_cannot_reenter_research_queue(self):
         host="gone.example.net"

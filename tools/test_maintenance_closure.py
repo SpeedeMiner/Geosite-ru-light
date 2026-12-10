@@ -60,6 +60,27 @@ class ClosureTests(unittest.TestCase):
         self.assertEqual(holds[0]["evidence_kind"],"SERVICE_CLOSED")
         self.assertEqual(holds[0]["reason"],"known_descendants_require_independent_review")
         self.assertEqual(len(holds[0]["closure_receipts"]),2)
+        from publish_maintenance_prs import CHILD_LABELS,DNS_RESOLVERS
+        registry={"registrable_domain":"vendor.net","status":"registered",
+                  "dns":{"status":"delegated","answers":[{"rcode":"NOERROR","ns":["ns.vendor.net"],"ip":"8.8.8.8","aa":True}]},
+                  "rdap":{"url":"https://rdap.vendor.net/domain/vendor.net","status":"registered","http":200}}
+        children=[{"host":label+".vendor.net","resolver":server,"status":"nxdomain_soa"}
+                  for label in CHILD_LABELS for server in DNS_RESOLVERS]
+        ready,holds=parking_dossier({"domains":{"vendor.net":row}},cats,approved,{},set(),
+                                    {"vendor.net"},"2026-12-10",root_for=lambda h:h,
+                                    scope_checker=lambda h:{"vendor.net":registry},child_checker=lambda h:children)
+        self.assertEqual(holds,[])
+        self.assertEqual(ready[0]["decision"],"manual_review_only")
+        self.assertEqual(ready[0]["target"],"internal/ruretired/parked.go")
+        self.assertEqual(ready[0]["evidence_kind"],"SERVICE_CLOSED")
+        self.assertEqual(ready[0]["rule"],"domain:vendor.net")
+        from publish_maintenance_prs import suffix_dossier
+        hosts=["h%d.vendor.net"%i for i in range(5)]
+        proposals=suffix_dossier({"RU":{"domain":hosts}},{"domain":set(hosts),"domain_suffix":set()},{},set(),
+                                 {"suffix_proposals":[{"rule":"domain:vendor.net"}]},root_for=lambda h:"vendor.net",
+                                 shared_zone=lambda h:False,weekly_holds={"vendor.net"})
+        self.assertEqual(proposals[0]["decision"],"hold_protected_scope")
+
     def test_hold_requires_manual_observation_provenance(self):
         cycles=[receipt("2026-12-09",1),receipt("2026-12-10",2)]
         for c in cycles:

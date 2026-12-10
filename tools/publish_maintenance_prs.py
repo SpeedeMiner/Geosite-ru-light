@@ -212,7 +212,7 @@ def parking_dossier(state,categories,approved,reviews,banned,names,cycle,*,root_
     return sorted(candidates,key=lambda x:x["host"]),sorted(holds,key=lambda x:x["host"])
 
 
-def suffix_dossier(categories,approved,reviews,banned,promotion,*,root_for,shared_zone):
+def suffix_dossier(categories,approved,reviews,banned,promotion,*,root_for,shared_zone,weekly_holds=(),golden_forbidden=()):
     approved_full=set(categories["RU"].get("domain",[])) & approved["domain"]
     requested={p["rule"] for p in promotion["suffix_proposals"]}
     result=[]
@@ -223,9 +223,10 @@ def suffix_dossier(categories,approved,reviews,banned,promotion,*,root_for,share
         if matches(root,categories["RU"]):
             continue
         shared=shared_zone(root)
+        conflicts=sorted(h for h in set(weekly_holds)|set(golden_forbidden) if h==root or h.endswith("."+root))
         risk="known_private_public_suffix" if shared else "ownership_and_shared_tenancy_not_proven"
-        result.append(dict(row,shared_zone_risk=risk,
-                           decision="hold_shared_zone" if shared else "manual_review_only",
+        result.append(dict(row,shared_zone_risk=risk,review_scope_conflicts=conflicts,
+                           decision="hold_protected_scope" if conflicts else "hold_shared_zone" if shared else "manual_review_only",
                            required_review=["first-party ownership","shared tenant/CDN scope","unseen descendants","semantic floor and protected categories"]))
     return result
 
@@ -256,10 +257,10 @@ def hold_dossier(state,reviews,cycle,weekly_holds=()):
     return confirmed,unconfirmed
 
 
-def make_dossier(state,categories,approved,reviews,banned,promotion,official,cycle,*,root_for,shared_zone,scope_checker,child_checker,golden=(),weekly_holds=()):
-    names=known_names(state,categories,approved,reviews,official)
+def make_dossier(state,categories,approved,reviews,banned,promotion,official,cycle,*,root_for,shared_zone,scope_checker,child_checker,golden=(),weekly_holds=(),golden_forbidden=()):
+    names=known_names(state,categories,approved,reviews,official)|set(weekly_holds)
     parked,parking_holds=parking_dossier(state,categories,approved,reviews,banned,names,cycle,
-        root_for=root_for,scope_checker=scope_checker,child_checker=child_checker,golden=golden)
+        root_for=root_for,scope_checker=scope_checker,child_checker=child_checker,golden=set(golden)|set(weekly_holds))
     confirmed,holds=hold_dossier(state,reviews,cycle,weekly_holds)
     endpoints=[row for row in official["candidates"] if level0(row["host"],categories,reviews,banned,weekly_holds) is None]
     return {"schema_version":1,"production_authorization":False,
@@ -268,7 +269,7 @@ def make_dossier(state,categories,approved,reviews,banned,promotion,official,cyc
                               "status":"report_only_typed_closure_receipts",
                               "note":"Two scheduled cycles with verified exact HTTPS 410, explicit shutdown text and independent strong DNS fingerprints on each of two RU ASNs; production verdict remains UNKNOWN."},
             "suffix_proposals":suffix_dossier(categories,approved,reviews,banned,promotion,
-                                              root_for=root_for,shared_zone=shared_zone),
+                                              root_for=root_for,shared_zone=shared_zone,weekly_holds=weekly_holds,golden_forbidden=golden_forbidden),
             "weekly_hold_confirmed":confirmed,"weekly_hold_pending":holds,
             "official_endpoint_candidates":endpoints,"official_source_health":official["sources"]}
 
@@ -329,12 +330,14 @@ def load_dossier(args):
     approved=approved_rules(Path("data/v11-approved-effective-ru.txt"))
     reviews=read_reviews(Path("data/v11-external-domain-review.tsv"))
     banned=maintenance_exclusions()
-    golden=load_assertions(Path("tests/routing_assertions.yaml"))["must_match_ru"]
+    assertions=load_assertions(Path("tests/routing_assertions.yaml"))
+    golden=assertions["must_match_ru"]
     psl=PublicSuffixList()
     out=make_dossier(state,categories,approved,reviews,banned,promotion,official,receipt["cycle"],
         root_for=registrable,shared_zone=lambda root:psl.get_tld(root,strict=True)==root,
         scope_checker=lambda hosts:bounded_batch(hosts,budget=100,parking_scope=True),
-        child_checker=dns_children,golden=golden,weekly_holds=reviewed_weekly_holds())
+        child_checker=dns_children,golden=golden,weekly_holds=reviewed_weekly_holds(),
+        golden_forbidden=assertions["must_not_match_ru"])
     out["input_provenance"]={"base_main":base,"state_sha256":promotion["state_sha256"],
         "state_tip":promotion["state_tip"],"rolling_sha256":promotion["rolling_sha256"],
         "official_rolling_sha256":official["rolling_sha256"],"cycle":receipt["cycle"],
