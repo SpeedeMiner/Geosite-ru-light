@@ -68,10 +68,12 @@ class CorporateDiscoveryTests(unittest.TestCase):
 
     def test_versioned_expanded_seed_manifest_is_bounded_and_unique(self):
         seeds = mod.load_seeds(ROOT.parent / "data/corporate_discovery_seeds.tsv")
-        self.assertLessEqual(len(seeds), 35)
+        self.assertEqual(len(seeds), 42)
         hosts = {name: group for group, name in seeds}
         self.assertEqual(len(hosts), len(seeds))
-        self.assertEqual(len({group for group, _ in seeds}), 21)
+        self.assertEqual(len({group for group, _ in seeds}), 37)
+        self.assertEqual(sum(group.startswith('BY ') for group, _ in seeds), 8)
+        self.assertEqual(sum(group.startswith('KZ ') for group, _ in seeds), 8)
         self.assertEqual(hosts["disk.yandex.ru"], "Yandex")
         self.assertEqual(hosts["api.disk.yandex.net"], "Yandex")
         self.assertEqual(hosts["seller.ozon.ru"], "Ozon")

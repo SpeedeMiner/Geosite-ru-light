@@ -478,3 +478,35 @@ class LegacyStateDryRunTest(unittest.TestCase):
         p=plan(s,categories(),{},set(),set(),{},"2026-12-09",daily=True,root_for=lambda h:h)
         self.assertEqual(p["promotions"],[])
         self.assertEqual(p["exclusions"],[])
+
+
+class DiscoveryShadowTest(unittest.TestCase):
+    def test_trusted_ca_is_report_only(self):
+        from discovery_shadow import shadow_candidates, REASON
+        from domain_verification_state import reason_set, ALLOWED_DIRECT_REASONS
+        host = "api.example.net"
+        saved = daily_state(host)
+        record = saved["domains"][host]
+        for proof in record["success_receipts"]:
+            proof["reasons"] = []
+        args = (categories(), {}, set(), set(), {}, WEEK.isoformat())
+        before = plan(saved, *args, daily=True)
+        self.assertFalse(before["promotions"])
+        self.assertFalse(shadow_candidates(saved, WEEK.isoformat()))
+        for proof in record["success_receipts"]:
+            for evidence in proof["asns"].values():
+                evidence["first_tls_trust_store"] = "russian_trusted_ca"
+        after = plan(saved, *args, daily=True)
+        self.assertEqual(before, after)
+        shadow = shadow_candidates(saved, WEEK.isoformat(), after["promotions"])
+        self.assertEqual([row["host"] for row in shadow], [host])
+        self.assertEqual(shadow[0]["reason"], REASON)
+        self.assertFalse(shadow[0]["production_authorization"])
+        self.assertNotIn(REASON, ALLOWED_DIRECT_REASONS)
+        proof = record["success_receipts"][-1]
+        proof["reasons"] = [REASON]
+        self.assertFalse(reason_set(host, proof, record["source"], set(), {}))
+        self.assertFalse(plan(saved, *args, daily=True)["promotions"])
+        proof["asns"]["2"]["first_tls_trust_store"] = "system"
+        self.assertFalse(shadow_candidates(saved, WEEK.isoformat()))
+

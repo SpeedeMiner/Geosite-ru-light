@@ -26,7 +26,9 @@ from urllib.parse import urlsplit, urljoin
 from verify_service_tls import pinned, RU_ROOT_SHA256, RU_SUB_SHA256
 from weekly_vpn_plan import COMPACT_ROOTS
 from research_exclusions import BANNED, excluded_target
-from corporate_ct import query_ct, parse_ct, MAX_QUERIES, CTUnavailable, daily_seeds, CT_WALL_BUDGET, CT_QUERY_DEADLINE, oversized_certificate
+from discovery_graph import DiscoveryGraph, rotate_inventory, atomic_json, load_denylist, matches_suffix
+from discovery_sources import dns_dependencies, document_hosts, valid_etag, MAX_DOCUMENT
+from corporate_ct import CircuitBreaker, incremental_ct, query_ct, parse_ct, MAX_QUERIES, CTUnavailable, daily_seeds, CT_WALL_BUDGET, CT_QUERY_DEADLINE, oversized_certificate
 
 CORE_CLASS = "CORE_CORPORATE"
 IP_ORIGINS = re.compile(r"\bAS(\d+)\b", re.IGNORECASE)
@@ -100,7 +102,9 @@ def is_target(name: str) -> bool:
 def rank(item):
     name, data = item
     weights = {"TLS_SAN": 5, "CT_SAN": 4, "HTML_PRECONNECT": 2,
-               "HTTPS_REDIRECT": 2, "CSP": 1, "CSP_REPORT_ONLY": 0}
+               "HTTPS_REDIRECT": 2, "CSP": 1, "CSP_REPORT_ONLY": 0,
+               "HTML_CANONICAL": 2, "ASSETLINKS": 2, "MANIFEST": 1,
+               "DNS_CNAME": 1, "DNS_HTTPS": 1, "DNS_SVCB": 1}
     return (-max(weights[x] for x in data["signals"]), -len(data["seeds"]), name)
 
 
@@ -171,8 +175,8 @@ def load_seeds(path: Path):
             raise ValueError(f"duplicate/invalid seed host at line {n}")
         seen.add(host)
         result.append((parts[0].strip(), host))
-    if not result or len(result) > 35:
-        raise ValueError("expected 1-35 curated seed hosts")
+    if not result or len(result) > 42:
+        raise ValueError("expected 1-42 curated seed hosts")
     return result
 
 
@@ -210,12 +214,16 @@ class Preconnects(HTMLParser):
     def __init__(self):
         super().__init__()
         self.hosts: set[str] = set()
+        self.canonicals: set[str] = set()
 
     def handle_starttag(self, tag, attrs):
         if tag != "link":
             return
         attributes = dict(attrs)
-        if "preconnect" not in attributes.get("rel", "").lower().split():
+        rel = (attributes.get("rel") or "").lower().split()
+        if "canonical" in rel and attributes.get("href"):
+            self.canonicals.add(attributes["href"])
+        if "preconnect" not in rel:
             return
         host = candidate_domain(attributes.get("href") or "")
         if host:
@@ -256,7 +264,7 @@ def russian_context():
 
 
 def checked_url(url):
-    if any(ord(c) <= 32 or ord(c) >= 127 or c == chr(92) for c in url):
+    if len(url) > 2048 or any(ord(c) <= 32 or ord(c) >= 127 or c == chr(92) for c in url):
         raise ValueError("unsafe redirect URL")
     u = urlsplit(url)
     if (u.scheme != "https" or u.username is not None or u.password is not None
@@ -265,7 +273,7 @@ def checked_url(url):
     return u
 
 
-def _probe_hop(url, deadline, context):
+def _probe_hop(url, deadline, context, *, document=False, etag=None):
     u = checked_url(url)
     host = u.hostname
     resolved = public_dns_ips(host)
@@ -294,9 +302,13 @@ def _probe_hop(url, deadline, context):
                         path = u.path or "/"
                         if u.query:
                             path += "?" + u.query
+                        if etag is not None and not valid_etag(etag):
+                            raise ValueError("invalid cached ETag")
+                        conditional = f"If-None-Match: {etag}\r\n" if etag else ""
+                        accept = "application/json, application/manifest+json" if document else "text/html"
                         request = (f"GET {path} HTTP/1.1\r\nHost: {host}\r\n"
                                    f"User-Agent: {USER_AGENT}\r\n"
-                                   "Accept: text/html\r\nConnection: close\r\n\r\n")
+                                   f"Accept: {accept}\r\n{conditional}Connection: close\r\n\r\n")
                         COUNTERS.add("http")
                         conn.sendall(request.encode("ascii"))
                         response = http.client.HTTPResponse(conn)
@@ -307,6 +319,20 @@ def _probe_hop(url, deadline, context):
                                 raise ValueError("redirect without Location")
                             return sans, {}, b"", location
                         headers = {}
+                        if document:
+                            headers["status"] = str(response.status)
+                            tag = response.getheader("ETag")
+                            if valid_etag(tag):
+                                headers["etag"] = tag
+                            ctype = response.getheader("Content-Type", "").split(";", 1)[0].strip().lower()
+                            if response.status == 304:
+                                return sans, headers, b"", None
+                            if response.status != 200 or ctype not in ("application/json", "application/manifest+json"):
+                                return sans, headers, b"", None
+                            body = response.read(MAX_DOCUMENT + 1)
+                            if len(body) > MAX_DOCUMENT:
+                                raise ValueError("official document exceeds byte budget")
+                            return sans, headers, body, None
                         for key, value in response.getheaders():
                             k = key.lower()
                             if k in ("content-security-policy", "content-security-policy-report-only"):
@@ -334,9 +360,11 @@ def probe_seed(host: str, timeout: float) -> tuple[list[str], dict[str, str], by
     context.hostname_checks_common_name = False
     original_sans = []
     redirects = []
+    denylist = load_denylist()
 
     def result(headers, body, warning=None):
         headers["x-geosite-verified-redirect"] = ",".join(redirects)
+        headers["x-geosite-final-url"] = url
         if warning:
             headers["x-geosite-probe-warning"] = warning
         return original_sans, headers, body
@@ -361,11 +389,64 @@ def probe_seed(host: str, timeout: float) -> tuple[list[str], dict[str, str], by
         try:
             if any(ord(c) <= 32 or ord(c) >= 127 or c == chr(92) for c in location):
                 raise ValueError("unsafe redirect Location")
+            current_host = checked_url(url).hostname
             url = urljoin(url, location)
-            checked_url(url)
+            next_host = checked_url(url).hostname
+            # Never follow a third-party compact target or a shared CDN/parking
+            # pivot. Same-host path navigation is not a discovery hop.
+            if next_host != current_host and (any(matches_suffix(current_host, suffix) for suffix in denylist)
+                    or next_host.rsplit(".", 1)[-1] in COMPACT_ROOTS
+                    or any(matches_suffix(next_host, suffix) for suffix in denylist)
+                    or excluded_target(next_host)):
+                return result({}, b"", "redirect target excluded from traversal")
         except ValueError:
             return result({}, b"", "unsafe HTTPS redirect")
     raise AssertionError("unreachable")
+
+def official_metadata(seed, timeout, cache):
+    """Only fixed paths on the checked-in seed; no document redirects or
+    arbitrary candidate requests. ETag entries store normalized hosts only."""
+    evidence, warnings = dns_dependencies(seed, normalize_domain)
+    result = [(target, kind, f"{kind} TargetName of {seed}") for target, kind in evidence]
+    updates = {}
+    context = ssl.create_default_context()
+    context.hostname_checks_common_name = False
+    for path, kind in (("/.well-known/assetlinks.json", "ASSETLINKS"),
+                       ("/manifest.json", "MANIFEST")):
+        key = seed + path
+        previous = cache.get(key, {})
+        if not isinstance(previous, dict):
+            previous = {}
+        tag = previous.get("etag")
+        if not valid_etag(tag):
+            tag = None
+        try:
+            url = "https://" + seed + path
+            _, headers, body, location = _probe_hop(url, time.monotonic()+timeout, context,
+                                                   document=True, etag=tag)
+            if location:
+                continue
+            if headers.get("status") == "304" and tag:
+                names = previous.get("hosts", [])
+                if (not isinstance(names, list) or len(names)>100
+                        or any(not isinstance(name, str) or not is_valid_seed(name) for name in names)):
+                    raise ValueError("invalid cached official document")
+            elif headers.get("status") in ("404", "410"):
+                updates[key] = None
+                continue
+            elif body:
+                names = document_hosts(body, kind, url, checked_url)
+                if valid_etag(headers.get("etag")):
+                    updates[key] = {"etag":headers["etag"], "hosts":names}
+                else:
+                    updates[key] = None
+            else:
+                continue
+            result.extend((name, kind, f"{kind} document of {seed}") for name in names)
+        except (OSError, ValueError, http.client.HTTPException):
+            warnings.append(kind + " unavailable")
+    return sorted(set(result)), warnings, updates
+
 
 def core_matches(ips: list[str], prefixes, policy) -> tuple[list[str], list[str]]:
     matched = set()
@@ -382,7 +463,10 @@ def core_matches(ips: list[str], prefixes, policy) -> tuple[list[str], list[str]
 
 def discover(seeds, prefixes, policy, timeout: float, max_candidates: int,
              max_dns: int, probe=probe_seed, resolver=public_dns_ips,
-             inventory=(), max_inventory_dns=0, workers=1, ct_query=None, max_ct=0, ct_day=None, ct_budget=CT_WALL_BUDGET, clock=time.monotonic, covered=None, exclusion_counts=None, discovery_counts=None):
+             inventory=(), max_inventory_dns=0, workers=1, ct_query=None, max_ct=0, ct_day=None, ct_budget=CT_WALL_BUDGET, clock=time.monotonic, covered=None, exclusion_counts=None, discovery_counts=None, graph=None, discovery_state=None, metadata=None, advance_inventory=True):
+    graph = graph if graph is not None else DiscoveryGraph([(group, host) for group, host in seeds if is_valid_seed(host)])
+    incremental = discovery_state is not None
+    discovery_state = discovery_state if discovery_state is not None else {}
     discovered: dict[str, dict[str, set[str]]] = {}
     errors: list[dict[str, str]] = []
     successes = 0
@@ -413,6 +497,9 @@ def discover(seeds, prefixes, policy, timeout: float, max_candidates: int,
         return True
 
     ct_seeds = []
+    ct_cursors = discovery_state.setdefault("ct_cursors", {})
+    if not isinstance(ct_cursors, dict):
+        raise ValueError("invalid CT cursor map")
     eligible_ct=daily_seeds((seed for _,seed in seeds if is_valid_seed(seed)),ct_day) if ct_day else None
     def inspect(item):
         group, seed = item
@@ -426,6 +513,27 @@ def discover(seeds, prefixes, policy, timeout: float, max_candidates: int,
     # Concurrency is bounded and applies exclusively to checked-in seed names.
     with ThreadPoolExecutor(max_workers=workers) as pool:
         results = list(pool.map(inspect, seeds))
+    doc_cache = discovery_state.setdefault("documents", {})
+    if not isinstance(doc_cache, dict):
+        raise ValueError("invalid document cache")
+    # A six-seed daily shard bounds incremental network overhead independently
+    # of the full seed inventory. No candidate HTTP requests are issued.
+    meta_results = {}
+    if metadata:
+        chosen_meta = [(group, seed) for group, seed, fetched, error in results
+                       if not error and not graph.shared(seed)
+                       and (eligible_ct is None or seed in eligible_ct)][:MAX_QUERIES]
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            for (_, seed), value in zip(chosen_meta, pool.map(
+                    lambda item: metadata(item[1], timeout, doc_cache), chosen_meta)):
+                meta_results[seed] = value
+        for seed, (items, warnings, updates) in sorted(meta_results.items()):
+            for key, value in sorted(updates.items()):
+                if value is None:
+                    doc_cache.pop(key, None)
+                else:
+                    doc_cache[key] = value
+            errors.extend({"seed": seed, "error": warning} for warning in warnings)
     for group, seed, fetched, error in results:
         if error:
             errors.append({"seed": seed, "error": error})
@@ -435,7 +543,8 @@ def discover(seeds, prefixes, policy, timeout: float, max_candidates: int,
         if warning := headers.get("x-geosite-probe-warning"):
             errors.append({"seed": seed, "error": "HTTPS: " + warning})
         if eligible_ct is None or seed in eligible_ct:
-            ct_seeds.append((group,seed))
+            if not graph.shared(seed):
+                ct_seeds.append((group,seed))
         evidence = []
         try:
             shared = oversized_certificate(sans, normalize_domain)
@@ -446,22 +555,43 @@ def discover(seeds, prefixes, policy, timeout: float, max_candidates: int,
             name = candidate_domain(domain)
             if name:
                 evidence.append((name, "TLS_SAN", f"TLS SAN of {seed}"))
+        # Verified redirect edges retain their actual source, not a flattened
+        # seed-to-final-host shortcut which could bypass the depth guard.
+        previous_host = seed
+        redirect_rows = []
         for name in headers.get("x-geosite-verified-redirect", "").split(","):
-            if name and name != seed:
-                evidence.append((name, "HTTPS_REDIRECT", f"verified HTTPS redirect from {seed}"))
+            if name and name != previous_host:
+                eligible = eligible_target(name)
+                if graph.observe(previous_host, name, "HTTPS_REDIRECT") and eligible:
+                    redirect_rows.append((name, "HTTPS_REDIRECT", f"verified HTTPS redirect from {previous_host}"))
+                previous_host = name
+        page_evidence = []
         for name, source, directive in parse_csp(headers):
-            evidence.append((name, source, f"{directive} header of {seed}"))
+            page_evidence.append((name, source, f"{directive} header of {previous_host}"))
         if body:
             parser = Preconnects()
             try:
                 parser.feed(body.decode("utf-8", errors="ignore"))
-                evidence.extend((n, "HTML_PRECONNECT", f"preconnect from {seed}")
-                                for n in parser.hosts)
+                page_evidence.extend((n, "HTML_PRECONNECT", f"preconnect from {previous_host}")
+                                     for n in parser.hosts)
+                origin = headers.get("x-geosite-final-url", "https://" + previous_host + "/")
+                for href in sorted(parser.canonicals)[:32]:
+                    try:
+                        canonical = checked_url(urljoin(origin, href)).hostname
+                    except ValueError:
+                        continue
+                    page_evidence.append((canonical, "HTML_CANONICAL", f"canonical from {previous_host}"))
             except ValueError:
                 pass
-        for name, kind, detail in evidence:
-            if not eligible_target(name):
-                continue
+        if seed in meta_results:
+            evidence.extend(meta_results[seed][0])
+        accepted = list(redirect_rows)
+        for origin, observations in ((seed, evidence), (previous_host, page_evidence)):
+            for name, kind, detail in observations:
+                eligible = eligible_target(name)
+                if graph.observe(origin, name, kind) and eligible:
+                    accepted.append((name, kind, detail))
+        for name, kind, detail in accepted:
             cell = discovered.setdefault(name, {"signals": set(), "seeds": set(),
                                                "evidence": set()})
             cell["signals"].add(kind)
@@ -469,52 +599,95 @@ def discover(seeds, prefixes, policy, timeout: float, max_candidates: int,
             cell["evidence"].add(detail)
     # Only successful, exact curated seeds are eligible for CT. The fixed
     # six-query budget is independent of number of returned names.
-    if ct_query and max_ct:
+    # Reserve enough report rows for all incremental CT observations.
+    # A high-water mark must not skip names dropped by candidate ranking.
+    ct_capacity = max_candidates - min(max_inventory_dns, max_dns, max_candidates)
+    ct_limit = min(max_ct, MAX_QUERIES, ct_capacity) if incremental else min(max_ct, MAX_QUERIES)
+    ct_page_quota = min(100, max(1, ct_capacity // max(1, ct_limit)))
+    if ct_query and ct_limit:
         def ct_inspect(item):
             group,seed=item
             try:
-                return group,seed,parse_ct(ct_query(seed),seed,normalize_domain),None
+                raw = ct_query(seed)
+                if incremental:
+                    names, cursor = incremental_ct(raw, seed, normalize_domain, ct_cursors.get(seed), limit=ct_page_quota)
+                    return group, seed, names, None, cursor
+                return group,seed,parse_ct(raw,seed,normalize_domain),None,None
             except (OSError,ValueError,TimeoutError,subprocess.SubprocessError) as exc:
                 detail=str(exc) if isinstance(exc,CTUnavailable) else type(exc).__name__
-                return group,seed,[],detail
-        # Bound each wave by the real curl subprocess deadline. No retry
-        # on HTTP 429/502/503, and do not enqueue unstarted requests.
+                return group,seed,[],detail,None
+        # Start queries in deterministic order; after three consecutive
+        # failures do not contact crt.sh again during this cycle. Existing
+        # independently verified live TLS SANs remain the free fallback.
         deadline=clock()+ct_budget
-        ct_results=[]
-        chosen=list(dict.fromkeys(ct_seeds))[:min(max_ct,MAX_QUERIES)]
-        with ThreadPoolExecutor(max_workers=workers) as pool:
-            for start in range(0,len(chosen),workers):
-                if deadline-clock()<CT_QUERY_DEADLINE+1:
-                    errors.append({"seed":"daily-shard","error":"CT: budget exhausted"})
-                    break
-                ct_results.extend(pool.map(ct_inspect,chosen[start:start+workers]))
-        for group,seed,names,error in ct_results:
+        breaker = CircuitBreaker()
+        # Rotate the start of each weekday shard independently of the
+        # provider high-water mark. A breaker/timeout at the front must not
+        # permanently starve the tail of a shard. This scheduling hint is
+        # deliberately allowed to advance on failure; certificate cursors aren't.
+        shard_key = str(ct_day.weekday()) if ct_day else "all"
+        schedule = discovery_state.setdefault("ct_schedule", {})
+        if not isinstance(schedule, dict):
+            raise ValueError("invalid CT scheduling cursor")
+        groups = {seed:group for group, seed in ct_seeds}
+        chosen_names, _ = rotate_inventory(groups, ct_limit,
+                                          schedule.get(shard_key, ""))
+        chosen = [(groups[seed], seed) for seed in chosen_names]
+        for group, seed in chosen:
+            if breaker.open:
+                errors.append({"seed":seed,"error":"CT: circuit open; live SAN fallback"})
+                continue
+            if deadline-clock()<CT_QUERY_DEADLINE+1:
+                errors.append({"seed":"daily-shard","error":"CT: budget exhausted"})
+                break
+            schedule[shard_key] = seed
+            group,seed,names,error,cursor = ct_inspect((group,seed))
+            breaker.record(error is None)
             if error:
                 errors.append({"seed":seed,"error":"CT: "+error})
+            elif cursor is not None:
+                ct_cursors[seed] = cursor
             for name in names:
-                if not eligible_target(name):
+                eligible = eligible_target(name)
+                if not graph.observe(seed, name, "CT_SAN") or not eligible:
                     continue
                 cell=discovered.setdefault(name,{"signals":set(),"seeds":set(),"evidence":set()})
                 cell["signals"].add("CT_SAN")
                 cell["seeds"].add(seed+" ("+group+")")
                 cell["evidence"].add("CT co-SAN with exact verified seed "+seed)
     # Prefer certificate evidence before weak page dependencies.
-    eligible = sorted({name for name in inventory if eligible_target(name) and name not in discovered})
+    eligible = sorted({name for name in inventory if eligible_target(name)})
+    eligible = [name for name in eligible if not graph.shared(name)]
     reserved = min(max_inventory_dns, max_dns, max_candidates, len(eligible))
     # No excluded or already routed name may enter the bounded candidate list.
-    ordered = sorted(discovered.items(), key=rank)[:max_candidates-reserved]
+    selected, cursor = rotate_inventory(eligible, reserved, discovery_state.get("inventory_cursor", ""))
+    selected_set = set(selected)
+    ordered = sorted(((name, data) for name, data in discovered.items() if name not in selected_set),
+                     key=lambda item: (("CT_SAN" not in item[1]["signals"]) if incremental else False, rank(item)))[:max_candidates-reserved]
     lookups = [name for name, _ in ordered[:max_dns-reserved]]
-    for name in eligible[:reserved]:
-        ordered.append((name, {"signals": {"EXTERNAL_INVENTORY"}, "seeds": set(),
-                               "evidence": {"Unreviewed upstream inventory (DNS only)"}}))
+    for name in selected:
+        existing = discovered.get(name, {"signals": set(), "seeds": set(), "evidence": set()})
+        data = {key: set(values) for key, values in existing.items()}
+        data["signals"].add("EXTERNAL_INVENTORY")
+        data["evidence"].add("Unreviewed upstream inventory (DNS only)")
+        ordered.append((name, data))
         lookups.append(name)
+    if incremental:
+        emitted = {name for name, _ in ordered}
+        if any(name not in emitted and "CT_SAN" in data["signals"] for name, data in discovered.items()):
+            raise ValueError("incremental CT page exceeds reserved report quota")
     with ThreadPoolExecutor(max_workers=workers) as pool:
         ips_by_name = dict(zip(lookups, pool.map(resolver, lookups)))
+    if advance_inventory:
+        discovery_state["inventory_cursor"] = cursor
     rows = []
     for domain, data in ordered:
         checked = domain in ips_by_name
         ips = ips_by_name.get(domain, [])
         asns, groups = core_matches(ips, prefixes, policy)
+        if domain in selected_set:
+            graph.inventory(domain)
+        graph.infrastructure(domain, ips, asns)
         rows.append({
             "domain": domain,
             "signals": ",".join(sorted(data["signals"])),
@@ -542,6 +715,9 @@ def main() -> int:
     ap.add_argument("--asn-policy", type=Path, required=True)
     ap.add_argument("--output", type=Path, required=True)
     ap.add_argument("--status", type=Path, required=True)
+    ap.add_argument("--graph", type=Path)
+    ap.add_argument("--discovery-state", type=Path)
+    ap.add_argument("--no-advance-inventory", action="store_true")
     ap.add_argument("--timeout", type=float, default=4)
     ap.add_argument("--max-candidates", type=int, default=200)
     ap.add_argument("--max-dns", type=int, default=80)
@@ -571,12 +747,42 @@ def main() -> int:
         from routing_assertions import matches
         categories = parse_dat(args.covered_dat)
         covered = lambda host: any(matches(host, categories[cat]) for cat in ("RU", "BLOCK"))
+    discovery_state = {}
+    if args.discovery_state and args.discovery_state.is_file():
+        from discovery_cursor_artifact import decode, MAX_BYTES
+        if args.discovery_state.stat().st_size > MAX_BYTES:
+            raise ValueError("discovery cursor exceeds size limit")
+        discovery_state = decode(args.discovery_state.read_bytes())
+        if not isinstance(discovery_state, dict) or discovery_state.get("schema_version") != 1:
+            raise ValueError("invalid discovery cursor version")
+        cursor = discovery_state.get("inventory_cursor", "")
+        if not isinstance(cursor, str) or (cursor and not is_valid_seed(cursor)):
+            raise ValueError("invalid inventory cursor")
+        for key in ("ct_cursors", "documents", "ct_schedule"):
+            if not isinstance(discovery_state.get(key, {}), dict):
+                raise ValueError("invalid discovery cursor map")
+        if any(key not in {"0","1","2","3","4","5","6","all"} or not isinstance(value, str)
+               or not is_valid_seed(value) for key,value in discovery_state.get("ct_schedule", {}).items()):
+            raise ValueError("invalid CT scheduling cursor")
+        for cursor in discovery_state.get("ct_cursors", {}).values():
+            if (not isinstance(cursor, dict) or
+                    type(cursor.get("entry_id", 0)) is not int or cursor.get("entry_id", 0)<0):
+                raise ValueError("invalid CT watermark")
+        # Drop state for removed seeds; bounded even after years of edits.
+        known = {host for _, host in seeds}
+        discovery_state["ct_cursors"] = {key:value for key,value in discovery_state.get("ct_cursors", {}).items()
+                                          if key in known}
+        keys = {host+path for host in known for path in ("/.well-known/assetlinks.json", "/manifest.json")}
+        discovery_state["documents"] = {key:value for key,value in discovery_state.get("documents", {}).items()
+                                        if key in keys}
+    discovery_state["schema_version"] = 1
+    graph = DiscoveryGraph(seeds)
     exclusion_counts = {}; discovery_counts = {}
     rows, errors, successes, total = discover(seeds, prefixes, policy, args.timeout,
                                                args.max_candidates, args.max_dns,
                                                inventory=inventory,
                                                max_inventory_dns=args.max_inventory_dns,
-                                               workers=args.workers, ct_query=query_ct, max_ct=args.max_ct,ct_day=args.ct_day, covered=covered, exclusion_counts=exclusion_counts,discovery_counts=discovery_counts)
+                                               workers=args.workers, ct_query=query_ct, max_ct=args.max_ct,ct_day=args.ct_day, covered=covered, exclusion_counts=exclusion_counts,discovery_counts=discovery_counts,graph=graph,discovery_state=discovery_state,metadata=official_metadata,advance_inventory=not args.no_advance_inventory)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     with args.output.open("w", encoding="utf-8", newline="") as stream:
         writer = csv.DictWriter(stream, fieldnames=FIELDS, delimiter="\t", lineterminator="\n")
@@ -601,7 +807,9 @@ def main() -> int:
         "seed_sha256": sha256(args.seeds),
         "seed_groups": len({group for group, _ in seeds}),
         "inventory_prefiltered": len(inventory),
-        "inventory_dns_checked": sum(row["signals"] == "EXTERNAL_INVENTORY" for row in rows),
+        "inventory_cursor_advanced": not args.no_advance_inventory,
+        "discovery_graph": {"nodes": len(graph.nodes), "edges": len(graph.edges)},
+        "inventory_dns_checked": sum("EXTERNAL_INVENTORY" in row["signals"].split(",") for row in rows),
         "dns_checked": sum(row["dns_checked"] == "yes" for row in rows),
         "errors": errors,
         "ct_warnings": [row for row in errors if row["error"].startswith("CT: ")],
@@ -611,6 +819,10 @@ def main() -> int:
     }
     args.status.write_text(json.dumps(status, indent=2, ensure_ascii=False, sort_keys=True) + "\n",
                            encoding="utf-8")
+    if args.graph:
+        atomic_json(args.graph, graph.artifact())
+    if args.discovery_state:
+        atomic_json(args.discovery_state, discovery_state)
     print(f"CORPORATE_DISCOVERY seeds={successes}/{len(seeds)} found={total} "
           f"rows={len(rows)} dns_checked={status['dns_checked']} "
           f"core_prefixes={len(prefixes)} mode=audit-only")

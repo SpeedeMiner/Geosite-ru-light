@@ -45,6 +45,8 @@ def corporate_candidates(path, *, core_snapshot=None, policy=None, observed_at=N
     from datetime import datetime, timezone
     import re
     from discover_corporate_domains import load_seeds, is_target, CORE_CLASS
+    from discovery_graph import load_denylist, matches_suffix
+    denylist = load_denylist()
     seeds={host for _,host in load_seeds(Path("data/corporate_discovery_seeds.tsv"))}
     observed_at = observed_at or datetime.now(timezone.utc).isoformat()
     policy = policy or {}
@@ -52,13 +54,16 @@ def corporate_candidates(path, *, core_snapshot=None, policy=None, observed_at=N
     with path.open(newline="", encoding="utf-8") as stream:
         for row in csv.DictReader(stream,delimiter="\t"):
             host=row["domain"]
-            if (not is_target(host) or row["other_dat_categories"]
+            if (not is_target(host) or any(matches_suffix(host, suffix) for suffix in denylist)
+                    or row["other_dat_categories"]
                     or row["review_decision"]!="UNREVIEWED" or row["auto_direct"]!="NO"
                     or row["review_priority"]!="PRIORITY_MANUAL_REVIEW"):
                 continue
             signals=set(row["signals"].split(",")) - {""}
             observed={cell.split(" (",1)[0] for cell in row["seeds"].split("; ")}
             verified=sorted(seeds & observed)
+            # New DNS, canonical, manifest and assetlinks edges are provenance
+            # only. Keep the existing reason contract and independent VPN gates.
             reasons={"corporate_san_or_seed"} if verified and signals&{"TLS_SAN","CT_SAN"} else set()
             asns = set(row["matched_core_asns"].split(",")) - {""}
             valid_core = (core_snapshot and row["dns_checked"] == "yes" and asns
