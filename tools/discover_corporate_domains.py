@@ -599,13 +599,18 @@ def discover(seeds, prefixes, policy, timeout: float, max_candidates: int,
             cell["evidence"].add(detail)
     # Only successful, exact curated seeds are eligible for CT. The fixed
     # six-query budget is independent of number of returned names.
-    if ct_query and max_ct:
+    # Reserve enough report rows for all incremental CT observations.
+    # A high-water mark must not skip names dropped by candidate ranking.
+    ct_capacity = max_candidates - min(max_inventory_dns, max_dns, max_candidates)
+    ct_limit = min(max_ct, MAX_QUERIES, ct_capacity) if incremental else min(max_ct, MAX_QUERIES)
+    ct_page_quota = min(100, max(1, ct_capacity // max(1, ct_limit)))
+    if ct_query and ct_limit:
         def ct_inspect(item):
             group,seed=item
             try:
                 raw = ct_query(seed)
                 if incremental:
-                    names, cursor = incremental_ct(raw, seed, normalize_domain, ct_cursors.get(seed))
+                    names, cursor = incremental_ct(raw, seed, normalize_domain, ct_cursors.get(seed), limit=ct_page_quota)
                     return group, seed, names, None, cursor
                 return group,seed,parse_ct(raw,seed,normalize_domain),None,None
             except (OSError,ValueError,TimeoutError,subprocess.SubprocessError) as exc:
@@ -625,7 +630,7 @@ def discover(seeds, prefixes, policy, timeout: float, max_candidates: int,
         if not isinstance(schedule, dict):
             raise ValueError("invalid CT scheduling cursor")
         groups = {seed:group for group, seed in ct_seeds}
-        chosen_names, _ = rotate_inventory(groups, min(max_ct, MAX_QUERIES),
+        chosen_names, _ = rotate_inventory(groups, ct_limit,
                                           schedule.get(shard_key, ""))
         chosen = [(groups[seed], seed) for seed in chosen_names]
         for group, seed in chosen:
@@ -658,7 +663,7 @@ def discover(seeds, prefixes, policy, timeout: float, max_candidates: int,
     selected, cursor = rotate_inventory(eligible, reserved, discovery_state.get("inventory_cursor", ""))
     selected_set = set(selected)
     ordered = sorted(((name, data) for name, data in discovered.items() if name not in selected_set),
-                     key=rank)[:max_candidates-reserved]
+                     key=lambda item: (("CT_SAN" not in item[1]["signals"]) if incremental else False, rank(item)))[:max_candidates-reserved]
     lookups = [name for name, _ in ordered[:max_dns-reserved]]
     for name in selected:
         existing = discovered.get(name, {"signals": set(), "seeds": set(), "evidence": set()})
@@ -667,6 +672,10 @@ def discover(seeds, prefixes, policy, timeout: float, max_candidates: int,
         data["evidence"].add("Unreviewed upstream inventory (DNS only)")
         ordered.append((name, data))
         lookups.append(name)
+    if incremental:
+        emitted = {name for name, _ in ordered}
+        if any(name not in emitted and "CT_SAN" in data["signals"] for name, data in discovered.items()):
+            raise ValueError("incremental CT page exceeds reserved report quota")
     with ThreadPoolExecutor(max_workers=workers) as pool:
         ips_by_name = dict(zip(lookups, pool.map(resolver, lookups)))
     if advance_inventory:
