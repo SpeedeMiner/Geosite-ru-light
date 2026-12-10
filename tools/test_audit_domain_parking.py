@@ -77,6 +77,35 @@ class ParkingAuditTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             allowed_url("http://example.com/")
 
+    def test_same_pass_dns_reuse_is_bounded_and_diagnostic_only(self):
+        from audit_domain_parking import diagnostic_dns_reuse
+        from datetime import datetime,timezone,timedelta
+        from copy import deepcopy
+        now=datetime.now(timezone.utc);host="xn--90aifd0az.shop"
+        previous=dict(domain=host,status="TRANSFER_ERROR",checked_at=(now-timedelta(seconds=15)).isoformat(),
+                      hops=[dict(url="https://"+host+"/",dns=[
+                          dict(type="A",exit=0,output=";; status: NOERROR\n"+host+". 60 IN A 1.1.1.1")])])
+        failure=[dict(type="A",exit=9,output="timeout")]
+        self.assertEqual(diagnostic_dns_reuse(host,previous,failure,now=now)[0],["1.1.1.1"])
+        for current in ([dict(type="A",exit=0,output=";; status: NXDOMAIN")],
+                        [dict(type="A",exit=0,output=";; status: NOERROR")]):
+            self.assertEqual(diagnostic_dns_reuse(host,previous,current,now=now)[0],[])
+        for old in (dict(previous,checked_at=(now-timedelta(seconds=130)).isoformat()),
+                    dict(previous,domain="other.example.net"),dict(previous,status="RESPONDED")):
+            self.assertEqual(diagnostic_dns_reuse(host,old,failure,now=now)[0],[])
+        old=deepcopy(previous);old["hops"][0]["dns"][0]["output"]=old["hops"][0]["dns"][0]["output"].replace("1.1.1.1","127.0.0.1")
+        self.assertEqual(diagnostic_dns_reuse(host,old,failure,now=now)[0],[])
+        with patch("audit_domain_parking.dns",return_value=([],failure)),patch("audit_domain_parking.get_one") as fetch:
+            fetch.return_value=(dict(url="http://"+host+"/",http=200,curl_exit=0,headers={}),"Срок регистрации домена истёк".encode())
+            result=probe(host,retry_ipv4=True,diagnostic_http=True,previous_https=previous)
+            self.assertEqual(result["status"],"EXPIRED_SIGNAL")
+            self.assertFalse(result["confirmed_parked"])
+            self.assertIn("reused_same_pass_dns",result)
+            fetch.reset_mock()
+            result=probe(host,retry_ipv4=True,previous_https=previous)
+            self.assertEqual(result["status"],"DNS_UNCONFIRMED")
+            fetch.assert_not_called()
+
     def test_registry_retry_keeps_confirmation_strict(self):
         from audit_parking_followup import independent_registry
         from unittest.mock import Mock

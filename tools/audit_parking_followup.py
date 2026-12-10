@@ -23,7 +23,7 @@ def examine(host):
         for key, target, secure in (("http_diagnostic", host, "https"),
                                     ("www_http_diagnostic", "www." + host, "www_https")):
             if row[secure]["status"] not in ("EXPIRED_SIGNAL", "RESPONDED"):
-                row[key] = probe(target, retry_ipv4=True, diagnostic_http=True)
+                row[key] = probe(target, retry_ipv4=True, diagnostic_http=True, previous_https=row[secure])
     dns = {}
     for target in (host, "www." + host, "mail." + host):
         for kind in ("A", "AAAA", "CNAME", "MX", "NS", "SOA"):

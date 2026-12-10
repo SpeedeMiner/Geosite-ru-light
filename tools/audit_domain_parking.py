@@ -243,7 +243,48 @@ def get_one(url, host, ip, directory):
             "body_bytes": len(data), "body_sha256": sha256(data).hexdigest()}, data
 
 
-def probe(host, *, retry_ipv4=False, diagnostic_http=False):
+def diagnostic_dns_reuse(host, previous, current, *, now):
+    """Reuse only a still-valid exact-owner A/AAAA answer from this pass.
+
+    Never use stale, non-public, redirected or contradictory DNS evidence.
+    Diagnostic HTTP remains unauthenticated and cannot authorize retirement.
+    """
+    if not previous or previous.get("domain")!=host or previous.get("status") not in {"TRANSFER_ERROR","TLS_ERROR"}:
+        return [],[]
+    # Reuse is for transport/resolver failures, not an explicit negative or
+    # empty successful address response.
+    if any(a.get("exit")==0 and (
+            "status: NXDOMAIN" in a.get("output","") or
+            (a.get("type") in {"A","AAAA"} and "status: NOERROR" in a.get("output","")))
+            for a in current):
+        return [],[]
+    try:
+        stamp=datetime.fromisoformat(previous["checked_at"])
+        age=(now-stamp).total_seconds()
+    except (KeyError,TypeError,ValueError):
+        return [],[]
+    if not 0<=age<=120:
+        return [],[]
+    ips=[];rows=[]
+    for hop in previous.get("hops",[]):
+        if hop.get("url")!="https://"+host+"/":
+            continue
+        for a in hop.get("dns",[]):
+            if a.get("type") not in {"A","AAAA"} or a.get("exit")!=0 or "status: NOERROR" not in a.get("output",""):
+                continue
+            valid=[]
+            for line in a["output"].splitlines():
+                cells=line.split()
+                if (len(cells)==5 and ascii_host(cells[0])==host and cells[1].isdigit()
+                        and int(cells[1])>age and cells[2]=="IN" and cells[3]==a["type"]
+                        and public(cells[4])):
+                    valid.append(cells[4])
+            if valid:
+                ips.extend(valid)
+                if a not in rows: rows.append(a)
+    return sorted(dict.fromkeys(ips),key=lambda ip:":" in ip),rows
+
+def probe(host, *, retry_ipv4=False, diagnostic_http=False, previous_https=None):
     scheme = "http" if diagnostic_http else "https"
     row = {"domain": host, "unicode": unicode_host(host), "hops": [],
            "checked_at": datetime.now(timezone.utc).isoformat()}
@@ -261,6 +302,10 @@ def probe(host, *, retry_ipv4=False, diagnostic_http=False):
                     break
                 seen.add(url)
                 ips, evidence = dns(target, retry_ipv4=retry_ipv4)
+                if not ips and diagnostic_http and retry_ipv4 and target==host:
+                    ips,reused=diagnostic_dns_reuse(host,previous_https,evidence,now=datetime.now(timezone.utc))
+                    if reused:
+                        row["reused_same_pass_dns"]={"checked_at":previous_https["checked_at"],"records":reused}
                 signals = dns_parking_signals(ips, evidence, host=target)
                 if signals:
                     row.setdefault("dns_parking_signals", []).extend(signals)
