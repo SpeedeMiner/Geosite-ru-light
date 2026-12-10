@@ -86,6 +86,7 @@ class RecoveryTransactionTest(unittest.TestCase):
                 self.git("init","-b","main");self.git("config","user.name","fixture");self.git("config","user.email","fixture@example.net")
                 s,c,h=PlanFixture().fixture()
                 TransactionFixture().files(Path.cwd(),h)
+                Path("data/auto-direct-traffic-candidates.tsv").write_text(h+"\tdocumented current DIRECT traffic policy\n")
                 self.git("add",".");self.git("commit","-m","base")
                 base=self.git("rev-parse","HEAD")
                 s["domains"][h]["parking_receipts"][-1]["source_sha"]=base

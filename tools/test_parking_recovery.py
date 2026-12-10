@@ -13,9 +13,9 @@ class RecoveryTest(unittest.TestCase):
         reg=dict(schema_version=1,domains={h:entry})
         return s,reg,h
 
-    def observe(self,s,reg,h,day,run,positive=True,reason=True):
-        verdict="ALIVE_RU" if positive else "PARKED"
-        asns={str(n):dict(verdict=verdict,dns=True,tls=True,ip="1.1.1.1",exit_ip=ip,sha256="b"*64,final_host=h)
+    def observe(self,s,reg,h,day,run,positive=True,reason=True,override=None):
+        verdict=override or ("ALIVE_RU" if positive else "PARKED")
+        asns={str(n):dict(verdict=verdict,dns=True,tls=True,ip="1.1.1.1",exit_ip=ip,sha256="b"*64,final_host=h,http=200,error=None,tls_trust_store="system")
               for n,ip in [(123,"8.8.8.8"),(456,"9.9.9.9")]}
         report=dict(event="schedule",cycle_key=day,evidence_contract=2,source_sha="c"*40,
                     plan_sha256="d"*64,source_run=str(run))
@@ -51,3 +51,8 @@ class RecoveryTest(unittest.TestCase):
             self.assertEqual(s["recovery_observations"][h]["status"],"retired_waiting")
             self.assertEqual(due_hosts(reg,s,"2027-01-16"),[])
             self.assertEqual(due_hosts(reg,s,"2027-01-17"),[h])
+
+    def test_infra_is_not_recovery(self):
+        s,reg,h=self.fixture()
+        self.observe(s,reg,h,"2027-01-02",10,override="INFRA_EXPECTED")
+        self.assertEqual(s["recovery_observations"][h]["status"],"retired_waiting")

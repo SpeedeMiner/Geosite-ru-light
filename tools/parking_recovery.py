@@ -1,7 +1,8 @@
 """P1.1.2 recovery observations, deliberately separate from applied history."""
 from datetime import date,timedelta
 from retired_domains import validate as validate_registry
-from weekly_vpn_classify import SUCCESS, DEGRADED
+from weekly_vpn_classify import DEGRADED, TLS_TRUST_STORES
+RECOVERY_SUCCESS={"ALIVE_RU"}
 from routing_assertions import matches
 
 RECOVERY_CAP=10
@@ -35,9 +36,11 @@ def due_hosts(registry,state,cycle,*,limit=RECOVERY_CAP):
 def valid_receipt(host,receipt):
     from domain_verification_state import verified_cycle,utc_time,ALLOWED_DIRECT_REASONS
     try:
-        return (verified_cycle(receipt,SUCCESS,True)
+        return (verified_cycle(receipt,RECOVERY_SUCCESS,True)
                 and utc_time(receipt["checked_at"]).date()==date.fromisoformat(receipt["cycle_key"])
-                and all(a.get("final_host")==host for a in receipt["asns"].values())
+                and all(a.get("final_host")==host and type(a.get("http")) is int and 200<=a["http"]<300
+                        and a.get("tls_trust_store") in TLS_TRUST_STORES and a.get("error") is None
+                        for a in receipt["asns"].values())
                 and isinstance(receipt["reasons"],list) and bool(receipt["reasons"])
                 and set(receipt["reasons"])<=ALLOWED_DIRECT_REASONS)
     except (KeyError,TypeError,ValueError,AttributeError):
@@ -128,7 +131,7 @@ def record(state,registry,report,r,*,seeds,traffic):
            verdict=r.get("verdict"),asns=r.get("cycle_evidence",{}),reasons=r.get("direct_reasons",[]),
            research=r.get("research"),core_snapshot=r.get("core_snapshot"))
     receipts=[]
-    if (len(values)==1 and values<=SUCCESS and not r.get("contradictory") and
+    if (len(values)==1 and values<=RECOVERY_SUCCESS and not r.get("contradictory") and
             set(c["asns"])==set(r.get("asn_verdicts",{})) and valid_receipt(h,c)):
         reasons=current_reasons(h,c,seeds,traffic)
         if reasons:

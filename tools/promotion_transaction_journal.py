@@ -142,7 +142,7 @@ def validate_exact_transition(record,receipt,path):
         apply_files,reconcile_receipts,digest as logical_digest,mutation_paths,
     )
     from parking_transaction import KIND as PARKING_KIND, mark_retired, split_operations
-    from parking_recovery_transaction import KIND as RECOVERY_KIND, mark_recovered, split_promotions
+    from parking_recovery_transaction import KIND as RECOVERY_KIND, mark_recovered, split_promotions, validate_operation as validate_recovery_operation
     split_operations(receipt["exclusions"])
     split_promotions(receipt["promotions"])
     base,main=record["base_main"],record["target_main"]
@@ -184,6 +184,22 @@ def validate_exact_transition(record,receipt,path):
                 applied=after.get("recovery_applied",{}).get(item["operation_id"],{})
                 stamp=applied.get("applied_at")
                 require(isinstance(stamp,str) and datetime.fromisoformat(stamp.replace("Z","+00:00")).utcoffset()==timedelta(0),"invalid recovery timestamp")
+                # Recompute relevance from the immutable source policy, not
+                # from copied DIRECT labels or the current checkout.
+                with TemporaryDirectory(prefix="geosite-recovery-policy-") as directory:
+                    policy=Path(directory)
+                    seeds=set(); traffic={}
+                    if "corporate_san_or_seed" in item["reasons"]:
+                        from discover_corporate_domains import load_seeds
+                        p=policy/"seeds.tsv";p.write_bytes(regular_blob(base,"data/corporate_discovery_seeds.tsv"))
+                        seeds={h for _,h in load_seeds(p)}
+                    if "direct_traffic_candidate" in item["reasons"]:
+                        from augment_weekly_vpn_plan import traffic_candidates
+                        p=policy/"data/auto-direct-traffic-candidates.tsv";p.parent.mkdir();p.write_bytes(regular_blob(base,str(p.relative_to(policy))))
+                        traffic=traffic_candidates(policy)
+                    # Check all claimed reasons against the exact saved policy.
+                    # An unclaimed optional reason is not a new authorization.
+                    validate_recovery_operation(item,before,record["cycle"],base_main=base,seeds=seeds,traffic=traffic)
                 mark_recovered(expected,item,record["cycle"],main,stamp,base_main=base)
                 continue
             parking=key=="exclusions" and item.get("kind")==PARKING_KIND
