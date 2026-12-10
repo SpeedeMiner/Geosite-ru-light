@@ -30,6 +30,7 @@ class TestOfficialEndpoints(unittest.TestCase):
         report,cache=collect([source(),source("bad")],{},lambda h:None,transport=transport)
         self.assertEqual([x["source_health"] for x in report["sources"]],["healthy","degraded"])
         self.assertEqual(len(report["candidates"]),2)
+        self.assertEqual(report["sources"][1]["reason"],"missing_endpoint_anchors")
         def unchanged(s,old):
             self.assertEqual(old["etag"],'"v1"')
             return 304,None,s["url"],None,None

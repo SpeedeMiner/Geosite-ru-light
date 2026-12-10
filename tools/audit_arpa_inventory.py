@@ -71,7 +71,12 @@ def main():
     report=inventory(ru["RU"],floor["RU"],private_rules(a.hydra),private_rules(a.yularzhi))
     report["inputs"]={k:sha256(getattr(a,k).read_bytes()).hexdigest() for k in ("rolling","floor","hydra","yularzhi")}
     a.output.write_text(json.dumps(report,sort_keys=True,indent=2)+"\n")
-    print("ARPA inventory:",report["observed_count"],"floor:",report["floor_effective_coverage"])
+    print("ARPA inventory:",report["observed_count"],"floor:",report["floor_effective_coverage"],
+          "floor_exact:",report["floor_exact_typed"])
+    for source in ("hydra|private","yularzhi|private"):
+        print("ARPA source:",source,"typed:",sum(source in r["source_exact_typed"] for r in report["rows"]),
+              "same_name:",sum(source in r["source_same_name"] for r in report["rows"]),
+              "effective:",sum(source in r["source_effective_coverage"] for r in report["rows"]))
 
 
 if __name__=="__main__":

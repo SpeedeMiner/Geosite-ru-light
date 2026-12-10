@@ -288,7 +288,10 @@ def collect(plan, results, *, require_current=False, strict_all_shards=False):
                     if parking is not None:
                         proof[asn]["parking"]=parking
         reasons=list(expected[host].get("direct_reasons",[]))
-        if proof and all(x["ru_core"] for x in proof.values()):
+        if expected[host].get("source")=="manual hold review only":
+            # Manual liveness observations cannot become DIRECT evidence.
+            reasons=[]
+        elif proof and all(x["ru_core"] for x in proof.values()):
             reasons.append("ru_asn_ip")
         if not (complete and len(values)==1 and values<=SUCCESS and all(x["dns"] and x["tls"] for x in proof.values())):
             reasons=[]

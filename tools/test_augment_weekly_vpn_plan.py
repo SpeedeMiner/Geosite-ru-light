@@ -126,6 +126,24 @@ class ResearchQueueTest(unittest.TestCase):
         self.assertEqual(candidates,{"delta.example.net"})
         self.assertLessEqual(candidates,set(state["daily_plan"]["candidates"]))
 
+    def test_explicit_weekly_hold_schedule_is_diagnostic_only(self):
+        day="2026-12-10"
+        hold="held.vendor.net"
+        rows=[target(hold),target("reject.vendor.net"),target("excluded.vendor.net"),
+              target("protected.vendor.net"),target("foo.ru"),target("corporate.vendor.net","corporate_audit")]
+        reviews={h["host"]:"hold" for h in rows}
+        reviews["reject.vendor.net"]="reject"
+        manifest={"event":"schedule","cycle_key":day,"targets":rows}
+        cats={"RU":{},"BLOCK":{"domain":["protected.vendor.net"]}}
+        state={"domains":{hold:measured("2026-12-09")}}
+        out=augment(manifest,cats,reviews,{"excluded.vendor.net"},state,{},fresh=True)
+        self.assertEqual([r["host"] for r in out["targets"]],[hold])
+        self.assertEqual(out["targets"][0]["source"],"manual hold review only")
+        self.assertEqual(out["targets"][0]["direct_reasons"],[])
+        self.assertTrue(forbidden(hold,cats,reviews,set()))
+        self.assertEqual(out["research_queue"],{})
+        self.assertEqual(augment(dict(manifest,event="pull_request"),cats,reviews,{"excluded.vendor.net"},state,{},fresh=True)["targets"],[])
+
     def test_evicted_candidate_cannot_reenter_research_queue(self):
         host="gone.example.net"
         metadata={"reasons":["direct_traffic_candidate"]}

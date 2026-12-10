@@ -24,6 +24,11 @@ SHA = re.compile(r"[0-9a-f]{64}")
 PARSERS = {"html","markdown","json_endpoints","openapi_json"}
 
 
+class SourceFailure(ValueError):
+    """Stable diagnostic code; never expose response content or credentials."""
+    pass
+
+
 def canonical(host):
     if not isinstance(host,str):
         raise ValueError("not a hostname")
@@ -61,7 +66,7 @@ def checked_url(url, allowed):
 def resolve(host, resolver=socket.getaddrinfo):
     addresses = sorted({row[4][0] for row in resolver(host,443,type=socket.SOCK_STREAM)})
     if not addresses or any(not public_ip(ip) for ip in addresses):
-        raise ValueError("non-public DNS answer")
+        raise SourceFailure("non_public_dns")
     return addresses
 
 
@@ -86,9 +91,9 @@ def bounded_body(response, cap):
     length = response.getheader("Content-Length")
     encoding = (response.getheader("Content-Encoding") or "identity").lower().strip()
     if encoding != "identity":
-        raise ValueError("compressed response not accepted")
+        raise SourceFailure("unsupported_content_encoding")
     if length is not None and (not length.isdecimal() or int(length)>cap):
-        raise ValueError("size cap")
+        raise SourceFailure("size_cap")
     out = bytearray()
     while True:
         chunk = response.read(min(65536,cap+1-len(out)))
@@ -96,9 +101,9 @@ def bounded_body(response, cap):
             break
         out.extend(chunk)
         if len(out)>cap:
-            raise ValueError("size cap")
+            raise SourceFailure("size_cap")
     if length is not None and len(out)!=int(length):
-        raise ValueError("truncated response")
+        raise SourceFailure("truncated_response")
     return bytes(out)
 
 
@@ -119,7 +124,7 @@ def fetch(source, previous, *, resolver=resolve, connection=PinnedHTTPS):
         u = checked_url(url,allowed)
         addresses = resolver(u.hostname)
         if not addresses or any(not public_ip(ip) for ip in addresses):
-            raise ValueError("non-public DNS answer")
+            raise SourceFailure("non_public_dns")
         headers = {"User-Agent":"Geosite-RU-Light-Endpoint-Discovery/1.0",
                    "Accept-Encoding":"identity","Accept":"text/html, text/markdown, application/json, text/plain"}
         if previous.get("final_url")==url:
@@ -146,7 +151,7 @@ def fetch(source, previous, *, resolver=resolve, connection=PinnedHTTPS):
                         raise ValueError("unbound 304")
                     return status,None,url,previous.get("etag"),previous.get("last_modified")
                 if status!=200:
-                    raise ValueError("HTTP status "+str(status))
+                    raise SourceFailure("http_"+str(status))
                 body = bounded_body(response,source["max_bytes"])
                 return status,body,url,response.getheader("ETag"),response.getheader("Last-Modified")
             except (OSError,http.client.HTTPException) as error:
@@ -154,8 +159,8 @@ def fetch(source, previous, *, resolver=resolve, connection=PinnedHTTPS):
             finally:
                 conn.close()
         else:
-            raise ValueError("transport unavailable") from last
-    raise ValueError("redirect limit")
+            raise SourceFailure("transport_unavailable") from last
+    raise SourceFailure("redirect_limit")
 
 
 class Visible(HTMLParser):
@@ -211,7 +216,7 @@ def parse_hosts(raw, parser, suffixes, required):
             if len(hosts)>MAX_HOSTS:
                 raise ValueError("host count cap")
     if not set(required)<=hosts or not hosts:
-        raise ValueError("expected endpoint anchors missing")
+        raise SourceFailure("missing_endpoint_anchors")
     return sorted(hosts)
 
 
@@ -307,7 +312,7 @@ def collect(sources, cache, filter_host, *, transport=fetch):
                 entry = dict(previous)
             elif status==200:
                 if not isinstance(raw,bytes) or len(raw)>source["max_bytes"]:
-                    raise ValueError("size cap")
+                    raise SourceFailure("size_cap")
                 checksum=sha256(raw).hexdigest()
                 hosts=previous["hosts"] if previous.get("sha256")==checksum else parse_hosts(
                     raw,source["parser_type"],source["host_suffixes"],source["required_hosts"])
@@ -332,13 +337,18 @@ def collect(sources, cache, filter_host, *, transport=fetch):
                     documentation_url=source["url"],content_sha256=entry["sha256"]))
             row.update(source_health="healthy",http_status=status,content_sha256=entry["sha256"],
                        extracted=len(entry["hosts"]),candidates=len(admitted),filtered=filtered)
-        except (SourceTimeout,OSError,ValueError,TypeError,KeyError,AttributeError,RecursionError,http.client.HTTPException):
+        except (SourceTimeout,OSError,ValueError,TypeError,KeyError,AttributeError,RecursionError,http.client.HTTPException) as error:
             # No untrusted exception body, remote content, or raw headers in
             # reports. Previous validators may be retried; stale hosts are
             # NOT emitted from a degraded source.
             if previous:
                 next_cache[sid]=previous
-            row.update(source_health="degraded",reason="fetch_or_parse_failed")
+            reason=str(error) if isinstance(error,SourceFailure) else (
+                "source_timeout" if isinstance(error,SourceTimeout) else
+                "dns_failure" if isinstance(error,socket.gaierror) else "fetch_or_parse_failed")
+            if not re.fullmatch(r"[a-z0-9_]{1,64}",reason):
+                reason="fetch_or_parse_failed"
+            row.update(source_health="degraded",reason=reason)
         reports.append(row)
     return {"schema_version":1,"production_authorization":False,"sources":reports,"observed_hosts":sorted(observed_hosts),
             "candidates":[{"host":h,"rule":"full:"+h,"provenance":sorted(v,key=lambda x:x["source_id"])}
@@ -385,7 +395,9 @@ def main():
     args.cache.write_text(json.dumps(updated,sort_keys=True,indent=2)+"\n")
     args.output.write_text(json.dumps(report,sort_keys=True,indent=2)+"\n")
     for row in report["sources"]:
-        print(row["id"],row["source_health"],row["candidates"])
+        print(row["id"],row["source_health"],row["candidates"],
+              "extracted",row.get("extracted",0),"filtered",json.dumps(row["filtered"],sort_keys=True),
+              "reason",row.get("reason","none"))
 
 
 if __name__=="__main__":

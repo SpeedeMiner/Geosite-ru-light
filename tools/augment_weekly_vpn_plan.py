@@ -177,8 +177,17 @@ def augment(manifest,categories,reviews,excluded,state,new,*,fresh=False,pilot=F
                 if cohort:
                     targets.setdefault(h,dict(host=h,cohort=cohort,type=prior["rule_type"].rstrip(":"),rule=h,
                         url="https://"+h+"/",markers="",source="U1/U2 revival"))
+    def explicit_hold(host,row):
+        # Only current reviewed HOLD entries in a trusted scheduled plan.
+        # Reject, protected categories, compact roots and retired names remain blocked.
+        if not (daily and manifest.get("event")=="schedule" and row["cohort"]=="weekly_hold"
+                and reviews.get(host)=="hold" and host not in archive and not terminal(host)):
+            return False
+        if retirement_registry and host in retirement_registry["domains"]:
+            return False
+        return not forbidden(host,categories,{h:s for h,s in reviews.items() if h!=host},excluded)
     def admissible(host,row):
-        if blocked(host):
+        if blocked(host) and not explicit_hold(host,row):
             if not (row["cohort"]=="weekly_unknown" and domains.get(host,{}).get("quarantine_status")=="evicted"
                     and not forbidden(host,categories,reviews,excluded)):
                 return False
@@ -221,7 +230,10 @@ def augment(manifest,categories,reviews,excluded,state,new,*,fresh=False,pilot=F
                            direct_reasons=metadata["reasons"],research=metadata)
     for host,row in targets.items():
         row["published_rule"]=(row["cohort"]=="weekly_unknown" and host in (exact if row["type"]=="full" else suffix))
-        if row["cohort"]=="weekly_delta" and fresh and row.get("source")!="retry omitted VPN shard":
+        if explicit_hold(host,row):
+            row["source"]="manual hold review only"
+            row["direct_reasons"]=[]
+        elif row["cohort"]=="weekly_delta" and fresh and row.get("source")!="retry omitted VPN shard":
             row["direct_reasons"]=["trusted_external_ru_feed"]
         else:
             row.setdefault("direct_reasons",[])
@@ -229,7 +241,7 @@ def augment(manifest,categories,reviews,excluded,state,new,*,fresh=False,pilot=F
     # actually discovered a DIRECT reason. Do not confuse UNKNOWN liveness
     # rotation (which never requires promotion reasons) with diagnostics.
     targets={h:row for h,row in targets.items()
-             if row["cohort"]=="weekly_unknown" or h in pending or row.get("source")=="U1/U2 revival" or row["direct_reasons"]
+             if row["cohort"]=="weekly_unknown" or h in pending or row.get("source") in {"U1/U2 revival","manual hold review only"} or row["direct_reasons"]
              or not credited_measurement(domains.get(h,{}))
              or "ru_asn_ip" in prior_direct_reasons(domains.get(h,{}))}
     # Recovery consumes the existing candidate budget, not extra probes.
@@ -285,11 +297,11 @@ def augment(manifest,categories,reviews,excluded,state,new,*,fresh=False,pilot=F
         # confirmation; the rest advances oldest/unmeasured candidates.
         confirm={h for h in candidates-set(monitor)-set(recovery) if domains.get(h,{}).get("cycle_key")==yesterday
                        and domains[h].get("consecutive_success_cycles")==1
-                       and prior_direct_reasons(domains[h]) &
-                           (set(targets[h]["direct_reasons"])|{"ru_asn_ip"})}
+                       and (targets[h].get("source")=="manual hold review only" or
+                            prior_direct_reasons(domains[h]) & (set(targets[h]["direct_reasons"])|{"ru_asn_ip"}))}
         # Store first-seen dates even for deferred base candidates; no
         # promotion authority or liveness data is attached to this map.
-        seen={h:v for h,v in seen.items() if not blocked(h) and not covered(h) and (h in queue or h in domains or h in pending or h in candidates)} | {h:oldest_date(h,targets[h],domains.get(h,{}),seen,day).isoformat()
+        seen={h:v for h,v in seen.items() if (not blocked(h) or (reviews.get(h)=="hold" and h in candidates and explicit_hold(h,targets[h]))) and not covered(h) and (h in queue or h in domains or h in pending or h in candidates)} | {h:oldest_date(h,targets[h],domains.get(h,{}),seen,day).isoformat()
               for h in sorted(candidates)}
         # Keep only pending first-observation metadata, not a second history.
         # Legacy day-only scheduler entries are not fabricated into timestamps.

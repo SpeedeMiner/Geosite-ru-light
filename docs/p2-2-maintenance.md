@@ -5,3 +5,9 @@
 - PARKED proposals use the existing stronger three-cycle parking contract and fresh bounded registry/descendant evidence. Only an exact approved published suffix is eligible for a proposed parked.go change. Known or inconclusive children block it. DNS enumeration cannot prove absence of arbitrary unknown descendants. SERVICE_CLOSED has no independent verified receipt contract in current State: it stays HOLD rather than being relabeled PARKED. Weekly HOLD requires two verified positive cycles; existing admission policy is unchanged. Suffix proposals require at least five approved and published Full rules, with shared-zone review.
 - ARPA inventory is a separate artifact with input digests and actual counts, comparing typed rule and effective coverage in v11.5 and membership in both PRIVATE sources. Reference count 96 is not a removal target; no changes to the floor or ARPA rules are authorized.
 - Permanent optional workflow regressions are available via same-repository PR labels: `state-codec-test`, `pipeline-regression-test`, `pipeline-benchmark-test`. The historical replay guard and R10.9 production guards remain intact.
+
+## PR #128 first CI acceptance (run 48533375665)
+
+- 520 tests, one skipped; semantic and golden checks passed. All 96 published ARPA rules are effectively covered by the pinned v11.5 floor. No removal authorized.
+- Four healthy sources, three degraded, zero new candidates. Kontur advertises Markdown pages; try those documented routes. Add Dr.Web update and Cloud.ru IAM documentation; log stable diagnostic codes and extraction/filter counts. Live health remains subject to runner acceptance.
+- Explicit reviewed weekly HOLD entries can be measured on scheduled daily plans only, under the existing budget and same-day lock. All other Level 0 blocks still apply. Collector clears DIRECT reasons for this diagnostic lane; promotion still rejects HOLD. No production policy override.
