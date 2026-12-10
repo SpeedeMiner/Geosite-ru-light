@@ -121,6 +121,24 @@ def dns(host, *, retry_ipv4=False):
             ips = addresses(result)
             if any(":" not in ip for ip in ips):
                 break
+    # An A-only fallback can leave reviewed expiry diagnostics without
+    # their exact NS evidence. Retry failed local NS queries over bounded TCP.
+    # A successful empty NS answer (e.g. www) is not a failure.
+    ns_failed=any(row["type"]=="NS" and (row.get("exit")!=0 or
+                  "status: SERVFAIL" in row.get("output","") or
+                  "status: REFUSED" in row.get("output","")) for row in result)
+    if retry_ipv4 and ns_failed:
+        for resolver in ("1.1.1.1","8.8.8.8"):
+            try:
+                proc=subprocess.run(["dig","@"+resolver,"+tcp","+time=2","+tries=1",
+                     "+noall","+answer","+comments",host,"NS"],capture_output=True,
+                     text=True,timeout=4,check=False)
+                result.append(dict(type="NS",resolver=resolver,transport="tcp",
+                                   output=proc.stdout[:8192],exit=proc.returncode))
+                if proc.returncode==0 and ("status: NOERROR" in proc.stdout or "status: NXDOMAIN" in proc.stdout):
+                    break
+            except subprocess.TimeoutExpired:
+                result.append(dict(type="NS",resolver=resolver,transport="tcp",error="dns_timeout"))
     return sorted(ips, key=lambda ip: ":" in ip), result
 
 

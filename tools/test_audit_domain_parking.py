@@ -43,6 +43,20 @@ class ParkingAuditTest(unittest.TestCase):
         self.assertEqual(evidence[-1]["resolver"], "1.1.1.1")
         self.assertIn("+tcp", run.call_args.args[0])
 
+    @patch("audit_domain_parking.subprocess.run")
+    def test_failed_ns_retries_exact_type(self,run):
+        host="xn--90aifd0az.shop"
+        run.side_effect=[
+            SimpleNamespace(stdout="",returncode=9),SimpleNamespace(stdout="",returncode=9),
+            SimpleNamespace(stdout="",returncode=9),SimpleNamespace(stdout="",returncode=9),
+            SimpleNamespace(stdout=host+". 60 IN A 1.1.1.1",returncode=0),
+            SimpleNamespace(stdout=";; status: NOERROR\n"+host+". 60 IN NS ns1.expired.reg.ru.\n"+host+". 60 IN NS ns2.expired.reg.ru.",returncode=0)]
+        ips,evidence=dns(host,retry_ipv4=True)
+        self.assertEqual(ips,["1.1.1.1"])
+        self.assertEqual(run.call_args.args[0][-1],"NS")
+        self.assertIn("registrar_parking_dns",{m["id"] for m in dns_parking_signals(ips,evidence,host=host)})
+        self.assertEqual(dns_parking_signals(ips,evidence,host="other.example.net"),[])
+
     @patch("audit_domain_parking.get_one")
     @patch("audit_domain_parking.dns")
     def test_http_evidence_separate_and_no_redirect(self, resolve, fetch):
@@ -86,7 +100,7 @@ class ParkingAuditTest(unittest.TestCase):
         from audit_parking_followup import expiry_review
         import copy
         host = "xn--90aifd0az.shop"
-        row = {"host": host, "dns": {host+" NS": {"answer": "ns1.expired.reg.ru. ns2.expired.reg.ru."}},
+        row = {"host": host, "dns": {host+" NS": {"exit":0,"answer": ";; status: NOERROR\n"+host+". 60 IN NS ns1.expired.reg.ru.\n"+host+". 60 IN NS ns2.expired.reg.ru."}},
                "https": {"status": "TRANSFER_ERROR"}, "www_https": {"status": "TRANSFER_ERROR"},
                "http_diagnostic": {"status": "EXPIRED_SIGNAL"}, "www_http_diagnostic": {"status": "EXPIRED_SIGNAL"},
                "independent_rdap": {"status": "inconclusive"},
@@ -104,6 +118,12 @@ class ParkingAuditTest(unittest.TestCase):
                 changed[key] = value
                 self.assertNotIn(expiry_review(changed), ("rdap_confirmed", "authoritative_delegation_and_notice"))
         self.assertEqual(expiry_review(dict(row, independent_rdap={"status": "registered"})), "rdap_confirmed")
+        fallback=copy.deepcopy(row)
+        fallback["ns_retry"]=[dict(exit=0,output=fallback["dns"][host+" NS"]["answer"])]
+        fallback["dns"][host+" NS"]={"exit":9,"answer":""}
+        self.assertEqual(expiry_review(fallback),"authoritative_delegation_and_notice")
+        fallback["ns_retry"][0]["output"]=fallback["ns_retry"][0]["output"].replace(host,"other.example.net")
+        self.assertEqual(expiry_review(fallback),"delegation_unconfirmed")
         self.assertEqual(expiry_review(dict(row, independent_rdap={"status": "registered"}, http_diagnostic={"status":"TRANSFER_ERROR"})), "registry_unconfirmed")
 
     def test_non_success_and_weak_signals(self):
