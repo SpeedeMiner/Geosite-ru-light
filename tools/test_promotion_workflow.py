@@ -91,7 +91,7 @@ class PromotionWorkflowTest(unittest.TestCase):
         branches = (
             "feat/vpn-classifier-calibration-canary", "feat/utls-russian-trusted-ca",
             "feat/daily-full-pipeline", "fix/vpn-asn-selection-budget",
-            "fix/daily-approved-publication", "automation/weekly-vpn-fixture",
+            "fix/daily-approved-publication", "feat/p1-3-resilient-vpn-and-scheduler", "automation/weekly-vpn-fixture",
         )
         for branch in branches + ("ordinary-feature",):
             for same_repo in (True, False):

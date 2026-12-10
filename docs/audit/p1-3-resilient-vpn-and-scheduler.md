@@ -27,3 +27,5 @@ Read the small vpn_gate_summary.json from the two shard artifacts, not full logs
 - Clear pending membership only after credited evidence, not merely a complete pair that fails the temporal credit gate; protect outstanding pending rows from unrelated reclassification/registration work.
 - Apply verified negative backoff to non-parking published monitors; preserve the original archive and parking receipt cadence. An omitted archive target remains pending for its next eligible fixed-grid slot (or a same-day retry).
 - Do not inherit stale feed reasons from omitted membership. Re-evaluate current sources and network proof on the retry.
+
+- Pre-merge branch is allowed to run the existing same-repository read-only full-sized daily VPN rehearsal. It uses locked build inputs and a read-only State snapshot; all quarantine, promotion and publication writes remain restricted to main. Production source freshness and schedule-only retirement lanes are not claimed by this rehearsal.

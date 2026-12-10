@@ -322,7 +322,7 @@ def main():
     p.add_argument("--russian-ca-pilot",action="store_true")
     a=p.parse_args()
     daily_audit=(os.environ.get("GITHUB_EVENT_NAME")=="pull_request"
-                 and os.environ.get("GITHUB_HEAD_REF") in {"feat/daily-full-pipeline","fix/daily-approved-publication"})
+                 and os.environ.get("GITHUB_HEAD_REF") in {"feat/daily-full-pipeline","fix/daily-approved-publication","feat/p1-3-resilient-vpn-and-scheduler"})
     if daily_audit and a.pilot:
         raise ValueError("daily audit must exercise the full bounded plan")
     manifest=json.loads((a.base/"manifest.json").read_text())
@@ -354,7 +354,7 @@ def main():
     from retired_domains import read as read_registry, PATH as RETIRED_PATH
     registry=read_registry(RETIRED_PATH) if RETIRED_PATH.is_file() else None
     health={}
-    if weekly_report(manifest) and manifest.get("cycle_key") and not a.pilot:
+    if (weekly_report(manifest) or daily_audit) and manifest.get("cycle_key") and not a.pilot:
         day=date.fromisoformat(manifest["cycle_key"])
         ru=categories["RU"]
         suspended=[h for h,row in state["domains"].items() if row.get("vpn_suspended")

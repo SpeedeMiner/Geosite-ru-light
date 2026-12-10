@@ -555,7 +555,7 @@ jobs:
         id: vpn_mode
         if: ${{ !cancelled() && steps.semantic_gate.outcome == 'success' }}
         env:
-          VPN_RESEARCH_ENABLED: ${{ ((github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main')) || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (github.head_ref == 'feat/vpn-classifier-calibration-canary' || github.head_ref == 'feat/utls-russian-trusted-ca' || github.head_ref == 'feat/daily-full-pipeline' || github.head_ref == 'fix/vpn-asn-selection-budget' || github.head_ref == 'fix/daily-approved-publication' || startsWith(github.head_ref, 'automation/weekly-vpn-') || contains(github.event.pull_request.labels.*.name, 'vpn-live-test')))) }}
+          VPN_RESEARCH_ENABLED: ${{ ((github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main')) || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (github.head_ref == 'feat/vpn-classifier-calibration-canary' || github.head_ref == 'feat/utls-russian-trusted-ca' || github.head_ref == 'feat/daily-full-pipeline' || github.head_ref == 'fix/vpn-asn-selection-budget' || github.head_ref == 'fix/daily-approved-publication' || github.head_ref == 'feat/p1-3-resilient-vpn-and-scheduler' || startsWith(github.head_ref, 'automation/weekly-vpn-') || contains(github.event.pull_request.labels.*.name, 'vpn-live-test')))) }}
         run: echo "enabled=$VPN_RESEARCH_ENABLED" >> "$GITHUB_OUTPUT"
 
       - name: Plan daily VPN evidence checks
@@ -571,7 +571,7 @@ jobs:
             cycle="$(python3 tools/weekly_run.py "${created:0:10}")"
             echo "cycle_date=$cycle" >> "$GITHUB_OUTPUT"
             args=(--unknown docs/ru-audit-unknown-2026-11-25.txt --published-dat /tmp/geosite-ru-released.dat --cycle-date "$cycle")
-          elif [[ "$GITHUB_EVENT_NAME" == pull_request && ( "$GITHUB_HEAD_REF" == feat/daily-full-pipeline || "$GITHUB_HEAD_REF" == fix/daily-approved-publication ) ]]; then
+          elif [[ "$GITHUB_EVENT_NAME" == pull_request && ( "$GITHUB_HEAD_REF" == feat/daily-full-pipeline || "$GITHUB_HEAD_REF" == fix/daily-approved-publication || "$GITHUB_HEAD_REF" == feat/p1-3-resilient-vpn-and-scheduler ) ]]; then
             # Read-only full-sized plan from the actual UTC creation date.
             created="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --jq '.created_at')"
             cycle="${created:0:10}"
@@ -955,7 +955,7 @@ jobs:
           set -euo pipefail
           args=()
           if [[ ( "$GITHUB_EVENT_NAME" == schedule || "$FULL_WEEKLY_RUN" == true ) && "$LIVE_FRESH" == true ]]; then args+=(--fresh); fi
-          if [[ "$GITHUB_EVENT_NAME" == pull_request && "$GITHUB_HEAD_REF" != feat/daily-full-pipeline && "$GITHUB_HEAD_REF" != fix/daily-approved-publication ]]; then
+          if [[ "$GITHUB_EVENT_NAME" == pull_request && "$GITHUB_HEAD_REF" != feat/daily-full-pipeline && "$GITHUB_HEAD_REF" != fix/daily-approved-publication && "$GITHUB_HEAD_REF" != feat/p1-3-resilient-vpn-and-scheduler ]]; then
             args+=(--pilot)
             if [[ "$GITHUB_HEAD_REF" == feat/vpn-classifier-calibration-canary ]]; then args+=(--calibration-pilot); fi
             if [[ "$GITHUB_HEAD_REF" == feat/utls-russian-trusted-ca ]]; then args+=(--russian-ca-pilot); fi
@@ -1392,7 +1392,7 @@ jobs:
             echo "No successful review report was generated. See this job's logs." >> "$GITHUB_STEP_SUMMARY"
           fi
       - name: Require corporate evidence for a complete daily cycle
-        if: ${{ !cancelled() && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main') || (github.event_name == 'pull_request' && github.head_ref == 'feat/daily-full-pipeline' && github.event.pull_request.head.repo.full_name == github.repository)) }}
+        if: ${{ !cancelled() && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main') || (github.event_name == 'pull_request' && (github.head_ref == 'feat/daily-full-pipeline' || github.head_ref == 'feat/p1-3-resilient-vpn-and-scheduler') && github.event.pull_request.head.repo.full_name == github.repository)) }}
         env:
           AUDIT_OUTCOME: ${{ steps.audit_report.outcome }}
         run: |
