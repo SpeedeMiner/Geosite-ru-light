@@ -1387,8 +1387,23 @@ jobs:
           # Cursor artifacts are advisory discovery data, never promotion State.
           # Select exact immutable artifact ID from main only; PR artifacts
           # cannot influence a subsequent production discovery cycle.
-          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=geosite-discovery-state&per_page=100" > "$RUNNER_TEMP/discovery-artifacts.json"
-          artifact="$(jq -r --argjson run "$GITHUB_RUN_ID" '[.artifacts[] | select(.expired == false and .workflow_run.head_branch == "main" and .workflow_run.id != $run)] | sort_by(.created_at,.id) | last | .id // empty' "$RUNNER_TEMP/discovery-artifacts.json")"
+          workflow_id="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/blank.yml" --jq .id)"
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/artifacts?name=geosite-discovery-state&per_page=100" > "$RUNNER_TEMP/discovery-artifacts.json"
+          artifact=""
+          # Verify the actual source workflow and event, not only a reusable
+          # branch name on the artifact metadata. Same-run retries may reuse
+          # the prior attempt's exact state.
+          while IFS=$'\t' read -r candidate run; do
+            [[ -n "$candidate" && -n "$run" ]] || continue
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" > "$RUNNER_TEMP/discovery-origin.json"
+            if jq -e --argjson workflow "$workflow_id" --arg repo "$GITHUB_REPOSITORY" '
+              .workflow_id == $workflow and .head_branch == "main"
+              and .head_repository.full_name == $repo
+              and (.event == "schedule" or .event == "workflow_dispatch")' "$RUNNER_TEMP/discovery-origin.json" >/dev/null; then
+              artifact="$candidate"
+              break
+            fi
+          done < <(jq -r '[.[].artifacts[] | select(.expired == false and .workflow_run.head_branch == "main")] | sort_by(.created_at,.id) | reverse | .[] | [.id,.workflow_run.id] | @tsv' "$RUNNER_TEMP/discovery-artifacts.json")
           if [[ -n "$artifact" ]]; then
             gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact/zip" > "$RUNNER_TEMP/discovery-state.zip"
             python3 - <<'PY'
@@ -1422,7 +1437,7 @@ jobs:
             echo "No successful review report was generated. See this job's logs." >> "$GITHUB_STEP_SUMMARY"
           fi
       - name: Require corporate evidence for a complete daily cycle
-        if: ${{ !cancelled() && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main') || (github.event_name == 'pull_request' && (github.head_ref == 'feat/daily-full-pipeline' || github.head_ref == 'feat/p1-3-resilient-vpn-and-scheduler') && github.event.pull_request.head.repo.full_name == github.repository)) }}
+        if: ${{ !cancelled() && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main') || (github.event_name == 'pull_request' && (github.head_ref == 'feat/daily-full-pipeline' || github.head_ref == 'feat/p1-3-resilient-vpn-and-scheduler' || github.head_ref == 'feat/p2-1-discovery-graph-and-regional-seeds') && github.event.pull_request.head.repo.full_name == github.repository)) }}
         env:
           AUDIT_OUTCOME: ${{ steps.audit_report.outcome }}
         run: |
@@ -1430,6 +1445,9 @@ jobs:
           test -s geosite_RU_discovery_review_queue.tsv
           test -s geosite_RU_geoip_upstream.json
 
+      - name: Verify discovery artifact invariants
+        if: steps.audit_report.outcome == 'success'
+        run: python3 tools/validate_discovery_artifact.py
       - name: Preserve trusted discovery cursor
         if: steps.audit_report.outcome == 'success' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
