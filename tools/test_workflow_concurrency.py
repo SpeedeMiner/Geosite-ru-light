@@ -46,9 +46,10 @@ class WorkflowConcurrencyTest(unittest.TestCase):
             {"blank.yml", "domain-parking-audit.yml",
              "launch-weekly-rehearsal-2026-12-05.yml",
              "schedule-watchdog.yml", "source-lock-proposal.yml",
-             "publication-guard-regression.yml", "registration-regression.yml", "p1-4-metrics-benchmark.yml"},
+             "publication-guard-regression.yml", "registration-regression.yml", "p1-4-metrics-benchmark.yml",
+             "discovery-cursor-replay.yml"},
         )
-        for name in ("schedule-watchdog.yml","source-lock-proposal.yml","publication-guard-regression.yml","registration-regression.yml","p1-4-metrics-benchmark.yml"):
+        for name in ("schedule-watchdog.yml","source-lock-proposal.yml","publication-guard-regression.yml","registration-regression.yml","p1-4-metrics-benchmark.yml","discovery-cursor-replay.yml"):
             observer=(paths/name).read_text(encoding="utf-8")
             self.assertRegex(observer,r"(?m)^permissions:\n  contents: read$")
             self.assertNotRegex(observer,r"(?m)^\s+\w[\w-]*: write$")
@@ -71,6 +72,21 @@ class WorkflowConcurrencyTest(unittest.TestCase):
         self.assertNotIn("git push",metrics)
         self.assertNotIn("--apply",metrics)
         self.assertNotIn("publish_geosite",metrics)
+        replay=(paths/"discovery-cursor-replay.yml").read_text(encoding="utf-8")
+        self.assertRegex(replay,r"(?m)^on:\n  pull_request:\n    branches: \[main\]$")
+        self.assertRegex(replay,r"(?m)^permissions:\n  contents: read\n  actions: read$")
+        self.assertNotRegex(replay,r"(?m)^  (push|schedule|workflow_dispatch|workflow_call|pull_request_target):")
+        self.assertEqual(replay.count("persist-credentials: false"),2)
+        self.assertIn("github.event.pull_request.head.repo.full_name == github.repository",replay)
+        self.assertIn("github.head_ref == 'feat/p2-1-discovery-graph-and-regional-seeds'",replay)
+        self.assertIn("p2-1-isolated-cursor-",replay)
+        self.assertIn("steps.cursor.outputs.artifact-id",replay)
+        self.assertIn("needs.first-cycle.outputs.artifact_id",replay)
+        self.assertIn('python3 tools/discovery_cursor_artifact.py',replay)
+        for forbidden in ("git push","gh release","--apply","publish_geosite",
+                          "name: geosite-discovery-state","automation/domain-verification-state",
+                          "secrets.","write-all"):
+            self.assertNotIn(forbidden,replay)
         parking = (paths / "domain-parking-audit.yml").read_text(encoding="utf-8")
         self.assertRegex(parking, r"(?m)^permissions:\n  contents: read$")
         self.assertNotRegex(parking, r"(?m)^\s+(contents|actions|issues|pull-requests): write$")
