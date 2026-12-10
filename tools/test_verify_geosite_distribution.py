@@ -116,3 +116,65 @@ class DeliveryTests(unittest.TestCase):
         self.assertEqual(verify_channel(jobs,(0,1,2),check=lambda _:False,
                                         sleep=lambda _:None,on_first_pending=repaired.append),["stale"])
         self.assertEqual(repaired,[tuple(jobs)])
+
+    def test_diagnostics_report_expected_actual_and_failed_url(self):
+        from contextlib import redirect_stdout
+        import io
+        from unittest.mock import patch
+        from verify_geosite_distribution import verify
+        url = "https://cdn.jsdelivr.net/gh/fixture/repo@release/geosite_BLOCK.srs"
+        expected = "a" * 64
+        data = b"stale asset"
+        def download(args, **kwargs):
+            Path(args[args.index("-o") + 1]).write_bytes(data)
+        out = io.StringIO()
+        with patch("verify_geosite_distribution.subprocess.run", side_effect=download), redirect_stdout(out):
+            self.assertFalse(verify((url, expected)))
+        self.assertIn(url, out.getvalue())
+        self.assertIn("expected_sha256=" + expected, out.getvalue())
+        self.assertIn("actual_sha256=" + hashlib.sha256(data).hexdigest(), out.getvalue())
+
+    def test_download_failure_has_url_and_error(self):
+        from contextlib import redirect_stdout
+        import io
+        import subprocess
+        from unittest.mock import patch
+        from verify_geosite_distribution import verify
+        url = "https://cdn.jsdelivr.net/gh/fixture/repo@release/geosite_RU.dat"
+        out = io.StringIO()
+        with patch("verify_geosite_distribution.subprocess.run",
+                   side_effect=subprocess.CalledProcessError(22, ["curl"])), redirect_stdout(out):
+            self.assertFalse(verify((url, "a" * 64)))
+        self.assertIn(url, out.getvalue())
+        self.assertIn("curl_exit=22", out.getvalue())
+
+    def test_cli_repair_only_trusted_production(self):
+        from contextlib import redirect_stderr
+        import io
+        import os
+        from unittest.mock import patch
+        from verify_geosite_distribution import main
+        env = dict(GITHUB_REF="refs/heads/main", GITHUB_EVENT_NAME="push",
+                   BUNDLE_SHA="a"*64, GITHUB_REPOSITORY="fixture/repo",
+                   GITHUB_STEP_SUMMARY="summary")
+        with patch.dict(os.environ, env), patch("sys.argv", ["verify", "seal", "--repair-cdn"]), \
+                patch("verify_geosite_distribution.verify_distribution") as run:
+            main()
+            self.assertTrue(run.call_args.kwargs["repair_cdn"])
+            for ref, event in (("refs/heads/other", "push"), ("refs/heads/main", "pull_request")):
+                with patch.dict(os.environ, {"GITHUB_REF": ref, "GITHUB_EVENT_NAME": event}), redirect_stderr(io.StringIO()):
+                    with self.assertRaises(SystemExit):
+                        main()
+            self.assertEqual(run.call_count, 1)
+        with patch.dict(os.environ, env), patch("sys.argv", ["verify", "seal"]), \
+                patch("verify_geosite_distribution.verify_distribution") as run:
+            main()
+            self.assertFalse(run.call_args.kwargs["repair_cdn"])
+
+    def test_production_post_publish_uses_single_targeted_repair(self):
+        root = Path(__file__).resolve().parent.parent
+        workflow = (root / ".github/workflows/blank.yml").read_text()
+        post = workflow.split("\n  post-publish:\n", 1)[1].split("\n  publication-check:", 1)[0]
+        self.assertIn("needs.publish.result == 'success'", post)
+        self.assertEqual(post.count("verify_geosite_distribution.py"), 1)
+        self.assertIn("dist/release-bundle.sha256sum --repair-cdn", post)

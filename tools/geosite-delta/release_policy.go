@@ -126,17 +126,58 @@ func (e *upstreamDrift) Error() string { return e.reason }
 
 const approvedCrashlyticsBlock = "crashlyticsreports-pa.googleapis.com"
 
-// Allow only the explicit Full addition, including when comparing against the
-// historical floor. Removals, type changes and other additions stay protected.
-func approvedBlockAddition(old, now rules) bool {
-	if old.full[approvedCrashlyticsBlock] || !now.full[approvedCrashlyticsBlock] ||
-		covered(old, approvedCrashlyticsBlock, true) || !maps.Equal(old.roots, now.roots) ||
-		!maps.Equal(old.opaque, now.opaque) {
+// Explicit, directional typed approvals. A historical floor may still contain
+// an approved removal or lack an approved addition after rolling has changed.
+// Each actual delta must be authorized independently; unrelated rules and
+// opaque entries must remain identical. Re-adding removed rules (or deleting
+// an approved addition) needs a new review, not an inverse implicit approval.
+var approvedBlockChanges = map[string]bool{
+	"full:" + approvedCrashlyticsBlock: true, // approved addition
+	// User-reviewed removals in afb2f2583570a57743f293b5d4ef9a2b080c5b8e.
+	"domain:appmetrica.yandex.net": false,
+	"domain:external-api.mediabilling.yandex.ru": false,
+	"domain:external-api.pixel.plus.yandex.net": false,
+	"domain:firebaseinstallations.googleapis.com": false,
+	"domain:ipv4-internet.yandex.net": false,
+	"domain:ipv6-internet.yandex.net": false,
+	"domain:mc.yandex.com": false,
+	"domain:mc.yandex.ru": false,
+	"domain:mobile.yandex.net": false,
+	"domain:proxy.mob.maps.yandex.net": false,
+	"domain:tracking.ott.yandex.net": false,
+	"domain:api.lbs.yandex.net": false,
+}
+
+func approvedBlockTransition(old, now rules) bool {
+	if !maps.Equal(old.opaque, now.opaque) {
 		return false
 	}
-	full := maps.Clone(now.full)
-	delete(full, approvedCrashlyticsBlock)
-	return maps.Equal(old.full, full)
+	// Preserve the original Crashlytics constraint even when other approved
+	// changes are present: the addition must be exact and not redundant.
+	if !old.full[approvedCrashlyticsBlock] && now.full[approvedCrashlyticsBlock] &&
+		covered(old, approvedCrashlyticsBlock, true) {
+		return false
+	}
+	allowed := func(before, after map[string]bool, prefix string) bool {
+		for name := range before {
+			if _, exists := after[name]; !exists {
+				add, approved := approvedBlockChanges[prefix+name]
+				if !approved || add {
+					return false
+				}
+			}
+		}
+		for name := range after {
+			if _, exists := before[name]; !exists {
+				add, approved := approvedBlockChanges[prefix+name]
+				if !approved || !add {
+					return false
+				}
+			}
+		}
+		return true
+	}
+	return allowed(old.roots, now.roots, "domain:") && allowed(old.full, now.full, "full:")
 }
 
 // Reviewed exclusions must also hold after rolling publication.
@@ -163,7 +204,7 @@ func verifyCategoryTransition(old, now map[string]rules, addedRU, lostRU, change
 		return fmt.Errorf("candidate is missing BLOCK")
 	}
 	if len(changed) > 0 &&
-		!(len(changed) == 1 && changed[0] == "BLOCK" && approvedBlockAddition(old["BLOCK"], now["BLOCK"])) {
+		!(len(changed) == 1 && changed[0] == "BLOCK" && approvedBlockTransition(old["BLOCK"], now["BLOCK"])) {
 		return &upstreamDrift{fmt.Sprintf("unreviewed protected category changes: %s", strings.Join(changed, ", "))}
 	}
 	// Approve only reviewed, typed losses; keep all other transition checks.
