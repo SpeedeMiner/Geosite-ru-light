@@ -203,7 +203,7 @@ def prepare(report_path,out,summary,receipt,*,require_current=False):
                               seeds=seeds,traffic=traffic_candidates(policy_root))
     out.write_bytes(serialize_configured(next_state))
     summary.write_text(report_text(next_state,changed))
-    summary.with_suffix(".json").write_text(json.dumps(dict(schema_version=1,cycle=identity["cycle"],source_run=identity["run"],source_attempt=identity["attempt"],source_sha=identity["base"],operation_counts=counters.snapshot(),changed_domains=len(changed),deferred_queue_age_days=report.get("deferred_queue_age_days"),deferred_queue_age_missing=report.get("deferred_queue_age_missing"),state_storage_version=parse(out.read_bytes())["schema_version"],state_bytes=out.stat().st_size),sort_keys=True)+"\n")
+    out.with_name("weekly-quarantine-report.json").write_text(json.dumps(dict(schema_version=1,cycle=identity["cycle"],source_run=identity["run"],source_attempt=identity["attempt"],source_sha=identity["base"],operation_counts=counters.snapshot(),changed_domains=len(changed),deferred_queue_age_days=report.get("deferred_queue_age_days"),deferred_queue_age_missing=report.get("deferred_queue_age_missing"),state_storage_version=parse(out.read_bytes())["schema_version"],state_bytes=out.stat().st_size),sort_keys=True)+"\n")
     receipt.write_text(json.dumps(dict(identity,tip=tip,sha256=digest(out.read_bytes()),
                                        changed=max(len(changed),1) if next_state!=previous else 0),
                                   sort_keys=True)+"\n")

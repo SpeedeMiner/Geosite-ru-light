@@ -51,3 +51,27 @@ def combine(reports):
 
 # Separate worker process = separate instance. Never serialize this to State.
 COUNTERS=Counters()
+
+
+def shard_operation_counts(path, manifest):
+    """Only complete, identity-bound event streams count as measured."""
+    import json
+    try:
+        files=list(path.rglob("pipeline-operation-counts.jsonl"))
+        if len(files)!=1 or files[0].stat().st_size>1048576:
+            return None
+        events=[json.loads(line) for line in files[0].read_text().splitlines()]
+        if not events or events[0]!=dict(event="begin",**{k:manifest[k] for k in ("source_run","source_sha","source_attempt")}) or events[-1]!={"event":"end"}:
+            return None
+        active=set(); seen=set(); reports=[]
+        for row in events[1:-1]:
+            ident=row["id"]
+            if row["event"]=="start" and ident not in seen:
+                active.add(ident); seen.add(ident)
+            elif row["event"]=="finish" and ident in active:
+                active.remove(ident); reports.append(row.get("operation_counts"))
+            else:
+                return None
+        return combine(reports) if not active and reports else None
+    except (OSError,ValueError,KeyError,TypeError):
+        return None

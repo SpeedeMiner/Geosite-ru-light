@@ -193,7 +193,10 @@ def evaluate(state, *, plan=None, discovery=None, vpn=None, quarantine=None, pro
     d=discovery or {}; p=plan or {}; v=vpn or {}
     out[NAMES[0]]=ratio(d.get("unique_eligible_candidates"),d.get("candidate_observations"),
                         scope="normalized discovery observations before policy/deduplication")
-    out.update(cohort_metrics(cohort,state,as_of,timedelta(days=horizon_days)))
+    identities=[{str(x[k]) for x in (d,p,v,quarantine or {}) if x.get(k) is not None} for k in ("source_run","source_sha","source_attempt")]
+    if any(len(i)>1 for i in identities):
+        raise ValueError("mixed cycle artifacts")
+    out.update(cohort_metrics(cohort if cohort is not None else p.get("discovery_cohort"),state,as_of,timedelta(days=horizon_days)))
     if calibration is not None:
         out["Parking precision"]=parking_calibration(calibration)
     out["False retirement rate"]=error_rate(reviews,"retirement")
@@ -211,7 +214,8 @@ def evaluate(state, *, plan=None, discovery=None, vpn=None, quarantine=None, pro
                                                    useful=useful,runner_minutes=mins)
     counters=combine([(x or {}).get("operation_counts") for x in (discovery,plan,vpn,quarantine,promotion)])
     # Do not sum only known counters and silently call that the cycle total.
-    total=sum(counters[k] for k in REQUESTS) if all(count(counters[k]) for k in REQUESTS) else None
+    request_keys=[k for k in REQUESTS if k!="canary"]
+    total=sum(counters[k] for k in request_keys) if all(count(counters[k]) for k in request_keys) else None
     out["Requests per verified domain"]=ratio(total,verified,scope="logical attempted operations, not packets")
     out["VPN verification yield"]=ratio(useful,v.get("targets"),verified=verified,
         scope="useful complete consistent unpublished results / planned VPN hosts")

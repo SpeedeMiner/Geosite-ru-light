@@ -14,6 +14,7 @@ import http.client
 from html.parser import HTMLParser
 import ipaddress
 import json
+import os
 from pathlib import Path
 import re
 import socket
@@ -381,7 +382,7 @@ def core_matches(ips: list[str], prefixes, policy) -> tuple[list[str], list[str]
 
 def discover(seeds, prefixes, policy, timeout: float, max_candidates: int,
              max_dns: int, probe=probe_seed, resolver=public_dns_ips,
-             inventory=(), max_inventory_dns=0, workers=1, ct_query=None, max_ct=0, ct_day=None, ct_budget=CT_WALL_BUDGET, clock=time.monotonic, covered=None, exclusion_counts=None):
+             inventory=(), max_inventory_dns=0, workers=1, ct_query=None, max_ct=0, ct_day=None, ct_budget=CT_WALL_BUDGET, clock=time.monotonic, covered=None, exclusion_counts=None, discovery_counts=None):
     discovered: dict[str, dict[str, set[str]]] = {}
     errors: list[dict[str, str]] = []
     successes = 0
@@ -527,8 +528,9 @@ def discover(seeds, prefixes, policy, timeout: float, max_candidates: int,
     if exclusion_counts is not None:
         exclusion_counts.update(compact_roots_skipped=len(skipped_compact),
                                 covered_dns_skipped=len(skipped_covered),
-                                reviewed_policy_skipped=len(skipped_policy),
-                                candidate_observations=candidate_observations,
+                                reviewed_policy_skipped=len(skipped_policy))
+    if discovery_counts is not None:
+        discovery_counts.update(candidate_observations=candidate_observations,
                                 unique_eligible_candidates=len(eligible_names))
     return sorted(rows, key=lambda x: x["domain"]), errors, successes, len(discovered)
 
@@ -569,12 +571,12 @@ def main() -> int:
         from routing_assertions import matches
         categories = parse_dat(args.covered_dat)
         covered = lambda host: any(matches(host, categories[cat]) for cat in ("RU", "BLOCK"))
-    exclusion_counts = {}
+    exclusion_counts = {}; discovery_counts = {}
     rows, errors, successes, total = discover(seeds, prefixes, policy, args.timeout,
                                                args.max_candidates, args.max_dns,
                                                inventory=inventory,
                                                max_inventory_dns=args.max_inventory_dns,
-                                               workers=args.workers, ct_query=query_ct, max_ct=args.max_ct,ct_day=args.ct_day, covered=covered, exclusion_counts=exclusion_counts)
+                                               workers=args.workers, ct_query=query_ct, max_ct=args.max_ct,ct_day=args.ct_day, covered=covered, exclusion_counts=exclusion_counts,discovery_counts=discovery_counts)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     with args.output.open("w", encoding="utf-8", newline="") as stream:
         writer = csv.DictWriter(stream, fieldnames=FIELDS, delimiter="\t", lineterminator="\n")
@@ -586,7 +588,8 @@ def main() -> int:
         "collection_state": collection_state,
         "seeds_configured": len(seeds), "seeds_successful": successes,
         "seed_https_warnings": [row for row in errors if row["error"].startswith("HTTPS: ")],
-        **exclusion_counts,
+        **exclusion_counts, **discovery_counts,
+        **dict(source_run=os.getenv('GITHUB_RUN_ID'),source_sha=os.getenv('GITHUB_SHA'),source_attempt=os.getenv('GITHUB_RUN_ATTEMPT')),
         "operation_counts": COUNTERS.snapshot(),
         "observed_domain_count": total, "rows": len(rows),
         "policy_asns": len(policy),
