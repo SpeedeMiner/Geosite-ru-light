@@ -43,11 +43,26 @@ def recovery_event(entry,day,evidence):
     return dict(result,recovery_id=sha256(canonical(result)).hexdigest())
 
 def validate(reg):
-    if (not isinstance(reg,dict) or set(reg)!={"schema_version","domains"}
+    if (not isinstance(reg,dict) or set(reg) not in ({"schema_version","domains"},{"schema_version","domains","completed"})
             or type(reg["schema_version"]) is not int or reg["schema_version"]!=1
             or not isinstance(reg["domains"],dict) or len(reg["domains"])>MAX_DOMAINS):
         raise ValueError("invalid retirement registry")
-    for h,row in reg["domains"].items():
+    completed=reg.get("completed",{})
+    if not isinstance(completed,dict) or not set(completed)<=set(reg["domains"]) or any(not isinstance(v,list) or not v for v in completed.values()):
+        raise ValueError("invalid completed retirement generations")
+    if len(reg["domains"])+sum(map(len,completed.values()))>MAX_DOMAINS:
+        raise ValueError("retirement generation cap")
+    seen=set()
+    for h,current in reg["domains"].items():
+        previous=None
+        for row in completed.get(h,[])+[current]:
+            validate_entry(h,row)
+            if row["operation_id"] in seen or (previous is not None and (previous["status"]!="restored" or checked_date(row["excluded_on"])<checked_date(previous["history"][0]["restored_on"])+timedelta(days=18))):
+                raise ValueError("duplicate or overlapping retirement generations")
+            seen.add(row["operation_id"]);previous=row
+    return reg
+
+def validate_entry(h,row):
         if (not isinstance(h,str) or not valid_host(h) or compacted(h)
                 or not isinstance(row,dict) or set(row)!=RULE_FIELDS
                 or row["rule"] not in {"full:"+h,"domain:"+h}
@@ -69,7 +84,6 @@ def validate(reg):
         elif (not isinstance(history,list) or len(history)!=1 or not isinstance(history[0],dict)
                 or history[0]!=recovery_event(row,history[0].get("restored_on"),history[0].get("evidence_sha256"))):
             raise ValueError("invalid restoration history")
-    return reg
 
 def read(path=PATH):
     if not path.is_file() or path.is_symlink() or path.stat().st_size>16*1024*1024:
@@ -83,6 +97,20 @@ def proposal(host,rule,day,evidence_sha256,sources):
                 original_sources=sorted(set(sources)),history=[])
     validate(dict(schema_version=1,domains={host:result}))
     return result
+
+def retired_again(reg,host,entry):
+    from copy import deepcopy
+    out=deepcopy(validate(reg))
+    validate_entry(host,entry)
+    prior=out["domains"].get(host)
+    if entry["status"]!="retired" or conflicts(out,entry["rule"]):
+        raise ValueError("active retirement conflict")
+    if prior:
+        if prior["status"]!="restored" or checked_date(entry["excluded_on"])<checked_date(prior["history"][0]["restored_on"])+timedelta(days=18):
+            raise ValueError("repeat retirement requires fresh post-recovery cycles")
+        out.setdefault("completed",{}).setdefault(host,[]).append(prior)
+    out["domains"][host]=entry
+    return validate(out)
 
 def restored(reg,host,event):
     from copy import deepcopy

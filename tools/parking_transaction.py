@@ -5,7 +5,7 @@ from hashlib import sha256
 import json
 from parking_lifecycle import consecutive, valid_scope
 from domain_verification_state import verified_cycle, published
-from retired_domains import PATH, canonical, proposal, read, conflicts, validate
+from retired_domains import PATH, canonical, proposal, read, conflicts, validate, retired_again
 from parking_retirement_plan import sources_for
 
 KIND="parking_retirement"
@@ -58,9 +58,9 @@ def prepare_registry(root,ops,cycle,recoveries=()):
         entry=op["registry_entry"]
         provenance=sources_for(root,h)
         expected=proposal(h,"full:"+h,cycle,evidence_digest(op["cycles"],op["scope"]),provenance)
-        if op.get("rule")!=expected["rule"] or entry!=expected or h in reg["domains"] or conflicts(reg,op["rule"]):
+        if op.get("rule")!=expected["rule"] or entry!=expected or conflicts(reg,op["rule"]):
             raise ValueError("retirement registry or original source conflict")
-        reg["domains"][h]=expected
+        reg=retired_again(reg,h,expected)
     validate(reg)
     if recoveries:
         from parking_recovery_transaction import apply_registry
