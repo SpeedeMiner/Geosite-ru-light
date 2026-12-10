@@ -70,7 +70,7 @@ def corporate_candidates(path, *, core_snapshot=None, policy=None, observed_at=N
                 continue
             entry={"reasons":sorted(reasons),"signals":sorted(signals),"seeds":verified,
                    "evidence":row["evidence"][:2048],
-                   "first_seen_at":observed_at,"last_seen_at":observed_at}
+                   "first_seen_at":observed_at,"first_source":"corporate_audit","first_seen_quality":"observed","last_seen_at":observed_at}
             if valid_core:
                 entry["matched_core_asns"] = sorted(asns)
             result[host] = merge_provenance(result.get(host, {}), entry)
@@ -88,6 +88,12 @@ def merge_provenance(old, new):
         values = [v for v in (old.get(key), new.get(key)) if v]
         if values:
             merged[key] = choose(values)
+    if old.get("first_seen_at") and (not new.get("first_seen_at") or old["first_seen_at"]<=new["first_seen_at"]):
+        for key in ("first_source","first_seen_quality"):
+            if key in old:
+                merged[key]=old[key]
+            else:
+                merged.pop(key,None)
     evidence = list(dict.fromkeys(v for v in (old.get("evidence"), new.get("evidence")) if v))
     if evidence:
         merged["evidence"] = "; ".join(evidence)[:2048]

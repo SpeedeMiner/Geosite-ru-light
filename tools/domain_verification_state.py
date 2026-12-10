@@ -267,6 +267,57 @@ def utc_time(value):
         raise ValueError("timezone required")
     return dt.astimezone(timezone.utc)
 
+def first_observation(row, *, research=None, checked_at=None, source=None):
+    """Earliest independently retained timestamp; legacy history is left-censored.
+
+    Only inspect known receipt fields, never dates inside arbitrary evidence.
+    An old source label is taken from its containing historical row, not a
+    later discovery feed. An exact first observation survives streak resets.
+    """
+    candidates=[]
+    def add(stamp, label, quality):
+        if not isinstance(stamp,str):
+            return
+        try:
+            dt=utc_time(stamp)
+        except (ValueError,TypeError,AttributeError):
+            return
+        candidates.append((dt,quality,label))
+    def history(item):
+        if not isinstance(item,dict):
+            return
+        label=item.get("source")
+        add(item.get("first_seen_at"),item.get("first_source"),item.get("first_seen_quality","retained_only"))
+        add(item.get("last_checked_at"),label,"retained_only")
+        for key in ("success_receipts","failure_receipts","prohibited_receipts","parking_receipts","last_cycle_evidence"):
+            records=item.get(key,[])
+            if isinstance(records,dict):
+                records=[records]
+            for receipt in records if isinstance(records,list) else []:
+                if isinstance(receipt,dict):
+                    add(receipt.get("checked_at"),label,"retained_only")
+        for key in ("legacy_weekly","previous_daily_cycle"):
+            child=item.get(key)
+            if isinstance(child,dict):
+                # These are bounded snapshots, not arbitrary recursive evidence.
+                label=child.get("source")
+                add(child.get("first_seen_at"),child.get("first_source"),child.get("first_seen_quality","retained_only"))
+                add(child.get("last_checked_at"),label,"retained_only")
+                for receipts in ("success_receipts","failure_receipts","prohibited_receipts","parking_receipts"):
+                    for receipt in child.get(receipts,[]):
+                        if isinstance(receipt,dict):
+                            add(receipt.get("checked_at"),label,"retained_only")
+    history(row)
+    if isinstance(research,dict):
+        add(research.get("first_seen_at"),research.get("first_source"),research.get("first_seen_quality","retained_only"))
+    if checked_at is not None:
+        add(checked_at,source,"observed" if not row else "retained_only")
+    if not candidates:
+        return {}
+    dt,quality,label=min(candidates,key=lambda x:(x[0],x[1]!="observed",x[2] is None,str(x[2])))
+    return dict(first_seen_at=dt.isoformat(),first_source=label,first_seen_quality=quality)
+
+
 def baseline(row):
     # Do not award daily credit from old weekly receipts; retain them as
     # historical data. Snapshot only one previous credited cycle.
@@ -371,6 +422,7 @@ def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,cloc
             continue  # no credit, no reset, no registry check for this row
         checked=utc_time(r["last_checked_at"])
         prior=out["domains"].get(host)
+        origin=prior
         source=SOURCE[r["cohort"]]
         is_published=source=="unknown_rotation" or r.get("published_rule") is True
         if source==MONITOR_COHORT:
@@ -449,6 +501,8 @@ def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,cloc
                  consecutive_success_cycles=good,consecutive_failure_cycles=bad,
                  last_run_id=run,last_status=verdict,
                  last_asns=asns,last_checked_at=checked.isoformat(),quarantine_status=status)
+        research=(report.get("research_queue",{}).get(host) or state.get("research_queue",{}).get(host) or r.get("research"))
+        row.update(first_observation(origin,research=research,checked_at=checked.isoformat(),source=source))
         if r.get("published_rule") is True:
             row["published_rule"]=True
         # New stage-3 receipts preserve bounded evidence across cycles.
@@ -607,6 +661,10 @@ def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,cloc
         if not isinstance(queue,dict) or len(queue)>2000 or any(not valid_host(h) or compacted(h) for h in queue):
             raise ValueError("invalid durable research queue")
         out["research_queue"]={h:m for h,m in queue.items() if out["domains"].get(h,{}).get("quarantine_status")!="evicted"}
+    if credited:
+        for host,row in out["domains"].items():
+            if "first_seen_at" not in row:
+                row.update(first_observation(row,research=out.get("research_queue",{}).get(host)))
     if daily and changed:
         out["schema_version"]=2
     validate(out)

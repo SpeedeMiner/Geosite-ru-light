@@ -311,6 +311,8 @@ def augment(manifest,categories,reviews,excluded,state,new,*,fresh=False,pilot=F
     if daily:
         out["scheduler_seen"]=seen
         out["scheduler_lanes"]={str(k):len(v) for k,v in lanes.items()}
+        out["deferred_queue_age_days"]=[(day-date.fromisoformat(seen[h])).days for h in deferred if h in seen]
+        out["deferred_queue_age_missing"]=sum(h not in seen for h in deferred)
     return out
 
 def main():
@@ -350,7 +352,7 @@ def main():
         seen = datetime.now(timezone.utc).isoformat()
         new[host]=merge_provenance(new.get(host, {}),
             {"reasons":["direct_traffic_candidate"],"signals":["DOCUMENTED_DIRECT"],
-             "seeds":[],"evidence":rationale,"first_seen_at":seen,"last_seen_at":seen})
+             "seeds":[],"evidence":rationale,"first_seen_at":seen,"first_source":"direct_traffic_candidate","first_seen_quality":"observed","last_seen_at":seen})
     from retired_domains import read as read_registry, PATH as RETIRED_PATH
     registry=read_registry(RETIRED_PATH) if RETIRED_PATH.is_file() else None
     health={}
