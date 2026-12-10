@@ -228,7 +228,7 @@ def augment(manifest,categories,reviews,excluded,state,new,*,fresh=False,pilot=F
         # Never let the historical UNKNOWN rotation reopen a restored name
         # independently of its generation-bound monitoring cadence.
         restored={h for h,e in retirement_registry["domains"].items() if e["status"]=="restored"}
-        for h in restored:
+        for h in restored|{h for h,r in domains.items() if r.get("source")==MONITOR_COHORT}:
             targets.pop(h,None)
         for h in monitor_due(retirement_registry,state,exact,suffix,archive,cycle_key,
                              allowed=lambda h:not forbidden(h,categories,reviews,excluded)):

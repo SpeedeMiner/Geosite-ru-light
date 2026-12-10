@@ -13,7 +13,7 @@ from weekly_run import weekly_report, ANCHOR
 from parking_lifecycle import update_parking, validate_parking, valid_scope
 from weekly_vpn_evidence_contract import VERSION as EVIDENCE_VERSION
 from parking_recovery import COHORT as RECOVERY_COHORT, RECOVERY_CAP, validate_state as validate_recovery, record as record_recovery
-from parking_monitor import COHORT as MONITOR_COHORT,CAP as MONITOR_CAP,archive_restored
+from parking_monitor import COHORT as MONITOR_COHORT,CAP as MONITOR_CAP,archive_restored,archive_promoted
 
 SOURCE={"weekly_unknown":"unknown_rotation","weekly_delta":"external_candidate",
         "weekly_hold":"external_candidate","corporate_audit":"corporate_audit",MONITOR_COHORT:MONITOR_COHORT}
@@ -225,7 +225,9 @@ def validate(state):
         date.fromisoformat(row.get("cycle_key") or row["last_week_key"])
         datetime.fromisoformat(row["last_checked_at"].replace("Z","+00:00"))
     archive=state.get("retirement_archive",{})
-    if not isinstance(archive,dict) or len(archive)+len(state["domains"])>20000:
+    promotions=state.get("promotion_archive",{})
+    if (not isinstance(archive,dict) or not isinstance(promotions,dict)
+            or len(archive)+len(promotions)+len(state["domains"])>20000):
         raise ValueError("invalid retirement archive")
     for oid,row in archive.items():
         if (not isinstance(row,dict) or row.get("retirement_operation_id")!=oid or not SHA.fullmatch(oid)
@@ -234,6 +236,13 @@ def validate(state):
                 or oid not in state.get("recovery_applied",{})):
             raise ValueError("invalid archived retirement")
         validate_parking(row,verified_cycle)
+    for h,row in promotions.items():
+        if (not isinstance(row,dict) or row.get("domain")!=h or h not in state["domains"]
+                or not valid_host(h) or compacted(h) or row.get("quarantine_status")!="promoted"
+                or row.get("rule_type")!="full:" or not OID.fullmatch(str(row.get("applied_commit","")))
+                or state["domains"][h].get("quarantine_status")=="promoted"):
+            raise ValueError("invalid archived ordinary promotion")
+        utc_time(row["applied_at"])
     validate_recovery(state)
     return state
 
@@ -337,6 +346,10 @@ def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,cloc
             if prior and prior.get("quarantine_status")=="excluded":
                 if not archive_restored(out,host,retirement_registry,week.isoformat()):
                     raise ValueError("monitor cannot reopen unrecovered exclusion")
+                prior=None
+            elif prior and prior.get("quarantine_status")=="promoted":
+                if not archive_promoted(out,host,week.isoformat()):
+                    raise ValueError("monitor cannot reopen unapplied promotion")
                 prior=None
             elif prior and prior.get("source")!=MONITOR_COHORT:
                 raise ValueError("monitor cannot overwrite other evidence history")

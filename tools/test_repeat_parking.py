@@ -69,3 +69,19 @@ class RepeatParkingTest(unittest.TestCase):
         self.assertEqual(len(due_hosts(reg,s,names,[],set(),"2027-01-01",allowed=lambda _:True)),10)
         self.assertEqual(due_hosts(reg,s,names,["example.net"],set(),"2027-01-01",allowed=lambda _:True),[])
         self.assertEqual(due_hosts(reg,s,names,[],set(names),"2027-01-01",allowed=lambda _:True),[])
+
+    def test_ordinary_promoted_rule_preserves_original_receipt(self):
+        h="old.example.net"
+        original=dict(domain=h,rule_type="full:",source="external_candidate",quarantine_status="promoted",
+                      last_status="ALIVE_RU",last_run_id="10",last_asns=["123","456"],
+                      consecutive_success_cycles=2,consecutive_failure_cycles=0,cycle_key="2027-01-01",
+                      last_checked_at="2027-01-01T01:00:00+00:00",applied_at="2027-01-01T02:00:00+00:00",
+                      applied_commit="b"*40)
+        state=dict(schema_version=2,domains={h:original})
+        reg=dict(schema_version=1,domains={})
+        self.assertEqual(due_hosts(reg,state,[h],[],set(),"2027-01-01",allowed=lambda _:True),[])
+        self.assertEqual(due_hosts(reg,state,[h],[],set(),"2027-01-02",allowed=lambda _:True),[h])
+        next_state=self.observe(state,reg,h,"2027-01-02",101)
+        self.assertEqual(next_state["promotion_archive"][h],original)
+        self.assertEqual(next_state["domains"][h]["consecutive_parking_cycles"],1)
+        self.assertEqual(state["domains"][h],original)

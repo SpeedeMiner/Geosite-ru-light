@@ -231,7 +231,7 @@ def reconcile_receipts(base,state):
     """
     usage={}
     from parking_monitor import historical_row
-    recovery_events={}; generations={}; seen_retirement_ids=set()
+    recovery_events={}; generations={}; seen_retirement_ids=set(); seen_archived_promotions=set()
     paths=git("ls-tree","-r","--name-only",base,"--",RECEIPT_DIR).splitlines()
     for path in paths:
         if not re.fullmatch(re.escape(RECEIPT_DIR)+r"/[0-9a-f]{40}\.json",path):
@@ -257,6 +257,11 @@ def reconcile_receipts(base,state):
                         raise ValueError("incomplete or duplicate main -> state recovery: "+path+" "+op["host"])
                     recovery_events[op["operation_id"]]=(op["host"],op["recovery_event"])
                     continue
+                if key=="promotions" and op["host"] in state.get("promotion_archive",{}):
+                    row=state["promotion_archive"][op["host"]]
+                    if op["host"] in seen_archived_promotions:
+                        raise ValueError("duplicate archived promotion receipt")
+                    seen_archived_promotions.add(op["host"])
                 if key=="exclusions" and op.get("kind")==PARKING_KIND:
                     row=historical_row(state,op["host"],op["registry_entry"]["operation_id"])
                 if row.get("quarantine_status")!=status or row.get("applied_commit")!=commit:
@@ -283,6 +288,8 @@ def reconcile_receipts(base,state):
                 used_recoveries.add(oid)
     if set(state.get("recovery_applied",{}))!=set(recovery_events) or used_recoveries!=set(recovery_events):
         raise ValueError("orphan recovery State history")
+    if seen_archived_promotions!=set(state.get("promotion_archive",{})):
+        raise ValueError("orphan ordinary promotion archive")
     observed={r["retirement_operation_id"] for r in state["domains"].values() if r.get("retirement_operation_id")}
     if observed & set(state.get("retirement_archive",{})) or observed|set(state.get("retirement_archive",{}))!=seen_retirement_ids:
         raise ValueError("orphan retirement State history")

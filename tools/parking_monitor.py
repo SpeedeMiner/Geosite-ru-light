@@ -30,6 +30,26 @@ def archive_restored(state,host,registry,day):
     del state["domains"][host]
     return True
 
+def promotion_due(row,day):
+    from domain_verification_state import OID,utc_time
+    try:
+        return (row.get("quarantine_status")=="promoted" and row.get("rule_type")=="full:"
+                and OID.fullmatch(row["applied_commit"]) is not None
+                and date.fromisoformat(day)>=utc_time(row["applied_at"]).date()+timedelta(days=1))
+    except (KeyError,TypeError,ValueError,AttributeError):
+        return False
+
+def archive_promoted(state,host,day):
+    row=state["domains"].get(host,{})
+    if not promotion_due(row,day):
+        return False
+    archive=state.setdefault("promotion_archive",{})
+    if host in archive:
+        raise ValueError("duplicate archived promotion")
+    archive[host]=row
+    del state["domains"][host]
+    return True
+
 def due_hosts(registry,state,exact,roots,archive,day,*,allowed,limit=CAP):
     validate_registry(registry)
     today=date.fromisoformat(day)
@@ -47,13 +67,16 @@ def due_hosts(registry,state,exact,roots,archive,day,*,allowed,limit=CAP):
         if entry.get("status")=="retired":
             continue
         restored=entry.get("status")=="restored"
-        if h in archive and not restored:
+        if h in archive and not restored and prior.get("source")!=COHORT and not promotion_due(prior,day):
             continue
         if restored and prior.get("quarantine_status")=="excluded":
             oid=entry["operation_id"]
             if prior.get("retirement_operation_id")!=oid or oid not in state.get("recovery_applied",{}):
                 continue
             due=date.fromisoformat(entry["history"][0]["restored_on"])+timedelta(days=1)
+        elif promotion_due(prior,day):
+            from domain_verification_state import utc_time
+            due=utc_time(prior["applied_at"]).date()+timedelta(days=1)
         elif prior.get("source")==COHORT:
             # Do not saturate the ten-slot lane with permanently healthy
             # hosts. Parking streaks retain their exact nine-day cadence.
