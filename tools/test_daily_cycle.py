@@ -72,7 +72,7 @@ class DailyCycleTests(unittest.TestCase):
             receipt={"schema_version":1,field:DAY.isoformat(),"state_tip":tip,"dry_run":False,
                 "validation":"full_build_and_semantic_gate_passed","validated_dat_sha256":"d"*64,
                 "promotions":[{"host":"example.com"}],"exclusions":[]}
-            with patch("apply_auto_promotion.git",side_effect=[path,json.dumps(receipt),commit]):
+            with patch("apply_auto_promotion.git",side_effect=[path,json.dumps(receipt),commit,""]):
                 self.assertEqual(reconcile_receipts("a"*40,state)[DAY.isoformat()],{"promotions":1,"exclusions":0})
             with patch("apply_auto_promotion.git",side_effect=[path,json.dumps(receipt),commit]):
                 with self.assertRaisesRegex(ValueError,"incomplete main -> state"):
