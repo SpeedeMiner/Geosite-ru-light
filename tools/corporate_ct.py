@@ -138,17 +138,37 @@ def incremental_ct(rows, seed, normalize, previous=None):
             if entry in fresh and fresh[entry] != row:
                 raise CTUnavailable("conflicting CT entry")
             fresh[entry] = row
+    pending = previous.get("pending_id")
+    offset = previous.get("pending_offset", 0)
+    if pending is not None and (type(pending) is not int or pending <= last
+            or type(offset) is not int or offset < 0 or pending not in fresh):
+        raise CTUnavailable("invalid or missing pending CT entry")
     if not fresh:
         return [], dict(previous)
     names = set()
-    # Do not use parse_ct's historic response slice here: it could commit a
-    # cursor beyond unseen entries. Process a bounded complete response.
+    committed = dict(previous)
+    committed.pop("pending_id", None)
+    committed.pop("pending_offset", None)
+    committed.pop("pending_sha256", None)
+    # Validate the complete response before committing any cursor. A full
+    # bounded page is success, not a partial failure. Resume inside a large
+    # certificate without skipping unseen names or advancing its entry_id.
     for entry in sorted(fresh):
         raw_names = fresh[entry]["name_value"].splitlines()
         normalized = {normalize(x) for x in raw_names if "*" not in x}
-        if seed in normalized and not oversized_certificate(raw_names, normalize):
-            names.update(n for n in normalized if n and n != seed)
-        if len(names) > MAX_NAMES:
-            raise CTUnavailable("CT candidate budget exceeded; cursor retained")
-    latest = max(fresh)
-    return sorted(names), {"entry_id": latest, "not_before": fresh[latest]["not_before"]}
+        accepted = (sorted(n for n in normalized if n and n != seed)
+                    if seed in normalized and not oversized_certificate(raw_names, normalize) else [])
+        digest = hashlib.sha256("\n".join(accepted).encode("ascii")).hexdigest()
+        begin = 0
+        if pending == entry:
+            if previous.get("pending_sha256") != digest or offset >= len(accepted):
+                raise CTUnavailable("pending CT entry changed; cursor retained")
+            begin = offset
+        for index in range(begin, len(accepted)):
+            name = accepted[index]
+            if len(names) >= MAX_NAMES and name not in names:
+                return sorted(names), dict(committed, pending_id=entry,
+                                           pending_offset=index, pending_sha256=digest)
+            names.add(name)
+        committed = {"entry_id": entry, "not_before": fresh[entry]["not_before"]}
+    return sorted(names), committed
