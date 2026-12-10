@@ -278,6 +278,11 @@ def collect(plan, results, *, require_current=False, strict_all_shards=False):
                 core_ip=bool(dns and tls and prefixes and any(ip_address(ip) in net for net,_ in prefixes))
                 proof[asn]={**diagnostic(obs),"verdict":verdicts[asn],"dns":dns,"tls":tls,"ip":ip,"ru_core":core_ip,
                             "exit_ip":record["vpn_exit_ip"],"sha256":hashlib.sha256(json.dumps(record,sort_keys=True).encode()).hexdigest()}
+                # Report-only marker for the original target, never inferred
+                # from a redirected host or from the trust label alone.
+                if (strict and manifest.get("tls_trust_store_required") is True
+                        and tls and valid_tls_trust(first, required=True)):
+                    proof[asn]["first_tls_trust_store"] = first["tls_trust_store"]
                 if strict and not inconsistent and values=={"PARKED"}:
                     parking=observation(obs)
                     if parking is not None:
