@@ -32,6 +32,8 @@ def query_ct(seed):
     # No arbitrary organization query or broad wildcard search. Only a
     # verified curated seed is sent to the fixed public CT endpoint.
     url="https://crt.sh/?"+urlencode({"q":seed,"output":"json"})
+    from pipeline_telemetry import COUNTERS
+    COUNTERS.add("ct")
     result=subprocess.run(["curl","-q","--fail","--silent","--show-error","--proto","=https",
                            "--noproxy","*","--connect-timeout","3","--max-time","8",
                            "--max-filesize",str(MAX_BYTES),"--write-out","\n%{http_code}",url],

@@ -532,7 +532,8 @@ def execute(rolling,floor,output,apply=False):
     report=output/"auto-promotion.json"
     summary=output/"auto-promotion.md"
     def save():
-        report.write_text(json.dumps(receipt,sort_keys=True,indent=2)+"\n")
+        from pipeline_telemetry import Counters
+        report.write_text(json.dumps(dict(receipt,operation_counts=Counters().snapshot()),sort_keys=True,indent=2)+"\n")
         summary.write_text(report_text(receipt))
     save()
     if receipt["blocked_by_cap"]:

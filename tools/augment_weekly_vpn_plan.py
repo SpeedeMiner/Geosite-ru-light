@@ -355,6 +355,8 @@ def main():
              "seeds":[],"evidence":rationale,"first_seen_at":seen,"first_source":"direct_traffic_candidate","first_seen_quality":"observed","last_seen_at":seen})
     from retired_domains import read as read_registry, PATH as RETIRED_PATH
     registry=read_registry(RETIRED_PATH) if RETIRED_PATH.is_file() else None
+    from pipeline_telemetry import Counters
+    prescreen_counts=Counters()
     health={}
     if (weekly_report(manifest) or daily_audit) and manifest.get("cycle_key") and not a.pilot:
         day=date.fromisoformat(manifest["cycle_key"])
@@ -371,7 +373,7 @@ def main():
                    and (not state["domains"].get(h) or
                         (state["domains"][h].get("source")=="published_parking"
                          and not state["domains"][h].get("parking_receipts")))]
-        health=cheap_health(rotating_slice(suspended,day,HEALTH_LIMIT)+rotating_slice(published,day,PUBLISHED_LIMIT))
+        health=cheap_health(rotating_slice(suspended,day,HEALTH_LIMIT)+rotating_slice(published,day,PUBLISHED_LIMIT),counters=prescreen_counts)
     out=augment(manifest,categories,reviews,excluded,state,new,fresh=a.fresh,pilot=a.pilot,retirement_registry=registry,health=health)
     if a.calibration_pilot or a.russian_ca_pilot:
         if not a.pilot or os.environ.get("GITHUB_EVENT_NAME")!="pull_request":
@@ -387,6 +389,10 @@ def main():
             url="https://"+h+"/",markers="",source="calibration diagnostic only",direct_reasons=[])) for h in hosts]
         out["batch_count"]=1
     from weekly_vpn_evidence_contract import VERSION
+    out["operation_counts"]=prescreen_counts.snapshot()
+    out["previously_credited_this_cycle"]=[r["host"] for r in out["targets"]
+        if out.get("cycle_key") and state["domains"].get(r["host"],{}).get("cycle_key")==out["cycle_key"]
+        and credited_measurement(state["domains"][r["host"]])]
     out["evidence_contract"]=VERSION
     out["canary_required"]=True
     out["tls_trust_store_required"]=True

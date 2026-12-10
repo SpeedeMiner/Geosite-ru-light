@@ -176,37 +176,48 @@ def rotating_slice(names,day,limit):
 def probe(host):
     """Bounded, exact public DNS/TLS/HEAD; no redirects, credentials or body."""
     import socket,ssl,http.client
+    from pipeline_telemetry import COUNTERS
     from discover_corporate_domains import public_dns_ips
     if not valid_host(host) or compacted(host):
         raise ValueError("invalid cheap-probe host")
     ips=public_dns_ips(host)
     result={"dns":bool(ips),"tls":False,"http":None}
     if not ips:
+        result["operation_counts"]=COUNTERS.snapshot()
         return result
     try:
         context=ssl.create_default_context()
         context.hostname_checks_common_name=False
+        COUNTERS.add("tcp")
         with socket.create_connection((ips[0],443),timeout=2) as tcp:
+            COUNTERS.add("tls")
             with context.wrap_socket(tcp,server_hostname=host) as conn:
                 result["tls"]=True
                 conn.settimeout(2)
+                COUNTERS.add("http")
                 conn.sendall(("HEAD / HTTP/1.1\r\nHost: "+host+"\r\nConnection: close\r\n\r\n").encode("ascii"))
                 response=http.client.HTTPResponse(conn)
                 response.begin()
                 result["http"]=response.status
     except (OSError,http.client.HTTPException):
         pass
+    result["operation_counts"]=COUNTERS.snapshot()
     return result
 
 
-def cheap_health(hosts):
+def cheap_health(hosts, *, counters=None):
     def one(host):
         try:
             run=subprocess.run([sys.executable,"-B",str(Path(__file__).resolve()),host],
                                capture_output=True,text=True,timeout=5,check=True)
-            return host,json.loads(run.stdout)
+            value=json.loads(run.stdout)
+            if counters is not None:
+                counters.merge(value.pop("operation_counts",None))
+            return host,value
         except (OSError,ValueError,subprocess.SubprocessError):
             # A killed/failed probe is unknown, not negative DNS/TLS evidence.
+            if counters is not None:
+                counters.incomplete()
             return host,{}
     with ThreadPoolExecutor(max_workers=4) as pool:
         return dict(pool.map(one,hosts))

@@ -52,21 +52,33 @@ def context(report):
         raise ValueError("invalid main SHA")
     return base
 
-def bounded_check(host):
+def merge_worker_metrics(result,counters):
+    if counters is None:
+        return
+    try:
+        lines=[x for x in result.stderr.splitlines() if x.startswith("OPERATION_COUNTS ")]
+        counters.merge(json.loads(lines[0].split(" ",1)[1]) if len(lines)==1 else None)
+    except (AttributeError,ValueError,TypeError):
+        counters.incomplete()
+
+
+def bounded_check(host, *, counters=None):
     # An individual registry cannot hold the state update hostage or access
     # GitHub credentials. The caller still has the overall job deadline.
     env={k:v for k,v in os.environ.items() if k not in ("GH_TOKEN","GITHUB_TOKEN","GH_ENTERPRISE_TOKEN","GITHUB_ENTERPRISE_TOKEN")}
     try:
-        result=subprocess.run([sys.executable,str(Path(__file__).with_name("check_domain_registration.py")),host],
+        result=subprocess.run([sys.executable,str(Path(__file__).with_name("check_domain_registration.py")),host]+(["--operation-metrics"] if counters is not None else []),
                               capture_output=True,text=True,check=True,timeout=REGISTRATION_DOMAIN_TIMEOUT,env=env)
+        merge_worker_metrics(result,counters)
         data=json.loads(result.stdout)
         if not isinstance(data,dict) or data.get("status") not in ("registered","unregistered","inconclusive"):
             raise ValueError("invalid registration report")
         return data
     except (OSError,ValueError,subprocess.SubprocessError):
+        if counters is not None:counters.incomplete()
         return {"status":"inconclusive","reason":"registration_deadline_or_error"}
 
-def bounded_batch(hosts, *, budget=REGISTRATION_BUDGET, parking_scope=False):
+def bounded_batch(hosts, *, budget=REGISTRATION_BUDGET, parking_scope=False,counters=None):
     # One credential-stripped worker. Reserve time for process startup/JSON
     # serialization; incomplete roots remain queued in State.
     if not hosts:
@@ -76,8 +88,9 @@ def bounded_batch(hosts, *, budget=REGISTRATION_BUDGET, parking_scope=False):
     env={k:v for k,v in os.environ.items() if k not in ("GH_TOKEN","GITHUB_TOKEN","GH_ENTERPRISE_TOKEN","GITHUB_ENTERPRISE_TOKEN")}
     try:
         result=subprocess.run([sys.executable,str(Path(__file__).with_name("check_domain_registration.py")),
-                               "--batch","--budget",str(max(0.001,budget-2))]+(["--parking-scope"] if parking_scope else []),
+                               "--batch","--budget",str(max(0.001,budget-2))]+(["--parking-scope"] if parking_scope else [])+(["--operation-metrics"] if counters is not None else []),
                               input="\n".join(hosts)+"\n",capture_output=True,text=True,check=True,timeout=budget,env=env)
+        merge_worker_metrics(result,counters)
         data=json.loads(result.stdout)
         if not isinstance(data,dict) or set(data)!=set(hosts):
             raise ValueError("invalid registration batch membership")
@@ -90,6 +103,7 @@ def bounded_batch(hosts, *, budget=REGISTRATION_BUDGET, parking_scope=False):
                     raise ValueError("registration root mismatch")
         return data
     except (OSError,ValueError,subprocess.SubprocessError):
+        if counters is not None:counters.incomplete()
         return {h:{"status":"inconclusive","reason":"registration_batch_deadline_or_error"} for h in hosts}
 
 def load_state(revision, *, existing_branch=False, allow_compact=True):
@@ -180,12 +194,16 @@ def prepare(report_path,out,summary,receipt,*,require_current=False):
     seeds={h for _,h in load_seeds(policy_root/"data/corporate_discovery_seeds.tsv")}
     from retired_domains import read as read_registry, PATH as RETIRED_PATH
     registry=read_registry(policy_root/RETIRED_PATH) if (policy_root/RETIRED_PATH).is_file() else None
-    next_state,changed=update(previous,report,bounded_check,registration_batch=bounded_batch,
+    from pipeline_telemetry import Counters
+    counters=Counters()
+    next_state,changed=update(previous,report,lambda host:bounded_check(host,counters=counters),
+                              registration_batch=lambda hosts,**kw:bounded_batch(hosts,counters=counters,**kw),
                               retirement_registry=registry,
-                              parking_scope_batch=lambda hosts,**kw: bounded_batch(hosts,parking_scope=True,**kw),
+                              parking_scope_batch=lambda hosts,**kw: bounded_batch(hosts,parking_scope=True,counters=counters,**kw),
                               seeds=seeds,traffic=traffic_candidates(policy_root))
     out.write_bytes(serialize_configured(next_state))
     summary.write_text(report_text(next_state,changed))
+    summary.with_suffix(".json").write_text(json.dumps(dict(schema_version=1,cycle=identity["cycle"],source_run=identity["run"],source_attempt=identity["attempt"],source_sha=identity["base"],operation_counts=counters.snapshot(),changed_domains=len(changed),deferred_queue_age_days=report.get("deferred_queue_age_days"),deferred_queue_age_missing=report.get("deferred_queue_age_missing"),state_storage_version=parse(out.read_bytes())["schema_version"],state_bytes=out.stat().st_size),sort_keys=True)+"\n")
     receipt.write_text(json.dumps(dict(identity,tip=tip,sha256=digest(out.read_bytes()),
                                        changed=max(len(changed),1) if next_state!=previous else 0),
                                   sort_keys=True)+"\n")

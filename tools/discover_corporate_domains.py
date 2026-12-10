@@ -184,7 +184,11 @@ def safe_public_ip(ip):
             and not (isinstance(ip, ipaddress.IPv6Address) and (ip.sixtofour or ip.teredo)))
 
 
+from pipeline_telemetry import COUNTERS
+
+
 def public_dns_ips(host: str) -> list[str]:
+    COUNTERS.add("dns")
     try:
         found = {addr[4][0] for addr in socket.getaddrinfo(host, 443,
                  type=socket.SOCK_STREAM)}
@@ -276,8 +280,10 @@ def _probe_hop(url, deadline, context):
             try:
                 # Dial the validated numeric IP; never resolve again. Verify
                 # the URL hostname, not the IP, for both trust stores.
+                COUNTERS.add("tcp")
                 with socket.create_connection((ip, 443), timeout=min(remaining, 3)) as tcp:
                     tcp.settimeout(max(0.001, min(3, deadline - time.monotonic())))
+                    COUNTERS.add("tls")
                     with trust.wrap_socket(tcp, server_hostname=host) as conn:
                         conn.settimeout(max(0.001, min(3, deadline - time.monotonic())))
                         cert = conn.getpeercert()
@@ -290,6 +296,7 @@ def _probe_hop(url, deadline, context):
                         request = (f"GET {path} HTTP/1.1\r\nHost: {host}\r\n"
                                    f"User-Agent: {USER_AGENT}\r\n"
                                    "Accept: text/html\r\nConnection: close\r\n\r\n")
+                        COUNTERS.add("http")
                         conn.sendall(request.encode("ascii"))
                         response = http.client.HTTPResponse(conn)
                         response.begin()
@@ -382,8 +389,12 @@ def discover(seeds, prefixes, policy, timeout: float, max_candidates: int,
     skipped_compact = set()
     skipped_covered = set()
     skipped_policy = set()
+    eligible_names=set()
+    candidate_observations=0
 
     def eligible_target(name):
+        nonlocal candidate_observations
+        candidate_observations+=1
         # Seed validity is intentionally separate: compact roots may be
         # curated discovery sources but never research targets.
         if name.rsplit(".", 1)[-1] in COMPACT_ROOTS:
@@ -397,6 +408,7 @@ def discover(seeds, prefixes, policy, timeout: float, max_candidates: int,
         if covered(name):
             skipped_covered.add(name)
             return False
+        eligible_names.add(name)
         return True
 
     ct_seeds = []
@@ -515,7 +527,9 @@ def discover(seeds, prefixes, policy, timeout: float, max_candidates: int,
     if exclusion_counts is not None:
         exclusion_counts.update(compact_roots_skipped=len(skipped_compact),
                                 covered_dns_skipped=len(skipped_covered),
-                                reviewed_policy_skipped=len(skipped_policy))
+                                reviewed_policy_skipped=len(skipped_policy),
+                                candidate_observations=candidate_observations,
+                                unique_eligible_candidates=len(eligible_names))
     return sorted(rows, key=lambda x: x["domain"]), errors, successes, len(discovered)
 
 
@@ -573,6 +587,7 @@ def main() -> int:
         "seeds_configured": len(seeds), "seeds_successful": successes,
         "seed_https_warnings": [row for row in errors if row["error"].startswith("HTTPS: ")],
         **exclusion_counts,
+        "operation_counts": COUNTERS.snapshot(),
         "observed_domain_count": total, "rows": len(rows),
         "policy_asns": len(policy),
         "shared_infra_asns": sum(role == "SHARED_INFRA" for role, _ in policy.values()),
