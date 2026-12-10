@@ -71,9 +71,15 @@ class DiscoveryGraph:
         kind = "Subdomain/API" if root and root != host.encode("ascii") else "Domain"
         return self._node(kind, host)
 
+    def inventory(self, host):
+        """Record DNS-only inventory without making it a traversal root."""
+        if not valid_host(host) or compacted(host) or excluded_target(host) or self.shared(host):
+            return
+        self._host_node(host)
+
     def infrastructure(self, host, ips, asns):
         # Address and ASN edges are terminal attributes, never reverse lookups.
-        if host not in self.depth or self.shared(host):
+        if self.shared(host) or not any(kind + ':' + host in self.nodes for kind in ('Domain', 'Subdomain/API')):
             return
         node = self._host_node(host)
         for value, kind in [(ip, "SHARED_IP") for ip in ips] + [(asn, "ASN") for asn in asns]:
