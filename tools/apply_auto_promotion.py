@@ -24,7 +24,7 @@ from routing_assertions import matches,load,CATEGORIES
 from weekly_vpn_classify import SUCCESS,FAILURE,PROHIBITED,DEGRADED
 import promotion_transaction_journal as journal
 from retired_domains import (read as read_retirement_registry, PATH as RETIREMENT_PATH,
-    validate as validate_retirement_registry, unique_pairs, restored as restore_registry_entry)
+    validate as validate_retirement_registry, unique_pairs, restored as restore_registry_entry, retired_again)
 from parking_retirement_plan import shadow_plan, sources_for
 from parking_recovery import shadow_plan as recovery_shadow_plan
 from parking_recovery_transaction import (KIND as RECOVERY_KIND, split_promotions, materialize as recovery_materialize,
@@ -230,7 +230,8 @@ def reconcile_receipts(base,state):
     Applied rows are terminal and retain their exact main commit identity.
     """
     usage={}
-    retirement_entries={}; recovery_events={}
+    from parking_monitor import historical_row
+    retirement_entries={}; recovery_events={}; generations={}; seen_retirement_ids=set()
     paths=git("ls-tree","-r","--name-only",base,"--",RECEIPT_DIR).splitlines()
     for path in paths:
         if not re.fullmatch(re.escape(RECEIPT_DIR)+r"/[0-9a-f]{40}\.json",path):
@@ -256,30 +257,40 @@ def reconcile_receipts(base,state):
                         raise ValueError("incomplete or duplicate main -> state recovery: "+path+" "+op["host"])
                     recovery_events[op["operation_id"]]=(op["host"],op["recovery_event"])
                     continue
+                if key=="exclusions" and op.get("kind")==PARKING_KIND:
+                    row=historical_row(state,op["host"],op["registry_entry"]["operation_id"])
                 if row.get("quarantine_status")!=status or row.get("applied_commit")!=commit:
                     raise ValueError("incomplete main -> state promotion; manual reconciliation required: "+path+" "+op["host"])
                 if key=="exclusions" and op.get("kind")==PARKING_KIND:
                     h=op["host"]; entry=op["registry_entry"]
-                    if h in retirement_entries or row.get("retirement_operation_id")!=entry["operation_id"]:
+                    oid=entry["operation_id"]
+                    if oid in seen_retirement_ids or row.get("retirement_operation_id")!=oid or row.get("domain")!=h:
                         raise ValueError("duplicate or mismatched historical retirement")
-                    retirement_entries[h]=entry
+                    seen_retirement_ids.add(oid)
+                    generations.setdefault(h,[]).append(entry)
     # Reconstruct the complete registry from committed, reconciled operations.
     # Git path order is not chronological; resolve recoveries only after all retirements.
-    expected=validate_retirement_registry(dict(schema_version=1,domains=retirement_entries))
-    for oid,(h,event) in sorted(recovery_events.items()):
-        if expected["domains"].get(h,{}).get("operation_id")!=oid:
-            raise ValueError("recovery has no historical retirement")
-        expected=restore_registry_entry(expected,h,event)
-    if set(state.get("recovery_applied",{}))!=set(recovery_events):
+    expected=dict(schema_version=1,domains={})
+    used_recoveries=set()
+    for h,entries in sorted(generations.items()):
+        for entry in sorted(entries,key=lambda e:e["excluded_on"]):
+            expected=retired_again(expected,h,entry)
+            oid=entry["operation_id"]
+            if oid in recovery_events:
+                owner,event=recovery_events[oid]
+                if owner!=h: raise ValueError("recovery host mismatch")
+                expected=restore_registry_entry(expected,h,event)
+                used_recoveries.add(oid)
+    if set(state.get("recovery_applied",{}))!=set(recovery_events) or used_recoveries!=set(recovery_events):
         raise ValueError("orphan recovery State history")
-    observed={h:r.get("retirement_operation_id") for h,r in state["domains"].items() if r.get("retirement_operation_id")}
-    if observed!={h:e["operation_id"] for h,e in expected["domains"].items()}:
+    observed={r["retirement_operation_id"] for r in state["domains"].values() if r.get("retirement_operation_id")}
+    if observed & set(state.get("retirement_archive",{})) or observed|set(state.get("retirement_archive",{}))!=seen_retirement_ids:
         raise ValueError("orphan retirement State history")
     if git("ls-tree",base,"--",str(RETIREMENT_PATH)):
         actual=validate_retirement_registry(json.loads(journal.regular_blob(base,str(RETIREMENT_PATH)),object_pairs_hook=unique_pairs))
         if actual!=expected:
             raise ValueError("retirement registry diverges from committed history")
-    elif retirement_entries:
+    elif generations:
         raise ValueError("missing historical retirement registry")
     return usage
 

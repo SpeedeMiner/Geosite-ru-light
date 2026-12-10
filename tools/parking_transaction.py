@@ -60,6 +60,9 @@ def prepare_registry(root,ops,cycle,recoveries=()):
         expected=proposal(h,"full:"+h,cycle,evidence_digest(op["cycles"],op["scope"]),provenance)
         if op.get("rule")!=expected["rule"] or entry!=expected or conflicts(reg,op["rule"]):
             raise ValueError("retirement registry or original source conflict")
+        prior=reg["domains"].get(h,{})
+        if prior.get("status")=="restored" and op["cycles"][0]["cycle_key"]<=prior["history"][0]["restored_on"]:
+            raise ValueError("pre-recovery evidence cannot retire restored host")
         reg=retired_again(reg,h,expected)
     validate(reg)
     if recoveries:

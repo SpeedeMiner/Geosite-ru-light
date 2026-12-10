@@ -48,6 +48,10 @@ def shadow_plan(state,categories,reviews,banned,registry,cycle,*,golden=(),root_
             reason="parking_registrable_scope_unknown"
         elif conflicts(registry,"full:"+host):
             reason="parking_registry_conflict"
+        elif registry["domains"].get(host,{}).get("status")=="restored" and (
+                registry["domains"][host]["operation_id"] not in state.get("retirement_archive",{})
+                or receipts[0]["cycle_key"]<=registry["domains"][host]["history"][0]["restored_on"]):
+            reason="parking_requires_new_post_recovery_receipts"
         elif not valid_scope(row,root_for=root_for):
             reason="parking_scope_requires_fresh_dns_and_rdap"
         else:

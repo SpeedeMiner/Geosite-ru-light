@@ -222,6 +222,20 @@ def augment(manifest,categories,reviews,excluded,state,new,*,fresh=False,pilot=F
                            source="retired operation "+entry["operation_id"],published_rule=False,
                            retirement_operation_id=entry["operation_id"],direct_reasons=metadata.get("reasons",[]),research=metadata)
             recovery.append(h)
+    monitor=[]
+    if daily and manifest.get("event")=="schedule" and retirement_registry is not None:
+        from parking_monitor import due_hosts as monitor_due, COHORT as MONITOR_COHORT
+        # Never let the historical UNKNOWN rotation reopen a restored name
+        # independently of its generation-bound monitoring cadence.
+        restored={h for h,e in retirement_registry["domains"].items() if e["status"]=="restored"}
+        for h in restored:
+            targets.pop(h,None)
+        for h in monitor_due(retirement_registry,state,exact,suffix,archive,cycle_key,
+                             allowed=lambda h:not forbidden(h,categories,reviews,excluded)):
+            if h in targets: continue
+            targets[h]=dict(cohort=MONITOR_COHORT,type="full",rule=h,host=h,url="https://"+h+"/",markers="",
+                            source="published exact parking monitor",published_rule=True,direct_reasons=[])
+            monitor.append(h)
     deferred=[]
     if daily:
         archived={h for h,row in targets.items() if row["cohort"]=="weekly_unknown"}
@@ -230,11 +244,11 @@ def augment(manifest,categories,reviews,excluded,state,new,*,fresh=False,pilot=F
         candidates=set(targets)-archived
         # Reserve at most half of the common budget for day-2
         # confirmation; the rest advances oldest/unmeasured candidates.
-        confirm=sorted(h for h in candidates if domains.get(h,{}).get("cycle_key")==yesterday
+        confirm=sorted(h for h in candidates-set(monitor)-set(recovery) if domains.get(h,{}).get("cycle_key")==yesterday
                        and domains[h].get("consecutive_success_cycles")==1
                        and prior_direct_reasons(domains[h]) &
                            (set(targets[h]["direct_reasons"])|{"ru_asn_ip"}))[:DAILY_CANDIDATE_CAP//2]
-        rest=sorted(candidates-set(confirm)-set(recovery),key=lambda h:(domains.get(h,{}).get("cycle_key")
+        rest=sorted(candidates-set(confirm)-set(recovery)-set(monitor),key=lambda h:(domains.get(h,{}).get("cycle_key")
                     or domains.get(h,{}).get("last_week_key",""),h))
         lock=state.get("daily_plan",{})
         if lock.get("cycle_key")==day.isoformat():
@@ -243,7 +257,7 @@ def augment(manifest,categories,reviews,excluded,state,new,*,fresh=False,pilot=F
             # discovered or newly eligible names until tomorrow.
             keep=archived|(candidates&set(lock["candidates"]))
         else:
-            keep=archived|set(recovery+confirm+rest[:DAILY_CANDIDATE_CAP-len(confirm)-len(recovery)])
+            keep=archived|set(recovery+monitor+confirm+rest[:DAILY_CANDIDATE_CAP-len(confirm)-len(recovery)-len(monitor)])
         deferred=sorted(set(targets)-keep)
         targets={h:targets[h] for h in keep}
         if len(targets)>DAILY_PLAN_CAP:

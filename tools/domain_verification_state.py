@@ -13,9 +13,10 @@ from weekly_run import weekly_report, ANCHOR
 from parking_lifecycle import update_parking, validate_parking, valid_scope
 from weekly_vpn_evidence_contract import VERSION as EVIDENCE_VERSION
 from parking_recovery import COHORT as RECOVERY_COHORT, RECOVERY_CAP, validate_state as validate_recovery, record as record_recovery
+from parking_monitor import COHORT as MONITOR_COHORT,CAP as MONITOR_CAP,archive_restored
 
 SOURCE={"weekly_unknown":"unknown_rotation","weekly_delta":"external_candidate",
-        "weekly_hold":"external_candidate","corporate_audit":"corporate_audit"}
+        "weekly_hold":"external_candidate","corporate_audit":"corporate_audit",MONITOR_COHORT:MONITOR_COHORT}
 STATES={"active","quarantined","ready_for_promotion","ready_for_unregistered_exclusion","promoted","excluded","evicted","parking_quarantine","ready_for_parked_exclusion"}
 VERDICTS=SUCCESS|FAILURE|PROHIBITED|{DEGRADED,"INFRASTRUCTURE","UNREGISTERED"}
 
@@ -223,6 +224,16 @@ def validate(state):
                 raise ValueError("registration retry hint outside daily negative streak")
         date.fromisoformat(row.get("cycle_key") or row["last_week_key"])
         datetime.fromisoformat(row["last_checked_at"].replace("Z","+00:00"))
+    archive=state.get("retirement_archive",{})
+    if not isinstance(archive,dict) or len(archive)+len(state["domains"])>20000:
+        raise ValueError("invalid retirement archive")
+    for oid,row in archive.items():
+        if (not isinstance(row,dict) or row.get("retirement_operation_id")!=oid or not SHA.fullmatch(oid)
+                or row.get("quarantine_status")!="excluded" or row.get("parking_shadow_only") is not False
+                or row.get("domain") not in state["domains"] or state["domains"][row["domain"]].get("retirement_operation_id")==oid
+                or oid not in state.get("recovery_applied",{})):
+            raise ValueError("invalid archived retirement")
+        validate_parking(row,verified_cycle)
     validate_recovery(state)
     return state
 
@@ -284,7 +295,9 @@ def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,cloc
     credited=False
     if sum(r.get("cohort")==RECOVERY_COHORT for r in rows)>RECOVERY_CAP:
         raise ValueError("recovery target cap exceeded")
-    if any(r.get("cohort")==RECOVERY_COHORT for r in rows):
+    if sum(r.get("cohort")==MONITOR_COHORT for r in rows)>MONITOR_CAP:
+        raise ValueError("published monitor target cap exceeded")
+    if any(r.get("cohort") in {RECOVERY_COHORT,MONITOR_COHORT} for r in rows):
         if retirement_registry is None:
             raise ValueError("recovery requires checked-in registry")
         from retired_domains import validate as validate_registry
@@ -316,6 +329,17 @@ def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,cloc
         prior=out["domains"].get(host)
         source=SOURCE[r["cohort"]]
         is_published=source=="unknown_rotation" or r.get("published_rule") is True
+        if source==MONITOR_COHORT:
+            if (not daily or report.get("event")!="schedule" or report.get("evidence_contract")!=EVIDENCE_VERSION
+                    or not SHA.fullmatch(str(report.get("plan_sha256",""))) or r.get("published_rule") is not True
+                    or r.get("rule_type")!="full" or checked.date()!=week):
+                raise ValueError("invalid published parking monitor evidence")
+            if prior and prior.get("quarantine_status")=="excluded":
+                if not archive_restored(out,host,retirement_registry,week.isoformat()):
+                    raise ValueError("monitor cannot reopen unrecovered exclusion")
+                prior=None
+            elif prior and prior.get("source")!=MONITOR_COHORT:
+                raise ValueError("monitor cannot overwrite other evidence history")
         if prior and (prior["quarantine_status"] in ("promoted","excluded")
                       or (prior["quarantine_status"]=="evicted" and not is_published)):
             continue
@@ -434,7 +458,7 @@ def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,cloc
         credited=True
         if host not in changed:
             changed.append(host)
-        if bad>=3:
+        if bad>=3 and source!=MONITOR_COHORT:
             # Three 9-day samples span only 18 days; require a fourth
             # confirmation at >=27 elapsed days for archive exclusions.
             if not daily or not is_published or (bad>=4 and len(row["failure_receipts"])==4

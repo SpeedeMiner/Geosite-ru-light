@@ -86,13 +86,14 @@ def validate_state(state):
     from retired_domains import canonical,SHA
     from hashlib import sha256
     from domain_verification_state import utc_time,OID
+    from parking_monitor import historical_row
     for oid,a in applied.items():
         if (not isinstance(a,dict) or set(a)!={"host","rule","operation_id","recovery_event","observation","reasons","applied_commit","applied_at"}
                 or not SHA.fullmatch(oid) or a["operation_id"]!=oid or not OID.fullmatch(a["applied_commit"])):
             raise ValueError("invalid applied recovery identity")
-        h=a["host"]; old=state["domains"].get(h,{})
+        h=a["host"]; old=historical_row(state,h,oid)
         obs=a["observation"]; rs=obs["receipts"]; reasons=a["reasons"]
-        if (h in rows or old.get("retirement_operation_id")!=oid or old.get("quarantine_status")!="excluded"
+        if ((h in rows and rows[h].get("operation_id")==oid) or old.get("domain")!=h or old.get("retirement_operation_id")!=oid or old.get("quarantine_status")!="excluded"
                 or old.get("parking_shadow_only") is not False or a["rule"]!="full:"+h or obs.get("operation_id")!=oid
                 or obs.get("status")!="ready_for_recovery" or len(rs)!=2 or not consecutive(h,rs)
                 or obs.get("last_cycle")!=rs[-1]["cycle_key"] or str(obs.get("last_run_id"))!=str(rs[-1]["run_id"])
