@@ -768,12 +768,16 @@ jobs:
       - name: Ten paired warm-input benchmark samples
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && contains(github.event.pull_request.labels.*.name, 'pipeline-benchmark-test')
         timeout-minutes: 18
+        id: paired_benchmark
         shell: bash
+        env:
+          BENCHMARK_BASE: ${{ github.event.pull_request.base.sha }}
         run: |
           set -euo pipefail
-          pinned=3aeef354ea9aae7c06753e77b4c286132fc1d096
-          git fetch --no-tags --depth=1 origin "$pinned"
-          test "$(git rev-parse FETCH_HEAD)" = "$pinned"
+          [[ "$BENCHMARK_BASE" =~ ^[0-9a-f]{40}$ ]]
+          git fetch --no-tags --depth=1 origin "$BENCHMARK_BASE"
+          test "$(git rev-parse FETCH_HEAD)" = "$BENCHMARK_BASE"
+          test "$(git rev-parse HEAD^1)" = "$BENCHMARK_BASE"
           tmp="$(mktemp -d)"
           trap 'rm -rf "$tmp"' EXIT
           curl -fsSL --retry 2 --connect-timeout 15 --max-time 120 \
@@ -786,13 +790,14 @@ jobs:
           gzip -dc "$tmp/mihomo.gz" > "$tmp/mihomo"
           chmod 700 "$tmp/mihomo"
           python3 tools/benchmark_geosite_pipeline.py \
+            --base "$BENCHMARK_BASE" \
             --rolling /tmp/geosite-ru-released.dat \
             --floor /tmp/geosite-ru-release-floor.dat \
             --sing "$tmp/sing-box-1.13.12-linux-amd64/sing-box" \
             --mihomo "$tmp/mihomo" --output geosite-paired-benchmark.json
 
       - name: Retain paired benchmark measurements
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && contains(github.event.pull_request.labels.*.name, 'pipeline-benchmark-test') && !cancelled()
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && contains(github.event.pull_request.labels.*.name, 'pipeline-benchmark-test') && !cancelled() && steps.paired_benchmark.outcome == 'success'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: geosite-paired-benchmark

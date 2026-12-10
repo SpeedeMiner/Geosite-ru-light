@@ -7,6 +7,7 @@ import math
 import os
 from pathlib import Path
 import platform
+import re
 import shutil
 import statistics
 import subprocess
@@ -17,7 +18,9 @@ import time
 from locked_geosite_inputs import read_lock, verify_tree
 from geosite_input_archive import data_digest
 
-BASE="3aeef354ea9aae7c06753e77b4c286132fc1d096"
+POLICY_PATHS=("local/","internal/ruunregistered/","internal/ruretired/",
+              "data/geosite-inputs.lock.json","data/v11-approved-effective-ru.txt",
+              "data/v11-external-domain-review.tsv","tests/routing_assertions.yaml","go.mod","go.sum")
 STAGES=("dat","projection","gate","srs","mrs","attribution")
 OUTPUTS=("geosite_RU.dat","geosite_RU_categories.txt",
          "geosite_RU_hydra_appended_categories.txt","geosite_RU_new_sources.txt",
@@ -105,7 +108,18 @@ def one(work,env,filter_bin,delta_bin,rolling,floor,sing,mihomo):
     return times,manifest(work)
 
 
-def benchmark(root,rolling,floor,sing,mihomo,output):
+def validate_baseline(root,base,head):
+    # Baseline is the exact first parent of the PR merge commit, not a
+    # mutable branch name, previous optimization SHA or arbitrary ancestor.
+    require(re.fullmatch(r"[0-9a-f]{40}",base) is not None,"invalid benchmark base SHA")
+    require(git(root,"rev-parse",base+"^{commit}")==base,"benchmark base object mismatch")
+    parents=git(root,"show","-s","--format=%P",head).split()
+    require(len(parents)==2 and parents[0]==base,"benchmark base is not PR merge first parent")
+    differences=git(root,"diff","--name-only",base,head,"--",*POLICY_PATHS)
+    require(not differences,"benchmark policy inputs differ: "+differences)
+
+
+def benchmark(root,rolling,floor,sing,mihomo,output,*,base):
     require(os.environ.get("GITHUB_EVENT_NAME")=="pull_request","PR only benchmark")
     require(not output.exists(),"benchmark output exists")
     lock=read_lock(root/"data/geosite-inputs.lock.json")
@@ -115,16 +129,13 @@ def benchmark(root,rolling,floor,sing,mihomo,output):
     require(tree_hash==lock["domain_list_community"]["archive_tree_sha256"],"v2fly lock hash mismatch")
     require(digest(floor)==FLOOR,"floor hash mismatch")
     head=git(root,"rev-parse","HEAD")
-    # Compare identical local rules and golden assertions, not policy changes.
-    subprocess.run(["git","diff","--exit-code",BASE,head,"--","local/",
-                    "data/geosite-inputs.lock.json","data/v11-approved-effective-ru.txt",
-                    "data/v11-external-domain-review.tsv","tests/routing_assertions.yaml","go.mod","go.sum"],
-                   cwd=root,check=True,timeout=60)
+    # Compare identical local rules, exclusions and assertions, not policy changes.
+    validate_baseline(root,base,head)
     pins={row["output"]:row["sha256"] for row in lock["sources"]}
     require(len(pins)==10,"unexpected locked source count")
     for name,sha in pins.items():
         require(digest(root/name)==sha,"source hash mismatch: "+name)
-    context=dict(base=BASE,head=head,lock_sha256=digest(root/"data/geosite-inputs.lock.json"),
+    context=dict(base=base,head=head,lock_sha256=digest(root/"data/geosite-inputs.lock.json"),
                  source_sha256=pins,v2fly_revision=lock["domain_list_community"]["revision"],
                  v2fly_tree_sha256=tree_hash,rolling_sha256=digest(rolling),floor_sha256=digest(floor),
                  sing_box_sha256=digest(sing),mihomo_sha256=digest(mihomo),
@@ -136,7 +147,7 @@ def benchmark(root,rolling,floor,sing,mihomo,output):
         bins={}
         envs={}
         try:
-            for label,revision in (("baseline",BASE),("optimized",head)):
+            for label,revision in (("baseline",base),("optimized",head)):
                 work=temp/label
                 git(root,"worktree","add","--detach",str(work),revision)
                 works[label]=work
@@ -207,9 +218,10 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     for name in ("rolling","floor","sing","mihomo","output"):
         p.add_argument("--"+name,required=True,type=Path)
+    p.add_argument("--base",required=True,help="Exact first parent of the PR merge commit")
     a=p.parse_args()
     benchmark(Path.cwd(),*(getattr(a,name).resolve() for name in
-                           ("rolling","floor","sing","mihomo","output")))
+                           ("rolling","floor","sing","mihomo","output")),base=a.base)
 
 
 if __name__=="__main__":
