@@ -12,6 +12,7 @@ from weekly_vpn_classify import SUCCESS, FAILURE, PROHIBITED, DEGRADED
 from weekly_run import weekly_report, ANCHOR
 from parking_lifecycle import update_parking, validate_parking, valid_scope
 from weekly_vpn_evidence_contract import VERSION as EVIDENCE_VERSION
+from parking_recovery import COHORT as RECOVERY_COHORT, RECOVERY_CAP, validate_state as validate_recovery, record as record_recovery
 
 SOURCE={"weekly_unknown":"unknown_rotation","weekly_delta":"external_candidate",
         "weekly_hold":"external_candidate","corporate_audit":"corporate_audit"}
@@ -222,6 +223,7 @@ def validate(state):
                 raise ValueError("registration retry hint outside daily negative streak")
         date.fromisoformat(row.get("cycle_key") or row["last_week_key"])
         datetime.fromisoformat(row["last_checked_at"].replace("Z","+00:00"))
+    validate_recovery(state)
     return state
 
 def utc_time(value):
@@ -243,7 +245,7 @@ def baseline(row):
 REGISTRATION_DOMAIN_TIMEOUT = 45
 REGISTRATION_BUDGET = 360
 
-def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,clock=time.monotonic,registration_batch=None,parking_scope_batch=None,seeds=None,traffic=None):
+def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,clock=time.monotonic,registration_batch=None,parking_scope_batch=None,retirement_registry=None,seeds=None,traffic=None):
     if workers<1 or workers>4 or budget<0:
         raise ValueError("invalid registration budget")
     # A complete trusted schedule run only. No credit from a manual run,
@@ -280,6 +282,13 @@ def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,cloc
         out["schema_version"]=2
     changed=[]
     credited=False
+    if sum(r.get("cohort")==RECOVERY_COHORT for r in rows)>RECOVERY_CAP:
+        raise ValueError("recovery target cap exceeded")
+    if any(r.get("cohort")==RECOVERY_COHORT for r in rows):
+        if retirement_registry is None:
+            raise ValueError("recovery requires checked-in registry")
+        from retired_domains import validate as validate_registry
+        validate_registry(retirement_registry)
     # Reclassify before processing a fresh day's observations, so an already
     # confirmed unpublished absence cannot be accidentally resurrected by a
     # legacy plan. No mutation of the caller's State or read-only validation.
@@ -289,6 +298,10 @@ def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,cloc
                 changed.append(host)
     for r in rows:
         host=r["host"]
+        if r.get("cohort")==RECOVERY_COHORT:
+            if record_recovery(out,retirement_registry,report,r,seeds=seeds,traffic=traffic):
+                changed.append(host)
+            continue
         verdicts=r.get("asn_verdicts",{})
         values=set(verdicts.values())
         asns=sorted(str(a) for a in verdicts)

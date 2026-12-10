@@ -271,6 +271,8 @@ def collect(plan, results, *, require_current=False):
                          legacy_verdict="UNKNOWN" if verdict in PROHIBITED else {"INFRA_EXPECTED":"INFRASTRUCTURE"}.get(verdict,verdict), asn_verdicts=verdicts,
                          utls_complete=complete, contradictory=complete and (len(values)>1 or inconsistent),
                          last_checked_at=max((r.get('observed_at','') for r in new.values()), default='')))
+        if expected[host]["cohort"]=="retired_recovery":
+            rows[-1]["retirement_operation_id"]=expected[host]["retirement_operation_id"]
     contract = dict(evidence_contract=VERSION, plan_sha256=hashlib.sha256((plan / "manifest.json").read_bytes()).hexdigest()) if strict else {}
     return dict(**contract, schema_version=2,event=manifest.get("event"),cycle_key=manifest.get("cycle_key"),week_key=manifest.get("week_key"),
                 full_weekly_run=manifest.get("full_weekly_run",False),

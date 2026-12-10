@@ -177,7 +177,10 @@ def prepare(report_path,out,summary,receipt,*,require_current=False):
     from discover_corporate_domains import load_seeds
     policy_root=Path(__file__).resolve().parent.parent
     seeds={h for _,h in load_seeds(policy_root/"data/corporate_discovery_seeds.tsv")}
+    from retired_domains import read as read_registry, PATH as RETIRED_PATH
+    registry=read_registry(policy_root/RETIRED_PATH) if (policy_root/RETIRED_PATH).is_file() else None
     next_state,changed=update(previous,report,bounded_check,registration_batch=bounded_batch,
+                              retirement_registry=registry,
                               parking_scope_batch=lambda hosts,**kw: bounded_batch(hosts,parking_scope=True,**kw),
                               seeds=seeds,traffic=traffic_candidates(policy_root))
     data=json.dumps(next_state,indent=2,sort_keys=True)+"\n"

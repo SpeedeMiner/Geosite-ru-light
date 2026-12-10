@@ -25,6 +25,7 @@ from weekly_vpn_classify import SUCCESS,FAILURE,PROHIBITED,DEGRADED
 import promotion_transaction_journal as journal
 from retired_domains import read as read_retirement_registry, PATH as RETIREMENT_PATH
 from parking_retirement_plan import shadow_plan, sources_for
+from parking_recovery import shadow_plan as recovery_shadow_plan
 from parking_transaction import split_operations, prepare_registry, write_registry, mark_retired, materialize, validate_operation, KIND as PARKING_KIND
 
 PROMOTE_CAP=50
@@ -143,6 +144,13 @@ def report_text(receipt):
     lines.extend(["","## Held"])
     for row in receipt["holds"]:
         lines.append(f"- {row['host']}: {row['reason']}")
+    recovery=receipt.get("parking_recovery_shadow")
+    if recovery is not None:
+        lines.extend(["","## Parking recovery — shadow only (no authorization)"])
+        for row in recovery["proposals"]:
+            lines.append(f"- Candidate {row['rule']}: {row['decision']}")
+        for row in recovery["holds"]:
+            lines.append(f"- Held {row['host']}: {row['reason']}")
     shadow=receipt.get("parking_retirement_shadow")
     if shadow is not None:
         lines.extend(["","## Parking retirement — shadow only (no authorization)"])
@@ -409,9 +417,13 @@ def execute(rolling,floor,output,apply=False):
                  golden=load(root/"tests/routing_assertions.yaml")["must_match_ru"],daily=True)
     # Shadow report only: these proposals never enter receipt["exclusions"].
     if (root/RETIREMENT_PATH).is_file():
+        registry=read_retirement_registry(root/RETIREMENT_PATH)
+        receipt["parking_recovery_shadow"]=recovery_shadow_plan(registry,state,parse_dat(rolling),
+            read_reviews(root/"data/v11-external-domain-review.tsv"),excluded_names(root),week,
+            seeds=seeds,traffic=traffic_candidates(root))
         receipt["parking_retirement_shadow"]=shadow_plan(state,parse_dat(rolling),
             read_reviews(root/"data/v11-external-domain-review.tsv"),excluded_names(root),
-            read_retirement_registry(root/RETIREMENT_PATH),week,
+            registry,week,
             golden=load(root/"tests/routing_assertions.yaml")["must_match_ru"],
             root_for=registrable,sources=lambda host:sources_for(root,host))
     # Production activation intentionally prohibited until recovery and fault
