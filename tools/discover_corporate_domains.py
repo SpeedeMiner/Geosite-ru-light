@@ -264,7 +264,7 @@ def russian_context():
 
 
 def checked_url(url):
-    if any(ord(c) <= 32 or ord(c) >= 127 or c == chr(92) for c in url):
+    if len(url) > 2048 or any(ord(c) <= 32 or ord(c) >= 127 or c == chr(92) for c in url):
         raise ValueError("unsafe redirect URL")
     u = urlsplit(url)
     if (u.scheme != "https" or u.username is not None or u.password is not None
@@ -393,7 +393,8 @@ def probe_seed(host: str, timeout: float) -> tuple[list[str], dict[str, str], by
             next_host = checked_url(url).hostname
             # Never follow a third-party compact target or a shared CDN/parking
             # pivot. Same-host path navigation is not a discovery hop.
-            if next_host != host and (next_host.rsplit(".", 1)[-1] in COMPACT_ROOTS
+            if next_host != host and (any(matches_suffix(host, suffix) for suffix in denylist)
+                    or next_host.rsplit(".", 1)[-1] in COMPACT_ROOTS
                     or any(matches_suffix(next_host, suffix) for suffix in denylist)
                     or excluded_target(next_host)):
                 return result({}, b"", "redirect target excluded from traversal")
@@ -429,6 +430,9 @@ def official_metadata(seed, timeout, cache):
                 if (not isinstance(names, list) or len(names)>100
                         or any(not isinstance(name, str) or not is_valid_seed(name) for name in names)):
                     raise ValueError("invalid cached official document")
+            elif headers.get("status") in ("404", "410"):
+                updates[key] = None
+                continue
             elif body:
                 names = document_hosts(body, kind, url, checked_url)
                 if valid_etag(headers.get("etag")):
@@ -634,16 +638,21 @@ def discover(seeds, prefixes, policy, timeout: float, max_candidates: int,
                 cell["seeds"].add(seed+" ("+group+")")
                 cell["evidence"].add("CT co-SAN with exact verified seed "+seed)
     # Prefer certificate evidence before weak page dependencies.
-    eligible = sorted({name for name in inventory if eligible_target(name) and name not in discovered})
+    eligible = sorted({name for name in inventory if eligible_target(name)})
     eligible = [name for name in eligible if not graph.shared(name)]
     reserved = min(max_inventory_dns, max_dns, max_candidates, len(eligible))
     # No excluded or already routed name may enter the bounded candidate list.
-    ordered = sorted(discovered.items(), key=rank)[:max_candidates-reserved]
-    lookups = [name for name, _ in ordered[:max_dns-reserved]]
     selected, cursor = rotate_inventory(eligible, reserved, discovery_state.get("inventory_cursor", ""))
+    selected_set = set(selected)
+    ordered = sorted(((name, data) for name, data in discovered.items() if name not in selected_set),
+                     key=rank)[:max_candidates-reserved]
+    lookups = [name for name, _ in ordered[:max_dns-reserved]]
     for name in selected:
-        ordered.append((name, {"signals": {"EXTERNAL_INVENTORY"}, "seeds": set(),
-                               "evidence": {"Unreviewed upstream inventory (DNS only)"}}))
+        existing = discovered.get(name, {"signals": set(), "seeds": set(), "evidence": set()})
+        data = {key: set(values) for key, values in existing.items()}
+        data["signals"].add("EXTERNAL_INVENTORY")
+        data["evidence"].add("Unreviewed upstream inventory (DNS only)")
+        ordered.append((name, data))
         lookups.append(name)
     with ThreadPoolExecutor(max_workers=workers) as pool:
         ips_by_name = dict(zip(lookups, pool.map(resolver, lookups)))
@@ -716,9 +725,29 @@ def main() -> int:
         covered = lambda host: any(matches(host, categories[cat]) for cat in ("RU", "BLOCK"))
     discovery_state = {}
     if args.discovery_state and args.discovery_state.is_file():
+        if args.discovery_state.stat().st_size > 2 * 1024 * 1024:
+            raise ValueError("discovery cursor exceeds size limit")
         discovery_state = json.loads(args.discovery_state.read_text())
-        if not isinstance(discovery_state, dict) or not isinstance(discovery_state.get("inventory_cursor", ""), str):
-            raise ValueError("invalid discovery cursor")
+        if not isinstance(discovery_state, dict) or discovery_state.get("schema_version") != 1:
+            raise ValueError("invalid discovery cursor version")
+        cursor = discovery_state.get("inventory_cursor", "")
+        if not isinstance(cursor, str) or (cursor and not is_valid_seed(cursor)):
+            raise ValueError("invalid inventory cursor")
+        for key in ("ct_cursors", "documents"):
+            if not isinstance(discovery_state.get(key, {}), dict):
+                raise ValueError("invalid discovery cursor map")
+        for cursor in discovery_state.get("ct_cursors", {}).values():
+            if (not isinstance(cursor, dict) or
+                    type(cursor.get("entry_id", 0)) is not int or cursor.get("entry_id", 0)<0):
+                raise ValueError("invalid CT watermark")
+        # Drop state for removed seeds; bounded even after years of edits.
+        known = {host for _, host in seeds}
+        discovery_state["ct_cursors"] = {key:value for key,value in discovery_state.get("ct_cursors", {}).items()
+                                          if key in known}
+        keys = {host+path for host in known for path in ("/.well-known/assetlinks.json", "/manifest.json")}
+        discovery_state["documents"] = {key:value for key,value in discovery_state.get("documents", {}).items()
+                                        if key in keys}
+    discovery_state["schema_version"] = 1
     graph = DiscoveryGraph(seeds)
     exclusion_counts = {}; discovery_counts = {}
     rows, errors, successes, total = discover(seeds, prefixes, policy, args.timeout,
@@ -752,7 +781,7 @@ def main() -> int:
         "inventory_prefiltered": len(inventory),
         "inventory_cursor_advanced": not args.no_advance_inventory,
         "discovery_graph": {"nodes": len(graph.nodes), "edges": len(graph.edges)},
-        "inventory_dns_checked": sum(row["signals"] == "EXTERNAL_INVENTORY" for row in rows),
+        "inventory_dns_checked": sum("EXTERNAL_INVENTORY" in row["signals"].split(",") for row in rows),
         "dns_checked": sum(row["dns_checked"] == "yes" for row in rows),
         "errors": errors,
         "ct_warnings": [row for row in errors if row["error"].startswith("CT: ")],
