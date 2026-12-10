@@ -1358,6 +1358,7 @@ jobs:
     timeout-minutes: 8
     permissions:
       contents: read
+      actions: read
     steps:
       - name: Checkout audit tools
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -1376,9 +1377,33 @@ jobs:
         with:
           name: geosite-corporate-audit-input
           path: .corporate-audit-input
+      - name: Restore last trusted discovery cursor
+        id: discovery_restore
+        if: steps.audit_input.outcome == 'success' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          # Cursor artifacts are advisory discovery data, never promotion State.
+          # Select exact immutable artifact ID from main only; PR artifacts
+          # cannot influence a subsequent production discovery cycle.
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=geosite-discovery-state&per_page=100" > "$RUNNER_TEMP/discovery-artifacts.json"
+          artifact="$(jq -r --argjson run "$GITHUB_RUN_ID" '[.artifacts[] | select(.expired == false and .workflow_run.head_branch == "main" and .workflow_run.id != $run)] | sort_by(.created_at,.id) | last | .id // empty' "$RUNNER_TEMP/discovery-artifacts.json")"
+          if [[ -n "$artifact" ]]; then
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact/zip" > "$RUNNER_TEMP/discovery-state.zip"
+            python3 - <<'PY'
+          from pathlib import Path
+          import os, zipfile
+          with zipfile.ZipFile(Path(os.environ["RUNNER_TEMP"]) / "discovery-state.zip") as archive:
+              files = archive.infolist()
+              if len(files) != 1 or files[0].filename != "geosite_RU_discovery_state.json" or not 0 < files[0].file_size <= 2 * 1024 * 1024:
+                  raise ValueError("invalid discovery cursor artifact")
+              Path(files[0].filename).write_bytes(archive.read(files[0]))
+          PY
+          fi
       - name: Generate review-only corporate report
         id: audit_report
-        if: steps.audit_input.outcome == 'success'
+        if: steps.audit_input.outcome == 'success' && (steps.discovery_restore.outcome == 'success' || steps.discovery_restore.outcome == 'skipped')
         continue-on-error: true
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -1405,6 +1430,16 @@ jobs:
           test -s geosite_RU_discovery_review_queue.tsv
           test -s geosite_RU_geoip_upstream.json
 
+      - name: Preserve trusted discovery cursor
+        if: steps.audit_report.outcome == 'success' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: geosite-discovery-state
+          retention-days: 90
+          overwrite: true
+          if-no-files-found: error
+          path: geosite_RU_discovery_state.json
+
       - name: Upload corporate audit evidence
         if: ${{ !cancelled() && steps.audit_input.outcome == 'success' }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -1418,6 +1453,8 @@ jobs:
             geosite_RU_discovery_raw.tsv
             geosite_RU_discovery_review_queue.tsv
             geosite_RU_discovery_status.json
+            geosite_RU_discovery_graph.json
+            geosite_RU_discovery_state.json
             geosite_RU_geoip_upstream.json
             core.txt
             policy.tsv
