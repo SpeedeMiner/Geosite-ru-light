@@ -1406,15 +1406,7 @@ jobs:
           done < <(jq -r '[.[].artifacts[] | select(.expired == false and .workflow_run.head_branch == "main")] | sort_by(.created_at,.id) | reverse | .[] | [.id,.workflow_run.id] | @tsv' "$RUNNER_TEMP/discovery-artifacts.json")
           if [[ -n "$artifact" ]]; then
             gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact/zip" > "$RUNNER_TEMP/discovery-state.zip"
-            python3 - <<'PY'
-          from pathlib import Path
-          import os, zipfile
-          with zipfile.ZipFile(Path(os.environ["RUNNER_TEMP"]) / "discovery-state.zip") as archive:
-              files = archive.infolist()
-              if len(files) != 1 or files[0].filename != "geosite_RU_discovery_state.json" or not 0 < files[0].file_size <= 2 * 1024 * 1024:
-                  raise ValueError("invalid discovery cursor artifact")
-              Path(files[0].filename).write_bytes(archive.read(files[0]))
-          PY
+            python3 tools/discovery_cursor_artifact.py "$RUNNER_TEMP/discovery-state.zip" geosite_RU_discovery_state.json
           fi
       - name: Generate review-only corporate report
         id: audit_report
