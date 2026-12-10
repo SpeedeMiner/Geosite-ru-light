@@ -79,6 +79,20 @@ class WorkflowConcurrencyTest(unittest.TestCase):
         self.assertNotRegex(launcher, r"(?m)^\s+(contents|issues|pull-requests): write$")
 
 
+    def test_cycle_metrics_is_observational(self):
+        block=WORKFLOW.split("  pipeline-metrics:\n",1)[1].split("  schedule-alert:\n",1)[0]
+        self.assertIn("github.ref == 'refs/heads/main'",block)
+        self.assertIn("github.event_name == 'schedule'",block)
+        self.assertIn("needs.weekly-vpn-quarantine.result == 'success'",block)
+        self.assertIn("needs.auto-promotion.result == 'success'",block)
+        self.assertIn("continue-on-error: true",block)
+        self.assertIn("persist-credentials: false",block)
+        self.assertIn("contents: read",block)
+        self.assertIn("actions: read",block)
+        self.assertNotRegex(block,r"(?m)^\s+\w[\w-]*: write$")
+        for forbidden in ("git push","gh workflow run","--apply","publish_geosite"):
+            self.assertNotIn(forbidden,block)
+
     def test_one_time_launcher_shell_syntax(self):
         launcher=(ROOT / ".github/workflows/launch-weekly-rehearsal-2026-12-05.yml").read_text()
         script=textwrap.dedent(launcher.split("        run: |\n",1)[1])

@@ -201,7 +201,7 @@ def evaluate(state, *, plan=None, discovery=None, vpn=None, quarantine=None, pro
         raise ValueError("positive horizon and timezone required")
     out={k:metric() for k in NAMES}
     d=discovery or {}; p=plan or {}; v=vpn or {}
-    out[NAMES[0]]=ratio(d.get("unique_eligible_candidates"),d.get("candidate_observations"),
+    out[NAMES[0]]=ratio(d.get("unique_eligible_candidates") if d.get("collection_state")=="complete" else None,d.get("candidate_observations") if d.get("collection_state")=="complete" else None,
                         scope="normalized discovery observations before policy/deduplication")
     identities=[{str(x[k]) for x in (d,p,v,quarantine or {}) if x.get(k) is not None} for k in ("source_run","source_sha","source_attempt")]
     if any(len(i)>1 for i in identities):

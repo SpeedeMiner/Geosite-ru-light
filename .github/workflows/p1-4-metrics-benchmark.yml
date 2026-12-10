@@ -9,7 +9,7 @@ permissions:
   contents: read
 jobs:
   acceptance:
-    if: github.head_ref == 'feat/p1-4-metrics-schema3-benchmark'
+    if: github.head_ref == 'feat/p1-4-metrics-schema3-benchmark' || github.head_ref == 'feat/p1-4-cycle-metrics-report'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -34,6 +34,7 @@ jobs:
           python -m unittest discover -s tools -p 'test_auto_promotion.py' -v
           python -m unittest discover -s tools -p 'test_persist_domain_verification.py' -v
           python -m unittest discover -s tools -p 'test_audit_pipeline_metrics.py' -v
+          python -m unittest discover -s tools -p 'test_report_cycle_metrics.py' -v
           python -m unittest discover -s tools -p 'test_benchmark_discovery_automation.py' -v
       - name: Five paired offline replays
         run: |
