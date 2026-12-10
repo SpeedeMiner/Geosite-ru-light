@@ -13,6 +13,7 @@ from weekly_vpn_classify import classify, reason_code
 from weekly_vpn_exit_receipt import capture as check, make_receipt, write_receipt
 from weekly_vpn_admission import install_admission_gate, ExitAdmission
 from weekly_vpn_plan import valid_host, compacted, BATCH_SIZE
+from weekly_vpn_jsonl import lines as jsonl_lines, encode as jsonl_encode
 
 def measure(rows, binary, prefixes, tun):
     names = [row["host"] for row in rows]
@@ -43,7 +44,7 @@ def probe_names(names,binary,prefixes,tun,canary=False):
     try:
         run = subprocess.run(args,
                              input=json.dumps(names), text=True, capture_output=True, timeout=26, check=True)
-        obs = [json.loads(line) for line in run.stdout.splitlines()]
+        obs = [json.loads(line) for line in jsonl_lines(run.stdout)]
         if len(obs)!=len(names) or {o["host"] for o in obs}!=set(names):
             raise ValueError("Go probe result partition mismatch")
         counts=combine([o.pop("operation_counts",None) for o in obs])
@@ -166,7 +167,7 @@ def main():
                         verdict=verdict,reason=reason,reason_code=reason_code(obs),tls_trust_store=hop.get("tls_trust_store"),evidence=obs,exit_receipt_sha256=receipt_sha,source_run=os.environ.get("GITHUB_RUN_ID"),
                         source_sha=os.environ.get("GITHUB_SHA"),source_attempt=os.environ.get("GITHUB_RUN_ATTEMPT"))
                     record.update(provenance)
-                    stream.write(json.dumps(record,ensure_ascii=False)+"\n")
+                    stream.write(jsonl_encode(record))
             print("UTLS_BATCH",json.dumps({"requested":len(rows),"completed":len(observations),"http":answered,"asn":asn}),flush=True)
             return {"SOURCE":"vpn_gate","OBSERVED_AT":transport.utc_now(),"TARGET_ID":target["id"],
                 "TARGET_DOMAIN":target["domain"],"DNS_A_RESULT":"BATCH","DNS_A_ADDRESSES":"",
