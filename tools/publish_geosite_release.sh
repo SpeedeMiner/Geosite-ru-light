@@ -275,30 +275,8 @@ jq -e --arg tag "$rolling" --arg title "$rolling_title" --rawfile notes "$tmp/ro
     exit 1
   }
 
-# The CDN is eventually consistent. Spot-check runtime files and the MRS manifest.
-cdn="https://cdn.jsdelivr.net/gh/$GITHUB_REPOSITORY@release"
-sync=false
-check_cdn() {
-  local file
-  for file in "${distribution_checks[@]}"; do
-    curl -fsSL --connect-timeout 6 --max-time 12 "$cdn/$file" -o "$tmp/cdn-asset" || return 1
-    cmp -s "$file" "$tmp/cdn-asset" || return 1
-  done
-}
-if check_cdn; then
-  sync=true
-else
-  for file in "${distribution_checks[@]}"; do
-    curl -fsS --connect-timeout 6 --max-time 15 \
-      "https://purge.jsdelivr.net/gh/$GITHUB_REPOSITORY@release/$file" >/dev/null || true
-  done
-  for attempt in 1 2 3 4 5; do
-    if check_cdn; then sync=true; break; fi
-    if [[ "$attempt" != 5 ]]; then sleep 4; fi
-  done
-fi
-if [[ "$sync" == false ]]; then
-  echo "::warning::CDN DAT/SRS/MRS has not converged. Use the GitHub release or verified raw commit."
-fi
-printf '### Verified GeoSite distribution\n\n- GitHub Release: %s/releases/tag/%s\n- Verified raw commit: `%s`\n- DAT SHA-256: `%s`\n- jsDelivr DAT + SRS/MRS spot checks match: %s\n' \
-  "$repo" "$rolling" "$raw_commit" "$CANDIDATE_SHA" "$sync" >> "$GITHUB_STEP_SUMMARY"
+# Mutable CDN delivery is independently verified against all sealed hashes in
+# post-publish (ordinary publication) or journal completion (promotion).
+# Do not purge fixed URLs here or confuse origin publication with delivery.
+printf '### Verified GeoSite origin\n\n- GitHub Release: %s/releases/tag/%s\n- Verified raw commit: `%s`\n- DAT SHA-256: `%s`\n- CDN delivery: pending independent sealed verification\n' \
+  "$repo" "$rolling" "$raw_commit" "$CANDIDATE_SHA" >> "$GITHUB_STEP_SUMMARY"
