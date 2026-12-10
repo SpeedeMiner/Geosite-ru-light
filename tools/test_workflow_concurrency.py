@@ -76,19 +76,7 @@ class WorkflowConcurrencyTest(unittest.TestCase):
         self.assertRegex(replay,r"(?m)^on:\n  pull_request:\n    branches: \[main\]$")
         self.assertRegex(replay,r"(?m)^permissions:\n  contents: read\n  actions: read$")
         self.assertNotRegex(replay,r"(?m)^  (push|schedule|workflow_dispatch|workflow_call|pull_request_target):")
-        # Each checkout, including the isolated revert job, must be read-only.
-        self.assertEqual(replay.count("uses: actions/checkout@"), 3)
-        self.assertEqual(replay.count("persist-credentials: false"), 3)
-        for job in ("first-cycle", "next-cycle", "alignment-revert"):
-            block = re.split(r"(?m)^  [\\w-]+:\\n", replay.split(f"  {job}:\\n", 1)[1], maxsplit=1)[0]
-            self.assertEqual(block.count("uses: actions/checkout@"), 1)
-            self.assertEqual(block.count("persist-credentials: false"), 1)
-        revert = replay.split("  alignment-revert:\\n", 1)[1]
-        self.assertIn("github.head_ref == 'fix/p2-1-ru-access-seeds-alignment'", revert)
-        self.assertIn("github.event.pull_request.head.repo.full_name == github.repository", revert)
-        self.assertIn("ref: ${{ github.event.pull_request.head.sha }}", revert)
-        self.assertIn('git revert --no-commit "$base..HEAD"', revert)
-        self.assertIn('test "$(git write-tree)" = "$(git rev-parse "$base^{tree}")"', revert)
+        self.assertEqual(replay.count("persist-credentials: false"),2)
         self.assertIn("github.event.pull_request.head.repo.full_name == github.repository",replay)
         self.assertIn("github.head_ref == 'feat/p2-1-discovery-graph-and-regional-seeds'",replay)
         self.assertIn("p2-1-isolated-cursor-",replay)

@@ -93,16 +93,17 @@ class CorporateDiscoveryTests(unittest.TestCase):
         }
         self.assertTrue(removed.isdisjoint(hosts))
         self.assertFalse(any(group.startswith(("BY ", "KZ ")) for group, _ in seeds))
+        self.assertFalse(any(host.startswith("www.") for host in hosts))
         for host in hosts:
             self.assertFalse(mod.excluded_target(host), host)
             for banned in ("habr.com", "4pda.to", "stream.kick.com"):
                 self.assertFalse(host == banned or host.endswith("." + banned)
                                  or banned.endswith("." + host), host)
-        self.assertEqual(hosts["www.cdek.ru"], "CDEK")
+        self.assertEqual(hosts["cdek.ru"], "CDEK")
         self.assertEqual(hosts["rutube.ru"], "RUTUBE")
-        self.assertEqual(hosts["www.nspk.ru"], "NSPK")
+        self.assertEqual(hosts["nspk.ru"], "NSPK")
         self.assertEqual(hosts["saby.ru"], "Saby")
-        self.assertEqual(hosts["www.basealt.ru"], "BaseALT")
+        self.assertEqual(hosts["basealt.ru"], "BaseALT")
         self.assertEqual(hosts["astralinux.ru"], "Astra Linux")
         self.assertEqual(hosts["disk.yandex.ru"], "Yandex")
         self.assertEqual(hosts["api.disk.yandex.net"], "Yandex")
