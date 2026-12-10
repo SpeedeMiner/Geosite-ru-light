@@ -10,7 +10,7 @@ def job(name):
 
 class MaintenanceWorkflowTests(unittest.TestCase):
     def test_read_only_research(self):
-        for name in ("official-endpoints","maintenance-dossier"):
+        for name in ("official-endpoints","maintenance-dossier","maintenance-rehearsal"):
             body=job(name)
             self.assertIn("contents: read",body)
             self.assertNotIn("contents: write",body)
@@ -19,6 +19,16 @@ class MaintenanceWorkflowTests(unittest.TestCase):
             self.assertIn("persist-credentials: false",body)
         self.assertIn("audit_arpa_inventory.py",job("build"))
         self.assertIn("geosite-arpa-inventory-",job("build"))
+
+    def test_rehearsal_never_calls_writer(self):
+        body=job("maintenance-rehearsal")
+        self.assertIn("github.event_name == 'pull_request'",body)
+        self.assertIn("rehearse_maintenance_dossier.py",body)
+        self.assertIn("geosite-maintenance-rehearsal-",body)
+        self.assertNotIn("publish_maintenance_prs.py publish",body)
+        self.assertNotIn("git push",body)
+        for suite in ("test_publish_weekly_review.py","test_workflow_concurrency.py","test_promotion_workflow.py","test_recovery_workflow.py"):
+            self.assertIn(suite,body)
 
     def test_writer_separate_schedule_only(self):
         body=job("maintenance-draft")

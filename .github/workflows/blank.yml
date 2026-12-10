@@ -1712,6 +1712,54 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
 
+  maintenance-rehearsal:
+    # Same-repository PR acceptance only; synthetic State is never scheduled evidence.
+    needs: [build, weekly-vpn-kit, official-endpoints]
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && needs.build.result == 'success' && needs.weekly-vpn-kit.result == 'success' && needs.official-endpoints.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: geosite-maintenance-rolling-${{ github.run_attempt }}
+          path: anchors
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: geosite-official-endpoints-${{ github.run_attempt }}
+          path: official
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: weekly-vpn-toolkit-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/vpn-kit
+      - name: Rehearse bound dossier generation (never publish)
+        env:
+          VPN_KIT_SHA256: ${{ needs.weekly-vpn-kit.outputs.manifest_sha256 }}
+          OFFICIAL_ROLLING_SHA: ${{ needs.build.outputs.rolling_sha }}
+        run: |
+          set -euo pipefail
+          python3 tools/weekly_vpn_toolkit.py verify-wheelhouse "$RUNNER_TEMP/vpn-kit"
+          python3 -m venv "$RUNNER_TEMP/maintenance"
+          "$RUNNER_TEMP/maintenance/bin/pip" --isolated install --no-index --find-links "$RUNNER_TEMP/vpn-kit/wheelhouse" --only-binary=:all: 'dnspython==2.7.0' 'publicsuffix2==2.20191221'
+          "$RUNNER_TEMP/maintenance/bin/python" tools/rehearse_maintenance_dossier.py anchors/geosite-ru-released.dat official/official-endpoints.json maintenance-rehearsal
+      - name: Required regression suites
+        run: |
+          python3 -m unittest discover -s tools -p 'test_publish_weekly_review.py'
+          python3 -m unittest discover -s tools -p 'test_workflow_concurrency.py'
+          python3 -m unittest discover -s tools -p 'test_promotion_workflow.py'
+          python3 -m unittest discover -s tools -p 'test_recovery_workflow.py'
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: geosite-maintenance-rehearsal-${{ github.run_attempt }}
+          path: maintenance-rehearsal/
+          if-no-files-found: error
+          retention-days: 30
+
   maintenance-dossier:
     # Assemble evidence without GitHub write permissions. Failure never authorizes a policy change.
     needs: [build, weekly-vpn-kit, weekly-vpn-quarantine, auto-promotion, official-endpoints]

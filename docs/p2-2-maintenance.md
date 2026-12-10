@@ -27,3 +27,5 @@ The manual lane also suppresses DIRECT reasons during a trusted full manual rehe
 ## Final v1 CI and bound-artifact rehearsal
 
 Run 48537844112: 526 tests (one skipped), build, registry and publication guards successful. Eight of ten sources healthy, Payselection SDK contributed three Level 0 candidates. Bind endpoint research to exact SHA, run, attempt and event; verify all candidate provenance against the current source registry. A separate PR-only rehearsal uses the actual rolling DAT and actual endpoint artifact plus explicitly synthetic empty schema-3 State. It checks tamper rejection and cannot create a production Draft or live registration claims. Scheduled acceptance remains distinct.
+
+The new `maintenance-rehearsal` PR job uses the sealed wheelhouse, explicitly runs the four required regression suites, and uploads the separate `geosite-maintenance-rehearsal` artifact. No GitHub write permissions or token passed to the rehearsal; production draft job remains schedule-only.
