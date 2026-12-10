@@ -2,6 +2,7 @@
 from datetime import date, datetime, timedelta, timezone
 from hashlib import sha256
 from urllib.parse import urlsplit
+from ipaddress import ip_address
 import re
 from parking_fingerprints import REGISTRY_PATH, confirmed_parked, hop_signals, entries
 from weekly_vpn_classify import classify, valid_tls_trust
@@ -116,3 +117,35 @@ def validate_parking(row,verify):
         raise ValueError("invalid parking shadow state")
     if status=="ready_for_parked_exclusion" and (len(rs)!=3 or utc(rs[-1]["checked_at"])-utc(rs[0]["checked_at"])<timedelta(days=7)):
         raise ValueError("premature parking readiness")
+    if "parking_scope" in row and (status!="ready_for_parked_exclusion" or not valid_scope(row)):
+        raise ValueError("invalid or stale parking scope")
+
+def valid_scope(row, *, root_for=None):
+    """Check current registry identity; registration is NOT parking evidence."""
+    try:
+        scope=row["parking_scope"]
+        reg=scope["registration"]
+        host=row["domain"]
+        root=reg["registrable_domain"]
+        if (scope["cycle_key"]!=row["cycle_key"] or str(scope["run_id"])!=str(row["last_run_id"])
+                or reg["status"]!="registered" or not isinstance(root,str)
+                or not (root==host or host.endswith("."+root))
+                or (root_for is not None and root_for(host)!=root)):
+            return False
+        dns=reg["dns"]
+        if dns["status"]!="delegated" or not isinstance(dns["answers"],list) or not dns["answers"]:
+            return False
+        if any(a.get("rcode")=="NXDOMAIN" for a in dns["answers"]):
+            return False
+        if not any(a.get("rcode")=="NOERROR" and a.get("ns") and
+                   ip_address(a["ip"]).is_global and not ip_address(a["ip"]).is_multicast and
+                   (a.get("ns_referral") is True or a.get("aa") is True)
+                   for a in dns["answers"] if a.get("ip")):
+            return False
+        rdap=reg["rdap"]
+        u=urlsplit(rdap["url"])
+        return (rdap["status"]=="registered" and rdap["http"]==200 and u.scheme=="https" and
+                bool(u.hostname) and u.username is None and u.password is None and
+                u.port in (None,443) and u.path.rstrip("/").endswith("/domain/"+root) and not u.query and not u.fragment)
+    except (KeyError,ValueError,TypeError,AttributeError):
+        return False

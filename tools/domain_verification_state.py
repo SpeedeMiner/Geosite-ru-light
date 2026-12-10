@@ -10,7 +10,7 @@ from pathlib import Path
 from weekly_vpn_plan import valid_host, compacted, DAILY_CANDIDATE_CAP, DAILY_PLAN_CAP
 from weekly_vpn_classify import SUCCESS, FAILURE, PROHIBITED, DEGRADED
 from weekly_run import weekly_report, ANCHOR
-from parking_lifecycle import update_parking, validate_parking
+from parking_lifecycle import update_parking, validate_parking, valid_scope
 from weekly_vpn_evidence_contract import VERSION as EVIDENCE_VERSION
 
 SOURCE={"weekly_unknown":"unknown_rotation","weekly_delta":"external_candidate",
@@ -243,7 +243,7 @@ def baseline(row):
 REGISTRATION_DOMAIN_TIMEOUT = 45
 REGISTRATION_BUDGET = 360
 
-def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,clock=time.monotonic,registration_batch=None,seeds=None,traffic=None):
+def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,clock=time.monotonic,registration_batch=None,parking_scope_batch=None,seeds=None,traffic=None):
     if workers<1 or workers>4 or budget<0:
         raise ValueError("invalid registration budget")
     # A complete trusted schedule run only. No credit from a manual run,
@@ -412,7 +412,7 @@ def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,cloc
         if bad:
             receipts=previous.get("failure_receipts",[]) if continuous and previous else []
             row["failure_receipts"]=(receipts+[cycle])[-(4 if daily and is_published else 3):]
-        update_parking(row, previous, cycle, eligible=(daily and is_published and not early
+        update_parking(row, previous, cycle, eligible=(daily and report.get("event")=="schedule" and is_published and not early
                        and values=={"PARKED"} and not r.get("contradictory")
                        and type(report.get("evidence_contract")) is int and report["evidence_contract"]==EVIDENCE_VERSION
                        and bool(SHA.fullmatch(str(report.get("plan_sha256",""))))),
@@ -496,6 +496,24 @@ def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,cloc
                 wave=due[start:start+workers]
                 for host,result in zip(wave,pool.map(registration,wave)):
                     record_registration(host,result)
+    # Spend only unused registration budget, never starve unregistered checks.
+    # Scope is current-day only and only exact Full rules can qualify.
+    if daily and parking_scope_batch is not None and report.get("event")=="schedule" and deadline-clock()>=REGISTRATION_DOMAIN_TIMEOUT+2:
+        scope_hosts=sorted(h for h,row in out["domains"].items() if
+            row.get("quarantine_status")=="ready_for_parked_exclusion" and row.get("rule_type")=="full:"
+            and row.get("cycle_key")==week.isoformat() and row.get("last_run_id")==run
+            and not row.get("parking_scope"))[:10]
+        if scope_hosts:
+            results=parking_scope_batch(scope_hosts,budget=max(0,deadline-clock()))
+            for h in scope_hosts:
+                if h not in results:
+                    continue
+                row=out["domains"][h]
+                row["parking_scope"]=dict(cycle_key=week.isoformat(),run_id=run,registration=results[h])
+                if not valid_scope(row):
+                    row.pop("parking_scope")
+                elif h not in changed:
+                    changed.append(h)
     if (changed or (daily and out.get("daily_plan")!=state.get("daily_plan"))) and ("research_queue" in report or "research_queue" in out):
         queue=report.get("research_queue",out.get("research_queue",{}))
         if not isinstance(queue,dict) or len(queue)>2000 or any(not valid_host(h) or compacted(h) for h in queue):

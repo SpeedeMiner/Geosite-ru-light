@@ -269,7 +269,7 @@ def whois(root):
         return {"status":"inconclusive"}
 
 def check(host, *, root_for=registrable, dns_check=parent_dns, rdap_check=rdap,
-          whois_check=whois, services_for=bootstrap):
+          whois_check=whois, services_for=bootstrap, require_registry=False):
     try:
         root=root_for(host)
     except Exception as exc:
@@ -280,7 +280,14 @@ def check(host, *, root_for=registrable, dns_check=parent_dns, rdap_check=rdap,
     try:
         result["dns"]=dns_check(root)
         if result["dns"].get("status")=="delegated":
-            result["status"]="registered"
+            if not require_registry:
+                result["status"]="registered"
+                return result
+            # A parking retirement requires fresh registry identity as well
+            # as parent delegation. Never infer absence or expiry here.
+            result["rdap"]=rdap_check(root,services_for())
+            if result["rdap"].get("status")=="registered":
+                result["status"]="registered"
             return result
         if result["dns"].get("status")!="absent":
             return result
@@ -297,7 +304,7 @@ def check(host, *, root_for=registrable, dns_check=parent_dns, rdap_check=rdap,
         result["error"]=type(exc).__name__
     return result
 
-def batch(hosts, *, budget=BATCH_BUDGET, domain_timeout=DOMAIN_TIMEOUT):
+def batch(hosts, *, budget=BATCH_BUDGET, domain_timeout=DOMAIN_TIMEOUT, require_registry=False):
     """One process, one bootstrap/PSL load, one result per original host."""
     hosts=list(dict.fromkeys(hosts))
     if len(hosts)>MAX_BATCH_HOSTS or not 0<budget<=BATCH_BUDGET or not 0<domain_timeout<=DOMAIN_TIMEOUT:
@@ -338,7 +345,7 @@ def batch(hosts, *, budget=BATCH_BUDGET, domain_timeout=DOMAIN_TIMEOUT):
                 try:
                     with wall_limit(domain_timeout,RegistryDeadline()):
                         result=check(root,root_for=lambda _:root,dns_check=parent_dns,
-                                     rdap_check=rdap,whois_check=whois,services_for=services_for)
+                                     rdap_check=rdap,whois_check=whois,services_for=services_for,require_registry=require_registry)
                 except RegistryDeadline:
                     result={"status":"inconclusive","registrable_domain":root,"reason":"registration_domain_deadline"}
                 for host in group:
@@ -353,6 +360,7 @@ def main():
     p.add_argument("domain",nargs="?")
     p.add_argument("--batch",action="store_true",help="read newline-separated hosts from stdin or --input")
     p.add_argument("--input",type=Path)
+    p.add_argument("--parking-scope",action="store_true",help="require independent RDAP identity even for delegated names")
     p.add_argument("--budget",type=float,default=BATCH_BUDGET)
     a=p.parse_args()
     if a.batch:
@@ -366,13 +374,13 @@ def main():
         if len(raw)>16384:
             p.error("registration batch input too large")
         hosts=[h.strip() for h in raw.splitlines() if h.strip()]
-        print(json.dumps(batch(hosts,budget=a.budget),indent=2,sort_keys=True))
+        print(json.dumps(batch(hosts,budget=a.budget,require_registry=a.parking_scope),indent=2,sort_keys=True))
     else:
         if not a.domain or a.input:
             p.error("a domain or --batch is required")
         try:
             with wall_limit(DOMAIN_TIMEOUT,RegistryDeadline()):
-                result=check(a.domain)
+                result=check(a.domain,require_registry=a.parking_scope)
         except RegistryDeadline:
             result={"status":"inconclusive","reason":"registration_domain_deadline"}
         print(json.dumps(result,indent=2))

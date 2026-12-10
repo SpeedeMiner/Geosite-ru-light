@@ -2,7 +2,7 @@
 from hashlib import sha256
 from pathlib import Path
 from domain_verification_state import published, verified_cycle
-from parking_lifecycle import consecutive
+from parking_lifecycle import consecutive, valid_scope
 from retired_domains import canonical, conflicts, proposal, validate
 from routing_assertions import matches
 
@@ -46,6 +46,8 @@ def shadow_plan(state,categories,reviews,banned,registry,cycle,*,golden=(),root_
             reason="parking_registrable_scope_unknown"
         elif conflicts(registry,"full:"+host):
             reason="parking_registry_conflict"
+        elif not valid_scope(row,root_for=root_for):
+            reason="parking_scope_requires_fresh_dns_and_rdap"
         else:
             provenance=sources(host)
             if not provenance:
@@ -53,9 +55,9 @@ def shadow_plan(state,categories,reviews,banned,registry,cycle,*,golden=(),root_
         if reason:
             holds.append({"host":host,"reason":reason})
             continue
-        evidence=sha256(canonical(receipts)).hexdigest()
+        evidence=sha256(canonical(dict(cycles=receipts,scope=row["parking_scope"]))).hexdigest()
         entry=proposal(host,"full:"+host,cycle,evidence,provenance)
         proposals.append(dict(host=host,rule=entry["rule"],state_row_sha256=sha256(canonical(row)).hexdigest(),
-                              cycles=receipts,registry_entry=entry,
+                              cycles=receipts,scope=row["parking_scope"],registry_entry=entry,
                               decision="shadow_only_pending_scope_and_transaction_acceptance"))
     return dict(proposals=proposals,holds=holds,authorization=False)

@@ -66,7 +66,7 @@ def bounded_check(host):
     except (OSError,ValueError,subprocess.SubprocessError):
         return {"status":"inconclusive","reason":"registration_deadline_or_error"}
 
-def bounded_batch(hosts, *, budget=REGISTRATION_BUDGET):
+def bounded_batch(hosts, *, budget=REGISTRATION_BUDGET, parking_scope=False):
     # One credential-stripped worker. Reserve time for process startup/JSON
     # serialization; incomplete roots remain queued in State.
     if not hosts:
@@ -76,7 +76,7 @@ def bounded_batch(hosts, *, budget=REGISTRATION_BUDGET):
     env={k:v for k,v in os.environ.items() if k not in ("GH_TOKEN","GITHUB_TOKEN","GH_ENTERPRISE_TOKEN","GITHUB_ENTERPRISE_TOKEN")}
     try:
         result=subprocess.run([sys.executable,str(Path(__file__).with_name("check_domain_registration.py")),
-                               "--batch","--budget",str(max(0.001,budget-2))],
+                               "--batch","--budget",str(max(0.001,budget-2))]+(["--parking-scope"] if parking_scope else []),
                               input="\n".join(hosts)+"\n",capture_output=True,text=True,check=True,timeout=budget,env=env)
         data=json.loads(result.stdout)
         if not isinstance(data,dict) or set(data)!=set(hosts):
@@ -178,6 +178,7 @@ def prepare(report_path,out,summary,receipt,*,require_current=False):
     policy_root=Path(__file__).resolve().parent.parent
     seeds={h for _,h in load_seeds(policy_root/"data/corporate_discovery_seeds.tsv")}
     next_state,changed=update(previous,report,bounded_check,registration_batch=bounded_batch,
+                              parking_scope_batch=lambda hosts,**kw: bounded_batch(hosts,parking_scope=True,**kw),
                               seeds=seeds,traffic=traffic_candidates(policy_root))
     data=json.dumps(next_state,indent=2,sort_keys=True)+"\n"
     out.write_text(data)

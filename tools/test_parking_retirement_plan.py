@@ -16,6 +16,10 @@ class ParkingPlanTest(unittest.TestCase):
         r.update(domain=host,rule_type="full:",source="unknown_rotation",
                  published_rule=True,consecutive_success_cycles=0,consecutive_failure_cycles=0,
                  last_checked_at=r["parking_last_seen_at"])
+        r["parking_scope"]=dict(cycle_key=r["cycle_key"],run_id=r["last_run_id"],registration=dict(
+            registrable_domain="example.net",status="registered",
+            dns=dict(status="delegated",answers=[dict(ns="ns.test.net",ip="1.1.1.1",rcode="NOERROR",ns_referral=True)]),
+            rdap=dict(status="registered",http=200,url="https://rdap.example.net/domain/example.net")))
         s=dict(schema_version=2,domains={host:r})
         cats={k:dict(domain=[],domain_suffix=[]) for k in CATEGORIES}
         cats["RU"]["domain"]=[host,"api."+host]
@@ -49,3 +53,12 @@ class ParkingPlanTest(unittest.TestCase):
         self.assertFalse(self.plan(s,c)["proposals"])
         s["domains"][h]["cycle_key"]="2026-12-18"
         self.assertEqual(self.plan(s,c)["holds"][0]["reason"],"parking_stale_cycle")
+
+    def test_scope_requires_fresh_independent_registry(self):
+        s,c,h=self.fixture()
+        r=s["domains"][h]
+        r["parking_scope"]["registration"].pop("rdap")
+        self.assertEqual(self.plan(s,c)["holds"][0]["reason"],"parking_scope_requires_fresh_dns_and_rdap")
+        s,c,h=self.fixture()
+        s["domains"][h]["parking_scope"]["cycle_key"]="2026-12-18"
+        self.assertFalse(self.plan(s,c)["proposals"])
