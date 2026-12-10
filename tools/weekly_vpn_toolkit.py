@@ -68,7 +68,10 @@ def context(env=None):
                 requirements=identity(REQUIREMENTS),
                 parking_registry=identity(Path("data/parking-fingerprints.json")),
                 parking_matcher=identity(Path("tools/parking_fingerprints.py")),
-                parking_lifecycle=identity(Path("tools/parking_lifecycle.py")))
+                parking_lifecycle=identity(Path("tools/parking_lifecycle.py")),
+                retirement_registry=identity(Path("data/retired-domains.json")),
+                retirement_monitor=identity(Path("tools/parking_monitor.py")),
+                retirement_recovery=identity(Path("tools/parking_recovery.py")))
 
 
 def inventory(directory, *, sealed):

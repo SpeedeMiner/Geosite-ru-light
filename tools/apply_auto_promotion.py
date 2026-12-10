@@ -231,7 +231,7 @@ def reconcile_receipts(base,state):
     """
     usage={}
     from parking_monitor import historical_row
-    retirement_entries={}; recovery_events={}; generations={}; seen_retirement_ids=set()
+    recovery_events={}; generations={}; seen_retirement_ids=set()
     paths=git("ls-tree","-r","--name-only",base,"--",RECEIPT_DIR).splitlines()
     for path in paths:
         if not re.fullmatch(re.escape(RECEIPT_DIR)+r"/[0-9a-f]{40}\.json",path):

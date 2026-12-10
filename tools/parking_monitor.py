@@ -55,7 +55,9 @@ def due_hosts(registry,state,exact,roots,archive,day,*,allowed,limit=CAP):
                 continue
             due=date.fromisoformat(entry["history"][0]["restored_on"])+timedelta(days=1)
         elif prior.get("source")==COHORT:
-            due=date.fromisoformat(prior["cycle_key"])+timedelta(days=9)
+            # Do not saturate the ten-slot lane with permanently healthy
+            # hosts. Parking streaks retain their exact nine-day cadence.
+            due=date.fromisoformat(prior["cycle_key"])+timedelta(days=9 if prior.get("parking_receipts") else 90)
         elif not prior:
             due=date.min
         else:
