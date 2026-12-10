@@ -15,7 +15,7 @@ from weekly_vpn_classify import SUCCESS, FAILURE, PROHIBITED
 
 from build_geosite_srs import parse_dat
 from routing_assertions import matches
-from weekly_vpn_plan import valid_host, compacted, BATCH_SIZE, DAILY_CANDIDATE_CAP, DAILY_PLAN_CAP
+from weekly_vpn_plan import valid_host, compacted, BATCH_SIZE, DAILY_CANDIDATE_CAP, DAILY_PLAN_CAP, reviewed_weekly_holds
 from weekly_run import weekly_report, manual_full
 from weekly_vpn_partition import POLICY, balanced_batches, FIELDS
 from persist_domain_verification import REF, remote_sha, git, load_state, BOT, MESSAGE
@@ -128,7 +128,7 @@ def core_snapshot(folder):
         raise ValueError("corporate prefix count mismatch")
     return proof
 
-def augment(manifest,categories,reviews,excluded,state,new,*,fresh=False,pilot=False,retirement_registry=None,health=None):
+def augment(manifest,categories,reviews,excluded,state,new,*,fresh=False,pilot=False,retirement_registry=None,health=None,manual_holds=()):
     queue=dict(state.get("research_queue",{}))
     if not isinstance(queue,dict) or len(queue)>MAX_QUEUE:
         raise ValueError("invalid research backlog")
@@ -177,8 +177,31 @@ def augment(manifest,categories,reviews,excluded,state,new,*,fresh=False,pilot=F
                 if cohort:
                     targets.setdefault(h,dict(host=h,cohort=cohort,type=prior["rule_type"].rstrip(":"),rule=h,
                         url="https://"+h+"/",markers="",source="U1/U2 revival"))
+    manual_holds=set(manual_holds)
+    manual_context=daily and (manifest.get("event")=="schedule" or
+                              (manifest.get("event")=="workflow_dispatch" and manifest.get("full_weekly_run") is True))
+    if manual_context:
+        # The Go list is the authoritative cohort. A same-name delta must not
+        # silently replace a checked-in non-import decision with DIRECT evidence.
+        for h in manual_holds & set(targets) - archive:
+            if targets[h]["cohort"]!="weekly_unknown":
+                targets[h].update(cohort="weekly_hold",type="domain",rule=h)
+    def explicit_hold(host,row):
+        # Only current reviewed HOLD entries in a trusted scheduled plan.
+        # Reject, protected categories, compact roots and retired names remain blocked.
+        if not (manual_context and row["cohort"]=="weekly_hold"
+                and (host in manual_holds or reviews.get(host)=="hold")
+                and reviews.get(host)!="reject" and host not in archive and not terminal(host)):
+            return False
+        if retirement_registry and host in retirement_registry["domains"]:
+            return False
+        if any(status=="reject" and (host==name or host.endswith("."+name)) for name,status in reviews.items()):
+            return False
+        return not forbidden(host,categories,{h:s for h,s in reviews.items() if h!=host},excluded)
     def admissible(host,row):
-        if blocked(host):
+        if manual_context and host in manual_holds and row["cohort"]!="weekly_unknown" and not explicit_hold(host,row):
+            return False
+        if blocked(host) and not explicit_hold(host,row):
             if not (row["cohort"]=="weekly_unknown" and domains.get(host,{}).get("quarantine_status")=="evicted"
                     and not forbidden(host,categories,reviews,excluded)):
                 return False
@@ -191,6 +214,12 @@ def augment(manifest,categories,reviews,excluded,state,new,*,fresh=False,pilot=F
             # redundant, but a covered UNKNOWN is the point of the audit.
             return host in (exact if row["type"]=="full" else suffix)
         if daily:
+            if explicit_hold(host,row) and host not in pending and prior.get("last_status") in SUCCESS:
+                from domain_verification_state import streak
+                receipts=streak(prior,"success_receipts",2,1,SUCCESS,True,daily=True)
+                if (receipts and all(c.get("manual_hold") is True and c.get("reasons")==[] for c in receipts)
+                        and 0<=(date.fromisoformat(cycle_key)-date.fromisoformat(prior["cycle_key"])).days<7):
+                    return False
             if prior.get("vpn_suspended") and not revived(prior,health.get(host,{})):
                 return False
             if (host not in pending and not prior.get("vpn_suspended") and prior.get("next_check_after")
@@ -205,7 +234,8 @@ def augment(manifest,categories,reviews,excluded,state,new,*,fresh=False,pilot=F
         return (0 if prior.get("consecutive_success_cycles")==1 else 1,
                 prior.get("cycle_key") or prior.get("last_week_key",""),host)
     selected=[h for h in sorted(queue,key=rank)
-              if admissible(h,{"cohort":"corporate_audit"})
+              if not (manual_context and h in manual_holds)
+              and admissible(h,{"cohort":"corporate_audit"})
               and (queue[h]["reasons"] or not credited_measurement(domains.get(h,{}))
                    or "ru_asn_ip" in prior_direct_reasons(domains.get(h,{})))]
     if not daily:
@@ -221,7 +251,12 @@ def augment(manifest,categories,reviews,excluded,state,new,*,fresh=False,pilot=F
                            direct_reasons=metadata["reasons"],research=metadata)
     for host,row in targets.items():
         row["published_rule"]=(row["cohort"]=="weekly_unknown" and host in (exact if row["type"]=="full" else suffix))
-        if row["cohort"]=="weekly_delta" and fresh and row.get("source")!="retry omitted VPN shard":
+        if explicit_hold(host,row):
+            row["source"]="manual hold review only"
+            row["direct_reasons"]=[]
+            if host in queue:
+                row["research"]=queue[host]
+        elif row["cohort"]=="weekly_delta" and fresh and row.get("source")!="retry omitted VPN shard":
             row["direct_reasons"]=["trusted_external_ru_feed"]
         else:
             row.setdefault("direct_reasons",[])
@@ -229,7 +264,7 @@ def augment(manifest,categories,reviews,excluded,state,new,*,fresh=False,pilot=F
     # actually discovered a DIRECT reason. Do not confuse UNKNOWN liveness
     # rotation (which never requires promotion reasons) with diagnostics.
     targets={h:row for h,row in targets.items()
-             if row["cohort"]=="weekly_unknown" or h in pending or row.get("source")=="U1/U2 revival" or row["direct_reasons"]
+             if row["cohort"]=="weekly_unknown" or h in pending or row.get("source") in {"U1/U2 revival","manual hold review only"} or row["direct_reasons"]
              or not credited_measurement(domains.get(h,{}))
              or "ru_asn_ip" in prior_direct_reasons(domains.get(h,{}))}
     # Recovery consumes the existing candidate budget, not extra probes.
@@ -285,11 +320,11 @@ def augment(manifest,categories,reviews,excluded,state,new,*,fresh=False,pilot=F
         # confirmation; the rest advances oldest/unmeasured candidates.
         confirm={h for h in candidates-set(monitor)-set(recovery) if domains.get(h,{}).get("cycle_key")==yesterday
                        and domains[h].get("consecutive_success_cycles")==1
-                       and prior_direct_reasons(domains[h]) &
-                           (set(targets[h]["direct_reasons"])|{"ru_asn_ip"})}
+                       and (targets[h].get("source")=="manual hold review only" or
+                            prior_direct_reasons(domains[h]) & (set(targets[h]["direct_reasons"])|{"ru_asn_ip"}))}
         # Store first-seen dates even for deferred base candidates; no
         # promotion authority or liveness data is attached to this map.
-        seen={h:v for h,v in seen.items() if not blocked(h) and not covered(h) and (h in queue or h in domains or h in pending or h in candidates)} | {h:oldest_date(h,targets[h],domains.get(h,{}),seen,day).isoformat()
+        seen={h:v for h,v in seen.items() if (not blocked(h) or (h in candidates and explicit_hold(h,targets[h]))) and not covered(h) and (h in queue or h in domains or h in pending or h in candidates)} | {h:oldest_date(h,targets[h],domains.get(h,{}),seen,day).isoformat()
               for h in sorted(candidates)}
         # Keep only pending first-observation metadata, not a second history.
         # Legacy day-only scheduler entries are not fabricated into timestamps.
@@ -403,7 +438,7 @@ def main():
                         (state["domains"][h].get("source")=="published_parking"
                          and not state["domains"][h].get("parking_receipts")))]
         health=cheap_health(rotating_slice(suspended,day,HEALTH_LIMIT)+rotating_slice(published,day,PUBLISHED_LIMIT),counters=prescreen_counts)
-    out=augment(manifest,categories,reviews,excluded,state,new,fresh=a.fresh,pilot=a.pilot,retirement_registry=registry,health=health)
+    out=augment(manifest,categories,reviews,excluded,state,new,fresh=a.fresh,pilot=a.pilot,retirement_registry=registry,health=health,manual_holds=reviewed_weekly_holds())
     if a.calibration_pilot or a.russian_ca_pilot:
         if not a.pilot or os.environ.get("GITHUB_EVENT_NAME")!="pull_request":
             raise ValueError("calibration targets restricted to read-only PR pilot")

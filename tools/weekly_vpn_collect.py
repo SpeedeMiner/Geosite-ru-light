@@ -16,6 +16,7 @@ from weekly_vpn_plan import valid_host
 from urllib.parse import urlsplit
 from pathlib import Path
 from parking_lifecycle import observation
+from maintenance_closure import observation as closure_observation
 
 # Only known machine codes, not arbitrary remote error text, URLs or bodies.
 ERROR_CODES=set("""dns_timeout dns_nxdomain dns_no_answer dns_error dns_no_public_address
@@ -287,12 +288,23 @@ def collect(plan, results, *, require_current=False, strict_all_shards=False):
                     parking=observation(obs)
                     if parking is not None:
                         proof[asn]["parking"]=parking
+                if (strict and manifest.get("event")=="schedule" and not inconsistent
+                        and values=={"UNKNOWN"} and expected[host].get("published_rule") is True):
+                    closure=closure_observation(obs)
+                    if closure is not None:
+                        proof[asn]["service_closed"]=closure
         reasons=list(expected[host].get("direct_reasons",[]))
-        if proof and all(x["ru_core"] for x in proof.values()):
+        if expected[host].get("source")=="manual hold review only":
+            # Manual liveness observations cannot become DIRECT evidence.
+            reasons=[]
+        elif proof and all(x["ru_core"] for x in proof.values()):
             reasons.append("ru_asn_ip")
         if not (complete and len(values)==1 and values<=SUCCESS and all(x["dns"] and x["tls"] for x in proof.values())):
             reasons=[]
+        manual_hold=(strict and manifest.get("event")=="schedule" and expected[host]["cohort"]=="weekly_hold"
+                     and expected[host].get("source")=="manual hold review only")
         rows.append(dict(host=host, cohort=expected[host]["cohort"], status=status,
+                         **({"manual_hold":True} if manual_hold else {}),
                          cycle_evidence=proof,direct_reasons=sorted(set(reasons)),
                          published_rule=expected[host].get("published_rule") is True,
                          research=expected[host].get("research"),core_snapshot=core,

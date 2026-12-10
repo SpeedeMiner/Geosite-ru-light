@@ -1,5 +1,7 @@
 import unittest
-from benchmark_geosite_pipeline import summary,equal_outputs
+from benchmark_geosite_pipeline import summary,equal_outputs,validate_baseline,POLICY_PATHS
+from unittest.mock import patch
+from pathlib import Path
 
 
 class BenchmarkTest(unittest.TestCase):
@@ -17,3 +19,19 @@ class BenchmarkTest(unittest.TestCase):
         for rows in ({},{"dat":"def"},{"dat":"abc","extra":"def"}):
             with self.subTest(rows=rows),self.assertRaisesRegex(ValueError,"output mismatch"):
                 equal_outputs({"dat":"abc"},rows)
+
+    def test_baseline_exact_merge_parent_and_policy_equality(self):
+        base="a"*40
+        head="b"*40
+        other="c"*40
+        with patch("benchmark_geosite_pipeline.git",side_effect=[base,base+" "+other,""]) as git:
+            validate_baseline(Path("."),base,head)
+            self.assertEqual(git.call_args.args, (Path("."),"diff","--name-only",base,head,"--",*POLICY_PATHS))
+        with patch("benchmark_geosite_pipeline.git",side_effect=[base,other+" "+base]):
+            with self.assertRaisesRegex(ValueError,"first parent"):
+                validate_baseline(Path("."),base,head)
+        with patch("benchmark_geosite_pipeline.git",side_effect=[base,base+" "+other,"internal/ruretired/parked.go"]):
+            with self.assertRaisesRegex(ValueError,"policy inputs differ"):
+                validate_baseline(Path("."),base,head)
+        with self.assertRaisesRegex(ValueError,"invalid benchmark base SHA"):
+            validate_baseline(Path("."),"main",head)

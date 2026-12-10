@@ -291,7 +291,7 @@ jobs:
           echo "Filter compiled and policy-tested successfully."
 
       - name: Shadow State codec round-trip against pinned historical State
-        if: github.event_name == 'pull_request' && ((github.head_ref == 'integration/r10-build-core' || github.head_ref == 'integration/r10-observability') || github.head_ref == 'integration/r10-vpn-state' || github.head_ref == 'feat/r7-lossless-state-codec' || github.head_ref == 'feat/r7-state-reader-compat' || contains(github.event.pull_request.labels.*.name, 'state-codec-test'))
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && contains(github.event.pull_request.labels.*.name, 'state-codec-test')
         run: |
           set -euo pipefail
           pinned=27681088c073ec6f018919c1748d0a0f8350da27
@@ -323,7 +323,7 @@ jobs:
         run: python3 tools/geosite_build_fingerprint.py observe /tmp/ru-geosite-filter /tmp/geosite-delta "$FINGERPRINT_MODE" geosite_RU_build_fingerprint.json
 
       - name: Compare original and shared v2fly graph
-        if: github.event_name == 'pull_request' && (github.head_ref == 'perf/r8-source-graph' || (github.head_ref == 'integration/r10-build-core' || github.head_ref == 'integration/r10-observability'))
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && contains(github.event.pull_request.labels.*.name, 'pipeline-regression-test')
         shell: bash
         run: |
           set -euo pipefail
@@ -371,7 +371,7 @@ jobs:
         run: bash tools/build_geosite_dat.sh /tmp/ru-geosite-filter
 
       - name: Compare indexed and original exclusion policy on identical inputs
-        if: github.event_name == 'pull_request' && (github.head_ref == 'perf/r8-exclusion-index' || (github.head_ref == 'integration/r10-build-core' || github.head_ref == 'integration/r10-observability'))
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && contains(github.event.pull_request.labels.*.name, 'pipeline-regression-test')
         shell: bash
         run: |
           set -euo pipefail
@@ -538,6 +538,30 @@ jobs:
           cp "$RUNNER_TEMP/replay515/research.md" geosite_RU_research_delta.md
           cp "$RUNNER_TEMP/replay515/research-with-pins.dat" geosite_RU_live_candidate.dat
 
+      - name: Inventory published ARPA rules against locked floor and source inputs
+        id: arpa_inventory
+        if: steps.semantic_gate.outcome == 'success' && (github.event_name == 'pull_request' || (github.event_name == 'schedule' && github.ref == 'refs/heads/main'))
+        continue-on-error: ${{ github.event_name != 'pull_request' }}
+        run: python3 tools/audit_arpa_inventory.py /tmp/geosite-ru-released.dat /tmp/geosite-ru-release-floor.dat "$HYDRA_INPUT_FILE" "$YULARZHI_INPUT_FILE" "$RUNNER_TEMP/geosite-arpa-inventory.json"
+      - name: Upload separate ARPA inventory (read-only)
+        if: steps.arpa_inventory.outcome == 'success'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        continue-on-error: ${{ github.event_name != 'pull_request' }}
+        with:
+          name: geosite-arpa-inventory-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/geosite-arpa-inventory.json
+          if-no-files-found: error
+          retention-days: 30
+      - name: Retain verified rolling DAT for endpoint research
+        if: steps.semantic_gate.outcome == 'success' && (github.event_name == 'pull_request' || (github.event_name == 'schedule' && github.ref == 'refs/heads/main'))
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        continue-on-error: ${{ github.event_name != 'pull_request' }}
+        with:
+          name: geosite-maintenance-rolling-${{ github.run_attempt }}
+          path: /tmp/geosite-ru-released.dat
+          if-no-files-found: error
+          retention-days: 2
+
       - name: Upload validated input for corporate audit
         if: github.event_name == 'pull_request' || (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main')) || github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -593,7 +617,7 @@ jobs:
           retention-days: 30
 
       - name: Compare original and indexed release projection
-        if: github.event_name == 'pull_request' && (github.head_ref == 'perf/r8-projection-index' || (github.head_ref == 'integration/r10-build-core' || github.head_ref == 'integration/r10-observability'))
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && contains(github.event.pull_request.labels.*.name, 'pipeline-regression-test')
         shell: bash
         run: |
           set -euo pipefail
@@ -619,7 +643,7 @@ jobs:
         if: steps.semantic_gate.outputs.publish_allowed == 'true' || steps.semantic_gate.outputs.review_pending == 'true' || env.FULL_WEEKLY_RUN == 'true'
         env:
           GEOSITE_ROUTING_ASSERTIONS: ${{ github.workspace }}/tests/routing_assertions.yaml
-          COMPARE_FORMATS: ${{ github.event_name == 'pull_request' && (github.head_ref == 'perf/r8-parallel-formats' || (github.head_ref == 'integration/r10-build-core' || github.head_ref == 'integration/r10-observability')) }}
+          COMPARE_FORMATS: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && contains(github.event.pull_request.labels.*.name, 'pipeline-regression-test') }}
         run: |
           set -euo pipefail
           args=()
@@ -630,7 +654,7 @@ jobs:
         if: steps.semantic_gate.outputs.publish_allowed == 'true' || steps.semantic_gate.outputs.review_pending == 'true' || env.FULL_WEEKLY_RUN == 'true'
         env:
           GEOSITE_ROUTING_ASSERTIONS: ${{ github.workspace }}/tests/routing_assertions.yaml
-          COMPARE_FORMATS: ${{ github.event_name == 'pull_request' && (github.head_ref == 'perf/r8-parallel-formats' || (github.head_ref == 'integration/r10-build-core' || github.head_ref == 'integration/r10-observability')) }}
+          COMPARE_FORMATS: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && contains(github.event.pull_request.labels.*.name, 'pipeline-regression-test') }}
         run: |
           set -euo pipefail
           args=()
@@ -742,14 +766,18 @@ jobs:
           bash tools/audit_live_source_attribution.sh "${args[@]}"
 
       - name: Ten paired warm-input benchmark samples
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'integration/r10-benchmark'
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && contains(github.event.pull_request.labels.*.name, 'pipeline-benchmark-test')
         timeout-minutes: 18
+        id: paired_benchmark
         shell: bash
+        env:
+          BENCHMARK_BASE: ${{ github.event.pull_request.base.sha }}
         run: |
           set -euo pipefail
-          pinned=3aeef354ea9aae7c06753e77b4c286132fc1d096
-          git fetch --no-tags --depth=1 origin "$pinned"
-          test "$(git rev-parse FETCH_HEAD)" = "$pinned"
+          [[ "$BENCHMARK_BASE" =~ ^[0-9a-f]{40}$ ]]
+          git fetch --no-tags --depth=1 origin "$BENCHMARK_BASE"
+          test "$(git rev-parse FETCH_HEAD)" = "$BENCHMARK_BASE"
+          test "$(git rev-parse HEAD^1)" = "$BENCHMARK_BASE"
           tmp="$(mktemp -d)"
           trap 'rm -rf "$tmp"' EXIT
           curl -fsSL --retry 2 --connect-timeout 15 --max-time 120 \
@@ -762,13 +790,14 @@ jobs:
           gzip -dc "$tmp/mihomo.gz" > "$tmp/mihomo"
           chmod 700 "$tmp/mihomo"
           python3 tools/benchmark_geosite_pipeline.py \
+            --base "$BENCHMARK_BASE" \
             --rolling /tmp/geosite-ru-released.dat \
             --floor /tmp/geosite-ru-release-floor.dat \
             --sing "$tmp/sing-box-1.13.12-linux-amd64/sing-box" \
             --mihomo "$tmp/mihomo" --output geosite-paired-benchmark.json
 
       - name: Retain paired benchmark measurements
-        if: github.event_name == 'pull_request' && github.head_ref == 'integration/r10-benchmark' && !cancelled()
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && contains(github.event.pull_request.labels.*.name, 'pipeline-benchmark-test') && !cancelled() && steps.paired_benchmark.outcome == 'success'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: geosite-paired-benchmark
@@ -917,6 +946,56 @@ jobs:
           python3 tools/promotion_transaction_journal.py guard
           bash tools/publish_geosite_release.sh dist
 
+
+  official-endpoints:
+    # Documentation research only. No credentials passed to vendor requests.
+    needs: build
+    if: ${{ !cancelled() && needs.build.result == 'success' && ((github.event_name == 'schedule' && github.ref == 'refs/heads/main') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    continue-on-error: ${{ github.event_name != 'pull_request' }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: geosite-maintenance-rolling-${{ github.run_attempt }}
+          path: anchors
+      - name: Restore schedule-only endpoint cache
+        if: github.event_name == 'schedule'
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+        continue-on-error: true
+        with:
+          path: .official-endpoint-cache/
+          key: official-endpoints-v1-${{ hashFiles('tools/fetch_official_endpoints.py', 'data/official-endpoint-sources.json') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            official-endpoints-v1-${{ hashFiles('tools/fetch_official_endpoints.py', 'data/official-endpoint-sources.json') }}-
+      - name: Collect official endpoints against verified rolling DAT
+        env:
+          ROLLING_SHA: ${{ needs.build.outputs.rolling_sha }}
+        run: |
+          set -euo pipefail
+          [[ "$ROLLING_SHA" =~ ^[0-9a-f]{64}$ ]]
+          printf '%s  %s\n' "$ROLLING_SHA" anchors/geosite-ru-released.dat | sha256sum -c --strict
+          python3 tools/fetch_official_endpoints.py anchors/geosite-ru-released.dat .official-endpoint-cache/state.json official-endpoints.json
+      - name: Upload endpoint research (not authorization)
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: geosite-official-endpoints-${{ github.run_attempt }}
+          path: official-endpoints.json
+          if-no-files-found: error
+          retention-days: 30
+      - name: Persist schedule-only endpoint cache
+        if: github.event_name == 'schedule'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830
+        continue-on-error: true
+        with:
+          path: .official-endpoint-cache/
+          key: official-endpoints-v1-${{ hashFiles('tools/fetch_official_endpoints.py', 'data/official-endpoint-sources.json') }}-${{ github.run_id }}-${{ github.run_attempt }}
 
   weekly-vpn-plan:
     needs: [build, corporate-audit]
@@ -1626,6 +1705,10 @@ jobs:
           python3 tools/promotion_transaction_journal.py guard
           "$RUNNER_TEMP/promotion/bin/python" tools/apply_auto_promotion.py "$RUNNER_TEMP/latest-optimized.dat" "$RUNNER_TEMP/$RELEASE_FLOOR_TAG.dat" promotion-report "${args[@]}"
           cat promotion-report/auto-promotion.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Retain exact promotion rolling anchor for read-only maintenance
+        if: github.event_name == 'schedule' && github.ref == 'refs/heads/main' && success()
+        continue-on-error: true
+        run: cp "$RUNNER_TEMP/latest-optimized.dat" promotion-report/maintenance-rolling.dat
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
@@ -1633,6 +1716,130 @@ jobs:
           path: promotion-report/
           if-no-files-found: warn
           retention-days: 30
+
+  maintenance-rehearsal:
+    # Same-repository PR acceptance only; synthetic State is never scheduled evidence.
+    needs: [build, weekly-vpn-kit, official-endpoints]
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && needs.build.result == 'success' && needs.weekly-vpn-kit.result == 'success' && needs.official-endpoints.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: geosite-maintenance-rolling-${{ github.run_attempt }}
+          path: anchors
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: geosite-official-endpoints-${{ github.run_attempt }}
+          path: official
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: weekly-vpn-toolkit-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/vpn-kit
+      - name: Rehearse bound dossier generation (never publish)
+        env:
+          VPN_KIT_SHA256: ${{ needs.weekly-vpn-kit.outputs.manifest_sha256 }}
+          OFFICIAL_ROLLING_SHA: ${{ needs.build.outputs.rolling_sha }}
+        run: |
+          set -euo pipefail
+          python3 tools/weekly_vpn_toolkit.py verify-wheelhouse "$RUNNER_TEMP/vpn-kit"
+          python3 -m venv "$RUNNER_TEMP/maintenance"
+          "$RUNNER_TEMP/maintenance/bin/pip" --isolated install --no-index --find-links "$RUNNER_TEMP/vpn-kit/wheelhouse" --only-binary=:all: 'dnspython==2.7.0' 'publicsuffix2==2.20191221'
+          "$RUNNER_TEMP/maintenance/bin/python" tools/rehearse_maintenance_dossier.py anchors/geosite-ru-released.dat official/official-endpoints.json maintenance-rehearsal
+      - name: Required regression suites
+        run: |
+          python3 -m unittest discover -s tools -p 'test_publish_weekly_review.py'
+          python3 -m unittest discover -s tools -p 'test_workflow_concurrency.py'
+          python3 -m unittest discover -s tools -p 'test_promotion_workflow.py'
+          python3 -m unittest discover -s tools -p 'test_recovery_workflow.py'
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: geosite-maintenance-rehearsal-${{ github.run_attempt }}
+          path: maintenance-rehearsal/
+          if-no-files-found: error
+          retention-days: 30
+
+  maintenance-dossier:
+    # Assemble evidence without GitHub write permissions. Failure never authorizes a policy change.
+    needs: [build, weekly-vpn-kit, weekly-vpn-quarantine, auto-promotion, official-endpoints]
+    if: ${{ !cancelled() && github.event_name == 'schedule' && github.ref == 'refs/heads/main' && needs.build.result == 'success' && needs.weekly-vpn-kit.result == 'success' && needs.weekly-vpn-quarantine.result == 'success' && needs.auto-promotion.result == 'success' && needs.official-endpoints.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 9
+    continue-on-error: true
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: weekly-quarantine-report
+          path: quarantine
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: auto-promotion-review
+          path: promotion
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: geosite-official-endpoints-${{ github.run_attempt }}
+          path: official
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: weekly-vpn-toolkit-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/vpn-kit
+      - name: Assemble maintenance evidence with sealed toolkit
+        env:
+          VPN_KIT_SHA256: ${{ needs.weekly-vpn-kit.outputs.manifest_sha256 }}
+          OFFICIAL_ROLLING_SHA: ${{ needs.build.outputs.rolling_sha }}
+        run: |
+          set -euo pipefail
+          python3 tools/weekly_vpn_toolkit.py verify-wheelhouse "$RUNNER_TEMP/vpn-kit"
+          python3 -m venv "$RUNNER_TEMP/maintenance"
+          "$RUNNER_TEMP/maintenance/bin/pip" --isolated install --no-index --find-links "$RUNNER_TEMP/vpn-kit/wheelhouse" --only-binary=:all: 'dnspython==2.7.0' 'publicsuffix2==2.20191221'
+          "$RUNNER_TEMP/maintenance/bin/python" tools/publish_maintenance_prs.py generate quarantine promotion official/official-endpoints.json maintenance-dossier
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: geosite-maintenance-dossier-${{ github.run_attempt }}
+          path: maintenance-dossier/
+          if-no-files-found: error
+          retention-days: 30
+
+  maintenance-draft:
+    # Only a report on the dedicated bot branch; never a policy or release writer.
+    needs: maintenance-dossier
+    if: ${{ !cancelled() && github.event_name == 'schedule' && github.ref == 'refs/heads/main' && needs.maintenance-dossier.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    continue-on-error: true
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: ${{ github.sha }}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: geosite-maintenance-dossier-${{ github.run_attempt }}
+          path: maintenance-dossier
+      - name: Publish a report-only draft if main has not advanced
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_PROMPT_DISABLED: "1"
+          GIT_TERMINAL_PROMPT: "0"
+        run: |
+          set -euo pipefail
+          python3 tools/publish_maintenance_prs.py publish maintenance-dossier/maintenance.md
 
   pipeline-metrics:
     # Observational only; no authorization, no production write permissions.

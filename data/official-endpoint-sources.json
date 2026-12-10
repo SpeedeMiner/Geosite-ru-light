@@ -1,0 +1,168 @@
+{
+  "schema_version": 1,
+  "sources": [
+    {
+      "id": "kaspersky-network",
+      "owner": "Kaspersky",
+      "url": "https://support.kaspersky.com/KESWin/11.4.0/ru-RU/202507.htm",
+      "parser_type": "html",
+      "license_note": "Public first-party documentation; extract hostname facts only, not documentation text. No redistribution license assumed.",
+      "max_bytes": 2097152,
+      "enabled": true,
+      "host_suffixes": [
+        "kaspersky.com",
+        "kaspersky-labs.com",
+        "kaspersky-labs.net"
+      ],
+      "required_hosts": [
+        "downloads.upd.kaspersky.com"
+      ]
+    },
+    {
+      "id": "diadoc-api",
+      "owner": "Kontur",
+      "url": "https://developer.kontur.ru/doc/diadoc-api/howtostart/integration.md",
+      "parser_type": "markdown",
+      "license_note": "Public first-party documentation; extract hostname facts only, not documentation text. No redistribution license assumed.",
+      "max_bytes": 2097152,
+      "enabled": true,
+      "host_suffixes": [
+        "kontur.ru",
+        "diadoc.ru"
+      ],
+      "required_hosts": [
+        "diadoc-api.kontur.ru"
+      ]
+    },
+    {
+      "id": "diadoc-auth",
+      "owner": "Kontur",
+      "url": "https://developer.kontur.ru/doc/diadoc-api/authentication.md",
+      "parser_type": "markdown",
+      "license_note": "Public first-party documentation; extract hostname facts only, not documentation text. No redistribution license assumed.",
+      "max_bytes": 2097152,
+      "enabled": true,
+      "host_suffixes": [
+        "kontur.ru",
+        "diadoc.ru"
+      ],
+      "required_hosts": [
+        "identity.kontur.ru"
+      ]
+    },
+    {
+      "id": "ozon-oauth",
+      "owner": "Ozon",
+      "url": "https://docs.ozon.ru/api/oauth-and-apps/",
+      "parser_type": "html",
+      "license_note": "Public first-party documentation; extract hostname facts only, not documentation text. No redistribution license assumed.",
+      "max_bytes": 2097152,
+      "enabled": true,
+      "host_suffixes": [
+        "ozon.ru",
+        "ozon.com"
+      ],
+      "required_hosts": [
+        "api-seller.ozon.ru"
+      ]
+    },
+    {
+      "id": "yookassa-api",
+      "owner": "YooKassa",
+      "url": "https://yookassa.ru/developers/using-api/interaction-format",
+      "parser_type": "html",
+      "license_note": "Public first-party documentation; extract hostname facts only, not documentation text. No redistribution license assumed.",
+      "max_bytes": 2097152,
+      "enabled": true,
+      "host_suffixes": [
+        "yookassa.ru",
+        "yoomoney.ru"
+      ],
+      "required_hosts": [
+        "api.yookassa.ru"
+      ]
+    },
+    {
+      "id": "yandex-cloud-endpoints",
+      "owner": "Yandex Cloud",
+      "url": "https://yandex.cloud/ru/docs/api-design-guide/concepts/endpoints",
+      "parser_type": "html",
+      "license_note": "Public first-party documentation; extract hostname facts only, not documentation text. No redistribution license assumed.",
+      "max_bytes": 2097152,
+      "enabled": true,
+      "host_suffixes": [
+        "cloud.yandex.net",
+        "yandexcloud.net",
+        "yandexcloud.kz"
+      ],
+      "required_hosts": [
+        "storage.yandexcloud.net"
+      ]
+    },
+    {
+      "id": "yandex-cloud-regions",
+      "owner": "Yandex Cloud",
+      "url": "https://yandex.cloud/ru/docs/overview/concepts/region",
+      "parser_type": "html",
+      "license_note": "Public first-party documentation; extract hostname facts only, not documentation text. No redistribution license assumed.",
+      "max_bytes": 2097152,
+      "enabled": true,
+      "host_suffixes": [
+        "yandexcloud.net",
+        "yandexcloud.kz",
+        "yandex.cloud"
+      ],
+      "required_hosts": [
+        "storage.yandexcloud.net",
+        "storage.yandexcloud.kz"
+      ]
+    },
+    {
+      "id": "drweb-update",
+      "owner": "Dr.Web",
+      "url": "https://cdn-download.drweb.com/pub/drweb/esuite/13.0.1/documentation/html/ru/appendices/app_repository_general.htm",
+      "parser_type": "html",
+      "license_note": "Public first-party documentation; extract hostname facts only, not documentation text. No redistribution license assumed.",
+      "max_bytes": 2097152,
+      "enabled": true,
+      "host_suffixes": [
+        "drweb.com"
+      ],
+      "required_hosts": [
+        "esuite.geo.drweb.com"
+      ]
+    },
+    {
+      "id": "cloudru-iam",
+      "owner": "Cloud.ru",
+      "url": "https://cloud.ru/docs/lts/ug/topics/faq__api-request",
+      "parser_type": "html",
+      "license_note": "Public first-party documentation; extract hostname facts only, not documentation text. No redistribution license assumed.",
+      "max_bytes": 2097152,
+      "enabled": true,
+      "host_suffixes": [
+        "sbercloud.ru",
+        "cloud.ru"
+      ],
+      "required_hosts": [
+        "iam.ru-moscow-1.hc.sbercloud.ru"
+      ]
+    },
+    {
+      "id": "payselection-sdk",
+      "owner": "Payselection",
+      "url": "https://raw.githubusercontent.com/Payselection/Payselection-PayApp-SDK-PHP/master/README.md",
+      "parser_type": "markdown",
+      "license_note": "Public vendor-maintained SDK documentation; extract hostname facts only, not documentation text. No redistribution license assumed.",
+      "max_bytes": 2097152,
+      "enabled": true,
+      "host_suffixes": [
+        "payselection.com"
+      ],
+      "required_hosts": [
+        "gw.payselection.com",
+        "webform.payselection.com"
+      ]
+    }
+  ]
+}
