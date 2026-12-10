@@ -147,6 +147,13 @@ def report_text(receipt):
     lines.extend(["","## Held"])
     for row in receipt["holds"]:
         lines.append(f"- {row['host']}: {row['reason']}")
+    validation=receipt.get("parking_validation")
+    if validation:
+        lines.extend(["","## Parking validation mode",f"- Mode: {validation['mode']}",
+                      f"- Current scheduled evidence: {validation['scheduled_evidence_ready']}",
+                      "- Production parking authorization: false"])
+        if validation["mode"]=="validate":
+            lines.append("- All operations are dry-run during this validation cycle.")
     recovery=receipt.get("parking_recovery_shadow")
     if recovery is not None:
         lines.extend(["","## Parking recovery — shadow only (no authorization)"])
@@ -218,10 +225,22 @@ def trusted():
     return (os.environ.get("GITHUB_REF")=="refs/heads/main" and
             os.environ.get("GITHUB_EVENT_NAME") in {"schedule","workflow_dispatch"})
 
-def effective_mode(value,event,ref,evidence_ready=True):
-    # Exact opt-in only. No manual input can override the repository pause.
+def parking_mode(value):
+    mode=value or "shadow"
+    if mode not in {"shadow","validate"}:
+        raise ValueError("parking apply is not enabled; use shadow or validate")
+    return mode
+
+def effective_mode(value,event,ref,evidence_ready=True,*,parking="shadow"):
+    # A validate cycle is an explicit all-operations dry-run. It cannot
+    # publish ordinary promotions while validating parking in another tree.
+    if parking_mode(parking)=="validate":
+        return "dry-run"
     return ("apply" if value=="apply" and ref==MAIN and
             event in {"schedule","workflow_dispatch"} and evidence_ready else "dry-run")
+
+def parking_validation_ready(mode,event,ref,evidence_ready):
+    return parking_mode(mode)=="validate" and event=="schedule" and ref==MAIN and evidence_ready is True
 
 def reconcile_receipts(base,state):
     """Check every committed receipt before choosing candidates, even no-op.
@@ -449,6 +468,9 @@ def validate_saved_state(state, tip, cycle):
 
 def execute(rolling,floor,output,apply=False):
     from weekly_run import manual_full
+    selected_parking_mode=parking_mode(os.getenv("AUTOPARKING_MODE"))
+    if apply and selected_parking_mode=="validate":
+        raise ValueError("parking validation requires an all-operations dry-run")
     if apply and (not trusted() or manual_full()):
         raise ValueError("PR and other refs are dry-run only")
     state,tip=snapshot()
@@ -485,10 +507,11 @@ def execute(rolling,floor,output,apply=False):
             root_for=registrable,sources=lambda host:sources_for(root,host))
     # Production activation intentionally prohibited until recovery and fault
     # acceptance. The new path can be tested using an isolated dry-run.
-    parking_mode=os.getenv("AUTOPARKING_MODE","shadow") or "shadow"
-    if parking_mode not in {"shadow","validate"}:
-        raise ValueError("parking apply is not enabled; use shadow or validate")
-    if parking_mode=="validate" and not apply and trusted() and os.environ.get("GITHUB_EVENT_NAME")=="schedule":
+    ready=parking_validation_ready(selected_parking_mode,os.environ.get("GITHUB_EVENT_NAME"),
+                                  os.environ.get("GITHUB_REF"),os.environ.get("PROMOTION_EVIDENCE_READY")=="true")
+    receipt["parking_validation"]=dict(mode=selected_parking_mode,scheduled_evidence_ready=ready,
+                                       production_authorization=False)
+    if ready and not apply:
         for candidate in receipt.get("parking_retirement_shadow",{}).get("proposals",[]):
             op=materialize(candidate)
             validate_operation(op,state["domains"][op["host"]],week,base_main=base)
@@ -590,7 +613,8 @@ if __name__=="__main__":
     modes.add_argument("--dry-run",action="store_true");modes.add_argument("--apply",action="store_true")
     a=p.parse_args()
     mode=effective_mode(os.getenv("AUTOPROMOTION_MODE"),os.getenv("GITHUB_EVENT_NAME"),
-                        os.getenv("GITHUB_REF"),os.getenv("PROMOTION_EVIDENCE_READY")=="true")
+                        os.getenv("GITHUB_REF"),os.getenv("PROMOTION_EVIDENCE_READY")=="true",
+                        parking=os.getenv("AUTOPARKING_MODE"))
     if a.apply and mode!="apply":
         raise ValueError("explicit apply denied by repository variable, event, ref or evidence gate")
     print("AUTO_PROMOTION mode="+("dry-run" if a.dry_run else mode))

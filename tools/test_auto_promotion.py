@@ -282,6 +282,24 @@ class PromotionTest(unittest.TestCase):
         self.assertEqual(effective_mode("apply","schedule",MAIN),"apply")
         self.assertEqual(effective_mode("apply","workflow_dispatch",MAIN),"apply")
 
+    def test_parking_validate_is_explicit_read_only_even_with_ordinary_apply(self):
+        from apply_auto_promotion import effective_mode,parking_validation_ready,execute,MAIN
+        from unittest.mock import patch
+        import os
+        from pathlib import Path
+        for event in ("schedule","workflow_dispatch","pull_request"):
+            self.assertEqual(effective_mode("apply",event,MAIN,True,parking="validate"),"dry-run")
+        self.assertTrue(parking_validation_ready("validate","schedule",MAIN,True))
+        for mode,event,ref,ready in (("shadow","schedule",MAIN,True),("validate","workflow_dispatch",MAIN,True),
+                                     ("validate","schedule","refs/heads/feature",True),("validate","schedule",MAIN,False)):
+            self.assertFalse(parking_validation_ready(mode,event,ref,ready))
+        with self.assertRaises(ValueError):
+            effective_mode("apply","schedule",MAIN,True,parking="apply")
+        with patch.dict(os.environ,{"AUTOPARKING_MODE":"validate"}),patch("apply_auto_promotion.snapshot") as snapshot:
+            with self.assertRaisesRegex(ValueError,"all-operations dry-run"):
+                execute(Path("rolling"),Path("floor"),Path("output"),True)
+            snapshot.assert_not_called()
+
     def test_same_run_publication_binds_new_main_and_seal(self):
         from apply_auto_promotion import publish_validated
         receipt={"applied_state_commit":TIP,"validated_dat_sha256":"d"*64,
