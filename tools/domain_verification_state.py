@@ -514,8 +514,12 @@ def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,cloc
                  consecutive_success_cycles=good,consecutive_failure_cycles=bad,
                  last_run_id=run,last_status=verdict,
                  last_asns=asns,last_checked_at=checked.isoformat(),quarantine_status=status)
-        research=(report.get("research_queue",{}).get(host) or state.get("research_queue",{}).get(host) or r.get("research") or out.get("scheduler_first_observation",{}).get(host))
-        row.update(first_observation(origin,research=research,checked_at=checked.isoformat(),source=source))
+        # Queue provenance must not hide an earlier scheduler observation.
+        research=(report.get("research_queue",{}).get(host) or state.get("research_queue",{}).get(host) or r.get("research"))
+        meta=first_observation(origin,research=research,checked_at=checked.isoformat(),source=source)
+        for pending_origin in (state.get("scheduler_first_observation",{}).get(host),out.get("scheduler_first_observation",{}).get(host)):
+            meta=first_observation(meta,research=pending_origin,source=source)
+        row.update(meta)
         if r.get("published_rule") is True:
             row["published_rule"]=True
         # New stage-3 receipts preserve bounded evidence across cycles.

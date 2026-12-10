@@ -295,6 +295,9 @@ def augment(manifest,categories,reviews,excluded,state,new,*,fresh=False,pilot=F
         # Legacy day-only scheduler entries are not fabricated into timestamps.
         from domain_verification_state import first_observation, SOURCE
         prior_meta=state.get("scheduler_first_observation",{})
+        # A retained backlog entry may be temporarily ineligible (backoff or
+        # pending retry). Do not reset its inception when it becomes due again.
+        first_pending={h:m for h,m in prior_meta.items() if h in seen and h not in domains}
         for h in sorted(candidates):
             if h in domains:
                 continue
@@ -307,8 +310,10 @@ def augment(manifest,categories,reviews,excluded,state,new,*,fresh=False,pilot=F
                                    checked_at=observed,source=SOURCE.get(targets[h]["cohort"],targets[h]["cohort"]))
             if not meta:
                 continue
-            if h not in queue:
+            if h in prior_meta or h not in queue:
                 first_pending[h]=meta
+            if targets[h].get("published_rule") or h in recovery or h in monitor:
+                continue  # existing/retired rules are not newly discovered domains
             if h not in prior_meta and h not in state.get("research_queue",{}) and h not in state.get("scheduler_seen",{}) and meta.get("first_seen_quality")=="observed":
                 discovery_cohort.append(dict(host=h,**meta))
         if len(seen)>SEEN_CAP:

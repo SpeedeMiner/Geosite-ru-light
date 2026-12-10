@@ -46,6 +46,26 @@ class MetricsTest(unittest.TestCase):
         self.assertEqual(runner_minutes(dict(total_count=1,jobs=[job])),2)
         self.assertIsNone(runner_minutes(dict(total_count=2,jobs=[job])))
 
+    def test_partial_vpn_is_not_full_cycle_measurement(self):
+        now=datetime(2026,12,10,tzinfo=timezone.utc)
+        row=dict(host="a.example",utls_complete=True,contradictory=False,published_rule=False,direct_reasons=["ru_asn_ip"])
+        vpn=dict(rows=[row],status="warning",errors=[],incomplete_shards=[{"batch_index":1}],targets=2,repeated_work=0,work_items=1)
+        m=evaluate({"domains":{}},vpn=vpn,as_of=now)["metrics"]
+        self.assertEqual(m["VPN verification yield"]["status"],NOT)
+        self.assertEqual(m["Repeated work ratio"]["status"],NOT)
+        vpn.update(status="complete",incomplete_shards=[],targets=1)
+        m=evaluate({"domains":{}},vpn=vpn,as_of=now)["metrics"]
+        self.assertEqual(m["VPN verification yield"]["value"],1)
+        self.assertEqual(m["Repeated work ratio"]["value"],0)
+
+    def test_missing_applied_time_is_not_failed_conversion(self):
+        now=datetime(2026,12,10,tzinfo=timezone.utc)
+        cohort=[dict(host="old.example",first_seen_at="2026-11-01T00:00:00Z",first_seen_quality="observed")]
+        state={"domains":{"old.example":dict(quarantine_status="promoted",applied_commit="a"*40)}}
+        m=evaluate(state,cohort=cohort,as_of=now)["metrics"]
+        self.assertEqual(m["Discovery-to-promotion conversion"]["status"],NOT)
+        self.assertEqual(m["Discovery-to-promotion conversion"]["mature_missing_applied_at"],1)
+
     def test_missing_counts_and_manual_unresolved(self):
         now=datetime(2026,12,10,tzinfo=timezone.utc)
         state={"domains":{"a.example":dict(quarantine_status="promoted",applied_commit="a"),

@@ -87,7 +87,7 @@ Coverage: {hosts:[...],before:{domain:[],domain_suffix:[]},after:{...}}. Supply 
 fixed universe, not only new discoveries. Actions jobs input must include all
 pages (total_count==len(jobs)), or complete=true for a pre-scoped verified export;
 sum started-to-completed time rather than elapsed wall time or billing estimates.
-Required next-day confirmation is not repeated work.
+Required next-day confirmation is not repeated work. Incomplete VPN shard reports do not produce full-cycle yield, verification cost or repeated-work estimates. A mature applied promotion with an unknown application time invalidates fixed-horizon conversion rather than being treated as a failure. Existing published monitors and retirement recovery are excluded from the new discovery cohort.
 
 ## Contour 1: offline paired replay
 

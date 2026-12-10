@@ -87,7 +87,7 @@ def cohort_metrics(cohort,state,as_of,horizon):
         raise ValueError("cohort must be a list")
     seen=set()
     eligible=promoted=useful=censored=unknown_first=0
-    publication_missing=promotion_missing=0
+    publication_missing=promotion_missing=mature_promotion_missing=0
     detection=[]; latency=[]
     for item in cohort:
         h=item["host"]
@@ -118,16 +118,23 @@ def cohort_metrics(cohort,state,as_of,horizon):
             censored+=1
             continue
         eligible+=1
+        if candidates and applied is None:
+            mature_promotion_missing+=1
         if applied is not None and applied-first<=horizon:
             promoted+=1
         # Explicit timestamped independent useful decision, or applied promotion.
         useful_at=instant(item.get("useful_at"))
-        if (applied is not None and applied-first<=horizon) or (useful_at is not None and first<=useful_at<=first+horizon):
+        if (applied is not None and applied-first<=horizon) or (useful_at is not None and first<=useful_at<=min(first+horizon,as_of)):
             useful+=1
     details=dict(cohort_size=len(cohort),right_censored=censored,unknown_first_seen=unknown_first,
                  horizon_days=horizon.days)
-    return {"Useful discovery yield":ratio(useful,eligible,**details),
-            "Discovery-to-promotion conversion":ratio(promoted,eligible,**details),
+    # An applied operation with missing/invalid time cannot be counted as
+    # either a success within the horizon or a known failure to convert.
+    incomplete=dict(details,mature_missing_applied_at=mature_promotion_missing)
+    useful_metric=ratio(useful,eligible,**incomplete) if not mature_promotion_missing else metric(reason="mature applied operation time missing",**incomplete)
+    conversion_metric=ratio(promoted,eligible,**incomplete) if not mature_promotion_missing else metric(reason="mature applied operation time missing",**incomplete)
+    return {"Useful discovery yield":useful_metric,
+            "Discovery-to-promotion conversion":conversion_metric,
             "Time-to-discovery":distribution(detection,missing=publication_missing+unknown_first,unit="days",
                 scope="only independently dated publications",cohort_size=len(cohort)),
             "Time-to-promotion":distribution(latency,missing=promotion_missing+unknown_first,unit="days",
@@ -206,7 +213,10 @@ def evaluate(state, *, plan=None, discovery=None, vpn=None, quarantine=None, pro
     out["False promotion rate"]=error_rate(reviews,"promotion")
     rows=v.get("rows")
     verified=useful=None
-    if isinstance(rows,list) and v.get("errors")==[] and len({r["host"] for r in rows})==len(rows):
+    vpn_complete=(isinstance(rows,list) and v.get("status")=="complete" and v.get("errors")==[]
+                  and v.get("incomplete_shards")==[] and count(v.get("targets"))
+                  and len(rows)==v["targets"] and len({r["host"] for r in rows})==len(rows))
+    if vpn_complete:
         verified=sum(r.get("utls_complete") is True for r in rows)
         useful=sum(r.get("utls_complete") is True and r.get("contradictory") is False
                    and r.get("published_rule") is False and bool(r.get("direct_reasons")) for r in rows)
@@ -227,7 +237,7 @@ def evaluate(state, *, plan=None, discovery=None, vpn=None, quarantine=None, pro
     if isinstance(ages,list) and count(p.get("deferred_queue_age_missing")):
         out["Queue age"]=distribution(ages,missing=p["deferred_queue_age_missing"],unit="days",
                                      scope="deferred eligible targets")
-    if count(v.get("repeated_work")) and count(v.get("work_items")):
+    if vpn_complete and count(v.get("repeated_work")) and count(v.get("work_items")) and v["repeated_work"]<=v["work_items"]==verified:
         out["Repeated work ratio"]=ratio(v["repeated_work"],v["work_items"],scope="duplicate same host/cycle verification; not required confirmation")
     # Count domains, not receipts or operations. Every unresolved candidate remains in denominator.
     all_hosts=set(state["domains"])|set(state.get("research_queue",{}))|set(state.get("vpn_pending",{}))|set(state.get("scheduler_seen",{}))
