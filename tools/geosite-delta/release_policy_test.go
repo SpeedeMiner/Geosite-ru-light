@@ -282,3 +282,86 @@ func TestLiveReviewOnlyDrift(t *testing.T) {
 	var pending *liveReviewPending
 	if err:=checkLiveRelease(args);err==nil||errors.As(err,&pending){t.Fatalf("contaminated baseline accepted: %v",err)}
 }
+
+
+func TestReviewedBlockRemovals(t *testing.T) {
+	removed := []string{
+		"appmetrica.yandex.net", "external-api.mediabilling.yandex.ru",
+		"external-api.pixel.plus.yandex.net", "firebaseinstallations.googleapis.com",
+		"ipv4-internet.yandex.net", "ipv6-internet.yandex.net", "mc.yandex.com",
+		"mc.yandex.ru", "mobile.yandex.net", "proxy.mob.maps.yandex.net",
+		"tracking.ott.yandex.net", "api.lbs.yandex.net",
+	}
+	block := func(includeRemoved, crashlytics bool) rules {
+		r := rules{roots: map[string]bool{"kept.example": true}, full: map[string]bool{}, opaque: map[string]bool{}}
+		if includeRemoved {
+			for _, name := range removed {
+				r.roots[name] = true
+			}
+		}
+		if crashlytics {
+			r.full[approvedCrashlyticsBlock] = true
+		}
+		return r
+	}
+	rolling, floor, candidate := block(true, true), block(true, false), block(false, true)
+	verify := func(from, to rules, otherChanged bool) error {
+		old := map[string]rules{"RU": {}, "BLOCK": from, "APPLE": {}}
+		now := map[string]rules{"RU": {}, "BLOCK": to, "APPLE": {}}
+		if otherChanged {
+			now["APPLE"] = rules{roots: map[string]bool{"new.example": true}}
+		}
+		return verifyCategoryTransition(old, now, nil, nil, changedProtectedCategories(old, now))
+	}
+	for _, tc := range []struct {
+		name string
+		from, to rules
+	}{
+		{"rolling", rolling, candidate},
+		{"historical floor plus Crashlytics", floor, candidate},
+		{"post-publication no-op", candidate, candidate},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := verify(tc.from, tc.to, false); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+	for _, name := range removed {
+		if covered(candidate, name, false) || covered(candidate, "sub."+name, false) {
+			t.Fatalf("removed subtree still covered: %s", name)
+		}
+	}
+	for _, tc := range []struct {
+		name string
+		mutate func(rules)
+	}{
+		{"unapproved removal", func(r rules) { delete(r.roots, "kept.example") }},
+		{"unapproved addition", func(r rules) { r.roots["new.example"] = true }},
+		{"change type", func(r rules) { r.full[removed[0]] = true }},
+		{"remove Crashlytics", func(r rules) { delete(r.full, approvedCrashlyticsBlock) }},
+		{"opaque change", func(r rules) { r.opaque["opaque"] = true }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			bad := block(false, true)
+			tc.mutate(bad)
+			if err := verify(rolling, bad, false); err == nil {
+				t.Fatal("unexpected approval")
+			}
+		})
+	}
+	// A removal approval never authorizes restoring the same typed rule.
+	if err := verify(candidate, rolling, false); err == nil {
+		t.Fatal("restoration approved")
+	}
+	if err := verify(rolling, candidate, true); err == nil {
+		t.Fatal("unrelated Hydra change approved")
+	}
+	// An exact rule at the same name is not an approved suffix removal.
+	wrongType := block(true, true)
+	delete(wrongType.roots, removed[0])
+	wrongType.full[removed[0]] = true
+	if err := verify(wrongType, candidate, false); err == nil {
+		t.Fatal("wrong-type removal approved")
+	}
+}
