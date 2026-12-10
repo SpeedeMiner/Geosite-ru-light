@@ -749,9 +749,10 @@ def main() -> int:
         covered = lambda host: any(matches(host, categories[cat]) for cat in ("RU", "BLOCK"))
     discovery_state = {}
     if args.discovery_state and args.discovery_state.is_file():
-        if args.discovery_state.stat().st_size > 2 * 1024 * 1024:
+        from discovery_cursor_artifact import decode, MAX_BYTES
+        if args.discovery_state.stat().st_size > MAX_BYTES:
             raise ValueError("discovery cursor exceeds size limit")
-        discovery_state = json.loads(args.discovery_state.read_text())
+        discovery_state = decode(args.discovery_state.read_bytes())
         if not isinstance(discovery_state, dict) or discovery_state.get("schema_version") != 1:
             raise ValueError("invalid discovery cursor version")
         cursor = discovery_state.get("inventory_cursor", "")
