@@ -161,8 +161,10 @@ class ResearchQueueTest(unittest.TestCase):
         self.assertEqual(row["research"]["reasons"],["corporate_san_or_seed"])
         rejected=augment(manifest,{"RU":{}},{host:"reject"},set(),{"domains":{}},new,fresh=True,manual_holds=holds)
         self.assertEqual(rejected["targets"],[])
+        from retired_domains import proposal
+        registry={"schema_version":1,"domains":{host:proposal(host,"full:"+host,"2026-12-09","a"*64,["local/ru.txt"])}}
         retired=augment(manifest,{"RU":{}},{},set(),{"domains":{}},new,fresh=True,manual_holds=holds,
-                        retirement_registry={"domains":{host:{"status":"retired"}}})
+                        retirement_registry=registry)
         self.assertEqual(retired["targets"],[])
         full=augment(dict(manifest,event="workflow_dispatch",full_weekly_run=True),{"RU":{}},{},set(),
                      {"domains":{}},new,fresh=True,manual_holds=holds)
