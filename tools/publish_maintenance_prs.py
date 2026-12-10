@@ -15,7 +15,7 @@ from build_geosite_srs import parse_dat
 from check_domain_registration import registrable
 from domain_verification_codec import read_state
 from domain_verification_state import published, streak, validate, verified_cycle
-from fetch_official_endpoints import level0, maintenance_exclusions
+from fetch_official_endpoints import level0, maintenance_exclusions, canonical as canonical_host, validate_registry, within
 from parking_lifecycle import consecutive, valid_scope, valid_receipt
 from maintenance_closure import current_streak as closure_streak, valid_receipt as valid_closure
 from routing_assertions import CATEGORIES, matches, load as load_assertions
@@ -278,6 +278,8 @@ def markdown(dossier):
     lines=[HEADER.rstrip(),"","Report only. No rules, exclusions, State, floor or release are changed.",
            "Merging this report does not approve a rule. Review evidence and open a separate policy PR.",
            "Known-descendant and DNS checks are bounded; absence of all possible children is not asserted.",""]
+    if dossier.get("input_provenance",{}).get("mode")=="read_only_pr_rehearsal":
+        lines.extend(["READ-ONLY REHEARSAL — synthetic State; not scheduled evidence.",""])
     fence=chr(96)*3
     for key,title in (("parking_candidates","PARKED suffix candidates"),
                       ("parking_holds","Parking and closure holds"),
@@ -300,10 +302,74 @@ def markdown(dossier):
     return report
 
 
-def load_dossier(args):
+def workflow_identity(env=os.environ):
+    base,run,attempt=env["GITHUB_SHA"],env["GITHUB_RUN_ID"],env["GITHUB_RUN_ATTEMPT"]
+    rolling_sha=env["OFFICIAL_ROLLING_SHA"]
+    if (not OID.fullmatch(base) or not re.fullmatch(r"[1-9][0-9]*",run)
+            or not re.fullmatch(r"[1-9][0-9]*",attempt) or not re.fullmatch(r"[0-9a-f]{64}",rolling_sha)):
+        raise ValueError("invalid maintenance workflow identity")
+    return base,run,attempt,rolling_sha
+
+
+def validate_official_input(official,base,run,attempt,event,rolling_sha):
+    """Bind exact current-run candidates to the checked-in source inventory."""
+    if (official.get("schema_version")!=1 or official.get("production_authorization") is not False
+            or official.get("rolling_sha256")!=rolling_sha or official.get("source_sha")!=base
+            or official.get("source_run")!=run or official.get("source_attempt")!=attempt
+            or official.get("event")!=event):
+        raise ValueError("unbound official endpoint research")
+    registry={s["id"]:s for s in validate_registry(json.loads(Path("data/official-endpoint-sources.json").read_text()))}
+    sources=official["sources"]
+    if not isinstance(sources,list) or len(sources)!=len(registry) or {s["id"] for s in sources}!=set(registry):
+        raise ValueError("official source inventory mismatch")
+    healthy={}
+    for row in sources:
+        source=registry[row["id"]]
+        if (row["owner"]!=source["owner"] or row["url"]!=source["url"]
+                or row["source_health"] not in {"healthy","degraded","disabled"}):
+            raise ValueError("invalid source identity")
+        if row["source_health"]=="healthy":
+            if not source["enabled"] or not re.fullmatch(r"[0-9a-f]{64}",row.get("content_sha256","")):
+                raise ValueError("invalid healthy source")
+            healthy[row["id"]]=row
+    observed=official["observed_hosts"]
+    if (not isinstance(observed,list) or len(observed)>len(registry)*5000
+            or observed!=sorted(set(observed)) or any(canonical_host(h)!=h for h in observed)):
+        raise ValueError("invalid observed host inventory")
+    observed=set(observed)
+    candidates=official["candidates"]
+    if not isinstance(candidates,list) or len(candidates)>len(observed):
+        raise ValueError("invalid official candidates")
+    counts={sid:0 for sid in healthy}
+    seen=set()
+    for row in candidates:
+        h=row["host"]
+        if h in seen or h not in observed or row["rule"]!="full:"+h:
+            raise ValueError("invalid exact endpoint candidate")
+        seen.add(h)
+        provenance=row["provenance"]
+        if not isinstance(provenance,list) or not provenance or len(provenance)>len(healthy):
+            raise ValueError("missing endpoint provenance")
+        ids=set()
+        for proof in provenance:
+            sid=proof["source_id"]
+            source=registry.get(sid)
+            if (sid in ids or sid not in healthy or not source
+                    or proof["owner"]!=source["owner"] or proof["documentation_url"]!=source["url"]
+                    or proof["content_sha256"]!=healthy[sid]["content_sha256"]
+                    or not any(within(h,s) for s in source["host_suffixes"])):
+                raise ValueError("unbound endpoint candidate provenance")
+            ids.add(sid)
+            counts[sid]+=1
+    if any(healthy[sid]["candidates"]!=n for sid,n in counts.items()):
+        raise ValueError("official candidate count mismatch")
+
+
+def load_bound_dossier(args,*,base,run,attempt,official_rolling_sha,event):
+    """Shared read-only loader; production entrypoint checks actual main schedule."""
     from publicsuffix2 import PublicSuffixList
     from persist_domain_verification import bounded_batch
-    env=os.environ
+    from weekly_vpn_evidence_contract import VERSION
     receipt=json.loads((args.quarantine/"receipt.json").read_text())
     raw=(args.quarantine/"state.json").read_bytes()
     promotion=json.loads((args.promotion/"auto-promotion.json").read_text())
@@ -311,19 +377,19 @@ def load_dossier(args):
     rolling=args.promotion/"maintenance-rolling.dat"
     state=read_state(raw)
     validate(state)
-    base,run,attempt=env["GITHUB_SHA"],env["GITHUB_RUN_ID"],env["GITHUB_RUN_ATTEMPT"]
-    if (env.get("GITHUB_EVENT_NAME")!="schedule" or env.get("GITHUB_REF")!="refs/heads/main"
-            or receipt["event"]!="schedule" or receipt["base"]!=base
+    if (receipt.get("receipt_version")!=2 or receipt.get("evidence_contract")!=VERSION
+            or receipt.get("cycle_kind")!="daily" or receipt["event"]!=event or receipt["base"]!=base
             or str(receipt["run"])!=run or str(receipt["attempt"])!=attempt
             or sha256(raw).hexdigest()!=receipt["sha256"]
-            or promotion["base_main"]!=base or promotion["source_sha"]!=base
+            or state["schema_version"]!=2 or state.get("daily_plan",{}).get("cycle_key")!=receipt["cycle"]
+            or date.fromisoformat(receipt["cycle"]).isoformat()!=receipt["cycle"]
+            or promotion.get("schema_version")!=1 or promotion["base_main"]!=base or promotion["source_sha"]!=base
             or str(promotion["source_run"])!=run or str(promotion["source_attempt"])!=attempt
-            or promotion["cycle_key"]!=receipt["cycle"]
+            or promotion["cycle_key"]!=receipt["cycle"] or not OID.fullmatch(str(promotion["state_tip"]))
             or promotion["state_sha256"]!=digest(state)
-            or promotion["rolling_sha256"]!=sha256(rolling.read_bytes()).hexdigest()
-            or official["schema_version"]!=1 or official["production_authorization"] is not False
-            or official["rolling_sha256"]!=env["OFFICIAL_ROLLING_SHA"]):
+            or promotion["rolling_sha256"]!=sha256(rolling.read_bytes()).hexdigest()):
         raise ValueError("unbound maintenance input")
+    validate_official_input(official,base,run,attempt,event,official_rolling_sha)
     categories=parse_dat(rolling)
     if set(categories)!=CATEGORIES:
         raise ValueError("unexpected DAT category inventory")
@@ -333,16 +399,32 @@ def load_dossier(args):
     assertions=load_assertions(Path("tests/routing_assertions.yaml"))
     golden=assertions["must_match_ru"]
     psl=PublicSuffixList()
+    def scope(hosts):
+        if event!="schedule":
+            raise ValueError("registry probes restricted to scheduled maintenance")
+        return bounded_batch(hosts,budget=100,parking_scope=True)
+    def children(host):
+        if event!="schedule":
+            raise ValueError("child probes restricted to scheduled maintenance")
+        return dns_children(host)
     out=make_dossier(state,categories,approved,reviews,banned,promotion,official,receipt["cycle"],
         root_for=registrable,shared_zone=lambda root:psl.get_tld(root,strict=True)==root,
-        scope_checker=lambda hosts:bounded_batch(hosts,budget=100,parking_scope=True),
-        child_checker=dns_children,golden=golden,weekly_holds=reviewed_weekly_holds(),
+        scope_checker=scope,
+        child_checker=children,golden=golden,weekly_holds=reviewed_weekly_holds(),
         golden_forbidden=assertions["must_not_match_ru"])
     out["input_provenance"]={"base_main":base,"state_sha256":promotion["state_sha256"],
         "state_tip":promotion["state_tip"],"rolling_sha256":promotion["rolling_sha256"],
         "official_rolling_sha256":official["rolling_sha256"],"cycle":receipt["cycle"],
-        "run_id":run,"attempt":attempt}
+        "run_id":run,"attempt":attempt,"mode":"scheduled" if event=="schedule" else "read_only_pr_rehearsal"}
     return out
+
+
+def load_dossier(args):
+    if os.environ.get("GITHUB_EVENT_NAME")!="schedule" or os.environ.get("GITHUB_REF")!="refs/heads/main":
+        raise ValueError("maintenance generation requires main schedule")
+    base,run,attempt,rolling_sha=workflow_identity()
+    return load_bound_dossier(args,base=base,run=run,attempt=attempt,
+                              official_rolling_sha=rolling_sha,event="schedule")
 
 
 @contextmanager
@@ -398,8 +480,8 @@ def publish(path):
     if len(raw)>writer.MAX_REPORT_BYTES:
         raise ValueError("maintenance report too large")
     report=raw.decode("utf-8")
-    if not report.startswith(HEADER):
-        raise ValueError("invalid maintenance report")
+    if not report.startswith(HEADER) or "READ-ONLY REHEARSAL" in report:
+        raise ValueError("invalid maintenance report or rehearsal artifact")
     with report_writer():
         if writer.remote_sha("refs/heads/main")!=base:
             raise RuntimeError("main advanced; report remains an artifact")

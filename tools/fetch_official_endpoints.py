@@ -5,6 +5,7 @@ import http.client
 from html.parser import HTMLParser
 from ipaddress import ip_address
 import json
+import os
 from pathlib import Path
 import re
 import signal
@@ -393,6 +394,8 @@ def main():
     weekly_holds=reviewed_weekly_holds()
     report,updated=collect(sources,cache,lambda h:level0(h,cats,reviews,banned,weekly_holds))
     report["rolling_sha256"]=sha256(args.rolling.read_bytes()).hexdigest()
+    report.update(source_run=os.getenv("GITHUB_RUN_ID"),source_attempt=os.getenv("GITHUB_RUN_ATTEMPT"),
+                  source_sha=os.getenv("GITHUB_SHA"),event=os.getenv("GITHUB_EVENT_NAME"))
     args.cache.parent.mkdir(parents=True,exist_ok=True)
     args.cache.write_text(json.dumps(updated,sort_keys=True,indent=2)+"\n")
     args.output.write_text(json.dumps(report,sort_keys=True,indent=2)+"\n")
@@ -400,6 +403,8 @@ def main():
         print(row["id"],row["source_health"],row["candidates"],
               "extracted",row.get("extracted",0),"filtered",json.dumps(row["filtered"],sort_keys=True),
               "reason",row.get("reason","none"))
+    for row in report["candidates"]:
+        print("Official endpoint candidate:",row["rule"],"sources:",",".join(p["source_id"] for p in row["provenance"]))
 
 
 if __name__=="__main__":

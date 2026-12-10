@@ -59,6 +59,13 @@ class DossierWriterTest(unittest.TestCase):
             self.publish()
         self.assertEqual(self.tip(),human)
 
+    def test_rehearsal_artifact_cannot_be_published(self):
+        self.report.write_text(REPORT+"\nREAD-ONLY REHEARSAL — synthetic State; not scheduled evidence.\n")
+        with self.assertRaisesRegex(ValueError,"rehearsal artifact"):
+            self.publish()
+        self.assertIsNone(self.tip())
+        self.assertEqual(self.requests,[])
+
     def test_untrusted_context_or_stale_main_does_not_write(self):
         for event,ref in (("pull_request","refs/heads/main"),("workflow_dispatch","refs/heads/main"),
                           ("schedule","refs/heads/other")):

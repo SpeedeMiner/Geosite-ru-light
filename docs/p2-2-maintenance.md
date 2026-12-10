@@ -23,3 +23,7 @@ Run 48535907286: 521 tests, one skipped; ARPA exact typed 96, effective floor 96
 A tenth source targets a deliberately held non-compact apex rather than a popular .ru root: the official Payselection PHP SDK README (verified GitHub source on master) documents `gw.payselection.com` and `webform.payselection.com`. Only exact child candidates can pass Level 0; the checked-in held apex itself remains manual. The registry and reports are not routing approval.
 
 The manual lane also suppresses DIRECT reasons during a trusted full manual rehearsal (no scheduled receipt credit). Explicitly rejected or retired Go HOLD entries cannot fall back into an ordinary candidate lane. Suffix and retirement dossiers include the Go HOLD inventory and routing assertions in protected-scope checks. Publication and recovery code is unchanged. The opt-in label names are workflow contracts; they must be created in the repository UI before using them if absent.
+
+## Final v1 CI and bound-artifact rehearsal
+
+Run 48537844112: 526 tests (one skipped), build, registry and publication guards successful. Eight of ten sources healthy, Payselection SDK contributed three Level 0 candidates. Bind endpoint research to exact SHA, run, attempt and event; verify all candidate provenance against the current source registry. A separate PR-only rehearsal uses the actual rolling DAT and actual endpoint artifact plus explicitly synthetic empty schema-3 State. It checks tamper rejection and cannot create a production Draft or live registration claims. Scheduled acceptance remains distinct.
