@@ -35,7 +35,7 @@ func verifyPromotionTransition(old,now map[string]rules,m promotionManifest)erro
   seen[op.Host]=true;full[op.Host]=true
  }
  for _,op:=range m.Exclusions{
-  if !validDiscoveryDomain(op.Host)||seen[op.Host]||!ruunregistered.Contains(op.Host){return fmt.Errorf("invalid exclusion %s",op.Rule)}
+  if !validDiscoveryDomain(op.Host)||seen[op.Host]||(!ruunregistered.Contains(op.Host)&&!dynamicLossAllowed(op.Rule)){return fmt.Errorf("invalid exclusion %s",op.Rule)}
   seen[op.Host]=true
   switch op.Rule{
    case "full:"+op.Host:if !full[op.Host]{return fmt.Errorf("missing full exclusion")};delete(full,op.Host)
@@ -47,6 +47,7 @@ func verifyPromotionTransition(old,now map[string]rules,m promotionManifest)erro
  for _,apex:=range append(ruunregistered.Names(),"habr.com","4pda.to"){
   if rejectedSubtreeConflict(b,apex)!=""{return fmt.Errorf("forbidden subtree %s",apex)}
  }
+ if err:=dynamicConflict(b,dynamicRetirement);err!=nil{return err}
  if covered(b,"stream.kick.com",false){return fmt.Errorf("excluded stream.kick.com")}
  for _,op:=range m.Promotions{if strings.HasPrefix(op.Rule,"domain:"){return fmt.Errorf("suffix promotion forbidden")}}
  return nil

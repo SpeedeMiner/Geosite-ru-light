@@ -2,6 +2,7 @@ package main
 
 import (
 	"strings"
+	retirement "github.com/SpeedeMiner/Geosite-ru-light/data"
 
 	"github.com/SpeedeMiner/Geosite-ru-light/internal/ruretired"
 	"github.com/SpeedeMiner/Geosite-ru-light/internal/ruunregistered"
@@ -64,6 +65,26 @@ func forbiddenNames() []string {
 // the old implementation compared them verbatim to normalized input.
 var ruExclusions = newExclusionIndex(forbiddenNames())
 
+// Separate exact retired names from suffix bans; a full loss must not
+// block an independently valid child. A covering parent would still
+// reintroduce the retired name and must be suppressed.
+type retirementIndex struct { matcher retirement.Matcher }
+
+func newRetirementIndex(entries map[string]retirement.Entry) retirementIndex {
+ return retirementIndex{matcher:retirement.NewMatcher(entries)}
+}
+
+func (idx retirementIndex) match(typ router.Domain_Type,value string) string {
+ return idx.matcher.Match(value,typ==router.Domain_RootDomain)
+}
+
+var retiredRU=func() retirementIndex {
+	entries,err:=retirement.Embedded()
+	if err!=nil{panic(err)}
+	return newRetirementIndex(entries)
+}()
+
 func forbiddenSubtreeInRU(typ router.Domain_Type, value string) string {
-	return ruExclusions.match(typ,value)
+	if name:=ruExclusions.match(typ,value);name!=""{return name}
+	return retiredRU.match(typ,value)
 }

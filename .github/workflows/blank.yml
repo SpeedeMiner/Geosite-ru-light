@@ -196,7 +196,7 @@ jobs:
         if: github.event_name == 'pull_request'
         run: |
           set -euo pipefail
-          if git diff --quiet HEAD^1 HEAD -- tools/weekly_vpn_toolkit.py tools/test_weekly_vpn_toolkit.py tools/weekly_vpn_requirements.txt tools/weekly_vpn_transport_guards.py tools/test_weekly_vpn_transport_guards.py tools/weekly_vpn_utls.py tools/weekly_vpn_classify.py tools/parking_fingerprints.py data/parking-fingerprints.json tools/utls-probe .github/workflows/blank.yml; then
+          if git diff --quiet HEAD^1 HEAD -- tools/weekly_vpn_toolkit.py tools/test_weekly_vpn_toolkit.py tools/weekly_vpn_requirements.txt tools/weekly_vpn_transport_guards.py tools/test_weekly_vpn_transport_guards.py tools/weekly_vpn_utls.py tools/weekly_vpn_classify.py tools/parking_fingerprints.py tools/parking_lifecycle.py tools/test_parking_lifecycle.py tools/parking_monitor.py tools/parking_recovery.py tools/retired_domains.py data/retired-domains.json data/parking-fingerprints.json tools/utls-probe .github/workflows/blank.yml; then
             echo "required=false" >> "$GITHUB_OUTPUT"
           else
             rc=$?
@@ -1531,6 +1531,7 @@ jobs:
           GH_PROMPT_DISABLED: "1"
           GIT_TERMINAL_PROMPT: "0"
           AUTOPROMOTION_MODE: ${{ vars.AUTOPROMOTION_MODE }}
+          AUTOPARKING_MODE: ${{ vars.AUTOPARKING_MODE }}
           WEEKLY_CYCLE_DATE: ${{ needs.build.outputs.cycle_date }}
           PROMOTION_EVIDENCE_READY: ${{ (github.event_name == 'workflow_dispatch' && !inputs.full_weekly_run && !inputs.promotion_publish_only) || needs.weekly-vpn-quarantine.result == 'success' }}
         run: |

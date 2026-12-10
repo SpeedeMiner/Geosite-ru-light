@@ -146,7 +146,7 @@ func verifyRetiredServices(ru rules) error {
 			return fmt.Errorf("retired or parked RU exclusion %s violated: %s", apex, conflict)
 		}
 	}
-	return nil
+	return dynamicConflict(ru,dynamicRetirement)
 }
 
 func verifyCategoryTransition(old, now map[string]rules, addedRU, lostRU, changed []string) error {
@@ -177,7 +177,7 @@ func verifyCategoryTransition(old, now map[string]rules, addedRU, lostRU, change
 		}
 	}
 	for _, rule := range lostRU {
-		allowed := rule == "domain:"+excludedHabrApex || ruretired.SuffixLossAllowed(rule) ||
+		allowed := rule == "domain:"+excludedHabrApex || ruretired.SuffixLossAllowed(rule) || dynamicLossAllowed(rule) ||
 			(strings.HasPrefix(rule, "domain:") && ruunregistered.Contains(strings.TrimPrefix(rule, "domain:"))) ||
 			(strings.HasPrefix(rule, "full:") && ruunregistered.FullLossAllowed(strings.TrimPrefix(rule, "full:")))
 		if !allowed || (rule == "domain:"+excludedHabrApex && rejectedSubtreeConflict(now["RU"], excludedHabrApex) != "") {

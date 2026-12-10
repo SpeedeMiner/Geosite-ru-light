@@ -23,6 +23,13 @@ from persist_domain_verification import git,remote_sha,REF,STATE,BOT,MESSAGE,loa
 from routing_assertions import matches,load,CATEGORIES
 from weekly_vpn_classify import SUCCESS,FAILURE,PROHIBITED,DEGRADED
 import promotion_transaction_journal as journal
+from retired_domains import (read as read_retirement_registry, PATH as RETIREMENT_PATH,
+    validate as validate_retirement_registry, unique_pairs, restored as restore_registry_entry, retired_again)
+from parking_retirement_plan import shadow_plan, sources_for
+from parking_recovery import shadow_plan as recovery_shadow_plan
+from parking_recovery_transaction import (KIND as RECOVERY_KIND, split_promotions, materialize as recovery_materialize,
+    validate_operation as validate_recovery_operation, mark_recovered, applied_matches)
+from parking_transaction import split_operations, prepare_registry, write_registry, mark_retired, materialize, validate_operation, KIND as PARKING_KIND
 
 PROMOTE_CAP=50
 EXCLUDE_CAP=20
@@ -132,13 +139,35 @@ def report_text(receipt):
     for row in receipt["promotions"]:
         lines.append(f"| Add | {row['rule']} | {', '.join(row['reasons'])} |")
     for row in receipt["exclusions"]:
-        lines.append(f"| Exclude | {row['rule']} | Independent cycles + DNS and registry |")
+        evidence="Parking receipts + DNS/RDAP scope" if row.get("kind")==PARKING_KIND else "Independent cycles + DNS and registry"
+        lines.append(f"| Exclude | {row['rule']} | {evidence} |")
     lines.extend(["","## Suffix proposals — never automatic"])
     for row in receipt["suffix_proposals"]:
         lines.append(f"- {row['rule']}: {len(row['full_hosts'])} full hosts")
     lines.extend(["","## Held"])
     for row in receipt["holds"]:
         lines.append(f"- {row['host']}: {row['reason']}")
+    validation=receipt.get("parking_validation")
+    if validation:
+        lines.extend(["","## Parking validation mode",f"- Mode: {validation['mode']}",
+                      f"- Current scheduled evidence: {validation['scheduled_evidence_ready']}",
+                      "- Production parking authorization: false"])
+        if validation["mode"]=="validate":
+            lines.append("- All operations are dry-run during this validation cycle.")
+    recovery=receipt.get("parking_recovery_shadow")
+    if recovery is not None:
+        lines.extend(["","## Parking recovery — shadow only (no authorization)"])
+        for row in recovery["proposals"]:
+            lines.append(f"- Candidate {row['rule']}: {row['decision']}")
+        for row in recovery["holds"]:
+            lines.append(f"- Held {row['host']}: {row['reason']}")
+    shadow=receipt.get("parking_retirement_shadow")
+    if shadow is not None:
+        lines.extend(["","## Parking retirement — shadow only (no authorization)"])
+        for row in shadow["proposals"]:
+            lines.append(f"- Candidate {row['rule']}: {row['decision']}")
+        for row in shadow["holds"]:
+            lines.append(f"- Held {row['host']}: {row['reason']}")
     return "\n".join(lines)+"\n"
 
 def edit_list(path,adds,removes):
@@ -155,13 +184,28 @@ def edit_list(path,adds,removes):
         lines+=["","# Verified automatic exact additions"]+[x["rule"] for x in adds]
     path.write_text("\n".join(lines).rstrip()+"\n")
 
+def mutation_paths(receipt):
+    parking,unregistered=split_operations(receipt["exclusions"])
+    paths={LOCAL,APPROVED}
+    if unregistered: paths.update({UNREGISTERED,FULL_LOSSES})
+    recoveries,_=split_promotions(receipt["promotions"])
+    if parking or recoveries: paths.add(str(RETIREMENT_PATH))
+    return paths
+
 def apply_files(root,receipt):
     if receipt["blocked_by_cap"]:
         raise ValueError("safety cap exceeded")
     adds,removes=receipt["promotions"],receipt["exclusions"]
+    parking,unregistered=split_operations(removes)
+    names=[op["host"] for op in adds+removes]
+    if len(set(names))!=len(names):
+        raise ValueError("duplicate transaction operations")
+    recoveries,_=split_promotions(adds)
+    reg=prepare_registry(root,parking,receipt.get("cycle_key"),recoveries)
     edit_list(root/LOCAL,adds,removes)
     edit_list(root/APPROVED,adds,removes)
-    if removes:
+    write_registry(root,reg)
+    if unregistered:
         path=root/UNREGISTERED
         def append_names(text,anchor,names):
             before,body=text.split(anchor,1)
@@ -171,20 +215,32 @@ def apply_files(root,receipt):
                 raise ValueError("unexpected exclusion registry format")
             values=sorted(set(old)|set(names))
             return before+anchor+"".join('\t"'+h+'",\n' for h in values)+"}\n"+after
-        text=append_names(path.read_text(),"var domains = [...]string{\n",[x["host"] for x in removes])
+        text=append_names(path.read_text(),"var domains = [...]string{\n",[x["host"] for x in unregistered])
         path.write_text(text)
         typed=root/FULL_LOSSES
         typed.write_text(append_names(typed.read_text(),"var autoVerifiedFullLosses = [...]string{\n",
-                         [x["host"] for x in removes if x["rule"].startswith("full:")]))
+                         [x["host"] for x in unregistered if x["rule"].startswith("full:")]))
 
 def trusted():
     return (os.environ.get("GITHUB_REF")=="refs/heads/main" and
             os.environ.get("GITHUB_EVENT_NAME") in {"schedule","workflow_dispatch"})
 
-def effective_mode(value,event,ref,evidence_ready=True):
-    # Exact opt-in only. No manual input can override the repository pause.
+def parking_mode(value):
+    mode=value or "shadow"
+    if mode not in {"shadow","validate"}:
+        raise ValueError("parking apply is not enabled; use shadow or validate")
+    return mode
+
+def effective_mode(value,event,ref,evidence_ready=True,*,parking="shadow"):
+    # A validate cycle is an explicit all-operations dry-run. It cannot
+    # publish ordinary promotions while validating parking in another tree.
+    if parking_mode(parking)=="validate":
+        return "dry-run"
     return ("apply" if value=="apply" and ref==MAIN and
             event in {"schedule","workflow_dispatch"} and evidence_ready else "dry-run")
+
+def parking_validation_ready(mode,event,ref,evidence_ready):
+    return parking_mode(mode)=="validate" and event=="schedule" and ref==MAIN and evidence_ready is True
 
 def reconcile_receipts(base,state):
     """Check every committed receipt before choosing candidates, even no-op.
@@ -193,6 +249,8 @@ def reconcile_receipts(base,state):
     Applied rows are terminal and retain their exact main commit identity.
     """
     usage={}
+    from parking_monitor import historical_row
+    recovery_events={}; generations={}; seen_retirement_ids=set(); seen_archived_promotions=set()
     paths=git("ls-tree","-r","--name-only",base,"--",RECEIPT_DIR).splitlines()
     for path in paths:
         if not re.fullmatch(re.escape(RECEIPT_DIR)+r"/[0-9a-f]{40}\.json",path):
@@ -207,12 +265,59 @@ def reconcile_receipts(base,state):
         key_date=record.get("cycle_key") or record.get("week_key")
         date.fromisoformat(key_date)
         counts=usage.setdefault(key_date,{"promotions":0,"exclusions":0})
+        split_promotions(record["promotions"])
+        split_operations(record["exclusions"])
         for key,status in (("promotions","promoted"),("exclusions","excluded")):
             counts[key]+=len(record[key])
             for op in record[key]:
                 row=state["domains"].get(op["host"],{})
+                if key=="promotions" and op.get("kind")==RECOVERY_KIND:
+                    if not applied_matches(state,op,commit) or op["operation_id"] in recovery_events:
+                        raise ValueError("incomplete or duplicate main -> state recovery: "+path+" "+op["host"])
+                    recovery_events[op["operation_id"]]=(op["host"],op["recovery_event"])
+                    continue
+                if key=="promotions" and op["host"] in state.get("promotion_archive",{}):
+                    row=state["promotion_archive"][op["host"]]
+                    if op["host"] in seen_archived_promotions:
+                        raise ValueError("duplicate archived promotion receipt")
+                    seen_archived_promotions.add(op["host"])
+                if key=="exclusions" and op.get("kind")==PARKING_KIND:
+                    row=historical_row(state,op["host"],op["registry_entry"]["operation_id"])
                 if row.get("quarantine_status")!=status or row.get("applied_commit")!=commit:
                     raise ValueError("incomplete main -> state promotion; manual reconciliation required: "+path+" "+op["host"])
+                if key=="exclusions" and op.get("kind")==PARKING_KIND:
+                    h=op["host"]; entry=op["registry_entry"]
+                    oid=entry["operation_id"]
+                    if oid in seen_retirement_ids or row.get("retirement_operation_id")!=oid or row.get("domain")!=h:
+                        raise ValueError("duplicate or mismatched historical retirement")
+                    seen_retirement_ids.add(oid)
+                    generations.setdefault(h,[]).append(entry)
+    # Reconstruct the complete registry from committed, reconciled operations.
+    # Git path order is not chronological; resolve recoveries only after all retirements.
+    expected=dict(schema_version=1,domains={})
+    used_recoveries=set()
+    for h,entries in sorted(generations.items()):
+        for entry in sorted(entries,key=lambda e:e["excluded_on"]):
+            expected=retired_again(expected,h,entry)
+            oid=entry["operation_id"]
+            if oid in recovery_events:
+                owner,event=recovery_events[oid]
+                if owner!=h: raise ValueError("recovery host mismatch")
+                expected=restore_registry_entry(expected,h,event)
+                used_recoveries.add(oid)
+    if set(state.get("recovery_applied",{}))!=set(recovery_events) or used_recoveries!=set(recovery_events):
+        raise ValueError("orphan recovery State history")
+    if seen_archived_promotions!=set(state.get("promotion_archive",{})):
+        raise ValueError("orphan ordinary promotion archive")
+    observed={r["retirement_operation_id"] for r in state["domains"].values() if r.get("retirement_operation_id")}
+    if observed & set(state.get("retirement_archive",{})) or observed|set(state.get("retirement_archive",{}))!=seen_retirement_ids:
+        raise ValueError("orphan retirement State history")
+    if git("ls-tree",base,"--",str(RETIREMENT_PATH)):
+        actual=validate_retirement_registry(json.loads(journal.regular_blob(base,str(RETIREMENT_PATH)),object_pairs_hook=unique_pairs))
+        if actual!=expected:
+            raise ValueError("retirement registry diverges from committed history")
+    elif generations:
+        raise ValueError("missing historical retirement registry")
     return usage
 
 def state_commit(tip,state):
@@ -235,8 +340,13 @@ def mark_applied(state,receipt,commit):
     for key,status in (("promotions","promoted"),("exclusions","excluded")):
         for item in receipt[key]:
             row=updated["domains"][item["host"]]
+            if key=="promotions" and item.get("kind")==RECOVERY_KIND:
+                mark_recovered(updated,item,receipt.get("cycle_key"),commit,datetime.now(timezone.utc).isoformat(),base_main=receipt.get("base_main"))
+                continue
             if digest(row)!=item["state_row_sha256"]:
                 raise ValueError("state evidence changed before marking")
+            if key=="exclusions" and item.get("kind")==PARKING_KIND:
+                mark_retired(row,item,receipt.get("cycle_key"),base_main=receipt.get("base_main"))
             row.update(quarantine_status=status,applied_commit=commit,
                        applied_at=datetime.now(timezone.utc).isoformat())
     return validate(updated)
@@ -253,7 +363,7 @@ def validation_test_env(env):
         "RU_REVIEW_DECISIONS", "RU_SUPPRESSED_ROOTS_REPORT", "MIN_RU_RULES",
         "W1ZARDZ_RU_DIRECT_URL", "KYORESUAS_RU_STANDARD_URL", "DAVOYAN_LEGACY_URL",
         "FULL_WEEKLY_RUN", "WEEKLY_CYCLE_DATE", "PROMOTION_EVIDENCE_READY",
-        "AUTOPROMOTION_MODE", "LIVE_SOURCES_FRESH",
+        "AUTOPROMOTION_MODE", "AUTOPARKING_MODE", "LIVE_SOURCES_FRESH",
         "CANDIDATE_SHA", "ROLLING_SHA", "BUNDLE_SHA", "RECOVERY_SHA",
     }
     for key in tuple(test_env):
@@ -358,6 +468,9 @@ def validate_saved_state(state, tip, cycle):
 
 def execute(rolling,floor,output,apply=False):
     from weekly_run import manual_full
+    selected_parking_mode=parking_mode(os.getenv("AUTOPARKING_MODE"))
+    if apply and selected_parking_mode=="validate":
+        raise ValueError("parking validation requires an all-operations dry-run")
     if apply and (not trusted() or manual_full()):
         raise ValueError("PR and other refs are dry-run only")
     state,tip=snapshot()
@@ -381,6 +494,32 @@ def execute(rolling,floor,output,apply=False):
     receipt=plan(state,parse_dat(rolling),read_reviews(root/"data/v11-external-domain-review.tsv"),
                  excluded_names(root),seeds,traffic_candidates(root),week,
                  golden=load(root/"tests/routing_assertions.yaml")["must_match_ru"],daily=True)
+    # Shadow report only: these proposals never enter receipt["exclusions"].
+    if (root/RETIREMENT_PATH).is_file():
+        registry=read_retirement_registry(root/RETIREMENT_PATH)
+        receipt["parking_recovery_shadow"]=recovery_shadow_plan(registry,state,parse_dat(rolling),
+            read_reviews(root/"data/v11-external-domain-review.tsv"),excluded_names(root),week,
+            seeds=seeds,traffic=traffic_candidates(root))
+        receipt["parking_retirement_shadow"]=shadow_plan(state,parse_dat(rolling),
+            read_reviews(root/"data/v11-external-domain-review.tsv"),excluded_names(root),
+            registry,week,
+            golden=load(root/"tests/routing_assertions.yaml")["must_match_ru"],
+            root_for=registrable,sources=lambda host:sources_for(root,host))
+    # Production activation intentionally prohibited until recovery and fault
+    # acceptance. The new path can be tested using an isolated dry-run.
+    ready=parking_validation_ready(selected_parking_mode,os.environ.get("GITHUB_EVENT_NAME"),
+                                  os.environ.get("GITHUB_REF"),os.environ.get("PROMOTION_EVIDENCE_READY")=="true")
+    receipt["parking_validation"]=dict(mode=selected_parking_mode,scheduled_evidence_ready=ready,
+                                       production_authorization=False)
+    if ready and not apply:
+        for candidate in receipt.get("parking_retirement_shadow",{}).get("proposals",[]):
+            op=materialize(candidate)
+            validate_operation(op,state["domains"][op["host"]],week,base_main=base)
+            receipt["exclusions"].append(op)
+        for candidate in receipt.get("parking_recovery_shadow",{}).get("proposals",[]):
+            op=recovery_materialize(candidate,state,registry["domains"][candidate["host"]])
+            validate_recovery_operation(op,state,week,base_main=base,seeds=seeds,traffic=traffic_candidates(root))
+            receipt["promotions"].append(op)
     consumed=usage.get(week,{"promotions":0,"exclusions":0})
     receipt["previous_cycle_usage"]=consumed
     receipt["blocked_by_cap"]=bool(receipt["blocked_by_cap"] or
@@ -425,8 +564,7 @@ def execute(rolling,floor,output,apply=False):
                 return
             if not trusted() or remote_sha(MAIN)!=base or remote_sha(REF)!=tip:
                 raise ValueError("refs changed before validated commit")
-            expected={LOCAL,APPROVED,str(path.relative_to(work))}
-            if receipt["exclusions"]: expected.update({UNREGISTERED,FULL_LOSSES})
+            expected=mutation_paths(receipt)|{str(path.relative_to(work))}
             # Stage only known paths, then verify the complete staged diff.
             def wg(*args,env=None):
                 return subprocess.check_output(["git","-C",str(work),*args],env=env,text=True).strip()
@@ -475,7 +613,8 @@ if __name__=="__main__":
     modes.add_argument("--dry-run",action="store_true");modes.add_argument("--apply",action="store_true")
     a=p.parse_args()
     mode=effective_mode(os.getenv("AUTOPROMOTION_MODE"),os.getenv("GITHUB_EVENT_NAME"),
-                        os.getenv("GITHUB_REF"),os.getenv("PROMOTION_EVIDENCE_READY")=="true")
+                        os.getenv("GITHUB_REF"),os.getenv("PROMOTION_EVIDENCE_READY")=="true",
+                        parking=os.getenv("AUTOPARKING_MODE"))
     if a.apply and mode!="apply":
         raise ValueError("explicit apply denied by repository variable, event, ref or evidence gate")
     print("AUTO_PROMOTION mode="+("dry-run" if a.dry_run else mode))

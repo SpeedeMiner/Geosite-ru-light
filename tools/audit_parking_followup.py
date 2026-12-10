@@ -6,7 +6,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from audit_domain_parking import probe, EXPIRY_CANDIDATES
+from audit_domain_parking import probe, dns as probe_dns, EXPIRY_CANDIDATES
 from parking_fingerprints import entries
 from check_domain_registration import check, registrable, bootstrap, rdap, public_address
 
@@ -23,7 +23,7 @@ def examine(host):
         for key, target, secure in (("http_diagnostic", host, "https"),
                                     ("www_http_diagnostic", "www." + host, "www_https")):
             if row[secure]["status"] not in ("EXPIRED_SIGNAL", "RESPONDED"):
-                row[key] = probe(target, retry_ipv4=True, diagnostic_http=True)
+                row[key] = probe(target, retry_ipv4=True, diagnostic_http=True, previous_https=row[secure])
     dns = {}
     for target in (host, "www." + host, "mail." + host):
         for kind in ("A", "AAAA", "CNAME", "MX", "NS", "SOA"):
@@ -35,6 +35,11 @@ def examine(host):
             except subprocess.TimeoutExpired:
                 dns[target + " " + kind] = {"error": "timeout"}
     row["dns"] = dns
+    ns=dns.get(host+" NS",{})
+    if (ns.get("exit")!=0 or "status: SERVFAIL" in ns.get("answer","") or
+            "status: REFUSED" in ns.get("answer","")):
+        _,attempts=probe_dns(host,retry_ipv4=True)
+        row["ns_retry"]=[a for a in attempts if a["type"]=="NS"]
     return row
 
 
@@ -122,8 +127,21 @@ def expiry_review(row):
     if any(row.get(key, {}).get("status") == "RESPONDED"
            for key in ("http_diagnostic", "www_http_diagnostic")):
         return "live_response"
-    ns = row["dns"].get(row["host"] + " NS", {}).get("answer", "").lower()
-    if not all(name in ns for name in EXPIRED_NS):
+    # Require exact-owner NS records in a successful response; never
+    # match arbitrary output substrings or a parent's delegation.
+    host=row["host"]
+    ns=row["dns"].get(host+" NS",{})
+    attempts=[dict(output=ns.get("answer",""),exit=ns.get("exit"))]+row.get("ns_retry",[])
+    referrals=[]
+    for answer in attempts:
+        if answer.get("exit")!=0 or "status: NOERROR" not in answer.get("output",""):
+            continue
+        records={cells[4].lower() for line in answer["output"].splitlines()
+                 if len(cells:=line.split())==5 and cells[0].lower().rstrip(".")==host
+                 and cells[2:4]==["IN","NS"]}
+        if records:
+            referrals.append(records)
+    if not referrals or any(records!=EXPIRED_NS for records in referrals):
         return "delegation_unconfirmed"
     status = row.get("independent_rdap", {}).get("status")
     # A registered RDAP object is not itself an expiry signal.

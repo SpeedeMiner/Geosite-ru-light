@@ -103,10 +103,16 @@ def validate_targets(record):
             "promotion receipt cycle mismatch")
     from domain_verification_codec import read_state
     target = read_state(blob(record["target_state"], STATE))
+    from parking_recovery_transaction import KIND as RECOVERY_KIND, applied_matches
     count = 0
     for key, status in (("promotions", "promoted"), ("exclusions", "excluded")):
         for item in receipt[key]:
             row = target["domains"][item["host"]]
+            if key=="promotions" and item.get("kind")==RECOVERY_KIND:
+                require(record["schema_version"]==2 and applied_matches(target,item,record["target_main"]),
+                        "target state does not record the exact applied recovery")
+                count += 1
+                continue
             require(row.get("quarantine_status") == status and
                     row.get("applied_commit") == record["target_main"],
                     "target state does not record the exact applied main")
@@ -133,8 +139,12 @@ def validate_exact_transition(record,receipt,path):
     from domain_verification_codec import read_state,parse
     from apply_auto_promotion import (
         LOCAL,APPROVED,UNREGISTERED,FULL_LOSSES,PROMOTE_CAP,EXCLUDE_CAP,
-        apply_files,reconcile_receipts,digest as logical_digest,
+        apply_files,reconcile_receipts,digest as logical_digest,mutation_paths,
     )
+    from parking_transaction import KIND as PARKING_KIND, mark_retired, split_operations
+    from parking_recovery_transaction import KIND as RECOVERY_KIND, mark_recovered, split_promotions, validate_operation as validate_recovery_operation
+    split_operations(receipt["exclusions"])
+    split_promotions(receipt["promotions"])
     base,main=record["base_main"],record["target_main"]
     base_state,target_state=record["base_state"],record["target_state"]
     before_raw=regular_blob(base_state,STATE)
@@ -169,7 +179,32 @@ def validate_exact_transition(record,receipt,path):
                     "duplicate or missing promotion source row")
             seen.add(host)
             row=before["domains"][host]
-            require(row["quarantine_status"]==ready
+            if key=="promotions" and item.get("kind")==RECOVERY_KIND:
+                require(record["event"]=="schedule","recovery requires scheduled evidence")
+                applied=after.get("recovery_applied",{}).get(item["operation_id"],{})
+                stamp=applied.get("applied_at")
+                require(isinstance(stamp,str) and datetime.fromisoformat(stamp.replace("Z","+00:00")).utcoffset()==timedelta(0),"invalid recovery timestamp")
+                # Recompute relevance from the immutable source policy, not
+                # from copied DIRECT labels or the current checkout.
+                with TemporaryDirectory(prefix="geosite-recovery-policy-") as directory:
+                    policy=Path(directory)
+                    seeds=set(); traffic={}
+                    if "corporate_san_or_seed" in item["reasons"]:
+                        from discover_corporate_domains import load_seeds
+                        p=policy/"seeds.tsv";p.write_bytes(regular_blob(base,"data/corporate_discovery_seeds.tsv"))
+                        seeds={h for _,h in load_seeds(p)}
+                    if "direct_traffic_candidate" in item["reasons"]:
+                        from augment_weekly_vpn_plan import traffic_candidates
+                        p=policy/"data/auto-direct-traffic-candidates.tsv";p.parent.mkdir();p.write_bytes(regular_blob(base,str(p.relative_to(policy))))
+                        traffic=traffic_candidates(policy)
+                    # Check all claimed reasons against the exact saved policy.
+                    # An unclaimed optional reason is not a new authorization.
+                    validate_recovery_operation(item,before,record["cycle"],base_main=base,seeds=seeds,traffic=traffic)
+                mark_recovered(expected,item,record["cycle"],main,stamp,base_main=base)
+                continue
+            parking=key=="exclusions" and item.get("kind")==PARKING_KIND
+            expected_ready="ready_for_parked_exclusion" if parking else ready
+            require(row["quarantine_status"]==expected_ready
                     and item.get("state_row_sha256")==logical_digest(row),
                     "promotion source row digest/status mismatch")
             kind="full:" if key=="promotions" else row["rule_type"]
@@ -179,14 +214,15 @@ def validate_exact_transition(record,receipt,path):
             require(isinstance(stamp,str),"missing applied timestamp")
             parsed=datetime.fromisoformat(stamp.replace("Z","+00:00"))
             require(parsed.utcoffset()==timedelta(0),"invalid applied timestamp")
+            if parking:
+                require(record["event"]=="schedule","parking transaction requires scheduled evidence")
+                mark_retired(expected["domains"][host],item,record["cycle"],base_main=base)
             expected["domains"][host].update(quarantine_status=status,
                     applied_commit=main,applied_at=stamp)
     require(expected==after,"target State contains unreceipted changes")
     require(not git("ls-tree",base,"--",path),"promotion receipt already exists")
     regular_blob(main,path)
-    paths={LOCAL,APPROVED}
-    if receipt["exclusions"]:
-        paths.update({UNREGISTERED,FULL_LOSSES})
+    paths=mutation_paths(receipt)
     changed=set(git("diff","--name-only",base,main).splitlines())
     require(changed<=(paths|{path}) and path in changed,
             "target main changes unexpected files")
