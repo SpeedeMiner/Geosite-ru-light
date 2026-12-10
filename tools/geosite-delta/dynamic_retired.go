@@ -29,7 +29,8 @@ func dynamicConflict(r rules, entries map[string]retirement.Entry)error{
 func dynamicLossAllowed(rule string)bool{
  kind,h,ok:=strings.Cut(rule,":")
  h=retirement.CanonicalName(h)
- return ok && dynamicRetirement[h].Rule==kind+":"+h
+ entry:=dynamicRetirement[h]
+ return ok && entry.Status!="restored" && entry.Rule==kind+":"+h
 }
 
 func retirementAdmit(d *router.Domain)bool{

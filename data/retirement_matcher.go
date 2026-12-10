@@ -30,6 +30,7 @@ type Matcher struct{
 func NewMatcher(entries map[string]Entry)Matcher{
  m:=Matcher{full:map[string]bool{},suffix:map[string]bool{},ancestors:map[string]string{}}
  for host,e:=range entries{
+  if e.Status=="restored"{continue}
   if e.Rule=="full:"+host{m.full[host]=true}else{m.suffix[host]=true}
   for p:=host;strings.Contains(p,".");{
    p=p[strings.IndexByte(p,'.')+1:]

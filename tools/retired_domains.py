@@ -35,6 +35,12 @@ def operation_id(host,rule,day,evidence):
     # independent operation ID instead.
     return sha256(canonical(dict(host=host,rule=rule,excluded_on=day,evidence_sha256=evidence))).hexdigest()
 
+def recovery_event(entry,day,evidence):
+    if entry["rule"].startswith("domain:") or checked_date(day)<checked_date(entry["next_review_on"]) or not SHA.fullmatch(evidence):
+        raise ValueError("invalid recovery evidence or scope")
+    result=dict(operation_id=entry["operation_id"],restored_on=day,evidence_sha256=evidence)
+    return dict(result,recovery_id=sha256(canonical(result)).hexdigest())
+
 def validate(reg):
     if (not isinstance(reg,dict) or set(reg)!={"schema_version","domains"}
             or type(reg["schema_version"]) is not int or reg["schema_version"]!=1
@@ -55,10 +61,13 @@ def validate(reg):
                 or any(not isinstance(x,str) or not x or len(x)>200 for x in sources)
                 or sources!=sorted(set(sources))):
             raise ValueError("missing source attribution")
-        # History will be populated by future transaction-backed recovery.
-        # No arbitrary unvalidated history is accepted in this phase.
-        if row["history"]!=[] or row["status"]!="retired":
-            raise ValueError("recovery history not enabled in phase B foundation")
+        history=row["history"]
+        if row["status"]=="retired":
+            if history!=[]:
+                raise ValueError("unexpected active retirement history")
+        elif (not isinstance(history,list) or len(history)!=1 or not isinstance(history[0],dict)
+                or history[0]!=recovery_event(row,history[0].get("restored_on"),history[0].get("evidence_sha256"))):
+            raise ValueError("invalid restoration history")
     return reg
 
 def read(path=PATH):
@@ -73,6 +82,15 @@ def proposal(host,rule,day,evidence_sha256,sources):
                 original_sources=sorted(set(sources)),history=[])
     validate(dict(schema_version=1,domains={host:result}))
     return result
+
+def restored(reg,host,event):
+    from copy import deepcopy
+    out=deepcopy(validate(reg))
+    row=out["domains"][host]
+    if row["status"]!="retired" or event!=recovery_event(row,event["restored_on"],event["evidence_sha256"]):
+        raise ValueError("invalid or duplicate recovery")
+    row.update(status="restored",history=[event])
+    return validate(out)
 
 def due(reg,today,limit=40):
     validate(reg)

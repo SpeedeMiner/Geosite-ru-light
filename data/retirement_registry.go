@@ -81,7 +81,7 @@ func Parse(raw []byte)(map[string]Entry,error){
 	if err:=d.Decode(&r);err!=nil{return nil,err}
 	if r.Schema!=1||r.Domains==nil||len(r.Domains)>20000{return nil,fmt.Errorf("invalid retirement registry schema")}
 	for h,e:=range r.Domains{
-		if !validHost(h)||(e.Rule!="full:"+h&&e.Rule!="domain:"+h)||e.Reason!="confirmed_parked"||e.Status!="retired"||!digest.MatchString(e.EvidenceSHA)||e.History==nil||len(e.History)!=0{return nil,fmt.Errorf("invalid retirement entry %s",h)}
+		if !validHost(h)||(e.Rule!="full:"+h&&e.Rule!="domain:"+h)||e.Reason!="confirmed_parked"||(e.Status!="retired"&&e.Status!="restored")||!digest.MatchString(e.EvidenceSHA)||e.History==nil{return nil,fmt.Errorf("invalid retirement entry %s",h)}
 		t,err:=time.Parse("2006-01-02",e.ExcludedOn);if err!=nil{return nil,err}
 		due,err:=time.Parse("2006-01-02",e.NextReviewOn);if err!=nil||due.Before(t.AddDate(0,0,14)){return nil,fmt.Errorf("invalid review date %s",h)}
 		// All identity values are validated ASCII and cannot escape JSON.
@@ -89,6 +89,18 @@ func Parse(raw []byte)(map[string]Entry,error){
 		hash:=sha256.Sum256([]byte(identity))
 		if hex.EncodeToString(hash[:])!=e.OperationID||len(e.OriginalSources)<1||len(e.OriginalSources)>64{return nil,fmt.Errorf("invalid operation identity %s",h)}
 		for i,s:=range e.OriginalSources{if s==""||utf8.RuneCountInString(s)>200||(i>0&&e.OriginalSources[i-1]>=s){return nil,fmt.Errorf("invalid sources %s",h)}}
+		if e.Status=="retired" {
+			if len(e.History)!=0{return nil,fmt.Errorf("unexpected retirement history %s",h)}
+		}else{
+			if e.Rule!="full:"+h||len(e.History)!=1{return nil,fmt.Errorf("invalid restoration scope %s",h)}
+			var event map[string]string
+			if err:=json.Unmarshal(e.History[0],&event);err!=nil||len(event)!=4{return nil,fmt.Errorf("invalid recovery event %s",h)}
+			day,err:=time.Parse("2006-01-02",event["restored_on"])
+			if err!=nil||day.Before(due)||event["operation_id"]!=e.OperationID||!digest.MatchString(event["evidence_sha256"]){return nil,fmt.Errorf("invalid recovery evidence %s",h)}
+			raw:=fmt.Sprintf("{\"evidence_sha256\":\"%s\",\"operation_id\":\"%s\",\"restored_on\":\"%s\"}",event["evidence_sha256"],e.OperationID,event["restored_on"])
+			hash:=sha256.Sum256([]byte(raw))
+			if hex.EncodeToString(hash[:])!=event["recovery_id"]{return nil,fmt.Errorf("invalid recovery identity %s",h)}
+		}
 	}
 	return r.Domains,nil
 }
