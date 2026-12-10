@@ -321,13 +321,14 @@ def reconcile_receipts(base,state):
     return usage
 
 def state_commit(tip,state):
-    load_state(tip,existing_branch=True,allow_compact=False)
+    load_state(tip,existing_branch=True)
+    from domain_verification_codec import serialize_configured
     with tempfile.TemporaryDirectory(prefix="geosite-promotion-index-") as d:
         env=dict(os.environ,GIT_INDEX_FILE=str(Path(d)/"index"),
                  GIT_AUTHOR_NAME="github-actions[bot]",GIT_AUTHOR_EMAIL=BOT,
                  GIT_COMMITTER_NAME="github-actions[bot]",GIT_COMMITTER_EMAIL=BOT)
         git("read-tree",tip,env=env)
-        blob=git("hash-object","-w","--stdin",input_text=json.dumps(state,sort_keys=True,indent=2)+"\n",env=env)
+        blob=git("hash-object","-w","--stdin",input_text=serialize_configured(state).decode("utf-8"),env=env)
         git("update-index","--add","--cacheinfo",f"100644,{blob},{STATE}",env=env)
         tree=git("write-tree",env=env)
         commit=git("commit-tree",tree,"-p",tip,"-m",MESSAGE,env=env)
@@ -481,7 +482,7 @@ def execute(rolling,floor,output,apply=False):
             raise ValueError("manual promotion cannot override the current UTC cycle")
         validate_saved_state(state,tip,week)
     if apply and tip:
-        load_state(tip,existing_branch=True,allow_compact=False)
+        load_state(tip,existing_branch=True)
     if apply:
         journal.require_idle()
     base=remote_sha(MAIN)

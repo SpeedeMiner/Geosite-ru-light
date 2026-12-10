@@ -13,7 +13,7 @@ from datetime import date
 from weekly_vpn_evidence_contract import VERSION as EVIDENCE_VERSION, omitted_targets
 from domain_verification_state import update, validate, report_text, empty, REGISTRATION_DOMAIN_TIMEOUT, REGISTRATION_BUDGET
 from weekly_run import weekly_context, manual_full
-from domain_verification_codec import read_state, parse, MAX_BYTES
+from domain_verification_codec import read_state, parse, MAX_BYTES, serialize_configured, configured_storage
 
 REF="refs/heads/automation/domain-verification-state"
 STATE="data/domain-verification-state.json"
@@ -173,7 +173,7 @@ def prepare(report_path,out,summary,receipt,*,require_current=False):
         if git("diff","--name-only",tip+"^",tip)!=STATE:
             raise ValueError("state branch changed other files")
     prior=tip or base
-    previous=load_state(prior,existing_branch=bool(tip),allow_compact=False)
+    previous=load_state(prior,existing_branch=bool(tip))
     from augment_weekly_vpn_plan import traffic_candidates
     from discover_corporate_domains import load_seeds
     policy_root=Path(__file__).resolve().parent.parent
@@ -184,8 +184,7 @@ def prepare(report_path,out,summary,receipt,*,require_current=False):
                               retirement_registry=registry,
                               parking_scope_batch=lambda hosts,**kw: bounded_batch(hosts,parking_scope=True,**kw),
                               seeds=seeds,traffic=traffic_candidates(policy_root))
-    data=json.dumps(next_state,indent=2,sort_keys=True)+"\n"
-    out.write_text(data)
+    out.write_bytes(serialize_configured(next_state))
     summary.write_text(report_text(next_state,changed))
     receipt.write_text(json.dumps(dict(identity,tip=tip,sha256=digest(out.read_bytes()),
                                        changed=max(len(changed),1) if next_state!=previous else 0),
@@ -201,7 +200,9 @@ def push(report_path,out,receipt,*,require_current=False):
     proof=json.loads(raw_proof)
     raw_data=out.read_bytes()
     data=raw_data.decode("utf-8")
-    candidate=validate(json.loads(data))
+    candidate=read_state(raw_data)
+    if parse(raw_data)["schema_version"] != configured_storage(candidate):
+        raise ValueError("prepared State storage configuration changed")
     if (not isinstance(proof,dict) or set(proof)!=set(identity)|{"tip","sha256","changed"} or
             any(type(proof[k]) is not type(v) or proof[k]!=v for k,v in identity.items()) or
             proof["sha256"]!=digest(raw_data) or
@@ -212,7 +213,7 @@ def push(report_path,out,receipt,*,require_current=False):
             remote_sha("refs/heads/main")!=base or remote_sha(REF)!=tip):
         raise ValueError("state changed before push")
     parent=tip or base
-    previous=load_state(parent,existing_branch=bool(tip),allow_compact=False)
+    previous=load_state(parent,existing_branch=bool(tip))
     if bool(proof["changed"])!=(candidate!=previous):
         raise ValueError("state receipt change flag mismatch")
     if not proof["changed"]:
