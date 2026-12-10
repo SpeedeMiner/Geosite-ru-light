@@ -58,7 +58,7 @@ func projectRU(live, rolling []*router.Domain, approved map[string]bool, reviews
 		return "full:"+d.Value
 	}
 	reviewIndex := indexProjectionReviews(reviews)
-	admit := reviewIndex.admit
+	admit := func(d *router.Domain) bool {return reviewIndex.admit(d)&&retirementAdmit(d)}
 	for _, d := range live {
 		if d.Type != router.Domain_RootDomain && d.Type != router.Domain_Full {
 			return nil, fmt.Errorf("unsupported RU rule in research DAT: %v", d)

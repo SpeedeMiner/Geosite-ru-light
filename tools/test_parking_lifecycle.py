@@ -4,7 +4,7 @@ from domain_verification_state import verified_cycle
 from datetime import date,timedelta
 
 def cycle(day,run):
-    p=dict(registry_sha256=REGISTRY_SHA,categories=["dns_ns","html_content"],strong_page=True,fingerprints=["expired_ru"])
+    p=dict(registry_sha256=REGISTRY_SHA,categories=["dns_ns","html_content"],strong_page=True,fingerprints=["expired_ru","registrar_parking_dns"])
     return dict(cycle_key=day,checked_at=day+"T01:00:00+00:00",run_id=str(run),source_sha="a"*40,verdict="PARKED",
                 asns={str(n):dict(verdict="PARKED",dns=True,tls=True,ip="1.1.1.1",exit_ip=ip,sha256="b"*64,parking=dict(p))
                       for n,ip in [(123,"8.8.8.8"),(456,"9.9.9.9")]})

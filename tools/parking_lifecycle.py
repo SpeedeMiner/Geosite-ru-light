@@ -3,11 +3,15 @@ from datetime import date, datetime, timedelta, timezone
 from hashlib import sha256
 from urllib.parse import urlsplit
 import re
-from parking_fingerprints import REGISTRY_PATH, confirmed_parked, hop_signals
+from parking_fingerprints import REGISTRY_PATH, confirmed_parked, hop_signals, entries
 from weekly_vpn_classify import classify, valid_tls_trust
 
 REGISTRY_SHA=sha256(REGISTRY_PATH.read_bytes()).hexdigest()
-CATEGORIES={"dns_ns","dns_cname","tls_cert","html_content","http_redirect","registry_status"}
+CATEGORIES={"dns_ns","dns_cname","tls_cert","html_content"}
+WEAK={"default_hosting","lander_script","shutdown_ru","icq_shutdown","lander_path"}
+FINGERPRINTS={item["id"]:(category,strength) for category in CATEGORIES
+              for strength in ("strong","supporting") for item in entries(category,strength)
+              if item["id"] not in WEAK}
 SHA=re.compile(r"[0-9a-f]{64}")
 STATES={"parking_quarantine","ready_for_parked_exclusion"}
 
@@ -32,7 +36,7 @@ def observation(obs):
             or h.get("truncated") is True or type(h.get("http")) is not int or not 200<=h["http"]<300):
         return None
     signals=[s for s in hop_signals(h) if s["category"] in CATEGORIES and s["id"] not in
-             {"default_hosting","lander_script","shutdown_ru","icq_shutdown","lander_path"}]
+             WEAK]
     if not confirmed_parked(signals):
         return None
     return dict(registry_sha256=REGISTRY_SHA,categories=sorted({s["category"] for s in signals}),
@@ -59,6 +63,13 @@ def valid_receipt(c,verify,*,current=True):
                     or len(cats)<2 or "html_content" not in cats or p["strong_page"] is not True
                     or not isinstance(ids,list) or not 1<=len(ids)<=64 or any(not isinstance(x,str) or len(x)>100 for x in ids)):
                 return False
+            if len(ids)!=len(set(ids)):
+                return False
+            if current or p["registry_sha256"]==REGISTRY_SHA:
+                if (any(i not in FINGERPRINTS for i in ids) or
+                        {FINGERPRINTS[i][0] for i in ids}!=set(cats) or
+                        not any(FINGERPRINTS[i]==("html_content","strong") for i in ids)):
+                    return False
             hashes.add(p["registry_sha256"])
         return len(hashes)==1
     except (KeyError,TypeError,ValueError,AttributeError):
