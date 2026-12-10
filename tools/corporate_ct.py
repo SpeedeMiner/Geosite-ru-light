@@ -111,7 +111,7 @@ class CircuitBreaker:
         self.failures = 0 if success else self.failures + 1
 
 
-def incremental_ct(rows, seed, normalize, previous=None):
+def incremental_ct(rows, seed, normalize, previous=None, *, limit=MAX_NAMES):
     """Local crt.sh high-water mark; crt.sh has no stable public cursor API.
 
     A complete response must have valid entry IDs and timestamps. A failure,
@@ -119,6 +119,8 @@ def incremental_ct(rows, seed, normalize, previous=None):
     The crt.sh entry ID is the watermark, not the certificate serial (which
     is issuer-local and not necessarily monotonic). Keep not_before for audit.
     """
+    if type(limit) is not int or not 1 <= limit <= MAX_NAMES:
+        raise ValueError("invalid CT page quota")
     previous = previous or {}
     last = previous.get("entry_id", 0)
     if type(last) is not int or last < 0 or not isinstance(rows, list):
@@ -166,7 +168,7 @@ def incremental_ct(rows, seed, normalize, previous=None):
             begin = offset
         for index in range(begin, len(accepted)):
             name = accepted[index]
-            if len(names) >= MAX_NAMES and name not in names:
+            if len(names) >= limit and name not in names:
                 return sorted(names), dict(committed, pending_id=entry,
                                            pending_offset=index, pending_sha256=digest)
             names.add(name)
