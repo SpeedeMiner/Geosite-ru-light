@@ -12,6 +12,7 @@ from weekly_vpn_classify import SUCCESS, FAILURE, PROHIBITED, DEGRADED
 from weekly_run import weekly_report, ANCHOR
 from parking_lifecycle import update_parking, validate_parking, valid_scope
 from weekly_vpn_evidence_contract import VERSION as EVIDENCE_VERSION, omitted_targets
+from weekly_vpn_scheduler import backoff, validate_backoff, SEEN_CAP
 from parking_recovery import COHORT as RECOVERY_COHORT, RECOVERY_CAP, validate_state as validate_recovery, record as record_recovery
 from parking_monitor import COHORT as MONITOR_COHORT,CAP as MONITOR_CAP,archive_restored,archive_promoted
 
@@ -200,7 +201,21 @@ def validate(state):
         if (len(names)>DAILY_CANDIDATE_CAP or len(names)!=len(set(names))
                 or any(not valid_host(h) or compacted(h) for h in names)):
             raise ValueError("invalid daily candidate membership")
+    for key in ("scheduler_seen","vpn_pending"):
+        meta=state.get(key,{})
+        if not isinstance(meta,dict) or len(meta)>SEEN_CAP:
+            raise ValueError("invalid scheduler state")
+        for h,v in meta.items():
+            if not valid_host(h) or compacted(h):
+                raise ValueError("invalid scheduler host")
+            if key=="vpn_pending":
+                if not isinstance(v,dict) or set(v)!={"cohort","type","since"} or v["cohort"] not in set(SOURCE)|{RECOVERY_COHORT} or v["type"] not in ("full","domain"):
+                    raise ValueError("invalid pending VPN target")
+                v=v["since"]
+            if not isinstance(v,str) or date.fromisoformat(v).isoformat()!=v:
+                raise ValueError("invalid scheduler date")
     for host,row in state["domains"].items():
+        validate_backoff(row)
         if (not valid_host(host) or compacted(host) or row.get("domain")!=host
                 or row.get("rule_type") not in ("full:","domain:")
                 or row.get("source") not in SOURCE.values()
@@ -259,7 +274,8 @@ def baseline(row):
         return {}
     keys=("cycle_key","last_checked_at","source","rule_type","consecutive_success_cycles",
           "consecutive_failure_cycles","success_receipts","failure_receipts",
-          "published_rule","prohibited_receipts","consecutive_prohibited_cycles","parking_receipts")
+          "published_rule","prohibited_receipts","consecutive_prohibited_cycles","parking_receipts",
+          "last_status","vpn_failure_kind","vpn_stability","next_check_after","vpn_suspended")
     return {k:row[k] for k in keys if k in row}
 
 REGISTRATION_DOMAIN_TIMEOUT = 45
@@ -277,7 +293,8 @@ def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,cloc
         raise ValueError('invalid omitted daily targets')
     if (report.get("schema_version")!=2 or not weekly_report(report)
             or report.get("errors") or report.get("skipped")
-            or report.get("utls_complete")!=(report.get("targets")-len(missing))
+            or type(report.get("targets")) is not int
+            or report.get("utls_complete")!=(report["targets"]-len(missing))
             or not re.fullmatch(r"[0-9]+",str(report.get("source_run","")))):
         raise ValueError("incomplete or non-scheduled uTLS evidence")
     daily=bool(report.get("cycle_key"))
@@ -304,11 +321,24 @@ def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,cloc
         else:
             out["daily_plan"]=dict(cycle_key=week.isoformat(),candidates=candidates)
         out["schema_version"]=2
+        pending=out.get("vpn_pending",{})
+        for row in missing:
+            pending.setdefault(row["host"],dict(cohort=row["cohort"],type=row["type"],since=week.isoformat()))
+        for row in rows:
+            if DEGRADED not in row.get("asn_verdicts",{}).values():
+                pending.pop(row["host"],None)
+        if pending or "vpn_pending" in out:
+            out["vpn_pending"]=pending
+        if "scheduler_seen" in report:
+            seen=report["scheduler_seen"]
+            if not isinstance(seen,dict):
+                raise ValueError("invalid scheduler seen map")
+            out["scheduler_seen"]=seen
     changed=[]
     credited=False
-    if sum(r.get("cohort")==RECOVERY_COHORT for r in rows)>RECOVERY_CAP:
+    if sum(r.get("cohort")==RECOVERY_COHORT for r in rows+missing)>RECOVERY_CAP:
         raise ValueError("recovery target cap exceeded")
-    if sum(r.get("cohort")==MONITOR_COHORT for r in rows)>MONITOR_CAP:
+    if sum(r.get("cohort")==MONITOR_COHORT for r in rows+missing)>MONITOR_CAP:
         raise ValueError("published monitor target cap exceeded")
     if any(r.get("cohort") in {RECOVERY_COHORT,MONITOR_COHORT} for r in rows):
         if retirement_registry is None:
@@ -435,6 +465,8 @@ def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,cloc
         if source=="unknown_rotation" and values in ({"PARKED"},{"HTTP_ONLY"}) and not r.get("contradictory"):
             row["manual_removal_review"]=True
         proof=r.get("cycle_evidence") or {}
+        if daily and not r.get("contradictory") and len(values)==1:
+            backoff(row,previous,week,proof,published=is_published)
         cycle=dict(run_id=run,source_sha=report.get("source_sha"),
                    verdict=verdict,asns=proof,reasons=r.get("direct_reasons",[]),
                    early_rehearsal=early,

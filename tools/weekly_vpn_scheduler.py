@@ -129,10 +129,7 @@ def select_candidates(targets,archived,domains,seen,day,pending,confirm,recovery
     # Reserved slots cannot be consumed by a fresh-only queue. Old due
     # candidates (including one-off reasonless diagnostics) compete here.
     take(remaining-recovery-monitor-confirm,5,tail_quota)
-    # If tail/fresh is empty, spare slots may complete day-2 only up to
-    # its original 50% cap, or other special work; never flood diagnostics.
-    spare=cap-sum(len(lanes[i]) for i in (1,2,3,5))
-    take(recovery|monitor,3,spare)
+    # The tail reserve is non-transferable even when no tail is eligible.
     return set().union(*map(set,lanes.values())),lanes
 
 

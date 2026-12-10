@@ -92,6 +92,27 @@ class BudgetTest(unittest.TestCase):
         self.assertEqual(list(b.order([server(ips[0])],360)),[])
         self.assertEqual(b.stop_reason,"wall_clock_exhausted")
 
+    def test_origin_rotation_deterministic_and_diverse(self):
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        from weekly_vpn_budget import load_asn_hints
+        with TemporaryDirectory() as tmp:
+            path=Path(tmp)/"bgp.txt"
+            path.write_text("11.0.0.0/8 # AS12389\n12.0.0.0/8 # AS12714\n13.0.0.0/8 # AS35807\n")
+            hints=load_asn_hints(path)
+        ips=[f"{a}.{b}.0.1" for a in (11,12,13) for b in range(1,7)]
+        def order(day,batch,values):
+            pool,_=select_pool(list(map(server,values)),2,max_attempts=6,cycle_date=day,batch_index=batch,asn_hints=hints)
+            return [(s["server_ip"],s["_origin_asn_hint"]) for s in pool]
+        first=set()
+        for day in ("2026-12-10","2026-12-11"):
+            for batch in range(8):
+                a=order(day,batch,ips)
+                self.assertEqual(a,order(day,batch,ips[::-1]))
+                self.assertEqual(len({x[1] for x in a[:3]}),3)
+                first.add(a[0][1])
+        self.assertGreater(len(first),1)
+
     def test_changed_pinned_layout_fails_closed(self):
         for fn in (inject_budget,inject_discovery):
             with self.assertRaisesRegex(ValueError,"layout changed"):

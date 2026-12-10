@@ -104,11 +104,11 @@ class CurrentEvidenceTests(unittest.TestCase):
                 self.assertNotIn("fixture-secret",str(proof))
                 self.assertNotIn("private content",str(proof))
 
-    def test_balanced_multi_shard_receipts_and_exact_partition(self):
+    def make_shards(self,count):
         from weekly_vpn_partition import POLICY, balanced_batches
         self.targets=[dict(self.targets[0],host=f"h{i}.example.com",rule=f"h{i}.example.com",
-                           url=f"https://h{i}.example.com/") for i in range(21)]
-        self.manifest.update(targets=self.targets,batch_count=2,batch_policy=POLICY)
+                           url=f"https://h{i}.example.com/") for i in range(count)]
+        self.manifest.update(targets=self.targets,batch_count=(count+19)//20,batch_policy=POLICY)
         (self.plan/"manifest.json").write_text(json.dumps(self.manifest))
         templates={r["vpn_asn"]:r for r in self.records}
         for path in self.shard.glob("vpn-exit-*.json"):
@@ -141,6 +141,8 @@ class CurrentEvidenceTests(unittest.TestCase):
                     records.append(record)
             (shard/"vpnobratno-observations.jsonl").write_text(
                 "\n".join(json.dumps(r) for r in records)+"\n")
+    def test_balanced_multi_shard_receipts_and_exact_partition(self):
+        self.make_shards(21)
         with patch.dict("os.environ",self.env):
             result=collect(self.plan,self.results,require_current=True)
             self.assertEqual(result["errors"],[])
@@ -151,6 +153,27 @@ class CurrentEvidenceTests(unittest.TestCase):
             batch.write_text(raw.replace("h11.example.com","h0.example.com"))
             with self.assertRaisesRegex(ValueError,"batch TSV differs"):
                 collect(self.plan,self.results,require_current=True)
+
+    def test_three_valid_one_missing_and_integrity(self):
+        import shutil
+        from weekly_vpn_evidence_contract import omitted_targets
+        self.make_shards(61)
+        shutil.rmtree(self.results/"weekly-vpn-shard-3")
+        with patch.dict("os.environ",self.env):
+            result=collect(self.plan,self.results,require_current=True)
+            self.assertEqual(result["errors"],[])
+            self.assertEqual(result["status"],"warning")
+            self.assertEqual(result["utls_complete"],46)
+            self.assertEqual(len(omitted_targets(result)),15)
+            self.assertEqual(result["incomplete_shards"][0]["batch_index"],3)
+            self.assertTrue(collect(self.plan,self.results,require_current=True,strict_all_shards=True)["errors"])
+            path=self.results/"weekly-vpn-shard-0"/"vpnobratno-observations.jsonl"
+            records=[json.loads(x) for x in path.read_text().splitlines()]
+            records[0]["source_sha"]="b"*40
+            path.write_text("\n".join(json.dumps(x) for x in records)+"\n")
+            self.assertTrue(collect(self.plan,self.results,require_current=True)["errors"])
+            shutil.rmtree(self.results)
+            self.assertTrue(collect(self.plan,self.results,require_current=True)["errors"])
 
     def test_wrong_engine_rule_binding_and_exit_metadata(self):
         for change in (dict(engine="legacy"), dict(rule="other.example.com"),

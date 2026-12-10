@@ -110,9 +110,9 @@ def omitted_targets(report):
             raise ValueError("invalid omitted shard partition")
         indices.add(shard["batch_index"])
         for row in shard["targets"]:
-            if (not isinstance(row,dict) or set(row)!={"host","cohort"}
+            if (not isinstance(row,dict) or set(row)!={"host","cohort","type"}
                     or not isinstance(row["host"],str) or not valid_host(row["host"])
-                    or compacted(row["host"]) or not isinstance(row["cohort"],str)):
+                    or compacted(row["host"]) or not isinstance(row["cohort"],str) or row["type"] not in ("full","domain")):
                 raise ValueError("invalid omitted target")
             missing.append(row)
     names=[r["host"] for r in rows+missing]

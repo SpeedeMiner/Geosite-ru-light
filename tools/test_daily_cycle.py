@@ -38,6 +38,25 @@ class DailyCycleTests(unittest.TestCase):
             s,_=update(s,daily(DAY+timedelta(days=1),5+i,"UNKNOWN",hour=str(11+i)+":00:00"),registry("registered"))
             r=s["domains"]["example.com"]
             self.assertEqual((r["consecutive_success_cycles"],r["consecutive_failure_cycles"]),(0,1))
+    def test_partial_preserves_streak_and_full_same_day_lock(self):
+        import copy
+        s,_=update(empty(),daily(DAY,1),registry("registered"))
+        before=copy.deepcopy(s["domains"]["example.com"])
+        r=daily(DAY+timedelta(days=1),2)
+        template=r["rows"][0]
+        r["rows"]=[dict(copy.deepcopy(template),host=f"good{i}.example.net") for i in range(11)]
+        missing=[dict(host="example.com",cohort="weekly_delta",type="full")]+[
+            dict(host=f"miss{i}.example.net",cohort="weekly_delta",type="full") for i in range(9)]
+        r.update(targets=21,complete=11,utls_complete=11,batch_count=2,evidence_contract=2,
+                 plan_sha256="a"*64,status="warning",incomplete_shards=[dict(batch_index=1,targets=missing)])
+        s,_=update(s,r,registry("registered"))
+        self.assertEqual(s["domains"]["example.com"],before)
+        self.assertEqual(len(s["daily_plan"]["candidates"]),21)
+        self.assertIn("example.com",s["vpn_pending"])
+        s,_=update(s,daily(DAY+timedelta(days=1),3,hour="02:00:00"),registry("registered"))
+        self.assertEqual(s["domains"]["example.com"]["consecutive_success_cycles"],2)
+        self.assertNotIn("example.com",s["vpn_pending"])
+
     def test_unknown_27_elapsed_days(self):
         s=empty();calls=[]
         def check(h):

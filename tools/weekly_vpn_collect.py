@@ -132,7 +132,7 @@ def collect(plan, results, *, require_current=False, strict_all_shards=False):
                 and (not files or (len(files)==1 and files[0].is_file()
                                    and not files[0].is_symlink() and files[0].stat().st_size==0))):
             incomplete_shards.append(dict(batch_index=i, targets=[
-                dict(host=h, cohort=expected[h]["cohort"]) for h in sorted(batch)]))
+                dict(host=h, cohort=expected[h]["cohort"], type=expected[h]["type"]) for h in sorted(batch)]))
             omitted.update(batch)
             continue
         if not files:
@@ -140,6 +140,9 @@ def collect(plan, results, *, require_current=False, strict_all_shards=False):
         elif strict and len(files) != 1:
             errors.append(f"batch {i}: multiple observation files")
         for path in files:
+            if path.is_symlink() or not path.is_file():
+                errors.append(f"batch {i}: invalid observation file")
+                continue
             for line in path.read_text().splitlines():
                 try:
                     r = json.loads(line)
@@ -215,7 +218,7 @@ def collect(plan, results, *, require_current=False, strict_all_shards=False):
             if (not strict_all_shards and len(errors)==error_start and
                     len(exits)==1 and consistent):
                 incomplete_shards.append(dict(batch_index=i, targets=[
-                    dict(host=h, cohort=expected[h]["cohort"]) for h in sorted(batch)]))
+                    dict(host=h, cohort=expected[h]["cohort"], type=expected[h]["type"]) for h in sorted(batch)]))
                 omitted.update(batch)
                 continue
             if len(exits)!=2 or not consistent:
@@ -298,6 +301,8 @@ def collect(plan, results, *, require_current=False, strict_all_shards=False):
         if expected[host]["cohort"]=="retired_recovery":
             rows[-1]["retirement_operation_id"]=expected[host]["retirement_operation_id"]
     contract = dict(evidence_contract=VERSION, plan_sha256=hashlib.sha256((plan / "manifest.json").read_bytes()).hexdigest()) if strict else {}
+    if "scheduler_seen" in manifest:
+        contract["scheduler_seen"]=manifest["scheduler_seen"]
     return dict(**contract, schema_version=2,event=manifest.get("event"),cycle_key=manifest.get("cycle_key"),week_key=manifest.get("week_key"),
                 full_weekly_run=manifest.get("full_weekly_run",False),
                 research_queue=manifest.get("research_queue",{}),state_tip=manifest.get("state_tip"),

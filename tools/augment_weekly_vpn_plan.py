@@ -171,6 +171,12 @@ def augment(manifest,categories,reviews,excluded,state,new,*,fresh=False,pilot=F
             if meta["cohort"] in {"weekly_delta","weekly_hold","corporate_audit"} and h not in archive:
                 targets.setdefault(h,dict(host=h,cohort=meta["cohort"],type=meta["type"],rule=h,
                     url="https://"+h+"/",markers="",source="retry omitted VPN shard"))
+        for h,prior in domains.items():
+            if h not in archive and prior.get("vpn_suspended") and revived(prior,health.get(h,{})):
+                cohort={"external_candidate":"weekly_hold","corporate_audit":"corporate_audit"}.get(prior.get("source"))
+                if cohort:
+                    targets.setdefault(h,dict(host=h,cohort=cohort,type=prior["rule_type"].rstrip(":"),rule=h,
+                        url="https://"+h+"/",markers="",source="U1/U2 revival"))
     def admissible(host,row):
         if blocked(host):
             if not (row["cohort"]=="weekly_unknown" and domains.get(host,{}).get("quarantine_status")=="evicted"
@@ -223,7 +229,7 @@ def augment(manifest,categories,reviews,excluded,state,new,*,fresh=False,pilot=F
     # actually discovered a DIRECT reason. Do not confuse UNKNOWN liveness
     # rotation (which never requires promotion reasons) with diagnostics.
     targets={h:row for h,row in targets.items()
-             if row["cohort"]=="weekly_unknown" or h in pending or row["direct_reasons"]
+             if row["cohort"]=="weekly_unknown" or h in pending or row.get("source")=="U1/U2 revival" or row["direct_reasons"]
              or not credited_measurement(domains.get(h,{}))
              or "ru_asn_ip" in prior_direct_reasons(domains.get(h,{}))}
     # Recovery consumes the existing candidate budget, not extra probes.
@@ -252,7 +258,7 @@ def augment(manifest,categories,reviews,excluded,state,new,*,fresh=False,pilot=F
         # U1/U2/U3 failures are only scheduling hints. Do not disturb a
         # generation-bound nine-day parking streak or archive rotation.
         triggered=sorted(h for h,signal in health.items() if degradation(signal)
-            and h in exact and h not in archive and h not in restored
+            and h in exact and h not in archive and h not in restored and h not in retirement_registry["domains"]
             and not forbidden(h,categories,reviews,excluded)
             and not any(matches(h,{"domain_suffix":[root]}) for root in suffix)
             and (not domains.get(h) or
@@ -280,7 +286,7 @@ def augment(manifest,categories,reviews,excluded,state,new,*,fresh=False,pilot=F
                            (set(targets[h]["direct_reasons"])|{"ru_asn_ip"})}
         # Store first-seen dates even for deferred base candidates; no
         # promotion authority or liveness data is attached to this map.
-        seen={h:oldest_date(h,targets[h],domains.get(h,{}),seen,day).isoformat()
+        seen={h:v for h,v in seen.items() if not blocked(h) and not covered(h) and (h in queue or h in domains or h in pending or h in candidates)} | {h:oldest_date(h,targets[h],domains.get(h,{}),seen,day).isoformat()
               for h in sorted(candidates)}
         if len(seen)>SEEN_CAP:
             raise ValueError("VPN scheduler backlog exceeds cap")
@@ -360,7 +366,7 @@ def main():
         published=[h for h in ru.get("domain",[]) if h not in archive
                    and not forbidden(h,categories,reviews,excluded)
                    and (not state["domains"].get(h) or
-                        (state["domains"][h].get("source")=="published_parking_monitor"
+                        (state["domains"][h].get("source")=="published_parking"
                          and not state["domains"][h].get("parking_receipts")))]
         health=cheap_health(rotating_slice(suspended,day,HEALTH_LIMIT)+rotating_slice(published,day,PUBLISHED_LIMIT))
     out=augment(manifest,categories,reviews,excluded,state,new,fresh=a.fresh,pilot=a.pilot,retirement_registry=registry,health=health)

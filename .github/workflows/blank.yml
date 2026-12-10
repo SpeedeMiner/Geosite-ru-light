@@ -1201,6 +1201,7 @@ jobs:
     if: ${{ !cancelled() && needs.weekly-vpn-plan.outputs.has_targets == 'true' && needs.build.outputs.vpn_research_enabled == 'true' }}
     runs-on: ubuntu-24.04
     outputs:
+      partial_verified: ${{ steps.collect.outputs.partial_verified }}
       report_sha256: ${{ steps.collect.outputs.report_sha256 }}
     permissions:
       contents: read
@@ -1213,15 +1214,23 @@ jobs:
           name: weekly-vpn-effective-plan
           path: weekly-vpn-plan
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        continue-on-error: true
         with:
           pattern: weekly-vpn-shard-*
           path: weekly-vpn-results
       - name: Verify complete per-host evidence
         id: collect
+        env:
+          VPN_MATRIX_RESULT: ${{ needs.weekly-vpn-measure.result }}
+          VPN_STRICT_ALL_SHARDS: ${{ vars.VPN_STRICT_ALL_SHARDS }}
         run: |
           set -euo pipefail
-          python3 tools/weekly_vpn_collect.py weekly-vpn-plan weekly-vpn-results weekly-vpn-report.json | tee -a "$GITHUB_STEP_SUMMARY"
+          case "$VPN_MATRIX_RESULT" in success|failure) ;; *) exit 1;; esac
+          args=()
+          if [[ "$VPN_MATRIX_RESULT" == success || "$VPN_STRICT_ALL_SHARDS" == true ]]; then args+=(--strict-all-shards); fi
+          python3 tools/weekly_vpn_collect.py weekly-vpn-plan weekly-vpn-results weekly-vpn-report.json "${args[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
+          partial="$(python3 -c 'import json; print(str(bool(json.load(open("weekly-vpn-report.json"))["incomplete_shards"])).lower())')"
+          if [[ "$VPN_MATRIX_RESULT" == failure && "$partial" != true ]]; then exit 1; fi
+          echo "partial_verified=$partial" >> "$GITHUB_OUTPUT"
           echo "report_sha256=$(sha256sum weekly-vpn-report.json | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
@@ -1234,9 +1243,9 @@ jobs:
 
   weekly-vpn-quarantine:
     # Write only state to a separate fast-forward branch; never execute code from it.
-    needs: [build, weekly-vpn-measure, weekly-vpn-collect]
-    if: ${{ !cancelled() && needs.build.result == 'success' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main')) && github.ref == 'refs/heads/main' && needs.weekly-vpn-measure.result == 'success' && needs.weekly-vpn-collect.result == 'success' }}
-    runs-on: ubuntu-latest
+    needs: [build, weekly-vpn-kit, weekly-vpn-measure, weekly-vpn-collect]
+    if: ${{ !cancelled() && needs.build.result == 'success' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main')) && github.ref == 'refs/heads/main' && needs.weekly-vpn-kit.result == 'success' && (needs.weekly-vpn-measure.result == 'success' || (needs.weekly-vpn-measure.result == 'failure' && needs.weekly-vpn-collect.outputs.partial_verified == 'true')) && needs.weekly-vpn-collect.result == 'success' }}
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
       contents: write
@@ -1250,11 +1259,19 @@ jobs:
         with:
           name: weekly-vpn-report
           path: .quarantine
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: weekly-vpn-toolkit-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/vpn-kit
       - name: Install bounded registration dependencies
         timeout-minutes: 2
+        env:
+          VPN_KIT_SHA256: ${{ needs.weekly-vpn-kit.outputs.manifest_sha256 }}
         run: |
+          set -euo pipefail
+          python3 tools/weekly_vpn_toolkit.py verify-wheelhouse "$RUNNER_TEMP/vpn-kit"
           python3 -m venv "$RUNNER_TEMP/registration"
-          "$RUNNER_TEMP/registration/bin/pip" install 'dnspython==2.7.0' 'publicsuffix2==2.20191221'
+          "$RUNNER_TEMP/registration/bin/pip" --isolated install --no-index --find-links "$RUNNER_TEMP/vpn-kit/wheelhouse" --only-binary=:all: 'dnspython==2.7.0' 'publicsuffix2==2.20191221'
       - name: Prepare quarantine state and registration evidence
         id: prepare_state
         timeout-minutes: 10
@@ -1447,9 +1464,9 @@ jobs:
 
   auto-promotion:
     # PRs have no write lane. A default run is dry-run even on trusted main.
-    needs: [build, publish, post-publish, publication-check, weekly-vpn-plan, weekly-vpn-measure, weekly-vpn-collect, weekly-vpn-quarantine]
-    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && needs.build.result == 'success' && needs.publication-check.result == 'success' && ((needs.publish.result == 'success' && needs.post-publish.result == 'success') || (needs.publish.result == 'skipped' && needs.post-publish.result == 'skipped')) && (((github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main')) && needs.weekly-vpn-plan.result == 'success' && needs.weekly-vpn-measure.result == 'success' && needs.weekly-vpn-collect.result == 'success' && needs.weekly-vpn-quarantine.result == 'success') || (github.event_name == 'workflow_dispatch' && !inputs.full_weekly_run && !inputs.promotion_publish_only && needs.weekly-vpn-plan.result == 'skipped' && needs.weekly-vpn-measure.result == 'skipped' && needs.weekly-vpn-collect.result == 'skipped' && needs.weekly-vpn-quarantine.result == 'skipped')) }}
-    runs-on: ubuntu-latest
+    needs: [build, publish, post-publish, publication-check, weekly-vpn-plan, weekly-vpn-kit, weekly-vpn-measure, weekly-vpn-collect, weekly-vpn-quarantine]
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && needs.build.result == 'success' && needs.publication-check.result == 'success' && ((needs.publish.result == 'success' && needs.post-publish.result == 'success') || (needs.publish.result == 'skipped' && needs.post-publish.result == 'skipped')) && (((github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main')) && needs.weekly-vpn-plan.result == 'success' && needs.weekly-vpn-kit.result == 'success' && (needs.weekly-vpn-measure.result == 'success' || (needs.weekly-vpn-measure.result == 'failure' && needs.weekly-vpn-collect.outputs.partial_verified == 'true')) && needs.weekly-vpn-collect.result == 'success' && needs.weekly-vpn-quarantine.result == 'success') || (github.event_name == 'workflow_dispatch' && !inputs.full_weekly_run && !inputs.promotion_publish_only && needs.weekly-vpn-plan.result == 'skipped' && needs.weekly-vpn-kit.result == 'skipped' && needs.weekly-vpn-measure.result == 'skipped' && needs.weekly-vpn-collect.result == 'skipped' && needs.weekly-vpn-quarantine.result == 'skipped')) }}
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     permissions:
       contents: write
@@ -1512,11 +1529,26 @@ jobs:
         with:
           go-version-file: go.mod
           cache: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        if: needs.weekly-vpn-kit.result == 'success'
+        with:
+          name: weekly-vpn-toolkit-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/vpn-kit
       - name: Prepare promotion validation dependencies and DAT anchors
+        env:
+          VPN_KIT_RESULT: ${{ needs.weekly-vpn-kit.result }}
+          VPN_KIT_SHA256: ${{ needs.weekly-vpn-kit.outputs.manifest_sha256 }}
         run: |
           set -euo pipefail
           python3 -m venv "$RUNNER_TEMP/promotion"
-          "$RUNNER_TEMP/promotion/bin/pip" install 'publicsuffix2==2.20191221'
+          if [[ "$VPN_KIT_RESULT" == success ]]; then
+            python3 tools/weekly_vpn_toolkit.py verify-wheelhouse "$RUNNER_TEMP/vpn-kit"
+            "$RUNNER_TEMP/promotion/bin/pip" --isolated install --no-index --find-links "$RUNNER_TEMP/vpn-kit/wheelhouse" --only-binary=:all: 'dnspython==2.7.0' 'publicsuffix2==2.20191221'
+          elif [[ "$VPN_KIT_RESULT" == skipped ]]; then
+            "$RUNNER_TEMP/promotion/bin/pip" install 'dnspython==2.7.0' 'publicsuffix2==2.20191221'
+          else
+            exit 1
+          fi
           for tag in latest-optimized "$RELEASE_FLOOR_TAG"; do
             curl -fsSL --retry 2 --connect-timeout 10 --max-time 60 "https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/geosite_RU.dat" -o "$RUNNER_TEMP/$tag.dat"
           done
