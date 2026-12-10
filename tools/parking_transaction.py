@@ -58,7 +58,7 @@ def prepare_registry(root,ops,cycle,recoveries=()):
         entry=op["registry_entry"]
         provenance=sources_for(root,h)
         expected=proposal(h,"full:"+h,cycle,evidence_digest(op["cycles"],op["scope"]),provenance)
-        if op.get("rule")!=expected["rule"] or entry!=expected or conflicts(reg,op["rule"]):
+        if op.get("rule")!=expected["rule"] or entry!=expected or h in reg["domains"] or conflicts(reg,op["rule"]):
             raise ValueError("retirement registry or original source conflict")
         reg["domains"][h]=expected
     validate(reg)

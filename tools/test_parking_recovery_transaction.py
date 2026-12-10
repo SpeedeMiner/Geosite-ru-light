@@ -118,6 +118,11 @@ class RecoveryTransactionTest(unittest.TestCase):
                 bad_state=mark_applied(observed,recovery,wrong)
                 wrong_tip=state_commit(observed_tip,bad_state)
                 with self.assertRaises(ValueError): journal.validate_exact_transition(dict(record,target_main=wrong,target_state=wrong_tip),recovery,recovered_path)
+                self.git("reset","--hard",recovered_main)
+                reg=read(PATH);reg["domains"][h]["status"]="retired";reg["domains"][h]["history"]=[]
+                PATH.write_text(json.dumps(reg))
+                self.git("add",str(PATH));self.git("commit","-m","unreceipted registry rollback")
+                with self.assertRaisesRegex(ValueError,"registry diverges"): reconcile_receipts(self.git("rev-parse","HEAD"),recovered)
                 del recovered["recovery_applied"][op["operation_id"]]
                 with self.assertRaises(ValueError): reconcile_receipts(recovered_main,recovered)
             finally:
