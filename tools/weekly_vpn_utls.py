@@ -61,7 +61,9 @@ def finish_evidence_code(upstream_status, summary, requested_exits, requested_ur
 
 def main():
     from weekly_vpn_evidence_contract import producer_binding
-    provenance = producer_binding(Path(sys.argv[2]).resolve())
+    plan_path=Path(sys.argv[2]).resolve()
+    provenance = producer_binding(plan_path)
+    manifest=json.loads((plan_path.parent/"manifest.json").read_text())
     adapter_path = Path(sys.argv[1]).resolve()
     binary = Path(os.environ["UTLS_PROBE"]).resolve()
     prefixes = Path(os.environ["UTLS_RU_PREFIXES"]).resolve()
@@ -81,6 +83,11 @@ def main():
         from weekly_vpn_transport_guards import install
         install(transport)
         admission=ExitAdmission(exclude_asns)
+        from weekly_vpn_budget import load_asn_hints, ASN_HINTS_PATH
+        admission.cycle_date=manifest.get("cycle_key")
+        admission.batch_index=provenance["batch_index"]
+        if admission.cycle_date:
+            admission.asn_hints=load_asn_hints(ASN_HINTS_PATH)
         wait=transport.wait_for_tunnel
         active={"tun":None,"batch":None}
         def capture(*args,**kwargs):

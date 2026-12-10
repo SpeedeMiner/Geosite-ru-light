@@ -22,7 +22,8 @@ PINS={
     ".vpn-pilot/geoip-release":"7eef1efcaafbdbe259f3aa4e56a07c38979afbfb",
 }
 GEOIP=Path(".vpn-pilot/geoip-release")
-INPUTS=("geoip_RU.dat","geoip_RU.dat.sha256sum","geoip_RU_company_asn_core_bgp_prefixes.txt")
+INPUTS=("geoip_RU.dat","geoip_RU.dat.sha256sum","geoip_RU_company_asn_core_bgp_prefixes.txt",
+        "geoip_RU_BY_KZ_asn_bgp_prefixes.txt")
 SHA=re.compile(r"[0-9a-f]{64}")
 MAX_FILE=64*1024*1024
 
@@ -119,9 +120,37 @@ def verify(directory,expected):
     print("VPN toolkit verified: same run, attempt, pinned inputs, binaries and Python wheels")
 
 
+def verify_wheelhouse(directory,expected):
+    """A non-executing consumer of the independently sealed same-run kit.
+
+    Quarantine/promotion need no upstream checkout or executable permissions.
+    The builder already validated those pins; verify every sealed byte and the
+    current repository, run/attempt, requirements and interpreter locally.
+    """
+    require(isinstance(expected,str) and SHA.fullmatch(expected),"missing independent toolkit manifest digest")
+    require(directory.is_dir() and not directory.is_symlink(),"invalid toolkit directory")
+    path=directory/"manifest.json"
+    require(path.is_file() and not path.is_symlink() and 0<path.stat().st_size<65536,"invalid toolkit manifest")
+    raw=path.read_bytes()
+    require(hashlib.sha256(raw).hexdigest()==expected,"toolkit manifest digest mismatch")
+    record=json.loads(raw)
+    require(canonical(record)==raw and set(record)=={"schema","context","files"}
+            and type(record["schema"]) is int and record["schema"]==2,"invalid toolkit schema")
+    ctx=record["context"]
+    require(all(ctx[k]==os.environ[k] for k in ("GITHUB_SHA","GITHUB_RUN_ID","GITHUB_RUN_ATTEMPT","GITHUB_EVENT_NAME"))
+            and revision(".")==ctx["GITHUB_SHA"] and ctx["pins"]==PINS,
+            "toolkit run or source mismatch")
+    require(ctx["requirements"]==identity(REQUIREMENTS)
+            and ctx["python"]==dict(implementation=sys.implementation.name,version=list(sys.version_info[:3]),
+                       abi=sys.implementation.cache_tag,platform=sysconfig.get_platform()),
+            "toolkit Python or requirements mismatch")
+    require(record["files"]==inventory(directory,sealed=True),"toolkit bytes mismatch")
+    print("VPN wheelhouse verified without executing toolkit binaries")
+
+
 def main():
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument("mode",choices=("create","verify"))
+    p.add_argument("mode",choices=("create","verify","verify-wheelhouse"))
     p.add_argument("directory",type=Path)
     a=p.parse_args()
     if a.mode=="create":
@@ -129,8 +158,10 @@ def main():
         with open(os.environ["GITHUB_OUTPUT"],"a") as out:
             out.write("manifest_sha256="+digest+"\n")
         print("VPN toolkit manifest SHA-256: "+digest)
-    else:
+    elif a.mode=="verify":
         verify(a.directory,os.environ.get("VPN_KIT_SHA256"))
+    else:
+        verify_wheelhouse(a.directory,os.environ.get("VPN_KIT_SHA256"))
 
 
 if __name__=="__main__":

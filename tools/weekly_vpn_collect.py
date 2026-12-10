@@ -59,7 +59,7 @@ def inconsistent_infra(records):
     return bool(signatures) and (len(set(signatures))>1 or
         any(reason=="corporate_https_redirect" and not target for reason,_,target in signatures))
 
-def collect(plan, results, *, require_current=False):
+def collect(plan, results, *, require_current=False, strict_all_shards=False):
     manifest = json.loads((plan / "manifest.json").read_text())
     strict = require_current or "evidence_contract" in manifest
     if strict:
@@ -74,6 +74,8 @@ def collect(plan, results, *, require_current=False):
         raise ValueError("duplicate target")
     evidence = {host: {} for host in expected}
     errors, partition = [], set()
+    incomplete_shards = []
+    omitted = set()
     redirect_rules={}
     if manifest.get("redirect_rules_sha256"):
         raw=(plan/"redirect-rules.txt").read_bytes()
@@ -112,7 +114,10 @@ def collect(plan, results, *, require_current=False):
         receipts, checked_receipts = {}, {}
         if strict:
             receipt_paths = list(shard.rglob("vpn-exit-*.json"))
-            if len(receipt_paths) != 2:
+            # A missing shard or a single fully validated exit is a transport
+            # availability failure, not a host verdict. Any supplied evidence
+            # must still pass every integrity check.
+            if len(receipt_paths) > 2 or (strict_all_shards and len(receipt_paths) != 2):
                 errors.append(f"batch {i}: expected exactly two exit receipt files")
             else:
                 for receipt_path in receipt_paths:
@@ -123,11 +128,21 @@ def collect(plan, results, *, require_current=False):
                         receipts[digest] = receipt
                     except (OSError, ValueError, TypeError, AttributeError) as e:
                         errors.append(f"batch {i}: {e}")
+        if (strict and not strict_all_shards and not receipts and len(errors)==error_start
+                and (not files or (len(files)==1 and files[0].is_file()
+                                   and not files[0].is_symlink() and files[0].stat().st_size==0))):
+            incomplete_shards.append(dict(batch_index=i, targets=[
+                dict(host=h, cohort=expected[h]["cohort"], type=expected[h]["type"]) for h in sorted(batch)]))
+            omitted.update(batch)
+            continue
         if not files:
             errors.append(f"batch {i}: missing observations")
         elif strict and len(files) != 1:
             errors.append(f"batch {i}: multiple observation files")
         for path in files:
+            if path.is_symlink() or not path.is_file():
+                errors.append(f"batch {i}: invalid observation file")
+                continue
             for line in path.read_text().splitlines():
                 try:
                     r = json.loads(line)
@@ -197,15 +212,25 @@ def collect(plan, results, *, require_current=False):
                     evidence[host][asn] = r
                 except (KeyError, ValueError, TypeError, AttributeError) as e:
                     errors.append(f"batch {i}: {e}")
-        if strict and (len(exits) != 2 or set(canaries.values()) != set(receipts)
-                or any(set(evidence[h]) != {str(a) for a in exits} for h in batch)):
-            errors.append(f"batch {i}: incomplete or inconsistent exit pair")
+        if strict:
+            consistent = (set(canaries.values()) == set(receipts)
+                          and all(set(evidence[h]) == {str(a) for a in exits} for h in batch))
+            if (not strict_all_shards and len(errors)==error_start and
+                    len(exits)==1 and consistent):
+                incomplete_shards.append(dict(batch_index=i, targets=[
+                    dict(host=h, cohort=expected[h]["cohort"], type=expected[h]["type"]) for h in sorted(batch)]))
+                omitted.update(batch)
+                continue
+            if len(exits)!=2 or not consistent:
+                errors.append(f"batch {i}: incomplete or inconsistent exit pair")
         if strict and len(errors) != error_start:
             # Never credit a modern shard with any integrity error.
             for host in batch:
                 evidence[host].clear()
     if partition != set(expected):
         raise ValueError("batch partition mismatch")
+    if strict and len(incomplete_shards)==manifest["batch_count"]:
+        errors.append("no complete VPN shards")
     rows = []
     from collections import Counter
     protocols=Counter()
@@ -222,6 +247,8 @@ def collect(plan, results, *, require_current=False):
     else:
         prefixes=[]
     for host, by_asn in sorted(evidence.items()):
+        if host in omitted:
+            continue
         replies = [a for a,r in by_asn.items() if r.get("tls_verify_result") == 0 and isinstance(r.get("http"), int) and 100 <= r["http"] <= 599]
         available = [a for a,r in by_asn.items() if a in replies and r.get("state") == "available" and 200 <= r["http"] < 300]
         status = ("INCOMPLETE" if len(by_asn) < 2 else "TWO_RU_2XX" if len(available) >= 2 else
@@ -274,6 +301,8 @@ def collect(plan, results, *, require_current=False):
         if expected[host]["cohort"]=="retired_recovery":
             rows[-1]["retirement_operation_id"]=expected[host]["retirement_operation_id"]
     contract = dict(evidence_contract=VERSION, plan_sha256=hashlib.sha256((plan / "manifest.json").read_bytes()).hexdigest()) if strict else {}
+    if "scheduler_seen" in manifest:
+        contract["scheduler_seen"]=manifest["scheduler_seen"]
     return dict(**contract, schema_version=2,event=manifest.get("event"),cycle_key=manifest.get("cycle_key"),week_key=manifest.get("week_key"),
                 full_weekly_run=manifest.get("full_weekly_run",False),
                 research_queue=manifest.get("research_queue",{}),state_tip=manifest.get("state_tip"),
@@ -283,6 +312,8 @@ def collect(plan, results, *, require_current=False):
                 source_attempt=manifest["source_attempt"], targets=len(expected),
                 complete=sum(len(r["distinct_asns"]) >= 2 for r in rows),
                 skipped=manifest["skipped"], pilot_omitted=manifest.get("pilot_omitted",[]), errors=errors, rows=rows,
+                batch_count=manifest["batch_count"], incomplete_shards=incomplete_shards,
+                status="error" if errors else "warning" if incomplete_shards else "complete",
                 policy="Network evidence only; no automatic RU approval or ownership inference.")
 
 def main():
@@ -290,8 +321,9 @@ def main():
     p.add_argument("plan", type=Path)
     p.add_argument("results", type=Path)
     p.add_argument("output", type=Path)
+    p.add_argument("--strict-all-shards", action="store_true", help="Require every planned shard")
     a = p.parse_args()
-    report = collect(a.plan, a.results, require_current=True)
+    report = collect(a.plan, a.results, require_current=True, strict_all_shards=a.strict_all_shards)
     a.output.write_text(json.dumps(report, indent=2) + "\n")
     print(f'VPN evidence: {report["complete"]}/{report["targets"]} hosts with two verified distinct RU ASNs; skipped={len(report["skipped"])} integrity_errors={len(report["errors"])}')
     print("VPN_PROTOCOLS "+json.dumps(report["tls_verified_hop_alpn"],sort_keys=True))
@@ -306,7 +338,16 @@ def main():
         print("VPN_COHORT "+json.dumps(dict(cohort=cohort,count=len(rows),
               verdicts=dict(Counter(r["verdict"] for r in rows)),
               asns=sorted({a for r in rows for a in r["distinct_asns"]})),sort_keys=True))
-    if report["complete"] != report["targets"] or report["utls_complete"] != report["targets"] or report["errors"] or report["skipped"]:
+    if report["incomplete_shards"]:
+        print("::warning::Incomplete VPN shards: "+",".join(str(s["batch_index"]) for s in report["incomplete_shards"]))
+    from weekly_vpn_evidence_contract import omitted_targets
+    try:
+        missing=omitted_targets(report)
+    except ValueError:
+        raise SystemExit(1)
+    if (report["complete"] != report["targets"]-len(missing) or
+            report["utls_complete"] != report["targets"]-len(missing) or
+            not report["complete"] or report["errors"] or report["skipped"]):
         raise SystemExit(1)
 if __name__ == "__main__":
     main()

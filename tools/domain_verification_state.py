@@ -11,7 +11,8 @@ from weekly_vpn_plan import valid_host, compacted, DAILY_CANDIDATE_CAP, DAILY_PL
 from weekly_vpn_classify import SUCCESS, FAILURE, PROHIBITED, DEGRADED
 from weekly_run import weekly_report, ANCHOR
 from parking_lifecycle import update_parking, validate_parking, valid_scope
-from weekly_vpn_evidence_contract import VERSION as EVIDENCE_VERSION
+from weekly_vpn_evidence_contract import VERSION as EVIDENCE_VERSION, omitted_targets
+from weekly_vpn_scheduler import backoff, validate_backoff, SEEN_CAP
 from parking_recovery import COHORT as RECOVERY_COHORT, RECOVERY_CAP, validate_state as validate_recovery, record as record_recovery
 from parking_monitor import COHORT as MONITOR_COHORT,CAP as MONITOR_CAP,archive_restored,archive_promoted
 
@@ -200,7 +201,21 @@ def validate(state):
         if (len(names)>DAILY_CANDIDATE_CAP or len(names)!=len(set(names))
                 or any(not valid_host(h) or compacted(h) for h in names)):
             raise ValueError("invalid daily candidate membership")
+    for key in ("scheduler_seen","vpn_pending"):
+        meta=state.get(key,{})
+        if not isinstance(meta,dict) or len(meta)>SEEN_CAP:
+            raise ValueError("invalid scheduler state")
+        for h,v in meta.items():
+            if not valid_host(h) or compacted(h):
+                raise ValueError("invalid scheduler host")
+            if key=="vpn_pending":
+                if not isinstance(v,dict) or set(v)!={"cohort","type","since"} or v["cohort"] not in set(SOURCE)|{RECOVERY_COHORT} or v["type"] not in ("full","domain"):
+                    raise ValueError("invalid pending VPN target")
+                v=v["since"]
+            if not isinstance(v,str) or date.fromisoformat(v).isoformat()!=v:
+                raise ValueError("invalid scheduler date")
     for host,row in state["domains"].items():
+        validate_backoff(row)
         if (not valid_host(host) or compacted(host) or row.get("domain")!=host
                 or row.get("rule_type") not in ("full:","domain:")
                 or row.get("source") not in SOURCE.values()
@@ -259,7 +274,8 @@ def baseline(row):
         return {}
     keys=("cycle_key","last_checked_at","source","rule_type","consecutive_success_cycles",
           "consecutive_failure_cycles","success_receipts","failure_receipts",
-          "published_rule","prohibited_receipts","consecutive_prohibited_cycles","parking_receipts")
+          "published_rule","prohibited_receipts","consecutive_prohibited_cycles","parking_receipts",
+          "last_status","vpn_failure_kind","vpn_stability","next_check_after","vpn_suspended")
     return {k:row[k] for k in keys if k in row}
 
 REGISTRATION_DOMAIN_TIMEOUT = 45
@@ -271,9 +287,14 @@ def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,cloc
     # A complete trusted schedule run only. No credit from a manual run,
     # incomplete result matrix, or old aiohttp artifacts.
     validate(state)
+    missing=omitted_targets(report)
+    missing_hosts={r['host'] for r in missing}
+    if missing and (not report.get('cycle_key') or any(r['cohort'] not in set(SOURCE)|{RECOVERY_COHORT} for r in missing)):
+        raise ValueError('invalid omitted daily targets')
     if (report.get("schema_version")!=2 or not weekly_report(report)
             or report.get("errors") or report.get("skipped")
-            or report.get("utls_complete")!=report.get("targets")
+            or type(report.get("targets")) is not int
+            or report.get("utls_complete")!=(report["targets"]-len(missing))
             or not re.fullmatch(r"[0-9]+",str(report.get("source_run","")))):
         raise ValueError("incomplete or non-scheduled uTLS evidence")
     daily=bool(report.get("cycle_key"))
@@ -284,12 +305,12 @@ def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,cloc
         raise ValueError("week key must be Monday")
     run=str(report["source_run"])
     rows=report["rows"]
-    if len(rows)!=report["targets"] or len({r["host"] for r in rows})!=len(rows):
+    if len(rows)+len(missing)!=report["targets"] or len({r["host"] for r in rows})!=len(rows):
         raise ValueError("report partition mismatch")
     out=json.loads(json.dumps(state))
     if daily:
-        candidates=sorted(r["host"] for r in rows if r.get("cohort")!="weekly_unknown")
-        if len(candidates)>DAILY_CANDIDATE_CAP or len(rows)>DAILY_PLAN_CAP:
+        candidates=sorted(r["host"] for r in rows+missing if r.get("cohort")!="weekly_unknown")
+        if len(candidates)>DAILY_CANDIDATE_CAP or len(rows)+len(missing)>DAILY_PLAN_CAP:
             raise ValueError("daily evidence exceeds plan cap")
         lock=out.get("daily_plan",{})
         if lock.get("cycle_key")==week.isoformat():
@@ -300,11 +321,24 @@ def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,cloc
         else:
             out["daily_plan"]=dict(cycle_key=week.isoformat(),candidates=candidates)
         out["schema_version"]=2
+        pending=out.get("vpn_pending",{})
+        for row in missing:
+            pending.setdefault(row["host"],dict(cohort=row["cohort"],type=row["type"],since=week.isoformat()))
+        if pending or "vpn_pending" in out:
+            out["vpn_pending"]=pending
+        if "scheduler_seen" in report:
+            seen=report["scheduler_seen"]
+            if not isinstance(seen,dict):
+                raise ValueError("invalid scheduler seen map")
+            out["scheduler_seen"]=seen
+    # An outstanding omitted target remains protected until its next
+    # observation actually earns credit (including the 20-hour gate).
+    pending=out.get("vpn_pending",{}) if daily else {}
     changed=[]
     credited=False
-    if sum(r.get("cohort")==RECOVERY_COHORT for r in rows)>RECOVERY_CAP:
+    if sum(r.get("cohort")==RECOVERY_COHORT for r in rows+missing)>RECOVERY_CAP:
         raise ValueError("recovery target cap exceeded")
-    if sum(r.get("cohort")==MONITOR_COHORT for r in rows)>MONITOR_CAP:
+    if sum(r.get("cohort")==MONITOR_COHORT for r in rows+missing)>MONITOR_CAP:
         raise ValueError("published monitor target cap exceeded")
     if any(r.get("cohort") in {RECOVERY_COHORT,MONITOR_COHORT} for r in rows):
         if retirement_registry is None:
@@ -316,12 +350,13 @@ def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,cloc
     # legacy plan. No mutation of the caller's State or read-only validation.
     if daily and state.get("daily_plan",{}).get("cycle_key")!=week.isoformat():
         for host,row in out["domains"].items():
-            if reclassify_legacy(row,seeds=seeds,traffic=traffic):
+            if host not in missing_hosts and host not in pending and reclassify_legacy(row,seeds=seeds,traffic=traffic):
                 changed.append(host)
     for r in rows:
         host=r["host"]
         if r.get("cohort")==RECOVERY_COHORT:
             if record_recovery(out,retirement_registry,report,r,seeds=seeds,traffic=traffic):
+                pending.pop(host,None)
                 changed.append(host)
             continue
         verdicts=r.get("asn_verdicts",{})
@@ -431,6 +466,8 @@ def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,cloc
         if source=="unknown_rotation" and values in ({"PARKED"},{"HTTP_ONLY"}) and not r.get("contradictory"):
             row["manual_removal_review"]=True
         proof=r.get("cycle_evidence") or {}
+        if daily and not r.get("contradictory") and len(values)==1:
+            backoff(row,previous,week,proof,published=is_published)
         cycle=dict(run_id=run,source_sha=report.get("source_sha"),
                    verdict=verdict,asns=proof,reasons=r.get("direct_reasons",[]),
                    early_rehearsal=early,
@@ -468,6 +505,7 @@ def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,cloc
                        and bool(SHA.fullmatch(str(report.get("plan_sha256",""))))),
                        continuous=continuous, verify=verified_cycle)
         out["domains"][host]=row
+        pending.pop(host,None)
         credited=True
         if host not in changed:
             changed.append(host)
@@ -486,13 +524,13 @@ def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,cloc
                     row["registration_retry"]=prior["registration_retry"]
     if credited:
         for host,row in out["domains"].items():
-            if reclassify_legacy(row,seeds=seeds,traffic=traffic) and host not in changed:
+            if host not in missing_hosts and host not in pending and reclassify_legacy(row,seeds=seeds,traffic=traffic) and host not in changed:
                 changed.append(host)
     # One real weekly update can drain at most 40 due registrations. Never
     # process backlog on a same-week rerun. Archived published UNKNOWN has
     # priority; additional candidate checks remain durable until next week.
     due=sorted((h for h,r in out["domains"].items()
-                if (not daily or r.get("cycle_key")) and r.get(registration_key(r)) is True and
+                if h not in missing_hosts and h not in pending and (not daily or r.get("cycle_key")) and r.get(registration_key(r)) is True and
                 r["consecutive_failure_cycles"]>=3 and r["quarantine_status"]=="quarantined"
                 and (not daily or registration_due(r,week))),
                key=lambda h:(not published(out["domains"][h]),
@@ -550,7 +588,7 @@ def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,cloc
     # Scope is current-day only and only exact Full rules can qualify.
     if daily and parking_scope_batch is not None and report.get("event")=="schedule" and deadline-clock()>=REGISTRATION_DOMAIN_TIMEOUT+2:
         scope_hosts=sorted(h for h,row in out["domains"].items() if
-            row.get("quarantine_status")=="ready_for_parked_exclusion" and row.get("rule_type")=="full:"
+            h not in missing_hosts and h not in pending and row.get("quarantine_status")=="ready_for_parked_exclusion" and row.get("rule_type")=="full:"
             and row.get("cycle_key")==week.isoformat() and row.get("last_run_id")==run
             and not row.get("parking_scope"))[:10]
         if scope_hosts:

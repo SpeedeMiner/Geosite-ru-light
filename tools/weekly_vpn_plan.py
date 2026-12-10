@@ -77,8 +77,12 @@ def rotation(snapshot, rules, cycle_date):
             absent.append(host)
             continue
         targets.append((host, kind))
+    active=sum(h in exact or h in suffix for h in hosts)
     return targets, dict(day=day, partition=index, partitions=count,
-                         snapshot_size=len(hosts), selected=selected, no_longer_explicit=absent)
+                         snapshot_size=len(hosts), active_unknown=active,
+                         nominal_daily_quota=(active+count-1)//count,
+                         actual_daily_quota=len(targets),
+                         selected=selected, no_longer_explicit=absent)
 
 def make_plan(report, held, out, unknown=(), rotation_info=None, cycle_date=None, pilot_limit=None, archive_hosts=()):
     targets, skipped = {}, []

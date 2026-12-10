@@ -19,7 +19,7 @@ class PromotionWorkflowTest(unittest.TestCase):
                   ref="refs/heads/main", same_repo=True, labels=(), cancelled=False,
                   results=None, targets="true", head_ref="fix/isolate-manual-auto-promotion",
                   semantic_outcome="success", vpn_batches="[1]", mode_output=None,
-                  publish_allowed="true", release_identical="false"):
+                  publish_allowed="true", release_identical="false", partial_verified="false"):
         results = results or {}
         values = {
             "github.event_name": event,
@@ -35,6 +35,7 @@ class PromotionWorkflowTest(unittest.TestCase):
             "needs.build.outputs.publish_allowed": publish_allowed,
             "needs.build.outputs.release_identical": release_identical,
             "needs.weekly-vpn-plan.outputs.has_targets": targets,
+            "needs.weekly-vpn-collect.outputs.partial_verified": partial_verified,
         }
         for job in ("build", "publish", "post-publish", "publication-check", "corporate-audit", "weekly-vpn-kit", *VPN_JOBS):
             values[f"needs.{job}.result"] = results.get(job, "success")
@@ -90,7 +91,7 @@ class PromotionWorkflowTest(unittest.TestCase):
         branches = (
             "feat/vpn-classifier-calibration-canary", "feat/utls-russian-trusted-ca",
             "feat/daily-full-pipeline", "fix/vpn-asn-selection-budget",
-            "fix/daily-approved-publication", "automation/weekly-vpn-fixture",
+            "fix/daily-approved-publication", "feat/p1-3-resilient-vpn-and-scheduler", "automation/weekly-vpn-fixture",
         )
         for branch in branches + ("ordinary-feature",):
             for same_repo in (True, False):
@@ -122,6 +123,15 @@ class PromotionWorkflowTest(unittest.TestCase):
         self.assertFalse(self.condition(job_condition("weekly-vpn-quarantine"), "schedule",
                                         results={"weekly-vpn-measure": "failure"}))
 
+    def test_verified_partial_matrix_only(self):
+        for job in ("weekly-vpn-quarantine","auto-promotion"):
+            expr=job_condition(job)
+            self.assertTrue(self.condition(expr,"schedule",results={"weekly-vpn-measure":"failure"},partial_verified="true"))
+            for failed in ("weekly-vpn-kit","weekly-vpn-collect"):
+                self.assertFalse(self.condition(expr,"schedule",results={"weekly-vpn-measure":"failure",failed:"failure"},partial_verified="true"))
+            self.assertFalse(self.condition(expr,"schedule",results={"weekly-vpn-measure":"cancelled"},partial_verified="true"))
+            self.assertFalse(self.condition(expr,"pull_request",results={"weekly-vpn-measure":"failure"},partial_verified="true"))
+
     def test_main_ci_covers_internal_packages(self):
         for event in ("pull_request", "push"):
             body = re.search(rf"^  {event}:\n(.*?)(?=^  [\w-]+:|^\w+:|\Z)",
@@ -143,7 +153,7 @@ class PromotionWorkflowTest(unittest.TestCase):
 
     def test_manual_promotion_requires_vpn_skip_and_healthy_build_and_delivery(self):
         expression = job_condition("auto-promotion")
-        skipped = dict.fromkeys(VPN_JOBS, "skipped")
+        skipped = dict.fromkeys((*VPN_JOBS,"weekly-vpn-kit"), "skipped")
         for publish in ("success", "skipped"):
             results = dict(skipped, publish=publish, **{"post-publish": publish})
             self.assertTrue(self.condition(expression, "workflow_dispatch", results=results))

@@ -20,6 +20,9 @@ from weekly_run import weekly_report, manual_full
 from weekly_vpn_partition import POLICY, balanced_batches, FIELDS
 from persist_domain_verification import REF, remote_sha, git, load_state, BOT, MESSAGE
 
+from weekly_vpn_scheduler import (SEEN_CAP,HEALTH_LIMIT,PUBLISHED_LIMIT,oldest_date,select_candidates,
+                                  revived,degradation,rotating_slice,cheap_health)
+
 MAX_QUEUE=2000
 MAX_NEW=40
 ALLOWED_REASONS={"corporate_san_or_seed","trusted_external_ru_feed","direct_traffic_candidate","ru_asn_ip"}
@@ -125,7 +128,7 @@ def core_snapshot(folder):
         raise ValueError("corporate prefix count mismatch")
     return proof
 
-def augment(manifest,categories,reviews,excluded,state,new,*,fresh=False,pilot=False,retirement_registry=None):
+def augment(manifest,categories,reviews,excluded,state,new,*,fresh=False,pilot=False,retirement_registry=None,health=None):
     queue=dict(state.get("research_queue",{}))
     if not isinstance(queue,dict) or len(queue)>MAX_QUEUE:
         raise ValueError("invalid research backlog")
@@ -144,6 +147,9 @@ def augment(manifest,categories,reviews,excluded,state,new,*,fresh=False,pilot=F
             targets.setdefault(row["host"],dict(row))
     archive=set(manifest.get("archive_hosts",[])) if daily else set()
     domains=state["domains"]
+    health=health or {}
+    pending=state.get("vpn_pending",{}) if daily else {}
+    seen=state.get("scheduler_seen",{}) if daily else {}
     ru=categories["RU"]
     cycle_key=manifest.get("cycle_key")
     def terminal(host):
@@ -160,6 +166,17 @@ def augment(manifest,categories,reviews,excluded,state,new,*,fresh=False,pilot=F
         raise ValueError("research backlog cap; review before expanding")
     exact=set(ru.get("domain",[]))
     suffix=set(ru.get("domain_suffix",[]))
+    if daily:
+        for h,meta in pending.items():
+            if meta["cohort"] in {"weekly_delta","weekly_hold","corporate_audit"} and h not in archive:
+                targets.setdefault(h,dict(host=h,cohort=meta["cohort"],type=meta["type"],rule=h,
+                    url="https://"+h+"/",markers="",source="retry omitted VPN shard"))
+        for h,prior in domains.items():
+            if h not in archive and prior.get("vpn_suspended") and revived(prior,health.get(h,{})):
+                cohort={"external_candidate":"weekly_hold","corporate_audit":"corporate_audit"}.get(prior.get("source"))
+                if cohort:
+                    targets.setdefault(h,dict(host=h,cohort=cohort,type=prior["rule_type"].rstrip(":"),rule=h,
+                        url="https://"+h+"/",markers="",source="U1/U2 revival"))
     def admissible(host,row):
         if blocked(host):
             if not (row["cohort"]=="weekly_unknown" and domains.get(host,{}).get("quarantine_status")=="evicted"
@@ -173,6 +190,12 @@ def augment(manifest,categories,reviews,excluded,state,new,*,fresh=False,pilot=F
             # Preserve live explicit typed rules; a covered candidate is
             # redundant, but a covered UNKNOWN is the point of the audit.
             return host in (exact if row["type"]=="full" else suffix)
+        if daily:
+            if prior.get("vpn_suspended") and not revived(prior,health.get(host,{})):
+                return False
+            if (host not in pending and not prior.get("vpn_suspended") and prior.get("next_check_after")
+                    and cycle_key<prior["next_check_after"]):
+                return False
         return not covered(host)
     targets={h:row for h,row in targets.items() if admissible(h,row)}
     def rank(host):
@@ -198,7 +221,7 @@ def augment(manifest,categories,reviews,excluded,state,new,*,fresh=False,pilot=F
                            direct_reasons=metadata["reasons"],research=metadata)
     for host,row in targets.items():
         row["published_rule"]=(row["cohort"]=="weekly_unknown" and host in (exact if row["type"]=="full" else suffix))
-        if row["cohort"]=="weekly_delta" and fresh:
+        if row["cohort"]=="weekly_delta" and fresh and row.get("source")!="retry omitted VPN shard":
             row["direct_reasons"]=["trusted_external_ru_feed"]
         else:
             row.setdefault("direct_reasons",[])
@@ -206,7 +229,7 @@ def augment(manifest,categories,reviews,excluded,state,new,*,fresh=False,pilot=F
     # actually discovered a DIRECT reason. Do not confuse UNKNOWN liveness
     # rotation (which never requires promotion reasons) with diagnostics.
     targets={h:row for h,row in targets.items()
-             if row["cohort"]=="weekly_unknown" or row["direct_reasons"]
+             if row["cohort"]=="weekly_unknown" or h in pending or row.get("source")=="U1/U2 revival" or row["direct_reasons"]
              or not credited_measurement(domains.get(h,{}))
              or "ru_asn_ip" in prior_direct_reasons(domains.get(h,{}))}
     # Recovery consumes the existing candidate budget, not extra probes.
@@ -230,11 +253,25 @@ def augment(manifest,categories,reviews,excluded,state,new,*,fresh=False,pilot=F
         restored={h for h,e in retirement_registry["domains"].items() if e["status"]=="restored"}
         for h in restored|{h for h,r in domains.items() if r.get("source")==MONITOR_COHORT}:
             targets.pop(h,None)
-        for h in monitor_due(retirement_registry,state,exact,suffix,archive,cycle_key,
-                             allowed=lambda h:not forbidden(h,categories,reviews,excluded)):
+        due=monitor_due(retirement_registry,state,exact,suffix,archive,cycle_key,
+                             allowed=lambda h:not forbidden(h,categories,reviews,excluded))
+        # U1/U2/U3 failures are only scheduling hints. Do not disturb a
+        # generation-bound nine-day parking streak or archive rotation.
+        triggered=sorted(h for h,signal in health.items() if degradation(signal)
+            and h in exact and h not in archive and h not in restored and h not in retirement_registry["domains"]
+            and not forbidden(h,categories,reviews,excluded)
+            and not any(matches(h,{"domain_suffix":[root]}) for root in suffix)
+            and (not domains.get(h) or
+                 (domains[h].get("source")==MONITOR_COHORT and not domains[h].get("parking_receipts")))
+            and (h in pending or domains.get(h,{}).get("next_check_after",cycle_key)<=cycle_key)
+            and not (domains.get(h,{}).get("cycle_key")==cycle_key and credited_measurement(domains[h])))
+        critical=[h for h in due if domains.get(h,{}).get("parking_receipts") or h in restored
+                  or domains.get(h,{}).get("quarantine_status")=="promoted"]
+        for h in list(dict.fromkeys(critical+triggered+due))[:PUBLISHED_LIMIT]:
             if h in targets: continue
             targets[h]=dict(cohort=MONITOR_COHORT,type="full",rule=h,host=h,url="https://"+h+"/",markers="",
-                            source="published exact parking monitor",published_rule=True,direct_reasons=[])
+                            source="published exact parking monitor",published_rule=True,direct_reasons=[],
+                            scheduler_degradation=h in triggered)
             monitor.append(h)
     deferred=[]
     if daily:
@@ -244,20 +281,26 @@ def augment(manifest,categories,reviews,excluded,state,new,*,fresh=False,pilot=F
         candidates=set(targets)-archived
         # Reserve at most half of the common budget for day-2
         # confirmation; the rest advances oldest/unmeasured candidates.
-        confirm=sorted(h for h in candidates-set(monitor)-set(recovery) if domains.get(h,{}).get("cycle_key")==yesterday
+        confirm={h for h in candidates-set(monitor)-set(recovery) if domains.get(h,{}).get("cycle_key")==yesterday
                        and domains[h].get("consecutive_success_cycles")==1
                        and prior_direct_reasons(domains[h]) &
-                           (set(targets[h]["direct_reasons"])|{"ru_asn_ip"}))[:DAILY_CANDIDATE_CAP//2]
-        rest=sorted(candidates-set(confirm)-set(recovery)-set(monitor),key=lambda h:(domains.get(h,{}).get("cycle_key")
-                    or domains.get(h,{}).get("last_week_key",""),h))
+                           (set(targets[h]["direct_reasons"])|{"ru_asn_ip"})}
+        # Store first-seen dates even for deferred base candidates; no
+        # promotion authority or liveness data is attached to this map.
+        seen={h:v for h,v in seen.items() if not blocked(h) and not covered(h) and (h in queue or h in domains or h in pending or h in candidates)} | {h:oldest_date(h,targets[h],domains.get(h,{}),seen,day).isoformat()
+              for h in sorted(candidates)}
+        if len(seen)>SEEN_CAP:
+            raise ValueError("VPN scheduler backlog exceeds cap")
+        cap=min(DAILY_CANDIDATE_CAP,DAILY_PLAN_CAP-len(archived))
         lock=state.get("daily_plan",{})
         if lock.get("cycle_key")==day.isoformat():
             # Reuse only the candidate membership of the completed day.
             # Refresh metadata from current sources, do not probe newly
             # discovered or newly eligible names until tomorrow.
             keep=archived|(candidates&set(lock["candidates"]))
+            lanes={}
         else:
-            keep=archived|set(recovery+monitor+confirm+rest[:DAILY_CANDIDATE_CAP-len(confirm)-len(recovery)-len(monitor)])
+            keep,lanes=select_candidates(targets,archived,domains,seen,day,pending,confirm,recovery,monitor,cap)
         deferred=sorted(set(targets)-keep)
         targets={h:targets[h] for h in keep}
         if len(targets)>DAILY_PLAN_CAP:
@@ -265,6 +308,9 @@ def augment(manifest,categories,reviews,excluded,state,new,*,fresh=False,pilot=F
     out=dict(manifest,targets=[targets[h] for h in sorted(targets)],research_queue=queue,
              deferred_candidates=deferred,
              batch_count=(len(targets)+BATCH_SIZE-1)//BATCH_SIZE)
+    if daily:
+        out["scheduler_seen"]=seen
+        out["scheduler_lanes"]={str(k):len(v) for k,v in lanes.items()}
     return out
 
 def main():
@@ -276,7 +322,7 @@ def main():
     p.add_argument("--russian-ca-pilot",action="store_true")
     a=p.parse_args()
     daily_audit=(os.environ.get("GITHUB_EVENT_NAME")=="pull_request"
-                 and os.environ.get("GITHUB_HEAD_REF") in {"feat/daily-full-pipeline","fix/daily-approved-publication"})
+                 and os.environ.get("GITHUB_HEAD_REF") in {"feat/daily-full-pipeline","fix/daily-approved-publication","feat/p1-3-resilient-vpn-and-scheduler"})
     if daily_audit and a.pilot:
         raise ValueError("daily audit must exercise the full bounded plan")
     manifest=json.loads((a.base/"manifest.json").read_text())
@@ -307,7 +353,24 @@ def main():
              "seeds":[],"evidence":rationale,"first_seen_at":seen,"last_seen_at":seen})
     from retired_domains import read as read_registry, PATH as RETIRED_PATH
     registry=read_registry(RETIRED_PATH) if RETIRED_PATH.is_file() else None
-    out=augment(manifest,categories,reviews,excluded,state,new,fresh=a.fresh,pilot=a.pilot,retirement_registry=registry)
+    health={}
+    if (weekly_report(manifest) or daily_audit) and manifest.get("cycle_key") and not a.pilot:
+        day=date.fromisoformat(manifest["cycle_key"])
+        ru=categories["RU"]
+        suspended=[h for h,row in state["domains"].items() if row.get("vpn_suspended")
+                   and row.get("next_check_after","9999-12-31")<=day.isoformat()
+                   and not forbidden(h,categories,reviews,excluded) and not matches(h,ru)
+                   and row.get("quarantine_status") not in {"promoted","excluded","evicted"}]
+        archive=set(manifest.get("archive_hosts",[]))
+        # Sample only current exact rules, never compact roots or shared
+        # parent coverage. A failed cheap probe does not become a verdict.
+        published=[h for h in ru.get("domain",[]) if h not in archive
+                   and not forbidden(h,categories,reviews,excluded)
+                   and (not state["domains"].get(h) or
+                        (state["domains"][h].get("source")=="published_parking"
+                         and not state["domains"][h].get("parking_receipts")))]
+        health=cheap_health(rotating_slice(suspended,day,HEALTH_LIMIT)+rotating_slice(published,day,PUBLISHED_LIMIT))
+    out=augment(manifest,categories,reviews,excluded,state,new,fresh=a.fresh,pilot=a.pilot,retirement_registry=registry,health=health)
     if a.calibration_pilot or a.russian_ca_pilot:
         if not a.pilot or os.environ.get("GITHUB_EVENT_NAME")!="pull_request":
             raise ValueError("calibration targets restricted to read-only PR pilot")

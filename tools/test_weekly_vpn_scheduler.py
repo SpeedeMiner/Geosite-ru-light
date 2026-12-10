@@ -1,0 +1,62 @@
+import unittest
+from datetime import date,timedelta
+from weekly_vpn_scheduler import backoff,validate_backoff,priority_key,select_candidates,revived
+
+class SchedulerTests(unittest.TestCase):
+    def test_backoff_and_suspension(self):
+        day=date(2026,12,10)
+        for published in (True,False):
+            previous={}
+            for i,days in enumerate((3,7,14,30,60)):
+                row=dict(last_status="UNKNOWN",source="external_candidate",rule_type="full:",cycle_key=day.isoformat(),published_rule=published)
+                backoff(row,previous,day,{},published=published)
+                validate_backoff(row)
+                self.assertEqual(row["next_check_after"],(day+timedelta(days=days)).isoformat())
+                self.assertEqual(row.get("vpn_suspended",False),not published and i>=2)
+                previous=row
+        previous={}
+        for days in (2,4,4):
+            row=dict(last_status="UNKNOWN",source="external_candidate",rule_type="full:",cycle_key=day.isoformat())
+            backoff(row,previous,day,{"1":{"http":503}},published=False)
+            self.assertEqual(row["next_check_after"],(day+timedelta(days=days)).isoformat())
+            self.assertNotIn("vpn_suspended",row)
+            previous=row
+        self.assertTrue(revived({"last_status":"HTTPS_INVALID"},{"tls":True}))
+
+    def test_lanes_and_tail_age(self):
+        day=date(2026,12,10)
+        confirm={f"day{i}.example.net" for i in range(20)}
+        high={f"fresh{i}.example.net" for i in range(50)}
+        tail={f"tail{i}.example.net" for i in range(20)}
+        archive={f"archive{i}.example.net" for i in range(37)}
+        targets={h:dict(direct_reasons=["trusted_external_ru_feed"] if h in high|confirm else []) for h in confirm|high|tail|archive}
+        oldest="tail0.example.net"
+        seen={oldest:(day-timedelta(days=35)).isoformat()}
+        keep,lanes=select_candidates(targets,archive,{},seen,day,{},confirm,[],[],40)
+        self.assertEqual(len(lanes[1]),20)
+        self.assertGreaterEqual(len(lanes[2]),8)
+        self.assertEqual(len(lanes[4]),37)
+        self.assertEqual(len(lanes[5]),4)
+        self.assertIn(oldest,lanes[5])
+        self.assertEqual(len(keep),77)
+        self.assertEqual(priority_key(oldest,targets[oldest],{},seen,day,{},5)[2],-40)
+        self.assertEqual((keep,lanes),select_candidates(dict(reversed(list(targets.items()))),archive,{},seen,day,{},confirm,[],[],40))
+
+    def test_tail_is_reserved_before_high_and_pending_does_not_supply_direct_reason(self):
+        day=date(2026,12,10)
+        old={f"old{i}.example.net" for i in range(4)}
+        fresh={f"new{i}.example.net" for i in range(50)}
+        targets={h:dict(direct_reasons=["trusted_external_ru_feed"]) for h in old|fresh}
+        seen={h:(day-timedelta(days=30)).isoformat() for h in old}
+        keep,lanes=select_candidates(targets,set(),{},seen,day,{},[],[],[],40)
+        self.assertEqual(set(lanes[5]),old)
+        self.assertEqual(len(keep),40)
+        self.assertGreaterEqual(len(set(lanes[2])&fresh),8)
+        keep,lanes=select_candidates({h:targets[h] for h in fresh},set(),{}, {},day,{},[],[],[],40)
+        self.assertEqual(lanes[5],[])
+        self.assertEqual(len(keep),36)
+        retries={f"retry{i}.example.net":dict(since=(day-timedelta(days=2)).isoformat()) for i in range(8)}
+        targets={h:dict(direct_reasons=[]) for h in retries}
+        keep,lanes=select_candidates(targets,set(),{}, {},day,retries,[],[],[],40)
+        self.assertEqual(keep,set(retries))
+        self.assertTrue(all(not targets[h]["direct_reasons"] for h in keep))
