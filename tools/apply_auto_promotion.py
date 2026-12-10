@@ -23,6 +23,8 @@ from persist_domain_verification import git,remote_sha,REF,STATE,BOT,MESSAGE,loa
 from routing_assertions import matches,load,CATEGORIES
 from weekly_vpn_classify import SUCCESS,FAILURE,PROHIBITED,DEGRADED
 import promotion_transaction_journal as journal
+from retired_domains import read as read_retirement_registry, PATH as RETIREMENT_PATH
+from parking_retirement_plan import shadow_plan, sources_for
 
 PROMOTE_CAP=50
 EXCLUDE_CAP=20
@@ -139,6 +141,13 @@ def report_text(receipt):
     lines.extend(["","## Held"])
     for row in receipt["holds"]:
         lines.append(f"- {row['host']}: {row['reason']}")
+    shadow=receipt.get("parking_retirement_shadow")
+    if shadow is not None:
+        lines.extend(["","## Parking retirement — shadow only (no authorization)"])
+        for row in shadow["proposals"]:
+            lines.append(f"- Candidate {row['rule']}: {row['decision']}")
+        for row in shadow["holds"]:
+            lines.append(f"- Held {row['host']}: {row['reason']}")
     return "\n".join(lines)+"\n"
 
 def edit_list(path,adds,removes):
@@ -381,6 +390,13 @@ def execute(rolling,floor,output,apply=False):
     receipt=plan(state,parse_dat(rolling),read_reviews(root/"data/v11-external-domain-review.tsv"),
                  excluded_names(root),seeds,traffic_candidates(root),week,
                  golden=load(root/"tests/routing_assertions.yaml")["must_match_ru"],daily=True)
+    # Shadow report only: these proposals never enter receipt["exclusions"].
+    if (root/RETIREMENT_PATH).is_file():
+        receipt["parking_retirement_shadow"]=shadow_plan(state,parse_dat(rolling),
+            read_reviews(root/"data/v11-external-domain-review.tsv"),excluded_names(root),
+            read_retirement_registry(root/RETIREMENT_PATH),week,
+            golden=load(root/"tests/routing_assertions.yaml")["must_match_ru"],
+            root_for=registrable,sources=lambda host:sources_for(root,host))
     consumed=usage.get(week,{"promotions":0,"exclusions":0})
     receipt["previous_cycle_usage"]=consumed
     receipt["blocked_by_cap"]=bool(receipt["blocked_by_cap"] or
