@@ -24,10 +24,9 @@ def checked_inputs(root, identity):
     for key, path in paths.items():
         raw = (root / path).read_bytes()
         data = json.loads(raw)
-        if key == "promotion":
-            if data.get("base_main") != identity["source_sha"]:
-                raise ValueError("promotion source mismatch")
-        elif any(str(data.get(k)) != v for k, v in identity.items()):
+        if key == "promotion" and data.get("base_main") != identity["source_sha"]:
+            raise ValueError("promotion source mismatch")
+        if any(str(data.get(k)) != v for k, v in identity.items()):
             raise ValueError(f"{key}: run/commit/attempt mismatch")
         inputs[key] = data
         hashes[key] = sha256(raw).hexdigest()
@@ -63,7 +62,9 @@ def report(root, output, identity, as_of):
         prepared = read_state((root / "quarantine/state.json").read_bytes())
         if prepared != state:
             raise ValueError("committed State differs from quarantine snapshot")
-    actions = jobs_export(json.loads((root / "jobs-pages.json").read_text()))
+    jobs_raw = (root / "jobs-pages.json").read_bytes()
+    actions = jobs_export(json.loads(jobs_raw))
+    hashes["actions"] = sha256(jobs_raw).hexdigest()
     calibration_path = Path(__file__).resolve().parents[1] / "tests/fixtures/parking-calibration-set.json"
     result = evaluate(state, **inputs, actions=actions,
                       calibration=json.loads(calibration_path.read_text()),
