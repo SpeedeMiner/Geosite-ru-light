@@ -144,6 +144,24 @@ class ResearchQueueTest(unittest.TestCase):
         self.assertEqual(out["research_queue"],{})
         self.assertEqual(augment(dict(manifest,event="pull_request"),cats,reviews,{"excluded.vendor.net"},state,{},fresh=True)["targets"],[])
 
+    def test_go_weekly_hold_wins_over_same_name_delta_and_corporate(self):
+        from weekly_vpn_plan import reviewed_weekly_holds
+        holds=reviewed_weekly_holds()
+        self.assertIn("avito.io",holds)
+        host="avito.io"
+        manifest={"event":"schedule","cycle_key":"2026-12-10",
+                  "targets":[target(host,"weekly_delta")]}
+        new={host:{"reasons":["corporate_san_or_seed"]}}
+        out=augment(manifest,{"RU":{}},{},set(),{"domains":{}},new,fresh=True,manual_holds=holds)
+        self.assertEqual([r["host"] for r in out["targets"]],[host])
+        row=out["targets"][0]
+        self.assertEqual(row["cohort"],"weekly_hold")
+        self.assertEqual(row["source"],"manual hold review only")
+        self.assertEqual(row["direct_reasons"],[])
+        self.assertEqual(row["research"]["reasons"],["corporate_san_or_seed"])
+        rejected=augment(manifest,{"RU":{}},{host:"reject"},set(),{"domains":{}},new,fresh=True,manual_holds=holds)
+        self.assertEqual(rejected["targets"],[])
+
     def test_evicted_candidate_cannot_reenter_research_queue(self):
         host="gone.example.net"
         metadata={"reasons":["direct_traffic_candidate"]}

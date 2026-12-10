@@ -49,6 +49,11 @@ def held_roots(source):
         raise ValueError("duplicate held suffix")
     return result
 
+def reviewed_weekly_holds(root=Path(__file__).resolve().parents[1]):
+    """The checked-in Go non-import decisions, distinct from TSV HOLD."""
+    return set(held_roots((root/"tools/ru-geosite-filter/weekly_review.go").read_text(encoding="utf-8")))
+
+
 def compacted(host):
     return host.rsplit(".", 1)[-1] in COMPACT_ROOTS
 

@@ -72,6 +72,8 @@ class ClosureTests(unittest.TestCase):
              "last_run_id":"2","last_asns":["123","456"],"success_receipts":cycles}
         state={"domains":{"vendor.net":row}}
         self.assertEqual(len(hold_dossier(state,{"vendor.net":"hold"},"2026-12-10")[0]),1)
+        go=hold_dossier(state,{},"2026-12-10",{"vendor.net"})[0]
+        self.assertEqual(go[0]["review_origin"],"reviewedWeeklyHeldRoots")
         cycles[0].pop("manual_hold")
         self.assertEqual(hold_dossier(state,{"vendor.net":"hold"},"2026-12-10")[0],[])
 

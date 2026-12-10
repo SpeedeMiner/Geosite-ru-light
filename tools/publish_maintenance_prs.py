@@ -20,7 +20,7 @@ from parking_lifecycle import consecutive, valid_scope, valid_receipt
 from maintenance_closure import current_streak as closure_streak, valid_receipt as valid_closure
 from routing_assertions import CATEGORIES, matches, load as load_assertions
 from weekly_vpn_classify import SUCCESS
-from weekly_vpn_plan import valid_host, compacted
+from weekly_vpn_plan import valid_host, compacted, reviewed_weekly_holds
 
 BRANCH="auto/maintenance-review"
 BRANCH_REF="refs/heads/"+BRANCH
@@ -230,12 +230,14 @@ def suffix_dossier(categories,approved,reviews,banned,promotion,*,root_for,share
     return result
 
 
-def hold_dossier(state,reviews,cycle):
+def hold_dossier(state,reviews,cycle,weekly_holds=()):
     confirmed=[]
     unconfirmed=[]
-    for host,status in sorted(reviews.items()):
-        if status!="hold":
+    weekly_holds=set(weekly_holds)
+    for host in sorted(weekly_holds|{h for h,s in reviews.items() if s=="hold"}):
+        if reviews.get(host)=="reject":
             continue
+        origin="reviewedWeeklyHeldRoots" if host in weekly_holds else "external_review_tsv"
         row=state["domains"].get(host,{})
         receipts=streak(row,"success_receipts",2,1,SUCCESS,True,daily=True)
         reason="missing_two_verified_positive_cycles"
@@ -243,22 +245,22 @@ def hold_dossier(state,reviews,cycle):
                 and row.get("source")=="external_candidate" and row.get("last_status") in SUCCESS):
             age=(date.fromisoformat(cycle)-date.fromisoformat(row["cycle_key"])).days
             if 0<=age<=30:
-                confirmed.append({"host":host,"decision":"hold_remains_manual","evidence_age_days":age,
+                confirmed.append({"host":host,"review_origin":origin,"decision":"hold_remains_manual","evidence_age_days":age,
                     "first_observation":{k:row[k] for k in ("first_seen_at","first_source","first_seen_quality") if k in row},
                     "cycles":[provenance(c) for c in receipts],
                     "state_row_sha256":digest(row),
                     "note":"Verified availability is not ownership or DIRECT authorization."})
                 continue
             reason="stale_positive_evidence"
-        unconfirmed.append({"host":host,"reason":reason})
+        unconfirmed.append({"host":host,"review_origin":origin,"reason":reason})
     return confirmed,unconfirmed
 
 
-def make_dossier(state,categories,approved,reviews,banned,promotion,official,cycle,*,root_for,shared_zone,scope_checker,child_checker,golden=()):
+def make_dossier(state,categories,approved,reviews,banned,promotion,official,cycle,*,root_for,shared_zone,scope_checker,child_checker,golden=(),weekly_holds=()):
     names=known_names(state,categories,approved,reviews,official)
     parked,parking_holds=parking_dossier(state,categories,approved,reviews,banned,names,cycle,
         root_for=root_for,scope_checker=scope_checker,child_checker=child_checker,golden=golden)
-    confirmed,holds=hold_dossier(state,reviews,cycle)
+    confirmed,holds=hold_dossier(state,reviews,cycle,weekly_holds)
     endpoints=[row for row in official["candidates"] if level0(row["host"],categories,reviews,banned) is None]
     return {"schema_version":1,"production_authorization":False,
             "parking_candidates":[x for x in parked if x["evidence_kind"]=="PARKED"],"parking_holds":parking_holds,
@@ -332,7 +334,7 @@ def load_dossier(args):
     out=make_dossier(state,categories,approved,reviews,banned,promotion,official,receipt["cycle"],
         root_for=registrable,shared_zone=lambda root:psl.get_tld(root,strict=True)==root,
         scope_checker=lambda hosts:bounded_batch(hosts,budget=100,parking_scope=True),
-        child_checker=dns_children,golden=golden)
+        child_checker=dns_children,golden=golden,weekly_holds=reviewed_weekly_holds())
     out["input_provenance"]={"base_main":base,"state_sha256":promotion["state_sha256"],
         "state_tip":promotion["state_tip"],"rolling_sha256":promotion["rolling_sha256"],
         "official_rolling_sha256":official["rolling_sha256"],"cycle":receipt["cycle"],
