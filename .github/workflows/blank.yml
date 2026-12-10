@@ -290,6 +290,21 @@ jobs:
           go build -o /tmp/geosite-delta ./tools/geosite-delta
           echo "Filter compiled and policy-tested successfully."
 
+      - name: Replay pinned historical VPN JSONL incident (read-only)
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && contains(github.event.pull_request.labels.*.name, 'vpn-jsonl-replay-test')
+        timeout-minutes: 5
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_PROMPT_DISABLED: "1"
+        run: |
+          set -euo pipefail
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          for id in 16408206181 16406832187 16407773000 16407102248 16408331802 16407126666; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$tmp/$id.zip"
+          done
+          env -u GH_TOKEN python3 tools/replay_vpn_jsonl_incident.py "$tmp"
+
       - name: Shadow State codec round-trip against pinned historical State
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && contains(github.event.pull_request.labels.*.name, 'state-codec-test')
         run: |
