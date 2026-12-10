@@ -26,21 +26,10 @@ MTS	mts.ru
 Rostelecom	rt.ru
 Beget	beget.com
 Timeweb	timeweb.cloud
-# BY: first-party services, verified public websites 2026-12-10.
-BY Belarusbank	belarusbank.by
-BY Belagroprombank	belapb.by
-BY Priorbank	www.prior.by
-BY MTS	www.mts.by
-BY A1	a1.by
-BY Kufar	www.kufar.by
-BY ERIP	raschet.by
-BY e-services	e-pasluga.by
-# KZ: first-party services, verified public websites and NBK register 2026-12-10.
-KZ Kaspi	kaspi.kz
-KZ Halyk	halykbank.kz
-KZ Forte	forte.kz
-KZ BCC	www.bcc.kz
-KZ Kcell	kcell.kz
-KZ Beeline	beeline.kz
-KZ Kazakhtelecom	telecom.kz
-KZ eGov	egov.kz
+# RU-access service coverage: logistics, media, payments, EDI, operating systems.
+CDEK	cdek.ru
+RUTUBE	rutube.ru
+NSPK	nspk.ru
+Saby	saby.ru
+BaseALT	basealt.ru
+Astra Linux	astralinux.ru
