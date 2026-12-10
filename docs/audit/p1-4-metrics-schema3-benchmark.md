@@ -121,3 +121,15 @@ scenarios and real State audit with fixed calibration. Main build and other
 required PR checks must pass before merge. The new workflow is PR-only with
 read-only permissions and no credential persistence. The existing concurrency
 guard explicitly checks this invariant. No production application is performed.
+
+## Scheduled cycle reporting (read-only)
+
+The `pipeline-metrics` job consumes the five exact current-attempt artifacts, the
+committed State after quarantine/promotion, and fully paginated Actions jobs.
+It runs only for successful production evidence/promotion stages in the existing
+serialized daily lane. It does not change release, routing, State or variables.
+The report artifact retains metrics and source hashes for 90 days; the job is
+non-blocking so observational failure cannot change a production verdict.
+Missing external publication dates, longitudinal cohorts, independent reviews
+and fixed coverage universes still require separate evidence. A single cycle is
+not a complete longitudinal cohort. Partial discovery is not a full discovery yield.

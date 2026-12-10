@@ -1587,6 +1587,62 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
 
+  pipeline-metrics:
+    # Observational only; no authorization, no production write permissions.
+    needs: [corporate-audit, weekly-vpn-plan, weekly-vpn-kit, weekly-vpn-measure, weekly-vpn-collect, weekly-vpn-quarantine, auto-promotion]
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only)) && needs.weekly-vpn-quarantine.result == 'success' && needs.auto-promotion.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    continue-on-error: true
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: geosite-ru-corporate-domain-discovery
+          path: metrics-input/discovery
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: weekly-vpn-effective-plan
+          path: metrics-input/plan
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: weekly-vpn-report
+          path: metrics-input/vpn
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: weekly-quarantine-report
+          path: metrics-input/quarantine
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: auto-promotion-review
+          path: metrics-input/promotion
+      - name: Read committed State and current-attempt job metadata
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --depth=1 origin refs/heads/automation/domain-verification-state
+          git rev-parse FETCH_HEAD > metrics-input/state-tip.txt
+          git show FETCH_HEAD:data/domain-verification-state.json > metrics-input/state.json
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" > metrics-input/jobs-pages.json
+      - name: Produce non-authoritative cycle metrics
+        run: |
+          set -euo pipefail
+          mkdir -p metrics-output
+          python3 tools/report_cycle_metrics.py metrics-input metrics-output
+          cat metrics-output/metrics.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: pipeline-effectiveness-metrics
+          path: metrics-output/
+          if-no-files-found: error
+          retention-days: 90
+
   schedule-alert:
     needs: [recovery, build, publish, post-publish, publication-check, corporate-audit, weekly-vpn-plan, weekly-vpn-kit, weekly-vpn-measure, weekly-vpn-collect, weekly-vpn-quarantine, weekly-review, auto-promotion]
     if: ${{ always() && !(github.event_name == 'workflow_dispatch' && inputs.recovery_transaction != '') && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main')) && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) }}
