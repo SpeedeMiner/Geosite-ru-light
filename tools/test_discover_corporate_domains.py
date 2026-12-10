@@ -66,14 +66,44 @@ class CorporateDiscoveryTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 mod.read_core_prefixes(prefix, parsed)
 
-    def test_versioned_expanded_seed_manifest_is_bounded_and_unique(self):
+    def test_ru_access_seed_manifest_is_bounded_and_unique(self):
         seeds = mod.load_seeds(ROOT.parent / "data/corporate_discovery_seeds.tsv")
-        self.assertEqual(len(seeds), 42)
+        self.assertEqual(len(seeds), 32)
+        self.assertLessEqual(len(seeds), 42)
         hosts = {name: group for group, name in seeds}
         self.assertEqual(len(hosts), len(seeds))
-        self.assertEqual(len({group for group, _ in seeds}), 37)
-        self.assertEqual(sum(group.startswith('BY ') for group, _ in seeds), 8)
-        self.assertEqual(sum(group.startswith('KZ ') for group, _ in seeds), 8)
+        self.assertEqual(len({group for group, _ in seeds}), 27)
+        removed = {
+            "belarusbank.by",
+            "belapb.by",
+            "www.prior.by",
+            "www.mts.by",
+            "a1.by",
+            "www.kufar.by",
+            "raschet.by",
+            "e-pasluga.by",
+            "kaspi.kz",
+            "halykbank.kz",
+            "forte.kz",
+            "www.bcc.kz",
+            "kcell.kz",
+            "beeline.kz",
+            "telecom.kz",
+            "egov.kz",
+        }
+        self.assertTrue(removed.isdisjoint(hosts))
+        self.assertFalse(any(group.startswith(("BY ", "KZ ")) for group, _ in seeds))
+        for host in hosts:
+            self.assertFalse(mod.excluded_target(host), host)
+            for banned in ("habr.com", "4pda.to", "stream.kick.com"):
+                self.assertFalse(host == banned or host.endswith("." + banned)
+                                 or banned.endswith("." + host), host)
+        self.assertEqual(hosts["www.cdek.ru"], "CDEK")
+        self.assertEqual(hosts["rutube.ru"], "RUTUBE")
+        self.assertEqual(hosts["www.nspk.ru"], "NSPK")
+        self.assertEqual(hosts["saby.ru"], "Saby")
+        self.assertEqual(hosts["www.basealt.ru"], "BaseALT")
+        self.assertEqual(hosts["astralinux.ru"], "Astra Linux")
         self.assertEqual(hosts["disk.yandex.ru"], "Yandex")
         self.assertEqual(hosts["api.disk.yandex.net"], "Yandex")
         self.assertEqual(hosts["seller.ozon.ru"], "Ozon")

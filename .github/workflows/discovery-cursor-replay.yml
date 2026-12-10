@@ -7,7 +7,7 @@ permissions:
   actions: read
 jobs:
   first-cycle:
-    if: github.head_ref == 'feat/p2-1-discovery-graph-and-regional-seeds' && github.event.pull_request.head.repo.full_name == github.repository
+    if: (github.head_ref == 'feat/p2-1-discovery-graph-and-regional-seeds' || github.head_ref == 'fix/p2-1-ru-access-seeds-alignment') && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -43,3 +43,28 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID/zip" > "$RUNNER_TEMP/cursor.zip"
           python3 tools/discovery_cursor_artifact.py "$RUNNER_TEMP/cursor.zip" replay/geosite_RU_discovery_state.json
           python3 tools/discovery_cursor_replay.py second replay/geosite_RU_discovery_state.json
+  alignment-revert:
+    if: github.head_ref == 'fix/p2-1-ru-access-seeds-alignment' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verify single-commit scope and clean revert (local runner only)
+        run: |
+          set -euo pipefail
+          git config user.name 'Discovery revert test'
+          git config user.email 'discovery-revert-test@example.invalid'
+          test -z "$(git status --porcelain)"
+          base="$(git rev-parse HEAD^)"
+          test "$base" = 'ffedf348c0a28f1aa63d9f1850470c3c89651aa9'
+          expected="$(printf '%s\n' '.github/workflows/discovery-cursor-replay.yml' 'data/corporate_discovery_seeds.tsv' 'tools/test_discover_corporate_domains.py' | sort)"
+          actual="$(git diff --name-only "$base" HEAD | sort)"
+          test "$actual" = "$expected"
+          git revert --no-commit HEAD
+          test "$(git write-tree)" = "$(git rev-parse "$base^{tree}")"
+          git diff --quiet
+          echo "REVERT_TREE_MATCH $(git write-tree)"
