@@ -389,11 +389,12 @@ def probe_seed(host: str, timeout: float) -> tuple[list[str], dict[str, str], by
         try:
             if any(ord(c) <= 32 or ord(c) >= 127 or c == chr(92) for c in location):
                 raise ValueError("unsafe redirect Location")
+            current_host = checked_url(url).hostname
             url = urljoin(url, location)
             next_host = checked_url(url).hostname
             # Never follow a third-party compact target or a shared CDN/parking
             # pivot. Same-host path navigation is not a discovery hop.
-            if next_host != host and (any(matches_suffix(host, suffix) for suffix in denylist)
+            if next_host != current_host and (any(matches_suffix(current_host, suffix) for suffix in denylist)
                     or next_host.rsplit(".", 1)[-1] in COMPACT_ROOTS
                     or any(matches_suffix(next_host, suffix) for suffix in denylist)
                     or excluded_target(next_host)):
@@ -615,7 +616,18 @@ def discover(seeds, prefixes, policy, timeout: float, max_candidates: int,
         # independently verified live TLS SANs remain the free fallback.
         deadline=clock()+ct_budget
         breaker = CircuitBreaker()
-        chosen=list(dict.fromkeys(ct_seeds))[:min(max_ct,MAX_QUERIES)]
+        # Rotate the start of each weekday shard independently of the
+        # provider high-water mark. A breaker/timeout at the front must not
+        # permanently starve the tail of a shard. This scheduling hint is
+        # deliberately allowed to advance on failure; certificate cursors aren't.
+        shard_key = str(ct_day.weekday()) if ct_day else "all"
+        schedule = discovery_state.setdefault("ct_schedule", {})
+        if not isinstance(schedule, dict):
+            raise ValueError("invalid CT scheduling cursor")
+        groups = {seed:group for group, seed in ct_seeds}
+        chosen_names, _ = rotate_inventory(groups, min(max_ct, MAX_QUERIES),
+                                          schedule.get(shard_key, ""))
+        chosen = [(groups[seed], seed) for seed in chosen_names]
         for group, seed in chosen:
             if breaker.open:
                 errors.append({"seed":seed,"error":"CT: circuit open; live SAN fallback"})
@@ -623,6 +635,7 @@ def discover(seeds, prefixes, policy, timeout: float, max_candidates: int,
             if deadline-clock()<CT_QUERY_DEADLINE+1:
                 errors.append({"seed":"daily-shard","error":"CT: budget exhausted"})
                 break
+            schedule[shard_key] = seed
             group,seed,names,error,cursor = ct_inspect((group,seed))
             breaker.record(error is None)
             if error:
@@ -663,6 +676,8 @@ def discover(seeds, prefixes, policy, timeout: float, max_candidates: int,
         checked = domain in ips_by_name
         ips = ips_by_name.get(domain, [])
         asns, groups = core_matches(ips, prefixes, policy)
+        if domain in selected_set:
+            graph.inventory(domain)
         graph.infrastructure(domain, ips, asns)
         rows.append({
             "domain": domain,
@@ -733,9 +748,12 @@ def main() -> int:
         cursor = discovery_state.get("inventory_cursor", "")
         if not isinstance(cursor, str) or (cursor and not is_valid_seed(cursor)):
             raise ValueError("invalid inventory cursor")
-        for key in ("ct_cursors", "documents"):
+        for key in ("ct_cursors", "documents", "ct_schedule"):
             if not isinstance(discovery_state.get(key, {}), dict):
                 raise ValueError("invalid discovery cursor map")
+        if any(key not in {"0","1","2","3","4","5","6","all"} or not isinstance(value, str)
+               or not is_valid_seed(value) for key,value in discovery_state.get("ct_schedule", {}).items()):
+            raise ValueError("invalid CT scheduling cursor")
         for cursor in discovery_state.get("ct_cursors", {}).values():
             if (not isinstance(cursor, dict) or
                     type(cursor.get("entry_id", 0)) is not int or cursor.get("entry_id", 0)<0):
