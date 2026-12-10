@@ -11,3 +11,7 @@
 - 520 tests, one skipped; semantic and golden checks passed. All 96 published ARPA rules are effectively covered by the pinned v11.5 floor. No removal authorized.
 - Four healthy sources, three degraded, zero new candidates. Kontur advertises Markdown pages; try those documented routes. Add Dr.Web update and Cloud.ru IAM documentation; log stable diagnostic codes and extraction/filter counts. Live health remains subject to runner acceptance.
 - Explicit reviewed weekly HOLD entries can be measured on scheduled daily plans only, under the existing budget and same-day lock. All other Level 0 blocks still apply. Collector clears DIRECT reasons for this diagnostic lane; promotion still rejects HOLD. No production policy override.
+
+## Closure evidence and manual HOLD provenance
+
+SERVICE_CLOSED is a separate report-only evidence type inside existing verified UNKNOWN failure receipts, not a new production classifier verdict or authorization. Require exact verified HTTPS 410, a visible shutdown marker, independent strong DNS parking evidence on every verified RU ASN, two distinct consecutive published 9-day cycles, current registry scope, and the same protected/known-descendant checks as PARKED. NXDOMAIN with a CNAME or unrelated SOA is inconclusive. HOLD receipts must carry the trusted scheduled manual-hold marker and empty DIRECT reasons in both cycles. No State format change: schema 3 remains the same lossless envelope.

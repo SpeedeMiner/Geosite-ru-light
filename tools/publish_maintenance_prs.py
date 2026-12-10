@@ -17,6 +17,7 @@ from domain_verification_codec import read_state
 from domain_verification_state import published, streak, validate, verified_cycle
 from fetch_official_endpoints import level0, maintenance_exclusions
 from parking_lifecycle import consecutive, valid_scope, valid_receipt
+from maintenance_closure import current_streak as closure_streak, valid_receipt as valid_closure
 from routing_assertions import CATEGORIES, matches, load as load_assertions
 from weekly_vpn_classify import SUCCESS
 from weekly_vpn_plan import valid_host, compacted
@@ -54,12 +55,17 @@ def provenance(cycle):
             "verdict":cycle["verdict"],"reasons":sorted(set(cycle.get("reasons",[]))),
             "asns":[]}
     parking=valid_receipt(cycle,verified_cycle)
+    closure=valid_closure(cycle,verified_cycle)
+    if cycle.get("manual_hold") is True:
+        result["manual_hold"]=True
     for asn,proof in sorted(cycle["asns"].items(),key=lambda item:int(item[0])):
         item={"asn":str(asn),"evidence_sha256":proof["sha256"]}
         if parking:
             item["signal_categories"]=proof["parking"]["categories"]
             item["fingerprints"]=proof["parking"]["fingerprints"]
             item["registry_sha256"]=proof["parking"]["registry_sha256"]
+        if closure:
+            item["service_closed"]=proof["service_closed"]
         result["asns"].append(item)
     research=cycle.get("research")
     if isinstance(research,dict):
@@ -108,7 +114,8 @@ def dns_children(host):
             except dns.resolver.NXDOMAIN as error:
                 responses=list(error.responses().values())
                 if responses and all(r.rcode()==dns.rcode.NXDOMAIN and
-                                     any(rr.rdtype==dns.rdatatype.SOA for rr in r.authority)
+                                     not r.answer and len(r.question)==1 and str(r.question[0].name).lower()==child+"." and
+                                     any(rr.rdtype==dns.rdatatype.SOA and r.question[0].name.is_subdomain(rr.name) for rr in r.authority)
                                      for r in responses):
                     status="nxdomain_soa"
             except (dns.exception.DNSException,OSError):
@@ -133,17 +140,23 @@ def parking_dossier(state,categories,approved,reviews,banned,names,cycle,*,root_
     ru=categories["RU"]
     for host,row in sorted(state["domains"].items()):
         prohibited=row.get("prohibited_receipts",[])
-        if not (row.get("manual_removal_review") or row.get("parking_receipts")
+        closure_history=[c for c in row.get("failure_receipts",[]) if valid_closure(c,verified_cycle)]
+        if not (row.get("manual_removal_review") or row.get("parking_receipts") or closure_history
                 or any(c.get("verdict") in {"PARKED","SERVICE_CLOSED"} for c in prohibited)):
             continue
         receipts=row.get("parking_receipts",[])
+        closed=closure_streak(row,cycle,verified_cycle)
         item={"host":host,"last_status":row["last_status"],
+              "evidence_kind":"SERVICE_CLOSED" if closed else "PARKED",
+              "closure_receipts":[provenance(c) for c in closure_history],
               "state_row_sha256":digest(row),"decision":"hold",
               "prohibited_receipts":[provenance(c) for c in prohibited
                                       if verified_cycle(c,{"PARKED"},False)]}
         reason=None
-        if row.get("last_status")!="PARKED":
-            reason="service_closed_or_other_prohibited_without_typed_confirmed_evidence"
+        if closed:
+            receipts=closed
+        elif row.get("last_status")!="PARKED":
+            reason="service_closed_or_other_prohibited_without_two_verified_cycles"
         elif (len(receipts)!=3 or not consecutive(receipts,verified_cycle)
               or row.get("quarantine_status")!="ready_for_parked_exclusion"
               or row.get("parking_shadow_only") is not True
@@ -151,7 +164,11 @@ def parking_dossier(state,categories,approved,reviews,banned,names,cycle,*,root_
               or str(receipts[-1]["run_id"])!=str(row.get("last_run_id"))
               or receipts[-1]["cycle_key"]!=cycle):
             reason="need_current_three_verified_parking_cycles"
-        elif not published(row) or row.get("rule_type")!="domain:" or host not in ru.get("domain_suffix",[]):
+        if reason is not None:
+            item["reason"]=reason
+            holds.append(item)
+            continue
+        if not published(row) or row.get("rule_type")!="domain:" or host not in ru.get("domain_suffix",[]):
             reason="not_a_published_suffix_for_parked_go"
         elif host not in approved["domain_suffix"] or root_for(host)!=host:
             reason="unapproved_or_non_apex_scope"
@@ -222,7 +239,8 @@ def hold_dossier(state,reviews,cycle):
         row=state["domains"].get(host,{})
         receipts=streak(row,"success_receipts",2,1,SUCCESS,True,daily=True)
         reason="missing_two_verified_positive_cycles"
-        if receipts and row.get("source")=="external_candidate" and row.get("last_status") in SUCCESS:
+        if (receipts and all(c.get("manual_hold") is True and c.get("reasons")==[] for c in receipts)
+                and row.get("source")=="external_candidate" and row.get("last_status") in SUCCESS):
             age=(date.fromisoformat(cycle)-date.fromisoformat(row["cycle_key"])).days
             if 0<=age<=30:
                 confirmed.append({"host":host,"decision":"hold_remains_manual","evidence_age_days":age,
@@ -243,9 +261,10 @@ def make_dossier(state,categories,approved,reviews,banned,promotion,official,cyc
     confirmed,holds=hold_dossier(state,reviews,cycle)
     endpoints=[row for row in official["candidates"] if level0(row["host"],categories,reviews,banned) is None]
     return {"schema_version":1,"production_authorization":False,
-            "parking_candidates":parked,"parking_holds":parking_holds,
-            "service_closed":{"candidates":[],"status":"no_current_typed_SERVICE_CLOSED_receipt_contract",
-                              "note":"Shutdown text is a weak diagnostic signal, not an independent verified removal receipt."},
+            "parking_candidates":[x for x in parked if x["evidence_kind"]=="PARKED"],"parking_holds":parking_holds,
+            "service_closed":{"candidates":[x for x in parked if x["evidence_kind"]=="SERVICE_CLOSED"],
+                              "status":"report_only_typed_closure_receipts",
+                              "note":"Two scheduled cycles with verified exact HTTPS 410, explicit shutdown text and independent strong DNS fingerprints on each of two RU ASNs; production verdict remains UNKNOWN."},
             "suffix_proposals":suffix_dossier(categories,approved,reviews,banned,promotion,
                                               root_for=root_for,shared_zone=shared_zone),
             "weekly_hold_confirmed":confirmed,"weekly_hold_pending":holds,

@@ -543,6 +543,11 @@ def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,cloc
                    verdict=verdict,asns=proof,reasons=r.get("direct_reasons",[]),
                    early_rehearsal=early,
                    research=r.get("research"),core_snapshot=r.get("core_snapshot"))
+        if (daily and report.get("event")=="schedule" and r.get("cohort")=="weekly_hold"
+                and r.get("manual_hold") is True and not is_published
+                and report.get("evidence_contract")==EVIDENCE_VERSION
+                and SHA.fullmatch(str(report.get("plan_sha256","")))):
+            cycle.update(manual_hold=True,reasons=[])
         if daily:
             cycle.update(cycle_key=week.isoformat(),checked_at=checked.isoformat())
         else:
