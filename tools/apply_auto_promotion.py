@@ -533,7 +533,11 @@ def execute(rolling,floor,output,apply=False):
     summary=output/"auto-promotion.md"
     def save():
         from pipeline_telemetry import Counters
-        report.write_text(json.dumps(dict(receipt,operation_counts=Counters().snapshot(),
+        from discovery_shadow import shadow_candidates
+        # Deliberately report-only: do not put shadow rows into the receipt
+        # used for authorization, transaction hashes, caps or mutation paths.
+        shadow = shadow_candidates(state, week, receipt["promotions"])
+        report.write_text(json.dumps(dict(receipt,shadow_candidates=shadow,operation_counts=Counters().snapshot(),
                                           source_run=os.getenv("GITHUB_RUN_ID"),source_sha=os.getenv("GITHUB_SHA"),
                                           source_attempt=os.getenv("GITHUB_RUN_ATTEMPT")),sort_keys=True,indent=2)+"\n")
         summary.write_text(report_text(receipt))
