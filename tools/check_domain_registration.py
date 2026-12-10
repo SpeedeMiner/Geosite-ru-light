@@ -73,6 +73,9 @@ def public_address(value):
     addr=ip_address(value)
     return addr.is_global and not addr.is_multicast and not addr.is_reserved
 
+from pipeline_telemetry import COUNTERS
+
+
 @request_deadline
 def read_https(url, limit=1048576):
     u=urlsplit(url)
@@ -82,6 +85,7 @@ def read_https(url, limit=1048576):
     opener=build_opener(ProxyHandler({}),NoRedirect())
     req=Request(url,headers={"Accept":"application/rdap+json, application/json","User-Agent":"Geosite-registration-audit/1"})
     try:
+        COUNTERS.add("rdap")
         with opener.open(req,timeout=REQUEST_TIMEOUT) as reply:
             data=reply.read(limit+1)
             if len(data)>limit:
@@ -142,6 +146,7 @@ def parent_dns(root):
     resolver.timeout=2
     resolver.lifetime=4
     try:
+        COUNTERS.add("dns")
         answer=resolver.resolve(parent,"NS",search=False)
         ns_names=sorted({str(r.target).lower().rstrip(".") for r in answer})
     except Exception as exc:
@@ -151,13 +156,16 @@ def parent_dns(root):
     # At most six independent nameserver names, one address per server.
     for server in ns_names[:6]:
         try:
+            COUNTERS.add("dns")
             ips=resolver.resolve(server,"A",search=False)
             addr=next(str(x) for x in ips if public_address(str(x)) and str(x) not in addresses)
             addresses.add(addr)
             query=dns.message.make_query(root,"NS")
             query.flags &= ~dns.flags.RD
+            COUNTERS.add("dns")
             reply=dns.query.udp(query,addr,timeout=3)
             if reply.flags & dns.flags.TC:
+                COUNTERS.add("dns")
                 reply=dns.query.tcp(query,addr,timeout=3)
             if reply.flags & dns.flags.TC:
                 evidence.append({"ns":server,"ip":addr,"error":"truncated_dns_reply"})
@@ -213,6 +221,7 @@ def whois_query(server,name):
     # Fixed IANA bootstrap or its delegated registry. No proxy and no private destinations.
     if not re.fullmatch(r"[a-z0-9.-]{1,253}",server):
         raise ValueError("invalid WHOIS server")
+    COUNTERS.add("dns")
     for item in socket.getaddrinfo(server,43,type=socket.SOCK_STREAM):
         addr=item[4][0]
         if not public_address(addr):
@@ -220,7 +229,9 @@ def whois_query(server,name):
         sock=socket.socket(item[0],item[1],item[2])
         try:
             sock.settimeout(REQUEST_TIMEOUT)
+            COUNTERS.add("tcp")
             sock.connect(item[4])
+            COUNTERS.add("whois")
             sock.sendall((name+"\r\n").encode("ascii"))
             data=bytearray()
             while len(data)<=65536:
@@ -348,6 +359,8 @@ def batch(hosts, *, budget=BATCH_BUDGET, domain_timeout=DOMAIN_TIMEOUT, require_
                                      rdap_check=rdap,whois_check=whois,services_for=services_for,require_registry=require_registry)
                 except RegistryDeadline:
                     result={"status":"inconclusive","registrable_domain":root,"reason":"registration_domain_deadline"}
+                COUNTERS.add("cache_lookups",len(group))
+                COUNTERS.add("cache_hits",len(group)-1)
                 for host in group:
                     results[host]=result
     except RegistryDeadline:
@@ -362,6 +375,7 @@ def main():
     p.add_argument("--input",type=Path)
     p.add_argument("--parking-scope",action="store_true",help="require independent RDAP identity even for delegated names")
     p.add_argument("--budget",type=float,default=BATCH_BUDGET)
+    p.add_argument("--operation-metrics",action="store_true")
     a=p.parse_args()
     if a.batch:
         if a.domain:
@@ -384,6 +398,12 @@ def main():
         except RegistryDeadline:
             result={"status":"inconclusive","reason":"registration_domain_deadline"}
         print(json.dumps(result,indent=2))
+    if a.operation_metrics:
+        for cache in (bootstrap,whois_server):
+            info=cache.cache_info()
+            COUNTERS.add("cache_hits",info.hits)
+            COUNTERS.add("cache_lookups",info.hits+info.misses)
+        print("OPERATION_COUNTS "+json.dumps(COUNTERS.snapshot(),sort_keys=True),file=sys.stderr)
 
 if __name__=="__main__":
     main()

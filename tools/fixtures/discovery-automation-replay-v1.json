@@ -1,0 +1,1431 @@
+{
+  "manifest": {
+    "event": "schedule",
+    "cycle_key": "2026-12-10",
+    "targets": [
+      {
+        "host": "h00.example.net",
+        "cohort": "weekly_delta",
+        "type": "full",
+        "rule": "h00.example.net",
+        "url": "https://h00.example.net/",
+        "markers": "",
+        "source": "fixture"
+      },
+      {
+        "host": "h01.example.net",
+        "cohort": "weekly_delta",
+        "type": "full",
+        "rule": "h01.example.net",
+        "url": "https://h01.example.net/",
+        "markers": "",
+        "source": "fixture"
+      },
+      {
+        "host": "h02.example.net",
+        "cohort": "weekly_delta",
+        "type": "full",
+        "rule": "h02.example.net",
+        "url": "https://h02.example.net/",
+        "markers": "",
+        "source": "fixture"
+      },
+      {
+        "host": "h03.example.net",
+        "cohort": "weekly_delta",
+        "type": "full",
+        "rule": "h03.example.net",
+        "url": "https://h03.example.net/",
+        "markers": "",
+        "source": "fixture"
+      },
+      {
+        "host": "h04.example.net",
+        "cohort": "weekly_delta",
+        "type": "full",
+        "rule": "h04.example.net",
+        "url": "https://h04.example.net/",
+        "markers": "",
+        "source": "fixture"
+      },
+      {
+        "host": "h05.example.net",
+        "cohort": "weekly_delta",
+        "type": "full",
+        "rule": "h05.example.net",
+        "url": "https://h05.example.net/",
+        "markers": "",
+        "source": "fixture"
+      },
+      {
+        "host": "h06.example.net",
+        "cohort": "weekly_delta",
+        "type": "full",
+        "rule": "h06.example.net",
+        "url": "https://h06.example.net/",
+        "markers": "",
+        "source": "fixture"
+      },
+      {
+        "host": "h07.example.net",
+        "cohort": "weekly_delta",
+        "type": "full",
+        "rule": "h07.example.net",
+        "url": "https://h07.example.net/",
+        "markers": "",
+        "source": "fixture"
+      },
+      {
+        "host": "h08.example.net",
+        "cohort": "weekly_delta",
+        "type": "full",
+        "rule": "h08.example.net",
+        "url": "https://h08.example.net/",
+        "markers": "",
+        "source": "fixture"
+      },
+      {
+        "host": "h09.example.net",
+        "cohort": "weekly_delta",
+        "type": "full",
+        "rule": "h09.example.net",
+        "url": "https://h09.example.net/",
+        "markers": "",
+        "source": "fixture"
+      },
+      {
+        "host": "h10.example.net",
+        "cohort": "weekly_delta",
+        "type": "full",
+        "rule": "h10.example.net",
+        "url": "https://h10.example.net/",
+        "markers": "",
+        "source": "fixture"
+      },
+      {
+        "host": "h11.example.net",
+        "cohort": "weekly_delta",
+        "type": "full",
+        "rule": "h11.example.net",
+        "url": "https://h11.example.net/",
+        "markers": "",
+        "source": "fixture"
+      },
+      {
+        "host": "h12.example.net",
+        "cohort": "weekly_delta",
+        "type": "full",
+        "rule": "h12.example.net",
+        "url": "https://h12.example.net/",
+        "markers": "",
+        "source": "fixture"
+      },
+      {
+        "host": "h13.example.net",
+        "cohort": "weekly_delta",
+        "type": "full",
+        "rule": "h13.example.net",
+        "url": "https://h13.example.net/",
+        "markers": "",
+        "source": "fixture"
+      },
+      {
+        "host": "h14.example.net",
+        "cohort": "weekly_delta",
+        "type": "full",
+        "rule": "h14.example.net",
+        "url": "https://h14.example.net/",
+        "markers": "",
+        "source": "fixture"
+      },
+      {
+        "host": "h15.example.net",
+        "cohort": "weekly_delta",
+        "type": "full",
+        "rule": "h15.example.net",
+        "url": "https://h15.example.net/",
+        "markers": "",
+        "source": "fixture"
+      },
+      {
+        "host": "h16.example.net",
+        "cohort": "weekly_delta",
+        "type": "full",
+        "rule": "h16.example.net",
+        "url": "https://h16.example.net/",
+        "markers": "",
+        "source": "fixture"
+      },
+      {
+        "host": "h17.example.net",
+        "cohort": "weekly_delta",
+        "type": "full",
+        "rule": "h17.example.net",
+        "url": "https://h17.example.net/",
+        "markers": "",
+        "source": "fixture"
+      },
+      {
+        "host": "h18.example.net",
+        "cohort": "weekly_delta",
+        "type": "full",
+        "rule": "h18.example.net",
+        "url": "https://h18.example.net/",
+        "markers": "",
+        "source": "fixture"
+      },
+      {
+        "host": "h19.example.net",
+        "cohort": "weekly_delta",
+        "type": "full",
+        "rule": "h19.example.net",
+        "url": "https://h19.example.net/",
+        "markers": "",
+        "source": "fixture"
+      },
+      {
+        "host": "h20.example.net",
+        "cohort": "weekly_hold",
+        "type": "full",
+        "rule": "h20.example.net",
+        "url": "https://h20.example.net/",
+        "markers": "",
+        "source": "fixture"
+      },
+      {
+        "host": "h21.example.net",
+        "cohort": "weekly_hold",
+        "type": "full",
+        "rule": "h21.example.net",
+        "url": "https://h21.example.net/",
+        "markers": "",
+        "source": "fixture"
+      },
+      {
+        "host": "h22.example.net",
+        "cohort": "weekly_hold",
+        "type": "full",
+        "rule": "h22.example.net",
+        "url": "https://h22.example.net/",
+        "markers": "",
+        "source": "fixture"
+      },
+      {
+        "host": "h23.example.net",
+        "cohort": "weekly_hold",
+        "type": "full",
+        "rule": "h23.example.net",
+        "url": "https://h23.example.net/",
+        "markers": "",
+        "source": "fixture"
+      },
+      {
+        "host": "h24.example.net",
+        "cohort": "weekly_hold",
+        "type": "full",
+        "rule": "h24.example.net",
+        "url": "https://h24.example.net/",
+        "markers": "",
+        "source": "fixture"
+      },
+      {
+        "host": "h25.example.net",
+        "cohort": "weekly_hold",
+        "type": "full",
+        "rule": "h25.example.net",
+        "url": "https://h25.example.net/",
+        "markers": "",
+        "source": "fixture"
+      },
+      {
+        "host": "h26.example.net",
+        "cohort": "weekly_hold",
+        "type": "full",
+        "rule": "h26.example.net",
+        "url": "https://h26.example.net/",
+        "markers": "",
+        "source": "fixture"
+      },
+      {
+        "host": "h27.example.net",
+        "cohort": "weekly_hold",
+        "type": "full",
+        "rule": "h27.example.net",
+        "url": "https://h27.example.net/",
+        "markers": "",
+        "source": "fixture"
+      },
+      {
+        "host": "h28.example.net",
+        "cohort": "weekly_hold",
+        "type": "full",
+        "rule": "h28.example.net",
+        "url": "https://h28.example.net/",
+        "markers": "",
+        "source": "fixture"
+      },
+      {
+        "host": "h29.example.net",
+        "cohort": "weekly_hold",
+        "type": "full",
+        "rule": "h29.example.net",
+        "url": "https://h29.example.net/",
+        "markers": "",
+        "source": "fixture"
+      },
+      {
+        "host": "h30.example.net",
+        "cohort": "weekly_hold",
+        "type": "full",
+        "rule": "h30.example.net",
+        "url": "https://h30.example.net/",
+        "markers": "",
+        "source": "fixture"
+      },
+      {
+        "host": "h31.example.net",
+        "cohort": "weekly_hold",
+        "type": "full",
+        "rule": "h31.example.net",
+        "url": "https://h31.example.net/",
+        "markers": "",
+        "source": "fixture"
+      },
+      {
+        "host": "h32.example.net",
+        "cohort": "weekly_hold",
+        "type": "full",
+        "rule": "h32.example.net",
+        "url": "https://h32.example.net/",
+        "markers": "",
+        "source": "fixture"
+      },
+      {
+        "host": "h33.example.net",
+        "cohort": "weekly_hold",
+        "type": "full",
+        "rule": "h33.example.net",
+        "url": "https://h33.example.net/",
+        "markers": "",
+        "source": "fixture"
+      },
+      {
+        "host": "h34.example.net",
+        "cohort": "weekly_hold",
+        "type": "full",
+        "rule": "h34.example.net",
+        "url": "https://h34.example.net/",
+        "markers": "",
+        "source": "fixture"
+      },
+      {
+        "host": "h35.example.net",
+        "cohort": "weekly_hold",
+        "type": "full",
+        "rule": "h35.example.net",
+        "url": "https://h35.example.net/",
+        "markers": "",
+        "source": "fixture"
+      },
+      {
+        "host": "h36.example.net",
+        "cohort": "weekly_hold",
+        "type": "full",
+        "rule": "h36.example.net",
+        "url": "https://h36.example.net/",
+        "markers": "",
+        "source": "fixture"
+      },
+      {
+        "host": "h37.example.net",
+        "cohort": "weekly_hold",
+        "type": "full",
+        "rule": "h37.example.net",
+        "url": "https://h37.example.net/",
+        "markers": "",
+        "source": "fixture"
+      },
+      {
+        "host": "h38.example.net",
+        "cohort": "weekly_hold",
+        "type": "full",
+        "rule": "h38.example.net",
+        "url": "https://h38.example.net/",
+        "markers": "",
+        "source": "fixture"
+      },
+      {
+        "host": "h39.example.net",
+        "cohort": "weekly_hold",
+        "type": "full",
+        "rule": "h39.example.net",
+        "url": "https://h39.example.net/",
+        "markers": "",
+        "source": "fixture"
+      },
+      {
+        "host": "h40.example.net",
+        "cohort": "weekly_hold",
+        "type": "full",
+        "rule": "h40.example.net",
+        "url": "https://h40.example.net/",
+        "markers": "",
+        "source": "fixture"
+      },
+      {
+        "host": "h41.example.net",
+        "cohort": "weekly_hold",
+        "type": "full",
+        "rule": "h41.example.net",
+        "url": "https://h41.example.net/",
+        "markers": "",
+        "source": "fixture"
+      },
+      {
+        "host": "h42.example.net",
+        "cohort": "weekly_hold",
+        "type": "full",
+        "rule": "h42.example.net",
+        "url": "https://h42.example.net/",
+        "markers": "",
+        "source": "fixture"
+      },
+      {
+        "host": "h43.example.net",
+        "cohort": "weekly_hold",
+        "type": "full",
+        "rule": "h43.example.net",
+        "url": "https://h43.example.net/",
+        "markers": "",
+        "source": "fixture"
+      },
+      {
+        "host": "h44.example.net",
+        "cohort": "weekly_hold",
+        "type": "full",
+        "rule": "h44.example.net",
+        "url": "https://h44.example.net/",
+        "markers": "",
+        "source": "fixture"
+      },
+      {
+        "host": "h45.example.net",
+        "cohort": "weekly_hold",
+        "type": "full",
+        "rule": "h45.example.net",
+        "url": "https://h45.example.net/",
+        "markers": "",
+        "source": "fixture"
+      },
+      {
+        "host": "h46.example.net",
+        "cohort": "weekly_hold",
+        "type": "full",
+        "rule": "h46.example.net",
+        "url": "https://h46.example.net/",
+        "markers": "",
+        "source": "fixture"
+      },
+      {
+        "host": "h47.example.net",
+        "cohort": "weekly_hold",
+        "type": "full",
+        "rule": "h47.example.net",
+        "url": "https://h47.example.net/",
+        "markers": "",
+        "source": "fixture"
+      },
+      {
+        "host": "h48.example.net",
+        "cohort": "weekly_hold",
+        "type": "full",
+        "rule": "h48.example.net",
+        "url": "https://h48.example.net/",
+        "markers": "",
+        "source": "fixture"
+      },
+      {
+        "host": "h49.example.net",
+        "cohort": "weekly_hold",
+        "type": "full",
+        "rule": "h49.example.net",
+        "url": "https://h49.example.net/",
+        "markers": "",
+        "source": "fixture"
+      },
+      {
+        "host": "h50.example.net",
+        "cohort": "weekly_hold",
+        "type": "full",
+        "rule": "h50.example.net",
+        "url": "https://h50.example.net/",
+        "markers": "",
+        "source": "fixture"
+      },
+      {
+        "host": "h51.example.net",
+        "cohort": "weekly_hold",
+        "type": "full",
+        "rule": "h51.example.net",
+        "url": "https://h51.example.net/",
+        "markers": "",
+        "source": "fixture"
+      },
+      {
+        "host": "h52.example.net",
+        "cohort": "weekly_hold",
+        "type": "full",
+        "rule": "h52.example.net",
+        "url": "https://h52.example.net/",
+        "markers": "",
+        "source": "fixture"
+      },
+      {
+        "host": "h53.example.net",
+        "cohort": "weekly_hold",
+        "type": "full",
+        "rule": "h53.example.net",
+        "url": "https://h53.example.net/",
+        "markers": "",
+        "source": "fixture"
+      },
+      {
+        "host": "h54.example.net",
+        "cohort": "weekly_hold",
+        "type": "full",
+        "rule": "h54.example.net",
+        "url": "https://h54.example.net/",
+        "markers": "",
+        "source": "fixture"
+      },
+      {
+        "host": "h55.example.net",
+        "cohort": "weekly_hold",
+        "type": "full",
+        "rule": "h55.example.net",
+        "url": "https://h55.example.net/",
+        "markers": "",
+        "source": "fixture"
+      },
+      {
+        "host": "h56.example.net",
+        "cohort": "weekly_hold",
+        "type": "full",
+        "rule": "h56.example.net",
+        "url": "https://h56.example.net/",
+        "markers": "",
+        "source": "fixture"
+      },
+      {
+        "host": "h57.example.net",
+        "cohort": "weekly_hold",
+        "type": "full",
+        "rule": "h57.example.net",
+        "url": "https://h57.example.net/",
+        "markers": "",
+        "source": "fixture"
+      },
+      {
+        "host": "h58.example.net",
+        "cohort": "weekly_hold",
+        "type": "full",
+        "rule": "h58.example.net",
+        "url": "https://h58.example.net/",
+        "markers": "",
+        "source": "fixture"
+      },
+      {
+        "host": "h59.example.net",
+        "cohort": "weekly_hold",
+        "type": "full",
+        "rule": "h59.example.net",
+        "url": "https://h59.example.net/",
+        "markers": "",
+        "source": "fixture"
+      }
+    ],
+    "base_candidates": [],
+    "archive_hosts": [],
+    "planned_at": "2026-12-10T00:00:00+00:00"
+  },
+  "categories": {
+    "RU": {
+      "domain": [],
+      "domain_suffix": []
+    }
+  },
+  "reviews": {},
+  "excluded": [],
+  "state": {
+    "schema_version": 2,
+    "domains": {
+      "h00.example.net": {
+        "domain": "h00.example.net",
+        "rule_type": "full:",
+        "source": "external_candidate",
+        "last_status": "UNKNOWN",
+        "quarantine_status": "quarantined",
+        "last_run_id": "123",
+        "last_asns": [
+          "12389",
+          "12714"
+        ],
+        "last_checked_at": "2026-12-07T10:00:00+00:00",
+        "cycle_key": "2026-12-07",
+        "consecutive_success_cycles": 0,
+        "consecutive_failure_cycles": 3,
+        "vpn_failure_kind": "stable",
+        "vpn_stability": 3,
+        "vpn_suspended": true,
+        "next_check_after": "2026-12-21",
+        "success_receipts": [
+          {
+            "core_snapshot": {
+              "repository": "fixture/repo",
+              "release_id": 1,
+              "assets": {
+                "core.txt": {
+                  "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                  "size": 123
+                }
+              }
+            },
+            "run_id": "123"
+          }
+        ],
+        "previous_daily_cycle": {
+          "success_receipts": [
+            {
+              "core_snapshot": {
+                "repository": "fixture/repo",
+                "release_id": 1,
+                "assets": {
+                  "core.txt": {
+                    "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                    "size": 123
+                  }
+                }
+              },
+              "run_id": "123"
+            }
+          ]
+        }
+      },
+      "h01.example.net": {
+        "domain": "h01.example.net",
+        "rule_type": "full:",
+        "source": "external_candidate",
+        "last_status": "UNKNOWN",
+        "quarantine_status": "quarantined",
+        "last_run_id": "123",
+        "last_asns": [
+          "12389",
+          "12714"
+        ],
+        "last_checked_at": "2026-12-07T10:00:00+00:00",
+        "cycle_key": "2026-12-07",
+        "consecutive_success_cycles": 0,
+        "consecutive_failure_cycles": 3,
+        "vpn_failure_kind": "stable",
+        "vpn_stability": 3,
+        "vpn_suspended": true,
+        "next_check_after": "2026-12-21",
+        "success_receipts": [
+          {
+            "core_snapshot": {
+              "repository": "fixture/repo",
+              "release_id": 1,
+              "assets": {
+                "core.txt": {
+                  "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                  "size": 123
+                }
+              }
+            },
+            "run_id": "123"
+          }
+        ],
+        "previous_daily_cycle": {
+          "success_receipts": [
+            {
+              "core_snapshot": {
+                "repository": "fixture/repo",
+                "release_id": 1,
+                "assets": {
+                  "core.txt": {
+                    "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                    "size": 123
+                  }
+                }
+              },
+              "run_id": "123"
+            }
+          ]
+        }
+      },
+      "h02.example.net": {
+        "domain": "h02.example.net",
+        "rule_type": "full:",
+        "source": "external_candidate",
+        "last_status": "UNKNOWN",
+        "quarantine_status": "quarantined",
+        "last_run_id": "123",
+        "last_asns": [
+          "12389",
+          "12714"
+        ],
+        "last_checked_at": "2026-12-07T10:00:00+00:00",
+        "cycle_key": "2026-12-07",
+        "consecutive_success_cycles": 0,
+        "consecutive_failure_cycles": 3,
+        "vpn_failure_kind": "stable",
+        "vpn_stability": 3,
+        "vpn_suspended": true,
+        "next_check_after": "2026-12-21",
+        "success_receipts": [
+          {
+            "core_snapshot": {
+              "repository": "fixture/repo",
+              "release_id": 1,
+              "assets": {
+                "core.txt": {
+                  "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                  "size": 123
+                }
+              }
+            },
+            "run_id": "123"
+          }
+        ],
+        "previous_daily_cycle": {
+          "success_receipts": [
+            {
+              "core_snapshot": {
+                "repository": "fixture/repo",
+                "release_id": 1,
+                "assets": {
+                  "core.txt": {
+                    "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                    "size": 123
+                  }
+                }
+              },
+              "run_id": "123"
+            }
+          ]
+        }
+      },
+      "h03.example.net": {
+        "domain": "h03.example.net",
+        "rule_type": "full:",
+        "source": "external_candidate",
+        "last_status": "UNKNOWN",
+        "quarantine_status": "quarantined",
+        "last_run_id": "123",
+        "last_asns": [
+          "12389",
+          "12714"
+        ],
+        "last_checked_at": "2026-12-07T10:00:00+00:00",
+        "cycle_key": "2026-12-07",
+        "consecutive_success_cycles": 0,
+        "consecutive_failure_cycles": 3,
+        "vpn_failure_kind": "stable",
+        "vpn_stability": 3,
+        "vpn_suspended": true,
+        "next_check_after": "2026-12-21",
+        "success_receipts": [
+          {
+            "core_snapshot": {
+              "repository": "fixture/repo",
+              "release_id": 1,
+              "assets": {
+                "core.txt": {
+                  "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                  "size": 123
+                }
+              }
+            },
+            "run_id": "123"
+          }
+        ],
+        "previous_daily_cycle": {
+          "success_receipts": [
+            {
+              "core_snapshot": {
+                "repository": "fixture/repo",
+                "release_id": 1,
+                "assets": {
+                  "core.txt": {
+                    "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                    "size": 123
+                  }
+                }
+              },
+              "run_id": "123"
+            }
+          ]
+        }
+      },
+      "h04.example.net": {
+        "domain": "h04.example.net",
+        "rule_type": "full:",
+        "source": "external_candidate",
+        "last_status": "UNKNOWN",
+        "quarantine_status": "quarantined",
+        "last_run_id": "123",
+        "last_asns": [
+          "12389",
+          "12714"
+        ],
+        "last_checked_at": "2026-12-07T10:00:00+00:00",
+        "cycle_key": "2026-12-07",
+        "consecutive_success_cycles": 0,
+        "consecutive_failure_cycles": 3,
+        "vpn_failure_kind": "stable",
+        "vpn_stability": 3,
+        "vpn_suspended": true,
+        "next_check_after": "2026-12-21",
+        "success_receipts": [
+          {
+            "core_snapshot": {
+              "repository": "fixture/repo",
+              "release_id": 1,
+              "assets": {
+                "core.txt": {
+                  "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                  "size": 123
+                }
+              }
+            },
+            "run_id": "123"
+          }
+        ],
+        "previous_daily_cycle": {
+          "success_receipts": [
+            {
+              "core_snapshot": {
+                "repository": "fixture/repo",
+                "release_id": 1,
+                "assets": {
+                  "core.txt": {
+                    "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                    "size": 123
+                  }
+                }
+              },
+              "run_id": "123"
+            }
+          ]
+        }
+      },
+      "h05.example.net": {
+        "domain": "h05.example.net",
+        "rule_type": "full:",
+        "source": "external_candidate",
+        "last_status": "UNKNOWN",
+        "quarantine_status": "quarantined",
+        "last_run_id": "123",
+        "last_asns": [
+          "12389",
+          "12714"
+        ],
+        "last_checked_at": "2026-12-07T10:00:00+00:00",
+        "cycle_key": "2026-12-07",
+        "consecutive_success_cycles": 0,
+        "consecutive_failure_cycles": 3,
+        "vpn_failure_kind": "stable",
+        "vpn_stability": 3,
+        "vpn_suspended": true,
+        "next_check_after": "2026-12-21",
+        "success_receipts": [
+          {
+            "core_snapshot": {
+              "repository": "fixture/repo",
+              "release_id": 1,
+              "assets": {
+                "core.txt": {
+                  "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                  "size": 123
+                }
+              }
+            },
+            "run_id": "123"
+          }
+        ],
+        "previous_daily_cycle": {
+          "success_receipts": [
+            {
+              "core_snapshot": {
+                "repository": "fixture/repo",
+                "release_id": 1,
+                "assets": {
+                  "core.txt": {
+                    "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                    "size": 123
+                  }
+                }
+              },
+              "run_id": "123"
+            }
+          ]
+        }
+      },
+      "h06.example.net": {
+        "domain": "h06.example.net",
+        "rule_type": "full:",
+        "source": "external_candidate",
+        "last_status": "UNKNOWN",
+        "quarantine_status": "quarantined",
+        "last_run_id": "123",
+        "last_asns": [
+          "12389",
+          "12714"
+        ],
+        "last_checked_at": "2026-12-07T10:00:00+00:00",
+        "cycle_key": "2026-12-07",
+        "consecutive_success_cycles": 0,
+        "consecutive_failure_cycles": 3,
+        "vpn_failure_kind": "stable",
+        "vpn_stability": 3,
+        "vpn_suspended": true,
+        "next_check_after": "2026-12-21",
+        "success_receipts": [
+          {
+            "core_snapshot": {
+              "repository": "fixture/repo",
+              "release_id": 1,
+              "assets": {
+                "core.txt": {
+                  "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                  "size": 123
+                }
+              }
+            },
+            "run_id": "123"
+          }
+        ],
+        "previous_daily_cycle": {
+          "success_receipts": [
+            {
+              "core_snapshot": {
+                "repository": "fixture/repo",
+                "release_id": 1,
+                "assets": {
+                  "core.txt": {
+                    "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                    "size": 123
+                  }
+                }
+              },
+              "run_id": "123"
+            }
+          ]
+        }
+      },
+      "h07.example.net": {
+        "domain": "h07.example.net",
+        "rule_type": "full:",
+        "source": "external_candidate",
+        "last_status": "UNKNOWN",
+        "quarantine_status": "quarantined",
+        "last_run_id": "123",
+        "last_asns": [
+          "12389",
+          "12714"
+        ],
+        "last_checked_at": "2026-12-07T10:00:00+00:00",
+        "cycle_key": "2026-12-07",
+        "consecutive_success_cycles": 0,
+        "consecutive_failure_cycles": 3,
+        "vpn_failure_kind": "stable",
+        "vpn_stability": 3,
+        "vpn_suspended": true,
+        "next_check_after": "2026-12-21",
+        "success_receipts": [
+          {
+            "core_snapshot": {
+              "repository": "fixture/repo",
+              "release_id": 1,
+              "assets": {
+                "core.txt": {
+                  "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                  "size": 123
+                }
+              }
+            },
+            "run_id": "123"
+          }
+        ],
+        "previous_daily_cycle": {
+          "success_receipts": [
+            {
+              "core_snapshot": {
+                "repository": "fixture/repo",
+                "release_id": 1,
+                "assets": {
+                  "core.txt": {
+                    "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                    "size": 123
+                  }
+                }
+              },
+              "run_id": "123"
+            }
+          ]
+        }
+      },
+      "h08.example.net": {
+        "domain": "h08.example.net",
+        "rule_type": "full:",
+        "source": "external_candidate",
+        "last_status": "UNKNOWN",
+        "quarantine_status": "quarantined",
+        "last_run_id": "123",
+        "last_asns": [
+          "12389",
+          "12714"
+        ],
+        "last_checked_at": "2026-12-07T10:00:00+00:00",
+        "cycle_key": "2026-12-07",
+        "consecutive_success_cycles": 0,
+        "consecutive_failure_cycles": 3,
+        "vpn_failure_kind": "stable",
+        "vpn_stability": 3,
+        "vpn_suspended": true,
+        "next_check_after": "2026-12-21",
+        "success_receipts": [
+          {
+            "core_snapshot": {
+              "repository": "fixture/repo",
+              "release_id": 1,
+              "assets": {
+                "core.txt": {
+                  "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                  "size": 123
+                }
+              }
+            },
+            "run_id": "123"
+          }
+        ],
+        "previous_daily_cycle": {
+          "success_receipts": [
+            {
+              "core_snapshot": {
+                "repository": "fixture/repo",
+                "release_id": 1,
+                "assets": {
+                  "core.txt": {
+                    "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                    "size": 123
+                  }
+                }
+              },
+              "run_id": "123"
+            }
+          ]
+        }
+      },
+      "h09.example.net": {
+        "domain": "h09.example.net",
+        "rule_type": "full:",
+        "source": "external_candidate",
+        "last_status": "UNKNOWN",
+        "quarantine_status": "quarantined",
+        "last_run_id": "123",
+        "last_asns": [
+          "12389",
+          "12714"
+        ],
+        "last_checked_at": "2026-12-07T10:00:00+00:00",
+        "cycle_key": "2026-12-07",
+        "consecutive_success_cycles": 0,
+        "consecutive_failure_cycles": 3,
+        "vpn_failure_kind": "stable",
+        "vpn_stability": 3,
+        "vpn_suspended": true,
+        "next_check_after": "2026-12-21",
+        "success_receipts": [
+          {
+            "core_snapshot": {
+              "repository": "fixture/repo",
+              "release_id": 1,
+              "assets": {
+                "core.txt": {
+                  "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                  "size": 123
+                }
+              }
+            },
+            "run_id": "123"
+          }
+        ],
+        "previous_daily_cycle": {
+          "success_receipts": [
+            {
+              "core_snapshot": {
+                "repository": "fixture/repo",
+                "release_id": 1,
+                "assets": {
+                  "core.txt": {
+                    "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                    "size": 123
+                  }
+                }
+              },
+              "run_id": "123"
+            }
+          ]
+        }
+      },
+      "h10.example.net": {
+        "domain": "h10.example.net",
+        "rule_type": "full:",
+        "source": "external_candidate",
+        "last_status": "UNKNOWN",
+        "quarantine_status": "quarantined",
+        "last_run_id": "123",
+        "last_asns": [
+          "12389",
+          "12714"
+        ],
+        "last_checked_at": "2026-12-07T10:00:00+00:00",
+        "cycle_key": "2026-12-07",
+        "consecutive_success_cycles": 0,
+        "consecutive_failure_cycles": 3,
+        "vpn_failure_kind": "stable",
+        "vpn_stability": 3,
+        "vpn_suspended": true,
+        "next_check_after": "2026-12-21",
+        "success_receipts": [
+          {
+            "core_snapshot": {
+              "repository": "fixture/repo",
+              "release_id": 1,
+              "assets": {
+                "core.txt": {
+                  "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                  "size": 123
+                }
+              }
+            },
+            "run_id": "123"
+          }
+        ],
+        "previous_daily_cycle": {
+          "success_receipts": [
+            {
+              "core_snapshot": {
+                "repository": "fixture/repo",
+                "release_id": 1,
+                "assets": {
+                  "core.txt": {
+                    "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                    "size": 123
+                  }
+                }
+              },
+              "run_id": "123"
+            }
+          ]
+        }
+      },
+      "h11.example.net": {
+        "domain": "h11.example.net",
+        "rule_type": "full:",
+        "source": "external_candidate",
+        "last_status": "UNKNOWN",
+        "quarantine_status": "quarantined",
+        "last_run_id": "123",
+        "last_asns": [
+          "12389",
+          "12714"
+        ],
+        "last_checked_at": "2026-12-07T10:00:00+00:00",
+        "cycle_key": "2026-12-07",
+        "consecutive_success_cycles": 0,
+        "consecutive_failure_cycles": 3,
+        "vpn_failure_kind": "stable",
+        "vpn_stability": 3,
+        "vpn_suspended": true,
+        "next_check_after": "2026-12-21",
+        "success_receipts": [
+          {
+            "core_snapshot": {
+              "repository": "fixture/repo",
+              "release_id": 1,
+              "assets": {
+                "core.txt": {
+                  "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                  "size": 123
+                }
+              }
+            },
+            "run_id": "123"
+          }
+        ],
+        "previous_daily_cycle": {
+          "success_receipts": [
+            {
+              "core_snapshot": {
+                "repository": "fixture/repo",
+                "release_id": 1,
+                "assets": {
+                  "core.txt": {
+                    "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                    "size": 123
+                  }
+                }
+              },
+              "run_id": "123"
+            }
+          ]
+        }
+      }
+    }
+  },
+  "new": {},
+  "outcomes": {
+    "h00.example.net": {
+      "waste": true,
+      "verdict": "UNKNOWN"
+    },
+    "h01.example.net": {
+      "waste": true,
+      "verdict": "UNKNOWN"
+    },
+    "h02.example.net": {
+      "waste": true,
+      "verdict": "UNKNOWN"
+    },
+    "h03.example.net": {
+      "waste": true,
+      "verdict": "UNKNOWN"
+    },
+    "h04.example.net": {
+      "waste": true,
+      "verdict": "UNKNOWN"
+    },
+    "h05.example.net": {
+      "waste": true,
+      "verdict": "UNKNOWN"
+    },
+    "h06.example.net": {
+      "waste": true,
+      "verdict": "UNKNOWN"
+    },
+    "h07.example.net": {
+      "waste": true,
+      "verdict": "UNKNOWN"
+    },
+    "h08.example.net": {
+      "waste": true,
+      "verdict": "UNKNOWN"
+    },
+    "h09.example.net": {
+      "waste": true,
+      "verdict": "UNKNOWN"
+    },
+    "h10.example.net": {
+      "waste": true,
+      "verdict": "UNKNOWN"
+    },
+    "h11.example.net": {
+      "waste": true,
+      "verdict": "UNKNOWN"
+    },
+    "h12.example.net": {
+      "waste": false,
+      "verdict": "ALIVE_RU"
+    },
+    "h13.example.net": {
+      "waste": false,
+      "verdict": "ALIVE_RU"
+    },
+    "h14.example.net": {
+      "waste": false,
+      "verdict": "ALIVE_RU"
+    },
+    "h15.example.net": {
+      "waste": false,
+      "verdict": "UNKNOWN"
+    },
+    "h16.example.net": {
+      "waste": false,
+      "verdict": "ALIVE_RU"
+    },
+    "h17.example.net": {
+      "waste": false,
+      "verdict": "ALIVE_RU"
+    },
+    "h18.example.net": {
+      "waste": false,
+      "verdict": "ALIVE_RU"
+    },
+    "h19.example.net": {
+      "waste": false,
+      "verdict": "ALIVE_RU"
+    },
+    "h20.example.net": {
+      "waste": false,
+      "verdict": "UNKNOWN"
+    },
+    "h21.example.net": {
+      "waste": false,
+      "verdict": "ALIVE_RU"
+    },
+    "h22.example.net": {
+      "waste": false,
+      "verdict": "ALIVE_RU"
+    },
+    "h23.example.net": {
+      "waste": false,
+      "verdict": "ALIVE_RU"
+    },
+    "h24.example.net": {
+      "waste": false,
+      "verdict": "ALIVE_RU"
+    },
+    "h25.example.net": {
+      "waste": false,
+      "verdict": "UNKNOWN"
+    },
+    "h26.example.net": {
+      "waste": false,
+      "verdict": "ALIVE_RU"
+    },
+    "h27.example.net": {
+      "waste": false,
+      "verdict": "ALIVE_RU"
+    },
+    "h28.example.net": {
+      "waste": false,
+      "verdict": "ALIVE_RU"
+    },
+    "h29.example.net": {
+      "waste": false,
+      "verdict": "ALIVE_RU"
+    },
+    "h30.example.net": {
+      "waste": false,
+      "verdict": "UNKNOWN"
+    },
+    "h31.example.net": {
+      "waste": false,
+      "verdict": "ALIVE_RU"
+    },
+    "h32.example.net": {
+      "waste": false,
+      "verdict": "ALIVE_RU"
+    },
+    "h33.example.net": {
+      "waste": false,
+      "verdict": "ALIVE_RU"
+    },
+    "h34.example.net": {
+      "waste": false,
+      "verdict": "ALIVE_RU"
+    },
+    "h35.example.net": {
+      "waste": false,
+      "verdict": "UNKNOWN"
+    },
+    "h36.example.net": {
+      "waste": false,
+      "verdict": "ALIVE_RU"
+    },
+    "h37.example.net": {
+      "waste": false,
+      "verdict": "ALIVE_RU"
+    },
+    "h38.example.net": {
+      "waste": false,
+      "verdict": "ALIVE_RU"
+    },
+    "h39.example.net": {
+      "waste": false,
+      "verdict": "ALIVE_RU"
+    },
+    "h40.example.net": {
+      "waste": false,
+      "verdict": "UNKNOWN"
+    },
+    "h41.example.net": {
+      "waste": false,
+      "verdict": "ALIVE_RU"
+    },
+    "h42.example.net": {
+      "waste": false,
+      "verdict": "ALIVE_RU"
+    },
+    "h43.example.net": {
+      "waste": false,
+      "verdict": "ALIVE_RU"
+    },
+    "h44.example.net": {
+      "waste": false,
+      "verdict": "ALIVE_RU"
+    },
+    "h45.example.net": {
+      "waste": false,
+      "verdict": "UNKNOWN"
+    },
+    "h46.example.net": {
+      "waste": false,
+      "verdict": "ALIVE_RU"
+    },
+    "h47.example.net": {
+      "waste": false,
+      "verdict": "ALIVE_RU"
+    },
+    "h48.example.net": {
+      "waste": false,
+      "verdict": "ALIVE_RU"
+    },
+    "h49.example.net": {
+      "waste": false,
+      "verdict": "ALIVE_RU"
+    },
+    "h50.example.net": {
+      "waste": false,
+      "verdict": "UNKNOWN"
+    },
+    "h51.example.net": {
+      "waste": false,
+      "verdict": "ALIVE_RU"
+    },
+    "h52.example.net": {
+      "waste": false,
+      "verdict": "ALIVE_RU"
+    },
+    "h53.example.net": {
+      "waste": false,
+      "verdict": "ALIVE_RU"
+    },
+    "h54.example.net": {
+      "waste": false,
+      "verdict": "ALIVE_RU"
+    },
+    "h55.example.net": {
+      "waste": false,
+      "verdict": "UNKNOWN"
+    },
+    "h56.example.net": {
+      "waste": false,
+      "verdict": "ALIVE_RU"
+    },
+    "h57.example.net": {
+      "waste": false,
+      "verdict": "ALIVE_RU"
+    },
+    "h58.example.net": {
+      "waste": false,
+      "verdict": "ALIVE_RU"
+    },
+    "h59.example.net": {
+      "waste": false,
+      "verdict": "ALIVE_RU"
+    }
+  }
+}

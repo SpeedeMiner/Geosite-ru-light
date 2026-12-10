@@ -97,6 +97,7 @@ type Result struct {
  HTTP80 *HTTPDiagnostic `json:"http80,omitempty"`
  RedirectVerified bool `json:"redirect_verified,omitempty"`
  ObservedAt string `json:"observed_at"`
+ OperationCounts map[string]int `json:"operation_counts,omitempty"`
 }
 type HTTPDiagnostic struct {
  Status int `json:"http,omitempty"`
@@ -142,8 +143,13 @@ func title(body string)string{
  z:=html.NewTokenizer(strings.NewReader(body))
  for {t:=z.Next();if t==html.ErrorToken{return ""};if t==html.StartTagToken{n,_:=z.TagName();if string(n)=="title"&&z.Next()==html.TextToken{return strings.TrimSpace(string(z.Text()))}}}
 }
+type operationKey struct{}
+func countOperation(ctx context.Context, name string) {
+ if counts,ok:=ctx.Value(operationKey{}).(map[string]int);ok { counts[name]++ }
+}
 func (e engine) hop(ctx context.Context,u *url.URL) (h Hop) {
  h=Hop{URL:u.String(),IPv4:[]string{},IPv6:[]string{},RUPrefixes:map[string][]string{}}
+ countOperation(ctx,"dns")
  ips,err:=e.resolve(ctx,u.Hostname())
  if e.dnsRecords!=nil && ctx.Err()==nil { h.CNAME,h.NS=e.dnsRecords(ctx,u.Hostname()) }
  if err!=nil{h.Error=classifyError("dns",err);return}
@@ -156,6 +162,7 @@ func (e engine) hop(ctx context.Context,u *url.URL) (h Hop) {
  for _,ip:=range ips{
   if !public(ip)||tried>=4{continue};tried++
   dialCtx,cancel:=context.WithTimeout(ctx,3*time.Second)
+  countOperation(ctx,"tcp")
   raw,err=e.dial(dialCtx,net.JoinHostPort(ip.String(),"443"));cancel()
   if err==nil{h.IP=ip.String();break}
  }
@@ -174,6 +181,7 @@ func (e engine) hop(ctx context.Context,u *url.URL) (h Hop) {
    verificationFailed=verifyErr!=nil
    return verifyErr
   }},utls.HelloChrome_Auto)
+ countOperation(ctx,"tls")
  if err=conn.HandshakeContext(ctx);err!=nil{
   if verificationFailed{h.Error="tls_cert_invalid"}else{h.Error=classifyError("tls",err)};return
  }
@@ -188,9 +196,10 @@ func (e engine) hop(ctx context.Context,u *url.URL) (h Hop) {
  case "h2":
   tr:=&http2.Transport{DisableCompression:true,MaxHeaderListSize:65536}
   cc,x:=tr.NewClientConn(conn);if x!=nil{h.Error=classifyError("http",x);return}
-  defer cc.Close();resp,err=cc.RoundTrip(req)
+  defer cc.Close();countOperation(ctx,"http");resp,err=cc.RoundTrip(req)
  case "","http/1.1":
   req.Close=true
+  countOperation(ctx,"http")
   if err=req.Write(conn);err==nil{resp,err=http.ReadResponse(bufio.NewReader(io.LimitReader(conn,128*1024)),req)}
  default:h.Error="unsupported_alpn";return
  }
@@ -217,12 +226,14 @@ func (e engine) httpDiagnostic(ctx context.Context, host string, h Hop)*HTTPDiag
  if !ip.IsValid(){d.Error="dns_no_public_address";return d}
  if x,err:=netip.ParseAddr(h.IP);err==nil&&public(x){ip=x}
  d.IP=ip.String()
+ countOperation(ctx,"tcp")
  c,err:=e.dial(ctx,net.JoinHostPort(d.IP,"80"));if err!=nil{d.Error=classifyError("tcp",err);return d}
  defer c.Close()
  if deadline,ok:=ctx.Deadline();ok{c.SetDeadline(deadline)}
  req,err:=http.NewRequestWithContext(ctx,"HEAD","http://"+host+"/",nil)
  if err!=nil{d.Error="http_error";return d}
  req.Close=true
+ countOperation(ctx,"http")
  if err=req.Write(c);err!=nil{d.Error=classifyError("http",err);return d}
  resp,err:=http.ReadResponse(bufio.NewReader(io.LimitReader(c,65536)),req)
  if err!=nil{d.Error=classifyError("http",err);return d}
@@ -233,6 +244,9 @@ func (e engine) httpDiagnostic(ctx context.Context, host string, h Hop)*HTTPDiag
 }
 
 func (e engine) probe(ctx context.Context,host string)Result{
+ counts:=map[string]int{"dns":0,"tcp":0,"tls":0,"http":0,"ct":0,"rdap":0,"whois":0,"canary":0,"cache_hits":0,"cache_lookups":0}
+ if e.canary {counts["canary"]=1}
+ ctx=context.WithValue(ctx,operationKey{},counts)
  // Reserve a small independent deadline for plaintext diagnostics, without
  // reducing the existing 12-second HTTPS timeout in production.
  deadline,hasDeadline:=ctx.Deadline()
@@ -246,6 +260,7 @@ func (e engine) probe(ctx context.Context,host string)Result{
   dc,cancel:=context.WithTimeout(ctx,3*time.Second)
   r.HTTP80=e.httpDiagnostic(dc,host,r.Hops[0]);cancel()
  }
+ r.OperationCounts=counts
  return r
 }
 func redirectCovered(host string,rules map[string]bool)bool{

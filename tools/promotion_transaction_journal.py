@@ -136,7 +136,7 @@ def validate_exact_transition(record,receipt,path):
     sealed bundle and all existing independent release validation.
     """
     from datetime import datetime, timedelta
-    from domain_verification_codec import read_state,parse
+    from domain_verification_codec import read_state
     from apply_auto_promotion import (
         LOCAL,APPROVED,UNREGISTERED,FULL_LOSSES,PROMOTE_CAP,EXCLUDE_CAP,
         apply_files,reconcile_receipts,digest as logical_digest,mutation_paths,
@@ -149,9 +149,6 @@ def validate_exact_transition(record,receipt,path):
     base_state,target_state=record["base_state"],record["target_state"]
     before_raw=regular_blob(base_state,STATE)
     after_raw=regular_blob(target_state,STATE)
-    require(parse(before_raw)["schema_version"] in (1,2)
-            and parse(after_raw)["schema_version"] in (1,2),
-            "compact State transaction writes disabled")
     before=read_state(before_raw)
     after=read_state(after_raw)
     require(receipt.get("state_sha256")==logical_digest(before),
@@ -164,7 +161,7 @@ def validate_exact_transition(record,receipt,path):
             "invalid previous cycle usage")
     actual_usage=reconcile_receipts(base,before).get(record["cycle"],{"promotions":0,"exclusions":0})
     require(usage==actual_usage,"previous cycle usage mismatch")
-    expected=parse(before_raw)
+    expected=read_state(before_raw)
     seen=set()
     for key,status,ready,cap in (
             ("promotions","promoted","ready_for_promotion",PROMOTE_CAP),

@@ -303,9 +303,18 @@ def collect(plan, results, *, require_current=False, strict_all_shards=False):
     contract = dict(evidence_contract=VERSION, plan_sha256=hashlib.sha256((plan / "manifest.json").read_bytes()).hexdigest()) if strict else {}
     if "scheduler_seen" in manifest:
         contract["scheduler_seen"]=manifest["scheduler_seen"]
-    return dict(**contract, schema_version=2,event=manifest.get("event"),cycle_key=manifest.get("cycle_key"),week_key=manifest.get("week_key"),
+    if "scheduler_first_observation" in manifest:
+        contract["scheduler_first_observation"]=manifest["scheduler_first_observation"]
+    from pipeline_telemetry import combine, shard_operation_counts
+    counts=combine([shard_operation_counts(results/f"weekly-vpn-shard-{i}",manifest) for i in range(manifest["batch_count"])] or [None])
+    previous=manifest.get("previously_credited_this_cycle")
+    repeated=sum(r["host"] in previous for r in rows if r["utls_complete"]) if isinstance(previous,list) else None
+    work=sum(r["utls_complete"] for r in rows)
+    return dict(**contract, operation_counts=counts, repeated_work=repeated, work_items=work, schema_version=2,event=manifest.get("event"),cycle_key=manifest.get("cycle_key"),week_key=manifest.get("week_key"),
                 full_weekly_run=manifest.get("full_weekly_run",False),
                 research_queue=manifest.get("research_queue",{}),state_tip=manifest.get("state_tip"),
+                deferred_queue_age_days=manifest.get("deferred_queue_age_days"),
+                deferred_queue_age_missing=manifest.get("deferred_queue_age_missing"),
                 tls_verified_hop_alpn=dict(protocols),tls_verified_hop_trust_store=dict(trust_stores),
                 utls_complete=sum(r["utls_complete"] for r in rows),
                 source_run=manifest["source_run"], source_sha=manifest["source_sha"],

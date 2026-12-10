@@ -1175,7 +1175,8 @@ jobs:
           upstream="$PWD/.vpn-pilot/upstream/.github/reachability"
           prefixes="$PWD/.vpn-pilot/geoip-release/geoip_RU_company_asn_core_bgp_prefixes.txt"
           if [[ -s weekly-vpn-plan/core.txt ]]; then prefixes="$PWD/weekly-vpn-plan/core.txt"; fi
-          sudo env GITHUB_SHA="$GITHUB_SHA" GITHUB_RUN_ID="$GITHUB_RUN_ID" GITHUB_RUN_ATTEMPT="$GITHUB_RUN_ATTEMPT" GITHUB_EVENT_NAME="$GITHUB_EVENT_NAME" PYTHONDONTWRITEBYTECODE=1 \
+          mkdir -p .vpn-pilot/metrics
+          sudo env VPN_OPERATION_METRICS="$PWD/.vpn-pilot/metrics/pipeline-operation-counts.jsonl" GITHUB_SHA="$GITHUB_SHA" GITHUB_RUN_ID="$GITHUB_RUN_ID" GITHUB_RUN_ATTEMPT="$GITHUB_RUN_ATTEMPT" GITHUB_EVENT_NAME="$GITHUB_EVENT_NAME" PYTHONDONTWRITEBYTECODE=1 \
             UTLS_PROBE="$RUNNER_TEMP/vpn-kit/utls-probe" UTLS_RU_PREFIXES="$prefixes" UTLS_REDIRECT_RULES="$PWD/weekly-vpn-plan/redirect-rules.txt" \
             bash "$upstream/vpn_netns_exec.sh" -- timeout --signal=TERM --kill-after=6s 8m \
               "$RUNNER_TEMP/vpn-venv/bin/python" -B tools/weekly_vpn_utls.py "$AUDIT/vpnobratno_get.py" "$plan" .vpn-pilot/inventory.tsv \
@@ -1192,6 +1193,7 @@ jobs:
             .vpn-pilot/reports/**/vpn_gate_summary.json
             .vpn-pilot/reports/**/vpn_gate_providers.tsv
             .vpn-pilot/reports/**/vpn_gate_measurements.jsonl
+            .vpn-pilot/metrics/pipeline-operation-counts.jsonl
           include-hidden-files: true
           if-no-files-found: warn
           retention-days: 30
@@ -1242,6 +1244,8 @@ jobs:
 
 
   weekly-vpn-quarantine:
+    env:
+      GEOSITE_STATE_STORAGE: ${{ vars.GEOSITE_STATE_STORAGE || 'expanded' }}
     # Write only state to a separate fast-forward branch; never execute code from it.
     needs: [build, weekly-vpn-kit, weekly-vpn-measure, weekly-vpn-collect]
     if: ${{ !cancelled() && needs.build.result == 'success' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main')) && github.ref == 'refs/heads/main' && needs.weekly-vpn-kit.result == 'success' && (needs.weekly-vpn-measure.result == 'success' || (needs.weekly-vpn-measure.result == 'failure' && needs.weekly-vpn-collect.outputs.partial_verified == 'true')) && needs.weekly-vpn-collect.result == 'success' }}
@@ -1309,6 +1313,7 @@ jobs:
             .quarantine/state.json
             .quarantine/receipt.json
             .quarantine/weekly-quarantine-report.md
+            .quarantine/weekly-quarantine-report.json
           include-hidden-files: true
           if-no-files-found: warn
           retention-days: 30
@@ -1564,6 +1569,7 @@ jobs:
           GIT_TERMINAL_PROMPT: "0"
           AUTOPROMOTION_MODE: ${{ vars.AUTOPROMOTION_MODE }}
           AUTOPARKING_MODE: ${{ vars.AUTOPARKING_MODE }}
+          GEOSITE_STATE_STORAGE: ${{ vars.GEOSITE_STATE_STORAGE || 'expanded' }}
           WEEKLY_CYCLE_DATE: ${{ needs.build.outputs.cycle_date }}
           PROMOTION_EVIDENCE_READY: ${{ (github.event_name == 'workflow_dispatch' && !inputs.full_weekly_run && !inputs.promotion_publish_only) || needs.weekly-vpn-quarantine.result == 'success' }}
         run: |

@@ -1,4 +1,4 @@
-"""Lossless shadow codec for quarantine State. No production writer uses it.
+"""Lossless storage codec for quarantine State.
 
 Schema 3 is a storage envelope, not a new evidence or promotion policy.
 Every reader must expand to the original logical State before validation,
@@ -7,6 +7,7 @@ row hashing, receipt checks, transitions or promotion.
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 
@@ -158,6 +159,18 @@ def serialize(state,*,version=None):
     raw=(json.dumps(stored,sort_keys=True,indent=2,allow_nan=False)+"\n").encode()
     require(canonical(read_state(raw))==canonical(state),"serialization roundtrip mismatch")
     return raw
+
+
+def configured_storage(state, mode=None):
+    """Explicit opt-in; expanded is the rollback default. No logical changes."""
+    mode = os.environ.get("GEOSITE_STATE_STORAGE", "expanded") if mode is None else mode
+    if mode not in ("expanded", "compact"):
+        raise ValueError("GEOSITE_STATE_STORAGE must be expanded or compact")
+    return 3 if mode == "compact" and state["schema_version"] == 2 else state["schema_version"]
+
+
+def serialize_configured(state):
+    return serialize(state, version=configured_storage(state))
 
 
 def convert_file(source,destination,*,compact):

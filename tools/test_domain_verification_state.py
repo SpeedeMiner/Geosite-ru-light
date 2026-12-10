@@ -11,6 +11,18 @@ def registry(status):
     return lambda host:{"status":status,"registrable_domain":host}
 
 class QuarantineTest(unittest.TestCase):
+    def test_first_seen_keeps_earliest_receipt_and_original_source(self):
+        from domain_verification_state import first_observation
+        row=dict(source="external_candidate",last_checked_at="2026-12-09T12:00:00Z",
+                 success_receipts=[{"checked_at":"2026-12-07T12:00:00Z"}])
+        first=first_observation(row,research=dict(first_seen_at="2026-12-08T00:00:00Z",first_source="corporate_audit"))
+        self.assertEqual(first["first_seen_at"],"2026-12-07T12:00:00+00:00")
+        self.assertEqual(first["first_source"],"external_candidate")
+        self.assertEqual(first["first_seen_quality"],"retained_only")
+        observed=first_observation({},checked_at="2026-12-06T00:00:00Z",source="external_candidate")
+        self.assertEqual(observed["first_seen_quality"],"observed")
+        self.assertEqual(first_observation(dict(row,**observed)),observed)
+
     def test_two_successes_and_idempotence(self):
         week=date(2026,12,7); v={"1":"ALIVE_RU","2":"ALIVE_RU"}
         a=report(week,1,v,"weekly_delta")

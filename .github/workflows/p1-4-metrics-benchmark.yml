@@ -1,0 +1,55 @@
+name: P1.4 metrics and replay acceptance
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'tools/**'
+      - '.github/workflows/p1-4-metrics-benchmark.yml'
+permissions:
+  contents: read
+jobs:
+  acceptance:
+    if: github.head_ref == 'feat/p1-4-metrics-schema3-benchmark'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Pin baseline and real State
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin d5b07001b7179ba5a0e46a1f84a9cd11b25ee425
+          git show d5b07001b7179ba5a0e46a1f84a9cd11b25ee425:data/domain-verification-state.json > "$RUNNER_TEMP/state-v2.json"
+          test "$(git hash-object "$RUNNER_TEMP/state-v2.json")" = 3766c654dddb6f81b5bcf5fed9224185b1fc0c0f
+          git worktree add --detach "$RUNNER_TEMP/old" 5045d1b149207f083cb146f4d67e0e6206b356d0
+      - name: Test codec, State, reconciliation, promotion and metrics
+        env:
+          GEOSITE_REAL_STATE_MAIN: a649c4b8c72d1238adcc6b1f9db369e32671d46b
+        run: |
+          set -euo pipefail
+          export GEOSITE_REAL_STATE_FIXTURE="$RUNNER_TEMP/state-v2.json"
+          python -m unittest discover -s tools -p 'test_domain_verification*.py' -v
+          python -m unittest discover -s tools -p 'test_auto_promotion.py' -v
+          python -m unittest discover -s tools -p 'test_persist_domain_verification.py' -v
+          python -m unittest discover -s tools -p 'test_audit_pipeline_metrics.py' -v
+          python -m unittest discover -s tools -p 'test_benchmark_discovery_automation.py' -v
+      - name: Five paired offline replays
+        run: |
+          python tools/benchmark_discovery_automation.py replay --old "$RUNNER_TEMP/old" --new "$PWD" --fixture tools/fixtures/discovery-automation-replay-v1.json --repeats 5 --output "$RUNNER_TEMP/benchmark.json"
+      - name: Backoff underfilled-queue replay
+        run: |
+          python tools/benchmark_discovery_automation.py replay --old "$RUNNER_TEMP/old" --new "$PWD" --fixture tools/fixtures/discovery-automation-backoff-v1.json --repeats 5 --output "$RUNNER_TEMP/backoff-benchmark.json"
+      - name: Audit real State and fixed parking calibration
+        run: |
+          python tools/audit_pipeline_metrics.py --state "$RUNNER_TEMP/state-v2.json" --calibration tests/fixtures/parking-calibration-set.json --as-of 2026-12-10T00:00:00Z --json "$RUNNER_TEMP/pipeline-metrics.json" --markdown "$RUNNER_TEMP/pipeline-metrics.md"
+          cat "$RUNNER_TEMP/pipeline-metrics.md" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: discovery-automation-benchmark
+          path: |
+            ${{ runner.temp }}/benchmark.json
+            ${{ runner.temp }}/backoff-benchmark.json
+            ${{ runner.temp }}/pipeline-metrics.json
+            ${{ runner.temp }}/pipeline-metrics.md

@@ -39,6 +39,7 @@ func wireQuery(ctx context.Context,d *net.Dialer,address,host string,kind dnsmes
  packet,e:=req.Pack();if e!=nil{return empty,e}
  exchange:=func(network string)(dnsmessage.Message,error){
   var res dnsmessage.Message
+  countOperation(ctx,"dns")
   c,e:=d.DialContext(ctx,network,address);if e!=nil{return res,e};defer c.Close()
   if dl,ok:=ctx.Deadline();ok{c.SetDeadline(dl)}
   wire:=packet

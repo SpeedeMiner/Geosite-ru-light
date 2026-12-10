@@ -4,6 +4,9 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import itertools
+from threading import Lock
+from pipeline_telemetry import combine
 import sys
 from ipaddress import ip_address
 from weekly_vpn_classify import classify, reason_code
@@ -19,6 +22,15 @@ def measure(rows, binary, prefixes, tun):
         raise ValueError("invalid measurement shard")
     return probe_names(names,binary,prefixes,tun)
 
+_metrics_ids=itertools.count()
+_metrics_lock=Lock()
+
+def metrics_event(event, **fields):
+    path=os.environ.get("VPN_OPERATION_METRICS")
+    if path:
+        with _metrics_lock, open(path,"a",encoding="utf-8") as stream:
+            stream.write(json.dumps(dict(event=event,**fields),sort_keys=True)+"\n")
+
 def probe_names(names,binary,prefixes,tun,canary=False):
     args=[str(binary), "--interface", tun, "--timeout", "6s" if canary else "15s",
           "--concurrency", "20", "--ru-prefixes", str(prefixes)]
@@ -26,12 +38,18 @@ def probe_names(names,binary,prefixes,tun,canary=False):
         args.append("--canary")
     elif os.environ.get("UTLS_REDIRECT_RULES"):
         args.extend(["--redirect-rules",os.environ["UTLS_REDIRECT_RULES"]])
-    run = subprocess.run(args,
-                         input=json.dumps(names), text=True, capture_output=True, timeout=26, check=True)
-    obs = [json.loads(line) for line in run.stdout.splitlines()]
-    if len(obs)!=len(names) or {o["host"] for o in obs}!=set(names):
-        raise ValueError("Go probe result partition mismatch")
-    return {o["host"]:o for o in obs}
+    ident=next(_metrics_ids); counts=None
+    metrics_event("start",id=ident)
+    try:
+        run = subprocess.run(args,
+                             input=json.dumps(names), text=True, capture_output=True, timeout=26, check=True)
+        obs = [json.loads(line) for line in run.stdout.splitlines()]
+        if len(obs)!=len(names) or {o["host"] for o in obs}!=set(names):
+            raise ValueError("Go probe result partition mismatch")
+        counts=combine([o.pop("operation_counts",None) for o in obs])
+        return {o["host"]:o for o in obs}
+    finally:
+        metrics_event("finish",id=ident,operation_counts=counts)
 
 
 def finish_evidence_code(upstream_status, summary, requested_exits, requested_urls):
@@ -161,7 +179,11 @@ def main():
     adapter.catalogue=one_control
     adapter.attach=attach
     sys.argv=[str(adapter_path),*sys.argv[2:]]
-    return adapter.main()
+    metrics_event("begin",source_run=os.environ.get("GITHUB_RUN_ID"),source_sha=os.environ.get("GITHUB_SHA"),source_attempt=os.environ.get("GITHUB_RUN_ATTEMPT"))
+    try:
+        return adapter.main()
+    finally:
+        metrics_event("end")
 
 if __name__=="__main__":
     raise SystemExit(main())

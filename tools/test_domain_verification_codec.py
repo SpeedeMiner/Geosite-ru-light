@@ -1,3 +1,4 @@
+import json
 """Offline storage codec tests, without migration or state writes."""
 import copy
 import unittest
@@ -112,7 +113,7 @@ class CodecTests(unittest.TestCase):
                 convert_file(compact,original,compact=False)
             self.assertEqual(original.read_bytes(),before)
 
-    def test_git_reader_accepts_compact_but_writer_is_blocked(self):
+    def test_git_reader_and_configured_writer_roundtrip(self):
         import os
         from pathlib import Path
         from tempfile import TemporaryDirectory
@@ -142,8 +143,15 @@ class CodecTests(unittest.TestCase):
                 self.assertEqual(load_state(compact),state)
                 with self.assertRaisesRegex(ValueError,"compact State writes disabled"):
                     load_state(compact,allow_compact=False)
-                with self.assertRaisesRegex(ValueError,"compact State writes disabled"):
-                    state_commit(compact,state)
+                from unittest.mock import patch
+                import copy
+                updated=copy.deepcopy(state)
+                next(iter(updated["domains"].values()))["first_seen_at"]="2026-12-01T00:00:00+00:00"
+                for mode, version in (("compact",3),("expanded",2)):
+                    with patch.dict(os.environ,{"GEOSITE_STATE_STORAGE":mode}):
+                        child=state_commit(compact,updated)
+                    self.assertEqual(load_state(child),updated)
+                    self.assertEqual(json.loads(git("show",child+":"+STATE))["schema_version"],version)
                 self.assertEqual(git("rev-parse","HEAD"),compact)
             finally:
                 os.chdir(previous)

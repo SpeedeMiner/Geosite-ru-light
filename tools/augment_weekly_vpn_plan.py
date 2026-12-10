@@ -274,6 +274,8 @@ def augment(manifest,categories,reviews,excluded,state,new,*,fresh=False,pilot=F
                             scheduler_degradation=h in triggered)
             monitor.append(h)
     deferred=[]
+    first_pending={}
+    discovery_cohort=[]
     if daily:
         archived={h for h,row in targets.items() if row["cohort"]=="weekly_unknown"}
         day=date.fromisoformat(manifest["cycle_key"])
@@ -289,6 +291,31 @@ def augment(manifest,categories,reviews,excluded,state,new,*,fresh=False,pilot=F
         # promotion authority or liveness data is attached to this map.
         seen={h:v for h,v in seen.items() if not blocked(h) and not covered(h) and (h in queue or h in domains or h in pending or h in candidates)} | {h:oldest_date(h,targets[h],domains.get(h,{}),seen,day).isoformat()
               for h in sorted(candidates)}
+        # Keep only pending first-observation metadata, not a second history.
+        # Legacy day-only scheduler entries are not fabricated into timestamps.
+        from domain_verification_state import first_observation, SOURCE
+        prior_meta=state.get("scheduler_first_observation",{})
+        # A retained backlog entry may be temporarily ineligible (backoff or
+        # pending retry). Do not reset its inception when it becomes due again.
+        first_pending={h:m for h,m in prior_meta.items() if h in seen and h not in domains}
+        for h in sorted(candidates):
+            if h in domains:
+                continue
+            research=queue.get(h)
+            legacy_day=state.get("scheduler_seen",{}).get(h)
+            if legacy_day and h not in prior_meta and research and research.get("first_seen_at","")[:10]>legacy_day:
+                research=dict(research,first_seen_quality="retained_only")
+            observed=manifest.get("planned_at") if not legacy_day else None
+            meta=first_observation(prior_meta.get(h,{}),research=research,
+                                   checked_at=observed,source=SOURCE.get(targets[h]["cohort"],targets[h]["cohort"]))
+            if not meta:
+                continue
+            if h in prior_meta or h not in queue:
+                first_pending[h]=meta
+            if targets[h].get("published_rule") or h in recovery or h in monitor:
+                continue  # existing/retired rules are not newly discovered domains
+            if h not in prior_meta and h not in state.get("research_queue",{}) and h not in state.get("scheduler_seen",{}) and meta.get("first_seen_quality")=="observed":
+                discovery_cohort.append(dict(host=h,**meta))
         if len(seen)>SEEN_CAP:
             raise ValueError("VPN scheduler backlog exceeds cap")
         cap=min(DAILY_CANDIDATE_CAP,DAILY_PLAN_CAP-len(archived))
@@ -310,7 +337,11 @@ def augment(manifest,categories,reviews,excluded,state,new,*,fresh=False,pilot=F
              batch_count=(len(targets)+BATCH_SIZE-1)//BATCH_SIZE)
     if daily:
         out["scheduler_seen"]=seen
+        out["scheduler_first_observation"]=first_pending
+        out["discovery_cohort"]=discovery_cohort
         out["scheduler_lanes"]={str(k):len(v) for k,v in lanes.items()}
+        out["deferred_queue_age_days"]=[(day-date.fromisoformat(seen[h])).days for h in deferred if h in seen]
+        out["deferred_queue_age_missing"]=sum(h not in seen for h in deferred)
     return out
 
 def main():
@@ -350,9 +381,11 @@ def main():
         seen = datetime.now(timezone.utc).isoformat()
         new[host]=merge_provenance(new.get(host, {}),
             {"reasons":["direct_traffic_candidate"],"signals":["DOCUMENTED_DIRECT"],
-             "seeds":[],"evidence":rationale,"first_seen_at":seen,"last_seen_at":seen})
+             "seeds":[],"evidence":rationale,"first_seen_at":seen,"first_source":"direct_traffic_candidate","first_seen_quality":"observed","last_seen_at":seen})
     from retired_domains import read as read_registry, PATH as RETIRED_PATH
     registry=read_registry(RETIRED_PATH) if RETIRED_PATH.is_file() else None
+    from pipeline_telemetry import Counters
+    prescreen_counts=Counters()
     health={}
     if (weekly_report(manifest) or daily_audit) and manifest.get("cycle_key") and not a.pilot:
         day=date.fromisoformat(manifest["cycle_key"])
@@ -369,7 +402,7 @@ def main():
                    and (not state["domains"].get(h) or
                         (state["domains"][h].get("source")=="published_parking"
                          and not state["domains"][h].get("parking_receipts")))]
-        health=cheap_health(rotating_slice(suspended,day,HEALTH_LIMIT)+rotating_slice(published,day,PUBLISHED_LIMIT))
+        health=cheap_health(rotating_slice(suspended,day,HEALTH_LIMIT)+rotating_slice(published,day,PUBLISHED_LIMIT),counters=prescreen_counts)
     out=augment(manifest,categories,reviews,excluded,state,new,fresh=a.fresh,pilot=a.pilot,retirement_registry=registry,health=health)
     if a.calibration_pilot or a.russian_ca_pilot:
         if not a.pilot or os.environ.get("GITHUB_EVENT_NAME")!="pull_request":
@@ -385,6 +418,10 @@ def main():
             url="https://"+h+"/",markers="",source="calibration diagnostic only",direct_reasons=[])) for h in hosts]
         out["batch_count"]=1
     from weekly_vpn_evidence_contract import VERSION
+    out["operation_counts"]=prescreen_counts.snapshot()
+    out["previously_credited_this_cycle"]=[r["host"] for r in out["targets"]
+        if out.get("cycle_key") and state["domains"].get(r["host"],{}).get("cycle_key")==out["cycle_key"]
+        and credited_measurement(state["domains"][r["host"]])]
     out["evidence_contract"]=VERSION
     out["canary_required"]=True
     out["tls_trust_store_required"]=True

@@ -46,9 +46,9 @@ class WorkflowConcurrencyTest(unittest.TestCase):
             {"blank.yml", "domain-parking-audit.yml",
              "launch-weekly-rehearsal-2026-12-05.yml",
              "schedule-watchdog.yml", "source-lock-proposal.yml",
-             "publication-guard-regression.yml", "registration-regression.yml"},
+             "publication-guard-regression.yml", "registration-regression.yml", "p1-4-metrics-benchmark.yml"},
         )
-        for name in ("schedule-watchdog.yml","source-lock-proposal.yml","publication-guard-regression.yml","registration-regression.yml"):
+        for name in ("schedule-watchdog.yml","source-lock-proposal.yml","publication-guard-regression.yml","registration-regression.yml","p1-4-metrics-benchmark.yml"):
             observer=(paths/name).read_text(encoding="utf-8")
             self.assertRegex(observer,r"(?m)^permissions:\n  contents: read$")
             self.assertNotRegex(observer,r"(?m)^\s+\w[\w-]*: write$")
@@ -64,6 +64,13 @@ class WorkflowConcurrencyTest(unittest.TestCase):
         self.assertNotIn("git push",registry)
         self.assertNotIn("--apply",registry)
         self.assertIn('diff -u "$work/refs-before" "$work/refs-after"',registry)
+        metrics=(paths/"p1-4-metrics-benchmark.yml").read_text(encoding="utf-8")
+        self.assertRegex(metrics,r"(?m)^on:\n  pull_request:\n    branches: \[main\]$")
+        self.assertNotRegex(metrics,r"(?m)^  (push|schedule|workflow_dispatch):")
+        self.assertIn("persist-credentials: false",metrics)
+        self.assertNotIn("git push",metrics)
+        self.assertNotIn("--apply",metrics)
+        self.assertNotIn("publish_geosite",metrics)
         parking = (paths / "domain-parking-audit.yml").read_text(encoding="utf-8")
         self.assertRegex(parking, r"(?m)^permissions:\n  contents: read$")
         self.assertNotRegex(parking, r"(?m)^\s+(contents|actions|issues|pull-requests): write$")
