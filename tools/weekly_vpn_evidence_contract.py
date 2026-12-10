@@ -76,3 +76,47 @@ def validate_record(record, target, expected_binding):
         raise ValueError("invalid observation timestamp")
     datetime.fromisoformat(stamp.replace("Z", "+00:00"))
     return asn, str(address)
+
+
+def omitted_targets(report):
+    """Validate partial report accounting; legacy full reports remain readable.
+
+    The collector's independently passed SHA binds this partition to the
+    effective plan. Omitted targets contain membership only, never verdicts.
+    """
+    shards=report.get("incomplete_shards", [])
+    if not isinstance(shards,list):
+        raise ValueError("invalid incomplete shards")
+    if not shards:
+        return []
+    from weekly_vpn_plan import BATCH_SIZE, valid_host, compacted
+    count=report.get("batch_count")
+    total=report.get("targets")
+    rows=report.get("rows")
+    if (type(report.get("evidence_contract")) is not int or report["evidence_contract"]!=VERSION
+            or not re.fullmatch(r"[0-9a-f]{64}",str(report.get("plan_sha256","")))
+            or report.get("status")!="warning" or report.get("errors")!=[] or report.get("skipped")!=[]
+            or type(total) is not int or total<=0 or type(count) is not int
+            or count!=(total+BATCH_SIZE-1)//BATCH_SIZE or not 0<len(shards)<count
+            or not isinstance(rows,list) or not rows):
+        raise ValueError("invalid partial VPN report")
+    indices=set()
+    missing=[]
+    for shard in shards:
+        if (not isinstance(shard,dict) or set(shard)!={"batch_index","targets"}
+                or type(shard["batch_index"]) is not int or not 0<=shard["batch_index"]<count
+                or shard["batch_index"] in indices or not isinstance(shard["targets"],list)
+                or not 1<=len(shard["targets"])<=BATCH_SIZE):
+            raise ValueError("invalid omitted shard partition")
+        indices.add(shard["batch_index"])
+        for row in shard["targets"]:
+            if (not isinstance(row,dict) or set(row)!={"host","cohort"}
+                    or not isinstance(row["host"],str) or not valid_host(row["host"])
+                    or compacted(row["host"]) or not isinstance(row["cohort"],str)):
+                raise ValueError("invalid omitted target")
+            missing.append(row)
+    names=[r["host"] for r in rows+missing]
+    if (len(names)!=total or len(set(names))!=total
+            or report.get("complete")!=len(rows) or report.get("utls_complete")!=len(rows)):
+        raise ValueError("invalid partial VPN target accounting")
+    return missing

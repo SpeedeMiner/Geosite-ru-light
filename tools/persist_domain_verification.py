@@ -10,7 +10,7 @@ import subprocess
 import tempfile
 import sys
 from datetime import date
-from weekly_vpn_evidence_contract import VERSION as EVIDENCE_VERSION
+from weekly_vpn_evidence_contract import VERSION as EVIDENCE_VERSION, omitted_targets
 from domain_verification_state import update, validate, report_text, empty, REGISTRATION_DOMAIN_TIMEOUT, REGISTRATION_BUDGET
 from weekly_run import weekly_context, manual_full
 from domain_verification_codec import read_state, parse, MAX_BYTES
@@ -121,6 +121,7 @@ def report_identity(report_path, *, require_current=False):
     report=json.loads(raw)
     base=context(report)
     current=require_current or "evidence_contract" in report
+    missing=omitted_targets(report)
     if current:
         if (type(report.get("evidence_contract")) is not int or
                 report["evidence_contract"]!=EVIDENCE_VERSION or
@@ -133,7 +134,7 @@ def report_identity(report_path, *, require_current=False):
                 type(report.get("targets")) is not int or report["targets"]<=0 or
                 type(report.get("complete")) is not int or
                 type(report.get("utls_complete")) is not int or
-                report["complete"]!=report["targets"] or report["utls_complete"]!=report["targets"]):
+                report["complete"]!=report["targets"]-len(missing) or report["utls_complete"]!=report["targets"]-len(missing) or report["complete"]<=0):
             raise ValueError("current complete daily evidence required")
         if report["state_tip"] is not None and (not isinstance(report["state_tip"],str)
                 or not re.fullmatch(r"[0-9a-f]{40}",report["state_tip"])):

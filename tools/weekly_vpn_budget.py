@@ -6,6 +6,10 @@ independently corroborated and must pass both canaries. No new network lookups.
 from collections import Counter
 from ipaddress import IPv4Address, IPv4Network
 import inspect
+import hashlib
+import re
+from datetime import date
+from pathlib import Path
 import textwrap
 import time
 
@@ -18,11 +22,53 @@ def prefixes(server):
     return tuple(IPv4Network((ip, bits), strict=False) for bits in (16, 20))
 
 
-def select_pool(servers, max_servers, *, max_attempts):
+ASN_HINTS_PATH=Path(".vpn-pilot/geoip-release/geoip_RU_BY_KZ_asn_bgp_prefixes.txt")
+
+
+def load_asn_hints(path):
+    """Longest-prefix server-origin hints from the pinned BGP snapshot.
+
+    Never use this lookup as evidence of the actual VPN egress ASN.
+    Ambiguous origins are intentionally unknown.
+    """
+    hints={}
+    for raw in path.read_text().splitlines():
+        line=raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        prefix,_,comment=line.partition("#")
+        if ":" in prefix:
+            continue
+        net=IPv4Network(prefix.strip())
+        origins={int(a) for a in re.findall(r"\bAS([1-9][0-9]*)\b",comment)}
+        hints.setdefault(net.prefixlen,{}).setdefault(int(net.network_address),set()).update(origins or {0})
+    return hints
+
+
+def server_asn_hint(ip, hints):
+    value=int(IPv4Address(ip))
+    for bits in sorted(hints,reverse=True):
+        prefix=(value>>(32-bits))<<(32-bits)
+        if prefix in hints[bits]:
+            origins=hints[bits][prefix]
+            return next(iter(origins)) if len(origins)==1 else 0
+    return 0
+
+
+def rotation_key(cycle_date,batch_index,group):
+    return hashlib.sha256(f"{cycle_date}|{batch_index}|{group}".encode("ascii")).hexdigest()
+
+
+def select_pool(servers, max_servers, *, max_attempts, cycle_date=None, batch_index=0, asn_hints=None):
     if not 1 <= max_servers <= max_attempts <= 6:
         raise ValueError("invalid VPN real-attempt budget")
+    if cycle_date is not None:
+        date.fromisoformat(cycle_date)
+        if type(batch_index) is not int or not 0<=batch_index<256:
+            raise ValueError("invalid ASN rotation batch")
     selected, ips, hosts = [], set(), set()
-    for server in sorted(servers, key=lambda s: (-s["score"], s["hostname"])):
+    candidates=[]
+    for server in sorted(servers, key=lambda s: (-s["score"], s["hostname"],s["server_ip"])):
         ip = IPv4Address(server["server_ip"])
         host = server["hostname"].rstrip(".").lower()
         if ip in ips or host in hosts:
@@ -32,9 +78,31 @@ def select_pool(servers, max_servers, *, max_attempts):
         hosts.add(host)
         server["_network_info"] = {"prefix": "", "asn": 0}
         server["_selection_asn"] = 0
-        selected.append(server)
-        if len(selected) == max_attempts + SKIP_CAP:
-            break
+        # This hint is intentionally separate from the upstream verified ASN.
+        server["_origin_asn_hint"] = server_asn_hint(ip,asn_hints or {}) if cycle_date else 0
+        candidates.append(server)
+    if cycle_date is None:
+        selected=candidates[:max_attempts+SKIP_CAP]
+    else:
+        seen_prefix,seen_group=Counter(),Counter()
+        def group(server):
+            asn=server["_origin_asn_hint"]
+            return f"AS{asn}" if asn else str(prefixes(server)[0])
+        def rank(server):
+            broad,narrow=prefixes(server)
+            g=group(server)
+            # Preserve score ordering; among equal-quality candidates spread
+            # the bounded pool over origins and /16,/20 before repeating.
+            return (-server["score"],seen_group[g],seen_prefix[broad],
+                    seen_prefix[narrow],rotation_key(cycle_date,batch_index,g),
+                    rotation_key(cycle_date,batch_index,server["hostname"]))
+        while candidates and len(selected)<max_attempts+SKIP_CAP:
+            server=min(candidates,key=rank)
+            candidates.remove(server)
+            selected.append(server)
+            seen_group[group(server)]+=1
+            seen_prefix.update(prefixes(server))
+    origins=sorted({s["_origin_asn_hint"] for s in selected if s["_origin_asn_hint"]})
     return selected, {
         "distinct_candidate_server_hosts": len(selected),
         "candidate_servers_inspected": len(servers),
@@ -46,7 +114,9 @@ def select_pool(servers, max_servers, *, max_attempts):
         "selected_asns": [],
         "selected_server_hosts": [s["hostname"] for s in selected],
         "unverified_asn_candidates": len(selected),
-        "selection_policy": "distinct_host_and_ip; dynamic /16,/20 diversity; verified exit ASN only",
+        "origin_asn_hints": origins,
+        "origin_asn_hint_candidates": sum(bool(s["_origin_asn_hint"]) for s in selected),
+        "selection_policy": "distinct_host_and_ip; dynamic /16,/20 diversity; pinned server-origin rotation; verified exit ASN only",
     }
 
 
@@ -86,7 +156,8 @@ class AttemptBudget:
                 # Known prefixes are fallback only. Among fresh prefixes,
                 # cycle through /16 first, then /20 before repeating.
                 return (broad in self.known, narrow in self.known,
-                        self.seen[broad], self.seen[narrow])
+                        self.seen[broad], self.seen[narrow],
+                        bool(server.get("_origin_asn_hint") in self.admission.asns))
 
             index = min(range(len(pending)), key=lambda i: rank(pending[i]))
             server = pending.pop(index)
@@ -168,7 +239,10 @@ def install_budget(transport, admission, source):
                              inspect.getsourcefile(discovery), "exec")
     run_code = compile(inject_budget(source), inspect.getsourcefile(original), "exec")
     ns.update(_geosite_pool_cap=POOL_CAP, _geosite_skip_cap=SKIP_CAP,
-              _geosite_select_pool=select_pool)
+              _geosite_select_pool=lambda servers,max_servers,**kwargs: select_pool(
+                  servers,max_servers,cycle_date=getattr(admission,"cycle_date",None),
+                  batch_index=getattr(admission,"batch_index",0),
+                  asn_hints=getattr(admission,"asn_hints",None),**kwargs))
     local = {}
     exec(discovery_code, ns, local)
     ns["discover_vpnobratno_servers"] = local["discover_vpnobratno_servers"]

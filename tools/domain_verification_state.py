@@ -11,7 +11,7 @@ from weekly_vpn_plan import valid_host, compacted, DAILY_CANDIDATE_CAP, DAILY_PL
 from weekly_vpn_classify import SUCCESS, FAILURE, PROHIBITED, DEGRADED
 from weekly_run import weekly_report, ANCHOR
 from parking_lifecycle import update_parking, validate_parking, valid_scope
-from weekly_vpn_evidence_contract import VERSION as EVIDENCE_VERSION
+from weekly_vpn_evidence_contract import VERSION as EVIDENCE_VERSION, omitted_targets
 from parking_recovery import COHORT as RECOVERY_COHORT, RECOVERY_CAP, validate_state as validate_recovery, record as record_recovery
 from parking_monitor import COHORT as MONITOR_COHORT,CAP as MONITOR_CAP,archive_restored,archive_promoted
 
@@ -271,9 +271,13 @@ def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,cloc
     # A complete trusted schedule run only. No credit from a manual run,
     # incomplete result matrix, or old aiohttp artifacts.
     validate(state)
+    missing=omitted_targets(report)
+    missing_hosts={r['host'] for r in missing}
+    if missing and (not report.get('cycle_key') or any(r['cohort'] not in set(SOURCE)|{RECOVERY_COHORT} for r in missing)):
+        raise ValueError('invalid omitted daily targets')
     if (report.get("schema_version")!=2 or not weekly_report(report)
             or report.get("errors") or report.get("skipped")
-            or report.get("utls_complete")!=report.get("targets")
+            or report.get("utls_complete")!=(report.get("targets")-len(missing))
             or not re.fullmatch(r"[0-9]+",str(report.get("source_run","")))):
         raise ValueError("incomplete or non-scheduled uTLS evidence")
     daily=bool(report.get("cycle_key"))
@@ -284,12 +288,12 @@ def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,cloc
         raise ValueError("week key must be Monday")
     run=str(report["source_run"])
     rows=report["rows"]
-    if len(rows)!=report["targets"] or len({r["host"] for r in rows})!=len(rows):
+    if len(rows)+len(missing)!=report["targets"] or len({r["host"] for r in rows})!=len(rows):
         raise ValueError("report partition mismatch")
     out=json.loads(json.dumps(state))
     if daily:
-        candidates=sorted(r["host"] for r in rows if r.get("cohort")!="weekly_unknown")
-        if len(candidates)>DAILY_CANDIDATE_CAP or len(rows)>DAILY_PLAN_CAP:
+        candidates=sorted(r["host"] for r in rows+missing if r.get("cohort")!="weekly_unknown")
+        if len(candidates)>DAILY_CANDIDATE_CAP or len(rows)+len(missing)>DAILY_PLAN_CAP:
             raise ValueError("daily evidence exceeds plan cap")
         lock=out.get("daily_plan",{})
         if lock.get("cycle_key")==week.isoformat():
@@ -316,7 +320,7 @@ def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,cloc
     # legacy plan. No mutation of the caller's State or read-only validation.
     if daily and state.get("daily_plan",{}).get("cycle_key")!=week.isoformat():
         for host,row in out["domains"].items():
-            if reclassify_legacy(row,seeds=seeds,traffic=traffic):
+            if host not in missing_hosts and reclassify_legacy(row,seeds=seeds,traffic=traffic):
                 changed.append(host)
     for r in rows:
         host=r["host"]
@@ -486,13 +490,13 @@ def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,cloc
                     row["registration_retry"]=prior["registration_retry"]
     if credited:
         for host,row in out["domains"].items():
-            if reclassify_legacy(row,seeds=seeds,traffic=traffic) and host not in changed:
+            if host not in missing_hosts and reclassify_legacy(row,seeds=seeds,traffic=traffic) and host not in changed:
                 changed.append(host)
     # One real weekly update can drain at most 40 due registrations. Never
     # process backlog on a same-week rerun. Archived published UNKNOWN has
     # priority; additional candidate checks remain durable until next week.
     due=sorted((h for h,r in out["domains"].items()
-                if (not daily or r.get("cycle_key")) and r.get(registration_key(r)) is True and
+                if h not in missing_hosts and (not daily or r.get("cycle_key")) and r.get(registration_key(r)) is True and
                 r["consecutive_failure_cycles"]>=3 and r["quarantine_status"]=="quarantined"
                 and (not daily or registration_due(r,week))),
                key=lambda h:(not published(out["domains"][h]),
@@ -550,7 +554,7 @@ def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,cloc
     # Scope is current-day only and only exact Full rules can qualify.
     if daily and parking_scope_batch is not None and report.get("event")=="schedule" and deadline-clock()>=REGISTRATION_DOMAIN_TIMEOUT+2:
         scope_hosts=sorted(h for h,row in out["domains"].items() if
-            row.get("quarantine_status")=="ready_for_parked_exclusion" and row.get("rule_type")=="full:"
+            h not in missing_hosts and row.get("quarantine_status")=="ready_for_parked_exclusion" and row.get("rule_type")=="full:"
             and row.get("cycle_key")==week.isoformat() and row.get("last_run_id")==run
             and not row.get("parking_scope"))[:10]
         if scope_hosts:
