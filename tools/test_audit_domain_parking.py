@@ -36,6 +36,7 @@ class ParkingAuditTest(unittest.TestCase):
         run.side_effect = [SimpleNamespace(stdout="", returncode=0),
                            SimpleNamespace(stdout="example.com. 60 IN AAAA 2606:4700::1", returncode=0),
                            SimpleNamespace(stdout="", returncode=0),
+                           SimpleNamespace(stdout="", returncode=0),
                            SimpleNamespace(stdout="example.com. 60 IN A 1.1.1.1", returncode=0)]
         ips, evidence = dns("example.com", retry_ipv4=True)
         self.assertEqual(ips, ["1.1.1.1", "2606:4700::1"])
@@ -103,6 +104,7 @@ class ParkingAuditTest(unittest.TestCase):
                 changed[key] = value
                 self.assertNotIn(expiry_review(changed), ("rdap_confirmed", "authoritative_delegation_and_notice"))
         self.assertEqual(expiry_review(dict(row, independent_rdap={"status": "registered"})), "rdap_confirmed")
+        self.assertEqual(expiry_review(dict(row, independent_rdap={"status": "registered"}, http_diagnostic={"status":"TRANSFER_ERROR"})), "registry_unconfirmed")
 
     def test_non_success_and_weak_signals(self):
         self.assertEqual(page_signals(b"this domain is for sale", {}, "https://example.com/", 403)[0], "WAF_OR_RESTRICTED")
@@ -136,6 +138,15 @@ class ParkingAuditTest(unittest.TestCase):
         self.assertFalse(public("169.254.169.254"))
         self.assertFalse(public("::ffff:127.0.0.1"))
         self.assertTrue(public("1.1.1.1"))
+
+    def test_default_hosting_never_confirmed(self):
+        from parking_fingerprints import confirmed_parked
+        _,_,signals=page_signals(b"Welcome to nginx",{},"https://metricreport.ispsystem.net/",200)
+        dns_signals=dns_parking_signals(["104.219.250.37"],[{"output":"example.com. 900 IN NS ns1.expired.reg.ru."}])
+        self.assertFalse(confirmed_parked(signals+dns_signals))
+        _,_,signals=page_signals("Срок регистрации домена истёк".encode("koi8-r"),{"content-type":"text/html; charset=koi8-r"},"https://example.com/",200)
+        self.assertTrue(confirmed_parked(signals+dns_signals))
+
 
 if __name__ == "__main__":
     unittest.main()

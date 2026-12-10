@@ -30,7 +30,7 @@ import (
  "golang.org/x/sys/unix"
 )
 
-const bodyLimit = 32768
+const bodyLimit = 65536
 var label = regexp.MustCompile("^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$")
 var canaryHosts = map[string]bool{"www.cbr.ru":true,"www.rambler.ru":true,"lenta.ru":true,"www.interfax.ru":true,"www.nalog.gov.ru":true}
 // Explicit same-site canonical aliases only; never another registrable domain.
@@ -67,6 +67,10 @@ type Hop struct {
  URL string `json:"url"`
  IPv4 []string `json:"ipv4"`
  IPv6 []string `json:"ipv6"`
+ CNAME []string `json:"dns_cname,omitempty"`
+ NS []string `json:"dns_ns,omitempty"`
+ BodyEncoding string `json:"body_encoding,omitempty"`
+ BodyCharset string `json:"body_charset,omitempty"`
  RUPrefixes map[string][]string `json:"ru_prefixes"`
  IP string `json:"ip,omitempty"`
  TCP bool `json:"tcp"`
@@ -104,9 +108,11 @@ type engine struct {
  canary bool
  redirectRules map[string]bool
  resolve func(context.Context,string)([]netip.Addr,error)
+ dnsRecords func(context.Context,string)([]string,[]string)
  dial func(context.Context,string)(net.Conn,error)
  roots *x509.CertPool
  russianRoots *x509.CertPool
+ russianIntermediate *x509.Certificate
  prefixes []prefix
 }
 func classifyError(stage string,err error)string{
@@ -139,6 +145,7 @@ func title(body string)string{
 func (e engine) hop(ctx context.Context,u *url.URL) (h Hop) {
  h=Hop{URL:u.String(),IPv4:[]string{},IPv6:[]string{},RUPrefixes:map[string][]string{}}
  ips,err:=e.resolve(ctx,u.Hostname())
+ if e.dnsRecords!=nil && ctx.Err()==nil { h.CNAME,h.NS=e.dnsRecords(ctx,u.Hostname()) }
  if err!=nil{h.Error=classifyError("dns",err);return}
  sort.SliceStable(ips,func(i,j int)bool{return ips[i].Is4()&&!ips[j].Is4()})
  for _,ip:=range ips{ip=ip.Unmap();s:=ip.String();if ip.Is4(){h.IPv4=append(h.IPv4,s)}else{h.IPv6=append(h.IPv6,s)}
@@ -163,7 +170,7 @@ func (e engine) hop(ctx context.Context,u *url.URL) (h Hop) {
   InsecureSkipVerify:true, // Required for the two isolated verification passes below.
   VerifyConnection:func(st utls.ConnectionState)error{
    var verifyErr error
-   store,verifyErr=verifyTLSChain(st.PeerCertificates,u.Hostname(),e.roots,e.russianRoots,time.Now())
+   store,verifyErr=verifyTLSChain(st.PeerCertificates,u.Hostname(),e.roots,e.russianRoots,time.Now(),e.russianIntermediate)
    verificationFailed=verifyErr!=nil
    return verifyErr
   }},utls.HelloChrome_Auto)
@@ -175,7 +182,7 @@ func (e engine) hop(ctx context.Context,u *url.URL) (h Hop) {
  leaf:=st.PeerCertificates[0];h.Verified=true;h.TrustStore=store;h.SAN=leaf.DNSNames;h.Subject=leaf.Subject.String();h.Issuer=leaf.Issuer.String()
  req,err:=http.NewRequestWithContext(ctx,"GET",u.String(),nil);if err!=nil{h.Error="http_error";return}
  req.Header.Set("User-Agent","Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36")
- req.Header.Set("Accept","*/*");req.Header.Set("Accept-Encoding","identity")
+ req.Header.Set("Accept","*/*");req.Header.Set("Accept-Encoding","gzip, deflate")
  var resp *http.Response
  switch h.ALPN{
  case "h2":
@@ -193,8 +200,8 @@ func (e engine) hop(ctx context.Context,u *url.URL) (h Hop) {
  case key=="server"||key=="location"||key=="cf-ray"||key=="cf-mitigated"||key=="content-type"||key=="content-encoding"||key=="www-authenticate"||key=="grpc-status"||strings.HasPrefix(key,"x-qrator-")||strings.HasPrefix(key,"x-ddos-guard")||strings.HasPrefix(key,"x-stormwall"):
   val:=strings.Join(v,", ");if len(val)>2048{val=val[:2048]};h.Headers[key]=val
  }}
- b,err:=io.ReadAll(io.LimitReader(resp.Body,bodyLimit+1));if len(b)>bodyLimit{b=b[:bodyLimit];h.Truncated=true}
- h.Body=strings.ToValidUTF8(string(b),"");h.Title=title(h.Body)
+ h.Body,h.Truncated,h.BodyEncoding,h.BodyCharset,err=readSample(resp.Body,h.Headers["content-encoding"],h.Headers["content-type"])
+ if err==nil { h.Title=title(h.Body) }
  if v:=resp.Trailer.Get("Grpc-Status");v!=""{h.Headers["grpc-status"]=v}
  if err!=nil{h.Error=classifyError("http",err)}
  return
@@ -327,7 +334,8 @@ func run()error{
  }
  resolver:=&net.Resolver{PreferGo:true,Dial:func(ctx context.Context,network,address string)(net.Conn,error){return d.DialContext(ctx,network,address)}}
  russianRoots,e:=loadRussianRoots();if e!=nil{return e}
- en:=engine{russianRoots:russianRoots,canary:*control,redirectRules:redirects,resolve:func(ctx context.Context,h string)([]netip.Addr,error){ips,err:=resolver.LookupNetIP(ctx,"ip",h+".");if isNotFound(err)&&confirmNXDOMAIN(ctx,d,h){return nil,errNXDOMAIN};return ips,err},dial:func(ctx context.Context,a string)(net.Conn,error){return d.DialContext(ctx,"tcp",a)},prefixes:prefixes}
+ russianIntermediate,e:=loadRussianIntermediate();if e!=nil{return e}
+ en:=engine{dnsRecords:func(ctx context.Context,h string)([]string,[]string){return lookupDNSRecords(ctx,d,h)},russianRoots:russianRoots,russianIntermediate:russianIntermediate,canary:*control,redirectRules:redirects,resolve:func(ctx context.Context,h string)([]netip.Addr,error){ips,err:=resolver.LookupNetIP(ctx,"ip",h+".");if isNotFound(err)&&confirmNXDOMAIN(ctx,d,h){return nil,errNXDOMAIN};return ips,err},dial:func(ctx context.Context,a string)(net.Conn,error){return d.DialContext(ctx,"tcp",a)},prefixes:prefixes}
  jobs:=make(chan string,len(names));for _,h:=range names{jobs<-h};close(jobs)
  results:=make(chan Result,len(names));var wg sync.WaitGroup
  for i:=0;i<*workers;i++{wg.Add(1);go func(){defer wg.Done();for h:=range jobs{ctx,cancel:=context.WithTimeout(context.Background(),*timeout);results<-en.probe(ctx,h);cancel()}}()}

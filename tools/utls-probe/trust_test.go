@@ -102,3 +102,28 @@ func TestRussianTrustRedirectAndInvalidHandshake(t *testing.T) {
 	res=e.probe(ctx,"example.com")
 	if res.Error!="tls_cert_invalid"||len(res.Hops)!=2||res.Hops[1].Verified||res.Hops[1].TrustStore!=""{t.Fatalf("%+v",res)}
 }
+
+func TestPinnedRussianIntermediate(t *testing.T) {
+ cert,err:=loadRussianIntermediate()
+ if err!=nil||cert==nil||!cert.IsCA{t.Fatalf("intermediate: %v",err)}
+ roots,err:=loadRussianRoots();if err!=nil{t.Fatal(err)}
+ if _,err:=cert.Verify(x509.VerifyOptions{Roots:roots,CurrentTime:time.Date(2026,12,10,0,0,0,0,time.UTC),KeyUsages:[]x509.ExtKeyUsage{x509.ExtKeyUsageAny}});err!=nil{t.Fatal(err)}
+}
+
+func TestSupplementOnlyRussianFallback(t *testing.T) {
+ now:=time.Now()
+ root:=makeTestCA(t,20,nil)
+ sub:=makeTestCA(t,21,&root)
+ ru,sys:=x509.NewCertPool(),x509.NewCertPool()
+ ru.AddCert(root.cert)
+ leaf,_:=testLeaf(t,sub,"example.com",now.Add(-time.Minute),now.Add(time.Minute),x509.ExtKeyUsageServerAuth)
+ if store,err:=verifyTLSChain([]*x509.Certificate{leaf},"example.com",sys,ru,now,sub.cert);err!=nil||store!="russian_trusted_ca"{t.Fatalf("%q %v",store,err)}
+ if _,err:=verifyTLSChain([]*x509.Certificate{leaf},"wrong.example",sys,ru,now,sub.cert);err==nil{t.Fatal("wrong hostname accepted")}
+ if _,err:=verifyTLSChain([]*x509.Certificate{leaf},"example.com",sys,ru,now.Add(2*time.Minute),sub.cert);err==nil{t.Fatal("expired leaf accepted")}
+ wrong,_:=testLeaf(t,sub,"example.com",now.Add(-time.Minute),now.Add(time.Minute),x509.ExtKeyUsageClientAuth)
+ if _,err:=verifyTLSChain([]*x509.Certificate{wrong},"example.com",sys,ru,now,sub.cert);err==nil{t.Fatal("wrong EKU accepted")}
+ sys.AddCert(root.cert)
+ if _,err:=verifyTLSChain([]*x509.Certificate{leaf},"example.com",sys,nil,now,sub.cert);err==nil{t.Fatal("supplement leaked to system pool")}
+ empty:=x509.NewCertPool()
+ if _,err:=verifyTLSChain([]*x509.Certificate{leaf},"example.com",empty,empty,now,sub.cert);err==nil{t.Fatal("intermediate promoted to root")}
+}

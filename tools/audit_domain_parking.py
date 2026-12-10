@@ -30,20 +30,12 @@ xn--d1abkf4ap.fun""".split()
 NEEDLES = set(EXAMPLES) | {"icq.com", "icq.net", "ciciq.net", "mirabilis.com"}
 # Reviewed parking candidates; keep the alias inventory separate from retirement.
 EXPIRY_CANDIDATES = ["showmyip.biz","showmyip.live","showmyip.site","t-atm.org","whoer.live","xn--b1aechhj6bof8g5a.site","xn--d1abkf4ap.fun", "xn--90aifd0az.shop", "xn--h1ao.site"]
-PARKING_IPS = {"104.219.250.37", "203.161.32.252", "193.17.93.93"}
-PARKING_DNS_SUFFIXES = ("lander.d.parity.domains", "expired.reg.ru")
-PARK_HOSTS = ("sedoparking.com", "parkingcrew.net", "bodis.com", "domainmarket.com",
-              "hugedomains.com", "above.com", "parklogic.com", "undeveloped.com")
-MARKERS = {
-    "expired_ru": r"срок\s+регистрации\s+домена\s+ист[её]к|срок\s+действия\s+домена\s+ист[её]к",
-    "expired_en": r"\bthis domain (?:name )?has expired\b|\bdomain registration has expired\b",
-    "icq_shutdown": r"сервис\s+завершил\s+работу.{0,220}vk\s+мессенджер",
-    "shutdown_ru": r"\b(?:данный |этот )?сервис\s+(?:завершил|прекратил)\s+(?:свою\s+)?работу\b",
-    "for_sale_en": r"\bthis domain(?: name)? is for sale\b|\bbuy this domain\b",
-    "for_sale_ru": r"\b(?:этот|данный)\s+домен\s+прода[её]тся\b",
-    "parked_en": r"\bthis domain (?:name )?is parked\b|\bthis domain has been parked\b",
-    "default_hosting": r"\bwelcome to nginx\b|\bapache2 ubuntu default page\b|\bсайт\s+не\s+настроен\b",
-}
+from parking_fingerprints import entries, matches, confirmed_parked, redirect_signals
+
+PARKING_IPS = {s["value"] for s in entries("ip_asn")}
+PARKING_DNS_SUFFIXES = tuple(s["value"] for s in entries("dns_ns"))
+PARK_HOSTS = tuple(s["value"] for s in entries("http_redirect") if s["match"]=="suffix")
+MARKERS = {s["id"]: s["value"] for s in entries("html_content")}
 WAF = re.compile(r"just a moment|attention required|checking your browser|verify you are human|access denied", re.I)
 
 
@@ -97,7 +89,7 @@ def allowed_url(url, *, scheme="https"):
 
 def dns(host, *, retry_ipv4=False):
     result = []
-    for kind in ("A", "AAAA", "NS"):
+    for kind in ("A", "AAAA", "NS", "CNAME"):
         try:
             proc = subprocess.run(["dig", "+time=2", "+tries=1", "+noall", "+answer",
                                    "+comments", host, kind], capture_output=True,
@@ -132,17 +124,16 @@ def dns(host, *, retry_ipv4=False):
     return sorted(ips, key=lambda ip: ":" in ip), result
 
 
-def dns_parking_signals(ips, evidence):
-    result = []
-    for ip in sorted(set(ips) & PARKING_IPS):
-        result.append({"id": "known_parking_ip", "excerpt": ip})
+def dns_parking_signals(ips, evidence, *, host=None):
+    result = matches("ip_asn", ips)
     for item in evidence:
         for line in item.get("output", "").splitlines():
             cells = line.split()
-            if len(cells) >= 5 and cells[3] in ("NS", "SOA"):
-                ns = cells[4].lower().rstrip(".")
-                if any(under(ns, root) for root in PARKING_DNS_SUFFIXES):
-                    marker = {"id": "registrar_parking_dns", "excerpt": ns}
+            if len(cells) >= 5 and cells[3] in ("NS", "CNAME"):
+                if host and ascii_host(cells[0]) != ascii_host(host):
+                    continue
+                category = "dns_ns" if cells[3]=="NS" else "dns_cname"
+                for marker in matches(category, [cells[4]]):
                     if marker not in result:
                         result.append(marker)
     return result
@@ -178,16 +169,12 @@ def page_signals(body, headers, final_url, code):
     page.feed(raw)
     title = " ".join(" ".join(page.title).split())[:300]
     visible = " ".join(" ".join(page.visible).split())
-    markers = []
-    for label, pattern in MARKERS.items():
-        m = re.search(pattern, visible, re.I)
-        if m:
-            markers.append({"id": label, "excerpt": visible[max(0, m.start()-40):m.end()+40][:350]})
+    markers = matches("html_content", [visible])
     u = urlsplit(final_url)
     if any(under(u.hostname or "", h) for h in PARK_HOSTS):
-        markers.append({"id": "parking_host", "excerpt": u.hostname})
+        markers.extend(redirect_signals(final_url))
     if re.search(r"/lander(?:/|$)", u.path, re.I):
-        markers.append({"id": "lander_path", "excerpt": u.path[:250]})
+        markers.extend(matches("http_redirect", [u.path]))
     ids = {m["id"] for m in markers}
     if code in (401, 403, 429, 451, 503) or WAF.search(title):
         status = "WAF_OR_RESTRICTED"
@@ -197,7 +184,7 @@ def page_signals(body, headers, final_url, code):
         status = "SERVICE_CLOSED_SIGNAL"
     elif ids & {"expired_ru", "expired_en"}:
         status = "EXPIRED_SIGNAL"
-    elif ids & {"for_sale_en", "for_sale_ru", "parked_en", "parking_host"}:
+    elif ids & {"for_sale_en", "for_sale_ru", "parked_en", "parked_ru", "parking_host"}:
         status = "PARKING_SIGNAL"
     elif ids & {"shutdown_ru", "default_hosting", "lander_path"}:
         status = "WEAK_SIGNAL"
@@ -256,7 +243,7 @@ def probe(host, *, retry_ipv4=False, diagnostic_http=False):
                     break
                 seen.add(url)
                 ips, evidence = dns(target, retry_ipv4=retry_ipv4)
-                signals = dns_parking_signals(ips, evidence)
+                signals = dns_parking_signals(ips, evidence, host=target)
                 if signals:
                     row.setdefault("dns_parking_signals", []).extend(signals)
                 if not ips:
@@ -283,12 +270,18 @@ def probe(host, *, retry_ipv4=False, diagnostic_http=False):
                         break
                     continue
                 row["status"], row["title"], row["markers"] = page_signals(body, hop["headers"], url, code)
+                # Exact target DNS, not inherited parent or earlier redirect hops.
+                row["confirmed_parked"] = (not diagnostic_http and 200 <= code < 300
+                    and row["status"] not in {"WAF_OR_RESTRICTED", "RESPONDED"}
+                    and confirmed_parked(signals + [m for m in row["markers"]
+                        if m["category"]!="http_redirect" or target!=host]))
                 break
             else:
                 row["status"] = "REDIRECT_LIMIT"
     except (ValueError, OSError, subprocess.SubprocessError) as error:
         row["status"] = "UNCONFIRMED"
         row["error"] = str(error)[:500]
+    row.setdefault("confirmed_parked", False)
     row["final_url"] = row["hops"][-1]["url"] if row["hops"] else None
     return row
 

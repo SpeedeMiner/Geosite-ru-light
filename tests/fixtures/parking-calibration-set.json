@@ -1,0 +1,675 @@
+{
+  "schema_version": 1,
+  "description": "Synthetic and historical-name regression examples; not live domain findings. Reviewed states/registration are explicit independent context fixtures.",
+  "cases": [
+    {
+      "id": "active_web",
+      "expected": "active_web",
+      "evidence": {
+        "host": "example.com",
+        "hops": [
+          {
+            "url": "https://example.com/",
+            "tcp": true,
+            "tls": true,
+            "tls_verified": true,
+            "tls_trust_store": "system",
+            "http": 200,
+            "body_sample": "Live website content",
+            "title": "",
+            "headers": {},
+            "ip": "8.8.8.8",
+            "ru_prefixes": {}
+          }
+        ],
+        "final_url": "https://example.com/"
+      },
+      "context": {}
+    },
+    {
+      "id": "active_spa",
+      "expected": "active_web",
+      "evidence": {
+        "host": "spa.example.com",
+        "hops": [
+          {
+            "url": "https://spa.example.com/",
+            "tcp": true,
+            "tls": true,
+            "tls_verified": true,
+            "tls_trust_store": "system",
+            "http": 200,
+            "body_sample": "<html><head><script type=\"module\" src=\"/app.js\"></script></head><body><div id=\"app\"></div></body></html>",
+            "title": "",
+            "headers": {
+              "content-type": "text/html"
+            },
+            "ip": "8.8.8.8",
+            "ru_prefixes": {}
+          }
+        ],
+        "final_url": "https://spa.example.com/"
+      },
+      "context": {}
+    },
+    {
+      "id": "active_child_of_parked_apex",
+      "expected": "active_web",
+      "evidence": {
+        "host": "api.showmyip.biz",
+        "hops": [
+          {
+            "url": "https://api.showmyip.biz/",
+            "tcp": true,
+            "tls": true,
+            "tls_verified": true,
+            "tls_trust_store": "system",
+            "http": 200,
+            "body_sample": "API docs",
+            "title": "",
+            "headers": {},
+            "ip": "104.219.250.37",
+            "ru_prefixes": {},
+            "dns_ns": [
+              "ns1.expired.reg.ru"
+            ]
+          }
+        ],
+        "final_url": "https://api.showmyip.biz/"
+      },
+      "context": {}
+    },
+    {
+      "id": "active_api",
+      "expected": "active_infrastructure",
+      "evidence": {
+        "host": "api.example.com",
+        "hops": [
+          {
+            "url": "https://api.example.com/",
+            "tcp": true,
+            "tls": true,
+            "tls_verified": true,
+            "tls_trust_store": "system",
+            "http": 404,
+            "body_sample": "{\"error\":\"missing\"}",
+            "title": "",
+            "headers": {
+              "content-type": "application/json"
+            },
+            "ip": "8.8.8.8",
+            "ru_prefixes": {}
+          }
+        ],
+        "final_url": "https://api.example.com/"
+      },
+      "context": {}
+    },
+    {
+      "id": "active_irrelevant_reviewed",
+      "expected": "active_irrelevant",
+      "evidence": {
+        "host": "unrelated.example.com",
+        "hops": [
+          {
+            "url": "https://unrelated.example.com/",
+            "tcp": true,
+            "tls": true,
+            "tls_verified": true,
+            "tls_trust_store": "system",
+            "http": 200,
+            "body_sample": "Live website content",
+            "title": "",
+            "headers": {},
+            "ip": "8.8.8.8",
+            "ru_prefixes": {}
+          }
+        ],
+        "final_url": "https://unrelated.example.com/"
+      },
+      "context": {
+        "reviewed_state": "active_irrelevant"
+      }
+    },
+    {
+      "id": "geo_restricted",
+      "expected": "geo_restricted",
+      "evidence": {
+        "host": "geo.example.com",
+        "hops": [
+          {
+            "url": "https://geo.example.com/",
+            "tcp": true,
+            "tls": true,
+            "tls_verified": true,
+            "tls_trust_store": "system",
+            "http": 451,
+            "body_sample": "not available in your country",
+            "title": "",
+            "headers": {},
+            "ip": "8.8.8.8",
+            "ru_prefixes": {}
+          }
+        ],
+        "final_url": "https://geo.example.com/"
+      },
+      "context": {}
+    },
+    {
+      "id": "http_503",
+      "expected": "temporarily_unavailable",
+      "evidence": {
+        "host": "down.example.com",
+        "hops": [
+          {
+            "url": "https://down.example.com/",
+            "tcp": true,
+            "tls": true,
+            "tls_verified": true,
+            "tls_trust_store": "system",
+            "http": 503,
+            "body_sample": "Service unavailable",
+            "title": "",
+            "headers": {},
+            "ip": "8.8.8.8",
+            "ru_prefixes": {}
+          }
+        ],
+        "final_url": "https://down.example.com/"
+      },
+      "context": {}
+    },
+    {
+      "id": "dns_timeout",
+      "expected": "temporarily_unavailable",
+      "evidence": {
+        "host": "down.example.net",
+        "hops": [
+          {
+            "url": "https://down.example.net/",
+            "tcp": false,
+            "tls": false,
+            "tls_verified": false,
+            "http": null,
+            "body_sample": "",
+            "title": "",
+            "headers": {},
+            "ru_prefixes": {},
+            "error": "dns_timeout"
+          }
+        ],
+        "final_url": "https://down.example.net/",
+        "error": "dns_timeout"
+      },
+      "context": {}
+    },
+    {
+      "id": "waf",
+      "expected": "waf_antibot",
+      "evidence": {
+        "host": "waf.example.com",
+        "hops": [
+          {
+            "url": "https://waf.example.com/",
+            "tcp": true,
+            "tls": true,
+            "tls_verified": true,
+            "tls_trust_store": "system",
+            "http": 403,
+            "body_sample": "checking your browser",
+            "title": "",
+            "headers": {
+              "cf-mitigated": "challenge"
+            },
+            "ip": "8.8.8.8",
+            "ru_prefixes": {}
+          }
+        ],
+        "final_url": "https://waf.example.com/"
+      },
+      "context": {}
+    },
+    {
+      "id": "auth_api_401",
+      "expected": "auth_required",
+      "evidence": {
+        "host": "api.example.com",
+        "hops": [
+          {
+            "url": "https://api.example.com/",
+            "tcp": true,
+            "tls": true,
+            "tls_verified": true,
+            "tls_trust_store": "system",
+            "http": 401,
+            "body_sample": "",
+            "title": "",
+            "headers": {
+              "www-authenticate": "Bearer"
+            },
+            "ip": "8.8.8.8",
+            "ru_prefixes": {}
+          }
+        ],
+        "final_url": "https://api.example.com/"
+      },
+      "context": {}
+    },
+    {
+      "id": "auth_403",
+      "expected": "auth_required",
+      "evidence": {
+        "host": "login.example.com",
+        "hops": [
+          {
+            "url": "https://login.example.com/",
+            "tcp": true,
+            "tls": true,
+            "tls_verified": true,
+            "tls_trust_store": "system",
+            "http": 403,
+            "body_sample": "Authentication required",
+            "title": "",
+            "headers": {
+              "www-authenticate": "Bearer"
+            },
+            "ip": "8.8.8.8",
+            "ru_prefixes": {}
+          }
+        ],
+        "final_url": "https://login.example.com/"
+      },
+      "context": {}
+    },
+    {
+      "id": "dns_only_reviewed",
+      "expected": "dns_only_non_http",
+      "evidence": {
+        "host": "mail.example.com",
+        "hops": [
+          {
+            "url": "https://mail.example.com/",
+            "tcp": false,
+            "tls": false,
+            "tls_verified": false,
+            "http": null,
+            "body_sample": "",
+            "title": "",
+            "headers": {},
+            "ip": "8.8.8.8",
+            "ru_prefixes": {},
+            "error": "tcp_refused"
+          }
+        ],
+        "final_url": "https://mail.example.com/",
+        "error": "tcp_refused"
+      },
+      "context": {
+        "reviewed_state": "dns_only_non_http"
+      }
+    },
+    {
+      "id": "parked_parity",
+      "expected": "confirmed_parked",
+      "evidence": {
+        "host": "showmyip.biz",
+        "hops": [
+          {
+            "url": "https://showmyip.biz/",
+            "tcp": true,
+            "tls": true,
+            "tls_verified": true,
+            "tls_trust_store": "system",
+            "http": 200,
+            "body_sample": "This domain is parked",
+            "title": "",
+            "headers": {},
+            "ip": "8.8.8.8",
+            "ru_prefixes": {},
+            "dns_cname": [
+              "lander.d.parity.domains"
+            ]
+          }
+        ],
+        "final_url": "https://showmyip.biz/"
+      },
+      "context": {}
+    },
+    {
+      "id": "parked_single",
+      "expected": "unknown",
+      "evidence": {
+        "host": "one.example.com",
+        "hops": [
+          {
+            "url": "https://one.example.com/",
+            "tcp": true,
+            "tls": true,
+            "tls_verified": true,
+            "tls_trust_store": "system",
+            "http": 200,
+            "body_sample": "This domain is parked",
+            "title": "",
+            "headers": {},
+            "ip": "8.8.8.8",
+            "ru_prefixes": {}
+          }
+        ],
+        "final_url": "https://one.example.com/"
+      },
+      "context": {}
+    },
+    {
+      "id": "parked_same_type",
+      "expected": "unknown",
+      "evidence": {
+        "host": "one.example.com",
+        "hops": [
+          {
+            "url": "https://one.example.com/",
+            "tcp": true,
+            "tls": true,
+            "tls_verified": true,
+            "tls_trust_store": "system",
+            "http": 200,
+            "body_sample": "This domain is parked. Buy this domain.",
+            "title": "",
+            "headers": {},
+            "ip": "8.8.8.8",
+            "ru_prefixes": {}
+          }
+        ],
+        "final_url": "https://one.example.com/"
+      },
+      "context": {}
+    },
+    {
+      "id": "expired_cp1251_decoded",
+      "expected": "registration_expired",
+      "evidence": {
+        "host": "xn--90aifd0az.shop",
+        "hops": [
+          {
+            "url": "https://xn--90aifd0az.shop/",
+            "tcp": true,
+            "tls": true,
+            "tls_verified": true,
+            "tls_trust_store": "system",
+            "http": 200,
+            "body_sample": "Срок регистрации домена истёк",
+            "title": "",
+            "headers": {},
+            "ip": "8.8.8.8",
+            "ru_prefixes": {},
+            "body_charset": "windows-1251",
+            "dns_ns": [
+              "ns1.expired.reg.ru",
+              "ns2.expired.reg.ru"
+            ]
+          }
+        ],
+        "final_url": "https://xn--90aifd0az.shop/"
+      },
+      "context": {}
+    },
+    {
+      "id": "expired_koi8r_decoded",
+      "expected": "registration_expired",
+      "evidence": {
+        "host": "xn--h1ao.site",
+        "hops": [
+          {
+            "url": "https://xn--h1ao.site/",
+            "tcp": true,
+            "tls": true,
+            "tls_verified": true,
+            "tls_trust_store": "system",
+            "http": 200,
+            "body_sample": "Срок регистрации домена истёк",
+            "title": "",
+            "headers": {},
+            "ip": "8.8.8.8",
+            "ru_prefixes": {},
+            "body_charset": "koi8-r",
+            "dns_ns": [
+              "ns1.expired.reg.ru",
+              "ns2.expired.reg.ru"
+            ]
+          }
+        ],
+        "final_url": "https://xn--h1ao.site/"
+      },
+      "context": {}
+    },
+    {
+      "id": "unregistered",
+      "expected": "unregistered",
+      "evidence": {
+        "host": "absent.example",
+        "hops": [
+          {
+            "url": "https://absent.example/",
+            "tcp": false,
+            "tls": false,
+            "tls_verified": false,
+            "http": null,
+            "body_sample": "",
+            "title": "",
+            "headers": {},
+            "ru_prefixes": {},
+            "error": "dns_nxdomain"
+          }
+        ],
+        "final_url": "https://absent.example/",
+        "error": "dns_nxdomain"
+      },
+      "context": {
+        "registration": {
+          "registrable_domain": "absent.example",
+          "status": "unregistered",
+          "dns": {
+            "status": "absent"
+          },
+          "rdap": {
+            "status": "absent"
+          }
+        }
+      }
+    },
+    {
+      "id": "icq_closed_reviewed",
+      "expected": "service_closed",
+      "evidence": {
+        "host": "icq.com",
+        "hops": [
+          {
+            "url": "https://icq.com/",
+            "tcp": true,
+            "tls": true,
+            "tls_verified": true,
+            "tls_trust_store": "system",
+            "http": 200,
+            "body_sample": "Сервис завершил работу. Продолжайте общаться в VK Мессенджере",
+            "title": "",
+            "headers": {},
+            "ip": "8.8.8.8",
+            "ru_prefixes": {}
+          }
+        ],
+        "final_url": "https://icq.com/"
+      },
+      "context": {
+        "reviewed_state": "service_closed"
+      }
+    },
+    {
+      "id": "service_migrated_reviewed",
+      "expected": "service_migrated",
+      "evidence": {
+        "host": "old.example.com",
+        "hops": [
+          {
+            "url": "https://old.example.com/",
+            "tcp": true,
+            "tls": true,
+            "tls_verified": true,
+            "tls_trust_store": "system",
+            "http": 301,
+            "body_sample": "",
+            "title": "",
+            "headers": {
+              "location": "https://new.example.net/"
+            },
+            "ip": "8.8.8.8",
+            "ru_prefixes": {}
+          },
+          {
+            "url": "https://new.example.net/",
+            "tcp": true,
+            "tls": true,
+            "tls_verified": true,
+            "tls_trust_store": "system",
+            "http": 200,
+            "body_sample": "Live website content",
+            "title": "",
+            "headers": {},
+            "ip": "8.8.8.8",
+            "ru_prefixes": {}
+          }
+        ],
+        "final_url": "https://new.example.net/",
+        "redirect_verified": true
+      },
+      "context": {
+        "reviewed_state": "service_migrated"
+      }
+    },
+    {
+      "id": "ownership_changed_reviewed",
+      "expected": "ownership_changed",
+      "evidence": {
+        "host": "changed.example.com",
+        "hops": [
+          {
+            "url": "https://changed.example.com/",
+            "tcp": true,
+            "tls": true,
+            "tls_verified": true,
+            "tls_trust_store": "system",
+            "http": 200,
+            "body_sample": "Live website content",
+            "title": "",
+            "headers": {},
+            "ip": "8.8.8.8",
+            "ru_prefixes": {}
+          }
+        ],
+        "final_url": "https://changed.example.com/"
+      },
+      "context": {
+        "reviewed_state": "ownership_changed"
+      }
+    },
+    {
+      "id": "default_hosting",
+      "expected": "unknown",
+      "evidence": {
+        "host": "metricreport.ispsystem.net",
+        "hops": [
+          {
+            "url": "https://metricreport.ispsystem.net/",
+            "tcp": true,
+            "tls": true,
+            "tls_verified": true,
+            "tls_trust_store": "system",
+            "http": 200,
+            "body_sample": "Welcome to nginx",
+            "title": "",
+            "headers": {},
+            "ip": "104.219.250.37",
+            "ru_prefixes": {}
+          }
+        ],
+        "final_url": "https://metricreport.ispsystem.net/"
+      },
+      "context": {}
+    },
+    {
+      "id": "bare_403_cdn",
+      "expected": "unknown",
+      "evidence": {
+        "host": "cdn.example.com",
+        "hops": [
+          {
+            "url": "https://cdn.example.com/",
+            "tcp": true,
+            "tls": true,
+            "tls_verified": true,
+            "tls_trust_store": "system",
+            "http": 403,
+            "body_sample": "Forbidden",
+            "title": "",
+            "headers": {
+              "cf-ray": "example",
+              "content-type": "text/html"
+            },
+            "ip": "8.8.8.8",
+            "ru_prefixes": {}
+          }
+        ],
+        "final_url": "https://cdn.example.com/"
+      },
+      "context": {}
+    },
+    {
+      "id": "empty_403",
+      "expected": "unknown",
+      "evidence": {
+        "host": "login.example.com",
+        "hops": [
+          {
+            "url": "https://login.example.com/",
+            "tcp": true,
+            "tls": true,
+            "tls_verified": true,
+            "tls_trust_store": "system",
+            "http": 403,
+            "body_sample": "",
+            "title": "",
+            "headers": {},
+            "ip": "8.8.8.8",
+            "ru_prefixes": {}
+          }
+        ],
+        "final_url": "https://login.example.com/"
+      },
+      "context": {}
+    },
+    {
+      "id": "live_script_mention",
+      "expected": "active_web",
+      "evidence": {
+        "host": "example.com",
+        "hops": [
+          {
+            "url": "https://example.com/",
+            "tcp": true,
+            "tls": true,
+            "tls_verified": true,
+            "tls_trust_store": "system",
+            "http": 200,
+            "body_sample": "<html><script>var x='this domain is parked';</script><body>Live website</body></html>",
+            "title": "",
+            "headers": {
+              "content-type": "text/html"
+            },
+            "ip": "8.8.8.8",
+            "ru_prefixes": {}
+          }
+        ],
+        "final_url": "https://example.com/"
+      },
+      "context": {}
+    }
+  ]
+}

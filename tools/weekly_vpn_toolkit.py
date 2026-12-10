@@ -65,7 +65,9 @@ def context(env=None):
                 inputs={name:identity(GEOIP/name) for name in INPUTS},
                 python=dict(implementation=sys.implementation.name,version=list(sys.version_info[:3]),
                             abi=sys.implementation.cache_tag,platform=sysconfig.get_platform()),
-                requirements=identity(REQUIREMENTS))
+                requirements=identity(REQUIREMENTS),
+                parking_registry=identity(Path("data/parking-fingerprints.json")),
+                parking_matcher=identity(Path("tools/parking_fingerprints.py")))
 
 
 def inventory(directory, *, sealed):

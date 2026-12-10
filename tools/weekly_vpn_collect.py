@@ -11,7 +11,7 @@ from weekly_vpn_partition import planned_batches
 from weekly_vpn_exit_receipt import read_receipt, verify_receipt, verify_target_window
 from weekly_vpn_classify import SUCCESS, PROHIBITED, DEGRADED
 from ipaddress import ip_address
-from weekly_vpn_classify import classify, valid_tls_trust, TLS_TRUST_STORES
+from weekly_vpn_classify import classify, valid_tls_trust, TLS_TRUST_STORES, reason_code
 from weekly_vpn_plan import valid_host
 from urllib.parse import urlsplit
 from pathlib import Path
@@ -187,7 +187,7 @@ def collect(plan, results, *, require_current=False):
                     if strict:
                         last = (obs.get("hops") or [{}])[-1]
                         verdict, reason = classify(obs)
-                        if (r.get("reason") != reason or r.get("http") != last.get("http")
+                        if (r.get("reason") != reason or ("reason_code" in r and r["reason_code"]!=reason_code(obs)) or r.get("http") != last.get("http")
                                 or r.get("tls_verify_result") != (0 if last.get("tls_verified") is True else None)
                                 or r.get("state") != ("available" if verdict == "ALIVE_RU" else verdict)):
                             raise ValueError("derived evidence fields mismatch")
@@ -262,6 +262,7 @@ def collect(plan, results, *, require_current=False):
                          distinct_asns=sorted(by_asn), valid_http_asns=replies, available_asns=available,
                          tls_trust_store={a:[{"url":h.get("url"),"tls_trust_store":h.get("tls_trust_store"),"tls_verified":h.get("tls_verified"),"error":h.get("error")} for h in r["evidence"].get("hops",[])] for a,r in new.items()},
                          rule_type=expected[host]["type"], verdict=verdict,
+                         asn_reason_codes={a:reason_code(record["evidence"]) for a,record in new.items()},
                          legacy_verdict="UNKNOWN" if verdict in PROHIBITED else {"INFRA_EXPECTED":"INFRASTRUCTURE"}.get(verdict,verdict), asn_verdicts=verdicts,
                          utls_complete=complete, contradictory=complete and (len(values)>1 or inconsistent),
                          last_checked_at=max((r.get('observed_at','') for r in new.values()), default='')))

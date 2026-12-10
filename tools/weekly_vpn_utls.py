@@ -6,7 +6,7 @@ from pathlib import Path
 import subprocess
 import sys
 from ipaddress import ip_address
-from weekly_vpn_classify import classify
+from weekly_vpn_classify import classify, reason_code
 from weekly_vpn_exit_receipt import capture as check, make_receipt, write_receipt
 from weekly_vpn_admission import install_admission_gate, ExitAdmission
 from weekly_vpn_plan import valid_host, compacted, BATCH_SIZE
@@ -138,7 +138,7 @@ def main():
                         verified_by_sources=exit_info["verified_by_sources"],engine="utls-chrome",
                         state="available" if verdict=="ALIVE_RU" else verdict,http=status,tls_verify_result=tls,
                         curl_exit=0 if ok else -1,observed_at=obs["observed_at"],http_method="GET",
-                        verdict=verdict,reason=reason,tls_trust_store=hop.get("tls_trust_store"),evidence=obs,exit_receipt_sha256=receipt_sha,source_run=os.environ.get("GITHUB_RUN_ID"),
+                        verdict=verdict,reason=reason,reason_code=reason_code(obs),tls_trust_store=hop.get("tls_trust_store"),evidence=obs,exit_receipt_sha256=receipt_sha,source_run=os.environ.get("GITHUB_RUN_ID"),
                         source_sha=os.environ.get("GITHUB_SHA"),source_attempt=os.environ.get("GITHUB_RUN_ATTEMPT"))
                     record.update(provenance)
                     stream.write(json.dumps(record,ensure_ascii=False)+"\n")
