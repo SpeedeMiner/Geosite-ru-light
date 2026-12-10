@@ -103,10 +103,16 @@ def validate_targets(record):
             "promotion receipt cycle mismatch")
     from domain_verification_codec import read_state
     target = read_state(blob(record["target_state"], STATE))
+    from parking_recovery_transaction import KIND as RECOVERY_KIND, applied_matches
     count = 0
     for key, status in (("promotions", "promoted"), ("exclusions", "excluded")):
         for item in receipt[key]:
             row = target["domains"][item["host"]]
+            if key=="promotions" and item.get("kind")==RECOVERY_KIND:
+                require(record["schema_version"]==2 and applied_matches(target,item,record["target_main"]),
+                        "target state does not record the exact applied recovery")
+                count += 1
+                continue
             require(row.get("quarantine_status") == status and
                     row.get("applied_commit") == record["target_main"],
                     "target state does not record the exact applied main")
@@ -136,7 +142,9 @@ def validate_exact_transition(record,receipt,path):
         apply_files,reconcile_receipts,digest as logical_digest,mutation_paths,
     )
     from parking_transaction import KIND as PARKING_KIND, mark_retired, split_operations
+    from parking_recovery_transaction import KIND as RECOVERY_KIND, mark_recovered, split_promotions
     split_operations(receipt["exclusions"])
+    split_promotions(receipt["promotions"])
     base,main=record["base_main"],record["target_main"]
     base_state,target_state=record["base_state"],record["target_state"]
     before_raw=regular_blob(base_state,STATE)
@@ -171,6 +179,13 @@ def validate_exact_transition(record,receipt,path):
                     "duplicate or missing promotion source row")
             seen.add(host)
             row=before["domains"][host]
+            if key=="promotions" and item.get("kind")==RECOVERY_KIND:
+                require(record["event"]=="schedule","recovery requires scheduled evidence")
+                applied=after.get("recovery_applied",{}).get(item["operation_id"],{})
+                stamp=applied.get("applied_at")
+                require(isinstance(stamp,str) and datetime.fromisoformat(stamp.replace("Z","+00:00")).utcoffset()==timedelta(0),"invalid recovery timestamp")
+                mark_recovered(expected,item,record["cycle"],main,stamp,base_main=base)
+                continue
             parking=key=="exclusions" and item.get("kind")==PARKING_KIND
             expected_ready="ready_for_parked_exclusion" if parking else ready
             require(row["quarantine_status"]==expected_ready

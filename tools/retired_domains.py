@@ -36,7 +36,8 @@ def operation_id(host,rule,day,evidence):
     return sha256(canonical(dict(host=host,rule=rule,excluded_on=day,evidence_sha256=evidence))).hexdigest()
 
 def recovery_event(entry,day,evidence):
-    if entry["rule"].startswith("domain:") or checked_date(day)<checked_date(entry["next_review_on"]) or not SHA.fullmatch(evidence):
+    if (entry["rule"].startswith("domain:") or not isinstance(day,str) or not isinstance(evidence,str)
+            or checked_date(day)<checked_date(entry["next_review_on"]) or not SHA.fullmatch(evidence)):
         raise ValueError("invalid recovery evidence or scope")
     result=dict(operation_id=entry["operation_id"],restored_on=day,evidence_sha256=evidence)
     return dict(result,recovery_id=sha256(canonical(result)).hexdigest())

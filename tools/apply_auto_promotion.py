@@ -26,6 +26,8 @@ import promotion_transaction_journal as journal
 from retired_domains import read as read_retirement_registry, PATH as RETIREMENT_PATH
 from parking_retirement_plan import shadow_plan, sources_for
 from parking_recovery import shadow_plan as recovery_shadow_plan
+from parking_recovery_transaction import (KIND as RECOVERY_KIND, split_promotions, materialize as recovery_materialize,
+    validate_operation as validate_recovery_operation, mark_recovered, applied_matches)
 from parking_transaction import split_operations, prepare_registry, write_registry, mark_retired, materialize, validate_operation, KIND as PARKING_KIND
 
 PROMOTE_CAP=50
@@ -178,7 +180,8 @@ def mutation_paths(receipt):
     parking,unregistered=split_operations(receipt["exclusions"])
     paths={LOCAL,APPROVED}
     if unregistered: paths.update({UNREGISTERED,FULL_LOSSES})
-    if parking: paths.add(str(RETIREMENT_PATH))
+    recoveries,_=split_promotions(receipt["promotions"])
+    if parking or recoveries: paths.add(str(RETIREMENT_PATH))
     return paths
 
 def apply_files(root,receipt):
@@ -189,7 +192,8 @@ def apply_files(root,receipt):
     names=[op["host"] for op in adds+removes]
     if len(set(names))!=len(names):
         raise ValueError("duplicate transaction operations")
-    reg=prepare_registry(root,parking,receipt.get("cycle_key"))
+    recoveries,_=split_promotions(adds)
+    reg=prepare_registry(root,parking,receipt.get("cycle_key"),recoveries)
     edit_list(root/LOCAL,adds,removes)
     edit_list(root/APPROVED,adds,removes)
     write_registry(root,reg)
@@ -243,6 +247,10 @@ def reconcile_receipts(base,state):
             counts[key]+=len(record[key])
             for op in record[key]:
                 row=state["domains"].get(op["host"],{})
+                if key=="promotions" and op.get("kind")==RECOVERY_KIND:
+                    if not applied_matches(state,op,commit):
+                        raise ValueError("incomplete main -> state recovery: "+path+" "+op["host"])
+                    continue
                 if row.get("quarantine_status")!=status or row.get("applied_commit")!=commit:
                     raise ValueError("incomplete main -> state promotion; manual reconciliation required: "+path+" "+op["host"])
     return usage
@@ -267,6 +275,9 @@ def mark_applied(state,receipt,commit):
     for key,status in (("promotions","promoted"),("exclusions","excluded")):
         for item in receipt[key]:
             row=updated["domains"][item["host"]]
+            if key=="promotions" and item.get("kind")==RECOVERY_KIND:
+                mark_recovered(updated,item,receipt.get("cycle_key"),commit,datetime.now(timezone.utc).isoformat(),base_main=receipt.get("base_main"))
+                continue
             if digest(row)!=item["state_row_sha256"]:
                 raise ValueError("state evidence changed before marking")
             if key=="exclusions" and item.get("kind")==PARKING_KIND:
@@ -436,6 +447,10 @@ def execute(rolling,floor,output,apply=False):
             op=materialize(candidate)
             validate_operation(op,state["domains"][op["host"]],week,base_main=base)
             receipt["exclusions"].append(op)
+        for candidate in receipt.get("parking_recovery_shadow",{}).get("proposals",[]):
+            op=recovery_materialize(candidate,state,registry["domains"][candidate["host"]])
+            validate_recovery_operation(op,state,week,base_main=base,seeds=seeds,traffic=traffic_candidates(root))
+            receipt["promotions"].append(op)
     consumed=usage.get(week,{"promotions":0,"exclusions":0})
     receipt["previous_cycle_usage"]=consumed
     receipt["blocked_by_cap"]=bool(receipt["blocked_by_cap"] or

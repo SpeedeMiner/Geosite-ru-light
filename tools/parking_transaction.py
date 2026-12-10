@@ -49,8 +49,8 @@ def validate_operation(op,row,cycle,*,base_main=None):
         raise ValueError("parking operation registry entry mismatch")
     return entry
 
-def prepare_registry(root,ops,cycle):
-    if not ops:
+def prepare_registry(root,ops,cycle,recoveries=()):
+    if not ops and not recoveries:
         return None
     reg=read(root/PATH)
     for op in ops:
@@ -62,6 +62,9 @@ def prepare_registry(root,ops,cycle):
             raise ValueError("retirement registry or original source conflict")
         reg["domains"][h]=expected
     validate(reg)
+    if recoveries:
+        from parking_recovery_transaction import apply_registry
+        reg=apply_registry(reg,recoveries,cycle,root)
     return reg
 
 def write_registry(root,reg):

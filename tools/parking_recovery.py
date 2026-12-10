@@ -12,7 +12,8 @@ def eligible_entry(host,entry,state):
     row=state["domains"].get(host,{})
     return (entry.get("status")=="retired" and entry.get("rule")=="full:"+host
             and row.get("quarantine_status")=="excluded" and row.get("parking_shadow_only") is False
-            and row.get("retirement_operation_id")==entry.get("operation_id"))
+            and row.get("retirement_operation_id")==entry.get("operation_id")
+            and entry.get("operation_id") not in state.get("recovery_applied",{}))
 
 def due_hosts(registry,state,cycle,*,limit=RECOVERY_CAP):
     validate_registry(registry)
@@ -76,6 +77,29 @@ def validate_state(state):
                 or (count and (not consecutive(h,rs) or rs[-1]["cycle_key"]!=r["last_cycle"]
                                or str(rs[-1]["run_id"])!=str(r["last_run_id"])))):
             raise ValueError("invalid recovery streak")
+    applied=state.get("recovery_applied",{})
+    if not isinstance(applied,dict) or len(applied)>20000:
+        raise ValueError("invalid recovery applied map")
+    from retired_domains import canonical,SHA
+    from hashlib import sha256
+    from domain_verification_state import utc_time,OID
+    for oid,a in applied.items():
+        if (not isinstance(a,dict) or set(a)!={"host","rule","operation_id","recovery_event","observation","reasons","applied_commit","applied_at"}
+                or not SHA.fullmatch(oid) or a["operation_id"]!=oid or not OID.fullmatch(a["applied_commit"])):
+            raise ValueError("invalid applied recovery identity")
+        h=a["host"]; old=state["domains"].get(h,{})
+        obs=a["observation"]; rs=obs["receipts"]; reasons=a["reasons"]
+        if (h in rows or old.get("retirement_operation_id")!=oid or old.get("quarantine_status")!="excluded"
+                or old.get("parking_shadow_only") is not False or a["rule"]!="full:"+h or obs.get("operation_id")!=oid
+                or obs.get("status")!="ready_for_recovery" or len(rs)!=2 or not consecutive(h,rs)
+                or obs.get("last_cycle")!=rs[-1]["cycle_key"] or str(obs.get("last_run_id"))!=str(rs[-1]["run_id"])
+                or not isinstance(reasons,list) or not reasons or reasons!=sorted(set(reasons))
+                or not set(reasons)<=set(rs[0]["reasons"])&set(rs[1]["reasons"])):
+            raise ValueError("invalid applied recovery proof")
+        utc_time(a["applied_at"])
+        event=dict(operation_id=oid,restored_on=obs["last_cycle"],evidence_sha256=sha256(canonical(dict(cycles=rs,reasons=reasons))).hexdigest())
+        if a["recovery_event"]!=dict(event,recovery_id=sha256(canonical(event)).hexdigest()):
+            raise ValueError("applied recovery event mismatch")
 
 def record(state,registry,report,r,*,seeds,traffic):
     from domain_verification_state import utc_time,SHA,OID
