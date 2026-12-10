@@ -41,3 +41,22 @@ class SchedulerTests(unittest.TestCase):
         self.assertEqual(len(keep),77)
         self.assertEqual(priority_key(oldest,targets[oldest],{},seen,day,{},5)[2],-40)
         self.assertEqual((keep,lanes),select_candidates(dict(reversed(list(targets.items()))),archive,{},seen,day,{},confirm,[],[],40))
+
+    def test_tail_is_reserved_before_high_and_pending_does_not_supply_direct_reason(self):
+        day=date(2026,12,10)
+        old={f"old{i}.example.net" for i in range(4)}
+        fresh={f"new{i}.example.net" for i in range(50)}
+        targets={h:dict(direct_reasons=["trusted_external_ru_feed"]) for h in old|fresh}
+        seen={h:(day-timedelta(days=30)).isoformat() for h in old}
+        keep,lanes=select_candidates(targets,set(),{},seen,day,{},[],[],[],40)
+        self.assertEqual(set(lanes[5]),old)
+        self.assertEqual(len(keep),40)
+        self.assertGreaterEqual(len(set(lanes[2])&fresh),8)
+        keep,lanes=select_candidates({h:targets[h] for h in fresh},set(),{}, {},day,{},[],[],[],40)
+        self.assertEqual(lanes[5],[])
+        self.assertEqual(len(keep),36)
+        retries={f"retry{i}.example.net":dict(since=(day-timedelta(days=2)).isoformat()) for i in range(8)}
+        targets={h:dict(direct_reasons=[]) for h in retries}
+        keep,lanes=select_candidates(targets,set(),{}, {},day,retries,[],[],[],40)
+        self.assertEqual(keep,set(retries))
+        self.assertTrue(all(not targets[h]["direct_reasons"] for h in keep))

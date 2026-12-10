@@ -110,11 +110,19 @@ def select_candidates(targets,archived,domains,seen,day,pending,confirm,recovery
         chosen=ordered(set(names)&remaining,tier)[:max(0,n)]
         lanes[tier].extend(chosen)
         remaining.difference_update(chosen)
+    # Allocate the protected tail first, so fresh/high-value selection
+    # cannot remove its oldest eligible members. No fresh-only spillover.
+    tail={h for h in remaining-recovery-monitor-confirm
+          if h in pending or not targets[h].get("direct_reasons")
+          or oldest_date(h,targets[h],domains.get(h,{}),seen,day)<day}
+    take(tail,5,tail_quota)
     # Day-2 can use half the candidate cap, never the tail reserve.
     take(confirm,1,min(cap//2,cap-tail_quota))
     high={h for h in remaining-recovery-monitor-confirm if targets[h].get("direct_reasons")}
+    fresh={h for h in high if not domains.get(h,{}).get("last_checked_at")}
     left=cap-tail_quota-len(lanes[1])
-    take(high,2,min(fresh_min,left))
+    take(fresh,2,min(fresh_min,left))
+    take(high,2,min(fresh_min-len(lanes[2]),left-len(lanes[2])))
     left-=len(lanes[2])
     # Preserve the existing retirement generation and parking-monitor lanes.
     # Their selected order is deterministic; incomplete capacity is deferred.
@@ -125,10 +133,11 @@ def select_candidates(targets,archived,domains,seen,day,pending,confirm,recovery
     lanes[3].extend(chosen)
     remaining.difference_update(chosen)
     left-=len(chosen)
+    # Omitted targets are a retry backlog, not new DIRECT evidence.
+    # They may use spare non-reserved slots after fresh and critical work.
+    take(set(pending)-recovery-monitor-confirm,2,left)
+    left=cap-tail_quota-len(lanes[1])-len(lanes[2])-len(lanes[3])
     take(high,2,left)
-    # Reserved slots cannot be consumed by a fresh-only queue. Old due
-    # candidates (including one-off reasonless diagnostics) compete here.
-    take(remaining-recovery-monitor-confirm,5,tail_quota)
     # The tail reserve is non-transferable even when no tail is eligible.
     return set().union(*map(set,lanes.values())),lanes
 

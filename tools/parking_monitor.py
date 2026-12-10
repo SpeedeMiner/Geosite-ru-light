@@ -81,6 +81,10 @@ def due_hosts(registry,state,exact,roots,archive,day,*,allowed,limit=CAP):
             # Do not saturate the ten-slot lane with permanently healthy
             # hosts. Parking streaks retain their exact nine-day cadence.
             due=date.fromisoformat(prior["cycle_key"])+timedelta(days=9 if prior.get("parking_receipts") else 90)
+            # Keep parking receipts on their generation-bound grid. Other
+            # verified negative observations use the adaptive backoff.
+            if not prior.get("parking_receipts") and prior.get("next_check_after"):
+                due=date.fromisoformat(prior["next_check_after"])
         elif not prior:
             due=date.min
         else:

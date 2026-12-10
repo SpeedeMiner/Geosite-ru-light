@@ -147,7 +147,8 @@ class ResearchQueueTest(unittest.TestCase):
         names={r["host"] for r in out["targets"]}
         self.assertNotIn("z-diagnostic.example.net",names)
         self.assertIn("z-confirm.example.net",names)
-        self.assertEqual(len(names),40)
+        # No eligible tail: its four slots remain non-transferable.
+        self.assertEqual(len(names),36)
 
     def test_retired_research_backlog_removed(self):
         from augment_weekly_vpn_plan import excluded_names

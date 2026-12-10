@@ -40,7 +40,7 @@ class DailyCycleTests(unittest.TestCase):
             self.assertEqual((r["consecutive_success_cycles"],r["consecutive_failure_cycles"]),(0,1))
     def test_partial_preserves_streak_and_full_same_day_lock(self):
         import copy
-        s,_=update(empty(),daily(DAY,1),registry("registered"))
+        s,_=update(empty(),daily(DAY,1,hour="10:00:00"),registry("registered"))
         before=copy.deepcopy(s["domains"]["example.com"])
         r=daily(DAY+timedelta(days=1),2)
         template=r["rows"][0]
@@ -53,7 +53,11 @@ class DailyCycleTests(unittest.TestCase):
         self.assertEqual(s["domains"]["example.com"],before)
         self.assertEqual(len(s["daily_plan"]["candidates"]),21)
         self.assertIn("example.com",s["vpn_pending"])
+        # A valid pair observed too early must not clear pending membership.
         s,_=update(s,daily(DAY+timedelta(days=1),3,hour="02:00:00"),registry("registered"))
+        self.assertIn("example.com",s["vpn_pending"])
+        self.assertEqual(s["domains"]["example.com"],before)
+        s,_=update(s,daily(DAY+timedelta(days=1),4,hour="10:00:00"),registry("registered"))
         self.assertEqual(s["domains"]["example.com"]["consecutive_success_cycles"],2)
         self.assertNotIn("example.com",s["vpn_pending"])
 

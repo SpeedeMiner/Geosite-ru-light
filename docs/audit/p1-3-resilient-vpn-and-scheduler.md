@@ -20,3 +20,10 @@ Read the small vpn_gate_summary.json from the two shard artifacts, not full logs
 - Stable unchanged negative observations back off 3/7/14/30/60 days; temporary 5xx/timeouts 2/4 days. After 3 stable observations unpublished candidates suspend, not terminally evict. A bounded rotating U1/U2 probe must show revival before re-entry; U3 is a published degradation hint only. Archive schedule and promotion evidence remain unchanged.
 - Quarantine and promotion consume independently SHA-bound same-run/attempt sealed wheels. Only manual mode with skipped kit permits pinned online dependency install; corrupt/missing kit fails closed.
 - Live rollout is not part of this PR. CI and later live comparison must establish measured savings and ASN diversity; do not infer those from synthetic tests.
+
+### Pre-merge review hardening
+
+- Protect the tail before fresh/high-value allocation; no transfer when no eligible tail exists. Omitted targets can use unused candidate slots without gaining DIRECT reasons.
+- Clear pending membership only after credited evidence, not merely a complete pair that fails the temporal credit gate; protect outstanding pending rows from unrelated reclassification/registration work.
+- Apply verified negative backoff to non-parking published monitors; preserve the original archive and parking receipt cadence. An omitted archive target remains pending for its next eligible fixed-grid slot (or a same-day retry).
+- Do not inherit stale feed reasons from omitted membership. Re-evaluate current sources and network proof on the retry.

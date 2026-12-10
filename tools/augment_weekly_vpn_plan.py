@@ -263,6 +263,7 @@ def augment(manifest,categories,reviews,excluded,state,new,*,fresh=False,pilot=F
             and not any(matches(h,{"domain_suffix":[root]}) for root in suffix)
             and (not domains.get(h) or
                  (domains[h].get("source")==MONITOR_COHORT and not domains[h].get("parking_receipts")))
+            and (h in pending or domains.get(h,{}).get("next_check_after",cycle_key)<=cycle_key)
             and not (domains.get(h,{}).get("cycle_key")==cycle_key and credited_measurement(domains[h])))
         critical=[h for h in due if domains.get(h,{}).get("parking_receipts") or h in restored
                   or domains.get(h,{}).get("quarantine_status")=="promoted"]

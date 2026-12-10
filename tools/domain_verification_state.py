@@ -324,9 +324,6 @@ def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,cloc
         pending=out.get("vpn_pending",{})
         for row in missing:
             pending.setdefault(row["host"],dict(cohort=row["cohort"],type=row["type"],since=week.isoformat()))
-        for row in rows:
-            if DEGRADED not in row.get("asn_verdicts",{}).values():
-                pending.pop(row["host"],None)
         if pending or "vpn_pending" in out:
             out["vpn_pending"]=pending
         if "scheduler_seen" in report:
@@ -334,6 +331,9 @@ def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,cloc
             if not isinstance(seen,dict):
                 raise ValueError("invalid scheduler seen map")
             out["scheduler_seen"]=seen
+    # An outstanding omitted target remains protected until its next
+    # observation actually earns credit (including the 20-hour gate).
+    pending=out.get("vpn_pending",{}) if daily else {}
     changed=[]
     credited=False
     if sum(r.get("cohort")==RECOVERY_COHORT for r in rows+missing)>RECOVERY_CAP:
@@ -350,12 +350,13 @@ def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,cloc
     # legacy plan. No mutation of the caller's State or read-only validation.
     if daily and state.get("daily_plan",{}).get("cycle_key")!=week.isoformat():
         for host,row in out["domains"].items():
-            if host not in missing_hosts and reclassify_legacy(row,seeds=seeds,traffic=traffic):
+            if host not in missing_hosts and host not in pending and reclassify_legacy(row,seeds=seeds,traffic=traffic):
                 changed.append(host)
     for r in rows:
         host=r["host"]
         if r.get("cohort")==RECOVERY_COHORT:
             if record_recovery(out,retirement_registry,report,r,seeds=seeds,traffic=traffic):
+                pending.pop(host,None)
                 changed.append(host)
             continue
         verdicts=r.get("asn_verdicts",{})
@@ -504,6 +505,7 @@ def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,cloc
                        and bool(SHA.fullmatch(str(report.get("plan_sha256",""))))),
                        continuous=continuous, verify=verified_cycle)
         out["domains"][host]=row
+        pending.pop(host,None)
         credited=True
         if host not in changed:
             changed.append(host)
@@ -522,13 +524,13 @@ def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,cloc
                     row["registration_retry"]=prior["registration_retry"]
     if credited:
         for host,row in out["domains"].items():
-            if host not in missing_hosts and reclassify_legacy(row,seeds=seeds,traffic=traffic) and host not in changed:
+            if host not in missing_hosts and host not in pending and reclassify_legacy(row,seeds=seeds,traffic=traffic) and host not in changed:
                 changed.append(host)
     # One real weekly update can drain at most 40 due registrations. Never
     # process backlog on a same-week rerun. Archived published UNKNOWN has
     # priority; additional candidate checks remain durable until next week.
     due=sorted((h for h,r in out["domains"].items()
-                if h not in missing_hosts and (not daily or r.get("cycle_key")) and r.get(registration_key(r)) is True and
+                if h not in missing_hosts and h not in pending and (not daily or r.get("cycle_key")) and r.get(registration_key(r)) is True and
                 r["consecutive_failure_cycles"]>=3 and r["quarantine_status"]=="quarantined"
                 and (not daily or registration_due(r,week))),
                key=lambda h:(not published(out["domains"][h]),
@@ -586,7 +588,7 @@ def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,cloc
     # Scope is current-day only and only exact Full rules can qualify.
     if daily and parking_scope_batch is not None and report.get("event")=="schedule" and deadline-clock()>=REGISTRATION_DOMAIN_TIMEOUT+2:
         scope_hosts=sorted(h for h,row in out["domains"].items() if
-            h not in missing_hosts and row.get("quarantine_status")=="ready_for_parked_exclusion" and row.get("rule_type")=="full:"
+            h not in missing_hosts and h not in pending and row.get("quarantine_status")=="ready_for_parked_exclusion" and row.get("rule_type")=="full:"
             and row.get("cycle_key")==week.isoformat() and row.get("last_run_id")==run
             and not row.get("parking_scope"))[:10]
         if scope_hosts:
