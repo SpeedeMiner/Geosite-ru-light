@@ -1,0 +1,3 @@
+id	first_seen	last_seen	runs	severity	component	status	observed	evidence
+C3-001	2026-12-11	2026-12-11	1	P2-candidate	corporate	WARNING	collection partial; CT curl exit 28 for 1cfresh.com and ozon.ru; budget exhausted	https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/48791275718/job/150006060079
+C3-002	2026-12-11	2026-12-11	1	P2-candidate	corporate	OBSERVED	HTTPS timeout rt.ru and astralinux.ru; single cycle, no systemic conclusion	https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/48791275718/job/150006060079

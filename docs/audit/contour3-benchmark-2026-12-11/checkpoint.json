@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "baseline_main": "d24d5fcada09c6966948760cfa6c5934a814b91b",
+  "window": "2026-12-11/2026-12-18 UTC+5",
+  "runs": [
+    {
+      "id": 48791275718,
+      "attempt": 1,
+      "event": "schedule",
+      "head_sha": "d0898ba83de95c3ddfb54673baae5a25722e1835",
+      "status": "completed",
+      "conclusion": "success",
+      "updated_at": "2026-12-11T13:30:05Z",
+      "evidence_status": "PARTIAL",
+      "remaining": [
+        "ZIP receipt contents and provenance",
+        "Schema 3 metrics values",
+        "release/State full integrity and source attribution",
+        "cron delay and cursor details"
+      ]
+    }
+  ],
+  "first_comparable_run": 48791275718
+}
