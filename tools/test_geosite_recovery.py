@@ -1,5 +1,7 @@
 import hashlib
 import json
+import os
+import shutil
 from pathlib import Path
 import stat
 import subprocess
@@ -110,6 +112,148 @@ class ArchiveTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "payload SHA-256"):
             self.make_archive()
         self.assertFalse(self.bundle.exists())
+
+
+    def set_reviewed_cwd(self):
+        from locked_geosite_inputs import LOCK
+        old = Path.cwd()
+        self.addCleanup(os.chdir, old)
+        os.chdir(self.root)
+        LOCK.parent.mkdir(exist_ok=True)
+        LOCK.write_bytes(self.lock_path.read_bytes())
+        return LOCK
+
+    def resolve(self, **kwargs):
+        from fetch_geosite_sources import Source
+        from locked_geosite_inputs import prepare_reviewed
+        config = [Source("fixture", "https://example.test/live", Path("input.txt"), 2)]
+        def no_network(*args, **kwargs):
+            self.fail("exact snapshot must not contact upstream")
+        prepare_reviewed(self.lock, config, checkout=no_network, download=no_network, **kwargs)
+
+    def test_durable_snapshot_reproduces_deleted_upstream(self):
+        self.make_archive()
+        store = self.root / "durable"
+        archive.ingest_store(self.bundle, store, self.lock_path)
+        first = archive.store_size(store)
+        archive.ingest_store(self.bundle, store, self.lock_path)
+        self.assertEqual(first, archive.store_size(store))
+        self.set_reviewed_cwd()
+        self.resolve(store=store)
+        self.assertEqual(Path("input.txt").read_bytes(), (self.inputs / "input.txt").read_bytes())
+        archive.verify_data_tree(self.lock, Path("domain-list-community"))
+        from locked_geosite_inputs import reviewed_tree_revision
+        self.assertEqual(reviewed_tree_revision("locked"), self.lock["domain_list_community"]["revision"])
+        manifest = json.loads(archive.store_manifest_path(store, self.lock_path).read_text())
+        self.assertEqual(manifest["lock"], self.lock)
+        self.assertEqual(manifest["entries"]["inputs/input.txt"], pin(Path("input.txt").read_bytes()))
+
+    def test_local_snapshot_precedes_store(self):
+        self.make_archive()
+        archive.restore(self.bundle, self.dest, self.lock_path)
+        self.set_reviewed_cwd()
+        with patch.object(archive, "restore_store", side_effect=AssertionError("durable not needed")):
+            self.resolve(snapshot=self.dest, store=self.root / "durable")
+        self.assertTrue(Path("input.txt").is_file())
+
+    def test_missing_snapshot_and_deleted_upstream_fail_closed(self):
+        from fetch_geosite_sources import Source, TransferError
+        from locked_geosite_inputs import prepare_reviewed
+        self.set_reviewed_cwd()
+        cache = Path(".geosite-source-cache/fixture")
+        cache.mkdir(parents=True)
+        (cache / "payload").write_bytes(b"not the reviewed bytes")
+        config = [Source("fixture", "https://example.test/live", Path("input.txt"), 2)]
+        store = self.root / "durable"
+        archive.store_dirs(store, initialize=True)
+        def checkout(lock, tree):
+            shutil.copytree(self.tree, tree)
+        def deleted(*args, **kwargs):
+            raise TransferError(22, 404)
+        with patch("locked_geosite_inputs.transfer_reason", return_value="upstream_unavailable"):
+            with self.assertRaises(TransferError):
+                prepare_reviewed(self.lock, config, store=store, checkout=checkout, download=deleted)
+        self.assertFalse(Path("input.txt").exists())
+        self.assertEqual((cache / "payload").read_bytes(), b"not the reviewed bytes")
+
+    def test_corrupt_durable_manifest_or_object_never_falls_through(self):
+        self.make_archive()
+        store = self.root / "durable"
+        archive.ingest_store(self.bundle, store, self.lock_path)
+        self.set_reviewed_cwd()
+        manifest = archive.store_manifest_path(store, self.lock_path)
+        valid = manifest.read_bytes()
+        manifest.write_text("{}")
+        with self.assertRaisesRegex(ValueError, "manifest lock mismatch"):
+            self.resolve(store=store)
+        manifest.write_bytes(valid)
+        row = self.lock["sources"][0]
+        (store / "objects" / row["sha256"]).write_bytes(b"x" * row["size"])
+        with self.assertRaisesRegex(ValueError, "SHA-256 mismatch"):
+            self.resolve(store=store)
+        self.assertFalse(Path("input.txt").exists())
+
+    def test_present_snapshot_wrong_digest_is_fatal(self):
+        self.make_archive()
+        archive.restore(self.bundle, self.dest, self.lock_path)
+        row = self.lock["sources"][0]
+        (self.dest / "inputs/input.txt").write_bytes(b"x" * row["size"])
+        self.set_reviewed_cwd()
+        with patch.object(archive, "restore_store", side_effect=AssertionError("must not bypass corruption")):
+            with self.assertRaisesRegex(ValueError, "SHA-256 mismatch"):
+                self.resolve(snapshot=self.dest, store=self.root / "durable")
+        self.assertFalse(Path("input.txt").exists())
+
+    def test_new_lock_needs_durable_readback_even_with_local_snapshot(self):
+        self.make_archive()
+        archive.restore(self.bundle, self.dest, self.lock_path)
+        self.set_reviewed_cwd()
+        with self.assertRaisesRegex(ValueError, "requires durable snapshot"):
+            self.resolve(snapshot=self.dest, require_durable=True)
+        store = self.root / "durable"
+        archive.store_dirs(store, initialize=True)
+        with self.assertRaisesRegex(FileNotFoundError, "durable snapshot missing"):
+            self.resolve(snapshot=self.dest, store=store, require_durable=True)
+        self.assertFalse(Path("input.txt").exists())
+
+    def test_capacity_limit_and_corrupt_archive_no_manifest(self):
+        self.make_archive()
+        store = self.root / "durable"
+        with patch.object(archive, "STORE_MAX_BYTES", 1):
+            with self.assertRaisesRegex(ValueError, "capacity"):
+                archive.ingest_store(self.bundle, store, self.lock_path)
+        self.assertFalse(archive.store_manifest_path(store, self.lock_path).exists())
+        broken = self.root / "broken.zip"
+        broken.write_bytes(b"not a zip")
+        with self.assertRaises(zipfile.BadZipFile):
+            archive.ingest_store(broken, store, self.lock_path)
+        self.assertFalse(archive.store_manifest_path(store, self.lock_path).exists())
+
+    def test_durable_snapshot_does_not_make_live_lkg_fresh(self):
+        from fetch_geosite_sources import Source, fetch, main
+        self.make_archive()
+        store = self.root / "durable"
+        archive.ingest_store(self.bundle, store, self.lock_path)
+        self.set_reviewed_cwd()
+        self.resolve(store=store)
+        source = Source("fixture", "https://example.test/live", Path("live.txt"), 2)
+        cache = Path(".geosite-source-cache")
+        def fresh(url, dest):
+            dest.write_bytes(b"old live bytes")
+        def offline(url, dest):
+            raise OSError("network down")
+        self.assertEqual(fetch(source, cache, 1000, fresh)[0], "fresh")
+        result = fetch(source, cache, 1001, offline)
+        self.assertEqual(result[0], "fallback")
+        self.assertNotEqual(result[1], self.lock["sources"][0]["sha256"])
+        Path("local.txt").touch()
+        env = dict(LOCAL_RU_INPUT_FILE="local.txt", LOCAL_BLOCK_INPUT_FILE="local.txt",
+                   GEOSITE_SHA_URL="https://example.test/sum", GITHUB_OUTPUT=str(self.root/"output"),
+                   GEOSITE_DURABLE_INPUT_DIR=str(store))
+        with patch.dict(os.environ, env), patch("fetch_geosite_sources.sources", return_value=[source]), \\
+                patch("fetch_geosite_sources.fetch", return_value=result):
+            main()
+        self.assertIn("all_tier2_fresh=false", Path("output").read_text())
 
 
 class RollbackTests(unittest.TestCase):
