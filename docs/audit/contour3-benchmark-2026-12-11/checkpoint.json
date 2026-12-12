@@ -18,7 +18,42 @@
         "release/State full integrity and source attribution",
         "cron delay and cursor details"
       ]
+    },
+    {
+      "id": 48979729442,
+      "attempt": 1,
+      "event": "schedule",
+      "head_sha": "d0898ba83de95c3ddfb54673baae5a25722e1835",
+      "status": "completed",
+      "conclusion": "failure",
+      "updated_at": "2026-12-12T13:35:10Z",
+      "evidence_status": "PARTIAL",
+      "remaining": [
+        "gate exact reason",
+        "ZIP receipts",
+        "State bytes and integrity",
+        "source attribution"
+      ],
+      "notification": "P1 previously reported"
     }
   ],
-  "first_comparable_run": 48791275718
+  "first_comparable_run": 48791275718,
+  "other_runs": [
+    {
+      "id": 48943490104,
+      "attempt": 1,
+      "event": "schedule",
+      "status": "completed",
+      "conclusion": "success",
+      "kind": "watchdog"
+    },
+    {
+      "id": 48792616085,
+      "attempt": 1,
+      "event": "pull_request",
+      "status": "completed",
+      "conclusion": "action_required",
+      "kind": "historical replay"
+    }
+  ]
 }

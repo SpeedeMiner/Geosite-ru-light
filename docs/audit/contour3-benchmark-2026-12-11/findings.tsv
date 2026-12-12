@@ -1,3 +1,5 @@
 id	first_seen	last_seen	runs	severity	component	status	observed	evidence
-C3-001	2026-12-11	2026-12-11	1	P2-candidate	corporate	WARNING	collection partial; CT curl exit 28 for 1cfresh.com and ozon.ru; budget exhausted	https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/48791275718/job/150006060079
-C3-002	2026-12-11	2026-12-11	1	P2-candidate	corporate	OBSERVED	HTTPS timeout rt.ru and astralinux.ru; single cycle, no systemic conclusion	https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/48791275718/job/150006060079
+C3-001	2026-12-11	2026-12-12	2	P2	corporate	WARNING	partial collection; CT exit 28 on 1cfresh.com/ozon.ru then kontur.ru/nspk.ru; cursor loss UNKNOWN	https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/48979729442/job/150650212267
+C3-002	2026-12-11	2026-12-12	2	P2	corporate	WARNING	repeated HTTPS timeout rt.ru and astralinux.ru	https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/48979729442/job/150650212267
+C3-003	2026-12-12	2026-12-12	1	P1	auto-promotion	FAIL	locked vpnyasha input curl exit 22; HTTP status UNKNOWN; materialize fails; metrics/dossier skipped	https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/48979729442/job/150651802309
+C3-004	2026-12-11	2026-12-11	1	P3	historical replay	OBSERVED	action_required outside production; zero jobs per prior observation	https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/48792616085
