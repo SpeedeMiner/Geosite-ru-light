@@ -19,7 +19,7 @@ from build_geosite_srs import parse_dat
 from fetch_geosite_sources import sources
 from routing_assertions import CATEGORIES
 
-DAT_NAMES=("runetfreedom","hydra","grimbird","mvrvntn","yularzhi","vpnyasha","kirill","digne")
+DAT_NAMES=("runetfreedom","hydra","grimbird","mvrvntn","yularzhi","kirill","digne")
 TEXT_NAMES=("davoyan","w1zardz","kyoresuas")
 NAMES=DAT_NAMES+TEXT_NAMES+("v2fly","local")
 def digest(path):

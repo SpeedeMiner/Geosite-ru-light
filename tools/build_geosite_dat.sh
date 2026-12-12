@@ -25,7 +25,6 @@ cat "${LOCAL_RU_INPUT_FILE:-local/ru.txt}" v2fly-corporate-extra-domains.txt > "
   "${GRIMBIRD_INPUT_FILE:-grimbird-geosite.dat}" \
   "${MVR_INPUT_FILE:-mvrvntn-geosite.dat}" \
   "${YULARZHI_INPUT_FILE:-yularzhi-geosite.dat}" \
-  "${VPNYASHA_INPUT_FILE:-vpnyasha-geosite.dat}" \
   "${KIRILL_INPUT_FILE:-kirill-geosite.dat}" \
   "$research_only_placeholder" \
   "${DAVOYAN_LEGACY_INPUT_FILE:-davoyan-category-ru-legacy.txt}" \

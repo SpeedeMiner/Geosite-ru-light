@@ -67,16 +67,6 @@
       "size": 2578057
     },
     {
-      "name": "vpnyasha",
-      "output": "vpnyasha-geosite.dat",
-      "repository": "vpnyasha/geosite",
-      "revision": "9dfe2e172af8cbe759c26e425fc88a0ccfd7d440",
-      "asset": null,
-      "url": "https://raw.githubusercontent.com/vpnyasha/geosite/9dfe2e172af8cbe759c26e425fc88a0ccfd7d440/geosite.dat",
-      "sha256": "43096f1bc2dac0629ef74be7265080bb1a798ed5ce89227c05acc358aba6c662",
-      "size": 70431
-    },
-    {
       "name": "kirill",
       "output": "kirill-geosite.dat",
       "repository": "kirilllavrov/RU-domain-list-for-whitelist",

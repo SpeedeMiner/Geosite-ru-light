@@ -190,6 +190,26 @@ func verifyRetiredServices(ru rules) error {
 	return dynamicConflict(ru,dynamicRetirement)
 }
 
+// Incident #129 / PR #133: owner-approved removal of exactly eight RU
+// RootDomain rules on 2026-12-12, against both rolling and the unchanged
+// independent v11.5 floor. This is a directional loss approval, not a
+// subtree blacklist, an approval of Full losses, or a change to STEAM.
+func approvedSteamRUSuffixLoss(rule string) bool {
+	switch rule {
+	case "domain:steamcdn-a.akamaihd.net",
+		"domain:steamcontent.com",
+		"domain:steamgames.com",
+		"domain:steampowered.com",
+		"domain:steamserver.net",
+		"domain:steamstatic.com",
+		"domain:steamusercontent.com",
+		"domain:valve.net":
+		return true
+	default:
+		return false
+	}
+}
+
 func verifyCategoryTransition(old, now map[string]rules, addedRU, lostRU, changed []string) error {
 	if _, ok := old["RU"]; !ok {
 		return fmt.Errorf("comparison base is missing RU")
@@ -218,7 +238,7 @@ func verifyCategoryTransition(old, now map[string]rules, addedRU, lostRU, change
 		}
 	}
 	for _, rule := range lostRU {
-		allowed := rule == "domain:"+excludedHabrApex || ruretired.SuffixLossAllowed(rule) || dynamicLossAllowed(rule) ||
+		allowed := rule == "domain:"+excludedHabrApex || approvedSteamRUSuffixLoss(rule) || ruretired.SuffixLossAllowed(rule) || dynamicLossAllowed(rule) ||
 			(strings.HasPrefix(rule, "domain:") && ruunregistered.Contains(strings.TrimPrefix(rule, "domain:"))) ||
 			(strings.HasPrefix(rule, "full:") && ruunregistered.FullLossAllowed(strings.TrimPrefix(rule, "full:")))
 		if !allowed || (rule == "domain:"+excludedHabrApex && rejectedSubtreeConflict(now["RU"], excludedHabrApex) != "") {

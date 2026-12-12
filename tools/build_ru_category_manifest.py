@@ -212,12 +212,6 @@ excluded_external_count += add_external_categories("yularzhi", {
     "private",
 })
 
-excluded_external_count += add_external_categories("vpnyasha", {
-    "our-whitelist",
-    "our-category-ru",
-    "our-games",
-})
-
 excluded_external_count += add_external_categories("kirill", {
     "category-ru",
 })

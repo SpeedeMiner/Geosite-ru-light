@@ -29,7 +29,7 @@ Numbered v11.21 — не текущий rolling. Исторический live c
 
 ## 3. Входы и вклад
 
-10 загружаемых источников (2 Tier-1 + 8 Tier-2), отдельное закреплённое дерево v2fly. DigneZzZ исключён из активного импорта. 1734 непустых правила local/ru.txt и 1642 typed entries approved manifest — размеры входов, не уникальное покрытие.
+Исторический срез 9 декабря: 10 загружаемых источников (2 Tier-1 + 8 Tier-2). P0 от 12 декабря: текущий набор — 9 загрузок (2 Tier-1 + 7 Tier-2), VPNyasha исключён без замены, отдельное закреплённое дерево v2fly. DigneZzZ исключён из активного импорта. 1734 непустых правила local/ru.txt и 1642 typed entries approved manifest — размеры входов, не уникальное покрытие.
 
 Locked attribution [CI artifact](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/47991274949/artifacts/16137001935) подтверждает потерю 1686 правил (37,11%) без local, включая 1575 full и 111 domain. 18 compact roots действуют независимо. Полная provenance partition Codex не подтверждена; individual ablations нельзя суммировать как доли рынка. [Политика и таблица источников](routing-policy.md), [полный отчёт](audit/stage-2-policy-sources-attribution.md).
 

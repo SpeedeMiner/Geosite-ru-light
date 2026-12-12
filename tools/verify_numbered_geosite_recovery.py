@@ -19,6 +19,8 @@ SHA = r"[0-9a-f]{64}"
 RECEIPT = "geosite_numbered_recovery.json"
 # Use the same checked-in defaults as a normal local build. CI's build job
 # sets absolute paths and filenames referring to the *original* workspace.
+# VPNYASHA_INPUT_FILE is retained only to scrub inherited legacy environments;
+# the retired payload is not a build input.
 BUILD_ENV = {
     "CATEGORY_FILE", "HYDRA_APPEND_FILE", "RU_APPROVED_MANIFEST", "RU_SUPPRESSED_ROOTS_REPORT",
     "OUTPUT_FILE", "NEW_SOURCES_REPORT_FILE", "INPUT_FILE", "HYDRA_INPUT_FILE", "GRIMBIRD_INPUT_FILE",

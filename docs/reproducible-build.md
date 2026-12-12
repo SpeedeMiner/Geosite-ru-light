@@ -4,7 +4,7 @@ The build has two modes.
 
 - Pull requests, main pushes and ordinary/publish-only manual builds use
   `data/geosite-inputs.lock.json`. The file fixes the v2fly checkout and
-  all 10 active input files by revision, exact size and SHA-256. For GitHub release
+  all 9 active input files by revision, exact size and SHA-256. For GitHub release
   assets the record also carries the release tag, asset ID and upstream
   digest observed at review. The release URL is not a trust anchor: the
   expected bytes are checked after download. A mismatch is a hard failure.
@@ -106,7 +106,7 @@ python3 tools/geosite_input_archive.py create . domain-list-community /backup/ge
 sha256sum /backup/geosite-v11.6-inputs.zip
 ```
 
-The ZIP contains the reviewed lock, all payloads specified by the trusted lock (10 active at the current baseline) and the v2fly
+The ZIP contains the reviewed lock, all payloads specified by the trusted lock (9 active after P0; historical archives retain their original 10-source lock) and the v2fly
 `data/` tree with its license. It is not a Git checkout or a copy of the Go
 toolchain/module cache. The command checks each payload's size and SHA-256
 against the trusted lock, verifies the v2fly checkout, and reopens the ZIP to

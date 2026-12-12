@@ -6,7 +6,7 @@ import (
 )
 
 func usage() {
-	fmt.Fprintf(os.Stderr, "usage:\n  %[1]s build    <17 positional arguments, see build.go>\n  %[1]s validate output.dat hydra_append_categories.txt\n", os.Args[0])
+	fmt.Fprintf(os.Stderr, "usage:\n  %[1]s build    <16 positional arguments, see build.go>\n  %[1]s validate output.dat hydra_append_categories.txt\n", os.Args[0])
 	os.Exit(2)
 }
 

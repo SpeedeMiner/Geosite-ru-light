@@ -68,6 +68,7 @@ func TestLockedReleaseGate(t *testing.T) {
 		{"new RU goes to Draft", "unreviewed", ledger, base, append(base, rule(suffix, "new.example")), hydra, true, true},
 		{"Hydra addition blocks", "APPLE", ledger, base, base, append(hydra, rule(suffix, "new.apple.example")), true, false},
 		{"Hydra removal blocks", "APPLE", ledger, base, base, nil, true, false},
+		{"P0 retirement cannot remove protected typed coverage", "APPLE", ledger, base, base, []*router.Domain{rule(exact, "old.apple.example")}, true, false},
 		{"Hydra type change blocks", "APPLE", ledger, base, base, []*router.Domain{rule(exact, "old.apple.example")}, true, false},
 		{"Hydra category disappears", "APPLE", ledger, base, base, nil, false, false},
 		{"held domain masks pending state", "HOLD", ledger + "new.example\thold\tevidence\n", base, append(base, rule(suffix, "new.example")), hydra, true, false},
@@ -117,6 +118,68 @@ func TestLockedReleaseGate(t *testing.T) {
 			if err := check(); err == nil {
 				t.Fatalf("gate accepted unrelated loss or restored Habr coverage: %v", bad)
 			}
+		}
+		makeDat("locked.dat", base, hydra, true)
+	})
+
+
+	t.Run("owner-approved Steam RU suffix losses against rolling and floor", func(t *testing.T) {
+		write("decisions.tsv", ledger)
+		write("approvals.txt", "domain:existing.example\n")
+		names := []string{
+			"steamcdn-a.akamaihd.net",
+			"steamcontent.com",
+			"steamgames.com",
+			"steampowered.com",
+			"steamserver.net",
+			"steamstatic.com",
+			"steamusercontent.com",
+			"valve.net",
+		}
+		historical := append([]*router.Domain{}, base...)
+		for _, name := range names {
+			historical = append(historical, rule(suffix, name))
+		}
+		// Retain a distinct, previously covered child; it is not approved for removal.
+		historical = append(historical, rule(suffix, "test.steampowered.com"))
+		candidate := append(append([]*router.Domain{}, base...), rule(suffix, "test.steampowered.com"))
+		makeDat("locked.dat", historical, hydra, true)
+		makeDat("rolling.dat", historical, hydra, true)
+		makeDat("candidate.dat", candidate, hydra, true)
+		if err := check(); err != nil {
+			t.Fatalf("approved eight losses rejected: %v", err)
+		}
+		makeDat("rolling.dat", candidate, hydra, true)
+		if err := check(); err != nil {
+			t.Fatalf("post-publication floor check failed: %v", err)
+		}
+		makeDat("candidate.dat", base, hydra, true)
+		if err := check(); err == nil {
+			t.Fatal("unapproved child suffix loss accepted")
+		}
+		makeDat("candidate.dat", candidate, hydra, true)
+		for _, extra := range []*router.Domain{
+			rule(exact, names[0]),
+			rule(suffix, "unrelated.example"),
+			rule(suffix, "akamaihd.net"),
+			rule(suffix, "other.steampowered.com"),
+		} {
+			bad := append(append([]*router.Domain{}, candidate...), extra)
+			makeDat("rolling.dat", bad, hydra, true)
+			if err := check(); err == nil {
+				t.Fatalf("unapproved typed rolling loss accepted: %v", extra)
+			}
+			makeDat("rolling.dat", candidate, hydra, true)
+			makeDat("locked.dat", bad, hydra, true)
+			if err := check(); err == nil || !strings.Contains(err.Error(), "locked release floor") {
+				t.Fatalf("unapproved floor loss accepted: %v (%v)", extra, err)
+			}
+		}
+		makeDat("locked.dat", historical, hydra, true)
+		makeDat("rolling.dat", historical, hydra, true)
+		makeDat("candidate.dat", candidate, nil, true)
+		if err := check(); err == nil {
+			t.Fatal("protected category change accepted with approved RU losses")
 		}
 		makeDat("locked.dat", base, hydra, true)
 	})

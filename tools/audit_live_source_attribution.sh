@@ -12,9 +12,16 @@ timeout 120s git clone --depth=1 https://github.com/v2fly/domain-list-community.
 python3 tools/fetch_geosite_sources.py
 python3 - <<'PY'
 import csv
+import sys
+sys.path.insert(0, "tools")
+from fetch_geosite_sources import sources
+expected = {s.name: str(s.tier) for s in sources()}
 with open("geosite_RU_source_fetch.tsv") as stream:
-    rows=list(csv.DictReader(stream,delimiter="\t"))
-assert len(rows)==10 and all(r["status"]=="fresh" for r in rows), "live audit requires fresh inputs"
+    rows = list(csv.DictReader(stream, delimiter="\t"))
+if (len(expected) != 9 or len(rows) != len(expected)
+        or {r["source"]: r["tier"] for r in rows} != expected
+        or any(r["status"] != "fresh" for r in rows)):
+    raise SystemExit("live audit requires exactly nine configured fresh inputs")
 PY
 bash tools/build_geosite_dat.sh /tmp/ru-geosite-filter > "$work/live-build.log"
 python3 tools/audit_source_attribution.py /tmp/ru-geosite-filter /tmp/geosite-delta "$OUTPUT_FILE" live "$root/geosite_RU_source_attribution_live.json" "$@"
