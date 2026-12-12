@@ -18,13 +18,12 @@
 - [GrimBird](https://github.com/GrimbirdUsers/ru-routing-dat): Tier-2.
 - [mvrvntn](https://github.com/mvrvntn/routing): Tier-2.
 - [Yularzhi](https://github.com/Yularzhi/geosite_russia): Tier-2.
-- [VPNyasha](https://github.com/vpnyasha/geosite): Tier-2.
 - [Kirill](https://github.com/kirilllavrov/RU-domain-list-for-whitelist): Tier-2.
 - [Davoyan](https://github.com/Davoyan/mihomo-rule-sets): Tier-2.
 - [w1zardz](https://github.com/w1zardz/amnezia-vpn-russia-split-tunneling): Tier-2.
 - [Kyoresuas](https://github.com/kyoresuas/ru-direct): Tier-2.
 
-Полная селекция категорий и ревизий — [audit stage 2](audit/stage-2-policy-sources-attribution.md#2-инвентаризация-активных-источников), [manifest generator](../tools/build_ru_category_manifest.py), [lock](../data/geosite-inputs.lock.json). Tier-1: Runetfreedom и Hydra, fail-closed при ошибке; Tier-2: остальные восемь, разрешён проверенный LKG с TTL 21 день. Tier обозначает получение входа, не право добавлять домены. Locked inputs фиксируют размеры, ревизии, digests; live не изменяет lock. LKG блокирует обычную live publication. Отдельная locked promotion всё равно проходит независимый строгий gate.
+Полная селекция категорий и ревизий — [audit stage 2](audit/stage-2-policy-sources-attribution.md#2-инвентаризация-активных-источников), [manifest generator](../tools/build_ru_category_manifest.py), [lock](../data/geosite-inputs.lock.json). Tier-1: Runetfreedom и Hydra, fail-closed при ошибке; Tier-2: остальные семь, разрешён проверенный LKG с TTL 21 день. Tier обозначает получение входа, не право добавлять домены. Locked inputs фиксируют размеры, ревизии, digests; live не изменяет lock. LKG блокирует обычную live publication. Отдельная locked promotion всё равно проходит независимый строгий gate.
 
 v2fly tree выбирает category-ru, category-ip-geo-detect, *-ru и extras; исключает отрицательные категории, selective includes/неподходящие attributes. Прямая positive extraction дополняет local при сборке, но не считается собственным исследованием. v2fly private исключён, а Hydra/Yularzhi private выбран явно. DigneZzZ не активный источник: legacy slot пуст. Не путать положительные выборки с blocking feeds.
 
@@ -33,6 +32,8 @@ v2fly tree выбирает category-ru, category-ip-geo-detect, *-ru и extras;
 [External review](../data/v11-external-domain-review.tsv) 276 решений (60 reject, 51 hold, 165 confirmed), [approved manifest](../data/v11-approved-effective-ru.txt) 1642 typed entries (1575 full), [local/ru.txt](../local/ru.txt) 1734 entries. [Corporate seeds](../data/corporate_discovery_seeds.tsv), [Geoip-ru-server](https://github.com/SpeedeMiner/Geoip-ru-server) CORE, CT/SAN и [DIRECT traffic candidates](../data/auto-direct-traffic-candidates.tsv) дают основания для исследования. Последний список пуст на срезе. State и receipts — накопленная проверка, не отдельная domain feed. Four DIRECT reasons и eligibility описаны в [Auto-Promotion](auto-promotion.md). Не переносить IP-префиксы GeoIP в domain pool.
 
 ## Атрибуция
+
+Историческое измерение десяти источников; VPNyasha не входит в текущие девять загрузок после P0 (инцидент #129, 12 декабря 2026). Значения таблицы не пересчитывались.
 
 Срез 8 декабря 2026 UTC: 4543 RU, locked DAT `ba098e91e33193ebb248a195f1fea7362662e45ad6ae8d3ac716fddc8e98b108`. [CI artifact](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/47991274949/artifacts/16137001935) контрольный DAT побайтно совпал с rolling, все 10 hashes совпали с lock.
 

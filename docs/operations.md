@@ -94,3 +94,7 @@ go test ./...
 ## 7. Ограничения и дальнейшее усиление
 
 T01 live manual evidence gap; T02 receipt binding publish-only; T03 partial reconciliation; T04 произвольные IDN U-label/ACE; T05 legacy pilot branch asymmetry; T06 manual alert gap; T07 weekly names; T08 внешняя wrapper assurance. Подробности и приоритеты [в аудите](audit/stage-3-architecture.md#8-findings-and-priority-queue-technical-audit). Эти предложения не реализованы изменением документации. Отдельный кодовый PR и regression tests при необходимости.
+
+### Incident #129: retirement of VPNyasha (P0, 2026-12-12)
+
+The upstream returned 404 and its LKG did not match the pinned digest. Remove only the retired source from the live registry, lock and build consumers; keep the other nine revisions unchanged. Old cache files are not inputs. Require passive PR CI with strict semantic gate against rolling and independent v11.5 floor, exact archive replay and all format checks before merge. Do not substitute LKG for locked bytes, reset State, mutate ACTIVE or replace the source. Contour 3 observations remain unchanged; label the source-set change as an isolated operational factor. A paired ten-versus-nine benchmark is NOT COMPARABLE; do not substitute rolling or LKG.

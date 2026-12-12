@@ -17,6 +17,7 @@ import time
 
 from locked_geosite_inputs import read_lock, verify_tree
 from geosite_input_archive import data_digest
+from fetch_geosite_sources import sources
 
 POLICY_PATHS=("local/","internal/ruunregistered/","internal/ruretired/",
               "data/geosite-inputs.lock.json","data/v11-approved-effective-ru.txt",
@@ -131,8 +132,12 @@ def benchmark(root,rolling,floor,sing,mihomo,output,*,base):
     head=git(root,"rev-parse","HEAD")
     # Compare identical local rules, exclusions and assertions, not policy changes.
     validate_baseline(root,base,head)
+    configured = {(s.name, s.output.as_posix()) for s in sources()}
+    reviewed = {(row["name"], row["output"]) for row in lock["sources"]}
+    require(len(configured) == len(reviewed) == len(lock["sources"]) == 9
+            and configured == reviewed, "unexpected locked source inventory")
     pins={row["output"]:row["sha256"] for row in lock["sources"]}
-    require(len(pins)==10,"unexpected locked source count")
+    require(len(pins)==9,"unexpected locked source count")
     for name,sha in pins.items():
         require(digest(root/name)==sha,"source hash mismatch: "+name)
     context=dict(base=base,head=head,lock_sha256=digest(root/"data/geosite-inputs.lock.json"),

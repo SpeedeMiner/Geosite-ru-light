@@ -68,6 +68,7 @@ func TestLockedReleaseGate(t *testing.T) {
 		{"new RU goes to Draft", "unreviewed", ledger, base, append(base, rule(suffix, "new.example")), hydra, true, true},
 		{"Hydra addition blocks", "APPLE", ledger, base, base, append(hydra, rule(suffix, "new.apple.example")), true, false},
 		{"Hydra removal blocks", "APPLE", ledger, base, base, nil, true, false},
+		{"P0 retirement cannot remove protected typed coverage", "APPLE", ledger, base, base, []*router.Domain{rule(exact, "old.apple.example")}, true, false},
 		{"Hydra type change blocks", "APPLE", ledger, base, base, []*router.Domain{rule(exact, "old.apple.example")}, true, false},
 		{"Hydra category disappears", "APPLE", ledger, base, base, nil, false, false},
 		{"held domain masks pending state", "HOLD", ledger + "new.example\thold\tevidence\n", base, append(base, rule(suffix, "new.example")), hydra, true, false},

@@ -17,7 +17,7 @@ from geosite_input_archive import data_digest
 
 RAW_REFS={
     "runetfreedom":"release","grimbird":"main","mvrvntn":"release",
-    "vpnyasha":"main","davoyan":"main","w1zardz":"master","kyoresuas":"release",
+    "davoyan":"main","w1zardz":"master","kyoresuas":"release",
 }
 RELEASES={"hydra","yularzhi","kirill"}
 MAX_TOTAL=256*1024*1024

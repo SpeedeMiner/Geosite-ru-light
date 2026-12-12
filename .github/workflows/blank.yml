@@ -133,7 +133,6 @@ jobs:
       GRIMBIRD_GEOSITE_URL: https://raw.githubusercontent.com/GrimbirdUsers/ru-routing-dat/main/geosite.dat
       MVR_GEOSITE_URL: https://raw.githubusercontent.com/mvrvntn/routing/release/geosite.dat
       YULARZHI_GEOSITE_URL: https://github.com/Yularzhi/geosite_russia/releases/latest/download/geosite.dat
-      VPNYASHA_GEOSITE_URL: https://raw.githubusercontent.com/vpnyasha/geosite/main/geosite.dat
       KIRILL_GEOSITE_URL: https://github.com/kirilllavrov/RU-domain-list-for-whitelist/releases/latest/download/dlc.dat
       DIGNE_GEOSITE_URL: https://raw.githubusercontent.com/DigneZzZ/routing/main/v2ray/geosite.dat
       DAVOYAN_LEGACY_URL: https://raw.githubusercontent.com/Davoyan/mihomo-rule-sets/main/domains/category-ru-legacy.txt
@@ -147,7 +146,6 @@ jobs:
       GRIMBIRD_INPUT_FILE: grimbird-geosite.dat
       MVR_INPUT_FILE: mvrvntn-geosite.dat
       YULARZHI_INPUT_FILE: yularzhi-geosite.dat
-      VPNYASHA_INPUT_FILE: vpnyasha-geosite.dat
       KIRILL_INPUT_FILE: kirill-geosite.dat
       DIGNE_INPUT_FILE: digne-geosite.dat
       DAVOYAN_LEGACY_INPUT_FILE: davoyan-category-ru-legacy.txt
@@ -1626,7 +1624,6 @@ jobs:
       GRIMBIRD_GEOSITE_URL: https://raw.githubusercontent.com/GrimbirdUsers/ru-routing-dat/main/geosite.dat
       MVR_GEOSITE_URL: https://raw.githubusercontent.com/mvrvntn/routing/release/geosite.dat
       YULARZHI_GEOSITE_URL: https://github.com/Yularzhi/geosite_russia/releases/latest/download/geosite.dat
-      VPNYASHA_GEOSITE_URL: https://raw.githubusercontent.com/vpnyasha/geosite/main/geosite.dat
       KIRILL_GEOSITE_URL: https://github.com/kirilllavrov/RU-domain-list-for-whitelist/releases/latest/download/dlc.dat
       DIGNE_GEOSITE_URL: https://raw.githubusercontent.com/DigneZzZ/routing/main/v2ray/geosite.dat
       DAVOYAN_LEGACY_URL: https://raw.githubusercontent.com/Davoyan/mihomo-rule-sets/main/domains/category-ru-legacy.txt
@@ -1640,7 +1637,6 @@ jobs:
       GRIMBIRD_INPUT_FILE: grimbird-geosite.dat
       MVR_INPUT_FILE: mvrvntn-geosite.dat
       YULARZHI_INPUT_FILE: yularzhi-geosite.dat
-      VPNYASHA_INPUT_FILE: vpnyasha-geosite.dat
       KIRILL_INPUT_FILE: kirill-geosite.dat
       DIGNE_INPUT_FILE: digne-geosite.dat
       DAVOYAN_LEGACY_INPUT_FILE: davoyan-category-ru-legacy.txt

@@ -19,7 +19,6 @@ const (
 	argGrimbird
 	argMvrvntn
 	argYularzhi
-	argVpnyasha
 	argKirill
 	argDigne
 	argDavoyan
@@ -34,7 +33,7 @@ const (
 	buildArgCount
 )
 
-const buildUsage = "usage: %s build runetfreedom.dat hydra.dat grimbird.dat mvrvntn.dat yularzhi.dat vpnyasha.dat kirill.dat digne.dat davoyan-legacy.txt selected.txt hydra_append.txt local-ru.txt local-block.txt w1zardz-ru-direct.txt kyoresuas-ru-standard-domains.txt new-positive-report.txt output.dat\n"
+const buildUsage = "usage: %s build runetfreedom.dat hydra.dat grimbird.dat mvrvntn.dat yularzhi.dat kirill.dat digne.dat davoyan-legacy.txt selected.txt hydra_append.txt local-ru.txt local-block.txt w1zardz-ru-direct.txt kyoresuas-ru-standard-domains.txt new-positive-report.txt output.dat\n"
 
 const defaultMinRURules = 800
 
@@ -382,7 +381,6 @@ func runBuild(args []string) {
 		{"grimbird", args[argGrimbird]},
 		{"mvrvntn", args[argMvrvntn]},
 		{"yularzhi", args[argYularzhi]},
-		{"vpnyasha", args[argVpnyasha]},
 		{"kirill", args[argKirill]},
 		{"digne", args[argDigne]},
 	}
