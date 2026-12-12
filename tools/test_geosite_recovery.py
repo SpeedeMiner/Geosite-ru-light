@@ -189,9 +189,16 @@ class ArchiveTests(unittest.TestCase):
         manifest.write_bytes(valid)
         row = self.lock["sources"][0]
         (store / "objects" / row["sha256"]).write_bytes(b"x" * row["size"])
-        with self.assertRaisesRegex(ValueError, "SHA-256 mismatch"):
-            self.resolve(store=store)
+        with patch("locked_geosite_inputs.diagnostic") as diag:
+            with self.assertRaisesRegex(ValueError, "SHA-256 mismatch"):
+                self.resolve(store=store)
+            diag.assert_called_once_with(row, "durable_storage", "checksum_mismatch", mode="locked")
         self.assertFalse(Path("input.txt").exists())
+        (store / "objects" / row["sha256"]).unlink()
+        with patch("locked_geosite_inputs.diagnostic") as diag:
+            with self.assertRaisesRegex(ValueError, "missing durable object"):
+                self.resolve(store=store)
+            diag.assert_called_once_with(row, "durable_storage", "archive_invalid", mode="locked")
 
     def test_present_snapshot_wrong_digest_is_fatal(self):
         self.make_archive()
@@ -199,9 +206,11 @@ class ArchiveTests(unittest.TestCase):
         row = self.lock["sources"][0]
         (self.dest / "inputs/input.txt").write_bytes(b"x" * row["size"])
         self.set_reviewed_cwd()
-        with patch.object(archive, "restore_store", side_effect=AssertionError("must not bypass corruption")):
+        with patch.object(archive, "restore_store", side_effect=AssertionError("must not bypass corruption")), \
+                patch("locked_geosite_inputs.diagnostic") as diag:
             with self.assertRaisesRegex(ValueError, "SHA-256 mismatch"):
                 self.resolve(snapshot=self.dest, store=self.root / "durable")
+            diag.assert_called_once_with(row, "local_snapshot", "checksum_mismatch", mode="locked")
         self.assertFalse(Path("input.txt").exists())
 
     def test_new_lock_needs_durable_readback_even_with_local_snapshot(self):
@@ -215,6 +224,32 @@ class ArchiveTests(unittest.TestCase):
         with self.assertRaisesRegex(FileNotFoundError, "durable snapshot missing"):
             self.resolve(snapshot=self.dest, store=store, require_durable=True)
         self.assertFalse(Path("input.txt").exists())
+
+    def test_store_rejects_extra_manifest_metadata(self):
+        self.make_archive()
+        store = self.root / "durable"
+        self.lock["sources"][0]["unexpected"] = "fixture-only"
+        self.lock_path.write_text(json.dumps(self.lock))
+        with self.assertRaisesRegex(ValueError, "unexpected source lock fields"):
+            archive.ingest_store(self.bundle, store, self.lock_path)
+        self.assertFalse(store.exists())
+
+    def test_git_fetch_failure_distinguishes_missing_revision_from_repository(self):
+        from locked_geosite_inputs import checkout_pinned_tree, v2fly_row
+        from fetch_geosite_sources import TransferError, transfer_reason
+        for status in (0, 404, 503):
+            with patch("locked_geosite_inputs.subprocess.run",
+                       side_effect=[None, subprocess.CalledProcessError(128, ["git", "fetch"])]), \
+                    patch("locked_geosite_inputs.public_http_status", return_value=status):
+                with self.assertRaises(TransferError) as caught:
+                    checkout_pinned_tree(self.lock, self.root/"not-created")
+            row = v2fly_row(self.lock)
+            with patch("fetch_geosite_sources.public_http_status", return_value=200):
+                self.assertEqual(transfer_reason(caught.exception, row),
+                                 {0:"network_failure", 404:"http_404", 503:"http_failure"}[status])
+            if status == 404:
+                with patch("fetch_geosite_sources.public_http_status", return_value=404):
+                    self.assertEqual(transfer_reason(caught.exception, row), "upstream_unavailable")
 
     def test_capacity_limit_and_corrupt_archive_no_manifest(self):
         self.make_archive()

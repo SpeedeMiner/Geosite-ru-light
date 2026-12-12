@@ -264,12 +264,24 @@ jobs:
         env:
           GEOSITE_DURABLE_INPUT_DIR: ${{ vars.GEOSITE_DURABLE_INPUT_DIR }}
           GEOSITE_INPUT_DIAGNOSTICS: ${{ runner.temp }}/geosite-input-diagnostics.jsonl
+          PUSH_BEFORE: ${{ github.event.before }}
         run: |
           set -euo pipefail
           args=()
+          base=""
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
             git rev-parse --verify HEAD^2 >/dev/null
-            if git diff --quiet HEAD^1 HEAD -- data/geosite-inputs.lock.json; then
+            base="$(git rev-parse HEAD^1)"
+          elif [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            [[ "$PUSH_BEFORE" =~ ^[0-9a-f]{40}$ && "$PUSH_BEFORE" != 0000000000000000000000000000000000000000 ]]
+            if ! git cat-file -e "$PUSH_BEFORE^{commit}"; then
+              git fetch --no-tags --depth=1 origin "$PUSH_BEFORE"
+              test "$(git rev-parse FETCH_HEAD)" = "$PUSH_BEFORE"
+            fi
+            base="$PUSH_BEFORE"
+          fi
+          if [[ -n "$base" ]]; then
+            if git diff --quiet "$base" HEAD -- data/geosite-inputs.lock.json; then
               :
             else
               rc=$?
@@ -689,6 +701,23 @@ jobs:
           args=()
           if [[ "$COMPARE_FORMATS" == true ]]; then args+=(--compare-sequential); fi
           bash tools/build_geosite_mrs.sh --dat "$OUTPUT_FILE" "${args[@]}"
+
+      - name: Rehearse current locked CAS and full no-op promotion (read-only)
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'feat/durable-locked-input-storage'
+        timeout-minutes: 12
+        run: |
+          set -euo pipefail
+          python3 tools/verify_numbered_geosite_recovery.py rehearse-current-cas \
+            /tmp/geosite-ru-released.dat /tmp/geosite-ru-release-floor.dat "$RUNNER_TEMP/geosite-cas-rehearsal.json"
+
+      - name: Retain read-only CAS rehearsal receipt
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'feat/durable-locked-input-storage' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: geosite-cas-rehearsal-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/geosite-cas-rehearsal.json
+          if-no-files-found: error
+          retention-days: 30
 
       - name: Verify numbered release recovery
         id: numbered_recovery

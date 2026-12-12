@@ -10,7 +10,8 @@ import subprocess
 import tempfile
 from urllib.parse import urlsplit
 
-from fetch_geosite_sources import Source, curl, digest, sources, diagnostic, transfer_reason, public_http_status, TransferError
+from fetch_geosite_sources import (Source, curl, digest, sources, diagnostic, transfer_reason,
+                                   public_http_status, TransferError, SnapshotMissing, SnapshotIntegrityError)
 
 LOCK = Path("data/geosite-inputs.lock.json")
 REPORT = Path("geosite_RU_inputs.json")
@@ -20,18 +21,6 @@ MAX_SIZE = 128 * 1024 * 1024
 def require(condition, message):
     if not condition:
         raise ValueError(message)
-
-
-class SnapshotMissing(FileNotFoundError):
-    """Only the absent store or absent exact-lock manifest is a cache miss."""
-
-
-class SnapshotIntegrityError(ValueError):
-    """Bind a validation failure to its reviewed source, not the entire tree."""
-    def __init__(self, row, reason, message):
-        self.row = row
-        self.reason = reason
-        super().__init__(message)
 
 
 def v2fly_row(lock):

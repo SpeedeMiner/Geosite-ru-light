@@ -375,7 +375,7 @@ def validation_test_env(env):
     return test_env
 
 
-def validate_build(root,rolling,floor,manifest):
+def validate_build(root,rolling,floor,manifest,*,require_durable=False):
     env=dict(os.environ, GOWORK="off", GOTOOLCHAIN="local",
              RU_APPROVED_MANIFEST=str(root/APPROVED),RU_SUPPRESSED_ROOTS_REPORT="geosite_RU_suppressed_roots.tsv",
              GEOSITE_ROUTING_ASSERTIONS=str(root/"tests/routing_assertions.yaml"))
@@ -385,7 +385,10 @@ def validate_build(root,rolling,floor,manifest):
     env["CATEGORY_FILE"]="geosite_RU_categories.txt"
     env["HYDRA_APPEND_FILE"]="geosite_RU_hydra_appended_categories.txt"
     env["NEW_SOURCES_REPORT_FILE"]="geosite_RU_new_sources.txt"
-    command(["python3","tools/locked_geosite_inputs.py","prepare-reviewed"],root,env,600)
+    args=["python3","tools/locked_geosite_inputs.py","prepare-reviewed"]
+    if require_durable:
+        args.append("--require-durable")
+    command(args,root,env,600)
     test_env = validation_test_env(env)
     command(["python3","-m","unittest","discover","-s","tools","-p","test_*.py"],root,test_env)
     command(["go","test","./..."],root,test_env)

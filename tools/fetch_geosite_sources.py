@@ -47,6 +47,18 @@ def digest(path):
         return file_digest(f, "sha256").hexdigest()
 
 
+class SnapshotMissing(FileNotFoundError):
+    """Only the absent store or absent exact-lock manifest is a cache miss."""
+
+
+class SnapshotIntegrityError(ValueError):
+    """Bind a validation failure to its reviewed source, not the entire tree."""
+    def __init__(self, row, reason, message):
+        self.row = row
+        self.reason = reason
+        super().__init__(message)
+
+
 class TransferError(subprocess.SubprocessError):
     def __init__(self, exit_code, status):
         self.exit_code = exit_code
