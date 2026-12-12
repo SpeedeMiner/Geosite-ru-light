@@ -1,5 +1,26 @@
 {
   "core_snapshots": {
+    "2721d78d108efff539e616211f34080bbfc3cee3cdfb1458d591614d35eca9dd": {
+      "assets": {
+        "geoip_RU_company_asn_core_bgp_prefixes.txt": {
+          "id": 869897782,
+          "sha256": "090de7840fb62f216568b0a7fcd49d58c3cc6ef805327f4ae3ea4f2acd7a39ae",
+          "size": 16574,
+          "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asn_core_bgp_prefixes.txt"
+        },
+        "geoip_RU_company_asn_policy.tsv": {
+          "id": 869897787,
+          "sha256": "e5652c877087f84fef813554f384995d55abcefcbe54eb0c53a4eb44262e9a39",
+          "size": 25797,
+          "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asn_policy.tsv"
+        }
+      },
+      "release_id": 443012073,
+      "repository": "SpeedeMiner/Geoip-ru-server",
+      "tag": "latest-geoip-client-v41",
+      "validated_core_prefixes": 604,
+      "validated_policy_asns": 275
+    },
     "407754f015b26b514fca2c09d6c076662d1b63bf2652b422605c379719bc4321": {
       "assets": {
         "geoip_RU_company_asn_core_bgp_prefixes.txt": {
@@ -128,32 +149,29 @@
     }
   },
   "encoding": "core-snapshot-sha256-v1",
-  "logical_sha256": "5ed507c3d5a2efafab400c3d761670104705d20e0e18659caf111f9805f9d47c",
+  "logical_sha256": "9a9b0064d942c0386ac00a991ddc89e81ab685ade4e23ae675c94feed6d607a6",
   "schema_version": 3,
   "state": {
     "daily_plan": {
       "candidates": [
-        "100kwt.com",
-        "12storeez.com",
-        "1440.space",
-        "1cgs.net",
-        "1mice.online",
-        "1pt.com",
-        "2026.transweek.digital",
-        "25-7.pro",
-        "3d-made.com",
-        "fcm-xmpp.googleapis.com",
-        "fishki.net",
-        "match.tv",
-        "nspk.com",
-        "partners.yadro.com",
+        "4.ipquail.com",
+        "4.wsmdn.top",
+        "43brands.com",
+        "4gameforum.com",
+        "6.ipquail.com",
+        "6.wsmdn.top",
+        "7-odejek.com",
+        "7winds.mobi",
+        "86.license5.ispsystem.com",
         "payzonaecom.com",
-        "tpay.me",
-        "users.hassle.online",
-        "wb.tech",
-        "web-cabinet-online.com"
+        "peers.tv",
+        "service-account-online.com",
+        "variti.net",
+        "vk-cdn.com",
+        "web-cabinet-online.com",
+        "yandex.am"
       ],
-      "cycle_key": "2026-12-11"
+      "cycle_key": "2026-12-12"
     },
     "domains": {
       "100kwt.com": {
@@ -1415,6 +1433,630 @@
           }
         ]
       },
+      "4.ipquail.com": {
+        "consecutive_failure_cycles": 0,
+        "consecutive_prohibited_cycles": 0,
+        "consecutive_success_cycles": 1,
+        "cycle_key": "2026-12-12",
+        "domain": "4.ipquail.com",
+        "first_seen_at": "2026-12-12T13:29:19.121178+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "published_parking",
+        "last_asns": [
+          "15468",
+          "33991"
+        ],
+        "last_checked_at": "2026-12-12T13:32:28+00:00",
+        "last_run_id": "48979729442",
+        "last_status": "ALIVE_RU",
+        "previous_daily_cycle": {},
+        "published_rule": true,
+        "quarantine_status": "active",
+        "rule_type": "full:",
+        "source": "published_parking",
+        "success_receipts": [
+          {
+            "asns": {
+              "15468": {
+                "dns": true,
+                "error": null,
+                "exit_ip": "94.242.168.40",
+                "final_host": "4.ipquail.com",
+                "first_tls_trust_store": "system",
+                "http": 200,
+                "ip": "192.160.102.93",
+                "reason": "verified_nonempty_content",
+                "ru_core": false,
+                "sha256": "b3a989cecd6f2f1fd4e36e4c1234a1575850c431b35798039ed71ed34e80381d",
+                "tls": true,
+                "tls_trust_store": "system",
+                "verdict": "ALIVE_RU"
+              },
+              "33991": {
+                "dns": true,
+                "error": null,
+                "exit_ip": "188.0.28.248",
+                "final_host": "4.ipquail.com",
+                "first_tls_trust_store": "system",
+                "http": 200,
+                "ip": "192.160.102.93",
+                "reason": "verified_nonempty_content",
+                "ru_core": false,
+                "sha256": "9d1dcb8c57906642dfb5cdd7ed53acfccc0acef6e31b52662fa5ab44aff352d7",
+                "tls": true,
+                "tls_trust_store": "system",
+                "verdict": "ALIVE_RU"
+              }
+            },
+            "checked_at": "2026-12-12T13:32:28+00:00",
+            "core_snapshot": {
+              "$core_snapshot_sha256": "2721d78d108efff539e616211f34080bbfc3cee3cdfb1458d591614d35eca9dd"
+            },
+            "cycle_key": "2026-12-12",
+            "early_rehearsal": false,
+            "reasons": [],
+            "research": null,
+            "run_id": "48979729442",
+            "source_sha": "d0898ba83de95c3ddfb54673baae5a25722e1835",
+            "verdict": "ALIVE_RU"
+          }
+        ]
+      },
+      "4.wsmdn.top": {
+        "consecutive_failure_cycles": 0,
+        "consecutive_prohibited_cycles": 0,
+        "consecutive_success_cycles": 1,
+        "cycle_key": "2026-12-12",
+        "domain": "4.wsmdn.top",
+        "first_seen_at": "2026-12-12T13:29:19.121178+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "published_parking",
+        "last_asns": [
+          "15468",
+          "33991"
+        ],
+        "last_checked_at": "2026-12-12T13:32:28+00:00",
+        "last_run_id": "48979729442",
+        "last_status": "ALIVE_RU",
+        "previous_daily_cycle": {},
+        "published_rule": true,
+        "quarantine_status": "active",
+        "rule_type": "full:",
+        "source": "published_parking",
+        "success_receipts": [
+          {
+            "asns": {
+              "15468": {
+                "dns": true,
+                "error": null,
+                "exit_ip": "94.242.168.40",
+                "final_host": "4.wsmdn.top",
+                "first_tls_trust_store": "system",
+                "http": 200,
+                "ip": "43.174.246.48",
+                "reason": "verified_nonempty_content",
+                "ru_core": false,
+                "sha256": "7d3a5ac1393064bdc46b9ed18c294bee0701e1aa70e7f77a677ab86e913fb97d",
+                "tls": true,
+                "tls_trust_store": "system",
+                "verdict": "ALIVE_RU"
+              },
+              "33991": {
+                "dns": true,
+                "error": null,
+                "exit_ip": "188.0.28.248",
+                "final_host": "4.wsmdn.top",
+                "first_tls_trust_store": "system",
+                "http": 200,
+                "ip": "43.174.246.48",
+                "reason": "verified_nonempty_content",
+                "ru_core": false,
+                "sha256": "673f2233c83a9c25395e4d113deae4df51c4486f76c05d0a866119ff114dc505",
+                "tls": true,
+                "tls_trust_store": "system",
+                "verdict": "ALIVE_RU"
+              }
+            },
+            "checked_at": "2026-12-12T13:32:28+00:00",
+            "core_snapshot": {
+              "$core_snapshot_sha256": "2721d78d108efff539e616211f34080bbfc3cee3cdfb1458d591614d35eca9dd"
+            },
+            "cycle_key": "2026-12-12",
+            "early_rehearsal": false,
+            "reasons": [],
+            "research": null,
+            "run_id": "48979729442",
+            "source_sha": "d0898ba83de95c3ddfb54673baae5a25722e1835",
+            "verdict": "ALIVE_RU"
+          }
+        ]
+      },
+      "43brands.com": {
+        "consecutive_failure_cycles": 0,
+        "consecutive_prohibited_cycles": 0,
+        "consecutive_success_cycles": 1,
+        "cycle_key": "2026-12-12",
+        "domain": "43brands.com",
+        "first_seen_at": "2026-12-12T13:29:19.121178+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "published_parking",
+        "last_asns": [
+          "15468",
+          "33991"
+        ],
+        "last_checked_at": "2026-12-12T13:32:28+00:00",
+        "last_run_id": "48979729442",
+        "last_status": "ALIVE_RU",
+        "previous_daily_cycle": {},
+        "published_rule": true,
+        "quarantine_status": "active",
+        "rule_type": "full:",
+        "source": "published_parking",
+        "success_receipts": [
+          {
+            "asns": {
+              "15468": {
+                "dns": true,
+                "error": null,
+                "exit_ip": "94.242.168.40",
+                "final_host": "43brands.com",
+                "first_tls_trust_store": "system",
+                "http": 200,
+                "ip": "176.57.66.112",
+                "reason": "verified_nonempty_content",
+                "ru_core": false,
+                "sha256": "6b2d0159e40966a52cd2a726de33a0cdbf0ac3a5445b81b6b4808d0a914b976d",
+                "tls": true,
+                "tls_trust_store": "system",
+                "verdict": "ALIVE_RU"
+              },
+              "33991": {
+                "dns": true,
+                "error": null,
+                "exit_ip": "188.0.28.248",
+                "final_host": "43brands.com",
+                "first_tls_trust_store": "system",
+                "http": 200,
+                "ip": "176.57.66.112",
+                "reason": "verified_nonempty_content",
+                "ru_core": false,
+                "sha256": "f4174271247605873c0b13a7fd7e95309e3d034c9106c55873ec525f32b7eae1",
+                "tls": true,
+                "tls_trust_store": "system",
+                "verdict": "ALIVE_RU"
+              }
+            },
+            "checked_at": "2026-12-12T13:32:28+00:00",
+            "core_snapshot": {
+              "$core_snapshot_sha256": "2721d78d108efff539e616211f34080bbfc3cee3cdfb1458d591614d35eca9dd"
+            },
+            "cycle_key": "2026-12-12",
+            "early_rehearsal": false,
+            "reasons": [],
+            "research": null,
+            "run_id": "48979729442",
+            "source_sha": "d0898ba83de95c3ddfb54673baae5a25722e1835",
+            "verdict": "ALIVE_RU"
+          }
+        ]
+      },
+      "4gameforum.com": {
+        "consecutive_failure_cycles": 0,
+        "consecutive_prohibited_cycles": 0,
+        "consecutive_success_cycles": 1,
+        "cycle_key": "2026-12-12",
+        "domain": "4gameforum.com",
+        "first_seen_at": "2026-12-12T13:29:19.121178+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "published_parking",
+        "last_asns": [
+          "15468",
+          "33991"
+        ],
+        "last_checked_at": "2026-12-12T13:32:28+00:00",
+        "last_run_id": "48979729442",
+        "last_status": "ALIVE_RU",
+        "previous_daily_cycle": {},
+        "published_rule": true,
+        "quarantine_status": "active",
+        "rule_type": "full:",
+        "source": "published_parking",
+        "success_receipts": [
+          {
+            "asns": {
+              "15468": {
+                "dns": true,
+                "error": null,
+                "exit_ip": "94.242.168.40",
+                "final_host": "4gameforum.com",
+                "first_tls_trust_store": "system",
+                "http": 200,
+                "ip": "109.105.145.21",
+                "reason": "verified_nonempty_content",
+                "ru_core": false,
+                "sha256": "1f13ad523f6456b21486f8f7a4b81a2332909295b71c88fe8e2b8d2e6657f05e",
+                "tls": true,
+                "tls_trust_store": "system",
+                "verdict": "ALIVE_RU"
+              },
+              "33991": {
+                "dns": true,
+                "error": null,
+                "exit_ip": "188.0.28.248",
+                "final_host": "4gameforum.com",
+                "first_tls_trust_store": "system",
+                "http": 200,
+                "ip": "109.105.145.21",
+                "reason": "verified_nonempty_content",
+                "ru_core": false,
+                "sha256": "fc2b417721b6006c5c28ef459c04076b52e2105752d69c3888050ff37b21bb42",
+                "tls": true,
+                "tls_trust_store": "system",
+                "verdict": "ALIVE_RU"
+              }
+            },
+            "checked_at": "2026-12-12T13:32:28+00:00",
+            "core_snapshot": {
+              "$core_snapshot_sha256": "2721d78d108efff539e616211f34080bbfc3cee3cdfb1458d591614d35eca9dd"
+            },
+            "cycle_key": "2026-12-12",
+            "early_rehearsal": false,
+            "reasons": [],
+            "research": null,
+            "run_id": "48979729442",
+            "source_sha": "d0898ba83de95c3ddfb54673baae5a25722e1835",
+            "verdict": "ALIVE_RU"
+          }
+        ]
+      },
+      "6.ipquail.com": {
+        "consecutive_failure_cycles": 1,
+        "consecutive_prohibited_cycles": 0,
+        "consecutive_success_cycles": 0,
+        "cycle_key": "2026-12-12",
+        "domain": "6.ipquail.com",
+        "failure_receipts": [
+          {
+            "asns": {
+              "15468": {
+                "dns": false,
+                "error": "tcp_error",
+                "exit_ip": "94.242.168.40",
+                "final_host": "6.ipquail.com",
+                "http": null,
+                "ip": null,
+                "reason": "tcp_error",
+                "ru_core": false,
+                "sha256": "f57be199aeb87cc78634b80079c32fbc3b1b76a8361bbf0b2f88cf5097d0f9c2",
+                "tls": false,
+                "tls_trust_store": null,
+                "verdict": "UNKNOWN"
+              },
+              "33991": {
+                "dns": false,
+                "error": "tcp_error",
+                "exit_ip": "188.0.28.248",
+                "final_host": "6.ipquail.com",
+                "http": null,
+                "ip": null,
+                "reason": "tcp_error",
+                "ru_core": false,
+                "sha256": "085eafe93cec604108f6a290fd0319b4affe203cbb4dcaaa0dea8106a72c7fe1",
+                "tls": false,
+                "tls_trust_store": null,
+                "verdict": "UNKNOWN"
+              }
+            },
+            "checked_at": "2026-12-12T13:32:28+00:00",
+            "core_snapshot": {
+              "$core_snapshot_sha256": "2721d78d108efff539e616211f34080bbfc3cee3cdfb1458d591614d35eca9dd"
+            },
+            "cycle_key": "2026-12-12",
+            "early_rehearsal": false,
+            "reasons": [],
+            "research": null,
+            "run_id": "48979729442",
+            "source_sha": "d0898ba83de95c3ddfb54673baae5a25722e1835",
+            "verdict": "UNKNOWN"
+          }
+        ],
+        "first_seen_at": "2026-12-12T13:29:19.121178+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "published_parking",
+        "last_asns": [
+          "15468",
+          "33991"
+        ],
+        "last_checked_at": "2026-12-12T13:32:28+00:00",
+        "last_run_id": "48979729442",
+        "last_status": "UNKNOWN",
+        "next_check_after": "2026-12-15",
+        "previous_daily_cycle": {},
+        "published_rule": true,
+        "quarantine_status": "quarantined",
+        "rule_type": "full:",
+        "source": "published_parking",
+        "vpn_failure_kind": "stable",
+        "vpn_stability": 1
+      },
+      "6.wsmdn.top": {
+        "consecutive_failure_cycles": 1,
+        "consecutive_prohibited_cycles": 0,
+        "consecutive_success_cycles": 0,
+        "cycle_key": "2026-12-12",
+        "domain": "6.wsmdn.top",
+        "failure_receipts": [
+          {
+            "asns": {
+              "15468": {
+                "dns": false,
+                "error": "tcp_error",
+                "exit_ip": "94.242.168.40",
+                "final_host": "6.wsmdn.top",
+                "http": null,
+                "ip": null,
+                "reason": "tcp_error",
+                "ru_core": false,
+                "sha256": "e7deed05bb0afdc2de05df330517d7aa0b401aa25055e6913f39405adfafe65e",
+                "tls": false,
+                "tls_trust_store": null,
+                "verdict": "UNKNOWN"
+              },
+              "33991": {
+                "dns": false,
+                "error": "tcp_error",
+                "exit_ip": "188.0.28.248",
+                "final_host": "6.wsmdn.top",
+                "http": null,
+                "ip": null,
+                "reason": "tcp_error",
+                "ru_core": false,
+                "sha256": "2a33eacc399dba8cf3f16cf0992bd9911154087a163504569c48f99336b1edc4",
+                "tls": false,
+                "tls_trust_store": null,
+                "verdict": "UNKNOWN"
+              }
+            },
+            "checked_at": "2026-12-12T13:32:28+00:00",
+            "core_snapshot": {
+              "$core_snapshot_sha256": "2721d78d108efff539e616211f34080bbfc3cee3cdfb1458d591614d35eca9dd"
+            },
+            "cycle_key": "2026-12-12",
+            "early_rehearsal": false,
+            "reasons": [],
+            "research": null,
+            "run_id": "48979729442",
+            "source_sha": "d0898ba83de95c3ddfb54673baae5a25722e1835",
+            "verdict": "UNKNOWN"
+          }
+        ],
+        "first_seen_at": "2026-12-12T13:29:19.121178+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "published_parking",
+        "last_asns": [
+          "15468",
+          "33991"
+        ],
+        "last_checked_at": "2026-12-12T13:32:28+00:00",
+        "last_run_id": "48979729442",
+        "last_status": "UNKNOWN",
+        "next_check_after": "2026-12-15",
+        "previous_daily_cycle": {},
+        "published_rule": true,
+        "quarantine_status": "quarantined",
+        "rule_type": "full:",
+        "source": "published_parking",
+        "vpn_failure_kind": "stable",
+        "vpn_stability": 1
+      },
+      "7-odejek.com": {
+        "consecutive_failure_cycles": 0,
+        "consecutive_prohibited_cycles": 0,
+        "consecutive_success_cycles": 1,
+        "cycle_key": "2026-12-12",
+        "domain": "7-odejek.com",
+        "first_seen_at": "2026-12-12T13:29:19.121178+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "published_parking",
+        "last_asns": [
+          "15468",
+          "33991"
+        ],
+        "last_checked_at": "2026-12-12T13:32:28+00:00",
+        "last_run_id": "48979729442",
+        "last_status": "ALIVE_RU",
+        "previous_daily_cycle": {},
+        "published_rule": true,
+        "quarantine_status": "active",
+        "rule_type": "full:",
+        "source": "published_parking",
+        "success_receipts": [
+          {
+            "asns": {
+              "15468": {
+                "dns": true,
+                "error": null,
+                "exit_ip": "94.242.168.40",
+                "final_host": "7-odejek.com",
+                "first_tls_trust_store": "system",
+                "http": 200,
+                "ip": "37.140.197.127",
+                "reason": "verified_nonempty_content",
+                "ru_core": false,
+                "sha256": "ceb39283f4a4967cb4d5f1d6b2bf079d90dec6e6f39b9f07fc9c87e04c379d5f",
+                "tls": true,
+                "tls_trust_store": "system",
+                "verdict": "ALIVE_RU"
+              },
+              "33991": {
+                "dns": true,
+                "error": null,
+                "exit_ip": "188.0.28.248",
+                "final_host": "7-odejek.com",
+                "first_tls_trust_store": "system",
+                "http": 200,
+                "ip": "37.140.197.127",
+                "reason": "verified_nonempty_content",
+                "ru_core": false,
+                "sha256": "cde244125e1f8c221f2c9d6bae031e9a85ffdf63a6b76e7d8a6f4bece2c1fe0f",
+                "tls": true,
+                "tls_trust_store": "system",
+                "verdict": "ALIVE_RU"
+              }
+            },
+            "checked_at": "2026-12-12T13:32:28+00:00",
+            "core_snapshot": {
+              "$core_snapshot_sha256": "2721d78d108efff539e616211f34080bbfc3cee3cdfb1458d591614d35eca9dd"
+            },
+            "cycle_key": "2026-12-12",
+            "early_rehearsal": false,
+            "reasons": [],
+            "research": null,
+            "run_id": "48979729442",
+            "source_sha": "d0898ba83de95c3ddfb54673baae5a25722e1835",
+            "verdict": "ALIVE_RU"
+          }
+        ]
+      },
+      "7winds.mobi": {
+        "consecutive_failure_cycles": 0,
+        "consecutive_prohibited_cycles": 0,
+        "consecutive_success_cycles": 1,
+        "cycle_key": "2026-12-12",
+        "domain": "7winds.mobi",
+        "first_seen_at": "2026-12-12T13:29:19.121178+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "published_parking",
+        "last_asns": [
+          "15468",
+          "33991"
+        ],
+        "last_checked_at": "2026-12-12T13:32:28+00:00",
+        "last_run_id": "48979729442",
+        "last_status": "ALIVE_RU",
+        "previous_daily_cycle": {},
+        "published_rule": true,
+        "quarantine_status": "active",
+        "rule_type": "full:",
+        "source": "published_parking",
+        "success_receipts": [
+          {
+            "asns": {
+              "15468": {
+                "dns": true,
+                "error": null,
+                "exit_ip": "94.242.168.40",
+                "final_host": "7winds.mobi",
+                "first_tls_trust_store": "system",
+                "http": 200,
+                "ip": "176.57.66.199",
+                "reason": "verified_nonempty_content",
+                "ru_core": false,
+                "sha256": "dc95a872f82b41323ae90598a31bc58dd412f1db938a11eaf312c13b48ee21c3",
+                "tls": true,
+                "tls_trust_store": "system",
+                "verdict": "ALIVE_RU"
+              },
+              "33991": {
+                "dns": true,
+                "error": null,
+                "exit_ip": "188.0.28.248",
+                "final_host": "7winds.mobi",
+                "first_tls_trust_store": "system",
+                "http": 200,
+                "ip": "176.57.66.199",
+                "reason": "verified_nonempty_content",
+                "ru_core": false,
+                "sha256": "d3fa4250e1b21b05b349658abe1c541be11e71e9fecb03920ceb858a4551536e",
+                "tls": true,
+                "tls_trust_store": "system",
+                "verdict": "ALIVE_RU"
+              }
+            },
+            "checked_at": "2026-12-12T13:32:28+00:00",
+            "core_snapshot": {
+              "$core_snapshot_sha256": "2721d78d108efff539e616211f34080bbfc3cee3cdfb1458d591614d35eca9dd"
+            },
+            "cycle_key": "2026-12-12",
+            "early_rehearsal": false,
+            "reasons": [],
+            "research": null,
+            "run_id": "48979729442",
+            "source_sha": "d0898ba83de95c3ddfb54673baae5a25722e1835",
+            "verdict": "ALIVE_RU"
+          }
+        ]
+      },
+      "86.license5.ispsystem.com": {
+        "consecutive_failure_cycles": 0,
+        "consecutive_prohibited_cycles": 1,
+        "consecutive_success_cycles": 0,
+        "cycle_key": "2026-12-12",
+        "domain": "86.license5.ispsystem.com",
+        "first_seen_at": "2026-12-12T13:29:19.121178+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "published_parking",
+        "last_asns": [
+          "15468",
+          "33991"
+        ],
+        "last_checked_at": "2026-12-12T13:32:28+00:00",
+        "last_run_id": "48979729442",
+        "last_status": "HTTPS_INVALID",
+        "next_check_after": "2026-12-15",
+        "previous_daily_cycle": {},
+        "prohibited_receipts": [
+          {
+            "asns": {
+              "15468": {
+                "dns": true,
+                "error": "tls_cert_invalid",
+                "exit_ip": "94.242.168.40",
+                "final_host": "86.license5.ispsystem.com",
+                "http": null,
+                "ip": "212.109.222.143",
+                "reason": "tls_cert_invalid",
+                "ru_core": false,
+                "sha256": "50836492602d9ed6a29dca3409b64d4a2138e850469feb160abd48437741bcc1",
+                "tls": false,
+                "tls_trust_store": null,
+                "verdict": "HTTPS_INVALID"
+              },
+              "33991": {
+                "dns": true,
+                "error": "tls_cert_invalid",
+                "exit_ip": "188.0.28.248",
+                "final_host": "86.license5.ispsystem.com",
+                "http": null,
+                "ip": "212.109.222.143",
+                "reason": "tls_cert_invalid",
+                "ru_core": false,
+                "sha256": "6f632840db8c2a72cc4741cc248645bdd9aba564f18e319b191d749d9ec4591c",
+                "tls": false,
+                "tls_trust_store": null,
+                "verdict": "HTTPS_INVALID"
+              }
+            },
+            "checked_at": "2026-12-12T13:32:28+00:00",
+            "core_snapshot": {
+              "$core_snapshot_sha256": "2721d78d108efff539e616211f34080bbfc3cee3cdfb1458d591614d35eca9dd"
+            },
+            "cycle_key": "2026-12-12",
+            "early_rehearsal": false,
+            "reasons": [],
+            "research": null,
+            "run_id": "48979729442",
+            "source_sha": "d0898ba83de95c3ddfb54673baae5a25722e1835",
+            "verdict": "HTTPS_INVALID"
+          }
+        ],
+        "published_rule": true,
+        "quarantine_status": "quarantined",
+        "rule_type": "full:",
+        "source": "published_parking",
+        "vpn_failure_kind": "stable",
+        "vpn_stability": 1
+      },
       "absolutbank.com": {
         "consecutive_failure_cycles": 0,
         "consecutive_prohibited_cycles": 0,
@@ -1479,6 +2121,75 @@
             "reasons": [],
             "research": null,
             "run_id": "48791275718",
+            "source_sha": "d0898ba83de95c3ddfb54673baae5a25722e1835",
+            "verdict": "ALIVE_RU"
+          }
+        ]
+      },
+      "addr.dev": {
+        "consecutive_failure_cycles": 0,
+        "consecutive_prohibited_cycles": 0,
+        "consecutive_success_cycles": 1,
+        "cycle_key": "2026-12-12",
+        "domain": "addr.dev",
+        "first_seen_at": "2026-12-12T13:32:28+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "unknown_rotation",
+        "last_asns": [
+          "15468",
+          "33991"
+        ],
+        "last_checked_at": "2026-12-12T13:32:28+00:00",
+        "last_run_id": "48979729442",
+        "last_status": "ALIVE_RU",
+        "previous_daily_cycle": {},
+        "published_rule": true,
+        "quarantine_status": "active",
+        "rule_type": "domain:",
+        "source": "unknown_rotation",
+        "success_receipts": [
+          {
+            "asns": {
+              "15468": {
+                "dns": true,
+                "error": null,
+                "exit_ip": "94.242.168.40",
+                "final_host": "addr.dev",
+                "first_tls_trust_store": "system",
+                "http": 200,
+                "ip": "93.95.230.175",
+                "reason": "verified_nonempty_content",
+                "ru_core": false,
+                "sha256": "949bbe0379ede959bd1a38171f0a2eca9ca7d6ac8b2de472347a610f9d293dee",
+                "tls": true,
+                "tls_trust_store": "system",
+                "verdict": "ALIVE_RU"
+              },
+              "33991": {
+                "dns": true,
+                "error": null,
+                "exit_ip": "188.0.28.248",
+                "final_host": "addr.dev",
+                "first_tls_trust_store": "system",
+                "http": 200,
+                "ip": "93.95.230.175",
+                "reason": "verified_nonempty_content",
+                "ru_core": false,
+                "sha256": "ffe28e0520a2b0b7daa9e8f2cfcdfbab546a4fc3b57e3346154ca74e394e3023",
+                "tls": true,
+                "tls_trust_store": "system",
+                "verdict": "ALIVE_RU"
+              }
+            },
+            "checked_at": "2026-12-12T13:32:28+00:00",
+            "core_snapshot": {
+              "$core_snapshot_sha256": "2721d78d108efff539e616211f34080bbfc3cee3cdfb1458d591614d35eca9dd"
+            },
+            "cycle_key": "2026-12-12",
+            "early_rehearsal": false,
+            "reasons": [],
+            "research": null,
+            "run_id": "48979729442",
             "source_sha": "d0898ba83de95c3ddfb54673baae5a25722e1835",
             "verdict": "ALIVE_RU"
           }
@@ -2102,6 +2813,76 @@
         "last_status": "UNKNOWN",
         "next_check_after": "2026-12-14",
         "previous_daily_cycle": {},
+        "published_rule": true,
+        "quarantine_status": "quarantined",
+        "rule_type": "domain:",
+        "source": "unknown_rotation",
+        "vpn_failure_kind": "stable",
+        "vpn_stability": 1
+      },
+      "alfafinance.biz": {
+        "consecutive_failure_cycles": 0,
+        "consecutive_prohibited_cycles": 1,
+        "consecutive_success_cycles": 0,
+        "cycle_key": "2026-12-12",
+        "domain": "alfafinance.biz",
+        "first_seen_at": "2026-12-12T13:32:28+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "unknown_rotation",
+        "last_asns": [
+          "15468",
+          "33991"
+        ],
+        "last_checked_at": "2026-12-12T13:32:28+00:00",
+        "last_run_id": "48979729442",
+        "last_status": "HTTPS_INVALID",
+        "next_check_after": "2026-12-15",
+        "previous_daily_cycle": {},
+        "prohibited_receipts": [
+          {
+            "asns": {
+              "15468": {
+                "dns": true,
+                "error": "tls_cert_invalid",
+                "exit_ip": "94.242.168.40",
+                "final_host": "alfafinance.biz",
+                "http": null,
+                "ip": "217.12.104.100",
+                "reason": "tls_cert_invalid",
+                "ru_core": false,
+                "sha256": "70ec1c36ab7f72d55cf97da87cf5d181b254a79ac2cbcd752ea1fc766acaab9b",
+                "tls": false,
+                "tls_trust_store": null,
+                "verdict": "HTTPS_INVALID"
+              },
+              "33991": {
+                "dns": true,
+                "error": "tls_cert_invalid",
+                "exit_ip": "188.0.28.248",
+                "final_host": "alfafinance.biz",
+                "http": null,
+                "ip": "217.12.104.100",
+                "reason": "tls_cert_invalid",
+                "ru_core": false,
+                "sha256": "b83cb3948afbd6cf4cd11db0142d2d7b7cf93ac8e4edde1377e5c3533509b2be",
+                "tls": false,
+                "tls_trust_store": null,
+                "verdict": "HTTPS_INVALID"
+              }
+            },
+            "checked_at": "2026-12-12T13:32:28+00:00",
+            "core_snapshot": {
+              "$core_snapshot_sha256": "2721d78d108efff539e616211f34080bbfc3cee3cdfb1458d591614d35eca9dd"
+            },
+            "cycle_key": "2026-12-12",
+            "early_rehearsal": false,
+            "reasons": [],
+            "research": null,
+            "run_id": "48979729442",
+            "source_sha": "d0898ba83de95c3ddfb54673baae5a25722e1835",
+            "verdict": "HTTPS_INVALID"
+          }
+        ],
         "published_rule": true,
         "quarantine_status": "quarantined",
         "rule_type": "domain:",
@@ -2945,6 +3726,75 @@
         "vpn_failure_kind": "stable",
         "vpn_stability": 1
       },
+      "apply.innopolis.university": {
+        "consecutive_failure_cycles": 0,
+        "consecutive_prohibited_cycles": 0,
+        "consecutive_success_cycles": 1,
+        "cycle_key": "2026-12-12",
+        "domain": "apply.innopolis.university",
+        "first_seen_at": "2026-12-12T13:32:28+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "unknown_rotation",
+        "last_asns": [
+          "15468",
+          "33991"
+        ],
+        "last_checked_at": "2026-12-12T13:32:28+00:00",
+        "last_run_id": "48979729442",
+        "last_status": "ALIVE_RU",
+        "previous_daily_cycle": {},
+        "published_rule": true,
+        "quarantine_status": "active",
+        "rule_type": "full:",
+        "source": "unknown_rotation",
+        "success_receipts": [
+          {
+            "asns": {
+              "15468": {
+                "dns": true,
+                "error": null,
+                "exit_ip": "94.242.168.40",
+                "final_host": "apply.innopolis.university",
+                "first_tls_trust_store": "system",
+                "http": 200,
+                "ip": "45.141.209.170",
+                "reason": "verified_nonempty_content",
+                "ru_core": false,
+                "sha256": "6571c8885b678dd5d8ec64830af9e69c08b54de52d64d73c4d657319d3d70052",
+                "tls": true,
+                "tls_trust_store": "system",
+                "verdict": "ALIVE_RU"
+              },
+              "33991": {
+                "dns": true,
+                "error": null,
+                "exit_ip": "188.0.28.248",
+                "final_host": "apply.innopolis.university",
+                "first_tls_trust_store": "system",
+                "http": 200,
+                "ip": "45.141.209.170",
+                "reason": "verified_nonempty_content",
+                "ru_core": false,
+                "sha256": "1ec363721fa598216b9505fd070895decc18548b4ad07fb66376ff0647d0980e",
+                "tls": true,
+                "tls_trust_store": "system",
+                "verdict": "ALIVE_RU"
+              }
+            },
+            "checked_at": "2026-12-12T13:32:28+00:00",
+            "core_snapshot": {
+              "$core_snapshot_sha256": "2721d78d108efff539e616211f34080bbfc3cee3cdfb1458d591614d35eca9dd"
+            },
+            "cycle_key": "2026-12-12",
+            "early_rehearsal": false,
+            "reasons": [],
+            "research": null,
+            "run_id": "48979729442",
+            "source_sha": "d0898ba83de95c3ddfb54673baae5a25722e1835",
+            "verdict": "ALIVE_RU"
+          }
+        ]
+      },
       "attachmy.com": {
         "consecutive_failure_cycles": 1,
         "consecutive_success_cycles": 0,
@@ -3521,6 +4371,73 @@
         "source": "unknown_rotation",
         "vpn_failure_kind": "temporary",
         "vpn_stability": 1
+      },
+      "beta-bank.com": {
+        "consecutive_failure_cycles": 0,
+        "consecutive_prohibited_cycles": 1,
+        "consecutive_success_cycles": 0,
+        "cycle_key": "2026-12-12",
+        "domain": "beta-bank.com",
+        "first_seen_at": "2026-12-12T13:32:28+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "unknown_rotation",
+        "last_asns": [
+          "15468",
+          "33991"
+        ],
+        "last_checked_at": "2026-12-12T13:32:28+00:00",
+        "last_run_id": "48979729442",
+        "last_status": "HTTPS_INVALID",
+        "previous_daily_cycle": {},
+        "prohibited_receipts": [
+          {
+            "asns": {
+              "15468": {
+                "dns": true,
+                "error": "tls_cert_invalid",
+                "exit_ip": "94.242.168.40",
+                "final_host": "beta-bank.com",
+                "http": null,
+                "ip": "217.12.104.100",
+                "reason": "tls_cert_invalid",
+                "ru_core": false,
+                "sha256": "e317539fcd59c764e29a1bd4699aeaf975ccd59a65932922c3c80f79929e1fae",
+                "tls": false,
+                "tls_trust_store": null,
+                "verdict": "HTTPS_INVALID"
+              },
+              "33991": {
+                "dns": false,
+                "error": "dns_timeout",
+                "exit_ip": "188.0.28.248",
+                "final_host": "beta-bank.com",
+                "http": null,
+                "ip": null,
+                "reason": "dns_timeout",
+                "ru_core": false,
+                "sha256": "e219e77836a7b0093008647e18c0e8991931b804fdca2baf51bf94f9f03c39f1",
+                "tls": false,
+                "tls_trust_store": null,
+                "verdict": "UNKNOWN"
+              }
+            },
+            "checked_at": "2026-12-12T13:32:28+00:00",
+            "core_snapshot": {
+              "$core_snapshot_sha256": "2721d78d108efff539e616211f34080bbfc3cee3cdfb1458d591614d35eca9dd"
+            },
+            "cycle_key": "2026-12-12",
+            "early_rehearsal": false,
+            "reasons": [],
+            "research": null,
+            "run_id": "48979729442",
+            "source_sha": "d0898ba83de95c3ddfb54673baae5a25722e1835",
+            "verdict": "HTTPS_INVALID"
+          }
+        ],
+        "published_rule": true,
+        "quarantine_status": "quarantined",
+        "rule_type": "domain:",
+        "source": "unknown_rotation"
       },
       "bk.mufg.jp": {
         "consecutive_failure_cycles": 1,
@@ -4267,6 +5184,76 @@
         "rule_type": "domain:",
         "source": "unknown_rotation",
         "vpn_failure_kind": "temporary",
+        "vpn_stability": 1
+      },
+      "carrot-mail.io": {
+        "consecutive_failure_cycles": 1,
+        "consecutive_prohibited_cycles": 0,
+        "consecutive_success_cycles": 0,
+        "cycle_key": "2026-12-12",
+        "domain": "carrot-mail.io",
+        "failure_receipts": [
+          {
+            "asns": {
+              "15468": {
+                "dns": false,
+                "error": "dns_no_answer",
+                "exit_ip": "94.242.168.40",
+                "final_host": "carrot-mail.io",
+                "http": null,
+                "ip": null,
+                "reason": "dns_no_answer",
+                "ru_core": false,
+                "sha256": "635942d7cf729bf51f1e9afa6ec00d89a5b637f0b1c5200632fa713c09103663",
+                "tls": false,
+                "tls_trust_store": null,
+                "verdict": "UNKNOWN"
+              },
+              "33991": {
+                "dns": false,
+                "error": "dns_no_answer",
+                "exit_ip": "188.0.28.248",
+                "final_host": "carrot-mail.io",
+                "http": null,
+                "ip": null,
+                "reason": "dns_no_answer",
+                "ru_core": false,
+                "sha256": "f4cb9159c954d7dda42dfddee66bff3c90185cc2f022605f7a0dbcc634cf69ae",
+                "tls": false,
+                "tls_trust_store": null,
+                "verdict": "UNKNOWN"
+              }
+            },
+            "checked_at": "2026-12-12T13:32:28+00:00",
+            "core_snapshot": {
+              "$core_snapshot_sha256": "2721d78d108efff539e616211f34080bbfc3cee3cdfb1458d591614d35eca9dd"
+            },
+            "cycle_key": "2026-12-12",
+            "early_rehearsal": false,
+            "reasons": [],
+            "research": null,
+            "run_id": "48979729442",
+            "source_sha": "d0898ba83de95c3ddfb54673baae5a25722e1835",
+            "verdict": "UNKNOWN"
+          }
+        ],
+        "first_seen_at": "2026-12-12T13:32:28+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "unknown_rotation",
+        "last_asns": [
+          "15468",
+          "33991"
+        ],
+        "last_checked_at": "2026-12-12T13:32:28+00:00",
+        "last_run_id": "48979729442",
+        "last_status": "UNKNOWN",
+        "next_check_after": "2026-12-15",
+        "previous_daily_cycle": {},
+        "published_rule": true,
+        "quarantine_status": "quarantined",
+        "rule_type": "domain:",
+        "source": "unknown_rotation",
+        "vpn_failure_kind": "stable",
         "vpn_stability": 1
       },
       "cdek.com": {
@@ -5816,6 +6803,76 @@
             "verdict": "ALIVE_RU"
           }
         ]
+      },
+      "dahlmessenger.com": {
+        "consecutive_failure_cycles": 1,
+        "consecutive_prohibited_cycles": 0,
+        "consecutive_success_cycles": 0,
+        "cycle_key": "2026-12-12",
+        "domain": "dahlmessenger.com",
+        "failure_receipts": [
+          {
+            "asns": {
+              "15468": {
+                "dns": false,
+                "error": "dns_error",
+                "exit_ip": "94.242.168.40",
+                "final_host": "dahlmessenger.com",
+                "http": null,
+                "ip": null,
+                "reason": "dns_error",
+                "ru_core": false,
+                "sha256": "2b64bddddd15703f145b2401d37331829037aa602256430b8090afb7038ffdb0",
+                "tls": false,
+                "tls_trust_store": null,
+                "verdict": "UNKNOWN"
+              },
+              "33991": {
+                "dns": false,
+                "error": "dns_error",
+                "exit_ip": "188.0.28.248",
+                "final_host": "dahlmessenger.com",
+                "http": null,
+                "ip": null,
+                "reason": "dns_error",
+                "ru_core": false,
+                "sha256": "7ac086fffa48e7a4c4e2b2ceba8ff7b0b7e3e8267766cac36cb3efe43f786907",
+                "tls": false,
+                "tls_trust_store": null,
+                "verdict": "UNKNOWN"
+              }
+            },
+            "checked_at": "2026-12-12T13:32:28+00:00",
+            "core_snapshot": {
+              "$core_snapshot_sha256": "2721d78d108efff539e616211f34080bbfc3cee3cdfb1458d591614d35eca9dd"
+            },
+            "cycle_key": "2026-12-12",
+            "early_rehearsal": false,
+            "reasons": [],
+            "research": null,
+            "run_id": "48979729442",
+            "source_sha": "d0898ba83de95c3ddfb54673baae5a25722e1835",
+            "verdict": "UNKNOWN"
+          }
+        ],
+        "first_seen_at": "2026-12-12T13:32:28+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "unknown_rotation",
+        "last_asns": [
+          "15468",
+          "33991"
+        ],
+        "last_checked_at": "2026-12-12T13:32:28+00:00",
+        "last_run_id": "48979729442",
+        "last_status": "UNKNOWN",
+        "next_check_after": "2026-12-15",
+        "previous_daily_cycle": {},
+        "published_rule": true,
+        "quarantine_status": "quarantined",
+        "rule_type": "domain:",
+        "source": "unknown_rotation",
+        "vpn_failure_kind": "stable",
+        "vpn_stability": 1
       },
       "datacloudmy.com": {
         "consecutive_failure_cycles": 1,
@@ -7591,6 +8648,76 @@
         "vpn_failure_kind": "stable",
         "vpn_stability": 1
       },
+      "doktor.kr": {
+        "consecutive_failure_cycles": 1,
+        "consecutive_prohibited_cycles": 0,
+        "consecutive_success_cycles": 0,
+        "cycle_key": "2026-12-12",
+        "domain": "doktor.kr",
+        "failure_receipts": [
+          {
+            "asns": {
+              "15468": {
+                "dns": false,
+                "error": "dns_no_answer",
+                "exit_ip": "94.242.168.40",
+                "final_host": "doktor.kr",
+                "http": null,
+                "ip": null,
+                "reason": "dns_no_answer",
+                "ru_core": false,
+                "sha256": "3ad35521ee5b7adfa6432035016a472591db3fee9f43188bb855a1e2bb67b1a8",
+                "tls": false,
+                "tls_trust_store": null,
+                "verdict": "UNKNOWN"
+              },
+              "33991": {
+                "dns": false,
+                "error": "dns_no_answer",
+                "exit_ip": "188.0.28.248",
+                "final_host": "doktor.kr",
+                "http": null,
+                "ip": null,
+                "reason": "dns_no_answer",
+                "ru_core": false,
+                "sha256": "c833f831ec2de693f632feddd90e70dcd28ef3c11a8cd26d09dc19901087664d",
+                "tls": false,
+                "tls_trust_store": null,
+                "verdict": "UNKNOWN"
+              }
+            },
+            "checked_at": "2026-12-12T13:32:28+00:00",
+            "core_snapshot": {
+              "$core_snapshot_sha256": "2721d78d108efff539e616211f34080bbfc3cee3cdfb1458d591614d35eca9dd"
+            },
+            "cycle_key": "2026-12-12",
+            "early_rehearsal": false,
+            "reasons": [],
+            "research": null,
+            "run_id": "48979729442",
+            "source_sha": "d0898ba83de95c3ddfb54673baae5a25722e1835",
+            "verdict": "UNKNOWN"
+          }
+        ],
+        "first_seen_at": "2026-12-12T13:32:28+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "unknown_rotation",
+        "last_asns": [
+          "15468",
+          "33991"
+        ],
+        "last_checked_at": "2026-12-12T13:32:28+00:00",
+        "last_run_id": "48979729442",
+        "last_status": "UNKNOWN",
+        "next_check_after": "2026-12-15",
+        "previous_daily_cycle": {},
+        "published_rule": true,
+        "quarantine_status": "quarantined",
+        "rule_type": "domain:",
+        "source": "unknown_rotation",
+        "vpn_failure_kind": "stable",
+        "vpn_stability": 1
+      },
       "drweb.net": {
         "consecutive_failure_cycles": 0,
         "consecutive_success_cycles": 0,
@@ -8523,6 +9650,76 @@
         "rule_type": "domain:",
         "source": "unknown_rotation",
         "vpn_failure_kind": "stable",
+        "vpn_stability": 1
+      },
+      "eginvestments.net": {
+        "consecutive_failure_cycles": 1,
+        "consecutive_prohibited_cycles": 0,
+        "consecutive_success_cycles": 0,
+        "cycle_key": "2026-12-12",
+        "domain": "eginvestments.net",
+        "failure_receipts": [
+          {
+            "asns": {
+              "15468": {
+                "dns": false,
+                "error": "tcp_timeout",
+                "exit_ip": "94.242.168.40",
+                "final_host": "eginvestments.net",
+                "http": null,
+                "ip": null,
+                "reason": "tcp_timeout",
+                "ru_core": false,
+                "sha256": "96259db79d9218b0b989efc26c8cb639590cf530cddb20df5c2612d0328b5715",
+                "tls": false,
+                "tls_trust_store": null,
+                "verdict": "UNKNOWN"
+              },
+              "33991": {
+                "dns": false,
+                "error": "tcp_timeout",
+                "exit_ip": "188.0.28.248",
+                "final_host": "eginvestments.net",
+                "http": null,
+                "ip": null,
+                "reason": "tcp_timeout",
+                "ru_core": false,
+                "sha256": "a58976a2afff2536cd50fb9aa43692bbf777024a98e2ba29365914cec099bf7b",
+                "tls": false,
+                "tls_trust_store": null,
+                "verdict": "UNKNOWN"
+              }
+            },
+            "checked_at": "2026-12-12T13:32:28+00:00",
+            "core_snapshot": {
+              "$core_snapshot_sha256": "2721d78d108efff539e616211f34080bbfc3cee3cdfb1458d591614d35eca9dd"
+            },
+            "cycle_key": "2026-12-12",
+            "early_rehearsal": false,
+            "reasons": [],
+            "research": null,
+            "run_id": "48979729442",
+            "source_sha": "d0898ba83de95c3ddfb54673baae5a25722e1835",
+            "verdict": "UNKNOWN"
+          }
+        ],
+        "first_seen_at": "2026-12-12T13:32:28+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "unknown_rotation",
+        "last_asns": [
+          "15468",
+          "33991"
+        ],
+        "last_checked_at": "2026-12-12T13:32:28+00:00",
+        "last_run_id": "48979729442",
+        "last_status": "UNKNOWN",
+        "next_check_after": "2026-12-14",
+        "previous_daily_cycle": {},
+        "published_rule": true,
+        "quarantine_status": "quarantined",
+        "rule_type": "domain:",
+        "source": "unknown_rotation",
+        "vpn_failure_kind": "temporary",
         "vpn_stability": 1
       },
       "emd.hybrid.ai": {
@@ -11351,6 +12548,76 @@
           }
         ]
       },
+      "gazprombank.com": {
+        "consecutive_failure_cycles": 1,
+        "consecutive_prohibited_cycles": 0,
+        "consecutive_success_cycles": 0,
+        "cycle_key": "2026-12-12",
+        "domain": "gazprombank.com",
+        "failure_receipts": [
+          {
+            "asns": {
+              "15468": {
+                "dns": false,
+                "error": "dns_no_answer",
+                "exit_ip": "94.242.168.40",
+                "final_host": "gazprombank.com",
+                "http": null,
+                "ip": null,
+                "reason": "dns_no_answer",
+                "ru_core": false,
+                "sha256": "0c5efe9d4f090e5b2ba70ec132db9fc73ecd998b904d36c384d630638feee228",
+                "tls": false,
+                "tls_trust_store": null,
+                "verdict": "UNKNOWN"
+              },
+              "33991": {
+                "dns": false,
+                "error": "dns_no_answer",
+                "exit_ip": "188.0.28.248",
+                "final_host": "gazprombank.com",
+                "http": null,
+                "ip": null,
+                "reason": "dns_no_answer",
+                "ru_core": false,
+                "sha256": "5d2fbd4d9dc4c03cb751335761841374e44ffde76eb9184a2cb57cb7dcba841f",
+                "tls": false,
+                "tls_trust_store": null,
+                "verdict": "UNKNOWN"
+              }
+            },
+            "checked_at": "2026-12-12T13:32:28+00:00",
+            "core_snapshot": {
+              "$core_snapshot_sha256": "2721d78d108efff539e616211f34080bbfc3cee3cdfb1458d591614d35eca9dd"
+            },
+            "cycle_key": "2026-12-12",
+            "early_rehearsal": false,
+            "reasons": [],
+            "research": null,
+            "run_id": "48979729442",
+            "source_sha": "d0898ba83de95c3ddfb54673baae5a25722e1835",
+            "verdict": "UNKNOWN"
+          }
+        ],
+        "first_seen_at": "2026-12-12T13:32:28+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "unknown_rotation",
+        "last_asns": [
+          "15468",
+          "33991"
+        ],
+        "last_checked_at": "2026-12-12T13:32:28+00:00",
+        "last_run_id": "48979729442",
+        "last_status": "UNKNOWN",
+        "next_check_after": "2026-12-15",
+        "previous_daily_cycle": {},
+        "published_rule": true,
+        "quarantine_status": "quarantined",
+        "rule_type": "domain:",
+        "source": "unknown_rotation",
+        "vpn_failure_kind": "stable",
+        "vpn_stability": 1
+      },
       "genotek.health": {
         "consecutive_failure_cycles": 1,
         "consecutive_success_cycles": 0,
@@ -12145,6 +13412,76 @@
         "last_run_id": "48791275718",
         "last_status": "UNKNOWN",
         "next_check_after": "2026-12-14",
+        "previous_daily_cycle": {},
+        "published_rule": true,
+        "quarantine_status": "quarantined",
+        "rule_type": "domain:",
+        "source": "unknown_rotation",
+        "vpn_failure_kind": "stable",
+        "vpn_stability": 1
+      },
+      "granat.az": {
+        "consecutive_failure_cycles": 1,
+        "consecutive_prohibited_cycles": 0,
+        "consecutive_success_cycles": 0,
+        "cycle_key": "2026-12-12",
+        "domain": "granat.az",
+        "failure_receipts": [
+          {
+            "asns": {
+              "15468": {
+                "dns": false,
+                "error": "dns_nxdomain",
+                "exit_ip": "94.242.168.40",
+                "final_host": "granat.az",
+                "http": null,
+                "ip": null,
+                "reason": "dns_nxdomain",
+                "ru_core": false,
+                "sha256": "593ec01438565ac1673334b3ab04c8dd9b3c34b10f7307d6f698ef72604762ad",
+                "tls": false,
+                "tls_trust_store": null,
+                "verdict": "UNKNOWN"
+              },
+              "48781": {
+                "dns": false,
+                "error": "dns_nxdomain",
+                "exit_ip": "91.107.40.114",
+                "final_host": "granat.az",
+                "http": null,
+                "ip": null,
+                "reason": "dns_nxdomain",
+                "ru_core": false,
+                "sha256": "f3fd720f7dd581668d618970080d0bc50be7f05b1e850853ecfd4d341e915f3e",
+                "tls": false,
+                "tls_trust_store": null,
+                "verdict": "UNKNOWN"
+              }
+            },
+            "checked_at": "2026-12-12T13:33:29+00:00",
+            "core_snapshot": {
+              "$core_snapshot_sha256": "2721d78d108efff539e616211f34080bbfc3cee3cdfb1458d591614d35eca9dd"
+            },
+            "cycle_key": "2026-12-12",
+            "early_rehearsal": false,
+            "reasons": [],
+            "research": null,
+            "run_id": "48979729442",
+            "source_sha": "d0898ba83de95c3ddfb54673baae5a25722e1835",
+            "verdict": "UNKNOWN"
+          }
+        ],
+        "first_seen_at": "2026-12-12T13:33:29+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "unknown_rotation",
+        "last_asns": [
+          "15468",
+          "48781"
+        ],
+        "last_checked_at": "2026-12-12T13:33:29+00:00",
+        "last_run_id": "48979729442",
+        "last_status": "UNKNOWN",
+        "next_check_after": "2026-12-15",
         "previous_daily_cycle": {},
         "published_rule": true,
         "quarantine_status": "quarantined",
@@ -13229,6 +14566,78 @@
           }
         ]
       },
+      "ip-addr.es": {
+        "consecutive_failure_cycles": 0,
+        "consecutive_prohibited_cycles": 1,
+        "consecutive_success_cycles": 0,
+        "cycle_key": "2026-12-12",
+        "domain": "ip-addr.es",
+        "first_seen_at": "2026-12-12T13:33:29+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "unknown_rotation",
+        "last_asns": [
+          "15468",
+          "48781"
+        ],
+        "last_checked_at": "2026-12-12T13:33:29+00:00",
+        "last_run_id": "48979729442",
+        "last_status": "GEO_OR_WAF_BLOCKED",
+        "next_check_after": "2026-12-15",
+        "previous_daily_cycle": {},
+        "prohibited_receipts": [
+          {
+            "asns": {
+              "15468": {
+                "dns": true,
+                "error": null,
+                "exit_ip": "94.242.168.40",
+                "final_host": "ip-addr.es",
+                "first_tls_trust_store": "system",
+                "http": 403,
+                "ip": "172.67.156.55",
+                "reason": "explicit_block_or_challenge",
+                "ru_core": false,
+                "sha256": "e350d890d0e5cdbbc0ed76ee54ee4b9c19798a8266ed778d703f1a77feabebd4",
+                "tls": true,
+                "tls_trust_store": "system",
+                "verdict": "GEO_OR_WAF_BLOCKED"
+              },
+              "48781": {
+                "dns": true,
+                "error": null,
+                "exit_ip": "91.107.40.114",
+                "final_host": "ip-addr.es",
+                "first_tls_trust_store": "system",
+                "http": 403,
+                "ip": "172.67.156.55",
+                "reason": "explicit_block_or_challenge",
+                "ru_core": false,
+                "sha256": "06a7b7580ed5c8fc6d64f2b712de0428fab13280e5ee943a794187f06447a95d",
+                "tls": true,
+                "tls_trust_store": "system",
+                "verdict": "GEO_OR_WAF_BLOCKED"
+              }
+            },
+            "checked_at": "2026-12-12T13:33:29+00:00",
+            "core_snapshot": {
+              "$core_snapshot_sha256": "2721d78d108efff539e616211f34080bbfc3cee3cdfb1458d591614d35eca9dd"
+            },
+            "cycle_key": "2026-12-12",
+            "early_rehearsal": false,
+            "reasons": [],
+            "research": null,
+            "run_id": "48979729442",
+            "source_sha": "d0898ba83de95c3ddfb54673baae5a25722e1835",
+            "verdict": "GEO_OR_WAF_BLOCKED"
+          }
+        ],
+        "published_rule": true,
+        "quarantine_status": "quarantined",
+        "rule_type": "domain:",
+        "source": "unknown_rotation",
+        "vpn_failure_kind": "stable",
+        "vpn_stability": 1
+      },
       "ip.admin.io.vn": {
         "consecutive_failure_cycles": 0,
         "consecutive_success_cycles": 2,
@@ -14022,6 +15431,76 @@
         "vpn_failure_kind": "temporary",
         "vpn_stability": 1
       },
+      "ipdata.sh": {
+        "consecutive_failure_cycles": 1,
+        "consecutive_prohibited_cycles": 0,
+        "consecutive_success_cycles": 0,
+        "cycle_key": "2026-12-12",
+        "domain": "ipdata.sh",
+        "failure_receipts": [
+          {
+            "asns": {
+              "15468": {
+                "dns": false,
+                "error": "dns_nxdomain",
+                "exit_ip": "94.242.168.40",
+                "final_host": "ipdata.sh",
+                "http": null,
+                "ip": null,
+                "reason": "dns_nxdomain",
+                "ru_core": false,
+                "sha256": "744e96cab8b30d752e704d3601e365f4c5d4590d47588b2a1943ea7e74e87dae",
+                "tls": false,
+                "tls_trust_store": null,
+                "verdict": "UNKNOWN"
+              },
+              "48781": {
+                "dns": false,
+                "error": "dns_nxdomain",
+                "exit_ip": "91.107.40.114",
+                "final_host": "ipdata.sh",
+                "http": null,
+                "ip": null,
+                "reason": "dns_nxdomain",
+                "ru_core": false,
+                "sha256": "b012fb45be8cee7d7bc34eb4e7e1e389a15c5a5273cc72fefa0181908bfaebe8",
+                "tls": false,
+                "tls_trust_store": null,
+                "verdict": "UNKNOWN"
+              }
+            },
+            "checked_at": "2026-12-12T13:33:29+00:00",
+            "core_snapshot": {
+              "$core_snapshot_sha256": "2721d78d108efff539e616211f34080bbfc3cee3cdfb1458d591614d35eca9dd"
+            },
+            "cycle_key": "2026-12-12",
+            "early_rehearsal": false,
+            "reasons": [],
+            "research": null,
+            "run_id": "48979729442",
+            "source_sha": "d0898ba83de95c3ddfb54673baae5a25722e1835",
+            "verdict": "UNKNOWN"
+          }
+        ],
+        "first_seen_at": "2026-12-12T13:33:29+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "unknown_rotation",
+        "last_asns": [
+          "15468",
+          "48781"
+        ],
+        "last_checked_at": "2026-12-12T13:33:29+00:00",
+        "last_run_id": "48979729442",
+        "last_status": "UNKNOWN",
+        "next_check_after": "2026-12-15",
+        "previous_daily_cycle": {},
+        "published_rule": true,
+        "quarantine_status": "quarantined",
+        "rule_type": "domain:",
+        "source": "unknown_rotation",
+        "vpn_failure_kind": "stable",
+        "vpn_stability": 1
+      },
       "ippao.com": {
         "consecutive_failure_cycles": 0,
         "consecutive_success_cycles": 1,
@@ -14578,6 +16057,76 @@
         "published_rule": true,
         "quarantine_status": "quarantined",
         "rule_type": "full:",
+        "source": "unknown_rotation",
+        "vpn_failure_kind": "stable",
+        "vpn_stability": 1
+      },
+      "ipverify.com": {
+        "consecutive_failure_cycles": 1,
+        "consecutive_prohibited_cycles": 0,
+        "consecutive_success_cycles": 0,
+        "cycle_key": "2026-12-12",
+        "domain": "ipverify.com",
+        "failure_receipts": [
+          {
+            "asns": {
+              "15468": {
+                "dns": false,
+                "error": "dns_error",
+                "exit_ip": "94.242.168.40",
+                "final_host": "ipverify.com",
+                "http": null,
+                "ip": null,
+                "reason": "dns_error",
+                "ru_core": false,
+                "sha256": "30993945339b66c91436f9a75f15a14db4640fccfeb3d49009e3b9210315a240",
+                "tls": false,
+                "tls_trust_store": null,
+                "verdict": "UNKNOWN"
+              },
+              "48781": {
+                "dns": false,
+                "error": "dns_error",
+                "exit_ip": "91.107.40.114",
+                "final_host": "ipverify.com",
+                "http": null,
+                "ip": null,
+                "reason": "dns_error",
+                "ru_core": false,
+                "sha256": "afe498637250981a3b1b8aab8a5cff1047978d0f63dbdb4bf1569643cdab8ba1",
+                "tls": false,
+                "tls_trust_store": null,
+                "verdict": "UNKNOWN"
+              }
+            },
+            "checked_at": "2026-12-12T13:33:29+00:00",
+            "core_snapshot": {
+              "$core_snapshot_sha256": "2721d78d108efff539e616211f34080bbfc3cee3cdfb1458d591614d35eca9dd"
+            },
+            "cycle_key": "2026-12-12",
+            "early_rehearsal": false,
+            "reasons": [],
+            "research": null,
+            "run_id": "48979729442",
+            "source_sha": "d0898ba83de95c3ddfb54673baae5a25722e1835",
+            "verdict": "UNKNOWN"
+          }
+        ],
+        "first_seen_at": "2026-12-12T13:33:29+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "unknown_rotation",
+        "last_asns": [
+          "15468",
+          "48781"
+        ],
+        "last_checked_at": "2026-12-12T13:33:29+00:00",
+        "last_run_id": "48979729442",
+        "last_status": "UNKNOWN",
+        "next_check_after": "2026-12-15",
+        "previous_daily_cycle": {},
+        "published_rule": true,
+        "quarantine_status": "quarantined",
+        "rule_type": "domain:",
         "source": "unknown_rotation",
         "vpn_failure_kind": "stable",
         "vpn_stability": 1
@@ -15491,6 +17040,76 @@
         "rule_type": "domain:",
         "source": "external_candidate"
       },
+      "kontur.host": {
+        "consecutive_failure_cycles": 1,
+        "consecutive_prohibited_cycles": 0,
+        "consecutive_success_cycles": 0,
+        "cycle_key": "2026-12-12",
+        "domain": "kontur.host",
+        "failure_receipts": [
+          {
+            "asns": {
+              "15468": {
+                "dns": false,
+                "error": "dns_no_answer",
+                "exit_ip": "94.242.168.40",
+                "final_host": "kontur.host",
+                "http": null,
+                "ip": null,
+                "reason": "dns_no_answer",
+                "ru_core": false,
+                "sha256": "5009e53856e500760b0decfc8fbd1bbb3bb0c629a93498e4d9a5e986e15ffe63",
+                "tls": false,
+                "tls_trust_store": null,
+                "verdict": "UNKNOWN"
+              },
+              "48781": {
+                "dns": false,
+                "error": "dns_no_answer",
+                "exit_ip": "91.107.40.114",
+                "final_host": "kontur.host",
+                "http": null,
+                "ip": null,
+                "reason": "dns_no_answer",
+                "ru_core": false,
+                "sha256": "69bba164916f94c4e4a8b8b9290fc4dd81b84f249ca62574005ac4cfdc5b416a",
+                "tls": false,
+                "tls_trust_store": null,
+                "verdict": "UNKNOWN"
+              }
+            },
+            "checked_at": "2026-12-12T13:33:29+00:00",
+            "core_snapshot": {
+              "$core_snapshot_sha256": "2721d78d108efff539e616211f34080bbfc3cee3cdfb1458d591614d35eca9dd"
+            },
+            "cycle_key": "2026-12-12",
+            "early_rehearsal": false,
+            "reasons": [],
+            "research": null,
+            "run_id": "48979729442",
+            "source_sha": "d0898ba83de95c3ddfb54673baae5a25722e1835",
+            "verdict": "UNKNOWN"
+          }
+        ],
+        "first_seen_at": "2026-12-12T13:33:29+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "unknown_rotation",
+        "last_asns": [
+          "15468",
+          "48781"
+        ],
+        "last_checked_at": "2026-12-12T13:33:29+00:00",
+        "last_run_id": "48979729442",
+        "last_status": "UNKNOWN",
+        "next_check_after": "2026-12-15",
+        "previous_daily_cycle": {},
+        "published_rule": true,
+        "quarantine_status": "quarantined",
+        "rule_type": "domain:",
+        "source": "unknown_rotation",
+        "vpn_failure_kind": "stable",
+        "vpn_stability": 1
+      },
       "koronaperevod.com": {
         "consecutive_failure_cycles": 1,
         "consecutive_success_cycles": 0,
@@ -15936,6 +17555,76 @@
         "rule_type": "domain:",
         "source": "unknown_rotation",
         "vpn_failure_kind": "temporary",
+        "vpn_stability": 1
+      },
+      "localhost.work.weixin.qq.com": {
+        "consecutive_failure_cycles": 1,
+        "consecutive_prohibited_cycles": 0,
+        "consecutive_success_cycles": 0,
+        "cycle_key": "2026-12-12",
+        "domain": "localhost.work.weixin.qq.com",
+        "failure_receipts": [
+          {
+            "asns": {
+              "15468": {
+                "dns": false,
+                "error": "dns_no_public_address",
+                "exit_ip": "94.242.168.40",
+                "final_host": "localhost.work.weixin.qq.com",
+                "http": null,
+                "ip": null,
+                "reason": "dns_no_public_address",
+                "ru_core": false,
+                "sha256": "e633aa10e7079101a6bd6da3c269b1739aa88f0767e792a957d05de49684ca08",
+                "tls": false,
+                "tls_trust_store": null,
+                "verdict": "UNKNOWN"
+              },
+              "48781": {
+                "dns": false,
+                "error": "dns_no_public_address",
+                "exit_ip": "91.107.40.114",
+                "final_host": "localhost.work.weixin.qq.com",
+                "http": null,
+                "ip": null,
+                "reason": "dns_no_public_address",
+                "ru_core": false,
+                "sha256": "2cf0d41c91382610312b573b2a558acfaad5e8938605394deae133c4ca6dadf0",
+                "tls": false,
+                "tls_trust_store": null,
+                "verdict": "UNKNOWN"
+              }
+            },
+            "checked_at": "2026-12-12T13:33:29+00:00",
+            "core_snapshot": {
+              "$core_snapshot_sha256": "2721d78d108efff539e616211f34080bbfc3cee3cdfb1458d591614d35eca9dd"
+            },
+            "cycle_key": "2026-12-12",
+            "early_rehearsal": false,
+            "reasons": [],
+            "research": null,
+            "run_id": "48979729442",
+            "source_sha": "d0898ba83de95c3ddfb54673baae5a25722e1835",
+            "verdict": "UNKNOWN"
+          }
+        ],
+        "first_seen_at": "2026-12-12T13:33:29+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "unknown_rotation",
+        "last_asns": [
+          "15468",
+          "48781"
+        ],
+        "last_checked_at": "2026-12-12T13:33:29+00:00",
+        "last_run_id": "48979729442",
+        "last_status": "UNKNOWN",
+        "next_check_after": "2026-12-15",
+        "previous_daily_cycle": {},
+        "published_rule": true,
+        "quarantine_status": "quarantined",
+        "rule_type": "domain:",
+        "source": "unknown_rotation",
+        "vpn_failure_kind": "stable",
         "vpn_stability": 1
       },
       "lovina.app": {
@@ -16478,6 +18167,76 @@
         "vpn_failure_kind": "temporary",
         "vpn_stability": 1
       },
+      "megamarket.tech": {
+        "consecutive_failure_cycles": 1,
+        "consecutive_prohibited_cycles": 0,
+        "consecutive_success_cycles": 0,
+        "cycle_key": "2026-12-12",
+        "domain": "megamarket.tech",
+        "failure_receipts": [
+          {
+            "asns": {
+              "15468": {
+                "dns": false,
+                "error": "dns_no_public_address",
+                "exit_ip": "94.242.168.40",
+                "final_host": "megamarket.tech",
+                "http": null,
+                "ip": null,
+                "reason": "dns_no_public_address",
+                "ru_core": false,
+                "sha256": "df0e34b164d14e7557ec3e215ad1f8a44353dbf52a7973984c29b5f89a8d7193",
+                "tls": false,
+                "tls_trust_store": null,
+                "verdict": "UNKNOWN"
+              },
+              "48781": {
+                "dns": false,
+                "error": "dns_no_public_address",
+                "exit_ip": "91.107.40.114",
+                "final_host": "megamarket.tech",
+                "http": null,
+                "ip": null,
+                "reason": "dns_no_public_address",
+                "ru_core": false,
+                "sha256": "efb89f3df7eb38a725cda4ddd0101e221cab7a208e8fcc6cc4a5f33e4511db75",
+                "tls": false,
+                "tls_trust_store": null,
+                "verdict": "UNKNOWN"
+              }
+            },
+            "checked_at": "2026-12-12T13:33:29+00:00",
+            "core_snapshot": {
+              "$core_snapshot_sha256": "2721d78d108efff539e616211f34080bbfc3cee3cdfb1458d591614d35eca9dd"
+            },
+            "cycle_key": "2026-12-12",
+            "early_rehearsal": false,
+            "reasons": [],
+            "research": null,
+            "run_id": "48979729442",
+            "source_sha": "d0898ba83de95c3ddfb54673baae5a25722e1835",
+            "verdict": "UNKNOWN"
+          }
+        ],
+        "first_seen_at": "2026-12-12T13:33:29+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "unknown_rotation",
+        "last_asns": [
+          "15468",
+          "48781"
+        ],
+        "last_checked_at": "2026-12-12T13:33:29+00:00",
+        "last_run_id": "48979729442",
+        "last_status": "UNKNOWN",
+        "next_check_after": "2026-12-15",
+        "previous_daily_cycle": {},
+        "published_rule": true,
+        "quarantine_status": "quarantined",
+        "rule_type": "domain:",
+        "source": "unknown_rotation",
+        "vpn_failure_kind": "stable",
+        "vpn_stability": 1
+      },
       "miya-news.online": {
         "consecutive_failure_cycles": 1,
         "consecutive_success_cycles": 0,
@@ -16890,6 +18649,76 @@
         "rule_type": "domain:",
         "source": "unknown_rotation",
         "vpn_failure_kind": "stable",
+        "vpn_stability": 1
+      },
+      "msk-prod-gate.ntprog.com": {
+        "consecutive_failure_cycles": 1,
+        "consecutive_prohibited_cycles": 0,
+        "consecutive_success_cycles": 0,
+        "cycle_key": "2026-12-12",
+        "domain": "msk-prod-gate.ntprog.com",
+        "failure_receipts": [
+          {
+            "asns": {
+              "15468": {
+                "dns": false,
+                "error": "tcp_timeout",
+                "exit_ip": "94.242.168.40",
+                "final_host": "msk-prod-gate.ntprog.com",
+                "http": null,
+                "ip": null,
+                "reason": "tcp_timeout",
+                "ru_core": false,
+                "sha256": "afec1f2e80f577363c1414a5da73217793beea3e97a7251fe7925edd0ddbdf01",
+                "tls": false,
+                "tls_trust_store": null,
+                "verdict": "UNKNOWN"
+              },
+              "48781": {
+                "dns": false,
+                "error": "tcp_timeout",
+                "exit_ip": "91.107.40.114",
+                "final_host": "msk-prod-gate.ntprog.com",
+                "http": null,
+                "ip": null,
+                "reason": "tcp_timeout",
+                "ru_core": false,
+                "sha256": "3499f357f0dcaccb86f009dab9a6c625787125b84da97fea5aa4acd5bc841ffc",
+                "tls": false,
+                "tls_trust_store": null,
+                "verdict": "UNKNOWN"
+              }
+            },
+            "checked_at": "2026-12-12T13:33:29+00:00",
+            "core_snapshot": {
+              "$core_snapshot_sha256": "2721d78d108efff539e616211f34080bbfc3cee3cdfb1458d591614d35eca9dd"
+            },
+            "cycle_key": "2026-12-12",
+            "early_rehearsal": false,
+            "reasons": [],
+            "research": null,
+            "run_id": "48979729442",
+            "source_sha": "d0898ba83de95c3ddfb54673baae5a25722e1835",
+            "verdict": "UNKNOWN"
+          }
+        ],
+        "first_seen_at": "2026-12-12T13:33:29+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "unknown_rotation",
+        "last_asns": [
+          "15468",
+          "48781"
+        ],
+        "last_checked_at": "2026-12-12T13:33:29+00:00",
+        "last_run_id": "48979729442",
+        "last_status": "UNKNOWN",
+        "next_check_after": "2026-12-14",
+        "previous_daily_cycle": {},
+        "published_rule": true,
+        "quarantine_status": "quarantined",
+        "rule_type": "full:",
+        "source": "unknown_rotation",
+        "vpn_failure_kind": "temporary",
         "vpn_stability": 1
       },
       "mts.digital": {
@@ -17651,6 +19480,76 @@
         "last_run_id": "48791275718",
         "last_status": "UNKNOWN",
         "next_check_after": "2026-12-14",
+        "previous_daily_cycle": {},
+        "published_rule": true,
+        "quarantine_status": "quarantined",
+        "rule_type": "domain:",
+        "source": "unknown_rotation",
+        "vpn_failure_kind": "stable",
+        "vpn_stability": 1
+      },
+      "myip.mysau.com.au": {
+        "consecutive_failure_cycles": 1,
+        "consecutive_prohibited_cycles": 0,
+        "consecutive_success_cycles": 0,
+        "cycle_key": "2026-12-12",
+        "domain": "myip.mysau.com.au",
+        "failure_receipts": [
+          {
+            "asns": {
+              "15468": {
+                "dns": false,
+                "error": "dns_no_public_address",
+                "exit_ip": "94.242.168.40",
+                "final_host": "myip.mysau.com.au",
+                "http": null,
+                "ip": null,
+                "reason": "dns_no_public_address",
+                "ru_core": false,
+                "sha256": "fb7f2b97efceed36b972cba6ef70a98bb7f8e61e3b0d23790dca491202138c9a",
+                "tls": false,
+                "tls_trust_store": null,
+                "verdict": "UNKNOWN"
+              },
+              "48781": {
+                "dns": false,
+                "error": "dns_no_public_address",
+                "exit_ip": "91.107.40.114",
+                "final_host": "myip.mysau.com.au",
+                "http": null,
+                "ip": null,
+                "reason": "dns_no_public_address",
+                "ru_core": false,
+                "sha256": "a8854af7029797d9af48ab11cc25dcdd4a2d29a9cef6614236af45a9590c884d",
+                "tls": false,
+                "tls_trust_store": null,
+                "verdict": "UNKNOWN"
+              }
+            },
+            "checked_at": "2026-12-12T13:33:29+00:00",
+            "core_snapshot": {
+              "$core_snapshot_sha256": "2721d78d108efff539e616211f34080bbfc3cee3cdfb1458d591614d35eca9dd"
+            },
+            "cycle_key": "2026-12-12",
+            "early_rehearsal": false,
+            "reasons": [],
+            "research": null,
+            "run_id": "48979729442",
+            "source_sha": "d0898ba83de95c3ddfb54673baae5a25722e1835",
+            "verdict": "UNKNOWN"
+          }
+        ],
+        "first_seen_at": "2026-12-12T13:33:29+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "unknown_rotation",
+        "last_asns": [
+          "15468",
+          "48781"
+        ],
+        "last_checked_at": "2026-12-12T13:33:29+00:00",
+        "last_run_id": "48979729442",
+        "last_status": "UNKNOWN",
+        "next_check_after": "2026-12-15",
         "previous_daily_cycle": {},
         "published_rule": true,
         "quarantine_status": "quarantined",
@@ -18803,6 +20702,76 @@
         "vpn_failure_kind": "stable",
         "vpn_stability": 1
       },
+      "odnoklassniki.am": {
+        "consecutive_failure_cycles": 0,
+        "consecutive_prohibited_cycles": 1,
+        "consecutive_success_cycles": 0,
+        "cycle_key": "2026-12-12",
+        "domain": "odnoklassniki.am",
+        "first_seen_at": "2026-12-12T13:33:29+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "unknown_rotation",
+        "last_asns": [
+          "15468",
+          "48781"
+        ],
+        "last_checked_at": "2026-12-12T13:33:29+00:00",
+        "last_run_id": "48979729442",
+        "last_status": "HTTPS_INVALID",
+        "next_check_after": "2026-12-15",
+        "previous_daily_cycle": {},
+        "prohibited_receipts": [
+          {
+            "asns": {
+              "15468": {
+                "dns": true,
+                "error": "tls_cert_invalid",
+                "exit_ip": "94.242.168.40",
+                "final_host": "odnoklassniki.am",
+                "http": null,
+                "ip": "5.61.21.121",
+                "reason": "tls_cert_invalid",
+                "ru_core": false,
+                "sha256": "fb08cdf2f894f259398277eab58abdb3a2cd5908ef721e917d73c243621e6c2c",
+                "tls": false,
+                "tls_trust_store": null,
+                "verdict": "HTTPS_INVALID"
+              },
+              "48781": {
+                "dns": true,
+                "error": "tls_cert_invalid",
+                "exit_ip": "91.107.40.114",
+                "final_host": "odnoklassniki.am",
+                "http": null,
+                "ip": "5.61.21.121",
+                "reason": "tls_cert_invalid",
+                "ru_core": false,
+                "sha256": "1028dfb2e95cce8406dfec209289eec61141ab4be6516ae759411c0e191965fd",
+                "tls": false,
+                "tls_trust_store": null,
+                "verdict": "HTTPS_INVALID"
+              }
+            },
+            "checked_at": "2026-12-12T13:33:29+00:00",
+            "core_snapshot": {
+              "$core_snapshot_sha256": "2721d78d108efff539e616211f34080bbfc3cee3cdfb1458d591614d35eca9dd"
+            },
+            "cycle_key": "2026-12-12",
+            "early_rehearsal": false,
+            "reasons": [],
+            "research": null,
+            "run_id": "48979729442",
+            "source_sha": "d0898ba83de95c3ddfb54673baae5a25722e1835",
+            "verdict": "HTTPS_INVALID"
+          }
+        ],
+        "published_rule": true,
+        "quarantine_status": "quarantined",
+        "rule_type": "domain:",
+        "source": "unknown_rotation",
+        "vpn_failure_kind": "stable",
+        "vpn_stability": 1
+      },
       "odnoklassniki.lv": {
         "consecutive_failure_cycles": 0,
         "consecutive_success_cycles": 0,
@@ -19359,6 +21328,76 @@
         "vpn_failure_kind": "stable",
         "vpn_stability": 1
       },
+      "ozon.kg": {
+        "consecutive_failure_cycles": 1,
+        "consecutive_prohibited_cycles": 0,
+        "consecutive_success_cycles": 0,
+        "cycle_key": "2026-12-12",
+        "domain": "ozon.kg",
+        "failure_receipts": [
+          {
+            "asns": {
+              "15468": {
+                "dns": false,
+                "error": "dns_no_answer",
+                "exit_ip": "94.242.168.40",
+                "final_host": "ozon.kg",
+                "http": null,
+                "ip": null,
+                "reason": "dns_no_answer",
+                "ru_core": false,
+                "sha256": "15d637a2a9ae1178d8c15076fc4e83871287a80290559453b353b98c73bd441d",
+                "tls": false,
+                "tls_trust_store": null,
+                "verdict": "UNKNOWN"
+              },
+              "48781": {
+                "dns": false,
+                "error": "dns_no_answer",
+                "exit_ip": "91.107.40.114",
+                "final_host": "ozon.kg",
+                "http": null,
+                "ip": null,
+                "reason": "dns_no_answer",
+                "ru_core": false,
+                "sha256": "103a2b76847462047ce396dc20a7f07dd0015ee528372d1173cf5d0da7e1d1bb",
+                "tls": false,
+                "tls_trust_store": null,
+                "verdict": "UNKNOWN"
+              }
+            },
+            "checked_at": "2026-12-12T13:33:29+00:00",
+            "core_snapshot": {
+              "$core_snapshot_sha256": "2721d78d108efff539e616211f34080bbfc3cee3cdfb1458d591614d35eca9dd"
+            },
+            "cycle_key": "2026-12-12",
+            "early_rehearsal": false,
+            "reasons": [],
+            "research": null,
+            "run_id": "48979729442",
+            "source_sha": "d0898ba83de95c3ddfb54673baae5a25722e1835",
+            "verdict": "UNKNOWN"
+          }
+        ],
+        "first_seen_at": "2026-12-12T13:33:29+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "unknown_rotation",
+        "last_asns": [
+          "15468",
+          "48781"
+        ],
+        "last_checked_at": "2026-12-12T13:33:29+00:00",
+        "last_run_id": "48979729442",
+        "last_status": "UNKNOWN",
+        "next_check_after": "2026-12-15",
+        "previous_daily_cycle": {},
+        "published_rule": true,
+        "quarantine_status": "quarantined",
+        "rule_type": "domain:",
+        "source": "unknown_rotation",
+        "vpn_failure_kind": "stable",
+        "vpn_stability": 1
+      },
       "ozonru.com": {
         "consecutive_failure_cycles": 0,
         "consecutive_success_cycles": 0,
@@ -19683,18 +21722,18 @@
       "payzonaecom.com": {
         "consecutive_failure_cycles": 0,
         "consecutive_prohibited_cycles": 0,
-        "consecutive_success_cycles": 1,
-        "cycle_key": "2026-12-11",
+        "consecutive_success_cycles": 2,
+        "cycle_key": "2026-12-12",
         "domain": "payzonaecom.com",
         "first_seen_at": "2026-12-05T15:20:26+00:00",
         "first_seen_quality": "retained_only",
         "first_source": "external_candidate",
         "last_asns": [
-          "16301",
-          "42038"
+          "15468",
+          "48781"
         ],
-        "last_checked_at": "2026-12-11T13:27:58+00:00",
-        "last_run_id": "48791275718",
+        "last_checked_at": "2026-12-12T13:33:29+00:00",
+        "last_run_id": "48979729442",
         "last_status": "INFRA_EXPECTED",
         "legacy_weekly": {
           "consecutive_failure_cycles": 1,
@@ -19749,52 +21788,80 @@
         },
         "previous_daily_cycle": {
           "consecutive_failure_cycles": 0,
+          "consecutive_prohibited_cycles": 0,
           "consecutive_success_cycles": 1,
-          "cycle_key": "2026-12-09",
-          "last_checked_at": "2026-12-09T15:50:31+00:00",
+          "cycle_key": "2026-12-11",
+          "last_checked_at": "2026-12-11T13:27:58+00:00",
           "last_status": "INFRA_EXPECTED",
-          "rule_type": "domain:",
-          "source": "external_candidate",
+          "rule_type": "full:",
+          "source": "corporate_audit",
           "success_receipts": [
             {
               "asns": {
-                "12389": {
+                "16301": {
                   "dns": true,
-                  "exit_ip": "178.34.136.169",
+                  "error": null,
+                  "exit_ip": "213.148.190.25",
+                  "final_host": "payzonaecom.com",
+                  "first_tls_trust_store": "system",
+                  "http": 404,
                   "ip": "217.12.98.151",
+                  "reason": "protocol_service_identity",
                   "ru_core": true,
-                  "sha256": "e5fb19f94ea4b1bdc0ef8ead4c27028bd2c3152e046dc84daf322d069e7113d6",
+                  "sha256": "dccecc3e1d54abd12b5358974545232bb29ad88a46815d331b79a4dd6bbf78d9",
                   "tls": true,
+                  "tls_trust_store": "system",
                   "verdict": "INFRA_EXPECTED"
                 },
-                "8402": {
+                "42038": {
                   "dns": true,
-                  "exit_ip": "95.25.29.6",
+                  "error": null,
+                  "exit_ip": "109.126.32.153",
+                  "final_host": "payzonaecom.com",
+                  "first_tls_trust_store": "system",
+                  "http": 404,
                   "ip": "217.12.98.151",
+                  "reason": "protocol_service_identity",
                   "ru_core": true,
-                  "sha256": "38168ec1d2985aa9c50366bceefe74b89260358e7bc7a37771524be8e7eb7eb6",
+                  "sha256": "3a5d046d2382a30535e2701ecbec5213786d2e1642b18bef565b561eb35268ae",
                   "tls": true,
+                  "tls_trust_store": "system",
                   "verdict": "INFRA_EXPECTED"
                 }
               },
-              "checked_at": "2026-12-09T15:50:31+00:00",
+              "checked_at": "2026-12-11T13:27:58+00:00",
               "core_snapshot": {
-                "$core_snapshot_sha256": "407754f015b26b514fca2c09d6c076662d1b63bf2652b422605c379719bc4321"
+                "$core_snapshot_sha256": "76182c2609d94fc529ea05f71d332340f4a7f7ef025f8b81fabfd993bd459808"
               },
-              "cycle_key": "2026-12-09",
+              "cycle_key": "2026-12-11",
               "early_rehearsal": false,
               "reasons": [
-                "ru_asn_ip",
-                "trusted_external_ru_feed"
+                "ru_asn_ip"
               ],
-              "research": null,
-              "run_id": "48339642959",
-              "source_sha": "93a12f74063e2237c6299c1ce2e3371e1c678e20",
+              "research": {
+                "evidence": "Unreviewed upstream inventory (DNS only)",
+                "first_seen_at": "2026-12-11T13:25:30.625587+00:00",
+                "first_seen_quality": "observed",
+                "first_source": "corporate_audit",
+                "last_seen_at": "2026-12-11T13:25:30.625587+00:00",
+                "matched_core_asns": [
+                  "AS15632"
+                ],
+                "reasons": [
+                  "ru_asn_ip"
+                ],
+                "seeds": [],
+                "signals": [
+                  "EXTERNAL_INVENTORY"
+                ]
+              },
+              "run_id": "48791275718",
+              "source_sha": "d0898ba83de95c3ddfb54673baae5a25722e1835",
               "verdict": "INFRA_EXPECTED"
             }
           ]
         },
-        "quarantine_status": "active",
+        "quarantine_status": "ready_for_promotion",
         "rule_type": "full:",
         "source": "corporate_audit",
         "success_receipts": [
@@ -19860,6 +21927,138 @@
             "run_id": "48791275718",
             "source_sha": "d0898ba83de95c3ddfb54673baae5a25722e1835",
             "verdict": "INFRA_EXPECTED"
+          },
+          {
+            "asns": {
+              "15468": {
+                "dns": true,
+                "error": null,
+                "exit_ip": "94.242.168.40",
+                "final_host": "payzonaecom.com",
+                "first_tls_trust_store": "system",
+                "http": 404,
+                "ip": "217.12.98.151",
+                "reason": "protocol_service_identity",
+                "ru_core": true,
+                "sha256": "60f3337e5637abf7cb6cc7fe7cc71d75aeac998f37b9594e10d0fde79558d8f5",
+                "tls": true,
+                "tls_trust_store": "system",
+                "verdict": "INFRA_EXPECTED"
+              },
+              "48781": {
+                "dns": true,
+                "error": null,
+                "exit_ip": "91.107.40.114",
+                "final_host": "payzonaecom.com",
+                "first_tls_trust_store": "system",
+                "http": 404,
+                "ip": "217.12.98.151",
+                "reason": "protocol_service_identity",
+                "ru_core": true,
+                "sha256": "19331643caeb4b335fbe774c2fcc1e86c5dcfbbac569f72651faa2fb4c23765f",
+                "tls": true,
+                "tls_trust_store": "system",
+                "verdict": "INFRA_EXPECTED"
+              }
+            },
+            "checked_at": "2026-12-12T13:33:29+00:00",
+            "core_snapshot": {
+              "$core_snapshot_sha256": "2721d78d108efff539e616211f34080bbfc3cee3cdfb1458d591614d35eca9dd"
+            },
+            "cycle_key": "2026-12-12",
+            "early_rehearsal": false,
+            "reasons": [
+              "ru_asn_ip"
+            ],
+            "research": {
+              "evidence": "Unreviewed upstream inventory (DNS only)",
+              "first_seen_at": "2026-12-11T13:25:30.625587+00:00",
+              "first_seen_quality": "observed",
+              "first_source": "corporate_audit",
+              "last_seen_at": "2026-12-12T13:30:48.133194+00:00",
+              "matched_core_asns": [
+                "AS15632"
+              ],
+              "reasons": [
+                "ru_asn_ip"
+              ],
+              "seeds": [],
+              "signals": [
+                "EXTERNAL_INVENTORY"
+              ]
+            },
+            "run_id": "48979729442",
+            "source_sha": "d0898ba83de95c3ddfb54673baae5a25722e1835",
+            "verdict": "INFRA_EXPECTED"
+          }
+        ]
+      },
+      "peers.tv": {
+        "consecutive_failure_cycles": 0,
+        "consecutive_prohibited_cycles": 0,
+        "consecutive_success_cycles": 1,
+        "cycle_key": "2026-12-12",
+        "domain": "peers.tv",
+        "first_seen_at": "2026-12-12T13:29:19.121178+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "published_parking",
+        "last_asns": [
+          "15468",
+          "48781"
+        ],
+        "last_checked_at": "2026-12-12T13:33:29+00:00",
+        "last_run_id": "48979729442",
+        "last_status": "ALIVE_RU",
+        "previous_daily_cycle": {},
+        "published_rule": true,
+        "quarantine_status": "active",
+        "rule_type": "full:",
+        "source": "published_parking",
+        "success_receipts": [
+          {
+            "asns": {
+              "15468": {
+                "dns": true,
+                "error": null,
+                "exit_ip": "94.242.168.40",
+                "final_host": "peers.tv",
+                "first_tls_trust_store": "system",
+                "http": 200,
+                "ip": "195.189.238.97",
+                "reason": "verified_nonempty_content",
+                "ru_core": false,
+                "sha256": "4ff45d79028797a4cb049fd6a682f44767df2080e71eba6308f930fdbc4bef01",
+                "tls": true,
+                "tls_trust_store": "system",
+                "verdict": "ALIVE_RU"
+              },
+              "48781": {
+                "dns": true,
+                "error": null,
+                "exit_ip": "91.107.40.114",
+                "final_host": "peers.tv",
+                "first_tls_trust_store": "system",
+                "http": 200,
+                "ip": "195.189.238.97",
+                "reason": "verified_nonempty_content",
+                "ru_core": false,
+                "sha256": "c8db0e0097f7a9feb8ef1b8d051766e3e1412dadeef8f1f439fb69ce273fc933",
+                "tls": true,
+                "tls_trust_store": "system",
+                "verdict": "ALIVE_RU"
+              }
+            },
+            "checked_at": "2026-12-12T13:33:29+00:00",
+            "core_snapshot": {
+              "$core_snapshot_sha256": "2721d78d108efff539e616211f34080bbfc3cee3cdfb1458d591614d35eca9dd"
+            },
+            "cycle_key": "2026-12-12",
+            "early_rehearsal": false,
+            "reasons": [],
+            "research": null,
+            "run_id": "48979729442",
+            "source_sha": "d0898ba83de95c3ddfb54673baae5a25722e1835",
+            "verdict": "ALIVE_RU"
           }
         ]
       },
@@ -20110,6 +22309,76 @@
             "verdict": "ALIVE_RU"
           }
         ]
+      },
+      "prod-my.games": {
+        "consecutive_failure_cycles": 1,
+        "consecutive_prohibited_cycles": 0,
+        "consecutive_success_cycles": 0,
+        "cycle_key": "2026-12-12",
+        "domain": "prod-my.games",
+        "failure_receipts": [
+          {
+            "asns": {
+              "15468": {
+                "dns": false,
+                "error": "dns_no_answer",
+                "exit_ip": "94.242.168.40",
+                "final_host": "prod-my.games",
+                "http": null,
+                "ip": null,
+                "reason": "dns_no_answer",
+                "ru_core": false,
+                "sha256": "3dfd64825dc9f67826f7aac8637912710a6b584889c92bd8fd2bf2eb80a01718",
+                "tls": false,
+                "tls_trust_store": null,
+                "verdict": "UNKNOWN"
+              },
+              "48781": {
+                "dns": false,
+                "error": "dns_no_answer",
+                "exit_ip": "91.107.40.114",
+                "final_host": "prod-my.games",
+                "http": null,
+                "ip": null,
+                "reason": "dns_no_answer",
+                "ru_core": false,
+                "sha256": "33d50cd4b436b71cc1265644012c08bce01e842f76acafa5c61f05da2758dd0f",
+                "tls": false,
+                "tls_trust_store": null,
+                "verdict": "UNKNOWN"
+              }
+            },
+            "checked_at": "2026-12-12T13:33:29+00:00",
+            "core_snapshot": {
+              "$core_snapshot_sha256": "2721d78d108efff539e616211f34080bbfc3cee3cdfb1458d591614d35eca9dd"
+            },
+            "cycle_key": "2026-12-12",
+            "early_rehearsal": false,
+            "reasons": [],
+            "research": null,
+            "run_id": "48979729442",
+            "source_sha": "d0898ba83de95c3ddfb54673baae5a25722e1835",
+            "verdict": "UNKNOWN"
+          }
+        ],
+        "first_seen_at": "2026-12-12T13:33:29+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "unknown_rotation",
+        "last_asns": [
+          "15468",
+          "48781"
+        ],
+        "last_checked_at": "2026-12-12T13:33:29+00:00",
+        "last_run_id": "48979729442",
+        "last_status": "UNKNOWN",
+        "next_check_after": "2026-12-15",
+        "previous_daily_cycle": {},
+        "published_rule": true,
+        "quarantine_status": "quarantined",
+        "rule_type": "domain:",
+        "source": "unknown_rotation",
+        "vpn_failure_kind": "stable",
+        "vpn_stability": 1
       },
       "public.express": {
         "consecutive_failure_cycles": 1,
@@ -20663,6 +22932,76 @@
         "quarantine_status": "quarantined",
         "rule_type": "domain:",
         "source": "external_candidate"
+      },
+      "rtde.express": {
+        "consecutive_failure_cycles": 1,
+        "consecutive_prohibited_cycles": 0,
+        "consecutive_success_cycles": 0,
+        "cycle_key": "2026-12-12",
+        "domain": "rtde.express",
+        "failure_receipts": [
+          {
+            "asns": {
+              "15468": {
+                "dns": false,
+                "error": "dns_nxdomain",
+                "exit_ip": "94.242.168.40",
+                "final_host": "rtde.express",
+                "http": null,
+                "ip": null,
+                "reason": "dns_nxdomain",
+                "ru_core": false,
+                "sha256": "d261609d8982f91d9991887c9bb4218d0632fbfd6a17d7e7a5b7f3fdfa227643",
+                "tls": false,
+                "tls_trust_store": null,
+                "verdict": "UNKNOWN"
+              },
+              "48781": {
+                "dns": false,
+                "error": "dns_nxdomain",
+                "exit_ip": "91.107.40.114",
+                "final_host": "rtde.express",
+                "http": null,
+                "ip": null,
+                "reason": "dns_nxdomain",
+                "ru_core": false,
+                "sha256": "f1003b4fa268eff87009f1dfc97e4d6b3909e8acc4843d7f3f70cafc1f39f7ce",
+                "tls": false,
+                "tls_trust_store": null,
+                "verdict": "UNKNOWN"
+              }
+            },
+            "checked_at": "2026-12-12T13:33:29+00:00",
+            "core_snapshot": {
+              "$core_snapshot_sha256": "2721d78d108efff539e616211f34080bbfc3cee3cdfb1458d591614d35eca9dd"
+            },
+            "cycle_key": "2026-12-12",
+            "early_rehearsal": false,
+            "reasons": [],
+            "research": null,
+            "run_id": "48979729442",
+            "source_sha": "d0898ba83de95c3ddfb54673baae5a25722e1835",
+            "verdict": "UNKNOWN"
+          }
+        ],
+        "first_seen_at": "2026-12-12T13:33:29+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "unknown_rotation",
+        "last_asns": [
+          "15468",
+          "48781"
+        ],
+        "last_checked_at": "2026-12-12T13:33:29+00:00",
+        "last_run_id": "48979729442",
+        "last_status": "UNKNOWN",
+        "next_check_after": "2026-12-15",
+        "previous_daily_cycle": {},
+        "published_rule": true,
+        "quarantine_status": "quarantined",
+        "rule_type": "domain:",
+        "source": "unknown_rotation",
+        "vpn_failure_kind": "stable",
+        "vpn_stability": 1
       },
       "ru.abchina.com": {
         "consecutive_failure_cycles": 1,
@@ -21288,6 +23627,76 @@
         "rule_type": "domain:",
         "source": "external_candidate"
       },
+      "sayeasy.eu": {
+        "consecutive_failure_cycles": 1,
+        "consecutive_prohibited_cycles": 0,
+        "consecutive_success_cycles": 0,
+        "cycle_key": "2026-12-12",
+        "domain": "sayeasy.eu",
+        "failure_receipts": [
+          {
+            "asns": {
+              "15468": {
+                "dns": false,
+                "error": "dns_no_answer",
+                "exit_ip": "94.242.168.40",
+                "final_host": "sayeasy.eu",
+                "http": null,
+                "ip": null,
+                "reason": "dns_no_answer",
+                "ru_core": false,
+                "sha256": "32f7345f1618ec9d28e1de1c2410471424b7544a5e0e951918772520462d4646",
+                "tls": false,
+                "tls_trust_store": null,
+                "verdict": "UNKNOWN"
+              },
+              "48781": {
+                "dns": false,
+                "error": "dns_no_answer",
+                "exit_ip": "91.107.40.114",
+                "final_host": "sayeasy.eu",
+                "http": null,
+                "ip": null,
+                "reason": "dns_no_answer",
+                "ru_core": false,
+                "sha256": "6f2054a9279c62a9a4e229a3d5d50a0019e9c4fc04ccb70fad3ff4dd79f1873b",
+                "tls": false,
+                "tls_trust_store": null,
+                "verdict": "UNKNOWN"
+              }
+            },
+            "checked_at": "2026-12-12T13:33:29+00:00",
+            "core_snapshot": {
+              "$core_snapshot_sha256": "2721d78d108efff539e616211f34080bbfc3cee3cdfb1458d591614d35eca9dd"
+            },
+            "cycle_key": "2026-12-12",
+            "early_rehearsal": false,
+            "reasons": [],
+            "research": null,
+            "run_id": "48979729442",
+            "source_sha": "d0898ba83de95c3ddfb54673baae5a25722e1835",
+            "verdict": "UNKNOWN"
+          }
+        ],
+        "first_seen_at": "2026-12-12T13:33:29+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "unknown_rotation",
+        "last_asns": [
+          "15468",
+          "48781"
+        ],
+        "last_checked_at": "2026-12-12T13:33:29+00:00",
+        "last_run_id": "48979729442",
+        "last_status": "UNKNOWN",
+        "next_check_after": "2026-12-15",
+        "previous_daily_cycle": {},
+        "published_rule": true,
+        "quarantine_status": "quarantined",
+        "rule_type": "domain:",
+        "source": "unknown_rotation",
+        "vpn_failure_kind": "stable",
+        "vpn_stability": 1
+      },
       "sber.cloud": {
         "consecutive_failure_cycles": 1,
         "consecutive_success_cycles": 0,
@@ -21735,6 +24144,76 @@
         "vpn_failure_kind": "temporary",
         "vpn_stability": 1
       },
+      "sbercloud.tech": {
+        "consecutive_failure_cycles": 1,
+        "consecutive_prohibited_cycles": 0,
+        "consecutive_success_cycles": 0,
+        "cycle_key": "2026-12-12",
+        "domain": "sbercloud.tech",
+        "failure_receipts": [
+          {
+            "asns": {
+              "15468": {
+                "dns": false,
+                "error": "dns_no_answer",
+                "exit_ip": "94.242.168.40",
+                "final_host": "sbercloud.tech",
+                "http": null,
+                "ip": null,
+                "reason": "dns_no_answer",
+                "ru_core": false,
+                "sha256": "c71085431eb8cf7858702d9e61003b4f50fe12fdd923dd439a2d0b9f40c8b92e",
+                "tls": false,
+                "tls_trust_store": null,
+                "verdict": "UNKNOWN"
+              },
+              "48781": {
+                "dns": false,
+                "error": "dns_no_answer",
+                "exit_ip": "91.107.40.114",
+                "final_host": "sbercloud.tech",
+                "http": null,
+                "ip": null,
+                "reason": "dns_no_answer",
+                "ru_core": false,
+                "sha256": "d6109f785f0fb207f8c4e4cc42ade52b4113c8661a21493f3280f9dc2bdf5fb2",
+                "tls": false,
+                "tls_trust_store": null,
+                "verdict": "UNKNOWN"
+              }
+            },
+            "checked_at": "2026-12-12T13:33:29+00:00",
+            "core_snapshot": {
+              "$core_snapshot_sha256": "2721d78d108efff539e616211f34080bbfc3cee3cdfb1458d591614d35eca9dd"
+            },
+            "cycle_key": "2026-12-12",
+            "early_rehearsal": false,
+            "reasons": [],
+            "research": null,
+            "run_id": "48979729442",
+            "source_sha": "d0898ba83de95c3ddfb54673baae5a25722e1835",
+            "verdict": "UNKNOWN"
+          }
+        ],
+        "first_seen_at": "2026-12-12T13:33:29+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "unknown_rotation",
+        "last_asns": [
+          "15468",
+          "48781"
+        ],
+        "last_checked_at": "2026-12-12T13:33:29+00:00",
+        "last_run_id": "48979729442",
+        "last_status": "UNKNOWN",
+        "next_check_after": "2026-12-15",
+        "previous_daily_cycle": {},
+        "published_rule": true,
+        "quarantine_status": "quarantined",
+        "rule_type": "domain:",
+        "source": "unknown_rotation",
+        "vpn_failure_kind": "stable",
+        "vpn_stability": 1
+      },
       "sberpay.vip": {
         "consecutive_failure_cycles": 1,
         "consecutive_success_cycles": 0,
@@ -22096,59 +24575,198 @@
         "vpn_failure_kind": "stable",
         "vpn_stability": 1
       },
-      "service-account-online.com": {
+      "selectel.org": {
         "consecutive_failure_cycles": 1,
+        "consecutive_prohibited_cycles": 0,
         "consecutive_success_cycles": 0,
-        "domain": "service-account-online.com",
-        "early_rehearsal": true,
+        "cycle_key": "2026-12-12",
+        "domain": "selectel.org",
         "failure_receipts": [
           {
             "asns": {
-              "12389": {
-                "dns": true,
-                "exit_ip": "95.179.127.172",
-                "ip": "178.130.128.27",
-                "ru_core": true,
-                "sha256": "b4a5b04c0f36aa1bcaee1c5ba1e96b671da7a317ba0a0afcd4b35f77bc1e05b6",
-                "tls": true,
+              "15468": {
+                "dns": false,
+                "error": "dns_no_answer",
+                "exit_ip": "94.242.168.40",
+                "final_host": "selectel.org",
+                "http": null,
+                "ip": null,
+                "reason": "dns_no_answer",
+                "ru_core": false,
+                "sha256": "a92a596026e331639f6e6cd0376d6f2fb0038a73142cf76d96888b4cea6158d7",
+                "tls": false,
+                "tls_trust_store": null,
                 "verdict": "UNKNOWN"
               },
-              "6856": {
-                "dns": true,
-                "exit_ip": "217.25.228.130",
-                "ip": "178.130.128.27",
+              "33991": {
+                "dns": false,
+                "error": "dns_no_answer",
+                "exit_ip": "188.0.28.248",
+                "final_host": "selectel.org",
+                "http": null,
+                "ip": null,
+                "reason": "dns_no_answer",
                 "ru_core": false,
-                "sha256": "20bc89f765085e490ef810c370cfa2c252f827045d54acdbf77467b5f4646d57",
+                "sha256": "7739f7c4921e7c0c43e64136aab4bb923d93688654dd2ecd6bd4e49eca811c7b",
                 "tls": false,
+                "tls_trust_store": null,
                 "verdict": "UNKNOWN"
               }
             },
+            "checked_at": "2026-12-12T13:32:59+00:00",
             "core_snapshot": {
-              "$core_snapshot_sha256": "f3bf03d377a2ccfe5b9b608161d2fb5efab4f95724a0ae91acbca84c63942235"
+              "$core_snapshot_sha256": "2721d78d108efff539e616211f34080bbfc3cee3cdfb1458d591614d35eca9dd"
             },
-            "early_rehearsal": true,
+            "cycle_key": "2026-12-12",
+            "early_rehearsal": false,
             "reasons": [],
             "research": null,
-            "run_id": "47534898070",
-            "source_sha": "0a0f4989de898a6ef4d5f4f97344ee66c67dec3a",
-            "verdict": "UNKNOWN",
-            "week_key": "2026-12-07"
+            "run_id": "48979729442",
+            "source_sha": "d0898ba83de95c3ddfb54673baae5a25722e1835",
+            "verdict": "UNKNOWN"
           }
         ],
+        "first_seen_at": "2026-12-12T13:32:59+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "unknown_rotation",
+        "last_asns": [
+          "15468",
+          "33991"
+        ],
+        "last_checked_at": "2026-12-12T13:32:59+00:00",
+        "last_run_id": "48979729442",
+        "last_status": "UNKNOWN",
+        "next_check_after": "2026-12-15",
+        "previous_daily_cycle": {},
+        "published_rule": true,
+        "quarantine_status": "quarantined",
+        "rule_type": "domain:",
+        "source": "unknown_rotation",
+        "vpn_failure_kind": "stable",
+        "vpn_stability": 1
+      },
+      "service-account-online.com": {
+        "consecutive_failure_cycles": 0,
+        "consecutive_prohibited_cycles": 0,
+        "consecutive_success_cycles": 1,
+        "cycle_key": "2026-12-12",
+        "domain": "service-account-online.com",
         "first_seen_at": "2026-12-05T15:20:30+00:00",
         "first_seen_quality": "retained_only",
         "first_source": "external_candidate",
         "last_asns": [
-          "12389",
-          "6856"
+          "15468",
+          "33991"
         ],
-        "last_checked_at": "2026-12-05T15:20:30+00:00",
-        "last_run_id": "47534898070",
-        "last_status": "UNKNOWN",
-        "last_week_key": "2026-12-07",
-        "quarantine_status": "quarantined",
+        "last_checked_at": "2026-12-12T13:32:59+00:00",
+        "last_run_id": "48979729442",
+        "last_status": "INFRA_EXPECTED",
+        "legacy_weekly": {
+          "consecutive_failure_cycles": 1,
+          "consecutive_success_cycles": 0,
+          "domain": "service-account-online.com",
+          "early_rehearsal": true,
+          "failure_receipts": [
+            {
+              "asns": {
+                "12389": {
+                  "dns": true,
+                  "exit_ip": "95.179.127.172",
+                  "ip": "178.130.128.27",
+                  "ru_core": true,
+                  "sha256": "b4a5b04c0f36aa1bcaee1c5ba1e96b671da7a317ba0a0afcd4b35f77bc1e05b6",
+                  "tls": true,
+                  "verdict": "UNKNOWN"
+                },
+                "6856": {
+                  "dns": true,
+                  "exit_ip": "217.25.228.130",
+                  "ip": "178.130.128.27",
+                  "ru_core": false,
+                  "sha256": "20bc89f765085e490ef810c370cfa2c252f827045d54acdbf77467b5f4646d57",
+                  "tls": false,
+                  "verdict": "UNKNOWN"
+                }
+              },
+              "core_snapshot": {
+                "$core_snapshot_sha256": "f3bf03d377a2ccfe5b9b608161d2fb5efab4f95724a0ae91acbca84c63942235"
+              },
+              "early_rehearsal": true,
+              "reasons": [],
+              "research": null,
+              "run_id": "47534898070",
+              "source_sha": "0a0f4989de898a6ef4d5f4f97344ee66c67dec3a",
+              "verdict": "UNKNOWN",
+              "week_key": "2026-12-07"
+            }
+          ],
+          "first_seen_at": "2026-12-05T15:20:30+00:00",
+          "first_seen_quality": "retained_only",
+          "first_source": "external_candidate",
+          "last_asns": [
+            "12389",
+            "6856"
+          ],
+          "last_checked_at": "2026-12-05T15:20:30+00:00",
+          "last_run_id": "47534898070",
+          "last_status": "UNKNOWN",
+          "last_week_key": "2026-12-07",
+          "quarantine_status": "quarantined",
+          "rule_type": "domain:",
+          "source": "external_candidate"
+        },
+        "previous_daily_cycle": {},
+        "quarantine_status": "active",
         "rule_type": "domain:",
-        "source": "external_candidate"
+        "source": "external_candidate",
+        "success_receipts": [
+          {
+            "asns": {
+              "15468": {
+                "dns": true,
+                "error": null,
+                "exit_ip": "94.242.168.40",
+                "final_host": "www.tbank.ru",
+                "first_tls_trust_store": "system",
+                "http": 200,
+                "ip": "178.130.128.27",
+                "reason": "corporate_https_redirect",
+                "ru_core": true,
+                "sha256": "647f44d8e4d43cb8ddce6621830d8f5882c9d88f2654b1a36d3140410ca63447",
+                "tls": true,
+                "tls_trust_store": "russian_trusted_ca",
+                "verdict": "INFRA_EXPECTED"
+              },
+              "33991": {
+                "dns": true,
+                "error": null,
+                "exit_ip": "188.0.28.248",
+                "final_host": "www.tbank.ru",
+                "first_tls_trust_store": "system",
+                "http": 200,
+                "ip": "178.130.128.27",
+                "reason": "corporate_https_redirect",
+                "ru_core": true,
+                "sha256": "140d189c8cd1d238042605e60d3345e2a8ff81724da821cf09725b74c876b43f",
+                "tls": true,
+                "tls_trust_store": "russian_trusted_ca",
+                "verdict": "INFRA_EXPECTED"
+              }
+            },
+            "checked_at": "2026-12-12T13:32:59+00:00",
+            "core_snapshot": {
+              "$core_snapshot_sha256": "2721d78d108efff539e616211f34080bbfc3cee3cdfb1458d591614d35eca9dd"
+            },
+            "cycle_key": "2026-12-12",
+            "early_rehearsal": false,
+            "manual_hold": true,
+            "reasons": [],
+            "research": null,
+            "run_id": "48979729442",
+            "source_sha": "d0898ba83de95c3ddfb54673baae5a25722e1835",
+            "verdict": "INFRA_EXPECTED"
+          }
+        ]
       },
       "showip.sh": {
         "consecutive_failure_cycles": 0,
@@ -22306,6 +24924,76 @@
         "last_run_id": "48791275718",
         "last_status": "UNKNOWN",
         "next_check_after": "2026-12-14",
+        "previous_daily_cycle": {},
+        "published_rule": true,
+        "quarantine_status": "quarantined",
+        "rule_type": "domain:",
+        "source": "unknown_rotation",
+        "vpn_failure_kind": "stable",
+        "vpn_stability": 1
+      },
+      "smailru.net": {
+        "consecutive_failure_cycles": 1,
+        "consecutive_prohibited_cycles": 0,
+        "consecutive_success_cycles": 0,
+        "cycle_key": "2026-12-12",
+        "domain": "smailru.net",
+        "failure_receipts": [
+          {
+            "asns": {
+              "15468": {
+                "dns": false,
+                "error": "dns_no_answer",
+                "exit_ip": "94.242.168.40",
+                "final_host": "smailru.net",
+                "http": null,
+                "ip": null,
+                "reason": "dns_no_answer",
+                "ru_core": false,
+                "sha256": "730a12e16467ed61cedc1515c0fd78e63f8f0fe15f2716edeb16dff139fa4785",
+                "tls": false,
+                "tls_trust_store": null,
+                "verdict": "UNKNOWN"
+              },
+              "33991": {
+                "dns": false,
+                "error": "dns_no_answer",
+                "exit_ip": "188.0.28.248",
+                "final_host": "smailru.net",
+                "http": null,
+                "ip": null,
+                "reason": "dns_no_answer",
+                "ru_core": false,
+                "sha256": "0b9523b622ec3f981c2c350462e26abc87efad045ca9cd3c7400bc38edd5c299",
+                "tls": false,
+                "tls_trust_store": null,
+                "verdict": "UNKNOWN"
+              }
+            },
+            "checked_at": "2026-12-12T13:32:59+00:00",
+            "core_snapshot": {
+              "$core_snapshot_sha256": "2721d78d108efff539e616211f34080bbfc3cee3cdfb1458d591614d35eca9dd"
+            },
+            "cycle_key": "2026-12-12",
+            "early_rehearsal": false,
+            "reasons": [],
+            "research": null,
+            "run_id": "48979729442",
+            "source_sha": "d0898ba83de95c3ddfb54673baae5a25722e1835",
+            "verdict": "UNKNOWN"
+          }
+        ],
+        "first_seen_at": "2026-12-12T13:32:59+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "unknown_rotation",
+        "last_asns": [
+          "15468",
+          "33991"
+        ],
+        "last_checked_at": "2026-12-12T13:32:59+00:00",
+        "last_run_id": "48979729442",
+        "last_status": "UNKNOWN",
+        "next_check_after": "2026-12-15",
         "previous_daily_cycle": {},
         "published_rule": true,
         "quarantine_status": "quarantined",
@@ -22709,6 +25397,76 @@
         "vpn_failure_kind": "stable",
         "vpn_stability": 1
       },
+      "swiftui.cn": {
+        "consecutive_failure_cycles": 1,
+        "consecutive_prohibited_cycles": 0,
+        "consecutive_success_cycles": 0,
+        "cycle_key": "2026-12-12",
+        "domain": "swiftui.cn",
+        "failure_receipts": [
+          {
+            "asns": {
+              "15468": {
+                "dns": false,
+                "error": "dns_no_answer",
+                "exit_ip": "94.242.168.40",
+                "final_host": "swiftui.cn",
+                "http": null,
+                "ip": null,
+                "reason": "dns_no_answer",
+                "ru_core": false,
+                "sha256": "b2ff274e993aa6ac8193a55612a51fc9b85e46d1456dc64eb5feff39f865c971",
+                "tls": false,
+                "tls_trust_store": null,
+                "verdict": "UNKNOWN"
+              },
+              "33991": {
+                "dns": false,
+                "error": "dns_no_answer",
+                "exit_ip": "188.0.28.248",
+                "final_host": "swiftui.cn",
+                "http": null,
+                "ip": null,
+                "reason": "dns_no_answer",
+                "ru_core": false,
+                "sha256": "82ec734a126efb49437fce61867f747a79894cc031b959eabb654c5420aeefca",
+                "tls": false,
+                "tls_trust_store": null,
+                "verdict": "UNKNOWN"
+              }
+            },
+            "checked_at": "2026-12-12T13:32:59+00:00",
+            "core_snapshot": {
+              "$core_snapshot_sha256": "2721d78d108efff539e616211f34080bbfc3cee3cdfb1458d591614d35eca9dd"
+            },
+            "cycle_key": "2026-12-12",
+            "early_rehearsal": false,
+            "reasons": [],
+            "research": null,
+            "run_id": "48979729442",
+            "source_sha": "d0898ba83de95c3ddfb54673baae5a25722e1835",
+            "verdict": "UNKNOWN"
+          }
+        ],
+        "first_seen_at": "2026-12-12T13:32:59+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "unknown_rotation",
+        "last_asns": [
+          "15468",
+          "33991"
+        ],
+        "last_checked_at": "2026-12-12T13:32:59+00:00",
+        "last_run_id": "48979729442",
+        "last_status": "UNKNOWN",
+        "next_check_after": "2026-12-15",
+        "previous_daily_cycle": {},
+        "published_rule": true,
+        "quarantine_status": "quarantined",
+        "rule_type": "domain:",
+        "source": "unknown_rotation",
+        "vpn_failure_kind": "stable",
+        "vpn_stability": 1
+      },
       "t-capy.org": {
         "consecutive_failure_cycles": 1,
         "consecutive_success_cycles": 0,
@@ -23104,6 +25862,76 @@
         "vpn_failure_kind": "stable",
         "vpn_stability": 1
       },
+      "terratraf.io": {
+        "consecutive_failure_cycles": 1,
+        "consecutive_prohibited_cycles": 0,
+        "consecutive_success_cycles": 0,
+        "cycle_key": "2026-12-12",
+        "domain": "terratraf.io",
+        "failure_receipts": [
+          {
+            "asns": {
+              "15468": {
+                "dns": false,
+                "error": "dns_no_answer",
+                "exit_ip": "94.242.168.40",
+                "final_host": "terratraf.io",
+                "http": null,
+                "ip": null,
+                "reason": "dns_no_answer",
+                "ru_core": false,
+                "sha256": "b0b48b824668dd89612f1adfee16fce2a2a2817606b5d9ed95c4b7b99d4fc639",
+                "tls": false,
+                "tls_trust_store": null,
+                "verdict": "UNKNOWN"
+              },
+              "33991": {
+                "dns": false,
+                "error": "dns_no_answer",
+                "exit_ip": "188.0.28.248",
+                "final_host": "terratraf.io",
+                "http": null,
+                "ip": null,
+                "reason": "dns_no_answer",
+                "ru_core": false,
+                "sha256": "03fc800d210fd540f320a90c1dab3284e58dc07392e4f1c1131060e25ee5ccef",
+                "tls": false,
+                "tls_trust_store": null,
+                "verdict": "UNKNOWN"
+              }
+            },
+            "checked_at": "2026-12-12T13:32:59+00:00",
+            "core_snapshot": {
+              "$core_snapshot_sha256": "2721d78d108efff539e616211f34080bbfc3cee3cdfb1458d591614d35eca9dd"
+            },
+            "cycle_key": "2026-12-12",
+            "early_rehearsal": false,
+            "reasons": [],
+            "research": null,
+            "run_id": "48979729442",
+            "source_sha": "d0898ba83de95c3ddfb54673baae5a25722e1835",
+            "verdict": "UNKNOWN"
+          }
+        ],
+        "first_seen_at": "2026-12-12T13:32:59+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "unknown_rotation",
+        "last_asns": [
+          "15468",
+          "33991"
+        ],
+        "last_checked_at": "2026-12-12T13:32:59+00:00",
+        "last_run_id": "48979729442",
+        "last_status": "UNKNOWN",
+        "next_check_after": "2026-12-15",
+        "previous_daily_cycle": {},
+        "published_rule": true,
+        "quarantine_status": "quarantined",
+        "rule_type": "domain:",
+        "source": "unknown_rotation",
+        "vpn_failure_kind": "stable",
+        "vpn_stability": 1
+      },
       "test-ipv6.fratec.net": {
         "consecutive_failure_cycles": 1,
         "consecutive_success_cycles": 0,
@@ -23437,6 +26265,76 @@
         "last_run_id": "48791275718",
         "last_status": "UNKNOWN",
         "next_check_after": "2026-12-14",
+        "previous_daily_cycle": {},
+        "published_rule": true,
+        "quarantine_status": "quarantined",
+        "rule_type": "domain:",
+        "source": "unknown_rotation",
+        "vpn_failure_kind": "stable",
+        "vpn_stability": 1
+      },
+      "tinkoff.ai": {
+        "consecutive_failure_cycles": 1,
+        "consecutive_prohibited_cycles": 0,
+        "consecutive_success_cycles": 0,
+        "cycle_key": "2026-12-12",
+        "domain": "tinkoff.ai",
+        "failure_receipts": [
+          {
+            "asns": {
+              "15468": {
+                "dns": false,
+                "error": "dns_no_answer",
+                "exit_ip": "94.242.168.40",
+                "final_host": "tinkoff.ai",
+                "http": null,
+                "ip": null,
+                "reason": "dns_no_answer",
+                "ru_core": false,
+                "sha256": "4fde74b87ec0800d628a60b4b504e1e5714b3b7d09459ff8bbc1ce6036980921",
+                "tls": false,
+                "tls_trust_store": null,
+                "verdict": "UNKNOWN"
+              },
+              "33991": {
+                "dns": false,
+                "error": "dns_no_answer",
+                "exit_ip": "188.0.28.248",
+                "final_host": "tinkoff.ai",
+                "http": null,
+                "ip": null,
+                "reason": "dns_no_answer",
+                "ru_core": false,
+                "sha256": "cd0e373810ce5d7c7ef0606b8ab24c490c90d5ad5de3ca553d5e79eeac74cb58",
+                "tls": false,
+                "tls_trust_store": null,
+                "verdict": "UNKNOWN"
+              }
+            },
+            "checked_at": "2026-12-12T13:32:59+00:00",
+            "core_snapshot": {
+              "$core_snapshot_sha256": "2721d78d108efff539e616211f34080bbfc3cee3cdfb1458d591614d35eca9dd"
+            },
+            "cycle_key": "2026-12-12",
+            "early_rehearsal": false,
+            "reasons": [],
+            "research": null,
+            "run_id": "48979729442",
+            "source_sha": "d0898ba83de95c3ddfb54673baae5a25722e1835",
+            "verdict": "UNKNOWN"
+          }
+        ],
+        "first_seen_at": "2026-12-12T13:32:59+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "unknown_rotation",
+        "last_asns": [
+          "15468",
+          "33991"
+        ],
+        "last_checked_at": "2026-12-12T13:32:59+00:00",
+        "last_run_id": "48979729442",
+        "last_status": "UNKNOWN",
+        "next_check_after": "2026-12-15",
         "previous_daily_cycle": {},
         "published_rule": true,
         "quarantine_status": "quarantined",
@@ -23909,6 +26807,76 @@
         "vpn_failure_kind": "stable",
         "vpn_stability": 1
       },
+      "turbopages.org": {
+        "consecutive_failure_cycles": 1,
+        "consecutive_prohibited_cycles": 0,
+        "consecutive_success_cycles": 0,
+        "cycle_key": "2026-12-12",
+        "domain": "turbopages.org",
+        "failure_receipts": [
+          {
+            "asns": {
+              "15468": {
+                "dns": false,
+                "error": "tcp_error",
+                "exit_ip": "94.242.168.40",
+                "final_host": "turbopages.org",
+                "http": null,
+                "ip": null,
+                "reason": "tcp_error",
+                "ru_core": false,
+                "sha256": "30f894b30a5430944b5b5a931b661c9149025e1498a865137c8d5b48ad1165d8",
+                "tls": false,
+                "tls_trust_store": null,
+                "verdict": "UNKNOWN"
+              },
+              "33991": {
+                "dns": false,
+                "error": "tcp_error",
+                "exit_ip": "188.0.28.248",
+                "final_host": "turbopages.org",
+                "http": null,
+                "ip": null,
+                "reason": "tcp_error",
+                "ru_core": false,
+                "sha256": "c564018c897f00930ee6e1fa3be0d058039254020d0d0f07ddab9f8e5f12ffb5",
+                "tls": false,
+                "tls_trust_store": null,
+                "verdict": "UNKNOWN"
+              }
+            },
+            "checked_at": "2026-12-12T13:32:59+00:00",
+            "core_snapshot": {
+              "$core_snapshot_sha256": "2721d78d108efff539e616211f34080bbfc3cee3cdfb1458d591614d35eca9dd"
+            },
+            "cycle_key": "2026-12-12",
+            "early_rehearsal": false,
+            "reasons": [],
+            "research": null,
+            "run_id": "48979729442",
+            "source_sha": "d0898ba83de95c3ddfb54673baae5a25722e1835",
+            "verdict": "UNKNOWN"
+          }
+        ],
+        "first_seen_at": "2026-12-12T13:32:59+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "unknown_rotation",
+        "last_asns": [
+          "15468",
+          "33991"
+        ],
+        "last_checked_at": "2026-12-12T13:32:59+00:00",
+        "last_run_id": "48979729442",
+        "last_status": "UNKNOWN",
+        "next_check_after": "2026-12-15",
+        "previous_daily_cycle": {},
+        "published_rule": true,
+        "quarantine_status": "quarantined",
+        "rule_type": "domain:",
+        "source": "unknown_rotation",
+        "vpn_failure_kind": "stable",
+        "vpn_stability": 1
+      },
       "us.ck-ie.com": {
         "consecutive_failure_cycles": 1,
         "consecutive_success_cycles": 0,
@@ -24298,57 +27266,127 @@
       },
       "variti.net": {
         "consecutive_failure_cycles": 1,
+        "consecutive_prohibited_cycles": 0,
         "consecutive_success_cycles": 0,
+        "cycle_key": "2026-12-12",
         "domain": "variti.net",
-        "early_rehearsal": true,
         "failure_receipts": [
           {
             "asns": {
-              "12389": {
+              "15468": {
                 "dns": false,
-                "exit_ip": "89.204.90.74",
+                "error": "tcp_timeout",
+                "exit_ip": "94.242.168.40",
+                "final_host": "variti.net",
+                "http": null,
                 "ip": null,
+                "reason": "tcp_timeout",
                 "ru_core": false,
-                "sha256": "16d58faf9519f6081545a47e4e079314bb88ba67a8d82fb011442e88f05a47e9",
+                "sha256": "d51637ca30317094647b9634c48e3d1747d7d5cff633e26484c6135cb1d034d1",
                 "tls": false,
+                "tls_trust_store": null,
                 "verdict": "UNKNOWN"
               },
-              "6856": {
+              "33991": {
                 "dns": false,
-                "exit_ip": "217.25.228.130",
+                "error": "tcp_timeout",
+                "exit_ip": "188.0.28.248",
+                "final_host": "variti.net",
+                "http": null,
                 "ip": null,
+                "reason": "tcp_timeout",
                 "ru_core": false,
-                "sha256": "dccc3b2f769fd9543978da2f97ab334938ad46ca2e431fac5ca5c7d7818a76c7",
+                "sha256": "0f9ccc1e1b41f6bda076abfbc9db41c9c2ca396ec63c874724189105a15e148b",
                 "tls": false,
+                "tls_trust_store": null,
                 "verdict": "UNKNOWN"
               }
             },
+            "checked_at": "2026-12-12T13:32:59+00:00",
             "core_snapshot": {
-              "$core_snapshot_sha256": "f3bf03d377a2ccfe5b9b608161d2fb5efab4f95724a0ae91acbca84c63942235"
+              "$core_snapshot_sha256": "2721d78d108efff539e616211f34080bbfc3cee3cdfb1458d591614d35eca9dd"
             },
-            "early_rehearsal": true,
+            "cycle_key": "2026-12-12",
+            "early_rehearsal": false,
+            "manual_hold": true,
             "reasons": [],
             "research": null,
-            "run_id": "47534898070",
-            "source_sha": "0a0f4989de898a6ef4d5f4f97344ee66c67dec3a",
-            "verdict": "UNKNOWN",
-            "week_key": "2026-12-07"
+            "run_id": "48979729442",
+            "source_sha": "d0898ba83de95c3ddfb54673baae5a25722e1835",
+            "verdict": "UNKNOWN"
           }
         ],
         "first_seen_at": "2026-12-05T15:20:18+00:00",
         "first_seen_quality": "retained_only",
         "first_source": "external_candidate",
         "last_asns": [
-          "12389",
-          "6856"
+          "15468",
+          "33991"
         ],
-        "last_checked_at": "2026-12-05T15:20:18+00:00",
-        "last_run_id": "47534898070",
+        "last_checked_at": "2026-12-12T13:32:59+00:00",
+        "last_run_id": "48979729442",
         "last_status": "UNKNOWN",
-        "last_week_key": "2026-12-07",
+        "legacy_weekly": {
+          "consecutive_failure_cycles": 1,
+          "consecutive_success_cycles": 0,
+          "domain": "variti.net",
+          "early_rehearsal": true,
+          "failure_receipts": [
+            {
+              "asns": {
+                "12389": {
+                  "dns": false,
+                  "exit_ip": "89.204.90.74",
+                  "ip": null,
+                  "ru_core": false,
+                  "sha256": "16d58faf9519f6081545a47e4e079314bb88ba67a8d82fb011442e88f05a47e9",
+                  "tls": false,
+                  "verdict": "UNKNOWN"
+                },
+                "6856": {
+                  "dns": false,
+                  "exit_ip": "217.25.228.130",
+                  "ip": null,
+                  "ru_core": false,
+                  "sha256": "dccc3b2f769fd9543978da2f97ab334938ad46ca2e431fac5ca5c7d7818a76c7",
+                  "tls": false,
+                  "verdict": "UNKNOWN"
+                }
+              },
+              "core_snapshot": {
+                "$core_snapshot_sha256": "f3bf03d377a2ccfe5b9b608161d2fb5efab4f95724a0ae91acbca84c63942235"
+              },
+              "early_rehearsal": true,
+              "reasons": [],
+              "research": null,
+              "run_id": "47534898070",
+              "source_sha": "0a0f4989de898a6ef4d5f4f97344ee66c67dec3a",
+              "verdict": "UNKNOWN",
+              "week_key": "2026-12-07"
+            }
+          ],
+          "first_seen_at": "2026-12-05T15:20:18+00:00",
+          "first_seen_quality": "retained_only",
+          "first_source": "external_candidate",
+          "last_asns": [
+            "12389",
+            "6856"
+          ],
+          "last_checked_at": "2026-12-05T15:20:18+00:00",
+          "last_run_id": "47534898070",
+          "last_status": "UNKNOWN",
+          "last_week_key": "2026-12-07",
+          "quarantine_status": "quarantined",
+          "rule_type": "domain:",
+          "source": "external_candidate"
+        },
+        "next_check_after": "2026-12-14",
+        "previous_daily_cycle": {},
         "quarantine_status": "quarantined",
         "rule_type": "domain:",
-        "source": "external_candidate"
+        "source": "external_candidate",
+        "vpn_failure_kind": "temporary",
+        "vpn_stability": 1
       },
       "viqeo.tv": {
         "consecutive_failure_cycles": 1,
@@ -24407,57 +27445,127 @@
       },
       "vk-cdn.com": {
         "consecutive_failure_cycles": 1,
+        "consecutive_prohibited_cycles": 0,
         "consecutive_success_cycles": 0,
+        "cycle_key": "2026-12-12",
         "domain": "vk-cdn.com",
-        "early_rehearsal": true,
         "failure_receipts": [
           {
             "asns": {
-              "12389": {
+              "15468": {
                 "dns": false,
-                "exit_ip": "89.204.90.74",
+                "error": "tcp_timeout",
+                "exit_ip": "94.242.168.40",
+                "final_host": "vk-cdn.com",
+                "http": null,
                 "ip": null,
+                "reason": "tcp_timeout",
                 "ru_core": false,
-                "sha256": "152b4997a2ead70fb019f34f40b003066f6290cc7cc67826a3c8957a71bcb1ac",
+                "sha256": "f511d4fa23d85f182e089e084db473b4d0e8b762e7a09d6144755cc7dfc86575",
                 "tls": false,
+                "tls_trust_store": null,
                 "verdict": "UNKNOWN"
               },
-              "6856": {
+              "33991": {
                 "dns": false,
-                "exit_ip": "217.25.228.130",
+                "error": "tcp_timeout",
+                "exit_ip": "188.0.28.248",
+                "final_host": "vk-cdn.com",
+                "http": null,
                 "ip": null,
+                "reason": "tcp_timeout",
                 "ru_core": false,
-                "sha256": "8666e15834b4d4c7361745ef31047db60636a7c712597c3d961c5adef14cbdbe",
+                "sha256": "22d36124de989fc61040adf1f76025436b75ef206f7ae6e7f471df1d7635aee1",
                 "tls": false,
+                "tls_trust_store": null,
                 "verdict": "UNKNOWN"
               }
             },
+            "checked_at": "2026-12-12T13:32:59+00:00",
             "core_snapshot": {
-              "$core_snapshot_sha256": "f3bf03d377a2ccfe5b9b608161d2fb5efab4f95724a0ae91acbca84c63942235"
+              "$core_snapshot_sha256": "2721d78d108efff539e616211f34080bbfc3cee3cdfb1458d591614d35eca9dd"
             },
-            "early_rehearsal": true,
+            "cycle_key": "2026-12-12",
+            "early_rehearsal": false,
+            "manual_hold": true,
             "reasons": [],
             "research": null,
-            "run_id": "47534898070",
-            "source_sha": "0a0f4989de898a6ef4d5f4f97344ee66c67dec3a",
-            "verdict": "UNKNOWN",
-            "week_key": "2026-12-07"
+            "run_id": "48979729442",
+            "source_sha": "d0898ba83de95c3ddfb54673baae5a25722e1835",
+            "verdict": "UNKNOWN"
           }
         ],
         "first_seen_at": "2026-12-05T15:20:18+00:00",
         "first_seen_quality": "retained_only",
         "first_source": "external_candidate",
         "last_asns": [
-          "12389",
-          "6856"
+          "15468",
+          "33991"
         ],
-        "last_checked_at": "2026-12-05T15:20:18+00:00",
-        "last_run_id": "47534898070",
+        "last_checked_at": "2026-12-12T13:32:59+00:00",
+        "last_run_id": "48979729442",
         "last_status": "UNKNOWN",
-        "last_week_key": "2026-12-07",
+        "legacy_weekly": {
+          "consecutive_failure_cycles": 1,
+          "consecutive_success_cycles": 0,
+          "domain": "vk-cdn.com",
+          "early_rehearsal": true,
+          "failure_receipts": [
+            {
+              "asns": {
+                "12389": {
+                  "dns": false,
+                  "exit_ip": "89.204.90.74",
+                  "ip": null,
+                  "ru_core": false,
+                  "sha256": "152b4997a2ead70fb019f34f40b003066f6290cc7cc67826a3c8957a71bcb1ac",
+                  "tls": false,
+                  "verdict": "UNKNOWN"
+                },
+                "6856": {
+                  "dns": false,
+                  "exit_ip": "217.25.228.130",
+                  "ip": null,
+                  "ru_core": false,
+                  "sha256": "8666e15834b4d4c7361745ef31047db60636a7c712597c3d961c5adef14cbdbe",
+                  "tls": false,
+                  "verdict": "UNKNOWN"
+                }
+              },
+              "core_snapshot": {
+                "$core_snapshot_sha256": "f3bf03d377a2ccfe5b9b608161d2fb5efab4f95724a0ae91acbca84c63942235"
+              },
+              "early_rehearsal": true,
+              "reasons": [],
+              "research": null,
+              "run_id": "47534898070",
+              "source_sha": "0a0f4989de898a6ef4d5f4f97344ee66c67dec3a",
+              "verdict": "UNKNOWN",
+              "week_key": "2026-12-07"
+            }
+          ],
+          "first_seen_at": "2026-12-05T15:20:18+00:00",
+          "first_seen_quality": "retained_only",
+          "first_source": "external_candidate",
+          "last_asns": [
+            "12389",
+            "6856"
+          ],
+          "last_checked_at": "2026-12-05T15:20:18+00:00",
+          "last_run_id": "47534898070",
+          "last_status": "UNKNOWN",
+          "last_week_key": "2026-12-07",
+          "quarantine_status": "quarantined",
+          "rule_type": "domain:",
+          "source": "external_candidate"
+        },
+        "next_check_after": "2026-12-14",
+        "previous_daily_cycle": {},
         "quarantine_status": "quarantined",
         "rule_type": "domain:",
-        "source": "external_candidate"
+        "source": "external_candidate",
+        "vpn_failure_kind": "temporary",
+        "vpn_stability": 1
       },
       "vk-cdn.net": {
         "consecutive_failure_cycles": 1,
@@ -24521,6 +27629,76 @@
         "last_run_id": "48791275718",
         "last_status": "UNKNOWN",
         "next_check_after": "2026-12-14",
+        "previous_daily_cycle": {},
+        "published_rule": true,
+        "quarantine_status": "quarantined",
+        "rule_type": "domain:",
+        "source": "unknown_rotation",
+        "vpn_failure_kind": "stable",
+        "vpn_stability": 1
+      },
+      "vkcs.cloud": {
+        "consecutive_failure_cycles": 1,
+        "consecutive_prohibited_cycles": 0,
+        "consecutive_success_cycles": 0,
+        "cycle_key": "2026-12-12",
+        "domain": "vkcs.cloud",
+        "failure_receipts": [
+          {
+            "asns": {
+              "15468": {
+                "dns": false,
+                "error": "dns_no_answer",
+                "exit_ip": "94.242.168.40",
+                "final_host": "vkcs.cloud",
+                "http": null,
+                "ip": null,
+                "reason": "dns_no_answer",
+                "ru_core": false,
+                "sha256": "fc9aa479f749a46c93cb62116b8d9131cf28dabfbc17b21f2c5ef531ec1620c1",
+                "tls": false,
+                "tls_trust_store": null,
+                "verdict": "UNKNOWN"
+              },
+              "33991": {
+                "dns": false,
+                "error": "dns_no_answer",
+                "exit_ip": "188.0.28.248",
+                "final_host": "vkcs.cloud",
+                "http": null,
+                "ip": null,
+                "reason": "dns_no_answer",
+                "ru_core": false,
+                "sha256": "cf9d914c5922e2772e5de90148b874f43c26c3c65109adc2c6cc0cf873495d97",
+                "tls": false,
+                "tls_trust_store": null,
+                "verdict": "UNKNOWN"
+              }
+            },
+            "checked_at": "2026-12-12T13:32:59+00:00",
+            "core_snapshot": {
+              "$core_snapshot_sha256": "2721d78d108efff539e616211f34080bbfc3cee3cdfb1458d591614d35eca9dd"
+            },
+            "cycle_key": "2026-12-12",
+            "early_rehearsal": false,
+            "reasons": [],
+            "research": null,
+            "run_id": "48979729442",
+            "source_sha": "d0898ba83de95c3ddfb54673baae5a25722e1835",
+            "verdict": "UNKNOWN"
+          }
+        ],
+        "first_seen_at": "2026-12-12T13:32:59+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "unknown_rotation",
+        "last_asns": [
+          "15468",
+          "33991"
+        ],
+        "last_checked_at": "2026-12-12T13:32:59+00:00",
+        "last_run_id": "48979729442",
+        "last_status": "UNKNOWN",
+        "next_check_after": "2026-12-15",
         "previous_daily_cycle": {},
         "published_rule": true,
         "quarantine_status": "quarantined",
@@ -24862,6 +28040,78 @@
         "last_run_id": "48791275718",
         "last_status": "UNKNOWN",
         "next_check_after": "2026-12-14",
+        "previous_daily_cycle": {},
+        "published_rule": true,
+        "quarantine_status": "quarantined",
+        "rule_type": "domain:",
+        "source": "unknown_rotation",
+        "vpn_failure_kind": "stable",
+        "vpn_stability": 1
+      },
+      "vkuservideo.com": {
+        "consecutive_failure_cycles": 1,
+        "consecutive_prohibited_cycles": 0,
+        "consecutive_success_cycles": 0,
+        "cycle_key": "2026-12-12",
+        "domain": "vkuservideo.com",
+        "failure_receipts": [
+          {
+            "asns": {
+              "15468": {
+                "dns": true,
+                "error": null,
+                "exit_ip": "94.242.168.40",
+                "final_host": "ps.userapi.com",
+                "first_tls_trust_store": "system",
+                "http": 418,
+                "ip": "87.240.129.187",
+                "reason": "ambiguous_http",
+                "ru_core": true,
+                "sha256": "e0c0e26d49fb57db5e7802a2b6e349449cee7969fdc801547b4c869aae89805b",
+                "tls": true,
+                "tls_trust_store": "system",
+                "verdict": "UNKNOWN"
+              },
+              "33991": {
+                "dns": true,
+                "error": null,
+                "exit_ip": "188.0.28.248",
+                "final_host": "ps.userapi.com",
+                "first_tls_trust_store": "system",
+                "http": 418,
+                "ip": "87.240.129.187",
+                "reason": "ambiguous_http",
+                "ru_core": true,
+                "sha256": "ca1686cf80d5b57961a0b2840868b5b74006b1f479ca93f4423b24dd543b9b57",
+                "tls": true,
+                "tls_trust_store": "system",
+                "verdict": "UNKNOWN"
+              }
+            },
+            "checked_at": "2026-12-12T13:32:59+00:00",
+            "core_snapshot": {
+              "$core_snapshot_sha256": "2721d78d108efff539e616211f34080bbfc3cee3cdfb1458d591614d35eca9dd"
+            },
+            "cycle_key": "2026-12-12",
+            "early_rehearsal": false,
+            "reasons": [],
+            "research": null,
+            "run_id": "48979729442",
+            "source_sha": "d0898ba83de95c3ddfb54673baae5a25722e1835",
+            "verdict": "UNKNOWN"
+          }
+        ],
+        "first_seen_at": "2026-12-12T13:32:59+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "unknown_rotation",
+        "last_asns": [
+          "15468",
+          "33991"
+        ],
+        "last_checked_at": "2026-12-12T13:32:59+00:00",
+        "last_run_id": "48979729442",
+        "last_status": "UNKNOWN",
+        "next_check_after": "2026-12-15",
         "previous_daily_cycle": {},
         "published_rule": true,
         "quarantine_status": "quarantined",
@@ -25265,6 +28515,77 @@
         "vpn_failure_kind": "stable",
         "vpn_stability": 1
       },
+      "vtbcareer.com": {
+        "consecutive_failure_cycles": 0,
+        "consecutive_prohibited_cycles": 0,
+        "consecutive_success_cycles": 1,
+        "cycle_key": "2026-12-12",
+        "domain": "vtbcareer.com",
+        "first_seen_at": "2026-12-12T13:32:59+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "unknown_rotation",
+        "last_asns": [
+          "15468",
+          "33991"
+        ],
+        "last_checked_at": "2026-12-12T13:32:59+00:00",
+        "last_run_id": "48979729442",
+        "last_status": "INFRA_EXPECTED",
+        "previous_daily_cycle": {},
+        "published_rule": true,
+        "quarantine_status": "active",
+        "rule_type": "domain:",
+        "source": "unknown_rotation",
+        "success_receipts": [
+          {
+            "asns": {
+              "15468": {
+                "dns": true,
+                "error": null,
+                "exit_ip": "94.242.168.40",
+                "final_host": "rabota.vtb.ru",
+                "first_tls_trust_store": "russian_trusted_ca",
+                "http": 200,
+                "ip": "195.242.83.14",
+                "reason": "corporate_https_redirect",
+                "ru_core": true,
+                "sha256": "506d602a489c3ddbde80f649f5d7264038cdd9ad2fe87c44d1957c4effae7138",
+                "tls": true,
+                "tls_trust_store": "russian_trusted_ca",
+                "verdict": "INFRA_EXPECTED"
+              },
+              "33991": {
+                "dns": true,
+                "error": null,
+                "exit_ip": "188.0.28.248",
+                "final_host": "rabota.vtb.ru",
+                "first_tls_trust_store": "russian_trusted_ca",
+                "http": 200,
+                "ip": "195.242.83.14",
+                "reason": "corporate_https_redirect",
+                "ru_core": true,
+                "sha256": "78659b35560b9c91d7bc984fce3085ca9ffa1fc1c6533746f097d948cb4895b0",
+                "tls": true,
+                "tls_trust_store": "russian_trusted_ca",
+                "verdict": "INFRA_EXPECTED"
+              }
+            },
+            "checked_at": "2026-12-12T13:32:59+00:00",
+            "core_snapshot": {
+              "$core_snapshot_sha256": "2721d78d108efff539e616211f34080bbfc3cee3cdfb1458d591614d35eca9dd"
+            },
+            "cycle_key": "2026-12-12",
+            "early_rehearsal": false,
+            "reasons": [
+              "ru_asn_ip"
+            ],
+            "research": null,
+            "run_id": "48979729442",
+            "source_sha": "d0898ba83de95c3ddfb54673baae5a25722e1835",
+            "verdict": "INFRA_EXPECTED"
+          }
+        ]
+      },
       "vtbrussia.com": {
         "consecutive_failure_cycles": 1,
         "consecutive_success_cycles": 0,
@@ -25605,18 +28926,19 @@
       "web-cabinet-online.com": {
         "consecutive_failure_cycles": 0,
         "consecutive_prohibited_cycles": 0,
-        "consecutive_success_cycles": 1,
-        "cycle_key": "2026-12-11",
+        "consecutive_success_cycles": 2,
+        "cycle_key": "2026-12-12",
         "domain": "web-cabinet-online.com",
+        "eligibility_reason": "verified_no_direct_reason",
         "first_seen_at": "2026-12-05T15:20:18+00:00",
         "first_seen_quality": "retained_only",
         "first_source": "external_candidate",
         "last_asns": [
-          "16301",
-          "42610"
+          "15468",
+          "33991"
         ],
-        "last_checked_at": "2026-12-11T13:28:00+00:00",
-        "last_run_id": "48791275718",
+        "last_checked_at": "2026-12-12T13:32:59+00:00",
+        "last_run_id": "48979729442",
         "last_status": "INFRA_EXPECTED",
         "legacy_weekly": {
           "consecutive_failure_cycles": 1,
@@ -25669,7 +28991,64 @@
           "rule_type": "domain:",
           "source": "external_candidate"
         },
-        "previous_daily_cycle": {},
+        "previous_daily_cycle": {
+          "consecutive_failure_cycles": 0,
+          "consecutive_prohibited_cycles": 0,
+          "consecutive_success_cycles": 1,
+          "cycle_key": "2026-12-11",
+          "last_checked_at": "2026-12-11T13:28:00+00:00",
+          "last_status": "INFRA_EXPECTED",
+          "rule_type": "domain:",
+          "source": "external_candidate",
+          "success_receipts": [
+            {
+              "asns": {
+                "16301": {
+                  "dns": true,
+                  "error": null,
+                  "exit_ip": "213.148.190.25",
+                  "final_host": "www.tbank.ru",
+                  "first_tls_trust_store": "system",
+                  "http": 200,
+                  "ip": "178.130.128.27",
+                  "reason": "corporate_https_redirect",
+                  "ru_core": true,
+                  "sha256": "8a4a47b55c8447e5974afaf21c8f88bc966e3010de002c19b73409305da97eea",
+                  "tls": true,
+                  "tls_trust_store": "russian_trusted_ca",
+                  "verdict": "INFRA_EXPECTED"
+                },
+                "42610": {
+                  "dns": true,
+                  "error": null,
+                  "exit_ip": "5.228.80.235",
+                  "final_host": "www.tbank.ru",
+                  "first_tls_trust_store": "system",
+                  "http": 200,
+                  "ip": "178.130.128.27",
+                  "reason": "corporate_https_redirect",
+                  "ru_core": true,
+                  "sha256": "f80c93394cff3ca455e06bdfc86f04f21acbff0879f644e166d56fc74a157d1f",
+                  "tls": true,
+                  "tls_trust_store": "russian_trusted_ca",
+                  "verdict": "INFRA_EXPECTED"
+                }
+              },
+              "checked_at": "2026-12-11T13:28:00+00:00",
+              "core_snapshot": {
+                "$core_snapshot_sha256": "76182c2609d94fc529ea05f71d332340f4a7f7ef025f8b81fabfd993bd459808"
+              },
+              "cycle_key": "2026-12-11",
+              "early_rehearsal": false,
+              "manual_hold": true,
+              "reasons": [],
+              "research": null,
+              "run_id": "48791275718",
+              "source_sha": "d0898ba83de95c3ddfb54673baae5a25722e1835",
+              "verdict": "INFRA_EXPECTED"
+            }
+          ]
+        },
         "quarantine_status": "active",
         "rule_type": "domain:",
         "source": "external_candidate",
@@ -25717,6 +29096,52 @@
             "reasons": [],
             "research": null,
             "run_id": "48791275718",
+            "source_sha": "d0898ba83de95c3ddfb54673baae5a25722e1835",
+            "verdict": "INFRA_EXPECTED"
+          },
+          {
+            "asns": {
+              "15468": {
+                "dns": true,
+                "error": null,
+                "exit_ip": "94.242.168.40",
+                "final_host": "www.tbank.ru",
+                "first_tls_trust_store": "system",
+                "http": 200,
+                "ip": "178.130.128.27",
+                "reason": "corporate_https_redirect",
+                "ru_core": true,
+                "sha256": "124a891e2455027b5fd073f1fa61dc539f02b0c823b5d5000ed2fd95165b4407",
+                "tls": true,
+                "tls_trust_store": "russian_trusted_ca",
+                "verdict": "INFRA_EXPECTED"
+              },
+              "33991": {
+                "dns": true,
+                "error": null,
+                "exit_ip": "188.0.28.248",
+                "final_host": "www.tbank.ru",
+                "first_tls_trust_store": "system",
+                "http": 200,
+                "ip": "178.130.128.27",
+                "reason": "corporate_https_redirect",
+                "ru_core": true,
+                "sha256": "8d9a803614959bfbfd8949120c840779ebd9bb6de5b82c70650b06463e4e53a5",
+                "tls": true,
+                "tls_trust_store": "russian_trusted_ca",
+                "verdict": "INFRA_EXPECTED"
+              }
+            },
+            "checked_at": "2026-12-12T13:32:59+00:00",
+            "core_snapshot": {
+              "$core_snapshot_sha256": "2721d78d108efff539e616211f34080bbfc3cee3cdfb1458d591614d35eca9dd"
+            },
+            "cycle_key": "2026-12-12",
+            "early_rehearsal": false,
+            "manual_hold": true,
+            "reasons": [],
+            "research": null,
+            "run_id": "48979729442",
             "source_sha": "d0898ba83de95c3ddfb54673baae5a25722e1835",
             "verdict": "INFRA_EXPECTED"
           }
@@ -25953,6 +29378,78 @@
         "rule_type": "domain:",
         "source": "unknown_rotation",
         "vpn_failure_kind": "stable",
+        "vpn_stability": 1
+      },
+      "whatsmyip.co": {
+        "consecutive_failure_cycles": 1,
+        "consecutive_prohibited_cycles": 0,
+        "consecutive_success_cycles": 0,
+        "cycle_key": "2026-12-12",
+        "domain": "whatsmyip.co",
+        "failure_receipts": [
+          {
+            "asns": {
+              "15468": {
+                "dns": true,
+                "error": "http_timeout",
+                "exit_ip": "94.242.168.40",
+                "final_host": "whatsmyip.co",
+                "first_tls_trust_store": "system",
+                "http": null,
+                "ip": "172.67.134.47",
+                "reason": "http_timeout",
+                "ru_core": false,
+                "sha256": "aef2499a72d09356d390d912e056abb83e60131363a3935db73172ec4f44deed",
+                "tls": true,
+                "tls_trust_store": "system",
+                "verdict": "UNKNOWN"
+              },
+              "33991": {
+                "dns": true,
+                "error": "http_timeout",
+                "exit_ip": "188.0.28.248",
+                "final_host": "whatsmyip.co",
+                "first_tls_trust_store": "system",
+                "http": null,
+                "ip": "104.21.6.22",
+                "reason": "http_timeout",
+                "ru_core": false,
+                "sha256": "6ebd71b25e1288d5692a878529ff311288b63a79613f03d4c6dabe8044760ff3",
+                "tls": true,
+                "tls_trust_store": "system",
+                "verdict": "UNKNOWN"
+              }
+            },
+            "checked_at": "2026-12-12T13:32:59+00:00",
+            "core_snapshot": {
+              "$core_snapshot_sha256": "2721d78d108efff539e616211f34080bbfc3cee3cdfb1458d591614d35eca9dd"
+            },
+            "cycle_key": "2026-12-12",
+            "early_rehearsal": false,
+            "reasons": [],
+            "research": null,
+            "run_id": "48979729442",
+            "source_sha": "d0898ba83de95c3ddfb54673baae5a25722e1835",
+            "verdict": "UNKNOWN"
+          }
+        ],
+        "first_seen_at": "2026-12-12T13:32:59+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "unknown_rotation",
+        "last_asns": [
+          "15468",
+          "33991"
+        ],
+        "last_checked_at": "2026-12-12T13:32:59+00:00",
+        "last_run_id": "48979729442",
+        "last_status": "UNKNOWN",
+        "next_check_after": "2026-12-14",
+        "previous_daily_cycle": {},
+        "published_rule": true,
+        "quarantine_status": "quarantined",
+        "rule_type": "domain:",
+        "source": "unknown_rotation",
+        "vpn_failure_kind": "temporary",
         "vpn_stability": 1
       },
       "wildberries.tech": {
@@ -26499,6 +29996,76 @@
         "vpn_failure_kind": "stable",
         "vpn_stability": 1
       },
+      "x5.digital": {
+        "consecutive_failure_cycles": 1,
+        "consecutive_prohibited_cycles": 0,
+        "consecutive_success_cycles": 0,
+        "cycle_key": "2026-12-12",
+        "domain": "x5.digital",
+        "failure_receipts": [
+          {
+            "asns": {
+              "15468": {
+                "dns": false,
+                "error": "dns_nxdomain",
+                "exit_ip": "94.242.168.40",
+                "final_host": "x5.digital",
+                "http": null,
+                "ip": null,
+                "reason": "dns_nxdomain",
+                "ru_core": false,
+                "sha256": "41bfb4c1750fd042656b90a4841711a048d2e62b58a2cd0cc2da84868fe0978f",
+                "tls": false,
+                "tls_trust_store": null,
+                "verdict": "UNKNOWN"
+              },
+              "33991": {
+                "dns": false,
+                "error": "dns_no_answer",
+                "exit_ip": "188.0.28.248",
+                "final_host": "x5.digital",
+                "http": null,
+                "ip": null,
+                "reason": "dns_no_answer",
+                "ru_core": false,
+                "sha256": "0bf4c78d7a721143df42d671c8edb7bd686c34ce9e45a5b4e72e48da8c5e494f",
+                "tls": false,
+                "tls_trust_store": null,
+                "verdict": "UNKNOWN"
+              }
+            },
+            "checked_at": "2026-12-12T13:32:59+00:00",
+            "core_snapshot": {
+              "$core_snapshot_sha256": "2721d78d108efff539e616211f34080bbfc3cee3cdfb1458d591614d35eca9dd"
+            },
+            "cycle_key": "2026-12-12",
+            "early_rehearsal": false,
+            "reasons": [],
+            "research": null,
+            "run_id": "48979729442",
+            "source_sha": "d0898ba83de95c3ddfb54673baae5a25722e1835",
+            "verdict": "UNKNOWN"
+          }
+        ],
+        "first_seen_at": "2026-12-12T13:32:59+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "unknown_rotation",
+        "last_asns": [
+          "15468",
+          "33991"
+        ],
+        "last_checked_at": "2026-12-12T13:32:59+00:00",
+        "last_run_id": "48979729442",
+        "last_status": "UNKNOWN",
+        "next_check_after": "2026-12-15",
+        "previous_daily_cycle": {},
+        "published_rule": true,
+        "quarantine_status": "quarantined",
+        "rule_type": "domain:",
+        "source": "unknown_rotation",
+        "vpn_failure_kind": "stable",
+        "vpn_stability": 1
+      },
       "x5.team": {
         "consecutive_failure_cycles": 1,
         "consecutive_success_cycles": 0,
@@ -26771,57 +30338,127 @@
       },
       "yandex.am": {
         "consecutive_failure_cycles": 1,
+        "consecutive_prohibited_cycles": 0,
         "consecutive_success_cycles": 0,
+        "cycle_key": "2026-12-12",
         "domain": "yandex.am",
-        "early_rehearsal": true,
         "failure_receipts": [
           {
             "asns": {
-              "12389": {
+              "15468": {
                 "dns": false,
-                "exit_ip": "89.204.90.74",
+                "error": "dns_error",
+                "exit_ip": "94.242.168.40",
+                "final_host": "yandex.am",
+                "http": null,
                 "ip": null,
+                "reason": "dns_error",
                 "ru_core": false,
-                "sha256": "fdf876f34f8665667e5edd1fed1c029ea1d23f92fceba4f134d268db7589b173",
+                "sha256": "f475b2ff096757ab64e9c38810129ab15d1c3562d9c17bad64cb0adccda3455d",
                 "tls": false,
+                "tls_trust_store": null,
                 "verdict": "UNKNOWN"
               },
-              "6856": {
+              "33991": {
                 "dns": false,
-                "exit_ip": "217.25.228.130",
+                "error": "dns_error",
+                "exit_ip": "188.0.28.248",
+                "final_host": "yandex.am",
+                "http": null,
                 "ip": null,
+                "reason": "dns_error",
                 "ru_core": false,
-                "sha256": "544cb001b72cc5c4df957570aeda97470cceeaeeb51a193a1d71b3ca54cf2338",
+                "sha256": "2765cae1e3185215539992610b44ce0a94cc2a7168c09cc5d9367ce3b05b9944",
                 "tls": false,
+                "tls_trust_store": null,
                 "verdict": "UNKNOWN"
               }
             },
+            "checked_at": "2026-12-12T13:32:59+00:00",
             "core_snapshot": {
-              "$core_snapshot_sha256": "f3bf03d377a2ccfe5b9b608161d2fb5efab4f95724a0ae91acbca84c63942235"
+              "$core_snapshot_sha256": "2721d78d108efff539e616211f34080bbfc3cee3cdfb1458d591614d35eca9dd"
             },
-            "early_rehearsal": true,
+            "cycle_key": "2026-12-12",
+            "early_rehearsal": false,
+            "manual_hold": true,
             "reasons": [],
             "research": null,
-            "run_id": "47534898070",
-            "source_sha": "0a0f4989de898a6ef4d5f4f97344ee66c67dec3a",
-            "verdict": "UNKNOWN",
-            "week_key": "2026-12-07"
+            "run_id": "48979729442",
+            "source_sha": "d0898ba83de95c3ddfb54673baae5a25722e1835",
+            "verdict": "UNKNOWN"
           }
         ],
         "first_seen_at": "2026-12-05T15:20:26+00:00",
         "first_seen_quality": "retained_only",
         "first_source": "external_candidate",
         "last_asns": [
-          "12389",
-          "6856"
+          "15468",
+          "33991"
         ],
-        "last_checked_at": "2026-12-05T15:20:26+00:00",
-        "last_run_id": "47534898070",
+        "last_checked_at": "2026-12-12T13:32:59+00:00",
+        "last_run_id": "48979729442",
         "last_status": "UNKNOWN",
-        "last_week_key": "2026-12-07",
+        "legacy_weekly": {
+          "consecutive_failure_cycles": 1,
+          "consecutive_success_cycles": 0,
+          "domain": "yandex.am",
+          "early_rehearsal": true,
+          "failure_receipts": [
+            {
+              "asns": {
+                "12389": {
+                  "dns": false,
+                  "exit_ip": "89.204.90.74",
+                  "ip": null,
+                  "ru_core": false,
+                  "sha256": "fdf876f34f8665667e5edd1fed1c029ea1d23f92fceba4f134d268db7589b173",
+                  "tls": false,
+                  "verdict": "UNKNOWN"
+                },
+                "6856": {
+                  "dns": false,
+                  "exit_ip": "217.25.228.130",
+                  "ip": null,
+                  "ru_core": false,
+                  "sha256": "544cb001b72cc5c4df957570aeda97470cceeaeeb51a193a1d71b3ca54cf2338",
+                  "tls": false,
+                  "verdict": "UNKNOWN"
+                }
+              },
+              "core_snapshot": {
+                "$core_snapshot_sha256": "f3bf03d377a2ccfe5b9b608161d2fb5efab4f95724a0ae91acbca84c63942235"
+              },
+              "early_rehearsal": true,
+              "reasons": [],
+              "research": null,
+              "run_id": "47534898070",
+              "source_sha": "0a0f4989de898a6ef4d5f4f97344ee66c67dec3a",
+              "verdict": "UNKNOWN",
+              "week_key": "2026-12-07"
+            }
+          ],
+          "first_seen_at": "2026-12-05T15:20:26+00:00",
+          "first_seen_quality": "retained_only",
+          "first_source": "external_candidate",
+          "last_asns": [
+            "12389",
+            "6856"
+          ],
+          "last_checked_at": "2026-12-05T15:20:26+00:00",
+          "last_run_id": "47534898070",
+          "last_status": "UNKNOWN",
+          "last_week_key": "2026-12-07",
+          "quarantine_status": "quarantined",
+          "rule_type": "domain:",
+          "source": "external_candidate"
+        },
+        "next_check_after": "2026-12-15",
+        "previous_daily_cycle": {},
         "quarantine_status": "quarantined",
         "rule_type": "domain:",
-        "source": "external_candidate"
+        "source": "external_candidate",
+        "vpn_failure_kind": "stable",
+        "vpn_stability": 1
       },
       "yandex.com.ua": {
         "consecutive_failure_cycles": 1,
@@ -26946,6 +30583,76 @@
         "quarantine_status": "quarantined",
         "rule_type": "domain:",
         "source": "external_candidate"
+      },
+      "yandex.kg": {
+        "consecutive_failure_cycles": 1,
+        "consecutive_prohibited_cycles": 0,
+        "consecutive_success_cycles": 0,
+        "cycle_key": "2026-12-12",
+        "domain": "yandex.kg",
+        "failure_receipts": [
+          {
+            "asns": {
+              "15468": {
+                "dns": false,
+                "error": "dns_no_answer",
+                "exit_ip": "94.242.168.40",
+                "final_host": "yandex.kg",
+                "http": null,
+                "ip": null,
+                "reason": "dns_no_answer",
+                "ru_core": false,
+                "sha256": "1ff7e787fc26d39a7127c079bf2ca70cb22c3b1b53e13affdc6ad261ea61ad97",
+                "tls": false,
+                "tls_trust_store": null,
+                "verdict": "UNKNOWN"
+              },
+              "33991": {
+                "dns": false,
+                "error": "dns_no_answer",
+                "exit_ip": "188.0.28.248",
+                "final_host": "yandex.kg",
+                "http": null,
+                "ip": null,
+                "reason": "dns_no_answer",
+                "ru_core": false,
+                "sha256": "2806119882ab1bd5ae29296a4aa9e6b3e530f874ddb3fd8db6341ba309770652",
+                "tls": false,
+                "tls_trust_store": null,
+                "verdict": "UNKNOWN"
+              }
+            },
+            "checked_at": "2026-12-12T13:32:59+00:00",
+            "core_snapshot": {
+              "$core_snapshot_sha256": "2721d78d108efff539e616211f34080bbfc3cee3cdfb1458d591614d35eca9dd"
+            },
+            "cycle_key": "2026-12-12",
+            "early_rehearsal": false,
+            "reasons": [],
+            "research": null,
+            "run_id": "48979729442",
+            "source_sha": "d0898ba83de95c3ddfb54673baae5a25722e1835",
+            "verdict": "UNKNOWN"
+          }
+        ],
+        "first_seen_at": "2026-12-12T13:32:59+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "unknown_rotation",
+        "last_asns": [
+          "15468",
+          "33991"
+        ],
+        "last_checked_at": "2026-12-12T13:32:59+00:00",
+        "last_run_id": "48979729442",
+        "last_status": "UNKNOWN",
+        "next_check_after": "2026-12-15",
+        "previous_daily_cycle": {},
+        "published_rule": true,
+        "quarantine_status": "quarantined",
+        "rule_type": "domain:",
+        "source": "unknown_rotation",
+        "vpn_failure_kind": "stable",
+        "vpn_stability": 1
       },
       "yandex.team": {
         "consecutive_failure_cycles": 1,
@@ -27334,7 +31041,7 @@
         "first_seen_at": "2026-12-11T13:25:30.625587+00:00",
         "first_seen_quality": "observed",
         "first_source": "corporate_audit",
-        "last_seen_at": "2026-12-11T13:25:30.625587+00:00",
+        "last_seen_at": "2026-12-12T13:30:48.133194+00:00",
         "matched_core_asns": [
           "AS15632"
         ],
@@ -27349,15 +31056,15 @@
     },
     "scheduler_first_observation": {},
     "scheduler_seen": {
-      "100kwt.com": "2026-12-11",
-      "12storeez.com": "2026-12-11",
-      "1440.space": "2026-12-11",
-      "1cgs.net": "2026-12-11",
-      "1mice.online": "2026-12-11",
-      "1pt.com": "2026-12-11",
-      "2026.transweek.digital": "2026-12-11",
-      "25-7.pro": "2026-12-11",
-      "3d-made.com": "2026-12-11",
+      "4.ipquail.com": "2026-12-12",
+      "4.wsmdn.top": "2026-12-12",
+      "43brands.com": "2026-12-12",
+      "4gameforum.com": "2026-12-12",
+      "6.ipquail.com": "2026-12-12",
+      "6.wsmdn.top": "2026-12-12",
+      "7-odejek.com": "2026-12-12",
+      "7winds.mobi": "2026-12-12",
+      "86.license5.ispsystem.com": "2026-12-12",
       "amediateka.tech": "2026-12-08",
       "amocrm.com": "2026-12-08",
       "avito.io": "2026-12-08",
@@ -27404,9 +31111,9 @@
       "o7.com": "2026-12-09",
       "online-service-account.com": "2026-12-09",
       "oskol.city": "2026-12-09",
-      "partners.yadro.com": "2026-12-11",
       "payselection.com": "2026-12-09",
       "payzonaecom.com": "2026-12-09",
+      "peers.tv": "2026-12-12",
       "redcom.net": "2026-12-09",
       "rt-english.com": "2026-12-09",
       "rustore.app": "2026-12-09",
