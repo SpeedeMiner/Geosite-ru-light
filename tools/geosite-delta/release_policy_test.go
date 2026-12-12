@@ -122,6 +122,68 @@ func TestLockedReleaseGate(t *testing.T) {
 		makeDat("locked.dat", base, hydra, true)
 	})
 
+
+	t.Run("owner-approved Steam RU suffix losses against rolling and floor", func(t *testing.T) {
+		write("decisions.tsv", ledger)
+		write("approvals.txt", "domain:existing.example\n")
+		names := []string{
+			"steamcdn-a.akamaihd.net",
+			"steamcontent.com",
+			"steamgames.com",
+			"steampowered.com",
+			"steamserver.net",
+			"steamstatic.com",
+			"steamusercontent.com",
+			"valve.net",
+		}
+		historical := append([]*router.Domain{}, base...)
+		for _, name := range names {
+			historical = append(historical, rule(suffix, name))
+		}
+		// Retain a distinct, previously covered child; it is not approved for removal.
+		historical = append(historical, rule(suffix, "test.steampowered.com"))
+		candidate := append(append([]*router.Domain{}, base...), rule(suffix, "test.steampowered.com"))
+		makeDat("locked.dat", historical, hydra, true)
+		makeDat("rolling.dat", historical, hydra, true)
+		makeDat("candidate.dat", candidate, hydra, true)
+		if err := check(); err != nil {
+			t.Fatalf("approved eight losses rejected: %v", err)
+		}
+		makeDat("rolling.dat", candidate, hydra, true)
+		if err := check(); err != nil {
+			t.Fatalf("post-publication floor check failed: %v", err)
+		}
+		makeDat("candidate.dat", base, hydra, true)
+		if err := check(); err == nil {
+			t.Fatal("unapproved child suffix loss accepted")
+		}
+		makeDat("candidate.dat", candidate, hydra, true)
+		for _, extra := range []*router.Domain{
+			rule(exact, names[0]),
+			rule(suffix, "unrelated.example"),
+			rule(suffix, "akamaihd.net"),
+			rule(suffix, "other.steampowered.com"),
+		} {
+			bad := append(append([]*router.Domain{}, candidate...), extra)
+			makeDat("rolling.dat", bad, hydra, true)
+			if err := check(); err == nil {
+				t.Fatalf("unapproved typed rolling loss accepted: %v", extra)
+			}
+			makeDat("rolling.dat", candidate, hydra, true)
+			makeDat("locked.dat", bad, hydra, true)
+			if err := check(); err == nil || !strings.Contains(err.Error(), "locked release floor") {
+				t.Fatalf("unapproved floor loss accepted: %v (%v)", extra, err)
+			}
+		}
+		makeDat("locked.dat", historical, hydra, true)
+		makeDat("rolling.dat", historical, hydra, true)
+		makeDat("candidate.dat", candidate, nil, true)
+		if err := check(); err == nil {
+			t.Fatal("protected category change accepted with approved RU losses")
+		}
+		makeDat("locked.dat", base, hydra, true)
+	})
+
 	t.Run("approved addition remains approved after publication", func(t *testing.T) {
 		write("decisions.tsv", ledger)
 		write("approvals.txt", "domain:existing.example\nfull:new.example\n")

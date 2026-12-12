@@ -470,34 +470,6 @@ jobs:
             "https://github.com/${GITHUB_REPOSITORY}/releases/download/$RELEASE_FLOOR_TAG/geosite_RU.dat" \
             -o /tmp/geosite-ru-release-floor.dat
           printf '%s  %s\n' "$RELEASE_FLOOR_SHA256" /tmp/geosite-ru-release-floor.dat | sha256sum --check --strict
-          # Incident #129, Stage 2.6: temporary read-only inventory for PR 133 only.
-          # The original strict gate below remains unchanged and authoritative.
-          if [[ "$GITHUB_EVENT_NAME" == pull_request && "$GITHUB_REF" == refs/pull/133/merge && "${{ github.event.pull_request.head.repo.full_name == github.repository }}" == true ]]; then
-            floor_result=0
-            /tmp/geosite-delta /tmp/geosite-ru-release-floor.dat "$OUTPUT_FILE" "$RUNNER_TEMP/incident-129-floor-delta.md" || floor_result=$?
-            echo "INCIDENT_129_FLOOR_DIAGNOSTIC_EXIT=$floor_result (not authorization)"
-            test -s "$RUNNER_TEMP/incident-129-floor-delta.md"
-            awk '/^## RU — no longer covered/{p=1; print; next} /^## /{p=0} p' "$RUNNER_TEMP/incident-129-floor-delta.md"
-            PYTHONPATH=tools python3 - /tmp/geosite-ru-released.dat /tmp/geosite-ru-release-floor.dat "$OUTPUT_FILE" <<'PY'
-          import sys
-          import hashlib
-          from pathlib import Path
-          from build_geosite_srs import parse_dat
-          paths = [Path(p) for p in sys.argv[1:]]
-          rolling, floor, candidate = [parse_dat(p) for p in paths]
-          for label, path in zip(("rolling", "floor", "candidate"), paths):
-              print("INCIDENT_129_SHA", label, hashlib.sha256(path.read_bytes()).hexdigest())
-          names = "steamcdn-a.akamaihd.net steamcontent.com steamgames.com steampowered.com steamserver.net steamstatic.com steamusercontent.com valve.net".split()
-          def suffix_rules(categories, category, name):
-              return sorted("domain:" + root for root in categories[category].get("domain_suffix", []) if name == root or name.endswith("." + root))
-          print("INCIDENT_129_STEAM_COUNT", sum(map(len, candidate["STEAM"].values())))
-          for name in names:
-              r = suffix_rules(rolling, "RU", name)
-              f = suffix_rules(floor, "RU", name)
-              s = suffix_rules(candidate, "STEAM", name)
-              print("INCIDENT_129_ROW", name, "in_rolling_RU=" + str(bool(r)), "in_floor_v11_5_RU=" + str(bool(f)), "covered_by_STEAM=" + str(bool(s)), "rolling_rules=" + (",".join(r) or "MISSING"), "floor_rules=" + (",".join(f) or "MISSING"), "STEAM_rules=" + (",".join(s) or "MISSING"))
-          PY
-          fi
           # Preserve live upstream evidence independently of the release candidate.
           if [[ "$GITHUB_EVENT_NAME" == schedule || "${FULL_WEEKLY_RUN:-false}" == true ]]; then
             cp "$OUTPUT_FILE" geosite_RU_live_candidate.dat
