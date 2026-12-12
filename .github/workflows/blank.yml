@@ -1747,6 +1747,14 @@ jobs:
         if: github.event_name == 'schedule' && github.ref == 'refs/heads/main' && success()
         continue-on-error: true
         run: cp "$RUNNER_TEMP/latest-optimized.dat" promotion-report/maintenance-rolling.dat
+      - name: Retain promotion input diagnostics
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: geosite-promotion-diagnostics-${{ github.run_attempt }}
+          path: promotion-report/input-diagnostics.jsonl
+          if-no-files-found: warn
+          retention-days: 30
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:

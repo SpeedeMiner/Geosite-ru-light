@@ -1,4 +1,8 @@
 from copy import deepcopy
+import hashlib
+import io
+import json
+import zipfile
 import unittest
 
 from test_geosite_schedule_watchdog import NOW, run, inventory
@@ -112,3 +116,33 @@ class IncidentTests(unittest.TestCase):
         self.assertFalse(by_id[48030688359]["delivery_verified"])
         self.assertEqual(len(by_id[47759479739]["failed_jobs"]),2)
         self.assertEqual(len(result["incidents"]),4)
+
+    def test_attempt_bound_diagnostics_are_not_authorization(self):
+        from geosite_schedule_incidents import decode_diagnostics, read_diagnostic_zip, DIAGNOSTIC_REASONS
+        r=run(10,conclusion="failure")
+        row=dict(schema=1,mode="locked",source="fixture",revision="a"*40,
+                 expected_digest="b"*64,fetch_method="pinned_upstream",failure_reason="http_404")
+        records=[dict(row,failure_reason=reason) for reason in sorted(DIAGNOSTIC_REASONS)]
+        raw=b"\n".join(json.dumps(item).encode() for item in records)
+        self.assertEqual(decode_diagnostics(raw,{"locked"}),records)
+        with self.assertRaises(ValueError):
+            decode_diagnostics(raw,{"live"})
+        with self.assertRaises(ValueError):
+            decode_diagnostics(json.dumps(dict(row,secret="fixture")).encode(),{"locked"})
+        stream=io.BytesIO()
+        with zipfile.ZipFile(stream,"w") as z:
+            z.writestr("geosite-input-diagnostics.jsonl",raw)
+        zipped=stream.getvalue()
+        observed=observe(inventory(r),NOW)
+        run_record=next(x for c in observed["cycles"] for x in c["runs"])
+        asset=dict(digest="sha256:"+hashlib.sha256(zipped).hexdigest(),size_in_bytes=len(zipped),
+                   workflow_run={"id":r["id"],"head_sha":r["head_sha"]})
+        self.assertEqual(read_diagnostic_zip(zipped,asset,run_record,"geosite-input-diagnostics.jsonl",{"locked"}),records)
+        with self.assertRaises(ValueError):
+            read_diagnostic_zip(zipped,dict(asset,digest="sha256:"+"0"*64),run_record,
+                                "geosite-input-diagnostics.jsonl",{"locked"})
+        result=proposals(observed,{str(r["id"]):dict(payload(job(r,1,"build","failure")),input_diagnostics=records)})
+        incident=next(x for x in result["incidents"] if x["kind"]=="execution")
+        self.assertEqual(incident["details"]["input_diagnostics"],records)
+        self.assertFalse(result["authorization"])
+        self.assertFalse(incident["resolution_verified"])
