@@ -11,7 +11,8 @@ import subprocess
 import tempfile
 import zipfile
 
-from locked_geosite_inputs import LOCK, read_lock, require, verify_tree
+from locked_geosite_inputs import (LOCK, read_lock, require, verify_tree, v2fly_row,
+                                   SnapshotMissing, SnapshotIntegrityError, check_snapshot)
 
 DATA = "domain-list-community/"
 PAYLOAD = "inputs/"
@@ -58,7 +59,13 @@ def data_digest(tree):
 
 def verify_data_tree(lock, tree):
     expected = lock["domain_list_community"].get("archive_tree_sha256")
-    require(expected and data_digest(tree) == expected, "v2fly data archive fingerprint mismatch")
+    row = v2fly_row(lock)
+    try:
+        actual = data_digest(tree)
+    except (ValueError, OSError) as exc:
+        raise SnapshotIntegrityError(row, "archive_invalid", "invalid v2fly archive tree") from exc
+    check_snapshot(row, expected and actual == expected, "checksum_mismatch",
+                   "v2fly data archive fingerprint mismatch")
 
 
 def write_entry(z, name, path):
@@ -165,10 +172,12 @@ def verify_restored(snapshot, lock_path=LOCK):
             "restored snapshot uses a different input lock")
     for name, row in expected_inputs(lock).items():
         p = snapshot / name
-        require(p.is_file() and not p.is_symlink() and not p.parent.is_symlink(),
-                f"missing snapshot payload: {name}")
-        require(p.stat().st_size == row["size"], f"snapshot size mismatch: {name}")
-        require(file_sha(p) == row["sha256"], f"snapshot SHA-256 mismatch: {name}")
+        check_snapshot(row, p.is_file() and not p.is_symlink() and not p.parent.is_symlink(),
+                       "archive_invalid", f"missing snapshot payload: {name}")
+        check_snapshot(row, p.stat().st_size == row["size"], "checksum_mismatch",
+                       f"snapshot size mismatch: {name}")
+        check_snapshot(row, file_sha(p) == row["sha256"], "checksum_mismatch",
+                       f"snapshot SHA-256 mismatch: {name}")
     verify_data_tree(lock, snapshot / "domain-list-community")
     return lock
 
@@ -176,6 +185,31 @@ def verify_restored(snapshot, lock_path=LOCK):
 def file_sha(path):
     with path.open("rb") as stream:
         return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def validate_store_lock(lock):
+    # Do not serialize arbitrary metadata (including embedded credentials).
+    require(set(lock) == {"schema", "sources", "domain_list_community"}, "unexpected lock fields")
+    require(set(lock["domain_list_community"]) == {"repository", "revision", "archive_tree_sha256"},
+            "unexpected tree lock fields")
+    for row in lock["sources"]:
+        require(set(row) == {"name", "output", "size", "sha256", "repository", "revision", "url", "asset"},
+                "unexpected source lock fields")
+        require(row["asset"] is None or set(row["asset"]) == {"id", "size", "digest", "tag"},
+                "unexpected asset lock fields")
+
+
+def sync_file(path):
+    with path.open("rb") as stream:
+        os.fsync(stream.fileno())
+
+
+def sync_dir(path):
+    fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
 
 
 def store_manifest_path(store, lock_path):
@@ -207,14 +241,18 @@ def store_size(store):
     return total
 
 
-def verified_object(path, size, sha):
-    require(path.is_file() and not path.is_symlink(), f"missing durable object: {sha}")
-    require(path.stat().st_size == size, f"durable object size mismatch: {sha}")
-    require(file_sha(path) == sha, f"durable object SHA-256 mismatch: {sha}")
+def verified_object(path, size, sha, row):
+    check_snapshot(row, path.is_file() and not path.is_symlink(),
+                   "archive_invalid", f"missing durable object: {sha}")
+    check_snapshot(row, path.stat().st_size == size, "checksum_mismatch",
+                   f"durable object size mismatch: {sha}")
+    check_snapshot(row, file_sha(path) == sha, "checksum_mismatch",
+                   f"durable object SHA-256 mismatch: {sha}")
 
 
 def manifest_for(snapshot, lock_path):
     lock = verify_restored(snapshot, lock_path)
+    validate_store_lock(lock)
     paths = {name: snapshot / name for name in expected_inputs(lock)}
     paths.update(data_paths(snapshot / "domain-list-community"))
     entries = {name: dict(size=p.stat().st_size, sha256=file_sha(p))
@@ -229,8 +267,13 @@ def ingest_store(archive, store, lock_path=LOCK):
     this command never uploads them or accepts credentials as manifest fields.
     """
     import fcntl
+    validate_store_lock(read_lock(lock_path))
     store_dirs(store, initialize=True)
-    with (store / ".writer.lock").open("a+b") as writer:
+    sync_dir(store.parent)
+    sync_dir(store)
+    fd = os.open(store / ".writer.lock", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, "a+b") as writer:
+        require(stat.S_ISREG(os.fstat(writer.fileno()).st_mode), "invalid store writer lock")
         fcntl.flock(writer, fcntl.LOCK_EX)
         with tempfile.TemporaryDirectory(prefix="geosite-ingest-") as tmp:
             snapshot = Path(tmp) / "snapshot"
@@ -243,28 +286,35 @@ def ingest_store(archive, store, lock_path=LOCK):
                 require(target.is_file() and not target.is_symlink() and target.read_bytes() == raw,
                         "durable manifest differs")
             pending = {}
+            lock = manifest["lock"]
+            rows = expected_inputs(lock)
             for name, entry in manifest["entries"].items():
+                row = rows.get(name, v2fly_row(lock))
                 sha, size = entry["sha256"], entry["size"]
                 p = store / "objects" / sha
                 if os.path.lexists(p):
-                    verified_object(p, size, sha)
+                    verified_object(p, size, sha, row)
                 else:
-                    pending[sha] = (paths[name], size)
-            growth = sum(size for _, size in pending.values()) + (0 if target.exists() else len(raw))
+                    pending[sha] = (paths[name], size, row)
+            growth = sum(size for _, size, _ in pending.values()) + (0 if target.exists() else len(raw))
             require(store_size(store) + growth <= STORE_MAX_BYTES, "durable store capacity exceeded")
-            for sha, (source, size) in pending.items():
+            for sha, (source, size, row) in pending.items():
                 with tempfile.TemporaryDirectory(dir=store) as staging:
                     p = Path(staging) / "object"
                     shutil.copyfile(source, p)
-                    verified_object(p, size, sha)
+                    verified_object(p, size, sha, row)
                     os.chmod(p, 0o600)
+                    sync_file(p)
                     os.link(p, store / "objects" / sha)
+            sync_dir(store / "objects")
             if not target.exists():
                 with tempfile.TemporaryDirectory(dir=store) as staging:
                     p = Path(staging) / "manifest"
                     p.write_bytes(raw)
                     os.chmod(p, 0o600)
+                    sync_file(p)
                     os.link(p, target)
+            sync_dir(store / "manifests")
             # Verify through the reader, including all reconstructed bytes.
             restore_store(store, Path(tmp) / "readback", lock_path)
 
@@ -275,31 +325,40 @@ def restore_store(store, output, lock_path=LOCK):
     A present but corrupt manifest/object is a fatal integrity failure.
     """
     if not os.path.lexists(store):
-        raise FileNotFoundError("durable storage directory missing")
+        raise SnapshotMissing("durable storage directory missing")
     store_dirs(store)
     target = store_manifest_path(store, lock_path)
     if not os.path.lexists(target):
-        raise FileNotFoundError("durable snapshot missing for reviewed lock")
+        raise SnapshotMissing("durable snapshot missing for reviewed lock")
     require(target.is_file() and not target.is_symlink() and
             0 < target.stat().st_size <= STORE_MAX_MANIFEST, "invalid durable manifest")
     manifest = json.loads(target.read_text())
     lock = read_lock(lock_path)
-    require(manifest.get("schema") == 1 and manifest.get("lock_sha256") == file_sha(lock_path)
+    validate_store_lock(lock)
+    require(isinstance(manifest, dict) and set(manifest) == {"schema", "lock_sha256", "lock", "entries"}
+            and manifest.get("schema") == 1 and manifest.get("lock_sha256") == file_sha(lock_path)
             and manifest.get("lock") == lock, "durable manifest lock mismatch")
     require(target.read_bytes() == (json.dumps(manifest, sort_keys=True, indent=2) + "\n").encode(),
             "noncanonical durable manifest")
     entries = manifest["entries"]
     inputs = expected_inputs(lock)
-    require(isinstance(entries, dict) and set(inputs) <= set(entries), "incomplete durable manifest")
+    require(isinstance(entries, dict), "invalid durable inventory")
+    for name, row in inputs.items():
+        check_snapshot(row, name in entries, "archive_invalid", "missing durable manifest entry: " + name)
+    require(DATA + "LICENSE" in entries, "incomplete durable manifest")
     require(len(entries) <= MAX_DATA_FILES + len(inputs), "oversized durable inventory")
     data_bytes = 0
     for name, entry in entries.items():
+        row = inputs.get(name, v2fly_row(lock))
+        check_snapshot(row, isinstance(entry, dict) and set(entry) == {"sha256", "size"},
+                       "archive_invalid", "invalid durable entry fields: " + name)
         sha, size = entry["sha256"], entry["size"]
-        require(isinstance(sha, str) and re.fullmatch(r"[0-9a-f]{64}", sha) and
-                type(size) is int and 0 <= size <= STORE_MAX_BYTES, "invalid durable entry identity")
+        check_snapshot(row, isinstance(sha, str) and re.fullmatch(r"[0-9a-f]{64}", sha) and
+                       type(size) is int and 0 <= size <= STORE_MAX_BYTES,
+                       "archive_invalid", "invalid durable entry identity: " + name)
         if name in inputs:
-            require(sha == inputs[name]["sha256"] and size == inputs[name]["size"],
-                    "durable manifest payload mismatch: " + name)
+            check_snapshot(row, sha == row["sha256"] and size == row["size"],
+                           "checksum_mismatch", "durable manifest payload mismatch: " + name)
         else:
             require(name == DATA + "LICENSE" or
                     (name.startswith(DATA + "data/") and safe_name(name.removeprefix(DATA + "data/"))),
@@ -313,11 +372,12 @@ def restore_store(store, output, lock_path=LOCK):
         (stage / LOCK_ENTRY).write_bytes(lock_path.read_bytes())
         for name, entry in entries.items():
             source = store / "objects" / entry["sha256"]
-            verified_object(source, entry["size"], entry["sha256"])
+            row = inputs.get(name, v2fly_row(lock))
+            verified_object(source, entry["size"], entry["sha256"], row)
             dest = stage / name
             dest.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(source, dest)
-            verified_object(dest, entry["size"], entry["sha256"])
+            verified_object(dest, entry["size"], entry["sha256"], row)
         verify_restored(stage, lock_path)
         require(not os.path.lexists(output), "restore destination already exists")
         stage.rename(output)

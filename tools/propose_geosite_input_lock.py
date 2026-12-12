@@ -12,7 +12,7 @@ import subprocess
 import tempfile
 from urllib.parse import quote
 
-from locked_geosite_inputs import read_lock, verify_tree, require, MAX_SIZE
+from locked_geosite_inputs import read_lock, verify_tree, require, MAX_SIZE, SnapshotMissing
 from fetch_geosite_sources import digest
 from geosite_input_archive import data_digest, restore_store
 
@@ -166,7 +166,7 @@ def main():
         if store := os.getenv("GEOSITE_DURABLE_INPUT_DIR"):
             try:
                 restore_store(Path(store), work/"durable-readback", candidate)
-            except FileNotFoundError:
+            except SnapshotMissing:
                 pass
             else:
                 observation["durable_snapshot_verified"] = True

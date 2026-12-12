@@ -54,6 +54,20 @@ class TransferError(subprocess.SubprocessError):
         super().__init__(f"curl exit={exit_code} HTTP={status}")
 
 
+def public_http_status(path):
+    """Observe public GitHub metadata without credentials; never expose responses."""
+    try:
+        probe = subprocess.run(["curl", "-q", "-sS", "--proto", "=https",
+            "--connect-timeout", "5", "--max-time", "10", "-o", os.devnull,
+            "-w", "%{http_code}", "--", "https://api.github.com/" + path],
+            capture_output=True, text=True, check=False, timeout=12)
+        if probe.returncode == 0 and re.fullmatch(r"[0-9]{3}", probe.stdout):
+            return int(probe.stdout)
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return 0
+
+
 def transfer_reason(error, row=None):
     if isinstance(error, TransferError):
         if error.status == 404:
@@ -62,19 +76,12 @@ def transfer_reason(error, row=None):
             # that the repository itself is no longer publicly accessible.
             repo = (row or {}).get("repository")
             if repo and re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo):
-                try:
-                    probe = subprocess.run(["curl", "-sS", "--proto", "=https",
-                        "--connect-timeout", "5", "--max-time", "10", "-o", os.devnull,
-                        "-w", "%{http_code}", "--", "https://api.github.com/repos/" + repo],
-                        capture_output=True, text=True, check=False)
-                    if probe.returncode == 0 and probe.stdout == "404":
-                        return "upstream_unavailable"
-                except (OSError, subprocess.SubprocessError):
-                    pass
+                if public_http_status("repos/" + repo) == 404:
+                    return "upstream_unavailable"
             return "http_404"
         return "network_failure" if error.status == 0 else "http_failure"
     message = str(error).lower()
-    if "mismatch" in message and ("sha" in message or "bytes" in message or "size" in message):
+    if "mismatch" in message and ("sha" in message or "bytes" in message or "size" in message or "fingerprint" in message):
         return "checksum_mismatch"
     if "missing" in message or isinstance(error, FileNotFoundError):
         return "snapshot_missing"
@@ -102,7 +109,7 @@ def diagnostic(row, method, reason, *, mode):
 
 def curl(url, output, *, max_size=MAX_SOURCE_BYTES):
     result = subprocess.run([
-        "curl", "-fsSL", "--connect-timeout", "15", "--max-time", "120",
+        "curl", "-q", "-fsSL", "--connect-timeout", "15", "--max-time", "120",
         "--retry", "2", "--retry-delay", "2", "--retry-max-time", "160",
         "--retry-all-errors", "--max-filesize", str(max_size), "-o", str(output),
         "--proto", "=https", "--proto-redir", "=https", "-w", "%{http_code}", "--", url,

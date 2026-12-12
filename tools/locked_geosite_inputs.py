@@ -10,7 +10,7 @@ import subprocess
 import tempfile
 from urllib.parse import urlsplit
 
-from fetch_geosite_sources import Source, curl, digest, sources, diagnostic, transfer_reason
+from fetch_geosite_sources import Source, curl, digest, sources, diagnostic, transfer_reason, public_http_status, TransferError
 
 LOCK = Path("data/geosite-inputs.lock.json")
 REPORT = Path("geosite_RU_inputs.json")
@@ -20,6 +20,29 @@ MAX_SIZE = 128 * 1024 * 1024
 def require(condition, message):
     if not condition:
         raise ValueError(message)
+
+
+class SnapshotMissing(FileNotFoundError):
+    """Only the absent store or absent exact-lock manifest is a cache miss."""
+
+
+class SnapshotIntegrityError(ValueError):
+    """Bind a validation failure to its reviewed source, not the entire tree."""
+    def __init__(self, row, reason, message):
+        self.row = row
+        self.reason = reason
+        super().__init__(message)
+
+
+def v2fly_row(lock):
+    row = lock["domain_list_community"]
+    return dict(name="v2fly", revision=row["revision"],
+                sha256=row.get("archive_tree_sha256"), repository=row["repository"])
+
+
+def check_snapshot(row, condition, reason, message):
+    if not condition:
+        raise SnapshotIntegrityError(row, reason, message)
 
 
 def read_lock(path=LOCK):
@@ -126,9 +149,15 @@ def reviewed_tree_revision(mode, tree=Path("domain-list-community")):
 def checkout_pinned_tree(lock, tree):
     revision = lock["domain_list_community"]["revision"]
     subprocess.run(["git", "init", "--quiet", str(tree)], check=True, timeout=30)
-    subprocess.run(["git", "-C", str(tree), "fetch", "--depth=1", "--no-tags",
-                    "https://github.com/v2fly/domain-list-community.git", revision],
-                   check=True, timeout=180)
+    try:
+        subprocess.run(["git", "-C", str(tree), "fetch", "--depth=1", "--no-tags",
+                        "https://github.com/v2fly/domain-list-community.git", revision],
+                       check=True, timeout=180, capture_output=True)
+    except subprocess.SubprocessError as exc:
+        # Git transport alone cannot reliably distinguish a missing object
+        # from a network failure. Probe the exact revision, not a floating ref.
+        status = public_http_status("repos/v2fly/domain-list-community/commits/" + revision)
+        raise TransferError(getattr(exc, "returncode", 1), status if status >= 400 else 0) from None
     subprocess.run(["git", "-C", str(tree), "checkout", "--detach", "FETCH_HEAD"],
                    check=True, timeout=90)
     verify_tree(lock, tree)
@@ -145,20 +174,34 @@ def prepare_reviewed(lock, inputs, *, snapshot=None, store=None, require_durable
     import zipfile
 
     tree = Path("domain-list-community")
-    tree_row = dict(name="v2fly", revision=lock["domain_list_community"]["revision"],
-                    sha256=lock["domain_list_community"].get("archive_tree_sha256"),
-                    repository=lock["domain_list_community"]["repository"])
+    tree_row = v2fly_row(lock)
+    require({(s.name, s.output.as_posix()) for s in inputs} ==
+            {(r["name"], r["output"]) for r in lock["sources"]} and
+            len(inputs) == len(lock["sources"]), "lock does not match configured build inputs")
     require(not os.path.lexists(tree), "reviewed tree destination already exists")
 
+    def reject(exc, method):
+        row = exc.row if isinstance(exc, SnapshotIntegrityError) else tree_row
+        reason = exc.reason if isinstance(exc, SnapshotIntegrityError) else "archive_invalid"
+        diagnostic(row, method, reason, mode="locked")
+
     def install(source, method):
-        try:
-            verify_restored(source)
-            shutil.copytree(source / "domain-list-community", tree)
-            verify_data_tree(lock, tree)
-        except (ValueError, OSError, KeyError, TypeError, zipfile.BadZipFile) as exc:
-            diagnostic(tree_row, method, transfer_reason(exc, tree_row), mode="locked")
-            raise
-        materialize(lock, inputs, source / "inputs", download=download, method=method)
+        from geosite_input_archive import data_paths
+        with tempfile.TemporaryDirectory(prefix=".geosite-tree-", dir=".") as tmp:
+            staged_tree = Path(tmp) / "tree"
+            try:
+                verify_restored(source)
+                original = source / "domain-list-community"
+                for p in data_paths(original).values():
+                    dest = staged_tree / p.relative_to(original)
+                    dest.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copyfile(p, dest)
+                verify_data_tree(lock, staged_tree)
+            except (ValueError, OSError, KeyError, TypeError, zipfile.BadZipFile) as exc:
+                reject(exc, method)
+                raise
+            materialize(lock, inputs, source / "inputs", download=download, method=method)
+            staged_tree.rename(tree)
         diagnostic(tree_row, method, "verified", mode="locked")
 
     with tempfile.TemporaryDirectory(prefix=".geosite-reviewed-", dir=".") as tmp:
@@ -166,16 +209,16 @@ def prepare_reviewed(lock, inputs, *, snapshot=None, store=None, require_durable
         # For a changed lock, a local snapshot alone cannot satisfy approval.
         # The persistent store must be independently read back first.
         if require_durable:
-            require(store is not None, "new lock requires durable snapshot")
+            if store is None:
+                diagnostic(tree_row, "durable_storage", "snapshot_missing", mode="locked")
+                raise ValueError("new lock requires durable snapshot")
             try:
                 restore_store(store, durable)
-            except FileNotFoundError:
+            except SnapshotMissing:
                 diagnostic(tree_row, "durable_storage", "snapshot_missing", mode="locked")
                 raise
             except (ValueError, OSError, KeyError, TypeError, zipfile.BadZipFile) as exc:
-                reason = transfer_reason(exc, tree_row)
-                diagnostic(tree_row, "durable_storage", "archive_invalid" if reason == "snapshot_missing" else reason,
-                           mode="locked")
+                reject(exc, "durable_storage")
                 raise
         if snapshot is not None:
             if os.path.lexists(snapshot):
@@ -186,12 +229,10 @@ def prepare_reviewed(lock, inputs, *, snapshot=None, store=None, require_durable
             if not require_durable:
                 try:
                     restore_store(store, durable)
-                except FileNotFoundError:
+                except SnapshotMissing:
                     diagnostic(tree_row, "durable_storage", "snapshot_missing", mode="locked")
                 except (ValueError, OSError, KeyError, TypeError, zipfile.BadZipFile) as exc:
-                    reason = transfer_reason(exc, tree_row)
-                    diagnostic(tree_row, "durable_storage", "archive_invalid" if reason == "snapshot_missing" else reason,
-                               mode="locked")
+                    reject(exc, "durable_storage")
                     raise
             if durable.is_dir():
                 install(durable, "durable_storage")
@@ -199,14 +240,17 @@ def prepare_reviewed(lock, inputs, *, snapshot=None, store=None, require_durable
         else:
             diagnostic(tree_row, "durable_storage", "snapshot_missing", mode="locked")
         require(not require_durable, "new lock requires durable snapshot")
+        staged_tree = Path(tmp) / "upstream-tree"
         try:
-            checkout(lock, tree)
-            verify_data_tree(lock, tree)
+            checkout(lock, staged_tree)
+            verify_data_tree(lock, staged_tree)
         except (ValueError, OSError, subprocess.SubprocessError) as exc:
-            diagnostic(tree_row, "pinned_upstream", transfer_reason(exc, tree_row), mode="locked")
+            reason = exc.reason if isinstance(exc, SnapshotIntegrityError) else transfer_reason(exc, tree_row)
+            diagnostic(tree_row, "pinned_upstream", reason, mode="locked")
             raise
         diagnostic(tree_row, "pinned_upstream", "verified", mode="locked")
         materialize(lock, inputs, download=download)
+        staged_tree.rename(tree)
 
 
 def live_report(lock, inputs, revision, report=REPORT):
