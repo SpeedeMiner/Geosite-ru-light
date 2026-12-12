@@ -163,9 +163,14 @@ def main():
         a.output.mkdir()
         (a.output/"proposed-lock.json").write_bytes(candidate.read_bytes())
         observation = report(old,new,old_sha,digest(candidate))
-        if store := os.getenv("GEOSITE_DURABLE_INPUT_DIR"):
+        store = os.getenv("GEOSITE_DURABLE_INPUT_DIR")
+        if store or os.getenv("GEOSITE_RELEASE_CAS") == "true":
             try:
-                restore_store(Path(store), work/"durable-readback", candidate)
+                if store:
+                    restore_store(Path(store), work/"durable-readback", candidate)
+                else:
+                    from github_release_cas import restore_release
+                    restore_release(work/"durable-readback", candidate)
             except SnapshotMissing:
                 pass
             else:

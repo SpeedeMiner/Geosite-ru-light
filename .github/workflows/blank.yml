@@ -262,7 +262,7 @@ jobs:
       - name: Materialize reviewed GeoSite inputs
         if: ${{ !(github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main')) }}
         env:
-          GEOSITE_DURABLE_INPUT_DIR: ${{ vars.GEOSITE_DURABLE_INPUT_DIR }}
+          GEOSITE_RELEASE_CAS: "true"
           GEOSITE_INPUT_DIAGNOSTICS: ${{ runner.temp }}/geosite-input-diagnostics.jsonl
           PUSH_BEFORE: ${{ github.event.before }}
         run: |
@@ -1758,7 +1758,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_PROMPT_DISABLED: "1"
           GIT_TERMINAL_PROMPT: "0"
-          GEOSITE_DURABLE_INPUT_DIR: ${{ vars.GEOSITE_DURABLE_INPUT_DIR }}
+          GEOSITE_RELEASE_CAS: "true"
           GEOSITE_INPUT_DIAGNOSTICS: ${{ github.workspace }}/promotion-report/input-diagnostics.jsonl
           AUTOPROMOTION_MODE: ${{ vars.AUTOPROMOTION_MODE }}
           AUTOPARKING_MODE: ${{ vars.AUTOPARKING_MODE }}

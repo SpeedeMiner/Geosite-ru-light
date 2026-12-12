@@ -1,0 +1,38 @@
+name: Seed locked inputs CAS
+
+on:
+  workflow_dispatch:
+    inputs:
+      candidate:
+        description: 'Optional exact PR HEAD SHA (read only its lock data); empty = main lock'
+        type: string
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: locked-inputs-cas-writer
+  cancel-in-progress: false
+
+jobs:
+  seed:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'SpeedeMiner/Geosite-ru-light'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Seed exact lock into isolated public Release CAS and verify readback
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CANDIDATE: ${{ inputs.candidate }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          python3 tools/github_release_cas.py --candidate "$CANDIDATE"

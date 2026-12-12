@@ -152,7 +152,7 @@ def checkout_pinned_tree(lock, tree):
     verify_tree(lock, tree)
 
 
-def prepare_reviewed(lock, inputs, *, snapshot=None, store=None, require_durable=False,
+def prepare_reviewed(lock, inputs, *, snapshot=None, store=None, release=False, require_durable=False,
                      download=curl, checkout=checkout_pinned_tree):
     """Resolve the exact reviewed set, never live/LKG, including the v2fly tree.
 
@@ -161,6 +161,13 @@ def prepare_reviewed(lock, inputs, *, snapshot=None, store=None, require_durable
     """
     from geosite_input_archive import restore_store, verify_restored, verify_data_tree
     import zipfile
+
+    def restore_durable(destination):
+        if store is not None:  # explicit local/offline rehearsal backend
+            restore_store(store, destination)
+        else:
+            from github_release_cas import restore_release
+            restore_release(destination)
 
     tree = Path("domain-list-community")
     tree_row = v2fly_row(lock)
@@ -198,11 +205,11 @@ def prepare_reviewed(lock, inputs, *, snapshot=None, store=None, require_durable
         # For a changed lock, a local snapshot alone cannot satisfy approval.
         # The persistent store must be independently read back first.
         if require_durable:
-            if store is None:
+            if store is None and not release:
                 diagnostic(tree_row, "durable_storage", "snapshot_missing", mode="locked")
                 raise ValueError("new lock requires durable snapshot")
             try:
-                restore_store(store, durable)
+                restore_durable(durable)
             except SnapshotMissing:
                 diagnostic(tree_row, "durable_storage", "snapshot_missing", mode="locked")
                 raise
@@ -214,10 +221,10 @@ def prepare_reviewed(lock, inputs, *, snapshot=None, store=None, require_durable
                 install(snapshot, "local_snapshot")
                 return
             diagnostic(tree_row, "local_snapshot", "snapshot_missing", mode="locked")
-        if store is not None:
+        if store is not None or release:
             if not require_durable:
                 try:
-                    restore_store(store, durable)
+                    restore_durable(durable)
                 except SnapshotMissing:
                     diagnostic(tree_row, "durable_storage", "snapshot_missing", mode="locked")
                 except (ValueError, OSError, KeyError, TypeError, zipfile.BadZipFile) as exc:
@@ -274,7 +281,9 @@ if __name__ == "__main__":
             snapshot = os.getenv("GEOSITE_LOCKED_SNAPSHOT_DIR")
             store = os.getenv("GEOSITE_DURABLE_INPUT_DIR")
             prepare_reviewed(lock, sources(), snapshot=Path(snapshot) if snapshot else None,
-                             store=Path(store) if store else None, require_durable=bool(args))
+                             store=Path(store) if store else None,
+                             release=os.getenv("GEOSITE_RELEASE_CAS") == "true",
+                             require_durable=bool(args))
         elif mode == "materialize" and len(args) <= 1:
             from geosite_input_archive import verify_data_tree
 
