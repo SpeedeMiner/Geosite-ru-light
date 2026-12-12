@@ -225,6 +225,30 @@ class ArchiveTests(unittest.TestCase):
             self.resolve(snapshot=self.dest, store=store, require_durable=True)
         self.assertFalse(Path("input.txt").exists())
 
+    def test_credential_signature_is_rejected_without_exposing_value(self):
+        raw = b"example.test\n-----BEGIN PRIVATE KEY-----\nfixture-only\n"
+        (self.inputs/"input.txt").write_bytes(raw)
+        self.lock["sources"][0].update(pin(raw))
+        self.lock_path.write_text(json.dumps(self.lock))
+        self.make_archive()
+        store = self.root/"durable"
+        with self.assertRaisesRegex(ValueError, "credential signature") as caught:
+            archive.ingest_store(self.bundle, store, self.lock_path)
+        self.assertNotIn("fixture-only", str(caught.exception))
+        self.assertEqual(list((store/"objects").iterdir()), [])
+        self.assertFalse(archive.store_manifest_path(store,self.lock_path).exists())
+
+    def test_pending_crash_files_count_towards_store_cap(self):
+        self.make_archive()
+        store = self.root/"durable"
+        archive.store_dirs(store, initialize=True)
+        (store/"objects/.pending-fixture").write_bytes(b"orphan")
+        with patch.object(archive,"STORE_MAX_BYTES", 6):
+            with self.assertRaisesRegex(ValueError, "capacity"):
+                archive.ingest_store(self.bundle, store, self.lock_path)
+        self.assertEqual(archive.store_size(store),6)
+        self.assertFalse(archive.store_manifest_path(store,self.lock_path).exists())
+
     def test_store_rejects_extra_manifest_metadata(self):
         self.make_archive()
         store = self.root / "durable"

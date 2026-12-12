@@ -549,22 +549,25 @@ def execute(rolling,floor,output,apply=False):
         return
     if not receipt["promotions"] and not receipt["exclusions"]:
         from fetch_geosite_sources import diagnostic
-        diagnostic(dict(name="promotion"), "promotion_plan", "no_eligible_promotion", mode="promotion")
+        diagnostic(dict(name="promotion", revision=base), "promotion_plan", "no_eligible_promotion", mode="promotion")
         print("AUTO_PROMOTION no eligible changes; no refs written")
         return
     if not tip:
+        from fetch_geosite_sources import diagnostic
+        diagnostic(dict(name="promotion", revision=base), "promotion_validation",
+                   "eligible_promotion_validation_failed", mode="promotion")
         raise ValueError("nonempty plan without state tip")
     with tempfile.TemporaryDirectory(prefix="geosite-promotion-worktree-") as directory:
         work=Path(directory)/"checkout"
         git("worktree","add","--detach",str(work),base)
         try:
-            apply_files(work,receipt)
-            path=work/RECEIPT_DIR/(tip+".json")
-            if path.exists():
-                raise ValueError("promotion receipt already exists; reconcile main and state before retry")
-            path.parent.mkdir(parents=True,exist_ok=True)
-            path.write_text(json.dumps(receipt,sort_keys=True,indent=2)+"\n")
             try:
+                apply_files(work,receipt)
+                path=work/RECEIPT_DIR/(tip+".json")
+                if path.exists():
+                    raise ValueError("promotion receipt already exists; reconcile main and state before retry")
+                path.parent.mkdir(parents=True,exist_ok=True)
+                path.write_text(json.dumps(receipt,sort_keys=True,indent=2)+"\n")
                 receipt["validated_dat_sha256"]=validate_build(work,rolling,floor,path)
                 receipt["validated_bundle_sha256"]=seal_bundle(work,output,receipt["validated_dat_sha256"])
             except Exception:

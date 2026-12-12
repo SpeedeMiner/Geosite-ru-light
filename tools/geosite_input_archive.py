@@ -190,6 +190,9 @@ def file_sha(path):
 def validate_store_lock(lock):
     # Do not serialize arbitrary metadata (including embedded credentials).
     require(set(lock) == {"schema", "sources", "domain_list_community"}, "unexpected lock fields")
+    require(0 < len(lock["sources"]) <= 64 and
+            sum(row["size"] for row in lock["sources"]) <= 256 * 1024 * 1024,
+            "durable lock inventory exceeds limits")
     require(set(lock["domain_list_community"]) == {"repository", "revision", "archive_tree_sha256"},
             "unexpected tree lock fields")
     for row in lock["sources"]:
@@ -197,6 +200,24 @@ def validate_store_lock(lock):
                 "unexpected source lock fields")
         require(row["asset"] is None or set(row["asset"]) == {"id", "size", "digest", "tag"},
                 "unexpected asset lock fields")
+
+
+# Bounded, conservative screening, not a claim that arbitrary payloads
+# cannot contain an unknown credential format. Never print a match.
+CREDENTIAL_SIGNATURE = re.compile(
+    rb"-----BEGIN (?:[A-Z0-9 ]{0,32} )?PRIVATE KEY-----"
+    rb"|(?<![A-Za-z0-9_])(?:gh[pousr]_[A-Za-z0-9]{30,255}"
+    rb"|github_pat_[A-Za-z0-9_]{30,255}|AKIA[A-Z0-9]{16})(?![A-Za-z0-9_])")
+
+
+def screen_credentials(path, row):
+    tail = b""
+    with path.open("rb") as stream:
+        while chunk := stream.read(1024 * 1024):
+            block = tail + chunk
+            check_snapshot(row, not CREDENTIAL_SIGNATURE.search(block), "archive_invalid",
+                           "credential signature found in reviewed archive; refusing storage")
+            tail = block[-512:]
 
 
 def sync_file(path):
@@ -223,7 +244,10 @@ def private_dir(path):
 
 def store_dirs(store, *, initialize=False):
     if initialize:
-        store.mkdir(mode=0o700, parents=True, exist_ok=True)
+        # Require the owner-provisioned mount/parent to exist. Never create
+        # a hierarchy that could masquerade as an absent persistent mount.
+        require(store.parent.is_dir(), "durable store parent is not provisioned")
+        store.mkdir(mode=0o700, exist_ok=True)
     private_dir(store)
     for name in ("objects", "manifests"):
         p = store / name
@@ -298,22 +322,38 @@ def ingest_store(archive, store, lock_path=LOCK):
                     pending[sha] = (paths[name], size, row)
             growth = sum(size for _, size, _ in pending.values()) + (0 if target.exists() else len(raw))
             require(store_size(store) + growth <= STORE_MAX_BYTES, "durable store capacity exceeded")
+            # Screen the exact reviewed corpus before adding any objects.
+            scanned = set()
+            for name, entry in manifest["entries"].items():
+                if entry["sha256"] not in scanned:
+                    screen_credentials(paths[name], rows.get(name, v2fly_row(lock)))
+                    scanned.add(entry["sha256"])
             for sha, (source, size, row) in pending.items():
-                with tempfile.TemporaryDirectory(dir=store) as staging:
-                    p = Path(staging) / "object"
+                # Stage in the destination directory. If killed, orphan
+                # staging files count against the store cap on the next ingest.
+                fd, name = tempfile.mkstemp(prefix=".pending-", dir=store / "objects")
+                os.close(fd)
+                p = Path(name)
+                try:
                     shutil.copyfile(source, p)
                     verified_object(p, size, sha, row)
                     os.chmod(p, 0o600)
                     sync_file(p)
                     os.link(p, store / "objects" / sha)
+                finally:
+                    p.unlink(missing_ok=True)
             sync_dir(store / "objects")
             if not target.exists():
-                with tempfile.TemporaryDirectory(dir=store) as staging:
-                    p = Path(staging) / "manifest"
+                fd, name = tempfile.mkstemp(prefix=".pending-", dir=store / "manifests")
+                os.close(fd)
+                p = Path(name)
+                try:
                     p.write_bytes(raw)
                     os.chmod(p, 0o600)
                     sync_file(p)
                     os.link(p, target)
+                finally:
+                    p.unlink(missing_ok=True)
             sync_dir(store / "manifests")
             # Verify through the reader, including all reconstructed bytes.
             restore_store(store, Path(tmp) / "readback", lock_path)
@@ -370,6 +410,7 @@ def restore_store(store, output, lock_path=LOCK):
         stage = Path(tmp) / "verified"
         stage.mkdir()
         (stage / LOCK_ENTRY).write_bytes(lock_path.read_bytes())
+        scanned = set()
         for name, entry in entries.items():
             source = store / "objects" / entry["sha256"]
             row = inputs.get(name, v2fly_row(lock))
@@ -378,6 +419,9 @@ def restore_store(store, output, lock_path=LOCK):
             dest.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(source, dest)
             verified_object(dest, entry["size"], entry["sha256"], row)
+            if entry["sha256"] not in scanned:
+                screen_credentials(dest, row)
+                scanned.add(entry["sha256"])
         verify_restored(stage, lock_path)
         require(not os.path.lexists(output), "restore destination already exists")
         stage.rename(output)
