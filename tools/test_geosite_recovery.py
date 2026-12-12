@@ -250,7 +250,7 @@ class ArchiveTests(unittest.TestCase):
         env = dict(LOCAL_RU_INPUT_FILE="local.txt", LOCAL_BLOCK_INPUT_FILE="local.txt",
                    GEOSITE_SHA_URL="https://example.test/sum", GITHUB_OUTPUT=str(self.root/"output"),
                    GEOSITE_DURABLE_INPUT_DIR=str(store))
-        with patch.dict(os.environ, env), patch("fetch_geosite_sources.sources", return_value=[source]), \\
+        with patch.dict(os.environ, env), patch("fetch_geosite_sources.sources", return_value=[source]), \
                 patch("fetch_geosite_sources.fetch", return_value=result):
             main()
         self.assertIn("all_tier2_fresh=false", Path("output").read_text())
