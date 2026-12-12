@@ -410,7 +410,6 @@ class PromotionValidationEnvironmentTest(unittest.TestCase):
                 self.assertEqual(env["GOTOOLCHAIN"], "local")
             production = [call for call in calls if call not in test_calls]
             self.assertEqual([call[0][:2] for call in production], [
-                ["git", "clone"], ["git", "-C"],
                 ["python3", "tools/locked_geosite_inputs.py"],
                 ["go", "build"], ["go", "build"],
                 ["bash", "tools/build_geosite_dat.sh"],

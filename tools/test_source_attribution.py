@@ -73,7 +73,7 @@ class AttributionTest(unittest.TestCase):
                         patch.object(audit,"sources",return_value=inputs), \
                         patch.object(audit,"parse_dat",return_value=categories), \
                         patch.object(audit.subprocess,"run",side_effect=fake_run), \
-                        patch.object(audit.subprocess,"check_output",return_value="a"*40):
+                        patch.object(audit,"reviewed_tree_revision",return_value="a"*40):
                     result=audit.run(root/"filter",root/"delta",baseline,"locked",workers=2,compare_sequential=True)
                     self.assertEqual([r["source"] for r in result["rows"]],list(audit.NAMES))
                     self.assertEqual(len(seen),2*len(audit.NAMES))

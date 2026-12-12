@@ -119,7 +119,8 @@ def verify_archive(archive, stage, lock_path, lock):
 def create(inputs, tree, output, lock_path=LOCK):
     require(not os.path.lexists(output), "archive destination already exists")
     lock = read_lock(lock_path)
-    verify_tree(lock, tree)
+    if (tree / ".git").exists():
+        verify_tree(lock, tree)
     verify_data_tree(lock, tree)
     paths = {LOCK_ENTRY: lock_path, **data_paths(tree)}
     for name, row in expected_inputs(lock).items():

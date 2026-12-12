@@ -17,6 +17,7 @@ import tempfile
 
 from build_geosite_srs import parse_dat
 from fetch_geosite_sources import sources
+from locked_geosite_inputs import reviewed_tree_revision
 from routing_assertions import CATEGORIES
 
 DAT_NAMES=("runetfreedom","hydra","grimbird","mvrvntn","yularzhi","kirill","digne")
@@ -195,7 +196,7 @@ def run(filter_bin,delta_bin,baseline,mode,*,workers=2,compare_sequential=False,
             print(f"ATTRIBUTION {mode} {row['source']} lost={row['ru_lost']} added={row['ru_added']} typed_identical={str(row['typed_identical']).lower()} protected={str(row['protected_identical']).lower()}",flush=True)
     return dict(schema=1,mode=mode,baseline_sha256=digest(baseline),ru_rules=total,
                 inputs={name:digest(path) for name,path in inputs.items()},
-                v2fly_revision=subprocess.check_output(["git","-C","domain-list-community","rev-parse","HEAD"],text=True).strip(),
+                v2fly_revision=reviewed_tree_revision(mode),
                 manifest_sha256=digest(manifest),local_sha256=digest(local),rows=rows)
 
 def main():

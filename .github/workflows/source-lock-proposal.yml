@@ -43,6 +43,7 @@ jobs:
         if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
+          GEOSITE_DURABLE_INPUT_DIR: ${{ vars.GEOSITE_DURABLE_INPUT_DIR }}
         run: |
           set -euo pipefail
           python3 tools/propose_geosite_input_lock.py --tree domain-list-community \

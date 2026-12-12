@@ -230,10 +230,10 @@ jobs:
         run: echo "v2fly_ref=$(python3 tools/locked_geosite_inputs.py ref)" >> "$GITHUB_OUTPUT"
 
       - name: Clone domain-list-community
+        if: (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main'))
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: v2fly/domain-list-community
-          ref: ${{ !(github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main')) && steps.input_lock.outputs.v2fly_ref || '' }}
           path: domain-list-community
           fetch-depth: 1
           persist-credentials: false
@@ -261,13 +261,29 @@ jobs:
             geosite-tier2-v1-${{ hashFiles('tools/fetch_geosite_sources.py') }}-
       - name: Materialize reviewed GeoSite inputs
         if: ${{ !(github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main')) }}
+        env:
+          GEOSITE_DURABLE_INPUT_DIR: ${{ vars.GEOSITE_DURABLE_INPUT_DIR }}
+          GEOSITE_INPUT_DIAGNOSTICS: ${{ runner.temp }}/geosite-input-diagnostics.jsonl
         run: |
           set -euo pipefail
-          python3 tools/locked_geosite_inputs.py materialize
+          args=()
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            git rev-parse --verify HEAD^2 >/dev/null
+            if git diff --quiet HEAD^1 HEAD -- data/geosite-inputs.lock.json; then
+              :
+            else
+              rc=$?
+              test "$rc" -eq 1
+              args+=(--require-durable)
+            fi
+          fi
+          python3 tools/locked_geosite_inputs.py prepare-reviewed "${args[@]}"
 
       - name: Discover changes in live sources
         if: (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main'))
         id: source_downloads
+        env:
+          GEOSITE_INPUT_DIAGNOSTICS: ${{ runner.temp }}/geosite-input-diagnostics.jsonl
         run: |
           set -euo pipefail
           python3 tools/fetch_geosite_sources.py
@@ -816,6 +832,15 @@ jobs:
           name: geosite-paired-benchmark
           path: geosite-paired-benchmark.json
           if-no-files-found: error
+          retention-days: 30
+
+      - name: Retain input diagnostics (not authorization)
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: geosite-input-diagnostics-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/geosite-input-diagnostics.jsonl
+          if-no-files-found: warn
           retention-days: 30
 
       - name: Upload source attribution receipts
@@ -1704,6 +1729,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_PROMPT_DISABLED: "1"
           GIT_TERMINAL_PROMPT: "0"
+          GEOSITE_DURABLE_INPUT_DIR: ${{ vars.GEOSITE_DURABLE_INPUT_DIR }}
+          GEOSITE_INPUT_DIAGNOSTICS: ${{ github.workspace }}/promotion-report/input-diagnostics.jsonl
           AUTOPROMOTION_MODE: ${{ vars.AUTOPROMOTION_MODE }}
           AUTOPARKING_MODE: ${{ vars.AUTOPARKING_MODE }}
           GEOSITE_STATE_STORAGE: ${{ vars.GEOSITE_STATE_STORAGE || 'expanded' }}
