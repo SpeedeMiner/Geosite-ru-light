@@ -267,6 +267,7 @@ def upload_snapshot(snapshot, lock_path=LOCK):
         # if a different zip compressor would produce another valid tree pack.
         if name in assets:
             restore_release(work / "readback", lock_path)
+            cleanup_orphans(assets, work / "gc", datetime.now(timezone.utc))
             return
         # Validate/clean inventory before measuring capacity. Never delete
         # objects needed by the pending snapshot, even if previously orphaned.
@@ -289,6 +290,23 @@ def upload_snapshot(snapshot, lock_path=LOCK):
             require(identity(downloaded) == identity(path), "Release CAS upload readback mismatch")
             downloaded.unlink()
         restore_release(work / "readback", lock_path)
+
+
+def verify_public(candidate=None):
+    """Independent runner readback; never accesses the upstream or a token."""
+    with tempfile.TemporaryDirectory(prefix="release-cas-verify-") as tmp:
+        work = Path(tmp)
+        lock_path = work / "lock.json"
+        if candidate:
+            require(re.fullmatch(r"[0-9a-f]{40}", candidate), "candidate must be an exact commit SHA")
+            curl(f"https://raw.githubusercontent.com/{REPO}/{candidate}/{LOCK}",
+                 lock_path, max_size=MAX_MANIFEST)
+        else:
+            lock_path.write_bytes(LOCK.read_bytes())
+        restore_release(work / "snapshot", lock_path)
+        lock = read_lock(lock_path)
+        print("RELEASE_CAS public readback verified lock_sha256=" + archive.file_sha(lock_path)
+              + " sources=" + str(len(lock["sources"]) + 1))
 
 
 def seed(candidate=None):
@@ -328,4 +346,9 @@ def seed(candidate=None):
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--candidate", default="")
-    seed(p.parse_args().candidate)
+    p.add_argument("--verify-only", action="store_true")
+    args = p.parse_args()
+    if args.verify_only:
+        verify_public(args.candidate)
+    else:
+        seed(args.candidate)

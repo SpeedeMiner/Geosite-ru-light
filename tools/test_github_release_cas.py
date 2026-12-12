@@ -129,3 +129,73 @@ class ReleaseCASTests(unittest.TestCase):
             prepare_reviewed(lock, offline_sources(lock), release=True, require_durable=True,
                              checkout=no_upstream, download=no_upstream)
         self.assertEqual(Path("input.txt").read_bytes(), b"full:example.test\n")
+
+    def test_manifest_network_error_does_not_fall_back(self):
+        def unavailable(*args):
+            raise TransferError(22, 503)
+        with self.assertRaisesRegex(ValueError, "transport failure"):
+            cas.restore_release(self.dest, self.lock, fetch=unavailable)
+        self.assertFalse(self.dest.exists())
+
+    def test_manifest_last_dedup_and_capacity(self):
+        self.restore()
+        uploaded = {}
+        calls = []
+        def gh(*args):
+            self.assertEqual(args[:3], ("release","upload",cas.TAG))
+            path = Path(args[3])
+            self.assertNotIn(path.name, uploaded)
+            uploaded[path.name] = path.read_bytes()
+            calls.append(path.name)
+        def fetch(name, dest, limit):
+            dest.write_bytes(uploaded[name])
+        real_restore = cas.restore_release
+        def restore(dest, lock_path):
+            real_restore(dest, lock_path, fetch=fetch)
+        with patch.object(cas,"require_writer"), patch.object(cas,"public_http_status",return_value=200), \
+             patch.object(cas,"release_inventory",return_value={}), patch.object(cas,"gh",side_effect=gh), \
+             patch.object(cas,"public_fetch",side_effect=fetch), patch.object(cas,"restore_release",side_effect=restore):
+            with patch.object(cas,"MAX_TOTAL",1), self.assertRaisesRegex(ValueError,"capacity"):
+                cas.upload_snapshot(self.dest,self.lock)
+            self.assertEqual(calls,[])
+            cas.upload_snapshot(self.dest,self.lock)
+        self.assertEqual(set(uploaded),set(self.assets))
+        self.assertEqual(calls[-1],self.name)
+        self.assertEqual(uploaded,self.assets)
+
+    def test_gc_protects_admitted_pending_and_recent_objects(self):
+        from datetime import datetime, timezone
+        now = datetime(2026,12,12,tzinfo=timezone.utc)
+        def metadata(name, raw, n, updated="2026-12-01T00:00:00Z"):
+            return dict(name=name,id=n,size=len(raw),digest="sha256:"+hashlib.sha256(raw).hexdigest(),
+                        state="uploaded",updated_at=updated)
+        inventory = {n:metadata(n,raw,i) for i,(n,raw) in enumerate(self.assets.items(),1)}
+        orphan = "sha256-"+"c"*64
+        pending = "sha256-"+"d"*64
+        recent = "sha256-"+"e"*64
+        inventory[orphan] = metadata(orphan,b"old",10)
+        inventory[pending] = metadata(pending,b"pending",11)
+        inventory[recent] = metadata(recent,b"recent",12,"2026-12-11T00:00:00Z")
+        def get(name, dest):
+            raw = self.assets[name]
+            dest.write_bytes(raw)
+            return raw
+        with patch.object(cas,"fetch_manifest",side_effect=get), patch.object(cas,"gh") as gh:
+            cas.cleanup_orphans(inventory,self.root/"gc",now,[pending])
+            gh.assert_called_once_with("api","--method","DELETE",f"{cas.API}/assets/10")
+        self.assertNotIn(orphan,inventory)
+        self.assertIn(pending,inventory)
+        self.assertIn(recent,inventory)
+        self.assertTrue(set(self.assets)<=set(inventory))
+
+    def test_gc_stops_if_admitted_manifest_is_corrupt(self):
+        from datetime import datetime, timezone
+        inventory = {self.name:dict(state="uploaded",size=2,digest="sha256:"+
+                                  hashlib.sha256(b"{}").hexdigest())}
+        def get(name,dest):
+            dest.write_bytes(b"{}")
+            return b"{}"
+        with patch.object(cas,"fetch_manifest",side_effect=get), patch.object(cas,"gh") as gh:
+            with self.assertRaises(ValueError):
+                cas.cleanup_orphans(inventory,self.root/"gc",datetime.now(timezone.utc))
+            gh.assert_not_called()
