@@ -385,10 +385,7 @@ def validate_build(root,rolling,floor,manifest):
     env["CATEGORY_FILE"]="geosite_RU_categories.txt"
     env["HYDRA_APPEND_FILE"]="geosite_RU_hydra_appended_categories.txt"
     env["NEW_SOURCES_REPORT_FILE"]="geosite_RU_new_sources.txt"
-    revision=subprocess.check_output(["python3","tools/locked_geosite_inputs.py","ref"],cwd=root,text=True).strip()
-    command(["git","clone","--no-checkout","--filter=blob:none","https://github.com/v2fly/domain-list-community.git","domain-list-community"],root,env,120)
-    command(["git","-C","domain-list-community","checkout","--detach",revision],root,env,120)
-    command(["python3","tools/locked_geosite_inputs.py","materialize"],root,env,240)
+    command(["python3","tools/locked_geosite_inputs.py","prepare-reviewed"],root,env,600)
     test_env = validation_test_env(env)
     command(["python3","-m","unittest","discover","-s","tools","-p","test_*.py"],root,test_env)
     command(["go","test","./..."],root,test_env)
@@ -548,6 +545,8 @@ def execute(rolling,floor,output,apply=False):
             publish_promotion_cap(summary,base)
         return
     if not receipt["promotions"] and not receipt["exclusions"]:
+        from fetch_geosite_sources import diagnostic
+        diagnostic(dict(name="promotion"), "promotion_plan", "no_eligible_promotion", mode="promotion")
         print("AUTO_PROMOTION no eligible changes; no refs written")
         return
     if not tip:
@@ -562,8 +561,14 @@ def execute(rolling,floor,output,apply=False):
                 raise ValueError("promotion receipt already exists; reconcile main and state before retry")
             path.parent.mkdir(parents=True,exist_ok=True)
             path.write_text(json.dumps(receipt,sort_keys=True,indent=2)+"\n")
-            receipt["validated_dat_sha256"]=validate_build(work,rolling,floor,path)
-            receipt["validated_bundle_sha256"]=seal_bundle(work,output,receipt["validated_dat_sha256"])
+            try:
+                receipt["validated_dat_sha256"]=validate_build(work,rolling,floor,path)
+                receipt["validated_bundle_sha256"]=seal_bundle(work,output,receipt["validated_dat_sha256"])
+            except Exception:
+                from fetch_geosite_sources import diagnostic
+                diagnostic(dict(name="promotion", revision=base), "promotion_validation",
+                           "eligible_promotion_validation_failed", mode="promotion")
+                raise
             receipt["validation"]="full_build_and_semantic_gate_passed"
             path.write_text(json.dumps(receipt,sort_keys=True,indent=2)+"\n")
             save()
