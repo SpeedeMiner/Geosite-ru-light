@@ -47,7 +47,7 @@ class WorkflowConcurrencyTest(unittest.TestCase):
              "launch-weekly-rehearsal-2026-12-05.yml",
              "schedule-watchdog.yml", "source-lock-proposal.yml",
              "publication-guard-regression.yml", "registration-regression.yml", "p1-4-metrics-benchmark.yml",
-             "discovery-cursor-replay.yml"},
+             "discovery-cursor-replay.yml", "locked-inputs-cas.yml"},
         )
         for name in ("schedule-watchdog.yml","source-lock-proposal.yml","publication-guard-regression.yml","registration-regression.yml","p1-4-metrics-benchmark.yml","discovery-cursor-replay.yml"):
             observer=(paths/name).read_text(encoding="utf-8")
@@ -94,6 +94,37 @@ class WorkflowConcurrencyTest(unittest.TestCase):
         self.assertIn("gh workflow run blank.yml", launcher)
         self.assertNotRegex(launcher, r"(?m)^\s+(contents|issues|pull-requests): write$")
 
+    def test_release_cas_writer_is_manual_main_only_and_separate(self):
+        workflow = (ROOT / ".github/workflows/locked-inputs-cas.yml").read_text()
+        self.assertRegex(workflow,r"(?m)^on:\n  workflow_dispatch:$")
+        self.assertNotRegex(workflow,r"(?m)^  (push|schedule|pull_request|workflow_call|pull_request_target|release):")
+        self.assertRegex(workflow,r"(?m)^permissions:\n  contents: read$")
+        self.assertRegex(workflow,r"(?m)^concurrency:\n  group: locked-inputs-cas-writer\n  cancel-in-progress: false$")
+        seed, reader = workflow.split("  verify:\n",1)
+        guard = ("github.event_name == 'workflow_dispatch' && "
+                 "github.ref == 'refs/heads/main' && "
+                 "github.repository == 'SpeedeMiner/Geosite-ru-light'")
+        self.assertIn(guard,seed)
+        self.assertIn(guard,reader)
+        self.assertRegex(seed,r"(?m)^    permissions:\n      contents: write$")
+        self.assertRegex(reader,r"(?m)^    permissions:\n      contents: read$")
+        self.assertEqual(workflow.count("contents: write"),1)
+        self.assertEqual(workflow.count("persist-credentials: false"),2)
+        self.assertIn("GH_TOKEN: ${{ github.token }}",seed)
+        self.assertNotIn("GH_TOKEN",reader)
+        self.assertIn("needs: seed",reader)
+        self.assertIn("python3 tools/github_release_cas.py --verify-only",reader)
+        self.assertIn("ref: ${{ github.sha }}",seed)
+        self.assertIn("ref: ${{ github.sha }}",reader)
+        for forbidden in ("git push","gh workflow run","--apply","publish_geosite",
+                          "latest-optimized","automation/domain-verification-state",
+                          PRODUCTION,"secrets.","write-all","pull_request_target"):
+            self.assertNotIn(forbidden,workflow)
+        transport = (ROOT / "tools/github_release_cas.py").read_text()
+        self.assertIn('TAG = "locked-inputs-cas"',transport)
+        self.assertIn('"--prerelease", "--latest=false"',transport)
+        self.assertNotIn("latest-optimized",transport)
+        self.assertNotIn("git push",transport)
 
     def test_cycle_metrics_is_observational(self):
         block=WORKFLOW.split("  pipeline-metrics:\n",1)[1].split("  schedule-alert:\n",1)[0]

@@ -246,6 +246,11 @@ def upload_snapshot(snapshot, lock_path=LOCK):
                 archive.write_entry(z, name, path)
         tree_entry = identity(tree)
         valid_entry(tree_entry, MAX_PACK)
+        # Verify the encoded tree before any remote writes or manifest publication.
+        checked = work / "checked-tree"
+        checked.mkdir()
+        unpack_tree(tree, checked)
+        archive.verify_data_tree(lock, checked / "domain-list-community")
         tree_name = object_name(tree_entry)
         if tree_name not in objects:
             tree.rename(work / tree_name)
