@@ -1,6 +1,7 @@
 """Pack and verify reviewed GeoSite inputs for private offline storage."""
 import argparse
 import hashlib
+import json
 import os
 from pathlib import Path
 import re
@@ -145,6 +146,176 @@ def restore(archive, output, lock_path=LOCK):
         stage.rename(output)
 
 
+
+# Persistent private store: one object per SHA-256, one manifest per exact
+# reviewed lock. A manifest is published last. No automatic eviction: old
+# reviewed locks remain reproducible until an explicit retention decision.
+STORE_MAX_BYTES = 2 * 1024 * 1024 * 1024
+STORE_MAX_MANIFEST = 4 * 1024 * 1024
+
+
+def verify_restored(snapshot, lock_path=LOCK):
+    lock = read_lock(lock_path)
+    require(snapshot.is_dir() and not snapshot.is_symlink(), "invalid snapshot directory")
+    p = snapshot / LOCK_ENTRY
+    require(p.is_file() and not p.is_symlink() and p.read_bytes() == lock_path.read_bytes(),
+            "restored snapshot uses a different input lock")
+    for name, row in expected_inputs(lock).items():
+        p = snapshot / name
+        require(p.is_file() and not p.is_symlink() and not p.parent.is_symlink(),
+                f"missing snapshot payload: {name}")
+        require(p.stat().st_size == row["size"], f"snapshot size mismatch: {name}")
+        require(file_sha(p) == row["sha256"], f"snapshot SHA-256 mismatch: {name}")
+    verify_data_tree(lock, snapshot / "domain-list-community")
+    return lock
+
+
+def file_sha(path):
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def store_manifest_path(store, lock_path):
+    return store / "manifests" / (file_sha(lock_path) + ".json")
+
+
+def private_dir(path):
+    require(path.is_dir() and not path.is_symlink() and not (path.stat().st_mode & 0o077),
+            f"private non-symlink directory required: {path}")
+
+
+def store_dirs(store, *, initialize=False):
+    if initialize:
+        store.mkdir(mode=0o700, parents=True, exist_ok=True)
+    private_dir(store)
+    for name in ("objects", "manifests"):
+        p = store / name
+        if initialize:
+            p.mkdir(mode=0o700, exist_ok=True)
+        private_dir(p)
+
+
+def store_size(store):
+    total = 0
+    for folder in ("objects", "manifests"):
+        for p in (store / folder).iterdir():
+            require(p.is_file() and not p.is_symlink(), "invalid durable store entry")
+            total += p.stat().st_size
+    return total
+
+
+def verified_object(path, size, sha):
+    require(path.is_file() and not path.is_symlink(), f"missing durable object: {sha}")
+    require(path.stat().st_size == size, f"durable object size mismatch: {sha}")
+    require(file_sha(path) == sha, f"durable object SHA-256 mismatch: {sha}")
+
+
+def manifest_for(snapshot, lock_path):
+    lock = verify_restored(snapshot, lock_path)
+    paths = {name: snapshot / name for name in expected_inputs(lock)}
+    paths.update(data_paths(snapshot / "domain-list-community"))
+    entries = {name: dict(size=p.stat().st_size, sha256=file_sha(p))
+               for name, p in sorted(paths.items())}
+    return dict(schema=1, lock_sha256=file_sha(lock_path), lock=lock, entries=entries), paths
+
+
+def ingest_store(archive, store, lock_path=LOCK):
+    """Ingest an independently verified archive into an owner-private mount.
+
+    The caller is responsible for authorization to retain these upstream bytes;
+    this command never uploads them or accepts credentials as manifest fields.
+    """
+    import fcntl
+    store_dirs(store, initialize=True)
+    with (store / ".writer.lock").open("a+b") as writer:
+        fcntl.flock(writer, fcntl.LOCK_EX)
+        with tempfile.TemporaryDirectory(prefix="geosite-ingest-") as tmp:
+            snapshot = Path(tmp) / "snapshot"
+            restore(archive, snapshot, lock_path)
+            manifest, paths = manifest_for(snapshot, lock_path)
+            raw = (json.dumps(manifest, sort_keys=True, indent=2) + "\n").encode()
+            require(len(raw) <= STORE_MAX_MANIFEST, "durable manifest too large")
+            target = store_manifest_path(store, lock_path)
+            if os.path.lexists(target):
+                require(target.is_file() and not target.is_symlink() and target.read_bytes() == raw,
+                        "durable manifest differs")
+            pending = {}
+            for name, entry in manifest["entries"].items():
+                sha, size = entry["sha256"], entry["size"]
+                p = store / "objects" / sha
+                if os.path.lexists(p):
+                    verified_object(p, size, sha)
+                else:
+                    pending[sha] = (paths[name], size)
+            growth = sum(size for _, size in pending.values()) + (0 if target.exists() else len(raw))
+            require(store_size(store) + growth <= STORE_MAX_BYTES, "durable store capacity exceeded")
+            for sha, (source, size) in pending.items():
+                with tempfile.TemporaryDirectory(dir=store) as staging:
+                    p = Path(staging) / "object"
+                    shutil.copyfile(source, p)
+                    verified_object(p, size, sha)
+                    os.chmod(p, 0o600)
+                    os.link(p, store / "objects" / sha)
+            if not target.exists():
+                with tempfile.TemporaryDirectory(dir=store) as staging:
+                    p = Path(staging) / "manifest"
+                    p.write_bytes(raw)
+                    os.chmod(p, 0o600)
+                    os.link(p, target)
+            # Verify through the reader, including all reconstructed bytes.
+            restore_store(store, Path(tmp) / "readback", lock_path)
+
+
+def restore_store(store, output, lock_path=LOCK):
+    """Restore one exact lock; only absence of its manifest is a cache miss.
+
+    A present but corrupt manifest/object is a fatal integrity failure.
+    """
+    store_dirs(store)
+    target = store_manifest_path(store, lock_path)
+    if not os.path.lexists(target):
+        raise FileNotFoundError("durable snapshot missing for reviewed lock")
+    require(target.is_file() and not target.is_symlink() and
+            0 < target.stat().st_size <= STORE_MAX_MANIFEST, "invalid durable manifest")
+    manifest = json.loads(target.read_text())
+    lock = read_lock(lock_path)
+    require(manifest.get("schema") == 1 and manifest.get("lock_sha256") == file_sha(lock_path)
+            and manifest.get("lock") == lock, "durable manifest lock mismatch")
+    entries = manifest["entries"]
+    inputs = expected_inputs(lock)
+    require(isinstance(entries, dict) and set(inputs) <= set(entries), "incomplete durable manifest")
+    require(len(entries) <= MAX_DATA_FILES + len(inputs), "oversized durable inventory")
+    data_bytes = 0
+    for name, entry in entries.items():
+        sha, size = entry["sha256"], entry["size"]
+        require(isinstance(sha, str) and re.fullmatch(r"[0-9a-f]{64}", sha) and
+                type(size) is int and 0 <= size <= STORE_MAX_BYTES, "invalid durable entry identity")
+        if name in inputs:
+            require(sha == inputs[name]["sha256"] and size == inputs[name]["size"],
+                    "durable manifest payload mismatch: " + name)
+        else:
+            require(name == DATA + "LICENSE" or
+                    (name.startswith(DATA + "data/") and safe_name(name.removeprefix(DATA + "data/"))),
+                    "unexpected durable entry: " + name)
+            data_bytes += size
+            require(data_bytes <= MAX_DATA_BYTES, "oversized durable v2fly tree")
+    require(not os.path.lexists(output), "restore destination already exists")
+    with tempfile.TemporaryDirectory(prefix=".geosite-durable-", dir=output.parent) as tmp:
+        stage = Path(tmp) / "verified"
+        stage.mkdir()
+        (stage / LOCK_ENTRY).write_bytes(lock_path.read_bytes())
+        for name, entry in entries.items():
+            source = store / "objects" / entry["sha256"]
+            verified_object(source, entry["size"], entry["sha256"])
+            dest = stage / name
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(source, dest)
+            verified_object(dest, entry["size"], entry["sha256"])
+        verify_restored(stage, lock_path)
+        require(not os.path.lexists(output), "restore destination already exists")
+        stage.rename(output)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--lock", type=Path, default=LOCK)
@@ -158,6 +329,12 @@ def main():
     unpack = modes.add_parser("restore")
     unpack.add_argument("archive", type=Path)
     unpack.add_argument("destination", type=Path)
+    ingest = modes.add_parser("ingest-store")
+    ingest.add_argument("archive", type=Path)
+    ingest.add_argument("store", type=Path)
+    stored = modes.add_parser("restore-store")
+    stored.add_argument("store", type=Path)
+    stored.add_argument("destination", type=Path)
     args = parser.parse_args()
     try:
         if args.mode == "fingerprint":
@@ -165,6 +342,10 @@ def main():
             print(data_digest(args.v2fly_checkout))
         elif args.mode == "create":
             create(args.inputs, args.v2fly_checkout, args.archive, args.lock)
+        elif args.mode == "ingest-store":
+            ingest_store(args.archive, args.store, args.lock)
+        elif args.mode == "restore-store":
+            restore_store(args.store, args.destination, args.lock)
         else:
             restore(args.archive, args.destination, args.lock)
     except (ValueError, OSError, KeyError, TypeError, zipfile.BadZipFile,
