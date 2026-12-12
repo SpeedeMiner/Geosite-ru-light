@@ -91,3 +91,7 @@ R10.9 и исправления #115/#116 внедрены. Реальная п�
 ## 9. Документы
 
 [README](../README.md) · [Архитектура](architecture.md) · [Политика](routing-policy.md) · [VPN](weekly-vpn-review.md) · [Auto-Promotion](auto-promotion.md) · [Runbook](operations.md) · [Воспроизводимость](reproducible-build.md) · [Журнал аудита](audit/progress.md).
+
+### Incident #129 — durable locked input storage (proposed)
+
+P0 PR #133 was merged at `b8d3936bf0edffec623ec68ed1c8dd2de453df4a`; [production run 49002509693](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/49002509693) published and independently verified 81/81 downloads. This is an isolated source-retirement operational factor, not a comparable pre/post Contour 3 measurement. P1/P2 proposes extension of the existing verified archive with private content-addressed storage and structured diagnostics; see `docs/reproducible-build.md` and `docs/operations.md`. Private durable backend provisioning, license review and CI acceptance remain prerequisites. No change to live freshness, semantic gates, transaction/ACTIVE policy, or benchmark methodology is authorized by this note.

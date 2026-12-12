@@ -30,6 +30,7 @@ def expected_inputs(lock):
 
 
 def data_paths(tree):
+    require(tree.is_dir() and not tree.is_symlink(), "invalid v2fly tree directory")
     data = tree / "data"
     require(data.is_dir() and not data.is_symlink(), "missing or invalid v2fly data directory")
     paths = {DATA + "LICENSE": tree / "LICENSE"}
@@ -159,7 +160,8 @@ def verify_restored(snapshot, lock_path=LOCK):
     lock = read_lock(lock_path)
     require(snapshot.is_dir() and not snapshot.is_symlink(), "invalid snapshot directory")
     p = snapshot / LOCK_ENTRY
-    require(p.is_file() and not p.is_symlink() and p.read_bytes() == lock_path.read_bytes(),
+    require(p.is_file() and not p.is_symlink() and p.stat().st_size == lock_path.stat().st_size
+            and p.read_bytes() == lock_path.read_bytes(),
             "restored snapshot uses a different input lock")
     for name, row in expected_inputs(lock).items():
         p = snapshot / name
@@ -272,6 +274,8 @@ def restore_store(store, output, lock_path=LOCK):
 
     A present but corrupt manifest/object is a fatal integrity failure.
     """
+    if not os.path.lexists(store):
+        raise FileNotFoundError("durable storage directory missing")
     store_dirs(store)
     target = store_manifest_path(store, lock_path)
     if not os.path.lexists(target):
@@ -282,6 +286,8 @@ def restore_store(store, output, lock_path=LOCK):
     lock = read_lock(lock_path)
     require(manifest.get("schema") == 1 and manifest.get("lock_sha256") == file_sha(lock_path)
             and manifest.get("lock") == lock, "durable manifest lock mismatch")
+    require(target.read_bytes() == (json.dumps(manifest, sort_keys=True, indent=2) + "\n").encode(),
+            "noncanonical durable manifest")
     entries = manifest["entries"]
     inputs = expected_inputs(lock)
     require(isinstance(entries, dict) and set(inputs) <= set(entries), "incomplete durable manifest")

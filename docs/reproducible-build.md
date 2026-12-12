@@ -147,3 +147,12 @@ published DAT byte-for-byte (83,092 bytes, 18 categories, 3,092 RU rules).
 
 See [release recovery](release-recovery.md) if you need a previous published
 DAT immediately rather than a source replay.
+
+
+### Durable reviewed input storage (Incident #129, P1/P2 proposal)
+
+The existing verified private archive is the seed format. An owner-controlled persistent private filesystem can be populated with `python3 tools/geosite_input_archive.py ingest-store ARCHIVE STORE`; its content-addressed objects use SHA-256 filenames, and a canonical manifest keyed by the exact reviewed lock SHA-256 binds provenance and per-file sizes/digests, including the v2fly data tree and LICENSE. Re-ingestion deduplicates exact bytes; the total store is capped at 2 GiB and no automatic eviction is permitted. `restore-store STORE DESTINATION` independently checks every object and the reviewed lock/tree before exposing the snapshot.
+
+Resolution for ordinary locked builds and promotion worktrees: verified restored local snapshot (optional `GEOSITE_LOCKED_SNAPSHOT_DIR`), then persistent private store (`GEOSITE_DURABLE_INPUT_DIR`), then pinned upstream, otherwise fail closed. A present corrupt snapshot or manifest is fatal; a missing exact snapshot is not a license to use LKG or replace the lock. PRs changing the lock must verify the durable store itself. The lock proposal remains non-authorizing. Live discovery and Tier-2 LKG freshness remain independent.
+
+**Rollout prerequisite:** private persistent storage must be provisioned and the exact reviewed set seeded/read back. The public Git branch and public release assets are not acceptable for the unreviewed raw upstream corpus; public repository visibility is not redistribution permission. GitHub-hosted ephemeral runner paths, caches and expiring artifacts are not durable storage. This PR does not provision a private mount or redistribute the actual upstream inputs. Until that prerequisite and CI/replay acceptance are met, do not merge or claim operational durability. Repository license metadata is only preliminary: GPL-3.0 Runetfreedom; MIT Hydra, w1zardz, Kyoresuas, v2fly; no detected license for GrimBird, Kirill, Davoyan; NOASSERTION for mvrvntn and Yularzhi. Confirm actual pinned revision licenses, notices and derived corpus obligations before redistribution or durable retention. Never put credentials, VPN material or runtime evidence in the store.

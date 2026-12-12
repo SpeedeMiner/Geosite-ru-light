@@ -167,7 +167,16 @@ def prepare_reviewed(lock, inputs, *, snapshot=None, store=None, require_durable
         # The persistent store must be independently read back first.
         if require_durable:
             require(store is not None, "new lock requires durable snapshot")
-            restore_store(store, durable)
+            try:
+                restore_store(store, durable)
+            except FileNotFoundError:
+                diagnostic(tree_row, "durable_storage", "snapshot_missing", mode="locked")
+                raise
+            except (ValueError, OSError, KeyError, TypeError, zipfile.BadZipFile) as exc:
+                reason = transfer_reason(exc, tree_row)
+                diagnostic(tree_row, "durable_storage", "archive_invalid" if reason == "snapshot_missing" else reason,
+                           mode="locked")
+                raise
         if snapshot is not None:
             if os.path.lexists(snapshot):
                 install(snapshot, "local_snapshot")
@@ -180,7 +189,9 @@ def prepare_reviewed(lock, inputs, *, snapshot=None, store=None, require_durable
                 except FileNotFoundError:
                     diagnostic(tree_row, "durable_storage", "snapshot_missing", mode="locked")
                 except (ValueError, OSError, KeyError, TypeError, zipfile.BadZipFile) as exc:
-                    diagnostic(tree_row, "durable_storage", transfer_reason(exc, tree_row), mode="locked")
+                    reason = transfer_reason(exc, tree_row)
+                    diagnostic(tree_row, "durable_storage", "archive_invalid" if reason == "snapshot_missing" else reason,
+                               mode="locked")
                     raise
             if durable.is_dir():
                 install(durable, "durable_storage")

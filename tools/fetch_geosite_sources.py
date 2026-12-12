@@ -137,7 +137,7 @@ def save_snapshot(source, cache, now, blob, checksum):
     (path / "metadata.new").replace(path / "metadata.json")
 
 
-def fetch(source, cache, now, download=curl, runet_sha_url=None):
+def fetch(source, cache, now, download=curl, runet_sha_url=None, provenance=None):
     # Temporary paths prevent an interrupted transfer from masquerading as an input.
     output = source.output
     output.unlink(missing_ok=True)
@@ -163,6 +163,8 @@ def fetch(source, cache, now, download=curl, runet_sha_url=None):
                 raise ValueError("empty or oversized response")
             checksum = digest(dest)
         except (OSError, ValueError, subprocess.SubprocessError) as error:
+            if provenance is not None:
+                diagnostic(provenance, "live_upstream", transfer_reason(error, provenance), mode="live")
             if source.tier == 1:
                 return "failed", "-", None, str(error)
             try:
@@ -193,7 +195,7 @@ def main():
     locked_rows = {r["name"]: r for r in read_lock()["sources"]}
 
     def retrieve(source):
-        return fetch(source, CACHE, now, runet_sha_url=os.environ["GEOSITE_SHA_URL"])
+        return fetch(source, CACHE, now, runet_sha_url=os.environ["GEOSITE_SHA_URL"], provenance=locked_rows[source.name])
 
     with ThreadPoolExecutor(max_workers=8) as pool:
         results = list(pool.map(retrieve, inputs))
