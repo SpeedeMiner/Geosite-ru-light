@@ -110,8 +110,7 @@ The ZIP contains the reviewed lock, all payloads specified by the trusted lock (
 `data/` tree with its license. It is not a Git checkout or a copy of the Go
 toolchain/module cache. The command checks each payload's size and SHA-256
 against the trusted lock, verifies the v2fly checkout, and reopens the ZIP to
-check it before exposing it. Use private storage for the upstream payloads.
-Do not add the archive to Git or publish it as a release asset.
+check it before exposing it. Keep optional operator backup ZIPs outside Git. The service Release CAS below stores verified content-addressed objects, not arbitrary archive uploads.
 
 When updating the locked v2fly revision, first put the new revision in the
 lock, check out that exact commit, and run the following command. Review the
@@ -147,3 +146,16 @@ published DAT byte-for-byte (83,092 bytes, 18 categories, 3,092 RU rules).
 
 See [release recovery](release-recovery.md) if you need a previous published
 DAT immediately rather than a source replay.
+
+
+### Durable reviewed input storage (Incident #129, P1/P2)
+
+The owner selected the public service prerelease `locked-inputs-cas` in this repository. It is separate from `latest-optimized`, numbered releases and the `release` branch. No external VPS, private repository or mount is required. The service release contains `sha256-<digest>` assets for exact payloads and one deterministic ZIP of the v2fly data tree plus LICENSE. A canonical `lock-<SHA256 of exact lock bytes>.json` manifest binds source sizes and SHA-256 and the tree pack identity. Restoration also recomputes the locked tree fingerprint, checks all names, sizes and SHA-256, and screens common credential signatures. Public reads require no secrets; only the trusted main manual workflow has a write token. Raw credentials, VPN material and runtime evidence are forbidden.
+
+Ordinary locked builds and Auto-Promotion resolve verified local snapshot → Release CAS → pinned upstream → fail closed. Only absence of the exact manifest allows fallback for an unchanged lock; a referenced 404, corrupt asset, invalid manifest or other transport failure is fatal. A changed lock must be read back from durable CAS even if a local snapshot is available. Live discovery/LKG freshness and semantic/promotion gates remain independent. The existing local archive and filesystem CAS remain available for explicit offline recovery and disposable tests, not as an admission substitute in PR CI.
+
+**Initial deployment after merge:** run `gh workflow run locked-inputs-cas.yml --repo SpeedeMiner/Geosite-ru-light --ref main` (Actions → Seed locked inputs CAS → Run workflow, main, empty candidate). The isolated workflow uses the standard GITHUB_TOKEN with contents:write, checks out exact main, seeds only the exact locked inputs and publishes the manifest last, never overwriting existing assets. The writer readback and a separate read-only runner's public readback (no upstream fallback, no token passed to the reader) must both succeed before the workflow reports success. A future lock-changing PR requires a manual trusted main run with `-f candidate=<exact PR HEAD SHA>` before its passive CI can admit the lock. Only the candidate lock data is fetched; no PR code executes in the writer. The proposal remains non-authorizing; semantic review and branch protection still apply.
+
+The 2 GiB / 900-asset cap includes manifests and uploaded objects; an upload that would exceed either limit fails closed. On ingestion or verified re-seeding, the writer deletes only object assets at least seven days old that are not referenced by any admitted manifest or the pending snapshot. All admitted manifests and referenced objects are retained for reproducibility. A malformed or incomplete inventory blocks cleanup. No production release, State, ACTIVE or benchmark changes are involved. Runner-local rehearsal demonstrates no-op replay, not persistence across runners; the first real seed and independent subsequent locked build must be verified after merge.
+
+The historical pinned-license inventory and previous private-backend decision are retained in the Incident #129 handoff (§16–17). The owner authorized the same-repository public Release backend on 12 December; no further license review is a deployment prerequisite under that decision. This does not assert that every upstream has an explicit redistribution license.

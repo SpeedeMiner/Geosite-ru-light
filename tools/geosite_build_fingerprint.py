@@ -15,6 +15,7 @@ import sys
 
 from fetch_geosite_sources import digest, sources
 from geosite_input_archive import data_digest
+from locked_geosite_inputs import reviewed_tree_revision
 
 AUDIT_MD = re.compile(rb"docs/audit/[A-Za-z0-9_.-]+\.md")
 OID = re.compile(r"[0-9a-f]{40}")
@@ -98,7 +99,7 @@ def observe(filter_bin, delta_bin, mode):
     inputs = dict(
         schema=1, scope="preprojection_dat_observation", mode=mode,
         tracked_projection=projection(tree(head)),
-        v2fly_revision=git("-C", "domain-list-community", "rev-parse", "HEAD").decode().strip(),
+        v2fly_revision=reviewed_tree_revision(mode),
         v2fly_data_sha256=data_digest(Path("domain-list-community")),
         sources=inventory,
         policy={key:file_identity(os.environ.get(key, default)) for key,default in (

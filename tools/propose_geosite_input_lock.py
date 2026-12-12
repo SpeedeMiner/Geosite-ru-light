@@ -5,15 +5,16 @@ from copy import deepcopy
 from datetime import datetime, timezone
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
 import tempfile
 from urllib.parse import quote
 
-from locked_geosite_inputs import read_lock, verify_tree, require, MAX_SIZE
+from locked_geosite_inputs import read_lock, verify_tree, require, MAX_SIZE, SnapshotMissing
 from fetch_geosite_sources import digest
-from geosite_input_archive import data_digest
+from geosite_input_archive import data_digest, restore_store
 
 RAW_REFS={
     "runetfreedom":"release","grimbird":"main","mvrvntn":"release",
@@ -138,7 +139,8 @@ def report(old,new,old_sha,new_sha):
                 reviewed_lock_sha256=old_sha,proposed_lock_sha256=new_sha,
                 v2fly_before=old["domain_list_community"],v2fly_after=new["domain_list_community"],
                 sources=changes,authorization=False,semantic_gate_verified=False,
-                offline_recovery_verified=False,baseline_change_requires_review=True,
+                offline_recovery_verified=False,durable_snapshot_verified=False,
+                baseline_change_requires_review=True,
                 rolling_publication_gate_effect="none")
 
 
@@ -160,8 +162,21 @@ def main():
         require(digest(a.lock)==old_sha,"reviewed lock changed during observation")
         a.output.mkdir()
         (a.output/"proposed-lock.json").write_bytes(candidate.read_bytes())
+        observation = report(old,new,old_sha,digest(candidate))
+        store = os.getenv("GEOSITE_DURABLE_INPUT_DIR")
+        if store or os.getenv("GEOSITE_RELEASE_CAS") == "true":
+            try:
+                if store:
+                    restore_store(Path(store), work/"durable-readback", candidate)
+                else:
+                    from github_release_cas import restore_release
+                    restore_release(work/"durable-readback", candidate)
+            except SnapshotMissing:
+                pass
+            else:
+                observation["durable_snapshot_verified"] = True
         (a.output/"proposal-report.json").write_text(json.dumps(
-            report(old,new,old_sha,digest(candidate)),indent=2,sort_keys=True)+"\n")
+            observation,indent=2,sort_keys=True)+"\n")
     print("SOURCE_LOCK_PROPOSAL baseline_only=true rolling_gate_effect=none authorization=false")
 
 

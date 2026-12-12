@@ -3,6 +3,9 @@
 import argparse
 import hashlib
 import json
+import io
+import re
+import zipfile
 from pathlib import Path
 import subprocess
 
@@ -14,6 +17,79 @@ MAX_COMPLETED_RUNS=6
 MAX_JOBS=100
 REPOSITORY="SpeedeMiner/Geosite-ru-light"
 FAILURES=CONCLUSIONS-{"success","skipped","neutral"}
+
+
+MAX_DIAGNOSTICS_BYTES=256*1024
+DIAGNOSTIC_REASONS={
+    "network_failure","http_404","upstream_unavailable","http_failure",
+    "snapshot_missing","checksum_mismatch","archive_invalid","lkg_allowed",
+    "live_source_failure","live_freshness_blocked","no_eligible_promotion",
+    "eligible_promotion_validation_failed","verified",
+}
+DIAGNOSTIC_METHODS={"local_snapshot","durable_storage","pinned_upstream",
+                    "live_lkg","live_upstream","promotion_plan","promotion_validation"}
+
+
+def decode_diagnostics(raw, modes):
+    """Read only explicit JSONL receipts, never command echoes or fixture logs."""
+    require(len(raw)<=MAX_DIAGNOSTICS_BYTES, "diagnostic receipt too large")
+    result=[]
+    for line in raw.splitlines():
+        row=json.loads(line)
+        require(isinstance(row,dict) and set(row)=={
+            "schema","mode","source","revision","expected_digest","fetch_method","failure_reason"},
+            "invalid diagnostic receipt fields")
+        require(row["schema"]==1 and row["mode"] in modes and
+                row["fetch_method"] in DIAGNOSTIC_METHODS and row["failure_reason"] in DIAGNOSTIC_REASONS
+                and isinstance(row["source"],str) and re.fullmatch(r"[a-z0-9-]{1,64}",row["source"]),
+                "invalid diagnostic identity")
+        for name,size in (("revision",40),("expected_digest",64)):
+            value=row[name]
+            require(value is None or (isinstance(value,str) and re.fullmatch(r"[0-9a-f]{"+str(size)+"}",value)),
+                    "invalid diagnostic digest")
+        result.append(row)
+    require(len(result)<=1024,"too many diagnostic rows")
+    return result
+
+
+def read_diagnostic_zip(raw, asset, run, filename, modes):
+    require(asset.get("digest")=="sha256:"+hashlib.sha256(raw).hexdigest() and
+            asset.get("size_in_bytes")==len(raw) and len(raw)<=MAX_DIAGNOSTICS_BYTES,
+            "diagnostic artifact digest/size mismatch")
+    identity=asset.get("workflow_run") or {}
+    require(identity.get("id")==run["id"] and identity.get("head_sha")==run["source_sha"],
+            "diagnostic artifact run identity mismatch")
+    with zipfile.ZipFile(io.BytesIO(raw)) as z:
+        entries=z.infolist()
+        require(len(entries)==1 and entries[0].filename==filename and
+                entries[0].file_size<=MAX_DIAGNOSTICS_BYTES,"invalid diagnostic artifact inventory")
+        return decode_diagnostics(z.read(entries[0]),modes)
+
+
+def fetch_diagnostics(run):
+    """Best-effort observation; missing evidence never proves recovery."""
+    listing=subprocess.check_output(["gh","api","--method","GET",
+        f"repos/{REPOSITORY}/actions/runs/{run['id']}/artifacts?per_page=100"],timeout=12)
+    require(len(listing)<=2*1024*1024,"diagnostic artifact inventory too large")
+    inventory=json.loads(listing)
+    assets=inventory["artifacts"]
+    require(inventory["total_count"]==len(assets)<=100,"incomplete diagnostic artifact inventory")
+    found=[]
+    for stem,filename,modes in (
+        ("geosite-input-diagnostics","geosite-input-diagnostics.jsonl",{"live","locked"}),
+        ("geosite-promotion-diagnostics","input-diagnostics.jsonl",{"locked","promotion"}),
+    ):
+        name=f"{stem}-{run['attempt']}"
+        matches=[a for a in assets if a["name"]==name and not a["expired"]]
+        if not matches:
+            continue
+        require(len(matches)==1 and positive_int(matches[0]["id"]) and
+                0<matches[0]["size_in_bytes"]<=MAX_DIAGNOSTICS_BYTES,"invalid diagnostic artifact")
+        asset=matches[0]
+        raw=subprocess.check_output(["gh","api","--method","GET",
+            f"repos/{REPOSITORY}/actions/artifacts/{asset['id']}/zip"],timeout=12)
+        found.extend(read_diagnostic_zip(raw,asset,run,filename,modes))
+    return found
 
 
 def job_observation(run,payload):
@@ -57,7 +133,13 @@ def job_observation(run,payload):
         elif (recovery=="success" and build==publish==delivery=="skipped"
               and not failed):
             kind="recovery_only_observed"
+    diagnostics=payload.get("input_diagnostics",[])
+    require(isinstance(diagnostics,list),"invalid diagnostic inventory")
+    # Re-validate externally supplied offline fixtures too.
+    checked=decode_diagnostics(b"\n".join(json.dumps(row).encode() for row in diagnostics),
+                               {"live","locked","promotion"})
     return dict(run_id=run["id"],attempt=run["attempt"],source_sha=run["source_sha"],
+                **({"input_diagnostics":checked} if checked else {}),
                 run_kind=kind,recovery=recovery,toolkit=observed("weekly-vpn-kit"),
                 jobs=rows,failed_jobs=failed,
                 publish=publish,delivery=delivery,
@@ -109,6 +191,8 @@ def proposals(report,job_payloads):
             if state not in {"run_success","active","queued"} or (jobs and jobs["failed_jobs"]):
                 details=dict(run_id=run["id"],attempt=run["attempt"],observation=state,
                     failed_jobs=jobs["failed_jobs"] if jobs else [])
+                if jobs and jobs.get("input_diagnostics"):
+                    details["input_diagnostics"]=jobs["input_diagnostics"]
                 incidents.append(incident(runkey+":execution",day,"execution",details))
     incidents.sort(key=lambda row:row["key"])
     require(len({x["key"] for x in incidents})==len(incidents),"duplicate incident key")
@@ -150,7 +234,15 @@ def fetch_jobs(report):
         endpoint=f"repos/{REPOSITORY}/actions/runs/{run['id']}/attempts/{run['attempt']}/jobs?per_page=100"
         raw=subprocess.check_output(["gh","api","--method","GET",endpoint],timeout=20)
         require(len(raw)<=8*1024*1024,"job response exceeds limit")
-        result[str(run["id"])]=json.loads(raw)
+        payload=json.loads(raw)
+        job_observation(run,payload)  # validate attempt before supplementary reads
+        try:
+            diagnostic=fetch_diagnostics(run)
+        except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError, zipfile.BadZipFile):
+            diagnostic=[]  # absence/invalid evidence cannot suppress the original incident
+        if diagnostic:
+            payload["input_diagnostics"]=diagnostic
+        result[str(run["id"])]=payload
     return result
 
 

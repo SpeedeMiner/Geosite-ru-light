@@ -12,6 +12,7 @@ on:
       - "tools/propose_geosite_input_lock.py"
       - "tools/test_propose_geosite_input_lock.py"
       - "tools/locked_geosite_inputs.py"
+      - "tools/github_release_cas.py"
       - "data/geosite-inputs.lock.json"
 
 permissions:
@@ -43,6 +44,7 @@ jobs:
         if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
+          GEOSITE_RELEASE_CAS: "true"
         run: |
           set -euo pipefail
           python3 tools/propose_geosite_input_lock.py --tree domain-list-community \

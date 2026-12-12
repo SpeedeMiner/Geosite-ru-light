@@ -230,10 +230,10 @@ jobs:
         run: echo "v2fly_ref=$(python3 tools/locked_geosite_inputs.py ref)" >> "$GITHUB_OUTPUT"
 
       - name: Clone domain-list-community
+        if: (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main'))
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: v2fly/domain-list-community
-          ref: ${{ !(github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main')) && steps.input_lock.outputs.v2fly_ref || '' }}
           path: domain-list-community
           fetch-depth: 1
           persist-credentials: false
@@ -261,13 +261,41 @@ jobs:
             geosite-tier2-v1-${{ hashFiles('tools/fetch_geosite_sources.py') }}-
       - name: Materialize reviewed GeoSite inputs
         if: ${{ !(github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main')) }}
+        env:
+          GEOSITE_RELEASE_CAS: "true"
+          GEOSITE_INPUT_DIAGNOSTICS: ${{ runner.temp }}/geosite-input-diagnostics.jsonl
+          PUSH_BEFORE: ${{ github.event.before }}
         run: |
           set -euo pipefail
-          python3 tools/locked_geosite_inputs.py materialize
+          args=()
+          base=""
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            git rev-parse --verify HEAD^2 >/dev/null
+            base="$(git rev-parse HEAD^1)"
+          elif [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            [[ "$PUSH_BEFORE" =~ ^[0-9a-f]{40}$ && "$PUSH_BEFORE" != 0000000000000000000000000000000000000000 ]]
+            if ! git cat-file -e "$PUSH_BEFORE^{commit}"; then
+              git fetch --no-tags --depth=1 origin "$PUSH_BEFORE"
+              test "$(git rev-parse FETCH_HEAD)" = "$PUSH_BEFORE"
+            fi
+            base="$PUSH_BEFORE"
+          fi
+          if [[ -n "$base" ]]; then
+            if git diff --quiet "$base" HEAD -- data/geosite-inputs.lock.json; then
+              :
+            else
+              rc=$?
+              test "$rc" -eq 1
+              args+=(--require-durable)
+            fi
+          fi
+          python3 tools/locked_geosite_inputs.py prepare-reviewed "${args[@]}"
 
       - name: Discover changes in live sources
         if: (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main'))
         id: source_downloads
+        env:
+          GEOSITE_INPUT_DIAGNOSTICS: ${{ runner.temp }}/geosite-input-diagnostics.jsonl
         run: |
           set -euo pipefail
           python3 tools/fetch_geosite_sources.py
@@ -674,6 +702,23 @@ jobs:
           if [[ "$COMPARE_FORMATS" == true ]]; then args+=(--compare-sequential); fi
           bash tools/build_geosite_mrs.sh --dat "$OUTPUT_FILE" "${args[@]}"
 
+      - name: Rehearse current locked CAS and full no-op promotion (read-only)
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'feat/durable-locked-input-storage'
+        timeout-minutes: 12
+        run: |
+          set -euo pipefail
+          python3 tools/verify_numbered_geosite_recovery.py rehearse-current-cas \
+            /tmp/geosite-ru-released.dat /tmp/geosite-ru-release-floor.dat "$RUNNER_TEMP/geosite-cas-rehearsal.json"
+
+      - name: Retain read-only CAS rehearsal receipt
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'feat/durable-locked-input-storage' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: geosite-cas-rehearsal-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/geosite-cas-rehearsal.json
+          if-no-files-found: error
+          retention-days: 30
+
       - name: Verify numbered release recovery
         id: numbered_recovery
         if: ${{ !(github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main')) && steps.semantic_gate.outputs.publish_allowed == 'true' }}
@@ -816,6 +861,15 @@ jobs:
           name: geosite-paired-benchmark
           path: geosite-paired-benchmark.json
           if-no-files-found: error
+          retention-days: 30
+
+      - name: Retain input diagnostics (not authorization)
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: geosite-input-diagnostics-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/geosite-input-diagnostics.jsonl
+          if-no-files-found: warn
           retention-days: 30
 
       - name: Upload source attribution receipts
@@ -1704,6 +1758,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_PROMPT_DISABLED: "1"
           GIT_TERMINAL_PROMPT: "0"
+          GEOSITE_RELEASE_CAS: "true"
+          GEOSITE_INPUT_DIAGNOSTICS: ${{ github.workspace }}/promotion-report/input-diagnostics.jsonl
           AUTOPROMOTION_MODE: ${{ vars.AUTOPROMOTION_MODE }}
           AUTOPARKING_MODE: ${{ vars.AUTOPARKING_MODE }}
           GEOSITE_STATE_STORAGE: ${{ vars.GEOSITE_STATE_STORAGE || 'expanded' }}
@@ -1720,6 +1776,14 @@ jobs:
         if: github.event_name == 'schedule' && github.ref == 'refs/heads/main' && success()
         continue-on-error: true
         run: cp "$RUNNER_TEMP/latest-optimized.dat" promotion-report/maintenance-rolling.dat
+      - name: Retain promotion input diagnostics
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: geosite-promotion-diagnostics-${{ github.run_attempt }}
+          path: promotion-report/input-diagnostics.jsonl
+          if-no-files-found: warn
+          retention-days: 30
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:

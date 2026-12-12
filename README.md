@@ -151,3 +151,6 @@ bash tools/build_geosite_mrs.sh --dat /path/to/geosite_RU.dat --output-dir mrs
 | [Воспроизводимая сборка](docs/reproducible-build.md) · [Recovery](docs/release-recovery.md) | Форматы, archive и numbered rollback |
 | [Аудит и история](docs/audit/progress.md) · [Модернизация](docs/pipeline-modernization.md) | Доказательства и исторические исследования |
 
+### Incident #129 — durable locked input storage (proposed)
+
+P0 PR #133 was merged at `b8d3936bf0edffec623ec68ed1c8dd2de453df4a`; [production run 49002509693](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/49002509693) published and independently verified 81/81 downloads. This is an isolated source-retirement operational factor, not a comparable pre/post Contour 3 measurement. P1/P2 proposes extension of the existing verified archive with public content-addressed Release storage (`locked-inputs-cas`) and structured diagnostics; see `docs/reproducible-build.md` and `docs/operations.md`. The owner selected same-repository Release assets; CI acceptance and post-merge seed/readback remain distinct prerequisites. No change to live freshness, semantic gates, transaction/ACTIVE policy, or benchmark methodology is authorized by this note.

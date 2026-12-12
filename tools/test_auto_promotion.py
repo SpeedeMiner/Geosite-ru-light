@@ -176,6 +176,29 @@ class PromotionTest(unittest.TestCase):
                      patch.object(journal,"delivery_snapshot",side_effect=snapshot_delivery), \
                      patch.object(journal,"verify_distribution",return_value={"release":43,"cdn":38}):
                     captured = StringIO()
+                    # Isolated real bare Git refs: an eligible validation
+                    # failure must propagate and never reach atomic apply.
+                    with patch("apply_auto_promotion.validate_build", side_effect=ValueError("fixture input unavailable")):
+                        with self.assertRaisesRegex(ValueError, "fixture input unavailable"):
+                            execute(rolling,floor,root/"failed-validation",True)
+                    self.assertEqual(remote_sha(MAIN),base)
+                    self.assertEqual(remote_sha(REF),tip)
+                    self.assertIsNone(journal.remote_sha(journal.ACTIVE))
+                    self.assertTrue((root/"failed-validation"/"auto-promotion.json").is_file())
+                    publish.assert_not_called()
+                    # An unfinished ACTIVE blocks before validation, even
+                    # when the current reviewed bytes are independently available.
+                    run("push","origin",base+":"+journal.ACTIVE,cwd=work)
+                    with patch("apply_auto_promotion.validate_build") as rebuild:
+                        with self.assertRaisesRegex(ValueError, "unfinished promotion transaction"):
+                            execute(rolling,floor,root/"blocked-active",True)
+                        rebuild.assert_not_called()
+                    self.assertEqual(journal.remote_sha(journal.ACTIVE),base)
+                    self.assertEqual(remote_sha(MAIN),base)
+                    self.assertEqual(remote_sha(REF),tip)
+                    publish.assert_not_called()
+                    # Clean up only the disposable fixture's synthetic ref.
+                    run("push","origin",":"+journal.ACTIVE,cwd=work)
                     with redirect_stdout(captured):
                         execute(rolling,floor,root/"dry",False)
                     self.assertEqual(remote_sha(MAIN),base)
@@ -410,7 +433,6 @@ class PromotionValidationEnvironmentTest(unittest.TestCase):
                 self.assertEqual(env["GOTOOLCHAIN"], "local")
             production = [call for call in calls if call not in test_calls]
             self.assertEqual([call[0][:2] for call in production], [
-                ["git", "clone"], ["git", "-C"],
                 ["python3", "tools/locked_geosite_inputs.py"],
                 ["go", "build"], ["go", "build"],
                 ["bash", "tools/build_geosite_dat.sh"],
