@@ -170,7 +170,7 @@
     }
   },
   "encoding": "core-snapshot-sha256-v1",
-  "logical_sha256": "bb23616d9075be4b395bcee838e31b33744005c594aaad9f38076f9edd48ca17",
+  "logical_sha256": "f47b7dcd079dffa9f544b0d5e859a086e04b1856c8091cd48663365eac6eaae5",
   "schema_version": 3,
   "state": {
     "daily_plan": {
@@ -23799,6 +23799,8 @@
         "source": "external_candidate"
       },
       "payzonaecom.com": {
+        "applied_at": "2026-12-13T11:32:25.407041+00:00",
+        "applied_commit": "9b9796326e22c5e464be7db9be2e56eb4d3b3f96",
         "consecutive_failure_cycles": 0,
         "consecutive_prohibited_cycles": 0,
         "consecutive_success_cycles": 3,
@@ -24003,7 +24005,7 @@
             }
           ]
         },
-        "quarantine_status": "ready_for_promotion",
+        "quarantine_status": "promoted",
         "rule_type": "full:",
         "source": "corporate_audit",
         "success_receipts": [
