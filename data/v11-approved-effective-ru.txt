@@ -1692,3 +1692,6 @@ full:yoomoney.com
 full:1tv.com
 full:band.link
 full:cabinet-web-service.com
+
+# Verified automatic exact additions
+full:payzonaecom.com
