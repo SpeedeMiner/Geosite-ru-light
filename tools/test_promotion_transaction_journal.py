@@ -543,6 +543,26 @@ class JournalTest(unittest.TestCase):
                 journal.recovery_check(self.bundle,supplied,env)
         self.assertEqual(journal.remote_sha(journal.ACTIVE),commit)
 
+    def test_normal_v2_completion_repairs_changed_cdn_and_keeps_lock_on_failure(self):
+        _, metadata, _, raw = self.recovery_fixture()
+        tx, commit = self.activate_recovery_fixture(metadata)
+        self.apply_active(tx)
+        snapshot = dict(release_id=metadata["id"], release_commit=raw,
+                        tag_commit=self.record["target_main"])
+        env = dict(self.env, GITHUB_REPOSITORY="fixture/repo",
+                   GITHUB_STEP_SUMMARY=str(self.work.parent/"summary"),
+                   GEOSITE_RECOVERY_MODE="false")
+        with patch.dict(os.environ, env), \
+                patch.object(journal,"delivery_snapshot",return_value=snapshot), \
+                patch.object(journal,"verify_distribution",return_value={"release":43,"cdn":37}) as verify:
+            with self.assertRaisesRegex(ValueError,"incomplete delivery"):
+                journal.complete_active(tx,self.bundle)
+            self.assertTrue(verify.call_args.kwargs["repair_cdn"])
+            self.assertEqual(verify.call_args.kwargs["repair_baseline"],
+                             self.record["release_baseline"]["assets"])
+        self.assertEqual(journal.remote_sha(journal.ACTIVE),commit)
+        self.assertIsNone(journal.remote_sha(journal.COMPLETED+tx))
+
     def test_recovery_completion_records_new_run_and_retains_lock_on_failed_delivery(self):
         _, metadata, _, raw = self.recovery_fixture()
         tx, commit = self.activate_recovery_fixture(metadata)
@@ -560,8 +580,10 @@ class JournalTest(unittest.TestCase):
         self.assertIsNone(journal.remote_sha(journal.COMPLETED+tx))
         with patch.dict(os.environ,self.recovery_env(tx)), \
                 patch.object(journal,"delivery_snapshot",return_value=snapshot), \
-                patch.object(journal,"verify_distribution",return_value={"release":43,"cdn":38}):
+                patch.object(journal,"verify_distribution",return_value={"release":43,"cdn":38}) as verify:
             done=journal.complete_active(tx,self.bundle)
+            self.assertTrue(verify.call_args.kwargs["repair_cdn"])
+            self.assertIsNone(verify.call_args.kwargs["repair_baseline"])
         proof=json.loads(journal.blob(done,"delivery.json"))
         self.assertEqual(proof["run_id"],self.record["run_id"])
         self.assertEqual(proof["recovery_run_id"],"456")

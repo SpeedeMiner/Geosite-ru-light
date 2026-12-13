@@ -106,8 +106,15 @@ def purge_pending_cdn(repo, entries, pending):
     print(f"CDN targeted purge requests: {sum(results)}/{len(pending)} accepted; verify bytes again",flush=True)
 
 
-def verify_distribution(seal, expected_sha, repo, summary_path, *, repair_cdn=False):
-    """Verify all sealed downloads; return counts only after full success."""
+def verify_distribution(seal, expected_sha, repo, summary_path, *, repair_cdn=False,
+                        repair_baseline=None):
+    """Verify all sealed downloads; return counts only after full success.
+
+    A pinned prior release baseline restricts proactive repair to changed CDN
+    assets. Unchanged assets still participate in the full delivery check.
+    Without a baseline, existing explicit repair callers may repair any failed
+    sealed CDN URL (including recovery of an independently stale cache).
+    """
     entries = manifest(seal, expected_sha)
     if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo):
         raise ValueError("invalid repository")
@@ -115,10 +122,23 @@ def verify_distribution(seal, expected_sha, repo, summary_path, *, repair_cdn=Fa
     cdn = f"https://cdn.jsdelivr.net/gh/{repo}@release"
     release_jobs = [(f"{release}/{name}", value) for name, value in entries.items()]
     cdn_jobs = [(f"{cdn}/{name}", value) for name, value in entries.items() if CDN.fullmatch(name)]
+    repair_entries = entries if repair_baseline is None else {
+        name: value for name, value in entries.items()
+        if CDN.fullmatch(name) and repair_baseline.get(name) != value
+    }
+
+    def repair_pending(pending):
+        # Never purge a matching file or an unchanged file in proactive mode.
+        eligible = {(f"{cdn}/{name}", value) for name, value in repair_entries.items()
+                    if CDN.fullmatch(name)}
+        selected = tuple(item for item in pending if item in eligible)
+        if selected:
+            purge_pending_cdn(repo, repair_entries, selected)
+
     # Independent channels: a slow CDN must not postpone release verification.
     with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
         release_result = pool.submit(verify_channel, release_jobs, RELEASE_RETRIES, channel="GitHub Releases")
-        repair=(lambda pending:purge_pending_cdn(repo,entries,pending)) if repair_cdn else None
+        repair = repair_pending if repair_cdn else None
         cdn_result = pool.submit(verify_channel, cdn_jobs, CDN_RETRIES, channel="jsDelivr CDN",
                                  on_first_pending=repair)
         failed = release_result.result() + cdn_result.result()
