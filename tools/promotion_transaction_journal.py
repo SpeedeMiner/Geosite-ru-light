@@ -559,8 +559,14 @@ def complete_active(transaction_id, bundle):
     before = delivery_snapshot(record, bundle, repo)
     if record["schema_version"] == 2:
         require(before["release_id"] == record["release_baseline"]["release_id"], "completion release ID changed")
-    counts = verify_distribution(bundle / SEAL, record["bundle_sha256"],
-                                 repo, os.environ["GITHUB_STEP_SUMMARY"], repair_cdn=recovering)
+    # Only an authorized, origin-verified v2 promotion has a pinned prior
+    # inventory for proactive repair. Recovery retains its existing ability
+    # to repair any independently failed sealed CDN URL.
+    proactive_repair = record["schema_version"] == 2 and not recovering
+    counts = verify_distribution(
+        bundle / SEAL, record["bundle_sha256"], repo, os.environ["GITHUB_STEP_SUMMARY"],
+        repair_cdn=recovering or proactive_repair,
+        repair_baseline=record["release_baseline"]["assets"] if proactive_repair else None)
     require(counts == {"release": 43, "cdn": 38}, "incomplete delivery verification")
     require(delivery_snapshot(record, bundle, repo) == before, "delivery refs or metadata changed")
     require(authorize_publication(bundle, env) == (tx, commit, record), "completion identity changed")

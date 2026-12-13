@@ -97,6 +97,65 @@ class DeliveryTests(unittest.TestCase):
         self.assertEqual(attempts.count(stale),2)
         self.assertEqual(purged,[stale])
 
+    def test_proactive_repair_only_changed_initially_failed_cdn_assets(self):
+        from unittest.mock import patch
+        from verify_geosite_distribution import verify_distribution
+        names = {"geosite_RU.dat", "geosite_RU.dat.sha256sum", "geosite_RU_categories.txt",
+                 "geosite_RU_hydra_appended_categories.txt", "geosite_RU_new_sources.txt",
+                 "geosite_srs.sha256sum", "geosite_mrs.sha256sum"}
+        names.update(f"geosite_{category}.{ext}" for category in CATEGORIES for ext in ("srs", "mrs"))
+        entries = dict.fromkeys(names, "a"*64)
+        baseline = dict(entries, **{"geosite_RU.dat": "b"*64,
+                                    "geosite_RU.mrs": "b"*64})
+        prefix = "https://cdn.jsdelivr.net/gh/fixture/repo@release/"
+        stale = (prefix+"geosite_RU.dat", "a"*64)
+        unchanged = (prefix+"geosite_APPLE.srs", "a"*64)
+        for unchanged_bad in (False, True):
+            with self.subTest(unchanged_bad=unchanged_bad), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                seal = root/"seal"
+                seal.write_text("".join(h+"  "+n+"\n" for n,h in sorted(entries.items())))
+                expected = hashlib.sha256(seal.read_bytes()).hexdigest()
+                repaired = []
+                attempts = []
+
+                def check(item):
+                    attempts.append(item)
+                    if item == stale:
+                        return item in repaired
+                    return not (unchanged_bad and item == unchanged)
+
+                def purge(repo, selected_entries, pending):
+                    self.assertEqual(repo, "fixture/repo")
+                    self.assertEqual(set(selected_entries), {"geosite_RU.dat", "geosite_RU.mrs"})
+                    self.assertEqual(pending, (stale,))
+                    repaired.extend(pending)
+
+                def channel(jobs, offsets, **kwargs):
+                    now = [0]
+                    def sleep(seconds):
+                        now[0] += seconds
+                    return verify_channel(jobs, offsets, check=check, clock=lambda: now[0],
+                                          sleep=sleep, **kwargs)
+
+                with patch("verify_geosite_distribution.verify_channel", side_effect=channel), \
+                     patch("verify_geosite_distribution.purge_pending_cdn", side_effect=purge) as repair:
+                    args = (seal, expected, "fixture/repo", root/"summary")
+                    kwargs = dict(repair_cdn=True, repair_baseline=baseline)
+                    if unchanged_bad:
+                        with self.assertRaises(SystemExit):
+                            verify_distribution(*args, **kwargs)
+                        self.assertIn("80/81", (root/"summary").read_text())
+                    else:
+                        self.assertEqual(verify_distribution(*args, **kwargs), {"release":43,"cdn":38})
+                        self.assertIn("81/81", (root/"summary").read_text())
+                    repair.assert_called_once()
+                self.assertEqual(repaired, [stale])
+                self.assertEqual(attempts.count(stale), 2)
+                self.assertEqual(attempts.count((prefix+"geosite_RU.mrs", "a"*64)), 1)
+                self.assertEqual(attempts.count(unchanged), len(CDN_RETRIES) if unchanged_bad else 1)
+                self.assertEqual(len(set(attempts)), 81)
+
     def test_purge_rejects_unknown_url_duplicate_or_wrong_digest(self):
         from unittest.mock import patch
         from verify_geosite_distribution import purge_pending_cdn
