@@ -262,7 +262,7 @@ def inject_discovery(source):
 def inject_budget(source):
     changes = [
         ("max_unique_hosts=args.max_attempts,",
-         "max_unique_hosts=min(_geosite_pool_cap, args.max_attempts + _geosite_skip_cap),\\n"
+         "max_unique_hosts=min(_geosite_pool_cap, args.max_attempts + _geosite_skip_cap),\n"
          "                deadline=run_deadline,"), 
         ("servers, discovery_meta = discover_vpnobratno_servers(",
          "servers, discovery_meta = _geosite_discover_combined("),
