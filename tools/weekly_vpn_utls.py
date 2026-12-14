@@ -105,8 +105,8 @@ def main():
         from weekly_vpn_budget import load_asn_hints, ASN_HINTS_PATH
         admission.cycle_date=manifest.get("cycle_key")
         admission.batch_index=provenance["batch_index"]
-        if admission.cycle_date:
-            admission.asn_hints=load_asn_hints(ASN_HINTS_PATH)
+        # PR pilots have no cycle_key, but must exercise the same pinned hints.
+        admission.asn_hints=load_asn_hints(ASN_HINTS_PATH)
         wait=transport.wait_for_tunnel
         active={"tun":None,"batch":None}
         def capture(*args,**kwargs):
