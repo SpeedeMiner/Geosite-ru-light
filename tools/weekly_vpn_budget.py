@@ -87,6 +87,11 @@ def discover_combined(catalogs, *, recoverable=(OSError, ValueError)):
     return servers, {"catalogs": metadata, "usable_profiles": len(servers)}
 
 
+def catalog_group(server):
+    # The pinned transport defaults API rows to VPN_GATE.
+    return server.get("source", "VPN_GATE")
+
+
 def origin_group(server):
     return server.get("_origin_asn_hint") or prefixes(server)[0]
 
@@ -110,8 +115,8 @@ def select_pool(servers, max_servers, *, max_attempts, cycle_date=None, batch_in
         raise ValueError("invalid VPN real-attempt budget")
     if cycle_date is not None:
         date.fromisoformat(cycle_date)
-        if type(batch_index) is not int or not 0<=batch_index<256:
-            raise ValueError("invalid ASN rotation batch")
+    if type(batch_index) is not int or not 0<=batch_index<256:
+        raise ValueError("invalid ASN rotation batch")
     selected, ips, hosts = [], set(), set()
     candidates=[]
     for server in sorted(servers, key=lambda s: (-s["score"], s["hostname"],s["server_ip"])):
@@ -125,28 +130,29 @@ def select_pool(servers, max_servers, *, max_attempts, cycle_date=None, batch_in
         server["_network_info"] = {"prefix": "", "asn": 0}
         server["_selection_asn"] = 0
         # This hint is intentionally separate from the upstream verified ASN.
-        server["_origin_asn_hint"] = server_asn_hint(ip,asn_hints or {}) if cycle_date else 0
+        server["_origin_asn_hint"] = server_asn_hint(ip,asn_hints or {})
         candidates.append(server)
-    if cycle_date is None:
-        selected=candidates[:max_attempts+SKIP_CAP]
-    else:
-        seen_prefix,seen_group=Counter(),Counter()
-        def group(server):
-            asn=server["_origin_asn_hint"]
-            return f"AS{asn}" if asn else str(prefixes(server)[0])
-        def rank(server):
-            broad,narrow=prefixes(server)
-            g=group(server)
-            # Origin diversity takes precedence over catalog score.
-            return (seen_group[g],seen_prefix[broad],seen_prefix[narrow],
-                    -server["score"],rotation_key(cycle_date,batch_index,g),
-                    rotation_key(cycle_date,batch_index,server["hostname"]))
-        while candidates and len(selected)<max_attempts+SKIP_CAP:
-            server=min(candidates,key=rank)
-            candidates.remove(server)
-            selected.append(server)
-            seen_group[group(server)]+=1
-            seen_prefix.update(prefixes(server))
+    seen_prefix,seen_group,seen_catalog=Counter(),Counter(),Counter()
+    def group(server):
+        asn=server["_origin_asn_hint"]
+        return f"AS{asn}" if asn else str(prefixes(server)[0])
+    def rank(server):
+        broad,narrow=prefixes(server)
+        g=group(server)
+        catalog=catalog_group(server)
+        # Catalog scores are not comparable (VPNObratno supplies zero).
+        # Preserve ASN diversity and spread equally fresh groups across sources.
+        return (seen_group[g],seen_catalog[catalog],seen_prefix[broad],
+                seen_prefix[narrow],catalog!="VPNOBRATNO",
+                -server["score"],rotation_key(cycle_date,batch_index,g),
+                rotation_key(cycle_date,batch_index,server["hostname"]))
+    while candidates and len(selected)<max_attempts+SKIP_CAP:
+        server=min(candidates,key=rank)
+        candidates.remove(server)
+        selected.append(server)
+        seen_group[group(server)]+=1
+        seen_catalog[catalog_group(server)]+=1
+        seen_prefix.update(prefixes(server))
     origins=sorted({s["_origin_asn_hint"] for s in selected if s["_origin_asn_hint"]})
     return selected, {
         "distinct_candidate_server_hosts": len(selected),
@@ -179,6 +185,8 @@ class AttemptBudget:
         self.known = set()
         self.seen = Counter()
         self.seen_origins = Counter()
+        self.seen_catalogs = Counter()
+        self.catalog_failures = Counter()
         self.degraded_origins = set()
         self.stop_reason = "candidate_pool_exhausted"
 
@@ -202,16 +210,19 @@ class AttemptBudget:
                 broad, narrow = prefixes(server)
                 hint = server.get("_origin_asn_hint")
                 group = origin_group(server)
+                catalog = catalog_group(server)
                 # Scheduling only: a hint never charges an ASN skip or admits an exit.
                 return (hint in self.admission.degraded or group in self.degraded_origins,
                         hint in self.admission.asns or hint in self.admission.excluded,
-                        self.seen_origins[group], broad in self.known, narrow in self.known,
-                        self.seen[broad], self.seen[narrow], -server["score"])
+                        self.catalog_failures[catalog], self.seen_origins[group],
+                        self.seen_catalogs[catalog], broad in self.known, narrow in self.known,
+                        self.seen[broad], self.seen[narrow], catalog!="VPNOBRATNO", -server["score"])
 
             index = min(range(len(pending)), key=lambda i: rank(pending[i]))
             server = pending.pop(index)
             self.seen.update(prefixes(server))
             self.seen_origins[origin_group(server)] += 1
+            self.seen_catalogs[catalog_group(server)] += 1
             self.admission.outcome = None
             yield server
         if self.healthy >= self.required:
@@ -219,6 +230,8 @@ class AttemptBudget:
 
     def finish(self, server, provider, targets):
         outcome = self.admission.outcome
+        if outcome is None and provider["CONNECTION_RESULT"] != "CONNECTED_RU_EGRESS":
+            self.catalog_failures[catalog_group(server)] += 1
         if outcome in {"degraded", "degraded_asn"}:
             self.degraded_origins.add(origin_group(server))
         if outcome in {"healthy", "degraded", "already_used_asn", "degraded_asn"}:
@@ -242,6 +255,8 @@ class AttemptBudget:
                     degraded_asn_skips=self.degraded_skips,
                     distinct_healthy_asns=self.healthy,
                     real_attempt_cap=self.limit, asn_skip_cap=SKIP_CAP,
+                    catalog_attempts=dict(self.seen_catalogs),
+                    catalog_pre_admission_failures=dict(self.catalog_failures),
                     selection_stop_reason=self.stop_reason)
 
 
