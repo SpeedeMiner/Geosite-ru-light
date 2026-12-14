@@ -1,7 +1,8 @@
 import unittest
 from contextlib import contextmanager
 from weekly_vpn_admission import ExitAdmission
-from weekly_vpn_budget import AttemptBudget, SKIP_CAP, select_pool, inject_budget, inject_discovery
+from weekly_vpn_budget import (AttemptBudget, SKIP_CAP, select_pool, inject_budget,
+                               inject_discovery, discover_combined, sanitize_openvpn)
 from weekly_vpn_utls import finish_evidence_code
 
 
@@ -112,6 +113,108 @@ class BudgetTest(unittest.TestCase):
                 self.assertEqual(len({x[1] for x in a[:3]}),3)
                 first.add(a[0][1])
         self.assertGreater(len(first),1)
+
+
+    def test_incident_49232063334_score_and_degraded_asn(self):
+        # High-scoring AS12389 across many /16s must not crowd out other origins.
+        bad = [server(f"11.{i}.0.1") for i in range(1, 19)]
+        for candidate in bad:
+            candidate["score"] = 1000
+        good = [server("12.1.0.1"), server("13.1.0.1")]
+        hints = {8: {11 << 24: {12389}, 12 << 24: {12714}, 13 << 24: {35807}}}
+        pool, meta = select_pool(bad + good, 2, max_attempts=6,
+                                 cycle_date="2026-12-14", asn_hints=hints)
+        self.assertEqual({s["_origin_asn_hint"] for s in pool[:3]}, {12389,12714,35807})
+        self.assertEqual(len(pool), 16)
+        self.assertEqual(meta["selected_distinct_asns"], 0)
+        self.assertEqual(meta["selected_asns"], [])
+        outcomes = {s["server_ip"]: (12389,"8.8.8.8",True) for s in bad}
+        outcomes.update({"12.1.0.1": (12714,"1.1.1.1",False),
+                         "13.1.0.1": (35807,"9.9.9.9",False)})
+        b, attempted, admission = self.run_batch(pool, outcomes)
+        self.assertEqual(len(attempted), 3)
+        self.assertEqual(admission.asns, {12714,35807})
+        self.assertEqual(admission.degraded, {12389})
+        self.assertEqual((b.charged,b.failed,b.degraded_skips,b.healthy),(3,1,0,2))
+        self.assertEqual(b.stop_reason,"complete")
+
+    def test_pr_pilot_49239790754_catalog_starvation(self):
+        # The failed pilot had no cycle_key and all six attempts were
+        # high-score API nodes, despite usable VPNObratno profiles.
+        api = [server(f"11.{i}.0.1") for i in range(1, 7)]
+        for row in api:
+            row.update(score=9999, source="VPN_GATE")
+        obratno = [server("12.1.0.1"), server("13.1.0.1")]
+        for row in obratno:
+            row["source"] = "VPNOBRATNO"
+        hints = {8: {11 << 24: {12389}, 12 << 24: {12714}, 13 << 24: {35807}}}
+        pool, meta = select_pool(api + obratno, 2, max_attempts=6,
+                                 cycle_date=None, asn_hints=hints)
+        self.assertEqual(meta["origin_asn_hint_candidates"], 8)
+        self.assertEqual(meta["origin_asn_hints"], [12389, 12714, 35807])
+        self.assertEqual(meta["selected_distinct_asns"], 0)
+        self.assertEqual({s["_origin_asn_hint"] for s in pool[:3]}, {12389,12714,35807})
+        outcomes = {row["server_ip"]: None for row in api}
+        outcomes.update({"12.1.0.1": (12714,"1.1.1.1",False),
+                         "13.1.0.1": (35807,"9.9.9.9",False)})
+        budget, attempted, admission = self.run_batch(pool, outcomes)
+        self.assertEqual(admission.asns, {12714,35807})
+        self.assertEqual((budget.charged,budget.failed,budget.healthy),(3,1,2))
+        self.assertEqual(budget.summary()["catalog_attempts"], {"VPNOBRATNO":2,"VPN_GATE":1})
+        self.assertEqual(budget.stop_reason,"complete")
+
+    def test_no_hint_catalog_failure_does_not_consume_six_attempts(self):
+        api = [dict(server(f"11.{i}.0.1"), score=9999) for i in range(1,7)]
+        other = [dict(server("12.1.0.1"), source="VPNOBRATNO"),
+                 dict(server("13.1.0.1"), source="VPNOBRATNO")]
+        pool, meta = select_pool(api + other, 2, max_attempts=6)
+        self.assertEqual(meta["origin_asn_hint_candidates"],0)
+        outcomes = {row["server_ip"]: None for row in api}
+        outcomes.update({"12.1.0.1": (12714,"1.1.1.1",False),
+                         "13.1.0.1": (35807,"9.9.9.9",False)})
+        budget, _, _ = self.run_batch(pool, outcomes)
+        self.assertEqual((budget.charged,budget.failed,budget.healthy),(3,1,2))
+        self.assertEqual(budget.summary()["catalog_pre_admission_failures"], {"VPN_GATE":1})
+
+    def test_catalog_fallback_and_canonical_deduplication(self):
+        a = server("11.1.0.1","vpn123.opengw.net")
+        b = server("12.1.0.1","vpn456")
+        c = server("13.1.0.1","VPN123.")
+        d = server("11.1.0.1","vpn789")
+        def first():
+            return [a], {}
+        def second():
+            return [b,c,d], {}
+        def unavailable():
+            raise TimeoutError("catalog unavailable")
+        rows, meta = discover_combined((("vpnobratno",first),("vpngate",second)))
+        self.assertEqual(rows,[a,b])
+        self.assertEqual(meta["usable_profiles"],2)
+        for name, other in (("vpnobratno","vpngate"),("vpngate","vpnobratno")):
+            rows, meta = discover_combined(((name,unavailable),(other,first)))
+            self.assertEqual(rows,[a])
+            self.assertEqual(meta["catalogs"][name]["status"],"unavailable")
+        rows, meta = discover_combined((("vpnobratno",unavailable),("vpngate",unavailable)))
+        self.assertEqual(rows,[])
+        self.assertEqual(meta["usable_profiles"],0)
+
+    def test_unknown_hint_never_skips_without_verified_exit(self):
+        a, b, c = [server(f"11.{i}.0.1") for i in range(1,4)]
+        for candidate in (a,b,c):
+            candidate["_origin_asn_hint"] = 12389
+        budget, attempted, admission = self.run_batch([a,b,c],{
+            a["server_ip"]:(12389,"8.8.8.8",True),
+            b["server_ip"]:(12714,"1.1.1.1",False),
+            c["server_ip"]:(35807,"9.9.9.9",False)})
+        self.assertEqual(len(attempted),3)
+        self.assertEqual(budget.charged,3)
+        self.assertEqual(budget.degraded_skips,0)
+        self.assertEqual(admission.asns,{12714,35807})
+
+    def test_openvpn_diagnostics_only_fixed_categories(self):
+        self.assertEqual(sanitize_openvpn(b"secret host key\nAUTH_FAILED\nTLS Error: private data"),
+                         ["AUTH_REJECTED","TLS_ERROR"])
+        self.assertEqual(sanitize_openvpn(b"AUTH_FAILED"+b"x"*65536),[])
 
     def test_changed_pinned_layout_fails_closed(self):
         for fn in (inject_budget,inject_discovery):
