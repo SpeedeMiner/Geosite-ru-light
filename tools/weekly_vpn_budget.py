@@ -59,6 +59,52 @@ def rotation_key(cycle_date,batch_index,group):
     return hashlib.sha256(f"{cycle_date}|{batch_index}|{group}".encode("ascii")).hexdigest()
 
 
+def canonical_host(server):
+    host = server["hostname"].rstrip(".").lower()
+    return host + ".opengw.net" if re.fullmatch(r"vpn[0-9]+", host) else host
+
+
+def discover_combined(catalogs, *, recoverable=(OSError, ValueError)):
+    """Merge validated candidates, keeping catalog failures independent."""
+    servers, ips, hosts = [], set(), set()
+    metadata = {}
+    for name, discover in catalogs:
+        try:
+            rows, details = discover()
+        except recoverable as exc:
+            metadata[name] = {"status": "unavailable", "error_type": type(exc).__name__}
+            continue
+        metadata[name] = {"status": "ok" if rows else "empty", "details": details,
+                          "usable_profiles": len(rows)}
+        for row in rows:
+            ip = IPv4Address(row["server_ip"])
+            host = canonical_host(row)
+            if not ip.is_global or ip.is_multicast or ip in ips or host in hosts:
+                continue
+            ips.add(ip)
+            hosts.add(host)
+            servers.append(row)
+    return servers, {"catalogs": metadata, "usable_profiles": len(servers)}
+
+
+def origin_group(server):
+    return server.get("_origin_asn_hint") or prefixes(server)[0]
+
+
+def sanitize_openvpn(raw):
+    markers = {
+        b"Initialization Sequence Completed": "TUN_INITIALIZED",
+        b"VERIFY ERROR": "CERTIFICATE_REJECTED",
+        b"AUTH_FAILED": "AUTH_REJECTED",
+        b"TLS Error": "TLS_ERROR",
+        b"TLS handshake failed": "TLS_ERROR",
+        b"TLS key negotiation failed": "TLS_ERROR",
+        b"Connection reset": "TRANSPORT_RESET",
+        b"SIGTERM": "TERMINATED",
+    }
+    return sorted({label for marker, label in markers.items() if marker in raw[-65536:]})
+
+
 def select_pool(servers, max_servers, *, max_attempts, cycle_date=None, batch_index=0, asn_hints=None):
     if not 1 <= max_servers <= max_attempts <= 6:
         raise ValueError("invalid VPN real-attempt budget")
@@ -70,7 +116,7 @@ def select_pool(servers, max_servers, *, max_attempts, cycle_date=None, batch_in
     candidates=[]
     for server in sorted(servers, key=lambda s: (-s["score"], s["hostname"],s["server_ip"])):
         ip = IPv4Address(server["server_ip"])
-        host = server["hostname"].rstrip(".").lower()
+        host = canonical_host(server)
         if ip in ips or host in hosts:
             continue
         prefixes(server)
@@ -91,10 +137,9 @@ def select_pool(servers, max_servers, *, max_attempts, cycle_date=None, batch_in
         def rank(server):
             broad,narrow=prefixes(server)
             g=group(server)
-            # Preserve score ordering; among equal-quality candidates spread
-            # the bounded pool over origins and /16,/20 before repeating.
-            return (-server["score"],seen_group[g],seen_prefix[broad],
-                    seen_prefix[narrow],rotation_key(cycle_date,batch_index,g),
+            # Origin diversity takes precedence over catalog score.
+            return (seen_group[g],seen_prefix[broad],seen_prefix[narrow],
+                    -server["score"],rotation_key(cycle_date,batch_index,g),
                     rotation_key(cycle_date,batch_index,server["hostname"]))
         while candidates and len(selected)<max_attempts+SKIP_CAP:
             server=min(candidates,key=rank)
@@ -133,6 +178,8 @@ class AttemptBudget:
         self.healthy = 0
         self.known = set()
         self.seen = Counter()
+        self.seen_origins = Counter()
+        self.degraded_origins = set()
         self.stop_reason = "candidate_pool_exhausted"
 
     def order(self, selected, deadline):
@@ -153,15 +200,18 @@ class AttemptBudget:
 
             def rank(server):
                 broad, narrow = prefixes(server)
-                # Known prefixes are fallback only. Among fresh prefixes,
-                # cycle through /16 first, then /20 before repeating.
-                return (broad in self.known, narrow in self.known,
-                        self.seen[broad], self.seen[narrow],
-                        bool(server.get("_origin_asn_hint") in self.admission.asns))
+                hint = server.get("_origin_asn_hint")
+                group = origin_group(server)
+                # Scheduling only: a hint never charges an ASN skip or admits an exit.
+                return (hint in self.admission.degraded or group in self.degraded_origins,
+                        hint in self.admission.asns or hint in self.admission.excluded,
+                        self.seen_origins[group], broad in self.known, narrow in self.known,
+                        self.seen[broad], self.seen[narrow], -server["score"])
 
             index = min(range(len(pending)), key=lambda i: rank(pending[i]))
             server = pending.pop(index)
             self.seen.update(prefixes(server))
+            self.seen_origins[origin_group(server)] += 1
             self.admission.outcome = None
             yield server
         if self.healthy >= self.required:
@@ -169,6 +219,8 @@ class AttemptBudget:
 
     def finish(self, server, provider, targets):
         outcome = self.admission.outcome
+        if outcome in {"degraded", "degraded_asn"}:
+            self.degraded_origins.add(origin_group(server))
         if outcome in {"healthy", "degraded", "already_used_asn", "degraded_asn"}:
             self.known.update(prefixes(server))
         if outcome == "already_used_asn":
@@ -210,7 +262,19 @@ def inject_discovery(source):
 def inject_budget(source):
     changes = [
         ("max_unique_hosts=args.max_attempts,",
-         "max_unique_hosts=min(_geosite_pool_cap, args.max_attempts + _geosite_skip_cap),"),
+         "max_unique_hosts=min(_geosite_pool_cap, args.max_attempts + _geosite_skip_cap),\\n"
+         "                deadline=run_deadline,"), 
+        ("servers, discovery_meta = discover_vpnobratno_servers(",
+         "servers, discovery_meta = _geosite_discover_combined("),
+        ('"vpnobratno.info Russian server list and linked OpenVPN profiles"',
+         '"VPNObratno and VPN Gate official CSV API"'),
+        ('"source": "vpnobratno_profile_discovery",',
+         '"source": "combined_profile_discovery",'),
+        ('"url": VPNOBRATNO_LIST_URL,',
+         '"url": VPNOBRATNO_LIST_URL, "catalog_urls": [VPNOBRATNO_LIST_URL, VPN_GATE_API],'),
+        ('tail = log_path.read_text(encoding="utf-8", errors="replace").splitlines()[-60:]',
+         'tail = _geosite_sanitize_openvpn(log_path.read_bytes())'),
+        ('"lines": tail,', '"categories": tail,'),
         ("selected, selection_meta = select_server_host_diverse_candidates(",
          "selected, selection_meta = _geosite_select_pool("),
         ("        for attempt_index, server in enumerate(selected, start=1):",
@@ -245,7 +309,32 @@ def install_budget(transport, admission, source):
                   asn_hints=getattr(admission,"asn_hints",None),**kwargs))
     local = {}
     exec(discovery_code, ns, local)
-    ns["discover_vpnobratno_servers"] = local["discover_vpnobratno_servers"]
+    obratno = local["discover_vpnobratno_servers"]
+
+    def combined(*, max_unique_hosts, progress_path, deadline):
+        # Keep original listing/profile/CSV timeouts. Bound discovery as a whole
+        # so a slow catalog cannot consume the entire shared 360-second run.
+        timeout = ns["call_with_wall_clock_timeout"]
+        def from_obratno():
+            return timeout(lambda: obratno(max_unique_hosts=max_unique_hosts,
+                                           progress_path=progress_path),
+                           ns["_bounded_remaining_seconds"](deadline - 160, 80))
+        def from_gate():
+            def read():
+                rows = ns["parse_vpngate_csv"](
+                    ns["fetch_bytes"](ns["VPN_GATE_API"], timeout=40).decode("utf-8", "replace"))
+                return rows, {"source": ns["VPN_GATE_API"]}
+            return timeout(read, ns["_bounded_remaining_seconds"](deadline - 120, 40))
+        rows, meta = discover_combined(
+            (("vpnobratno", from_obratno), ("vpngate", from_gate)),
+            recoverable=(OSError, ValueError, ns["ProbeError"]))
+        print("VPN_CATALOG_DISCOVERY", meta["catalogs"], flush=True)
+        if not rows:
+            raise ns["ProbeError"]("no usable RU VPN profiles from either catalog")
+        return rows, meta
+
+    ns["_geosite_discover_combined"] = combined
+    ns["_geosite_sanitize_openvpn"] = sanitize_openvpn
     local = {}
     exec(run_code, ns, local)
     run = local["run"]
