@@ -138,6 +138,44 @@ class BudgetTest(unittest.TestCase):
         self.assertEqual((b.charged,b.failed,b.degraded_skips,b.healthy),(3,1,0,2))
         self.assertEqual(b.stop_reason,"complete")
 
+    def test_pr_pilot_49239790754_catalog_starvation(self):
+        # The failed pilot had no cycle_key and all six attempts were
+        # high-score API nodes, despite usable VPNObratno profiles.
+        api = [server(f"11.{i}.0.1") for i in range(1, 7)]
+        for row in api:
+            row.update(score=9999, source="VPN_GATE")
+        obratno = [server("12.1.0.1"), server("13.1.0.1")]
+        for row in obratno:
+            row["source"] = "VPNOBRATNO"
+        hints = {8: {11 << 24: {12389}, 12 << 24: {12714}, 13 << 24: {35807}}}
+        pool, meta = select_pool(api + obratno, 2, max_attempts=6,
+                                 cycle_date=None, asn_hints=hints)
+        self.assertEqual(meta["origin_asn_hint_candidates"], 8)
+        self.assertEqual(meta["origin_asn_hints"], [12389, 12714, 35807])
+        self.assertEqual(meta["selected_distinct_asns"], 0)
+        self.assertEqual({s["_origin_asn_hint"] for s in pool[:3]}, {12389,12714,35807})
+        outcomes = {row["server_ip"]: None for row in api}
+        outcomes.update({"12.1.0.1": (12714,"1.1.1.1",False),
+                         "13.1.0.1": (35807,"9.9.9.9",False)})
+        budget, attempted, admission = self.run_batch(pool, outcomes)
+        self.assertEqual(admission.asns, {12714,35807})
+        self.assertEqual((budget.charged,budget.failed,budget.healthy),(3,1,2))
+        self.assertEqual(budget.summary()["catalog_attempts"], {"VPNOBRATNO":2,"VPN_GATE":1})
+        self.assertEqual(budget.stop_reason,"complete")
+
+    def test_no_hint_catalog_failure_does_not_consume_six_attempts(self):
+        api = [dict(server(f"11.{i}.0.1"), score=9999) for i in range(1,7)]
+        other = [dict(server("12.1.0.1"), source="VPNOBRATNO"),
+                 dict(server("13.1.0.1"), source="VPNOBRATNO")]
+        pool, meta = select_pool(api + other, 2, max_attempts=6)
+        self.assertEqual(meta["origin_asn_hint_candidates"],0)
+        outcomes = {row["server_ip"]: None for row in api}
+        outcomes.update({"12.1.0.1": (12714,"1.1.1.1",False),
+                         "13.1.0.1": (35807,"9.9.9.9",False)})
+        budget, _, _ = self.run_batch(pool, outcomes)
+        self.assertEqual((budget.charged,budget.failed,budget.healthy),(3,1,2))
+        self.assertEqual(budget.summary()["catalog_pre_admission_failures"], {"VPN_GATE":1})
+
     def test_catalog_fallback_and_canonical_deduplication(self):
         a = server("11.1.0.1","vpn123.opengw.net")
         b = server("12.1.0.1","vpn456")
