@@ -69,8 +69,10 @@ Before going offline, save the official Linux x86-64 archive pinned in
 [`tools/build_geosite_mrs.sh`](../tools/build_geosite_mrs.sh)
 and the `geosite_mrs.sha256sum` from the same trusted release as the DAT.
 The wrapper checks the archive against its hardcoded SHA-256 before
-decompressing and running it. Given the archive and DAT locally, no download
-is needed:
+decompressing and running it. The wrapper builds the Go exporter from this
+checkout; install the Go version from `go.mod` and prepare its module cache
+before going offline. Given the archive, DAT, toolchain and dependencies
+locally, no download is needed:
 
 ```sh
 bash tools/build_geosite_mrs.sh \
@@ -79,6 +81,9 @@ bash tools/build_geosite_mrs.sh \
 cmp /offline/geosite_mrs.sha256sum /tmp/geosite-mrs/geosite_mrs.sha256sum
 (cd /tmp/geosite-mrs && sha256sum --check --strict /offline/geosite_mrs.sha256sum)
 ```
+
+For an already built `geosite-delta` and verified mihomo binary, use
+`geosite-delta mrs-build --mihomo /offline/mihomo --dat /offline/geosite_RU.dat --output-dir /tmp/geosite-mrs`.
 
 If you have the downloaded MRS files instead, check the complete file set
 and manifest against the DAT's categories without running the compiler:

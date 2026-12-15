@@ -104,6 +104,11 @@ def one(work,env,filter_bin,delta_bin,rolling,floor,sing,mihomo):
         "attribution":[sys.executable,"tools/audit_source_attribution.py",
                        str(filter_bin),str(delta_bin),dat,"locked","attribution.json"],
     }
+    # Historical baseline worktrees still have the Python exporter. Time the
+    # prebuilt Go exporter on migrated revisions, not compilation of the CLI.
+    if (work / "tools/geosite-delta/mrs.go").is_file():
+        commands["mrs"] = [str(delta_bin), "mrs-build", "--dat", dat,
+                           "--mihomo", str(mihomo), "--output-dir", "mrs"]
     times={stage:run(commands[stage],work,env,timeout=120 if stage=="attribution" else 60)
            for stage in STAGES}
     return times,manifest(work)

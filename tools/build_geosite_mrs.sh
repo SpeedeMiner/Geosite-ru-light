@@ -18,4 +18,5 @@ fi
 printf '%s  %s\n' "$digest" "$compiler_dir/$archive" | sha256sum --check --strict
 gzip -dc -- "$compiler_dir/$archive" > "$compiler_dir/mihomo"
 chmod 700 "$compiler_dir/mihomo"
-python3 "$root/tools/build_geosite_mrs.py" build "$@" --mihomo "$compiler_dir/mihomo"
+go -C "$root" build -o "$compiler_dir/geosite-delta" ./tools/geosite-delta
+"$compiler_dir/geosite-delta" mrs-build "$@" --mihomo "$compiler_dir/mihomo"

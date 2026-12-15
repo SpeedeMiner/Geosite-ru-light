@@ -1,87 +1,19 @@
 #!/usr/bin/env python3
-"""Export the validated GeoSite Light DAT as mihomo domain rule-sets."""
+"""Compatibility build CLI and local MRS asset verification for publisher/recovery."""
 
 import argparse
-import os
 from pathlib import Path
 import subprocess
 import tempfile
 
-from geosite_format_parallel import compile_categories, COMPILER_TIMEOUT, MAX_WORKERS
+from geosite_format_parallel import MAX_WORKERS
 
 from build_geosite_srs import parse_dat, sha256
 
 
 CHECKSUM = "geosite_mrs.sha256sum"
-EXACT = "domain"
-SUFFIX = "domain_suffix"
-
-
 def mrs_name(category):
     return f"geosite_{category}.mrs"
-
-
-def validate_host(host):
-    # Reject rule syntax, whitespace and comments instead of normalizing input.
-    # Allow the same letter, digit, hyphen and underscore labels as the DAT.
-    if not all(label and all(ch.isalpha() or ch.isdecimal() or ch in "-_" for ch in label)
-               for label in host.split(".")):
-        raise ValueError(f"unrepresentable MRS domain: {host!r}")
-
-
-def rule_lines(rules):
-    for field, hosts in sorted(rules.items()):
-        if field not in (EXACT, SUFFIX):
-            raise ValueError(f"unsupported MRS match type: {field}")
-        for host in hosts:
-            validate_host(host)
-            yield "+." + host if field == SUFFIX else host
-
-
-def check_round_trip(name, expected, decoded):
-    wanted = {(field, host) for field, hosts in expected.items() for host in hosts}
-    actual = set()
-    for line in decoded.splitlines():
-        if line.startswith("+."):
-            row = (SUFFIX, line[2:])
-        else:
-            row = (EXACT, line)
-        validate_host(row[1])
-        if row in actual:
-            raise ValueError(f"{name}: duplicate decoded {row[0]} {row[1]!r}")
-        actual.add(row)
-    if actual != wanted:
-        missing, extra = wanted - actual, actual - wanted
-        raise ValueError(
-            f"{name}: round-trip mismatch: {len(missing)} missing {sorted(missing)[:5]}, "
-            f"{len(extra)} unexpected {sorted(extra)[:5]}"
-        )
-
-
-def compile_and_check(compiler, work, category, expected):
-    name = mrs_name(category)
-    binary = work / name
-    source = work / "source.txt"
-    decoded = work / "decoded.txt"
-    source.write_text("".join(line + "\n" for line in rule_lines(expected)), encoding="utf-8")
-    subprocess.run([compiler, "convert-ruleset", "domain", "text", source, binary], check=True, timeout=COMPILER_TIMEOUT)
-    if not binary.is_file() or not binary.stat().st_size:
-        raise ValueError(f"empty or missing MRS asset: {name}")
-    # With format mrs the official four-argument CLI writes text implicitly.
-    subprocess.run([compiler, "convert-ruleset", "domain", "mrs", binary, decoded], check=True, timeout=COMPILER_TIMEOUT)
-    decoded_text = decoded.read_text(encoding="utf-8")
-    check_round_trip(name, expected, decoded_text)
-    if category == "RU" and os.environ.get("GEOSITE_ROUTING_ASSERTIONS"):
-        from routing_assertions import check
-        observed = {EXACT: [], SUFFIX: []}
-        for line in decoded_text.splitlines():
-            if line.startswith("+."):
-                observed[SUFFIX].append(line[2:])
-            else:
-                observed[EXACT].append(line)
-        check(os.environ["GEOSITE_ROUTING_ASSERTIONS"], observed, name)
-    decoded.unlink()
-    print(f"{name}: {len(expected.get(EXACT, []))} exact, {len(expected.get(SUFFIX, []))} suffix")
 
 
 def checksum_manifest(folder, names):
@@ -102,18 +34,18 @@ def verify_assets(folder, names):
         raise ValueError("MRS checksum manifest does not match exported files")
 
 
-def build(categories, compiler, output, *, workers=2, compare_sequential=False):
-    output.mkdir(parents=True, exist_ok=True)
-    names = [mrs_name(category) for category in sorted(categories)]
-    unexpected = {path.name for path in output.glob("geosite_*.mrs")} - set(names)
-    if unexpected:
-        raise ValueError(f"use a clean output directory, found stale rule-sets: {sorted(unexpected)}")
-    with tempfile.TemporaryDirectory(prefix=".geosite-mrs-", dir=output) as tmp:
-        work = Path(tmp)
-        compile_categories(categories, compiler, work, compile_and_check, mrs_name, workers=workers, compare_sequential=compare_sequential)
-        (work / CHECKSUM).write_bytes(checksum_manifest(work, names))
-        for name in [*names, CHECKSUM]:
-            (work / name).replace(output / name)
+def build_with_go(args):
+    # Compatibility CLI for callers that supply an already verified compiler.
+    # The shell wrapper and the paired benchmark use the Go command directly.
+    root = Path(__file__).resolve().parents[1]
+    with tempfile.TemporaryDirectory(prefix="geosite-mrs-cli-") as tmp:
+        binary = Path(tmp) / "geosite-delta"
+        subprocess.run(["go", "-C", root, "build", "-o", binary, "./tools/geosite-delta"], check=True)
+        command = [binary, "mrs-build", "--dat", args.dat, "--mihomo", args.mihomo,
+                   "--output-dir", args.output_dir, "--workers", str(args.workers)]
+        if args.compare_sequential:
+            command.append("--compare-sequential")
+        subprocess.run(command, check=True)
 
 
 def main():
@@ -130,10 +62,10 @@ def main():
     if args.mode == "build" and not args.mihomo:
         parser.error("use tools/build_geosite_mrs.sh to build with the pinned mihomo")
     try:
-        categories = parse_dat(args.dat)
         if args.mode == "build":
-            build(categories, args.mihomo, args.output_dir, workers=args.workers, compare_sequential=args.compare_sequential)
+            build_with_go(args)
         else:
+            categories = parse_dat(args.dat)
             names = [mrs_name(category) for category in sorted(categories)]
             verify_assets(args.output_dir, names)
             print(*names, CHECKSUM, sep="\n")

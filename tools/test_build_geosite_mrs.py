@@ -1,71 +1,51 @@
+"""Go exporter / Python publisher boundary and pinned compiler admission."""
 from pathlib import Path
 import subprocess
 import tempfile
 import unittest
-from unittest.mock import patch
 
-from build_geosite_mrs import CHECKSUM, build, check_round_trip, rule_lines, verify_assets
-from build_geosite_srs import parse_dat
-from test_build_geosite_srs import FIXTURE, IDN_FIXTURE, IDN_RULES, NAMES as SRS_NAMES
-
+from build_geosite_mrs import CHECKSUM, verify_assets
+from test_build_geosite_srs import FIXTURE, IDN_FIXTURE, NAMES as SRS_NAMES
 
 NAMES = [Path(name).with_suffix(".mrs").name for name in SRS_NAMES]
+ROOT = Path(__file__).resolve().parents[1]
 
 
 class GeoSiteMrsTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        tmp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(tmp.cleanup)
+        cls.delta = Path(tmp.name) / "geosite-delta"
+        subprocess.run(["go", "-C", ROOT, "build", "-o", cls.delta, "./tools/geosite-delta"],
+                       check=True, timeout=120)
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
         self.dat = self.root / "geosite_RU.dat"
         self.dat.write_bytes(FIXTURE)
-        self.categories = parse_dat(self.dat)
         self.out = self.root / "out"
+        self.compiler = self.root / "mihomo"
+        self.compiler.write_text('''#!/bin/sh
+set -eu
+[ "$1 $2" = "convert-ruleset domain" ]
+case "$3" in
+    text) { printf 'MRS:\\n'; cat "$4"; } > "$5" ;;
+    mrs) tail -n +2 "$4" | tac > "$5" ;;
+    *) exit 1 ;;
+esac
+''')
+        self.compiler.chmod(0o700)
 
-    def test_rule_lines_preserve_exact_and_suffix_including_shared_base(self):
-        rules = {"domain_suffix": ["example.org", "xn--p1ai"], "domain": ["example.org"]}
-        self.assertEqual(list(rule_lines(rules)), ["example.org", "+.example.org", "+.xn--p1ai"])
-        check_round_trip("RU", rules, "+.xn--p1ai\n+.example.org\nexample.org\n")
-
-    def test_invalid_input_is_not_reinterpreted_by_mihomo(self):
-        for host in ("+.example.com", ".example.com", "*.example.com", "x..com",
-                     "x.com\ny.com", "#comment", " x.com"):
-            with self.subTest(host=host), self.assertRaisesRegex(ValueError, "unrepresentable"):
-                list(rule_lines({"domain": [host]}))
-        with self.assertRaisesRegex(ValueError, "unsupported MRS match type"):
-            list(rule_lines({"domain_regex": ["test"]}))
-
-    def test_round_trip_rejects_missing_extra_changed_types_and_duplicates(self):
-        rules = self.categories["RU"]
-        exact, suffix = "allowed.example.org", "+.xn--p1ai"
-        for lines, error in (
-            ([exact], "1 missing"),
-            ([exact, suffix, "foreign.example"], "1 unexpected"),
-            (["+." + exact, suffix], "round-trip mismatch"),
-            ([exact, "xn--p1ai"], "round-trip mismatch"),
-            ([exact, suffix, exact], "duplicate decoded domain "),
-            ([exact, suffix, suffix], "duplicate decoded domain_suffix "),
-            ([exact, suffix, "# ignored by text parser"], "unrepresentable"),
-        ):
-            with self.subTest(lines=lines), self.assertRaisesRegex(ValueError, error):
-                check_round_trip("RU", rules, "\n".join(lines))
-
-    @staticmethod
-    def fake_mihomo(cmd, *, check, timeout=None):
-        assert check and cmd[1:3] == ["convert-ruleset", "domain"]
-        mode, source, output = cmd[3:]
-        if mode == "text":
-            output.write_bytes(b"MRS:" + source.read_bytes())
-        elif mode == "mrs":
-            data = source.read_bytes()
-            assert data.startswith(b"MRS:")
-            output.write_bytes(b"\n".join(reversed(data[4:].splitlines())) + b"\n")
-        else:
-            raise AssertionError(mode)
-
-    def build_fixture(self):
-        with patch("build_geosite_mrs.subprocess.run", side_effect=self.fake_mihomo):
-            build(self.categories, "mihomo", self.out)
+    def build_fixture(self, output=None):
+        result = subprocess.run([self.delta, "mrs-build", "--dat", self.dat,
+                                 "--mihomo", self.compiler, "--output-dir", output or self.out,
+                                 "--compare-sequential"], capture_output=True, text=True, timeout=60)
+        if result.returncode:
+            raise ValueError(result.stderr)
+        self.assertIn("FORMAT_EQUIVALENT", result.stdout)
 
     def test_canonical_checksum_manifest_and_file_set(self):
         self.build_fixture()
@@ -75,7 +55,6 @@ class GeoSiteMrsTest(unittest.TestCase):
         self.assertEqual(result.stdout.splitlines(), [f"{name}: OK" for name in NAMES])
         self.assertEqual(self.dat.read_bytes(), FIXTURE)
         self.assertEqual(sorted(p.name for p in self.out.iterdir()), sorted([*NAMES, CHECKSUM]))
-
         unexpected = self.out / "geosite_UNUSED.mrs"
         unexpected.write_bytes(b"stale")
         with self.assertRaisesRegex(ValueError, "files do not match"):
@@ -94,36 +73,26 @@ class GeoSiteMrsTest(unittest.TestCase):
     def test_late_round_trip_failure_does_not_publish_partial_results(self):
         self.build_fixture()
         old = {p.name: p.read_bytes() for p in self.out.iterdir()}
-
-        def drop_exact(cmd, *, check, timeout=None):
-            self.fake_mihomo(cmd, check=check)
-            if cmd[3] == "mrs" and cmd[-2].name == "geosite_RU.mrs":
-                cmd[-1].write_text("+.xn--p1ai\n")
-
-        with patch("build_geosite_mrs.subprocess.run", side_effect=drop_exact):
+        with self.compiler.open("a") as f:
+            f.write('if [ "$3" = mrs ] && [ "${4##*/}" = geosite_RU.mrs ]; then\n'
+                    '  printf "+.xn--p1ai\\n" > "$5"\nfi\n')
+        for dest in (self.out, self.root / "fresh"):
             with self.assertRaisesRegex(ValueError, "1 missing"):
-                build(self.categories, "mihomo", self.out)
-            with self.assertRaisesRegex(ValueError, "1 missing"):
-                build(self.categories, "mihomo", self.root / "fresh")
+                self.build_fixture(dest)
         self.assertEqual({p.name: p.read_bytes() for p in self.out.iterdir()}, old)
         self.assertEqual(list((self.root / "fresh").iterdir()), [])
 
     def test_idn_outside_compact_roots_roundtrip(self):
         self.dat.write_bytes(IDN_FIXTURE)
-        categories = parse_dat(self.dat)
-        self.assertEqual(categories, IDN_RULES)
-        with patch("build_geosite_mrs.subprocess.run", side_effect=self.fake_mihomo):
-            build(categories, "mihomo", self.out)
+        self.build_fixture()
         verify_assets(self.out, ["geosite_BLOCK.mrs", "geosite_RU.mrs"])
 
     def test_incorrect_archive_fails_before_decompression(self):
         archive = self.root / "mihomo.gz"
         archive.write_bytes(b"untrusted archive")
         script = Path(__file__).with_name("build_geosite_mrs.sh")
-        run = subprocess.run(
-            ["bash", script, "--mihomo-archive", archive, "--dat", self.dat,
-             "--output-dir", self.out],
-            capture_output=True, text=True, check=False)
+        run = subprocess.run(["bash", script, "--mihomo-archive", archive, "--dat", self.dat,
+                              "--output-dir", self.out], capture_output=True, text=True, check=False)
         self.assertNotEqual(run.returncode, 0)
         self.assertIn("FAILED", run.stdout)
         self.assertFalse(self.out.exists())

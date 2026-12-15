@@ -25,7 +25,7 @@ func candidateBytes(data []byte, field protowire.Number) ([]byte, []byte, error)
 	return value,data[n+m:],nil
 }
 
-func candidateRule(data []byte) (string,uint64,error) {
+func candidateRule(data []byte, canonical bool) (string,uint64,error) {
 	var kind uint64
 	var host string
 	var seenType,seenValue bool
@@ -50,13 +50,19 @@ func candidateRule(data []byte) (string,uint64,error) {
 		}
 	}
 	if !seenType || !seenValue || (kind!=2 && kind!=3) || host=="" ||
-		!utf8.ValidString(host) || host!=strings.TrimSuffix(strings.ToLower(strings.TrimSpace(host)),".") {
+		!utf8.ValidString(host) || (canonical && host!=strings.TrimSuffix(strings.ToLower(strings.TrimSpace(host)),".")) {
 		return "",0,fmt.Errorf("invalid or noncanonical candidate rule %q",host)
 	}
 	return host,kind,nil
 }
 
 func decodeCandidateData(data []byte) (map[string]rules,error) {
+	return decodeTypedData(data,true)
+}
+
+// Format export preserves original typed strings; candidate gates additionally
+// require canonical names. Both paths reject unknown and duplicate wire fields.
+func decodeTypedData(data []byte, canonical bool) (map[string]rules,error) {
 	out:=make(map[string]rules)
 	for len(data)>0 {
 		site,rest,err:=candidateBytes(data,1)
@@ -77,7 +83,7 @@ func decodeCandidateData(data []byte) (map[string]rules,error) {
 				seenCategory=true
 				continue
 			}
-			host,kind,e:=candidateRule(value)
+			host,kind,e:=candidateRule(value,canonical)
 			if e!=nil {return nil,fmt.Errorf("category %q: %w",category,e)}
 			target:=r.roots
 			if kind==3 {target=r.full}
