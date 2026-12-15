@@ -35,6 +35,47 @@
         "source attribution"
       ],
       "notification": "P1 previously reported"
+    },
+    {
+      "id": 49103381990,
+      "attempt": 1,
+      "event": "schedule",
+      "head_sha": "d7bf60634a95f63f8895004ed3e91edee8e7c221",
+      "status": "completed",
+      "conclusion": "failure",
+      "evidence_status": "PARTIAL",
+      "remaining": [
+        "full ZIP receipts",
+        "resource/queue-age metrics"
+      ],
+      "recovery_run": 49134008623
+    },
+    {
+      "id": 49103381990,
+      "attempt": 2,
+      "event": "schedule",
+      "head_sha": "d7bf60634a95f63f8895004ed3e91edee8e7c221",
+      "status": "completed",
+      "conclusion": "failure",
+      "evidence_status": "PARTIAL",
+      "remaining": [
+        "artifact provenance fix"
+      ]
+    },
+    {
+      "id": 49282302293,
+      "attempt": 1,
+      "event": "schedule",
+      "head_sha": "27b67f9591766e03b466d50dfe2ca1242fe1b8ac",
+      "status": "completed",
+      "conclusion": "success",
+      "evidence_status": "PARTIAL",
+      "remaining": [
+        "durable daily budget accounting",
+        "VPN skipped",
+        "metrics skipped",
+        "ZIP receipts"
+      ]
     }
   ],
   "first_comparable_run": 48791275718,
@@ -54,6 +95,18 @@
       "status": "completed",
       "conclusion": "action_required",
       "kind": "historical replay"
+    },
+    {
+      "id": 49134008623,
+      "attempt": 1,
+      "event": "workflow_dispatch",
+      "status": "completed",
+      "conclusion": "success",
+      "kind": "exact-origin recovery"
     }
-  ]
+  ],
+  "status": "CLOSED_EARLY",
+  "closed_date": "2026-12-15 UTC+5",
+  "controlled_benchmark_verdict": "INCONCLUSIVE",
+  "closure_journal": "https://github.com/SpeedeMiner/Geosite-ru-light/blob/7ca972493b94cd083e0c0e1f761e56de6d72f462/docs/audit/progress.md"
 }

@@ -1,3 +1,6 @@
 date_utc+5	run_id	attempt	event	head_sha	build	publication	delivery	wall_seconds	sum_job_seconds	corporate_rows	corporate_admitted	official_candidates	vpn_verified	vpn_total	state_tracked	state_bytes	status
 2026-12-11	48791275718	1	schedule	d0898ba83de95c3ddfb54673baae5a25722e1835	success	published	81/81	494	926	34	1	3	55	55	296	UNKNOWN	PARTIAL_EVIDENCE
 2026-12-12	48979729442	1	schedule	d0898ba83de95c3ddfb54673baae5a25722e1835	success	gate_blocked	NOT_APPLICABLE	486	801	34	1	3	52	52	342	UNKNOWN	FAIL_P1_PARTIAL_EVIDENCE
+2026-12-13	49103381990	1	schedule	d7bf60634a95f63f8895004ed3e91edee8e7c221	success	published_then_promotion_delivery_failed	81/81_primary;79/81_promotion	1192	UNKNOWN	UNKNOWN	UNKNOWN	UNKNOWN	54	54	388	UNKNOWN	FAIL_P1_RECOVERED_SEPARATELY
+2026-12-13	49103381990	2	schedule	d7bf60634a95f63f8895004ed3e91edee8e7c221	success_prior_attempt	promotion_toolkit_missing	NOT_APPLICABLE	28	UNKNOWN	NOT_APPLICABLE	NOT_APPLICABLE	NOT_APPLICABLE	NOT_APPLICABLE	NOT_APPLICABLE	UNKNOWN	UNKNOWN	FAIL_P1_RETRY
+2026-12-14	49282302293	1	schedule	27b67f9591766e03b466d50dfe2ca1242fe1b8ac	success	verified_full_bundle_noop	81/81	268	UNKNOWN	33	0	3	NOT_APPLICABLE	0	424	UNKNOWN	PARTIAL_EVIDENCE_VPN_SKIPPED
