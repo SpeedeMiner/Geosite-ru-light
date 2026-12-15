@@ -103,6 +103,8 @@ def official_candidates(path, *, base, run, attempt, event, rolling_sha, categor
     stamp=observed_at or datetime.now(timezone.utc).isoformat()
     return {row["host"]:dict(reasons=[],signals=["OFFICIAL_ENDPOINT"],seeds=[],
                             official_endpoints=row["provenance"],
+                            official_observation=dict(source_sha=base,source_run=run,
+                                source_attempt=attempt,event=event,rolling_sha256=rolling_sha),
                             first_seen_at=stamp,first_source="official_endpoints",
                             first_seen_quality="observed",last_seen_at=stamp)
             for row in official["candidates"]

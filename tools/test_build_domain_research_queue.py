@@ -58,7 +58,10 @@ class CorporateQueueTest(unittest.TestCase):
             new=read(**opts)
             self.assertEqual(set(new),{host})
             self.assertEqual(new[host]["reasons"],[])
+            self.assertEqual(new[host]["official_observation"]["source_attempt"],"1")
+            self.assertEqual(new[host]["official_observation"]["rolling_sha256"],"b"*64)
             self.assertEqual(read(categories={"RU":{"domain":[host]}},reviews={},banned=set()),{})
+            self.assertEqual(read(categories=dict(cats,BLOCK={"domain_suffix":["payselection.com"]}),reviews={},banned=set()),{})
             self.assertEqual(read(categories=cats,reviews={host:"hold"},banned=set()),{})
             self.assertEqual(read(categories=cats,reviews={},banned=set(),weekly_holds={host}),{})
             self.assertEqual(read(categories=cats,reviews={},banned={"payselection.com"}),{})
@@ -68,6 +71,15 @@ class CorporateQueueTest(unittest.TestCase):
             restored=augment({"targets":[]},cats,{},set(),{"domains":{},"research_queue":first["research_queue"]},{})
             self.assertEqual(first["targets"],restored["targets"])
             self.assertEqual(restored["research_queue"][host]["first_seen_at"],new[host]["first_seen_at"])
+            self.assertEqual(restored["research_queue"][host]["official_observation"],new[host]["official_observation"])
+            # A validated document is not allowed to overwrite an existing
+            # typed external target or manufacture corporate SAN evidence.
+            existing=dict(host=host,cohort="weekly_delta",type="domain",rule=host,
+                          url="https://"+host+"/",markers="",source="current semantic delta")
+            plan=augment({"targets":[existing]},cats,{},set(),{"domains":{}},new)
+            self.assertEqual(plan["targets"][0]["type"],"domain")
+            self.assertEqual(plan["targets"][0]["direct_reasons"],[])
+            self.assertEqual(plan["targets"][0]["research"]["official_observation"],new[host]["official_observation"])
             for field,value in (("source_attempt","2"),("rolling_sha256","d"*64),("production_authorization",True)):
                 path.write_text(json.dumps(dict(report,**{field:value})))
                 with self.assertRaises(ValueError):

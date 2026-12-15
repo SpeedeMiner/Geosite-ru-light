@@ -15,7 +15,7 @@ from build_geosite_srs import parse_dat
 from check_domain_registration import registrable
 from domain_verification_codec import read_state
 from domain_verification_state import published, streak, validate, verified_cycle
-from fetch_official_endpoints import level0, maintenance_exclusions, canonical as canonical_host, validate_registry, within, validate_official_input
+from fetch_official_endpoints import level0, maintenance_exclusions, validate_official_input
 from parking_lifecycle import consecutive, valid_scope, valid_receipt
 from maintenance_closure import current_streak as closure_streak, valid_receipt as valid_closure
 from routing_assertions import CATEGORIES, matches, load as load_assertions
