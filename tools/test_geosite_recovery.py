@@ -289,29 +289,35 @@ class ArchiveTests(unittest.TestCase):
         self.assertFalse(archive.store_manifest_path(store, self.lock_path).exists())
 
     def test_durable_snapshot_does_not_make_live_lkg_fresh(self):
-        from fetch_geosite_sources import Source, fetch, main
+        from fetch_geosite_sources import Source, main
+        import time
         self.make_archive()
         store = self.root / "durable"
         archive.ingest_store(self.bundle, store, self.lock_path)
         self.set_reviewed_cwd()
         self.resolve(store=store)
         source = Source("fixture", "https://example.test/live", Path("live.txt"), 2)
-        cache = Path(".geosite-source-cache")
-        def fresh(url, dest):
-            dest.write_bytes(b"old live bytes")
-        def offline(url, dest):
-            raise OSError("network down")
-        self.assertEqual(fetch(source, cache, 1000, fresh)[0], "fresh")
-        result = fetch(source, cache, 1001, offline)
-        self.assertEqual(result[0], "fallback")
-        self.assertNotEqual(result[1], self.lock["sources"][0]["sha256"])
+        cache = Path(".geosite-source-cache/fixture")
+        cache.mkdir(parents=True)
+        payload = cache / "payload"
+        payload.write_bytes(b"old live bytes")
+        checksum = archive.file_sha(payload)
+        self.assertNotEqual(checksum, self.lock["sources"][0]["sha256"])
+        (cache / "metadata.json").write_text(json.dumps(dict(url=source.url, sha256=checksum,
+                                                              fetched_at=int(time.time()))))
         Path("local.txt").touch()
+        fake_bin = self.root / "bin"
+        fake_bin.mkdir()
+        curl = fake_bin / "curl"
+        curl.write_text("#!/bin/sh\nprintf 503\nexit 22\n")
+        curl.chmod(0o755)
         env = dict(LOCAL_RU_INPUT_FILE="local.txt", LOCAL_BLOCK_INPUT_FILE="local.txt",
                    GEOSITE_SHA_URL="https://example.test/sum", GITHUB_OUTPUT=str(self.root/"output"),
-                   GEOSITE_DURABLE_INPUT_DIR=str(store))
-        with patch.dict(os.environ, env), patch("fetch_geosite_sources.sources", return_value=[source]), \
-                patch("fetch_geosite_sources.fetch", return_value=result):
+                   GEOSITE_DURABLE_INPUT_DIR=str(store), PATH=str(fake_bin) + os.pathsep + os.environ["PATH"])
+        with patch.dict(os.environ, env), patch("fetch_geosite_sources.sources", return_value=[source]):
             main()
+        self.assertEqual(source.output.read_bytes(), b"old live bytes")
+        self.assertIn("fixture\t2\tfallback\t" + checksum, Path("geosite_RU_source_fetch.tsv").read_text())
         self.assertIn("all_tier2_fresh=false", Path("output").read_text())
 
 

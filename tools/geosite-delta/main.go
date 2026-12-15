@@ -222,6 +222,10 @@ func reportExternalCandidates(input, path, reviewPath string, categories map[str
   return nil
 }
 func main(){
+  if len(os.Args)>1 && os.Args[1]=="source-fetch" {
+    if err:=liveFetchCommand(os.Args[2:]);err!=nil{fmt.Fprintln(os.Stderr,"ERROR:",err);os.Exit(1)}
+    return
+  }
   if len(os.Args)>1 && os.Args[1]=="srs-build" {
     if err:=srsCommand(os.Args[2:]);err!=nil{fmt.Fprintln(os.Stderr,"GeoSite SRS:",err);os.Exit(1)}
     return

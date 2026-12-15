@@ -9,7 +9,7 @@ git archive HEAD | tar -x -C "$work"
 cd "$work"
 unset GITHUB_OUTPUT GEOSITE_INPUT_DIAGNOSTICS GEOSITE_LOCKED_SNAPSHOT_DIR GEOSITE_DURABLE_INPUT_DIR
 timeout 120s git clone --depth=1 https://github.com/v2fly/domain-list-community.git domain-list-community
-python3 tools/fetch_geosite_sources.py
+python3 tools/fetch_geosite_sources.py /tmp/geosite-delta
 python3 - <<'PY'
 import csv
 import sys
