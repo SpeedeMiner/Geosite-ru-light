@@ -12,6 +12,54 @@ spec.loader.exec_module(mod)
 
 
 class CorporateDiscoveryTests(unittest.TestCase):
+    def test_asn_sampler_bridge_keeps_exact_review_only_scope(self):
+        import json
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from validate_discovery_artifact import validate
+        from build_domain_research_queue import corporate_candidates
+        from augment_weekly_vpn_plan import augment
+        import csv
+        with tempfile.TemporaryDirectory() as root:
+            path = pathlib.Path(root)
+            reviews = path / "reviews.tsv"
+            reviews.write_text("hold.corporate-fixture.net\thold\tmanual\n")
+            args = SimpleNamespace(asn_discovery=path / "geosite-delta", asn_policy=path / "policy.tsv",
+                asn_prefixes=path / "prefixes.txt", covered_dat=path / "candidate.dat", asn_reviews=reviews,
+                ct_day=mod.date(2026, 12, 16))
+            graph = mod.DiscoveryGraph([("X", "seed.ru")], {"shared-fixture.net"})
+            state = {"schema_version": 1, "asn_cursor": "AS100"}
+            good = "api.corporate-fixture.net"
+            candidates = [dict(domain=h, asn="AS400", ip="8.8.4.4", group="X", prefix="8.8.4.4/32")
+                          for h in (good, good, "hold.corporate-fixture.net", "a.ru", "x.shared-fixture.net",
+                                    "covered.corporate-fixture.net", "dev.corporate-fixture.net")]
+            response = dict(candidates=candidates, cursor="AS400", dns=8, errors=0)
+            cats = {"RU": {"domain_suffix": ["ru"], "domain": ["covered.corporate-fixture.net"]}, "BLOCK": {}}
+            rows = []
+            with patch.object(mod.subprocess, "run", return_value=SimpleNamespace(stdout=json.dumps(response))) as run:
+                status = mod.append_asn_observations(rows, graph, state, {"seed.ru": ["8.8.8.8"]}, args, cats)
+            self.assertEqual(json.loads(run.call_args.kwargs["input"])["cursor"], "AS100")
+            self.assertEqual(state["asn_cursor"], "AS400")
+            self.assertEqual(status["admitted"], 1)
+            self.assertEqual([r["domain"] for r in rows], [good])
+            self.assertEqual(rows[0]["signals"], "ASN_PTR_FORWARD")
+            self.assertNotIn(good, graph.depth)
+            self.assertFalse(validate(graph.artifact(), rows, {"seed.ru"}, graph.denylist, state)["authorization"])
+            queue = path / "queue.tsv"
+            fields = ["domain", "review_priority", "other_dat_categories", "signals", "seeds", "evidence",
+                      "matched_core_asns", "dns_checked", "review_decision", "auto_direct"]
+            with queue.open("w", newline="") as stream:
+                writer = csv.DictWriter(stream, fieldnames=fields, delimiter="\t", extrasaction="ignore")
+                writer.writeheader()
+                writer.writerow(dict(rows[0], review_priority="PRIORITY_MANUAL_REVIEW", other_dat_categories="",
+                                     review_decision="UNREVIEWED", auto_direct="NO"))
+            new = corporate_candidates(queue, core_snapshot={"tag": "latest-geoip-client-v41"},
+                                       policy={400: ("CORE_CORPORATE", "X")})
+            self.assertEqual(new[good]["matched_core_asns"], ["AS400"])
+            self.assertIn("8.8.4.4/32", new[good]["evidence"])
+            plan = augment({"targets": []}, cats, {}, set(), {"domains": {}}, new)
+            self.assertEqual([(r["host"], r["type"]) for r in plan["targets"]], [(good, "full")])
+
     def test_exact_sources_not_wildcards(self):
         self.assertEqual(mod.candidate_domain("https://img.example.net/pic.png"), "img.example.net")
         self.assertEqual(mod.candidate_domain("wss://stream.example.net/ws"), "stream.example.net")

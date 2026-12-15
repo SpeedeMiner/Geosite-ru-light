@@ -317,8 +317,8 @@ def _probe_hop(url, deadline, context, *, document=False, etag=None):
                             location = response.getheader("Location")
                             if not location:
                                 raise ValueError("redirect without Location")
-                            return sans, {}, b"", location
-                        headers = {}
+                            return sans, {"x-geosite-connected-ip": ip}, b"", location
+                        headers = {"x-geosite-connected-ip": ip}
                         if document:
                             headers["status"] = str(response.status)
                             tag = response.getheader("ETag")
@@ -359,10 +359,13 @@ def probe_seed(host: str, timeout: float) -> tuple[list[str], dict[str, str], by
     context = ssl.create_default_context()
     context.hostname_checks_common_name = False
     original_sans = []
+    original_ip = None
     redirects = []
     denylist = load_denylist()
 
     def result(headers, body, warning=None):
+        if original_ip:
+            headers["x-geosite-seed-ip"] = original_ip
         headers["x-geosite-verified-redirect"] = ",".join(redirects)
         headers["x-geosite-final-url"] = url
         if warning:
@@ -380,6 +383,7 @@ def probe_seed(host: str, timeout: float) -> tuple[list[str], dict[str, str], by
             return result({}, b"", f"redirect hop {hop}: {type(exc).__name__}")
         if hop == 0:
             original_sans = sans
+            original_ip = headers.get("x-geosite-connected-ip")
         else:
             redirects.append(checked_url(url).hostname)
         if location is None:
@@ -463,7 +467,7 @@ def core_matches(ips: list[str], prefixes, policy) -> tuple[list[str], list[str]
 
 def discover(seeds, prefixes, policy, timeout: float, max_candidates: int,
              max_dns: int, probe=probe_seed, resolver=public_dns_ips,
-             inventory=(), max_inventory_dns=0, workers=1, ct_query=None, max_ct=0, ct_day=None, ct_budget=CT_WALL_BUDGET, clock=time.monotonic, covered=None, exclusion_counts=None, discovery_counts=None, graph=None, discovery_state=None, metadata=None, advance_inventory=True):
+             inventory=(), max_inventory_dns=0, workers=1, ct_query=None, max_ct=0, ct_day=None, ct_budget=CT_WALL_BUDGET, clock=time.monotonic, covered=None, exclusion_counts=None, discovery_counts=None, graph=None, discovery_state=None, metadata=None, advance_inventory=True, seed_ips=None):
     graph = graph if graph is not None else DiscoveryGraph([(group, host) for group, host in seeds if is_valid_seed(host)])
     incremental = discovery_state is not None
     discovery_state = discovery_state if discovery_state is not None else {}
@@ -539,6 +543,8 @@ def discover(seeds, prefixes, policy, timeout: float, max_candidates: int,
             errors.append({"seed": seed, "error": error})
             continue
         sans, headers, body = fetched
+        if seed_ips is not None and headers.get("x-geosite-seed-ip"):
+            seed_ips[seed] = [headers["x-geosite-seed-ip"]]
         successes += 1
         if warning := headers.get("x-geosite-probe-warning"):
             errors.append({"seed": seed, "error": "HTTPS: " + warning})
@@ -708,11 +714,49 @@ def discover(seeds, prefixes, policy, timeout: float, max_candidates: int,
     return sorted(rows, key=lambda x: x["domain"]), errors, successes, len(discovered)
 
 
+def append_asn_observations(rows, graph, state, seed_ips, args, categories):
+    """Bridge the Go ASN sampler into the existing review-only graph/queue."""
+    from augment_weekly_vpn_plan import read_reviews
+    from fetch_official_endpoints import level0
+    reviews = read_reviews(args.asn_reviews)
+    observed = dict(seed_ips)
+    for row in rows:
+        observed.setdefault(row["domain"], []).extend(filter(None, row["public_dns_ips"].split(",")))
+    result = subprocess.run([str(args.asn_discovery), "asn-discovery", str(args.asn_policy),
+                             str(args.asn_prefixes), str(args.covered_dat), str(args.asn_reviews),
+                             "data/shared-infra-denylist.txt"],
+                            input=json.dumps({"observed": observed, "cursor": state.get("asn_cursor", ""),
+                                              "day": args.ct_day.isoformat()}),
+                            text=True, capture_output=True, check=True, timeout=55)
+    evidence = json.loads(result.stdout)
+    COUNTERS.add("dns", evidence["dns"])
+    admitted = 0
+    for item in evidence.pop("candidates"):
+        host = item["domain"]
+        if host in observed or not is_target(host) or graph.shared(host) or level0(host, categories, reviews, BANNED):
+            continue
+        graph.inventory(host)
+        graph.infrastructure(host, [item["ip"]], [item["asn"]])
+        rows.append(dict(domain=host, signals="ASN_PTR_FORWARD", seeds="",
+                         evidence=f"PTR + matching forward DNS: {item['ip']} ({item['asn']}, {item['prefix']})",
+                         public_dns_ips=item["ip"], matched_core_asns=item["asn"],
+                         matched_core_groups=item["group"], dns_checked="yes"))
+        observed[host] = [item["ip"]]
+        admitted += 1
+    state["asn_cursor"] = evidence["cursor"]
+    evidence["admitted"] = admitted
+    rows.sort(key=lambda row: row["domain"])
+    return evidence
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--seeds", type=Path, required=True)
     ap.add_argument("--core-prefixes", type=Path, required=True)
     ap.add_argument("--asn-policy", type=Path, required=True)
+    ap.add_argument("--asn-discovery", type=Path)
+    ap.add_argument("--asn-prefixes", type=Path)
+    ap.add_argument("--asn-reviews", type=Path)
     ap.add_argument("--output", type=Path, required=True)
     ap.add_argument("--status", type=Path, required=True)
     ap.add_argument("--graph", type=Path)
@@ -732,6 +776,9 @@ def main() -> int:
             or not 0 <= args.max_dns <= 200 or not 0 <= args.max_inventory_dns <= 60
             or not 1 <= args.workers <= 4 or not 0 <= args.max_ct <= MAX_QUERIES):
         ap.error("discovery budget outside allowed bounds")
+    if args.asn_discovery and (not args.asn_prefixes or not args.asn_reviews or not args.covered_dat
+                               or args.max_candidates < 8 or args.max_dns < 8):
+        ap.error("ASN discovery requires full prefixes, reviews, DAT and room for eight rows")
     inventory = set()
     if args.inventory:
         with args.inventory.open(encoding="utf-8") as stream:
@@ -778,11 +825,16 @@ def main() -> int:
     discovery_state["schema_version"] = 1
     graph = DiscoveryGraph(seeds)
     exclusion_counts = {}; discovery_counts = {}
+    seed_ips = {}
+    reserve = 8 if args.asn_discovery else 0
     rows, errors, successes, total = discover(seeds, prefixes, policy, args.timeout,
-                                               args.max_candidates, args.max_dns,
+                                               args.max_candidates - reserve, args.max_dns - reserve,
                                                inventory=inventory,
                                                max_inventory_dns=args.max_inventory_dns,
-                                               workers=args.workers, ct_query=query_ct, max_ct=args.max_ct,ct_day=args.ct_day, covered=covered, exclusion_counts=exclusion_counts,discovery_counts=discovery_counts,graph=graph,discovery_state=discovery_state,metadata=official_metadata,advance_inventory=not args.no_advance_inventory)
+                                               workers=args.workers, ct_query=query_ct, max_ct=args.max_ct,ct_day=args.ct_day, covered=covered, exclusion_counts=exclusion_counts,discovery_counts=discovery_counts,graph=graph,discovery_state=discovery_state,metadata=official_metadata,advance_inventory=not args.no_advance_inventory, seed_ips=seed_ips)
+    asn_evidence = None
+    if args.asn_discovery:
+        asn_evidence = append_asn_observations(rows, graph, discovery_state, seed_ips, args, categories)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     with args.output.open("w", encoding="utf-8", newline="") as stream:
         writer = csv.DictWriter(stream, fieldnames=FIELDS, delimiter="\t", lineterminator="\n")
@@ -817,6 +869,8 @@ def main() -> int:
         "limits": {"max_candidates": args.max_candidates, "max_dns": args.max_dns,
                    "max_inventory_dns": args.max_inventory_dns, "workers": args.workers},
     }
+    if asn_evidence is not None:
+        status["asn_discovery"] = asn_evidence
     args.status.write_text(json.dumps(status, indent=2, ensure_ascii=False, sort_keys=True) + "\n",
                            encoding="utf-8")
     if args.graph:

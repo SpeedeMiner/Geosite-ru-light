@@ -43,8 +43,10 @@ fi
 sort -u "$tmp/research-inventory.txt" -o "$tmp/research-inventory.txt"
 inventory=(--inventory "$tmp/research-inventory.txt")
 if [[ "$inventory_complete" != 1 ]]; then inventory+=(--no-advance-inventory); fi
-timeout 210s python3 tools/discover_corporate_domains.py \
+timeout 265s python3 tools/discover_corporate_domains.py \
   --seeds data/corporate_discovery_seeds.tsv --core-prefixes "$tmp/core.txt" \
+  --asn-discovery "$tmp/geosite-delta" --asn-prefixes "$tmp/company-prefixes.txt" \
+  --asn-reviews data/v11-external-domain-review.tsv \
   --asn-policy "$tmp/policy.tsv" --timeout 3 --max-candidates 200 --max-dns 60 \
   --max-inventory-dns 25 --workers 4 --max-ct 6 --ct-day "${CT_CYCLE_DATE:-$(date -u +%F)}" "${inventory[@]}" \
   --covered-dat "$input/geosite_RU.dat" \
@@ -64,6 +66,10 @@ from pathlib import Path
 
 status = json.loads(Path("geosite_RU_discovery_status.json").read_text())
 state = status["collection_state"]
+asn = status["asn_discovery"]
+print("ASN_DISCOVERY " + json.dumps({"observed_asns_before_sampling":len(asn["observed_before_sampling"]),
+    "unobserved_asns_before_sampling":len(asn["unobserved"]), "selected_asns":len(asn["selected_asns"]),
+    "admitted":asn["admitted"], "dns":asn["dns"], "errors":asn["errors"]}, sort_keys=True))
 proof = core_snapshot(Path("."))
 if proof is None:
     raise ValueError("missing corporate CORE proof")

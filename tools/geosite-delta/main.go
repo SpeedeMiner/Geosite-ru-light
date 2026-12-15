@@ -222,6 +222,10 @@ func reportExternalCandidates(input, path, reviewPath string, categories map[str
   return nil
 }
 func main(){
+  if len(os.Args)>1 && os.Args[1]=="asn-discovery" {
+    if err:=asnDiscoveryCommand(os.Args[2:]);err!=nil{fmt.Fprintln(os.Stderr,"ERROR:",err);os.Exit(1)}
+    return
+  }
   if len(os.Args)==8 && os.Args[1]=="project-release" {
     if err:=projectRelease(os.Args[2],os.Args[3],os.Args[4],os.Args[5],os.Args[6],os.Args[7]);err!=nil{fmt.Fprintln(os.Stderr,"ERROR:",err);os.Exit(1)}
     return
