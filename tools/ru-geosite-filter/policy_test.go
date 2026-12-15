@@ -446,3 +446,89 @@ func TestUnregisteredRUExclusionsAreScopedAndCannotBeReimported(t *testing.T) {
 		}
 	}
 }
+
+func TestIDNRuleInputCanonicalization(t *testing.T) {
+	for _, pair := range []struct{ unicode, ace string }{
+		{"пример.example", "xn--e1afmkfd.example"},
+		{"BÜCHER.example", "xn--bcher-kva.example"},
+		{"bu\u0308cher.example", "xn--bcher-kva.example"},
+		{"例子.example", "xn--fsqu00a.example"},
+		{"_service.пример.example", "_service.xn--e1afmkfd.example"},
+	} {
+		for _, typed := range []struct {
+			prefix string
+			kind router.Domain_Type
+		}{{"full:", router.Domain_Full}, {"domain:", router.Domain_RootDomain}} {
+			for _, input := range []string{pair.unicode, pair.ace} {
+				kind, value, reason := parseRuleLine(typed.prefix + input + ".")
+				if reason != skipNone || kind != typed.kind || value != pair.ace {
+					t.Fatalf("parse %q: %v %q %v, want %v %q", input, kind, value, reason, typed.kind, pair.ace)
+				}
+				if got := normalizeRuleName(input); got != pair.ace {
+					t.Fatalf("source name %q: got %q, want %q", input, got, pair.ace)
+				}
+			}
+		}
+	}
+	for _, input := range []string{"full:пример..example", "full:пример.example..", "full:example .", "full:пример .example"} {
+		if _, _, reason := parseRuleLine(input); reason != skipInvalid {
+			t.Fatalf("invalid IDN accepted: %q", input)
+		}
+	}
+	if _, _, reason := parseRuleLine("full:_service.example"); reason != skipNone {
+		t.Fatal("existing ASCII underscore support changed")
+	}
+}
+
+func TestIDNImportPreservesApprovedExactAndSuffixScope(t *testing.T) {
+	previousExact, previousIndex, previousSuppressed := exactRUPositiveHosts, approvedExactByAncestor, suppressedExactAncestors
+	t.Cleanup(func() {
+		exactRUPositiveHosts, approvedExactByAncestor, suppressedExactAncestors = previousExact, previousIndex, previousSuppressed
+	})
+	exactRUPositiveHosts = map[string]bool{"api.xn--bcher-kva.example": true}
+	approvedExactByAncestor = indexExactAncestors(exactRUPositiveHosts)
+	suppressedExactAncestors = make(map[string][]string)
+
+	ru := &router.GeoSite{CountryCode: "RU"}
+	appendDomainStrings(ru, []string{
+		"api.bücher.example", "api.xn--bcher-kva.example", "bücher.example",
+		"пример.example", "xn--e1afmkfd.example", "child.пример.example",
+		"prefixxn--e1afmkfd.example",
+	}, map[string]bool{}, "IDN regression")
+	ru.Domain, _ = pruneCoveredDomains(ru.Domain)
+	got := map[string]bool{}
+	for _, d := range ru.Domain {
+		got[domainKey(d)] = true
+	}
+	for _, expected := range []struct {
+		kind router.Domain_Type
+		name string
+	}{
+		{router.Domain_Full, "api.xn--bcher-kva.example"},
+		{router.Domain_RootDomain, "xn--e1afmkfd.example"},
+		{router.Domain_RootDomain, "prefixxn--e1afmkfd.example"},
+	} {
+		if !got[domainValueKey(expected.kind, expected.name)] {
+			t.Fatalf("missing typed IDN rule %v:%s", expected.kind, expected.name)
+		}
+	}
+	if len(ru.Domain) != 3 {
+		t.Fatalf("unexpected or widened rules: %v", ru.Domain)
+	}
+	if len(suppressedExactAncestors["xn--bcher-kva.example"]) != 1 {
+		t.Fatal("U-label parent bypassed approved exact protection")
+	}
+
+	path := filepath.Join(t.TempDir(), "block.txt")
+	if err := os.WriteFile(path, []byte("full:api.bücher.example\nfull:api.xn--bcher-kva.example\ndomain:пример.example\ndomain:xn--e1afmkfd.example\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	block, err := loadBlockDomainList(path, "IDN BLOCK regression")
+	if err != nil || len(block) != 2 {
+		t.Fatalf("BLOCK aliases were not deduplicated: %v (%v)", block, err)
+	}
+	if block[0].Type != router.Domain_Full || block[0].Value != "api.xn--bcher-kva.example" ||
+		block[1].Type != router.Domain_RootDomain || block[1].Value != "xn--e1afmkfd.example" {
+		t.Fatalf("BLOCK typed IDN scope changed: %v", block)
+	}
+}

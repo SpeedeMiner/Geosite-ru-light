@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/SpeedeMiner/Geosite-ru-light/internal/ruretired"
 	"github.com/SpeedeMiner/Geosite-ru-light/internal/ruunregistered"
@@ -163,7 +164,11 @@ func safeMarkdown(s string) string {
 	s = strings.ReplaceAll(s, "\r", " ")
 	s = strings.ReplaceAll(s, string(rune(96)), "'")
 	if len(s) > 240 {
-		s = s[:240] + "…"
+		end := 240
+		for end > 0 && !utf8.RuneStart(s[end]) {
+			end--
+		}
+		s = s[:end] + "…"
 	}
 	return s
 }

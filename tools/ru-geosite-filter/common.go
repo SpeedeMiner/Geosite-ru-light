@@ -6,8 +6,8 @@ import (
 	"os"
 	"strconv"
 	"strings"
-	"unicode"
 
+	retirement "github.com/SpeedeMiner/Geosite-ru-light/data"
 	router "github.com/v2fly/v2ray-core/v5/app/router/routercommon"
 	"google.golang.org/protobuf/proto"
 )
@@ -21,6 +21,29 @@ func fatalf(format string, args ...any) {
 
 func normalizeName(value string) string {
 	return strings.ToLower(strings.TrimSpace(value))
+}
+
+// Normalize domain inputs, not category or source identifiers. Reuse the
+// existing IDNA lookup profile; retain invalid trailing dots for validation.
+func normalizeRuleName(value string) string {
+	value = normalizeName(value)
+	if strings.HasSuffix(value, ".") {
+		return value
+	}
+	canonical := retirement.CanonicalName(value)
+	if canonical != value || !strings.Contains(value, "_") {
+		return canonical
+	}
+	// IDNA Lookup rejects underscores even in a separate ASCII service
+	// label. Keep that existing syntax while converting the IDN labels.
+	labels := strings.Split(value, ".")
+	for i, label := range labels {
+		if strings.TrimSpace(label) != label {
+			return value
+		}
+		labels[i] = retirement.CanonicalName(label)
+	}
+	return strings.Join(labels, ".")
 }
 
 func hasAttributeMarker(value string) bool {
@@ -176,7 +199,6 @@ func isValidDomain(value string) bool {
 		for _, ch := range label {
 			switch {
 			case ch >= 'a' && ch <= 'z', ch >= '0' && ch <= '9', ch == '-', ch == '_':
-			case ch > unicode.MaxASCII && (unicode.IsLetter(ch) || unicode.IsDigit(ch)):
 			default:
 				return false
 			}
@@ -348,7 +370,12 @@ func normalizeDomainValue(value string) string {
 			break
 		}
 	}
-	return strings.TrimSuffix(normalizeName(value), ".")
+	value = strings.TrimSuffix(normalizeName(value), ".")
+	// Do not turn whitespace before the final dot into a valid label.
+	if strings.TrimSpace(value) != value {
+		return value
+	}
+	return normalizeRuleName(value)
 }
 
 func parseRuleLine(raw string) (router.Domain_Type, string, skipReason) {

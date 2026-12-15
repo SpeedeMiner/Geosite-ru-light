@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	router "github.com/v2fly/v2ray-core/v5/app/router/routercommon"
 	"google.golang.org/protobuf/proto"
@@ -213,5 +214,25 @@ func TestInventoryPrefilterUsesActualDATAndReviewPolicy(t *testing.T) {
 	}
 	if string(result) != "new.example.net\nsub.only.example.com\n" {
 		t.Fatalf("unexpected candidates: %q", result)
+	}
+}
+
+func TestSafeMarkdownUTF8(t *testing.T) {
+	for _, tc := range []struct {
+		name, input, want string
+	}{
+		{"escaping", "тест|\n\r`🙂", "тест/  '🙂"},
+		{"exact limit", strings.Repeat("я", 120), strings.Repeat("я", 120)},
+		{"ASCII", strings.Repeat("a", 241), strings.Repeat("a", 240) + "…"},
+		{"Cyrillic boundary", strings.Repeat("a", 239) + "я", strings.Repeat("a", 239) + "…"},
+		{"emoji boundary", strings.Repeat("я", 119) + "🙂", strings.Repeat("я", 119) + "…"},
+		{"complete multibyte prefix", strings.Repeat("я", 121), strings.Repeat("я", 120) + "…"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := safeMarkdown(tc.input)
+			if !utf8.ValidString(got) || got != tc.want {
+				t.Fatalf("safeMarkdown returned %q, want %q", got, tc.want)
+			}
+		})
 	}
 }

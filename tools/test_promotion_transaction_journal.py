@@ -461,8 +461,7 @@ class JournalTest(unittest.TestCase):
     def recovery_env(self, tx):
         event = self.work.parent/"event.json"
         event.write_text(json.dumps({"inputs":{"recovery_transaction":tx,
-                                               "full_weekly_run":"false",
-                                               "promotion_publish_only":"false"}}))
+                                               "full_weekly_run":"false"}}))
         return dict(self.publication_env(tx), GEOSITE_RECOVERY_MODE="true",
                     GITHUB_EVENT_NAME="workflow_dispatch",GITHUB_RUN_ID="456",
                     GITHUB_RUN_ATTEMPT="2",GITHUB_EVENT_PATH=str(event),

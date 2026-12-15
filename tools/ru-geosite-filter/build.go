@@ -274,7 +274,7 @@ func addPositiveRule(category *router.GeoSite, seen map[string]bool, value strin
 func appendDomainStrings(category *router.GeoSite, values []string, seen map[string]bool, label string) appendDomainStats {
 	stats := appendDomainStats{}
 	for _, value := range values {
-		value = normalizeName(value)
+		value = normalizeRuleName(value)
 		if value == "" {
 			continue
 		}
@@ -489,7 +489,7 @@ func runBuild(args []string) {
 					continue
 				}
 
-				value := normalizeName(domain.Value)
+				value := normalizeRuleName(domain.Value)
 				if value == "" {
 					continue
 				}
@@ -736,7 +736,7 @@ func runBuild(args []string) {
 			}
 
 			hydraAttributeCount += len(domain.Attribute)
-			value := normalizeName(domain.Value)
+			value := normalizeRuleName(domain.Value)
 			if value == "" {
 				continue
 			}

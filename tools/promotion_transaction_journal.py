@@ -467,6 +467,7 @@ def recovery_context(tx, record, env, *, prepared=False):
                 and not event.get("inputs"),"exclusive scheduled recovery required")
     else:
         inputs = event.get("inputs", {})
+        # Reject a legacy conflicting publish-only flag even though the workflow no longer offers it.
         require(isinstance(inputs, dict) and inputs.get("recovery_transaction") == tx and
                 all(inputs.get(k, "false") in (False, "false") for k in
                     ("full_weekly_run", "promotion_publish_only")),
