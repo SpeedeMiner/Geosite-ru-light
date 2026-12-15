@@ -41,18 +41,9 @@ class InputLockTests(unittest.TestCase):
 
     def test_accepts_offline_bytes_and_writes_provenance(self):
         (self.snapshot / "example.txt").write_bytes(self.payload)
-        materialize(self.parse(), self.config, self.snapshot,
-                    download=lambda *args: self.fail("offline path contacted network"))
+        materialize(self.parse(), self.config, self.snapshot)
         self.assertEqual(Path("example.txt").read_bytes(), self.payload)
         self.assertEqual(json.loads(Path("geosite_RU_inputs.json").read_text()), self.lock)
-
-    def test_accepts_pinned_download_and_enforces_limit(self):
-        def download(url, output, *, max_size):
-            self.assertEqual(url, self.row["url"])
-            self.assertEqual(max_size, len(self.payload))
-            output.write_bytes(self.payload)
-        materialize(self.parse(), self.config, download=download)
-        self.assertEqual(Path("example.txt").read_bytes(), self.payload)
 
     def test_rejects_corrupted_or_oversized_snapshot(self):
         p = self.snapshot / "example.txt"

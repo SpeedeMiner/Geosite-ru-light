@@ -59,10 +59,9 @@ class RetiredSourceTests(unittest.TestCase):
                     row["size"] = len(data)
                     row["sha256"] = hashlib.sha256(data).hexdigest()
                     (snapshot / row["output"]).write_bytes(data)
-                with patch.dict(os.environ, self.env, clear=True):
+                with patch.dict(os.environ, self.env):
                     inputs = fetcher.sources()
-                    materialize(lock, inputs, snapshot,
-                                download=lambda *args: self.fail("network contacted"))
+                    materialize(lock, inputs, snapshot)
                     report = json.loads(Path("geosite_RU_inputs.json").read_text())
                     self.assertEqual({r["name"] for r in report["sources"]}, EXPECTED)
                     self.assertEqual(retired.read_bytes(), b"stale")

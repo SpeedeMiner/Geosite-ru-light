@@ -1,5 +1,4 @@
 """Validate and materialize reviewed GeoSite inputs from pinned URLs or local bytes."""
-from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 from pathlib import Path
@@ -10,7 +9,7 @@ import subprocess
 import tempfile
 from urllib.parse import urlsplit
 
-from fetch_geosite_sources import (Source, curl, digest, sources, diagnostic, transfer_reason,
+from fetch_geosite_sources import (Source, sources, diagnostic, transfer_reason,
                                    public_http_status, TransferError, SnapshotMissing, SnapshotIntegrityError)
 
 LOCK = Path("data/geosite-inputs.lock.json")
@@ -91,37 +90,22 @@ def verify_tree(lock, tree=Path("domain-list-community")):
             "v2fly data contains modified or untracked files")
 
 
-def materialize(lock, inputs, snapshot=None, download=curl, report=REPORT, *, method=None):
+def materialize(lock, inputs, snapshot=None, report=REPORT, *, method=None):
     require({(s.name, s.output.as_posix()) for s in inputs} ==
             {(r["name"], r["output"]) for r in lock["sources"]} and
             len(inputs) == len(lock["sources"]), "lock does not match configured build inputs")
-
-    def stage(row):
-        dest = staged / row["output"]
-        fetch_method = method or ("local_snapshot" if snapshot is not None else "pinned_upstream")
-        try:
-            if snapshot is not None:
-                source = snapshot / row["output"]
-                require(source.is_file() and not source.is_symlink(), f"{row['name']}: missing snapshot payload")
-                require(source.stat().st_size == row["size"], f"{row['name']}: snapshot size mismatch")
-                shutil.copyfile(source, dest)
-            else:
-                download(row["url"], dest, max_size=row["size"])
-            require(dest.stat().st_size == row["size"] and digest(dest) == row["sha256"],
-                    f"{row['name']}: locked bytes mismatch")
-        except (ValueError, OSError, subprocess.SubprocessError) as exc:
-            diagnostic(row, fetch_method, transfer_reason(exc, row), mode="locked")
-            raise
-        diagnostic(row, fetch_method, "verified", mode="locked")
-
-    with tempfile.TemporaryDirectory(prefix=".geosite-locked-", dir=".") as directory:
-        staged = Path(directory)
-        with ThreadPoolExecutor(max_workers=5) as pool:
-            list(pool.map(stage, lock["sources"]))
-        for row in lock["sources"]:
-            (staged / row["output"]).replace(Path(row["output"]))
-    report.write_text(json.dumps(lock, indent=2) + "\n")
-
+    config = dict(Sources=[dict(Name=r["name"], Output=r["output"], URL=r["url"],
+                                Repository=r["repository"], Revision=r["revision"],
+                                SHA256=r["sha256"], Size=r["size"]) for r in lock["sources"]],
+                  Snapshot=str(snapshot) if snapshot is not None else "", Method=method or "",
+                  Report=str(report), ReportJSON=json.dumps(lock, indent=2) + "\n")
+    root = Path(__file__).resolve().parents[1]
+    with tempfile.TemporaryDirectory(prefix="geosite-locked-cli-") as tmp:
+        binary = Path(tmp) / "geosite-delta"
+        subprocess.run(["go", "-C", root, "build", "-o", binary, "./tools/geosite-delta"], check=True)
+        result = subprocess.run([binary, "locked-materialize"], input=json.dumps(config),
+                                text=True, stderr=subprocess.PIPE)
+        require(result.returncode == 0, result.stderr.strip())
 
 
 def reviewed_tree_revision(mode, tree=Path("domain-list-community")):
@@ -153,7 +137,7 @@ def checkout_pinned_tree(lock, tree):
 
 
 def prepare_reviewed(lock, inputs, *, snapshot=None, store=None, release=False, require_durable=False,
-                     download=curl, checkout=checkout_pinned_tree):
+                     checkout=checkout_pinned_tree):
     """Resolve the exact reviewed set, never live/LKG, including the v2fly tree.
 
     Missing snapshots may fall through; present invalid snapshots are fatal.
@@ -196,7 +180,7 @@ def prepare_reviewed(lock, inputs, *, snapshot=None, store=None, release=False, 
             except (ValueError, OSError, KeyError, TypeError, zipfile.BadZipFile) as exc:
                 reject(exc, method)
                 raise
-            materialize(lock, inputs, source / "inputs", download=download, method=method)
+            materialize(lock, inputs, source / "inputs", method=method)
             staged_tree.rename(tree)
         diagnostic(tree_row, method, "verified", mode="locked")
 
@@ -245,7 +229,7 @@ def prepare_reviewed(lock, inputs, *, snapshot=None, store=None, release=False, 
             diagnostic(tree_row, "pinned_upstream", reason, mode="locked")
             raise
         diagnostic(tree_row, "pinned_upstream", "verified", mode="locked")
-        materialize(lock, inputs, download=download)
+        materialize(lock, inputs)
         staged_tree.rename(tree)
 
 

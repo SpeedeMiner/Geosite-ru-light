@@ -123,11 +123,11 @@ class ReleaseCASTests(unittest.TestCase):
                                (SnapshotIntegrityError(self.row,"checksum_mismatch","bad"), False)):
             with patch.object(cas, "restore_release", side_effect=error), self.assertRaises(type(error)):
                 prepare_reviewed(lock, offline_sources(lock), release=True,
-                                 require_durable=durable, checkout=no_upstream, download=no_upstream)
+                                 require_durable=durable, checkout=no_upstream)
         real_restore = cas.restore_release
         with patch.object(cas, "restore_release", side_effect=lambda dest: real_restore(dest, self.lock, fetch=self.fetch)):
             prepare_reviewed(lock, offline_sources(lock), release=True, require_durable=True,
-                             checkout=no_upstream, download=no_upstream)
+                             checkout=no_upstream)
         self.assertEqual(Path("input.txt").read_bytes(), b"full:example.test\n")
 
     def test_manifest_network_error_does_not_fall_back(self):

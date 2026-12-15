@@ -129,7 +129,7 @@ class ArchiveTests(unittest.TestCase):
         config = [Source("fixture", "https://example.test/live", Path("input.txt"), 2)]
         def no_network(*args, **kwargs):
             self.fail("exact snapshot must not contact upstream")
-        prepare_reviewed(self.lock, config, checkout=no_network, download=no_network, **kwargs)
+        prepare_reviewed(self.lock, config, checkout=no_network, **kwargs)
 
     def test_durable_snapshot_reproduces_deleted_upstream(self):
         self.make_archive()
@@ -157,7 +157,7 @@ class ArchiveTests(unittest.TestCase):
         self.assertTrue(Path("input.txt").is_file())
 
     def test_missing_snapshot_and_deleted_upstream_fail_closed(self):
-        from fetch_geosite_sources import Source, TransferError
+        from fetch_geosite_sources import Source
         from locked_geosite_inputs import prepare_reviewed
         self.set_reviewed_cwd()
         cache = Path(".geosite-source-cache/fixture")
@@ -168,11 +168,12 @@ class ArchiveTests(unittest.TestCase):
         archive.store_dirs(store, initialize=True)
         def checkout(lock, tree):
             shutil.copytree(self.tree, tree)
-        def deleted(*args, **kwargs):
-            raise TransferError(22, 404)
-        with patch("locked_geosite_inputs.transfer_reason", return_value="upstream_unavailable"):
-            with self.assertRaises(TransferError):
-                prepare_reviewed(self.lock, config, store=store, checkout=checkout, download=deleted)
+        fake = self.root / "curl"
+        fake.write_text('#!/bin/sh\nprintf 404\ncase "$*" in *api.github.com/repos/*) exit 0;; esac\nexit 22\n')
+        fake.chmod(0o755)
+        with patch.dict(os.environ, {"PATH": str(self.root) + os.pathsep + os.environ["PATH"]}):
+            with self.assertRaisesRegex(ValueError, "HTTP=404"):
+                prepare_reviewed(self.lock, config, store=store, checkout=checkout)
         self.assertFalse(Path("input.txt").exists())
         self.assertEqual((cache / "payload").read_bytes(), b"not the reviewed bytes")
 

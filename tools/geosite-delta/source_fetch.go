@@ -51,9 +51,12 @@ var liveName = regexp.MustCompile(`^[a-z0-9-]+$`)
 
 // Preserve the existing HTTPS-only curl transport, retries and timeouts.
 func liveCurl(url, dest string) error {
+	return liveCurlLimit(url, dest, liveMaxBytes)
+}
+func liveCurlLimit(url, dest string, maxBytes int64) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, "curl", "-q", "-fsSL", "--connect-timeout", "15", "--max-time", "120", "--retry", "2", "--retry-delay", "2", "--retry-max-time", "160", "--retry-all-errors", "--max-filesize", strconv.Itoa(liveMaxBytes), "-o", dest, "--proto", "=https", "--proto-redir", "=https", "-w", "%{http_code}", "--", url).Output()
+	out, err := exec.CommandContext(ctx, "curl", "-q", "-fsSL", "--connect-timeout", "15", "--max-time", "120", "--retry", "2", "--retry-delay", "2", "--retry-max-time", "160", "--retry-all-errors", "--max-filesize", strconv.FormatInt(maxBytes, 10), "-o", dest, "--proto", "=https", "--proto-redir", "=https", "-w", "%{http_code}", "--", url).Output()
 	if err != nil {
 		var exit *exec.ExitError
 		if errors.As(err, &exit) {

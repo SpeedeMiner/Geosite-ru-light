@@ -226,6 +226,10 @@ func main(){
     if err:=fingerprintCommand(os.Args[2:]);err!=nil{fmt.Fprintln(os.Stderr,"ERROR:",err);os.Exit(1)}
     return
   }
+  if len(os.Args)>1 && os.Args[1]=="locked-materialize" {
+    if err:=lockedMaterializeCommand(os.Args[2:]);err!=nil{fmt.Fprintln(os.Stderr,"ERROR:",err);os.Exit(1)}
+    return
+  }
   if len(os.Args)>1 && os.Args[1]=="source-fetch" {
     if err:=liveFetchCommand(os.Args[2:]);err!=nil{fmt.Fprintln(os.Stderr,"ERROR:",err);os.Exit(1)}
     return
