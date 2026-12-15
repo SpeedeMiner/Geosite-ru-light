@@ -4,8 +4,6 @@ GitHub interprets the expression and enforces the queue. These tests check
 the declared configuration, not the service's scheduler implementation.
 """
 import re
-import subprocess
-import textwrap
 import unittest
 from pathlib import Path
 
@@ -37,14 +35,12 @@ class WorkflowConcurrencyTest(unittest.TestCase):
         self.assertEqual(settings["cancel-in-progress"], "false")
 
     def test_no_additional_direct_production_writer_workflow(self):
-        # The historical launcher only dispatches blank.yml, where it acquires
-        # the same production lock. The parking audit is read-only.
+        # The parking audit is read-only; the historical launcher was removed.
         # New workflow files must explicitly review this invariant.
         paths = ROOT / ".github/workflows"
         self.assertEqual(
             {p.name for p in paths.iterdir() if p.suffix in (".yml", ".yaml")},
             {"blank.yml", "domain-parking-audit.yml",
-             "launch-weekly-rehearsal-2026-12-05.yml",
              "schedule-watchdog.yml", "source-lock-proposal.yml",
              "publication-guard-regression.yml", "registration-regression.yml",
              "locked-inputs-cas.yml"},
@@ -68,9 +64,6 @@ class WorkflowConcurrencyTest(unittest.TestCase):
         parking = (paths / "domain-parking-audit.yml").read_text(encoding="utf-8")
         self.assertRegex(parking, r"(?m)^permissions:\n  contents: read$")
         self.assertNotRegex(parking, r"(?m)^\s+(contents|actions|issues|pull-requests): write$")
-        launcher = (paths / "launch-weekly-rehearsal-2026-12-05.yml").read_text(encoding="utf-8")
-        self.assertIn("gh workflow run blank.yml", launcher)
-        self.assertNotRegex(launcher, r"(?m)^\s+(contents|issues|pull-requests): write$")
 
     def test_live_parking_audit_is_scoped_to_parking_changes(self):
         parking = (ROOT / ".github/workflows/domain-parking-audit.yml").read_text(encoding="utf-8")
@@ -132,18 +125,6 @@ class WorkflowConcurrencyTest(unittest.TestCase):
         self.assertNotRegex(block,r"(?m)^\s+\w[\w-]*: write$")
         for forbidden in ("git push","gh workflow run","--apply","publish_geosite"):
             self.assertNotIn(forbidden,block)
-
-    def test_one_time_launcher_shell_syntax(self):
-        launcher=(ROOT / ".github/workflows/launch-weekly-rehearsal-2026-12-05.yml").read_text()
-        script=textwrap.dedent(launcher.split("        run: |\n",1)[1])
-        self.assertTrue(all(not line or line.startswith("          ") for line in
-                            launcher.split("        run: |\n",1)[1].splitlines()))
-        result=subprocess.run(["bash","-n"],input=script,text=True,capture_output=True)
-        self.assertEqual(result.returncode,0,result.stderr)
-        self.assertIn("completed:success",script)
-        self.assertIn("promotion-active",script)
-        self.assertIn("full_weekly_run=true",script)
-
 
 if __name__ == "__main__":
     unittest.main()

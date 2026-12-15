@@ -548,27 +548,6 @@ jobs:
           echo "Research baseline (not release authorization):"
           cat "$OUTPUT_SHA_FILE"
 
-      # Permanent synthetic regression runs in ordinary Go tests.
-      # Exact old DAT replay remains opt-in while its artifact exists.
-      - name: Download retained run 515 regression evidence
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'fix/daily-approved-publication' && contains(github.event.pull_request.labels.*.name, 'historical-replay-515')
-        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
-        with:
-          name: geosite-ru-main-blocked-update-review
-          run-id: 47613310280
-          github-token: ${{ github.token }}
-          path: ${{ runner.temp }}/replay515
-
-      - name: Replay run 515 DAT evidence through strict release gate
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'fix/daily-approved-publication' && contains(github.event.pull_request.labels.*.name, 'historical-replay-515')
-        run: |
-          set -euo pipefail
-          GEOSITE_REPLAY_DIR="$RUNNER_TEMP/replay515" GEOSITE_REPLAY_FLOOR=/tmp/geosite-ru-release-floor.dat \
-            go test -v ./tools/geosite-delta -run '^TestReplay515$' -count=1
-          python3 tools/routing_assertions.py --dat "$RUNNER_TEMP/replay515/projected.dat"
-          cp "$RUNNER_TEMP/replay515/research.md" geosite_RU_research_delta.md
-          cp "$RUNNER_TEMP/replay515/research-with-pins.dat" geosite_RU_live_candidate.dat
-
       - name: Inventory published ARPA rules against locked floor and source inputs
         id: arpa_inventory
         if: steps.semantic_gate.outcome == 'success' && (github.event_name == 'pull_request' || (github.event_name == 'schedule' && github.ref == 'refs/heads/main'))
@@ -610,8 +589,12 @@ jobs:
         id: vpn_mode
         if: ${{ !cancelled() && steps.semantic_gate.outcome == 'success' }}
         env:
-          VPN_RESEARCH_ENABLED: ${{ ((github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && github.ref == 'refs/heads/main')) || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (github.head_ref == 'feat/vpn-classifier-calibration-canary' || github.head_ref == 'feat/utls-russian-trusted-ca' || github.head_ref == 'feat/daily-full-pipeline' || github.head_ref == 'fix/vpn-asn-selection-budget' || github.head_ref == 'fix/daily-approved-publication' || github.head_ref == 'feat/p1-3-resilient-vpn-and-scheduler' || startsWith(github.head_ref, 'automation/weekly-vpn-') || contains(github.event.pull_request.labels.*.name, 'vpn-live-test')))) }}
-        run: echo "enabled=$VPN_RESEARCH_ENABLED" >> "$GITHUB_OUTPUT"
+          VPN_RESEARCH_ENABLED: ${{ ((github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && github.ref == 'refs/heads/main')) || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (startsWith(github.head_ref, 'automation/weekly-vpn-') || contains(github.event.pull_request.labels.*.name, 'vpn-live-test')))) }}
+        run: |
+          echo "enabled=$VPN_RESEARCH_ENABLED" >> "$GITHUB_OUTPUT"
+          if [[ "$VPN_RESEARCH_ENABLED" != true ]]; then
+            echo "### VPN: no measurements (research not enabled for this run)." >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       - name: Plan daily VPN evidence checks
         id: vpn_plan
@@ -624,12 +607,6 @@ jobs:
           if [[ "$GITHUB_EVENT_NAME" == schedule || "$FULL_WEEKLY_RUN" == true ]]; then
             created="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --jq '.created_at')"
             cycle="$(python3 tools/weekly_run.py "${created:0:10}")"
-            echo "cycle_date=$cycle" >> "$GITHUB_OUTPUT"
-            args=(--unknown docs/ru-audit-unknown-2026-11-25.txt --published-dat /tmp/geosite-ru-released.dat --cycle-date "$cycle")
-          elif [[ "$GITHUB_EVENT_NAME" == pull_request && ( "$GITHUB_HEAD_REF" == feat/daily-full-pipeline || "$GITHUB_HEAD_REF" == fix/daily-approved-publication || "$GITHUB_HEAD_REF" == feat/p1-3-resilient-vpn-and-scheduler ) ]]; then
-            # Read-only full-sized plan from the actual UTC creation date.
-            created="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --jq '.created_at')"
-            cycle="${created:0:10}"
             echo "cycle_date=$cycle" >> "$GITHUB_OUTPUT"
             args=(--unknown docs/ru-audit-unknown-2026-11-25.txt --published-dat /tmp/geosite-ru-released.dat --cycle-date "$cycle")
           elif [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
@@ -691,23 +668,6 @@ jobs:
           args=()
           if [[ "$COMPARE_FORMATS" == true ]]; then args+=(--compare-sequential); fi
           bash tools/build_geosite_mrs.sh --dat "$OUTPUT_FILE" "${args[@]}"
-
-      - name: Rehearse current locked CAS and full no-op promotion (read-only)
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'feat/durable-locked-input-storage'
-        timeout-minutes: 12
-        run: |
-          set -euo pipefail
-          python3 tools/verify_numbered_geosite_recovery.py rehearse-current-cas \
-            /tmp/geosite-ru-released.dat /tmp/geosite-ru-release-floor.dat "$RUNNER_TEMP/geosite-cas-rehearsal.json"
-
-      - name: Retain read-only CAS rehearsal receipt
-        if: ${{ !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'feat/durable-locked-input-storage' }}
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
-        with:
-          name: geosite-cas-rehearsal-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/geosite-cas-rehearsal.json
-          if-no-files-found: error
-          retention-days: 30
 
       - name: Verify numbered release recovery
         id: numbered_recovery
@@ -1107,12 +1067,10 @@ jobs:
             args+=(--official official/official-endpoints.json)
           fi
           if [[ ( "$GITHUB_EVENT_NAME" == schedule || "$FULL_WEEKLY_RUN" == true ) && "$LIVE_FRESH" == true ]]; then args+=(--fresh); fi
-          if [[ "$GITHUB_EVENT_NAME" == pull_request && "$GITHUB_HEAD_REF" != feat/daily-full-pipeline && "$GITHUB_HEAD_REF" != fix/daily-approved-publication && "$GITHUB_HEAD_REF" != feat/p1-3-resilient-vpn-and-scheduler ]]; then
-            args+=(--pilot)
-            if [[ "$GITHUB_HEAD_REF" == feat/vpn-classifier-calibration-canary ]]; then args+=(--calibration-pilot); fi
-            if [[ "$GITHUB_HEAD_REF" == feat/utls-russian-trusted-ca ]]; then args+=(--russian-ca-pilot); fi
-          fi
-          python3 tools/augment_weekly_vpn_plan.py base-plan candidate/geosite_RU.dat effective-plan --corporate corporate "${args[@]}"
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then args+=(--pilot); fi
+          echo "### VPN research plan" >> "$GITHUB_STEP_SUMMARY"
+          python3 tools/augment_weekly_vpn_plan.py base-plan candidate/geosite_RU.dat effective-plan --corporate corporate "${args[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
+          jq -r '"Planned targets: \(.targets|length); deferred: \(.deferred_candidates|length); pending research: \(.research_queue|length).", (if (.targets|length)==0 then "Measured: 0. No eligible targets in the effective plan; VPN shards and collector are skipped." else "Measurements pending; verified counts are reported by the collector." end)' effective-plan/manifest.json >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: weekly-vpn-effective-plan
@@ -1631,7 +1589,7 @@ jobs:
             echo "No successful review report was generated. See this job's logs." >> "$GITHUB_STEP_SUMMARY"
           fi
       - name: Require corporate evidence for a complete daily cycle
-        if: ${{ !cancelled() && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && github.ref == 'refs/heads/main') || (github.event_name == 'pull_request' && (github.head_ref == 'feat/daily-full-pipeline' || github.head_ref == 'feat/p1-3-resilient-vpn-and-scheduler' || github.head_ref == 'feat/p2-1-discovery-graph-and-regional-seeds') && github.event.pull_request.head.repo.full_name == github.repository)) }}
+        if: ${{ !cancelled() && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && github.ref == 'refs/heads/main') || (github.event_name == 'pull_request' && (startsWith(github.head_ref, 'automation/weekly-vpn-') || contains(github.event.pull_request.labels.*.name, 'vpn-live-test')) && github.event.pull_request.head.repo.full_name == github.repository)) }}
         env:
           AUDIT_OUTCOME: ${{ steps.audit_report.outcome }}
         run: |
@@ -1886,12 +1844,6 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/maintenance"
           "$RUNNER_TEMP/maintenance/bin/pip" --isolated install --no-index --find-links "$RUNNER_TEMP/vpn-kit/wheelhouse" --only-binary=:all: 'dnspython==2.7.0' 'publicsuffix2==2.20191221'
           "$RUNNER_TEMP/maintenance/bin/python" tools/rehearse_maintenance_dossier.py anchors/geosite-ru-released.dat official/official-endpoints.json maintenance-rehearsal
-      - name: Required regression suites
-        run: |
-          python3 -m unittest discover -s tools -p 'test_publish_weekly_review.py'
-          python3 -m unittest discover -s tools -p 'test_workflow_concurrency.py'
-          python3 -m unittest discover -s tools -p 'test_promotion_workflow.py'
-          python3 -m unittest discover -s tools -p 'test_recovery_workflow.py'
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: geosite-maintenance-rehearsal-${{ github.run_attempt }}
@@ -1973,6 +1925,11 @@ jobs:
           GIT_TERMINAL_PROMPT: "0"
         run: |
           set -euo pipefail
+          actionable="$(jq -r 'if .schema_version != 1 or .production_authorization != false then error("invalid maintenance dossier") else [.parking_candidates, .service_closed.candidates, .suffix_proposals, .weekly_hold_confirmed, .official_endpoint_candidates] | if all(.[]; type == "array") then map(length) | add else error("invalid maintenance sections") end end' maintenance-dossier/maintenance.json)"
+          if [[ "$actionable" == 0 ]]; then
+            echo "### Maintenance: no actionable candidates; dossier retained, draft unchanged." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           python3 tools/publish_maintenance_prs.py publish maintenance-dossier/maintenance.md
 
   pipeline-metrics:

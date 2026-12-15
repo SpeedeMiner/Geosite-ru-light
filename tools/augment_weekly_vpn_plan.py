@@ -394,10 +394,6 @@ def main():
     p.add_argument("--calibration-pilot",action="store_true")
     p.add_argument("--russian-ca-pilot",action="store_true")
     a=p.parse_args()
-    daily_audit=(os.environ.get("GITHUB_EVENT_NAME")=="pull_request"
-                 and os.environ.get("GITHUB_HEAD_REF") in {"feat/daily-full-pipeline","fix/daily-approved-publication","feat/p1-3-resilient-vpn-and-scheduler"})
-    if daily_audit and a.pilot:
-        raise ValueError("daily audit must exercise the full bounded plan")
     manifest=json.loads((a.base/"manifest.json").read_text())
     for key,var in (("source_run","GITHUB_RUN_ID"),("source_sha","GITHUB_SHA"),("source_attempt","GITHUB_RUN_ATTEMPT")):
         if str(manifest.get(key))!=os.environ.get(var):
@@ -407,7 +403,7 @@ def main():
     excluded=excluded_names()
     if manifest.get("event")!=os.environ.get("GITHUB_EVENT_NAME") or bool(manifest.get("full_weekly_run"))!=manual_full():
         raise ValueError("weekly mode provenance mismatch")
-    state,tip=snapshot() if weekly_report(manifest) or daily_audit else ({"domains":{}},None)
+    state,tip=snapshot() if weekly_report(manifest) else ({"domains":{}},None)
     if weekly_report(manifest) and manifest.get("cycle_key") and not a.pilot:
         from research_backlog_recovery import recover
         state=recover(state,tip,manifest["cycle_key"])
@@ -443,7 +439,7 @@ def main():
     from pipeline_telemetry import Counters
     prescreen_counts=Counters()
     health={}
-    if (weekly_report(manifest) or daily_audit) and manifest.get("cycle_key") and not a.pilot:
+    if weekly_report(manifest) and manifest.get("cycle_key") and not a.pilot:
         day=date.fromisoformat(manifest["cycle_key"])
         ru=categories["RU"]
         suspended=[h for h,row in state["domains"].items() if row.get("vpn_suspended")
