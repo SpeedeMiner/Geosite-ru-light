@@ -82,6 +82,33 @@ def corporate_candidates(path, *, core_snapshot=None, policy=None, observed_at=N
     return result
 
 
+def official_candidates(path, *, base, run, attempt, event, rolling_sha, categories,
+                        reviews, banned, weekly_holds=(), observed_at=None):
+    """Same-attempt exact endpoint diagnostics; documentation grants no DIRECT reason."""
+    from datetime import datetime, timezone
+    import json
+    import re
+    from fetch_official_endpoints import validate_official_input, level0
+    if (not re.fullmatch(r"[0-9a-f]{64}", rolling_sha or "")
+            or not re.fullmatch(r"[0-9a-f]{40}", base or "")
+            or not re.fullmatch(r"[1-9][0-9]*", run or "")
+            or not re.fullmatch(r"[1-9][0-9]*", attempt or "")):
+        raise ValueError("invalid official intake identity")
+    with path.open("rb") as stream:
+        raw=stream.read(8*1024*1024+1)
+    if len(raw)>8*1024*1024:
+        raise ValueError("official research exceeds size bound")
+    official=json.loads(raw)
+    validate_official_input(official,base,run,attempt,event,rolling_sha)
+    stamp=observed_at or datetime.now(timezone.utc).isoformat()
+    return {row["host"]:dict(reasons=[],signals=["OFFICIAL_ENDPOINT"],seeds=[],
+                            official_endpoints=row["provenance"],
+                            first_seen_at=stamp,first_source="official_endpoints",
+                            first_seen_quality="observed",last_seen_at=stamp)
+            for row in official["candidates"]
+            if level0(row["host"],categories,reviews,banned,weekly_holds) is None}
+
+
 def merge_provenance(old, new):
     """Merge reasons and source metadata without replacing stronger evidence."""
     merged = dict(old)

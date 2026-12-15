@@ -30,3 +30,49 @@ class CorporateQueueTest(unittest.TestCase):
             self.assertEqual(out["core.example.net"]["reasons"],["ru_asn_ip"])
             self.assertEqual(out["san.example.net"]["reasons"],["corporate_san_or_seed","ru_asn_ip"])
             self.assertEqual(set(corporate_candidates(path)),{"san.example.net"})
+
+    def test_bound_official_diagnostic_and_backlog(self):
+        import json
+        from build_domain_research_queue import official_candidates
+        from fetch_official_endpoints import validate_registry
+        from augment_weekly_vpn_plan import augment
+        registry=validate_registry(json.loads(Path("data/official-endpoint-sources.json").read_text()))
+        vendor=next(s for s in registry if s["id"]=="payselection-sdk")
+        host="api.payselection.com"
+        identity=dict(base="a"*40,run="123",attempt="1",event="schedule",rolling_sha="b"*64)
+        sources=[dict(id=s["id"],owner=s["owner"],url=s["url"],source_health="degraded",candidates=0)
+                 for s in registry]
+        next(s for s in sources if s["id"]==vendor["id"]).update(source_health="healthy",candidates=1,content_sha256="c"*64)
+        report=dict(schema_version=1,production_authorization=False,source_sha=identity["base"],
+                    source_run="123",source_attempt="1",event="schedule",rolling_sha256="b"*64,
+                    sources=sources,observed_hosts=[host],
+                    candidates=[dict(host=host,rule="full:"+host,provenance=[dict(source_id=vendor["id"],
+                         owner=vendor["owner"],documentation_url=vendor["url"],content_sha256="c"*64)])])
+        cats={"RU":{"domain_suffix":["ru"]}}
+        with tempfile.TemporaryDirectory() as d:
+            path=Path(d)/"official.json"
+            path.write_text(json.dumps(report))
+            def read(**kw):
+                return official_candidates(path,**identity,**kw)
+            opts=dict(categories=cats,reviews={},banned=set())
+            new=read(**opts)
+            self.assertEqual(set(new),{host})
+            self.assertEqual(new[host]["reasons"],[])
+            self.assertEqual(read(categories={"RU":{"domain":[host]}},reviews={},banned=set()),{})
+            self.assertEqual(read(categories=cats,reviews={host:"hold"},banned=set()),{})
+            self.assertEqual(read(categories=cats,reviews={},banned=set(),weekly_holds={host}),{})
+            self.assertEqual(read(categories=cats,reviews={},banned={"payselection.com"}),{})
+            first=augment({"targets":[]},cats,{},set(),{"domains":{}},new)
+            self.assertEqual(first["targets"][0]["type"],"full")
+            self.assertEqual(first["targets"][0]["direct_reasons"],[])
+            restored=augment({"targets":[]},cats,{},set(),{"domains":{},"research_queue":first["research_queue"]},{})
+            self.assertEqual(first["targets"],restored["targets"])
+            self.assertEqual(restored["research_queue"][host]["first_seen_at"],new[host]["first_seen_at"])
+            for field,value in (("source_attempt","2"),("rolling_sha256","d"*64),("production_authorization",True)):
+                path.write_text(json.dumps(dict(report,**{field:value})))
+                with self.assertRaises(ValueError):
+                    read(**opts)
+            report["candidates"][0]["provenance"][0]["content_sha256"]="e"*64
+            path.write_text(json.dumps(report))
+            with self.assertRaises(ValueError):
+                read(**opts)

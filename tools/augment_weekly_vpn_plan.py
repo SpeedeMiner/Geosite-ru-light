@@ -135,11 +135,12 @@ def augment(manifest,categories,reviews,excluded,state,new,*,fresh=False,pilot=F
     from build_domain_research_queue import merge_provenance
     for host, metadata in new.items():
         queue[host] = merge_provenance(queue.get(host, {}), metadata)
-    # Drop legacy CSP-only records with no recognized evidence. No State
-    # migration: cleanup happens only on the ordinary queue update.
-    queue = {h: dict(m, reasons=sorted(set(m["reasons"]) & ALLOWED_REASONS))
+    # Validated documentation endpoints are diagnostics, not DIRECT reasons.
+    # Arbitrary legacy reasonless/CSP-only entries still cannot enter the queue.
+    queue = {h: dict(m, reasons=sorted(set(m.get("reasons", [])) & ALLOWED_REASONS))
              for h, m in queue.items()
-             if isinstance(m, dict) and set(m.get("reasons", [])) & ALLOWED_REASONS}
+             if isinstance(m, dict) and (set(m.get("reasons", [])) & ALLOWED_REASONS
+                 or ("OFFICIAL_ENDPOINT" in m.get("signals", []) and m.get("official_endpoints")))}
     daily=bool(manifest.get("cycle_key")) and not pilot
     targets={row["host"]:dict(row) for row in manifest["targets"]}
     if daily:
@@ -246,6 +247,9 @@ def augment(manifest,categories,reviews,excluded,state,new,*,fresh=False,pilot=F
         if targets.get(host,{}).get("cohort")=="weekly_unknown":
             continue
         metadata=queue[host]
+        if not metadata["reasons"] and host in targets:
+            targets[host]["research"]=metadata
+            continue
         targets[host]=dict(cohort="corporate_audit",type="full",rule=host,host=host,
                            url="https://"+host+"/",markers="",source="corporate research queue",
                            direct_reasons=metadata["reasons"],research=metadata)
@@ -382,7 +386,8 @@ def augment(manifest,categories,reviews,excluded,state,new,*,fresh=False,pilot=F
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("base",type=Path);p.add_argument("dat",type=Path);p.add_argument("output",type=Path)
-    p.add_argument("--corporate",type=Path);p.add_argument("--fresh",action="store_true")
+    p.add_argument("--corporate",type=Path);p.add_argument("--official",type=Path)
+    p.add_argument("--fresh",action="store_true")
     p.add_argument("--pilot",action="store_true")
     p.add_argument("--calibration-pilot",action="store_true")
     p.add_argument("--russian-ca-pilot",action="store_true")
@@ -410,6 +415,17 @@ def main():
             from discover_corporate_domains import read_policy
             new=corporate_candidates(a.corporate/"geosite_RU_discovery_review_queue.tsv",
                                      core_snapshot=proof, policy=read_policy(a.corporate/"policy.tsv"))
+    if a.official is not None:
+        from build_domain_research_queue import official_candidates, merge_provenance
+        from fetch_official_endpoints import maintenance_exclusions
+        official=official_candidates(a.official,base=manifest["source_sha"],
+            run=manifest["source_run"],attempt=manifest["source_attempt"],
+            event=manifest["event"],rolling_sha=os.environ["OFFICIAL_ROLLING_SHA"],
+            categories=categories,reviews=reviews,banned=maintenance_exclusions(),
+            weekly_holds=reviewed_weekly_holds())
+        for host,meta in official.items():
+            new[host]=merge_provenance(new.get(host,{}),meta)
+        print(f"OFFICIAL_ENDPOINT_INTAKE admitted={len(official)} authorization=false")
     for host,rationale in traffic_candidates().items():
         from build_domain_research_queue import merge_provenance
         from datetime import datetime, timezone
