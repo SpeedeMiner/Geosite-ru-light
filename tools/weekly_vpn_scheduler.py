@@ -138,6 +138,10 @@ def select_candidates(targets,archived,domains,seen,day,pending,confirm,recovery
     take(set(pending)-recovery-monitor-confirm,2,left)
     left=cap-tail_quota-len(lanes[1])-len(lanes[2])-len(lanes[3])
     take(high,2,left)
+    # The protected tail quota is a minimum, not a ceiling. Only after
+    # all higher-priority allocations, use spare capacity for eligible tail.
+    left=cap-sum(len(lanes[i]) for i in (1,2,3,5))
+    take(tail,5,left)
     # The tail reserve is non-transferable even when no tail is eligible.
     return set().union(*map(set,lanes.values())),lanes
 
