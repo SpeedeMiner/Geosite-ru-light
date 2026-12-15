@@ -15,7 +15,7 @@ from build_geosite_srs import parse_dat
 from check_domain_registration import registrable
 from domain_verification_codec import read_state
 from domain_verification_state import published, streak, validate, verified_cycle
-from fetch_official_endpoints import level0, maintenance_exclusions, canonical as canonical_host, validate_registry, within
+from fetch_official_endpoints import level0, maintenance_exclusions, validate_official_input
 from parking_lifecycle import consecutive, valid_scope, valid_receipt
 from maintenance_closure import current_streak as closure_streak, valid_receipt as valid_closure
 from routing_assertions import CATEGORIES, matches, load as load_assertions
@@ -309,60 +309,6 @@ def workflow_identity(env=os.environ):
             or not re.fullmatch(r"[1-9][0-9]*",attempt) or not re.fullmatch(r"[0-9a-f]{64}",rolling_sha)):
         raise ValueError("invalid maintenance workflow identity")
     return base,run,attempt,rolling_sha
-
-
-def validate_official_input(official,base,run,attempt,event,rolling_sha):
-    """Bind exact current-run candidates to the checked-in source inventory."""
-    if (official.get("schema_version")!=1 or official.get("production_authorization") is not False
-            or official.get("rolling_sha256")!=rolling_sha or official.get("source_sha")!=base
-            or official.get("source_run")!=run or official.get("source_attempt")!=attempt
-            or official.get("event")!=event):
-        raise ValueError("unbound official endpoint research")
-    registry={s["id"]:s for s in validate_registry(json.loads(Path("data/official-endpoint-sources.json").read_text()))}
-    sources=official["sources"]
-    if not isinstance(sources,list) or len(sources)!=len(registry) or {s["id"] for s in sources}!=set(registry):
-        raise ValueError("official source inventory mismatch")
-    healthy={}
-    for row in sources:
-        source=registry[row["id"]]
-        if (row["owner"]!=source["owner"] or row["url"]!=source["url"]
-                or row["source_health"] not in {"healthy","degraded","disabled"}):
-            raise ValueError("invalid source identity")
-        if row["source_health"]=="healthy":
-            if not source["enabled"] or not re.fullmatch(r"[0-9a-f]{64}",row.get("content_sha256","")):
-                raise ValueError("invalid healthy source")
-            healthy[row["id"]]=row
-    observed=official["observed_hosts"]
-    if (not isinstance(observed,list) or len(observed)>len(registry)*5000
-            or observed!=sorted(set(observed)) or any(canonical_host(h)!=h for h in observed)):
-        raise ValueError("invalid observed host inventory")
-    observed=set(observed)
-    candidates=official["candidates"]
-    if not isinstance(candidates,list) or len(candidates)>len(observed):
-        raise ValueError("invalid official candidates")
-    counts={sid:0 for sid in healthy}
-    seen=set()
-    for row in candidates:
-        h=row["host"]
-        if h in seen or h not in observed or row["rule"]!="full:"+h:
-            raise ValueError("invalid exact endpoint candidate")
-        seen.add(h)
-        provenance=row["provenance"]
-        if not isinstance(provenance,list) or not provenance or len(provenance)>len(healthy):
-            raise ValueError("missing endpoint provenance")
-        ids=set()
-        for proof in provenance:
-            sid=proof["source_id"]
-            source=registry.get(sid)
-            if (sid in ids or sid not in healthy or not source
-                    or proof["owner"]!=source["owner"] or proof["documentation_url"]!=source["url"]
-                    or proof["content_sha256"]!=healthy[sid]["content_sha256"]
-                    or not any(within(h,s) for s in source["host_suffixes"])):
-                raise ValueError("unbound endpoint candidate provenance")
-            ids.add(sid)
-            counts[sid]+=1
-    if any(healthy[sid]["candidates"]!=n for sid,n in counts.items()):
-        raise ValueError("official candidate count mismatch")
 
 
 def load_bound_dossier(args,*,base,run,attempt,official_rolling_sha,event):

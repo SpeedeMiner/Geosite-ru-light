@@ -40,8 +40,22 @@ def url_for(domain: str, service: str) -> str:
     raise ValueError(service)
 
 
+# Weak edges can justify investigation, never a DIRECT reason. CSP/preconnect
+# alone and unverified seed names are deliberately excluded.
+WEAK_SEED_SIGNALS = {"DNS_CNAME", "DNS_HTTPS", "DNS_SVCB", "HTTPS_REDIRECT",
+                     "HTML_CANONICAL", "ASSETLINKS", "MANIFEST"}
+
+
+def weak_diagnostic(meta):
+    signals=set(meta.get("signals", []))
+    kind=meta.get("diagnostic_kind")
+    return (kind=="seed_dependency" and bool(meta.get("seeds")) and bool(signals & WEAK_SEED_SIGNALS)
+            or kind=="external_inventory" and "EXTERNAL_INVENTORY" in signals
+            and meta.get("dns_checked")=="yes")
+
+
 def corporate_candidates(path, *, core_snapshot=None, policy=None, observed_at=None):
-    """Admit only priority rows backed by a recognized, nonempty reason."""
+    """Admit priority evidence and narrowly selected reasonless diagnostics."""
     from datetime import datetime, timezone
     import re
     from discover_corporate_domains import load_seeds, is_target, CORE_CLASS
@@ -57,7 +71,7 @@ def corporate_candidates(path, *, core_snapshot=None, policy=None, observed_at=N
             if (not is_target(host) or any(matches_suffix(host, suffix) for suffix in denylist)
                     or row["other_dat_categories"]
                     or row["review_decision"]!="UNREVIEWED" or row["auto_direct"]!="NO"
-                    or row["review_priority"]!="PRIORITY_MANUAL_REVIEW"):
+                    or row["review_priority"] not in {"PRIORITY_MANUAL_REVIEW","WEAK_FOREIGN_DEPENDENCY"}):
                 continue
             signals=set(row["signals"].split(",")) - {""}
             observed={cell.split(" (",1)[0] for cell in row["seeds"].split("; ")}
@@ -71,15 +85,54 @@ def corporate_candidates(path, *, core_snapshot=None, policy=None, observed_at=N
                                   and policy.get(int(a[2:]), (None,))[0] == CORE_CLASS for a in asns))
             if valid_core:
                 reasons.add("ru_asn_ip")
-            if not reasons:
+            diagnostic=None
+            if row["review_priority"]=="WEAK_FOREIGN_DEPENDENCY":
+                # Never grant positive reasons from a weak review row.
+                reasons=set()
+                if verified and signals & WEAK_SEED_SIGNALS:
+                    diagnostic="seed_dependency"
+                elif "EXTERNAL_INVENTORY" in signals and row["dns_checked"]=="yes":
+                    diagnostic="external_inventory"
+            if not reasons and diagnostic is None:
                 continue
             entry={"reasons":sorted(reasons),"signals":sorted(signals),"seeds":verified,
                    "evidence":row["evidence"][:2048],
                    "first_seen_at":observed_at,"first_source":"corporate_audit","first_seen_quality":"observed","last_seen_at":observed_at}
-            if valid_core:
+            if diagnostic:
+                entry.update(diagnostic_kind=diagnostic,dns_checked=row["dns_checked"])
+            if valid_core and "ru_asn_ip" in reasons:
                 entry["matched_core_asns"] = sorted(asns)
             result[host] = merge_provenance(result.get(host, {}), entry)
     return result
+
+
+def official_candidates(path, *, base, run, attempt, event, rolling_sha, categories,
+                        reviews, banned, weekly_holds=(), observed_at=None):
+    """Same-attempt exact endpoint diagnostics; documentation grants no DIRECT reason."""
+    from datetime import datetime, timezone
+    import json
+    import re
+    from fetch_official_endpoints import validate_official_input, level0
+    if (not re.fullmatch(r"[0-9a-f]{64}", rolling_sha or "")
+            or not re.fullmatch(r"[0-9a-f]{40}", base or "")
+            or not re.fullmatch(r"[1-9][0-9]*", run or "")
+            or not re.fullmatch(r"[1-9][0-9]*", attempt or "")):
+        raise ValueError("invalid official intake identity")
+    with path.open("rb") as stream:
+        raw=stream.read(8*1024*1024+1)
+    if len(raw)>8*1024*1024:
+        raise ValueError("official research exceeds size bound")
+    official=json.loads(raw)
+    validate_official_input(official,base,run,attempt,event,rolling_sha)
+    stamp=observed_at or datetime.now(timezone.utc).isoformat()
+    return {row["host"]:dict(reasons=[],signals=["OFFICIAL_ENDPOINT"],seeds=[],
+                            official_endpoints=row["provenance"],
+                            official_observation=dict(source_sha=base,source_run=run,
+                                source_attempt=attempt,event=event,rolling_sha256=rolling_sha),
+                            first_seen_at=stamp,first_source="official_endpoints",
+                            first_seen_quality="observed",last_seen_at=stamp)
+            for row in official["candidates"]
+            if level0(row["host"],categories,reviews,banned,weekly_holds) is None}
 
 
 def merge_provenance(old, new):
