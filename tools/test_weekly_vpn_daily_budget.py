@@ -78,3 +78,21 @@ class DailyReservationTest(unittest.TestCase):
             else:
                 with self.assertRaisesRegex(ValueError,"UTC window"):
                     check_window(self.day,now=now)
+
+    def test_scheduler_spare_capacity_and_exhausted_noop(self):
+        from augment_weekly_vpn_plan import augment
+        cats={"RU":{"domain_suffix":["ru"]}}
+        new={f"new{i}.example.net":{"reasons":["corporate_san_or_seed"]}
+             for i in range(3)}
+        manifest=dict(cycle_key=self.day,event="schedule",targets=[])
+        first=add(self.ready(),plan(49232063334,1,self.day,36,10))
+        first["domains"]={}
+        out=augment(manifest,cats,{},set(),first,new,daily_budget=remaining(first,self.day))
+        self.assertEqual({r["host"] for r in out["targets"]},set(new))
+        self.assertEqual(out["batch_count"],1)
+        exhausted=add(first,plan(49257115989,1,self.day,18,0))
+        out=augment(manifest,cats,{},set(),exhausted,new,daily_budget=remaining(exhausted,self.day))
+        self.assertEqual(out["targets"],[])
+        self.assertEqual(out["batch_count"],0)
+        self.assertEqual(set(out["research_queue"]),set(new))
+        self.assertEqual(set(out["deferred_candidates"]),set(new))
