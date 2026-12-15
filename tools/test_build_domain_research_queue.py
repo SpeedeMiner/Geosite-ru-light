@@ -93,3 +93,35 @@ class CorporateQueueTest(unittest.TestCase):
             path.write_text(json.dumps(report))
             with self.assertRaises(ValueError):
                 read(**opts)
+
+    def test_weak_seed_and_external_inventory_are_reasonless(self):
+        from augment_weekly_vpn_plan import augment
+        fields=["domain","review_priority","other_dat_categories","signals","seeds",
+                "evidence","matched_core_asns","dns_checked","review_decision","auto_direct"]
+        def row(host,signals,seeds="",dns="yes",categories=""):
+            return [host,"WEAK_FOREIGN_DEPENDENCY",categories,signals,seeds,
+                    "observed","",dns,"UNREVIEWED","NO"]
+        with tempfile.TemporaryDirectory() as d:
+            path=Path(d)/"weak.tsv"
+            with path.open("w",newline="") as stream:
+                w=csv.writer(stream,delimiter="\t")
+                w.writerow(fields)
+                w.writerows([row("seed.example.net","DNS_CNAME","yandex.ru (Yandex)"),
+                    row("inventory.example.net","EXTERNAL_INVENTORY"),
+                    row("tracker.example.net","CSP","yandex.ru (Yandex)"),
+                    row("unknown.example.net","DNS_CNAME","unknown.ru (X)"),
+                    row("unchecked.example.net","EXTERNAL_INVENTORY",dns="no"),
+                    row("protected.example.net","DNS_CNAME","yandex.ru (Yandex)",categories="BLOCK")])
+            new=corporate_candidates(path,observed_at="2026-12-14T00:00:00+00:00")
+            self.assertEqual(set(new),{"seed.example.net","inventory.example.net"})
+            self.assertTrue(all(not m["reasons"] for m in new.values()))
+            cats={"RU":{"domain_suffix":["ru"]}}
+            first=augment({"targets":[]},cats,{},set(),{"domains":{}},new)
+            self.assertEqual(len(first["targets"]),2)
+            self.assertTrue(all(not r["direct_reasons"] for r in first["targets"]))
+            state={"domains":{},"research_queue":first["research_queue"]}
+            second=augment({"targets":[]},cats,{},set(),state,{})
+            self.assertEqual(second["research_queue"],first["research_queue"])
+            self.assertEqual(second["targets"],first["targets"])
+            third=augment({"targets":[]},cats,{},set(),state,{},manual_holds={"seed.example.net"})
+            self.assertEqual(set(third["research_queue"]),{"inventory.example.net"})

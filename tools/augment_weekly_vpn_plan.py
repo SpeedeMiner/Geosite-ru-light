@@ -132,7 +132,7 @@ def augment(manifest,categories,reviews,excluded,state,new,*,fresh=False,pilot=F
     queue=dict(state.get("research_queue",{}))
     if not isinstance(queue,dict) or len(queue)>MAX_QUEUE:
         raise ValueError("invalid research backlog")
-    from build_domain_research_queue import merge_provenance
+    from build_domain_research_queue import merge_provenance, weak_diagnostic
     for host, metadata in new.items():
         queue[host] = merge_provenance(queue.get(host, {}), metadata)
     # Validated documentation endpoints are diagnostics, not DIRECT reasons.
@@ -140,7 +140,8 @@ def augment(manifest,categories,reviews,excluded,state,new,*,fresh=False,pilot=F
     queue = {h: dict(m, reasons=sorted(set(m.get("reasons", [])) & ALLOWED_REASONS))
              for h, m in queue.items()
              if isinstance(m, dict) and (set(m.get("reasons", [])) & ALLOWED_REASONS
-                 or ("OFFICIAL_ENDPOINT" in m.get("signals", []) and m.get("official_endpoints")))}
+                 or ("OFFICIAL_ENDPOINT" in m.get("signals", []) and m.get("official_endpoints"))
+                 or weak_diagnostic(m))}
     daily=bool(manifest.get("cycle_key")) and not pilot
     targets={row["host"]:dict(row) for row in manifest["targets"]}
     if daily:
