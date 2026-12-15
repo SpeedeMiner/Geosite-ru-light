@@ -1,10 +1,9 @@
-import json
+import subprocess
 from pathlib import Path
 import tempfile
 import unittest
-from unittest.mock import patch
 
-from build_geosite_srs import CHECKSUM, build, parse_dat, verify_assets
+from build_geosite_srs import CHECKSUM, parse_dat, verify_assets
 
 
 def varint(value):
@@ -43,6 +42,14 @@ IDN_RULES = {
 
 
 class GeoSiteSrsTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        tmp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(tmp.cleanup)
+        cls.delta = Path(tmp.name) / "geosite-delta"
+        subprocess.run(["go", "-C", Path(__file__).resolve().parents[1], "build", "-o",
+                        cls.delta, "./tools/geosite-delta"], check=True, timeout=120)
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -50,6 +57,21 @@ class GeoSiteSrsTest(unittest.TestCase):
         self.dat = self.root / "test.dat"
         self.dat.write_bytes(FIXTURE)
         self.out = self.root / "out"
+        self.compiler = self.root / "sing-box"
+        self.compiler.write_text('''#!/bin/sh
+set -eu
+[ "$1" = rule-set ]
+cp "$5" "$4"
+''')
+        self.compiler.chmod(0o700)
+
+    def build_fixture(self, output=None):
+        result = subprocess.run([self.delta, "srs-build", "--dat", self.dat,
+                                 "--sing-box", self.compiler, "--output-dir", output or self.out,
+                                 "--compare-sequential"], capture_output=True, text=True, timeout=60)
+        if result.returncode:
+            raise ValueError(result.stderr)
+        self.assertIn("FORMAT_EQUIVALENT", result.stdout)
 
     def test_parse_preserves_exact_and_suffix_types_in_separate_categories(self):
         self.assertEqual(parse_dat(self.dat), {
@@ -74,18 +96,8 @@ class GeoSiteSrsTest(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     parse_dat(self.dat)
 
-    @staticmethod
-    def fake_compiler(cmd, check, timeout=None):
-        source, output = cmd[-1], cmd[-2]
-        data = json.loads(source.read_text())
-        if cmd[2] == "decompile":
-            data["rules"][0] = {key: value[0] if len(value) == 1 else value[::-1]
-                                for key, value in data["rules"][0].items()}
-        output.write_text(json.dumps(data))
-
     def test_roundtrip_checksum_and_unexpected_assets(self):
-        with patch("build_geosite_srs.subprocess.run", side_effect=self.fake_compiler):
-            build(parse_dat(self.dat), "sing-box", self.out)
+        self.build_fixture()
         verify_assets(self.out, NAMES)
         (self.out / "geosite_UNUSED.srs").write_bytes(b"unexpected")
         with self.assertRaisesRegex(ValueError, "files do not match"):
@@ -106,8 +118,7 @@ class GeoSiteSrsTest(unittest.TestCase):
         for host in ("a.api.xn--bcher-kva.example", "xn--bcher-kva.example",
                      "prefixxn--e1afmkfd.example", "xn--e1afmkfd.example.org"):
             self.assertFalse(matches(host, rules), host)
-        with patch("build_geosite_srs.subprocess.run", side_effect=self.fake_compiler):
-            build(categories, "sing-box", self.out)
+        self.build_fixture()
         verify_assets(self.out, ["geosite_BLOCK.srs", "geosite_RU.srs"])
 
     def test_incorrect_offline_archive_fails_before_extraction(self):
@@ -123,20 +134,18 @@ class GeoSiteSrsTest(unittest.TestCase):
         self.assertFalse(self.out.exists())
 
     def test_exact_to_suffix_widening_blocks_all_output(self):
-        def widen(cmd, check, timeout=None):
-            self.fake_compiler(cmd, check)
-            if cmd[2] == "decompile" and cmd[-1].name == "geosite_RU.srs":
-                target = cmd[-2]
-                data = json.loads(target.read_text())
-                rule = data["rules"][0]
-                rule["domain_suffix"] = [rule["domain_suffix"], rule.pop("domain")]
-                target.write_text(json.dumps(data))
-
-        with patch("build_geosite_srs.subprocess.run", side_effect=widen):
+        self.build_fixture()
+        old = {p.name: p.read_bytes() for p in self.out.iterdir()}
+        with self.compiler.open("a") as f:
+            f.write('''if [ "$2" = decompile ] && [ "${5##*/}" = geosite_RU.srs ]; then
+  printf '%s\\n' '{"version":1,"rules":[{"domain_suffix":["xn--p1ai","allowed.example.org"]}]}' > "$4"
+fi
+''')
+        for dest in (self.out, self.root / "fresh"):
             with self.assertRaisesRegex(ValueError, "changed match types"):
-                build(parse_dat(self.dat), "sing-box", self.out)
-        self.assertFalse((self.out / CHECKSUM).exists())
-        self.assertEqual(list(self.out.iterdir()), [])
+                self.build_fixture(dest)
+        self.assertEqual({p.name: p.read_bytes() for p in self.out.iterdir()}, old)
+        self.assertEqual(list((self.root / "fresh").iterdir()), [])
 
 
 if __name__ == "__main__":

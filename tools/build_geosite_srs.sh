@@ -17,4 +17,5 @@ else
 fi
 printf '%s  %s\n' "$digest" "$compiler_dir/$archive" | sha256sum --check --strict
 tar -xzf "$compiler_dir/$archive" -C "$compiler_dir" "sing-box-${version}-linux-amd64/sing-box"
-python3 "$root/tools/build_geosite_srs.py" build --sing-box "$compiler_dir/sing-box-${version}-linux-amd64/sing-box" "$@"
+go -C "$root" build -o "$compiler_dir/geosite-delta" ./tools/geosite-delta
+"$compiler_dir/geosite-delta" srs-build --sing-box "$compiler_dir/sing-box-${version}-linux-amd64/sing-box" "$@"

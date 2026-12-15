@@ -1,19 +1,14 @@
 #!/usr/bin/env python3
-"""Export the validated GeoSite Light DAT as one sing-box rule-set per category."""
+"""Compatibility build CLI and strict DAT/asset readers for remaining Python consumers."""
 
 import argparse
 import hashlib
-import json
-import os
 from pathlib import Path
 import re
 import subprocess
 import tempfile
 
-from geosite_format_parallel import compile_categories, COMPILER_TIMEOUT, MAX_WORKERS
-
-
-VERSION = 1
+MAX_WORKERS = 4
 CHECKSUM = "geosite_srs.sha256sum"
 CATEGORY = re.compile(r"[A-Z0-9]+(?:-[A-Z0-9]+)*")
 DOMAIN_FIELDS = {2: "domain_suffix", 3: "domain"}  # RootDomain and Full
@@ -87,41 +82,6 @@ def srs_name(category):
     return f"geosite_{category}.srs"
 
 
-def compile_and_check(compiler, work, category, expected):
-    name = srs_name(category)
-    binary = work / name
-    source = work / "source.json"
-    decoded = work / "decompiled.json"
-    source.write_text(json.dumps({"version": VERSION, "rules": [expected]}) + "\n",
-                      encoding="utf-8")
-    subprocess.run([compiler, "rule-set", "compile", "-o", binary, source], check=True, timeout=COMPILER_TIMEOUT)
-    if not binary.is_file() or not binary.stat().st_size:
-        raise ValueError(f"empty or missing binary {name}")
-    subprocess.run([compiler, "rule-set", "decompile", "-o", decoded, binary], check=True, timeout=COMPILER_TIMEOUT)
-    doc = json.loads(decoded.read_text(encoding="utf-8"))
-    decoded.unlink()
-    rules = doc.get("rules")
-    if doc.get("version") != VERSION or not isinstance(rules, list) or len(rules) != 1:
-        raise ValueError(f"{name}: unexpected rule-set structure")
-    rule = rules[0]
-    if not isinstance(rule, dict) or set(rule) != set(expected):
-        raise ValueError(f"{name}: changed match types")
-    for field, hosts in expected.items():
-        observed = rule[field]
-        # sing-box serializes a one-element list as a JSON string.
-        if isinstance(observed, str):
-            observed = [observed]
-        if not isinstance(observed, list) or sorted(observed) != hosts:
-            raise ValueError(f"{name}: {field} changed after decompilation")
-    if category == "RU" and os.environ.get("GEOSITE_ROUTING_ASSERTIONS"):
-        from routing_assertions import check
-        observed = {field: [hosts] if isinstance(hosts, str) else hosts
-                    for field, hosts in rule.items()}
-        check(os.environ["GEOSITE_ROUTING_ASSERTIONS"], observed, name)
-    print(f"{name}: {len(expected.get('domain', []))} exact, "
-          f"{len(expected.get('domain_suffix', []))} suffix")
-
-
 def sha256(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
@@ -142,18 +102,16 @@ def verify_assets(folder, names):
         raise ValueError("SRS checksum manifest does not match exported files")
 
 
-def build(categories, compiler, output, *, workers=2, compare_sequential=False):
-    output.mkdir(parents=True, exist_ok=True)
-    names = [srs_name(category) for category in sorted(categories)]
-    unexpected = {path.name for path in output.glob("geosite_*.srs")} - set(names)
-    if unexpected:
-        raise ValueError(f"use a clean output directory, found stale rule-sets: {sorted(unexpected)}")
-    with tempfile.TemporaryDirectory(prefix=".geosite-srs-", dir=output) as tmp:
-        work = Path(tmp)
-        compile_categories(categories, compiler, work, compile_and_check, srs_name, workers=workers, compare_sequential=compare_sequential)
-        (work / CHECKSUM).write_text("".join(checksum_lines(work, names)), encoding="ascii")
-        for name in [*names, CHECKSUM]:
-            (work / name).replace(output / name)
+def build_with_go(args):
+    root = Path(__file__).resolve().parents[1]
+    with tempfile.TemporaryDirectory(prefix="geosite-srs-cli-") as tmp:
+        binary = Path(tmp) / "geosite-delta"
+        subprocess.run(["go", "-C", root, "build", "-o", binary, "./tools/geosite-delta"], check=True)
+        command = [binary, "srs-build", "--dat", args.dat, "--sing-box", args.sing_box,
+                   "--output-dir", args.output_dir, "--workers", str(args.workers)]
+        if args.compare_sequential:
+            command.append("--compare-sequential")
+        subprocess.run(command, check=True)
 
 
 def main():
@@ -166,10 +124,10 @@ def main():
     parser.add_argument("--compare-sequential", action="store_true")
     args = parser.parse_args()
     try:
-        categories = parse_dat(args.dat)
         if args.mode == "build":
-            build(categories, args.sing_box, args.output_dir, workers=args.workers, compare_sequential=args.compare_sequential)
+            build_with_go(args)
         else:
+            categories = parse_dat(args.dat)
             names = [srs_name(category) for category in sorted(categories)]
             verify_assets(args.output_dir, names)
             print(*names, CHECKSUM, sep="\n")

@@ -106,6 +106,9 @@ def one(work,env,filter_bin,delta_bin,rolling,floor,sing,mihomo):
     }
     # Historical baseline worktrees still have the Python exporter. Time the
     # prebuilt Go exporter on migrated revisions, not compilation of the CLI.
+    if (work / "tools/geosite-delta/srs.go").is_file():
+        commands["srs"] = [str(delta_bin), "srs-build", "--dat", dat,
+                           "--sing-box", str(sing), "--output-dir", "srs"]
     if (work / "tools/geosite-delta/mrs.go").is_file():
         commands["mrs"] = [str(delta_bin), "mrs-build", "--dat", dat,
                            "--mihomo", str(mihomo), "--output-dir", "mrs"]

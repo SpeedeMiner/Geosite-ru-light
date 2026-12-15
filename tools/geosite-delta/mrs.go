@@ -240,6 +240,11 @@ func compileMRS(compiler, work, category string, expected rules) error {
 }
 
 func buildMRS(categories map[string]rules, compiler, output string, workers int, compare bool) error {
+	return buildFormat(categories, compiler, output, workers, compare, ".mrs", mrsChecksum, compileMRS)
+}
+
+func buildFormat(categories map[string]rules, compiler, output string, workers int, compare bool, extension, manifest string, compile func(string, string, string, rules) error) error {
+	nameFor := func(category string) string { return "geosite_" + category + extension }
 	if workers < 1 || workers > 4 {
 		return fmt.Errorf("format workers must be in 1..4")
 	}
@@ -253,7 +258,7 @@ func buildMRS(categories map[string]rules, compiler, output string, workers int,
 			return fmt.Errorf("invalid format category")
 		}
 		names = append(names, category)
-		allowed[mrsName(category)] = true
+		allowed[nameFor(category)] = true
 	}
 	if len(names) == 0 {
 		return fmt.Errorf("invalid format category")
@@ -264,11 +269,11 @@ func buildMRS(categories map[string]rules, compiler, output string, workers int,
 		return err
 	}
 	for _, entry := range existing {
-		if strings.HasPrefix(entry.Name(), "geosite_") && strings.HasSuffix(entry.Name(), ".mrs") && !allowed[entry.Name()] {
+		if strings.HasPrefix(entry.Name(), "geosite_") && strings.HasSuffix(entry.Name(), extension) && !allowed[entry.Name()] {
 			return fmt.Errorf("use a clean output directory, found stale rule-set: %s", entry.Name())
 		}
 	}
-	work, err := os.MkdirTemp(output, ".geosite-mrs-")
+	work, err := os.MkdirTemp(output, ".geosite-"+extension[1:]+"-")
 	if err != nil {
 		return err
 	}
@@ -289,7 +294,7 @@ func buildMRS(categories map[string]rules, compiler, output string, workers int,
 					dir := filepath.Join(base, category)
 					e := os.Mkdir(dir, 0755)
 					if e == nil {
-						e = compileMRS(compiler, dir, category, categories[category])
+						e = compile(compiler, dir, category, categories[category])
 					}
 					failures[j] = e
 				}
@@ -319,7 +324,7 @@ func buildMRS(categories map[string]rules, compiler, output string, workers int,
 			return err
 		}
 		for _, category := range names {
-			name := mrsName(category)
+			name := nameFor(category)
 			first, e := formatBinary(filepath.Join(work, "primary", category, name))
 			if e != nil {
 				return e
@@ -336,7 +341,7 @@ func buildMRS(categories map[string]rules, compiler, output string, workers int,
 	}
 	var checksum strings.Builder
 	for _, category := range names {
-		name := mrsName(category)
+		name := nameFor(category)
 		path := filepath.Join(work, "primary", category, name)
 		data, err := formatBinary(path)
 		if err != nil {
@@ -344,17 +349,17 @@ func buildMRS(categories map[string]rules, compiler, output string, workers int,
 		}
 		fmt.Fprintf(&checksum, "%x  %s\n", sha256.Sum256(data), name)
 	}
-	if err = os.WriteFile(filepath.Join(work, mrsChecksum), []byte(checksum.String()), 0644); err != nil {
+	if err = os.WriteFile(filepath.Join(work, manifest), []byte(checksum.String()), 0644); err != nil {
 		return err
 	}
 	// No final output is touched until every compiler and round-trip check passes.
 	for _, category := range names {
-		name := mrsName(category)
+		name := nameFor(category)
 		if err = os.Rename(filepath.Join(work, "primary", category, name), filepath.Join(output, name)); err != nil {
 			return err
 		}
 	}
-	return os.Rename(filepath.Join(work, mrsChecksum), filepath.Join(output, mrsChecksum))
+	return os.Rename(filepath.Join(work, manifest), filepath.Join(output, manifest))
 }
 
 func mrsCommand(args []string) error {

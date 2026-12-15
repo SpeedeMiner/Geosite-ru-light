@@ -6,9 +6,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 
-from geosite_format_parallel import MAX_WORKERS
-
-from build_geosite_srs import parse_dat, sha256
+from build_geosite_srs import MAX_WORKERS, parse_dat, sha256
 
 
 CHECKSUM = "geosite_mrs.sha256sum"
