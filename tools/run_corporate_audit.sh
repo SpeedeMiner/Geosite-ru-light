@@ -57,9 +57,8 @@ timeout 210s python3 tools/discover_corporate_domains.py \
 
 PYTHONPATH=tools python3 - <<'PYCODE'
 import json
-from collections import Counter
 from augment_weekly_vpn_plan import core_snapshot
-from build_domain_research_queue import corporate_candidates
+from build_domain_research_queue import corporate_candidates, corporate_admission_summary
 from discover_corporate_domains import read_policy
 from pathlib import Path
 
@@ -70,11 +69,7 @@ if proof is None:
     raise ValueError("missing corporate CORE proof")
 queue = corporate_candidates(Path("geosite_RU_discovery_review_queue.tsv"),
                              core_snapshot=proof, policy=read_policy(Path("policy.tsv")))
-if any(not item["reasons"] for item in queue.values()):
-    raise ValueError("empty reasons in admitted corporate queue")
-reason_counts = Counter(reason for item in queue.values() for reason in item["reasons"])
-print("CORPORATE_RESEARCH_ADMISSION " + json.dumps({"accepted":len(queue),
-    "reasons":dict(reason_counts), "empty_reasons":0}, sort_keys=True))
+print("CORPORATE_RESEARCH_ADMISSION " + json.dumps(corporate_admission_summary(queue), sort_keys=True))
 print("CORPORATE_COLLECTION_STATUS " + json.dumps({"state":state,
     "covered_dns_skipped":status["covered_dns_skipped"],
     "compact_roots_skipped":status["compact_roots_skipped"],
