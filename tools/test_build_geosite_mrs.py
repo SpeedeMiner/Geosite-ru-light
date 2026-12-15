@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 from build_geosite_mrs import CHECKSUM, build, check_round_trip, rule_lines, verify_assets
 from build_geosite_srs import parse_dat
-from test_build_geosite_srs import FIXTURE, NAMES as SRS_NAMES
+from test_build_geosite_srs import FIXTURE, IDN_FIXTURE, IDN_RULES, NAMES as SRS_NAMES
 
 
 NAMES = [Path(name).with_suffix(".mrs").name for name in SRS_NAMES]
@@ -107,6 +107,14 @@ class GeoSiteMrsTest(unittest.TestCase):
                 build(self.categories, "mihomo", self.root / "fresh")
         self.assertEqual({p.name: p.read_bytes() for p in self.out.iterdir()}, old)
         self.assertEqual(list((self.root / "fresh").iterdir()), [])
+
+    def test_idn_outside_compact_roots_roundtrip(self):
+        self.dat.write_bytes(IDN_FIXTURE)
+        categories = parse_dat(self.dat)
+        self.assertEqual(categories, IDN_RULES)
+        with patch("build_geosite_mrs.subprocess.run", side_effect=self.fake_mihomo):
+            build(categories, "mihomo", self.out)
+        verify_assets(self.out, ["geosite_BLOCK.mrs", "geosite_RU.mrs"])
 
     def test_incorrect_archive_fails_before_decompression(self):
         archive = self.root / "mihomo.gz"

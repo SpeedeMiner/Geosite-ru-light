@@ -32,6 +32,14 @@ FIXTURE = (
     + site("GOOGLE-PLAY", [(2, "play.example.com", b"")])
 )
 NAMES = ["geosite_BLOCK.srs", "geosite_GOOGLE-PLAY.srs", "geosite_RU.srs"]
+IDN_FIXTURE = (
+    site("RU", [(2, "xn--e1afmkfd.example", b""), (3, "api.xn--bcher-kva.example", b"")])
+    + site("BLOCK", [(3, "xn--fsqu00a.example", b"")])
+)
+IDN_RULES = {
+    "RU": {"domain": ["api.xn--bcher-kva.example"], "domain_suffix": ["xn--e1afmkfd.example"]},
+    "BLOCK": {"domain": ["xn--fsqu00a.example"]},
+}
 
 
 class GeoSiteSrsTest(unittest.TestCase):
@@ -86,6 +94,21 @@ class GeoSiteSrsTest(unittest.TestCase):
         (self.out / "geosite_BLOCK.srs").write_bytes(b"tampered")
         with self.assertRaisesRegex(ValueError, "checksum manifest"):
             verify_assets(self.out, NAMES)
+
+    def test_idn_outside_compact_roots_roundtrip(self):
+        from routing_assertions import matches
+        self.dat.write_bytes(IDN_FIXTURE)
+        categories = parse_dat(self.dat)
+        self.assertEqual(categories, IDN_RULES)
+        rules = categories["RU"]
+        for host in ("api.xn--bcher-kva.example", "xn--e1afmkfd.example", "a.xn--e1afmkfd.example"):
+            self.assertTrue(matches(host, rules), host)
+        for host in ("a.api.xn--bcher-kva.example", "xn--bcher-kva.example",
+                     "prefixxn--e1afmkfd.example", "xn--e1afmkfd.example.org"):
+            self.assertFalse(matches(host, rules), host)
+        with patch("build_geosite_srs.subprocess.run", side_effect=self.fake_compiler):
+            build(categories, "sing-box", self.out)
+        verify_assets(self.out, ["geosite_BLOCK.srs", "geosite_RU.srs"])
 
     def test_incorrect_offline_archive_fails_before_extraction(self):
         import subprocess
