@@ -72,6 +72,11 @@ class CorporateQueueTest(unittest.TestCase):
             self.assertEqual(first["targets"],restored["targets"])
             self.assertEqual(restored["research_queue"][host]["first_seen_at"],new[host]["first_seen_at"])
             self.assertEqual(restored["research_queue"][host]["official_observation"],new[host]["official_observation"])
+            retained={"domains":{},"research_queue":first["research_queue"]}
+            self.assertEqual(augment({"targets":[]},cats,{},set(),retained,{},manual_holds={host})["research_queue"],{})
+            from retired_domains import proposal
+            registry={"schema_version":1,"domains":{host:proposal(host,"full:"+host,"2026-12-09","a"*64,["local/ru.txt"])}}
+            self.assertEqual(augment({"targets":[]},cats,{},set(),retained,{},retirement_registry=registry)["research_queue"],{})
             # A validated document is not allowed to overwrite an existing
             # typed external target or manufacture corporate SAN evidence.
             existing=dict(host=host,cohort="weekly_delta",type="domain",rule=host,

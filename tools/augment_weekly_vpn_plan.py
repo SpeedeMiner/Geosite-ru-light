@@ -161,8 +161,14 @@ def augment(manifest,categories,reviews,excluded,state,new,*,fresh=False,pilot=F
         return matches(host,ru)
     # Rebuild the backlog in stable order, even when a host appears in
     # base_candidates or was reintroduced by the current discovery feed.
+    # Reapply the current official Level0 policy to retained reasonless
+    # documentation records too, including newly retired names and HOLDs.
+    from fetch_official_endpoints import level0
+    official_bans=excluded | {h for h,row in (retirement_registry or {}).get("domains",{}).items()
+                               if row["status"]=="retired"}
     queue={h:queue[h] for h in sorted(queue)
-           if h not in archive and not blocked(h) and not covered(h)}
+           if h not in archive and not blocked(h) and not covered(h)
+           and (queue[h]["reasons"] or level0(h,categories,reviews,official_bans,manual_holds) is None)}
     if len(queue)>MAX_QUEUE:
         raise ValueError("research backlog cap; review before expanding")
     exact=set(ru.get("domain",[]))
