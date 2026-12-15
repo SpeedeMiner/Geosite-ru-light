@@ -212,7 +212,7 @@
     }
   },
   "encoding": "core-snapshot-sha256-v1",
-  "logical_sha256": "2fd253d30c51e622c30f0d4d5a9f835a905b94bd3823e58e9690ce86be413ae3",
+  "logical_sha256": "cd739db1b39aab4a19e89647369f704e61f8e793043482d76b7de50015ad7141",
   "schema_version": 3,
   "state": {
     "daily_plan": {
@@ -37862,7 +37862,7 @@
         "first_seen_at": "2026-12-15T13:28:15.679738+00:00",
         "first_seen_quality": "observed",
         "first_source": "official_endpoints",
-        "last_seen_at": "2026-12-15T13:28:15.679738+00:00",
+        "last_seen_at": "2026-12-15T14:00:37.044349+00:00",
         "official_endpoints": [
           {
             "content_sha256": "f4b1f0bd73c8d55db3cd13ce8d76f4b902d5ed5625acf0a6740447de81c9854b",
@@ -37875,7 +37875,7 @@
           "event": "workflow_dispatch",
           "rolling_sha256": "f1cfbf91464c06d426624d82223efcb497a549f1dd9575cccfdd0bd5579d951a",
           "source_attempt": "1",
-          "source_run": "49550249161",
+          "source_run": "49556563568",
           "source_sha": "3df30765b5b1b745431f9a6afecc4eb63f7800ed"
         },
         "reasons": [],
@@ -37891,7 +37891,7 @@
         "first_seen_at": "2026-12-15T13:28:15.661881+00:00",
         "first_seen_quality": "observed",
         "first_source": "corporate_audit",
-        "last_seen_at": "2026-12-15T13:28:15.661881+00:00",
+        "last_seen_at": "2026-12-15T14:00:37.027255+00:00",
         "reasons": [],
         "seeds": [],
         "signals": [
@@ -37905,7 +37905,7 @@
         "first_seen_at": "2026-12-15T13:28:15.661881+00:00",
         "first_seen_quality": "observed",
         "first_source": "corporate_audit",
-        "last_seen_at": "2026-12-15T13:28:15.661881+00:00",
+        "last_seen_at": "2026-12-15T14:00:37.027255+00:00",
         "reasons": [],
         "seeds": [],
         "signals": [
@@ -37916,7 +37916,7 @@
         "first_seen_at": "2026-12-15T13:28:15.679738+00:00",
         "first_seen_quality": "observed",
         "first_source": "official_endpoints",
-        "last_seen_at": "2026-12-15T13:28:15.679738+00:00",
+        "last_seen_at": "2026-12-15T14:00:37.044349+00:00",
         "official_endpoints": [
           {
             "content_sha256": "f4b1f0bd73c8d55db3cd13ce8d76f4b902d5ed5625acf0a6740447de81c9854b",
@@ -37929,7 +37929,7 @@
           "event": "workflow_dispatch",
           "rolling_sha256": "f1cfbf91464c06d426624d82223efcb497a549f1dd9575cccfdd0bd5579d951a",
           "source_attempt": "1",
-          "source_run": "49550249161",
+          "source_run": "49556563568",
           "source_sha": "3df30765b5b1b745431f9a6afecc4eb63f7800ed"
         },
         "reasons": [],
@@ -37942,7 +37942,7 @@
         "first_seen_at": "2026-12-15T13:28:15.679738+00:00",
         "first_seen_quality": "observed",
         "first_source": "official_endpoints",
-        "last_seen_at": "2026-12-15T13:28:15.679738+00:00",
+        "last_seen_at": "2026-12-15T14:00:37.044349+00:00",
         "official_endpoints": [
           {
             "content_sha256": "f4b1f0bd73c8d55db3cd13ce8d76f4b902d5ed5625acf0a6740447de81c9854b",
@@ -37955,7 +37955,7 @@
           "event": "workflow_dispatch",
           "rolling_sha256": "f1cfbf91464c06d426624d82223efcb497a549f1dd9575cccfdd0bd5579d951a",
           "source_attempt": "1",
-          "source_run": "49550249161",
+          "source_run": "49556563568",
           "source_sha": "3df30765b5b1b745431f9a6afecc4eb63f7800ed"
         },
         "reasons": [],
