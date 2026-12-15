@@ -14,9 +14,9 @@ fetch() {
   curl -fsSL --retry 1 --connect-timeout 12 --max-time 30 --max-filesize 2097152 "$1" -o "$2"
 }
 rm -f geosite_RU_geoip_upstream.json
-python3 tools/fetch_geoip_corporate.py "$tmp" geosite_RU_geoip_upstream.json
-cp "$tmp/core.txt" core.txt
-cp "$tmp/policy.tsv" policy.tsv
+go build -o "$tmp/fetch-geoip-corporate" ./tools/fetch-geoip-corporate
+"$tmp/fetch-geoip-corporate" "$tmp" geosite_RU_geoip_upstream.json
+cp "$tmp"/{core.txt,policy.tsv,company-asns.txt,company-manifest.tsv,company-prefixes.txt} .
 
 go build -o "$tmp/geosite-delta" ./tools/geosite-delta
 inventory=()

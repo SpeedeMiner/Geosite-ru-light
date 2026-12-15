@@ -1670,6 +1670,9 @@ jobs:
             geosite_RU_geoip_upstream.json
             core.txt
             policy.tsv
+            company-asns.txt
+            company-manifest.tsv
+            company-prefixes.txt
             data/corporate_discovery_seeds.tsv
 
   post-publish:
