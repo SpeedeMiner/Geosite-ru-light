@@ -1,5 +1,6 @@
 """Validate and materialize reviewed GeoSite inputs from pinned URLs or local bytes."""
 import json
+from functools import lru_cache
 import os
 from pathlib import Path
 import re
@@ -7,7 +8,6 @@ import shutil
 import sys
 import subprocess
 import tempfile
-from urllib.parse import urlsplit
 
 from fetch_geosite_sources import (Source, sources, diagnostic, transfer_reason,
                                    public_http_status, TransferError, SnapshotMissing, SnapshotIntegrityError)
@@ -33,51 +33,25 @@ def check_snapshot(row, condition, reason, message):
         raise SnapshotIntegrityError(row, reason, message)
 
 
+@lru_cache(maxsize=1)
+def locked_cli():
+    # Reuse one compiled binary within each Python compatibility process.
+    root = Path(__file__).resolve().parents[1]
+    tmp = tempfile.TemporaryDirectory(prefix="geosite-locked-cli-")
+    binary = Path(tmp.name) / "geosite-delta"
+    subprocess.run(["go", "-C", root, "build", "-mod=readonly", "-o", binary,
+                    "./tools/geosite-delta"], check=True)
+    return tmp, binary
+
+
 def read_lock(path=LOCK):
-    lock = json.loads(path.read_text())
-    require(isinstance(lock, dict) and lock.get("schema") == 1, "unsupported input lock")
-    tree = lock["domain_list_community"]
-    require(tree["repository"] == "v2fly/domain-list-community" and
-            re.fullmatch(r"[0-9a-f]{40}", tree["revision"]), "invalid v2fly revision")
-    tree_hash = tree.get("archive_tree_sha256")
-    require(tree_hash is None or re.fullmatch(r"[0-9a-f]{64}", tree_hash),
-            "invalid v2fly archive fingerprint")
-    rows = lock["sources"]
-    require(isinstance(rows, list) and rows, "empty input lock")
-    names, outputs = set(), set()
-    for row in rows:
-        name, output = row["name"], row["output"]
-        require(re.fullmatch(r"[a-z0-9-]+", name) and name not in names, "invalid or duplicate source")
-        require(re.fullmatch(r"[a-z0-9][a-z0-9.-]+\.(dat|txt)", output) and
-                output not in outputs, "invalid or duplicate output")
-        names.add(name)
-        outputs.add(output)
-        size, sha, repo, rev = (row[x] for x in ("size", "sha256", "repository", "revision"))
-        require(type(size) is int and 0 < size <= MAX_SIZE and re.fullmatch(r"[0-9a-f]{64}", sha),
-                f"{name}: invalid size or SHA-256")
-        require(re.fullmatch(r"[\w.-]+/[\w.-]+", repo, flags=re.ASCII) and
-                re.fullmatch(r"[0-9a-f]{40}", rev), f"{name}: invalid repository or revision")
-        url = urlsplit(row["url"])
-        require(url.scheme == "https" and not url.query and not url.fragment,
-                f"{name}: invalid input URL")
-        asset = row["asset"]
-        if asset is None:
-            prefix = f"/{repo}/{rev}/"
-            require(url.netloc == "raw.githubusercontent.com" and url.path.startswith(prefix),
-                    f"{name}: raw URL must use the locked commit")
-            tail = url.path.removeprefix(prefix)
-            require(all(re.fullmatch(r"[a-zA-Z0-9_.-]+", p) and p not in {".", ".."}
-                        for p in tail.split("/")), f"{name}: invalid raw path")
-        else:
-            require(type(asset["id"]) is int and asset["id"] > 0 and
-                    asset["size"] == size and asset["digest"] == "sha256:" + sha and
-                    re.fullmatch(r"[\w.-]+", asset["tag"], flags=re.ASCII),
-                    f"{name}: invalid release asset metadata")
-            prefix = f"/{repo}/releases/download/{asset['tag']}/"
-            require(url.netloc == "github.com" and url.path.startswith(prefix) and
-                    re.fullmatch(r"[a-zA-Z0-9_.-]+\.(dat|txt)", url.path.removeprefix(prefix)),
-                    f"{name}: invalid numbered release asset URL")
-    return lock
+    raw = path.read_bytes()
+    result = subprocess.run([locked_cli()[1], "lock-validate"], input=raw,
+                            stderr=subprocess.PIPE)
+    require(result.returncode == 0, result.stderr.decode().strip())
+    # Keep the original field order and Python value types for existing
+    # provenance and CAS consumers until their migration.
+    return json.loads(raw)
 
 
 def verify_tree(lock, tree=Path("domain-list-community")):
@@ -99,13 +73,9 @@ def materialize(lock, inputs, snapshot=None, report=REPORT, *, method=None):
                                 SHA256=r["sha256"], Size=r["size"]) for r in lock["sources"]],
                   Snapshot=str(snapshot) if snapshot is not None else "", Method=method or "",
                   Report=str(report), ReportJSON=json.dumps(lock, indent=2) + "\n")
-    root = Path(__file__).resolve().parents[1]
-    with tempfile.TemporaryDirectory(prefix="geosite-locked-cli-") as tmp:
-        binary = Path(tmp) / "geosite-delta"
-        subprocess.run(["go", "-C", root, "build", "-o", binary, "./tools/geosite-delta"], check=True)
-        result = subprocess.run([binary, "locked-materialize"], input=json.dumps(config),
-                                text=True, stderr=subprocess.PIPE)
-        require(result.returncode == 0, result.stderr.strip())
+    result = subprocess.run([locked_cli()[1], "locked-materialize"], input=json.dumps(config),
+                            text=True, stderr=subprocess.PIPE)
+    require(result.returncode == 0, result.stderr.strip())
 
 
 def reviewed_tree_revision(mode, tree=Path("domain-list-community")):

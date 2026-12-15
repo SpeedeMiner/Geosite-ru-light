@@ -60,21 +60,6 @@ class InputLockTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "duplicate"):
             self.parse()
 
-    def test_rejects_mutable_raw_ref_and_traversal(self):
-        for path in ("main/data.txt", self.commit + "/../data.txt", self.commit + "/%2e%2e/data.txt"):
-            self.row["url"] = "https://raw.githubusercontent.com/Owner/Repo/" + path
-            with self.assertRaisesRegex(ValueError, "raw"):
-                self.parse()
-
-    def test_rejects_release_asset_with_wrong_digest(self):
-        self.row["url"] = "https://github.com/Owner/Repo/releases/download/v1/data.txt"
-        self.row["asset"] = {"tag": "v1", "id": 1, "size": len(self.payload),
-                             "digest": "sha256:" + self.sha}
-        self.parse()
-        self.row["asset"]["digest"] = "sha256:" + "0" * 64
-        with self.assertRaisesRegex(ValueError, "release asset metadata"):
-            self.parse()
-
     def test_rejects_modified_tree_and_untracked_data(self):
         tree = self.root / "v2fly"
         tree.mkdir()

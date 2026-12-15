@@ -12,6 +12,7 @@ on:
       - "tools/propose_geosite_input_lock.py"
       - "tools/test_propose_geosite_input_lock.py"
       - "tools/locked_geosite_inputs.py"
+      - "tools/geosite-delta/input_lock*.go"
       - "tools/github_release_cas.py"
       - "data/geosite-inputs.lock.json"
 
@@ -31,6 +32,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
       - name: Offline proposal regression tests
         run: python3 -m unittest discover -s tools -p 'test_propose_geosite_input_lock.py' -v
       - name: Checkout v2fly observation
