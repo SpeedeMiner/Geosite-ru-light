@@ -212,7 +212,7 @@
     }
   },
   "encoding": "core-snapshot-sha256-v1",
-  "logical_sha256": "cd739db1b39aab4a19e89647369f704e61f8e793043482d76b7de50015ad7141",
+  "logical_sha256": "5fb2db373db53bf3e9369e4b2586a3a256236e60d001fade55f43d36a7c353ae",
   "schema_version": 3,
   "state": {
     "daily_plan": {
@@ -37862,7 +37862,7 @@
         "first_seen_at": "2026-12-15T13:28:15.679738+00:00",
         "first_seen_quality": "observed",
         "first_source": "official_endpoints",
-        "last_seen_at": "2026-12-15T14:00:37.044349+00:00",
+        "last_seen_at": "2026-12-15T18:06:04.842344+00:00",
         "official_endpoints": [
           {
             "content_sha256": "f4b1f0bd73c8d55db3cd13ce8d76f4b902d5ed5625acf0a6740447de81c9854b",
@@ -37872,11 +37872,11 @@
           }
         ],
         "official_observation": {
-          "event": "workflow_dispatch",
+          "event": "schedule",
           "rolling_sha256": "f1cfbf91464c06d426624d82223efcb497a549f1dd9575cccfdd0bd5579d951a",
           "source_attempt": "1",
-          "source_run": "49556563568",
-          "source_sha": "3df30765b5b1b745431f9a6afecc4eb63f7800ed"
+          "source_run": "49609399266",
+          "source_sha": "0251f97d70903c98dd7d88b9987bdb1dbb46bf95"
         },
         "reasons": [],
         "seeds": [],
@@ -37891,7 +37891,7 @@
         "first_seen_at": "2026-12-15T13:28:15.661881+00:00",
         "first_seen_quality": "observed",
         "first_source": "corporate_audit",
-        "last_seen_at": "2026-12-15T14:00:37.027255+00:00",
+        "last_seen_at": "2026-12-15T18:06:04.829397+00:00",
         "reasons": [],
         "seeds": [],
         "signals": [
@@ -37905,7 +37905,7 @@
         "first_seen_at": "2026-12-15T13:28:15.661881+00:00",
         "first_seen_quality": "observed",
         "first_source": "corporate_audit",
-        "last_seen_at": "2026-12-15T14:00:37.027255+00:00",
+        "last_seen_at": "2026-12-15T18:06:04.829397+00:00",
         "reasons": [],
         "seeds": [],
         "signals": [
@@ -37916,7 +37916,7 @@
         "first_seen_at": "2026-12-15T13:28:15.679738+00:00",
         "first_seen_quality": "observed",
         "first_source": "official_endpoints",
-        "last_seen_at": "2026-12-15T14:00:37.044349+00:00",
+        "last_seen_at": "2026-12-15T18:06:04.842344+00:00",
         "official_endpoints": [
           {
             "content_sha256": "f4b1f0bd73c8d55db3cd13ce8d76f4b902d5ed5625acf0a6740447de81c9854b",
@@ -37926,11 +37926,11 @@
           }
         ],
         "official_observation": {
-          "event": "workflow_dispatch",
+          "event": "schedule",
           "rolling_sha256": "f1cfbf91464c06d426624d82223efcb497a549f1dd9575cccfdd0bd5579d951a",
           "source_attempt": "1",
-          "source_run": "49556563568",
-          "source_sha": "3df30765b5b1b745431f9a6afecc4eb63f7800ed"
+          "source_run": "49609399266",
+          "source_sha": "0251f97d70903c98dd7d88b9987bdb1dbb46bf95"
         },
         "reasons": [],
         "seeds": [],
@@ -37942,7 +37942,7 @@
         "first_seen_at": "2026-12-15T13:28:15.679738+00:00",
         "first_seen_quality": "observed",
         "first_source": "official_endpoints",
-        "last_seen_at": "2026-12-15T14:00:37.044349+00:00",
+        "last_seen_at": "2026-12-15T18:06:04.842344+00:00",
         "official_endpoints": [
           {
             "content_sha256": "f4b1f0bd73c8d55db3cd13ce8d76f4b902d5ed5625acf0a6740447de81c9854b",
@@ -37952,11 +37952,11 @@
           }
         ],
         "official_observation": {
-          "event": "workflow_dispatch",
+          "event": "schedule",
           "rolling_sha256": "f1cfbf91464c06d426624d82223efcb497a549f1dd9575cccfdd0bd5579d951a",
           "source_attempt": "1",
-          "source_run": "49556563568",
-          "source_sha": "3df30765b5b1b745431f9a6afecc4eb63f7800ed"
+          "source_run": "49609399266",
+          "source_sha": "0251f97d70903c98dd7d88b9987bdb1dbb46bf95"
         },
         "reasons": [],
         "seeds": [],
@@ -37966,6 +37966,51 @@
       }
     },
     "scheduler_first_observation": {
+      "account.documentolog.com": {
+        "first_seen_at": "2026-12-15T18:04:15.521214+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "published_parking"
+      },
+      "account.edge7.veeroute.cloud": {
+        "first_seen_at": "2026-12-15T18:04:15.521214+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "published_parking"
+      },
+      "account.myseldon.com": {
+        "first_seen_at": "2026-12-15T18:04:15.521214+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "published_parking"
+      },
+      "account.prod7.veeroute.cloud": {
+        "first_seen_at": "2026-12-15T18:04:15.521214+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "published_parking"
+      },
+      "action.group": {
+        "first_seen_at": "2026-12-15T18:04:15.521214+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "published_parking"
+      },
+      "adilet.net": {
+        "first_seen_at": "2026-12-15T18:04:15.521214+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "published_parking"
+      },
+      "admkamyshin.info": {
+        "first_seen_at": "2026-12-15T18:04:15.521214+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "published_parking"
+      },
+      "adukar.com": {
+        "first_seen_at": "2026-12-15T18:04:15.521214+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "published_parking"
+      },
+      "ae-com.com": {
+        "first_seen_at": "2026-12-15T18:04:15.521214+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "published_parking"
+      },
       "edna.id": {
         "first_seen_at": "2026-12-15T13:26:31.878407+00:00",
         "first_seen_quality": "observed",
@@ -37980,6 +38025,11 @@
         "first_seen_at": "2026-12-14T12:09:04.971213+00:00",
         "first_seen_quality": "observed",
         "first_source": "external_candidate"
+      },
+      "prod.ntprog.com": {
+        "first_seen_at": "2026-12-15T18:04:15.521214+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "published_parking"
       },
       "stat.ripe.net": {
         "first_seen_at": "2026-12-15T13:26:31.878407+00:00",
@@ -38008,6 +38058,15 @@
       }
     },
     "scheduler_seen": {
+      "account.documentolog.com": "2026-12-15",
+      "account.edge7.veeroute.cloud": "2026-12-15",
+      "account.myseldon.com": "2026-12-15",
+      "account.prod7.veeroute.cloud": "2026-12-15",
+      "action.group": "2026-12-15",
+      "adilet.net": "2026-12-15",
+      "admkamyshin.info": "2026-12-15",
+      "adukar.com": "2026-12-15",
+      "ae-com.com": "2026-12-15",
       "amediateka.tech": "2026-12-08",
       "amocrm.com": "2026-12-08",
       "api.payselection.com": "2026-12-15",
@@ -38062,6 +38121,7 @@
       "online-service-account.com": "2026-12-09",
       "oskol.city": "2026-12-09",
       "payselection.com": "2026-12-09",
+      "prod.ntprog.com": "2026-12-15",
       "redcom.net": "2026-12-09",
       "rt-english.com": "2026-12-09",
       "rustore.app": "2026-12-09",
