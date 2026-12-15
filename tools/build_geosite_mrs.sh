@@ -5,9 +5,9 @@ set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 compiler_dir="$(mktemp -d)"
 trap 'rm -rf "$compiler_dir"' EXIT
-version=v1.19.27
+version=v1.19.35
 archive="mihomo-linux-amd64-v1-${version}.gz"
-digest=b922f6fc90a232b9265db1cc9c5206fee8479dc2047bb037ebf09bc3c9e3b352
+digest=9380a643f794c115f4ac25ee6a78267e88992290222dea2b3e3523ae5e622ccb
 if [[ "${1:-}" == --mihomo-archive ]]; then
   cp -- "${2:?path to the pinned mihomo archive required}" "$compiler_dir/$archive"
   shift 2

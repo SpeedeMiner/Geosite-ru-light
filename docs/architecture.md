@@ -72,6 +72,6 @@ Auto-promotion: !cancelled, main, build и publication-check success; publish/po
 
 ## Проверка и доставка
 
-DAT + per-category SRS/MRS (18 каждого), pinned compilers sing-box 1.13.12, mihomo v1.19.27; exact round-trip, 74 golden per format. 5 core files + 36 binaries + 2 checksums = 43 GitHub assets. CDN branch DAT + 36 binaries + MRS checksum = 38. Sealed manifest, publisher verifies names/hashes/current rolling, changed assets only, delivery verifies downloaded bytes. Retry release offsets 0/15/45/90s, CDN 0/15/45/105/195/315/435/555s, 16 workers, only pending. Не атомарно между каналами; failure требует диагностики. Numbered receipt — 5 core files и replay, derived assets отдельно. [Recovery](release-recovery.md).
+DAT + per-category SRS/MRS (18 каждого), pinned compilers sing-box 1.14.9, mihomo v1.19.35; exact round-trip, 74 golden per format. 5 core files + 36 binaries + 2 checksums = 43 GitHub assets. CDN branch DAT + 36 binaries + MRS checksum = 38. Sealed manifest, publisher verifies names/hashes/current rolling, changed assets only, delivery verifies downloaded bytes. Retry release offsets 0/15/45/90s, CDN 0/15/45/105/195/315/435/555s, 16 workers, only pending. Не атомарно между каналами; failure требует диагностики. Numbered receipt — 5 core files и replay, derived assets отдельно. [Recovery](release-recovery.md).
 
 [VPN](weekly-vpn-review.md) · [Auto-Promotion](auto-promotion.md) · [Runbook](operations.md) · [Тесты и результаты](audit/stage-3-architecture.md#7-test-coverage-and-observed-production).
