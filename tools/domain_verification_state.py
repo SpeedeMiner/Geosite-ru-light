@@ -188,6 +188,8 @@ def empty():
     return {"schema_version":1,"domains":{}}
 
 def validate(state):
+    from weekly_vpn_daily_budget import validate as validate_daily_budget
+    validate_daily_budget(state)
     if state.get("schema_version") not in (1,2) or not isinstance(state.get("domains"),dict):
         raise ValueError("invalid quarantine schema")
     if len(state["domains"])>20000:
