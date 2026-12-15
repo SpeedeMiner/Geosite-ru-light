@@ -5,9 +5,9 @@ set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 compiler_dir="$(mktemp -d)"
 trap 'rm -rf "$compiler_dir"' EXIT
-version=1.13.12
+version=1.14.9
 archive="sing-box-${version}-linux-amd64.tar.gz"
-digest=1540533adb3df24f5ad5f14b5c7ca3dbc2401b10a1c1eb278fcadcada47ec6c4
+digest=24cadd90f6907ea0c5786a7dd61a3bfc1aa6b6fd0c4455fcf8737b57f6018f33
 if [[ "${1:-}" == --sing-box-archive ]]; then
   cp -- "${2:?path to the pinned sing-box archive required}" "$compiler_dir/$archive"
   shift 2

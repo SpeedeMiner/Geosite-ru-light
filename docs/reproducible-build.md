@@ -74,7 +74,7 @@ is needed:
 
 ```sh
 bash tools/build_geosite_mrs.sh \
-  --mihomo-archive /offline/mihomo-linux-amd64-v1-v1.19.27.gz \
+  --mihomo-archive /offline/mihomo-linux-amd64-v1-v1.19.35.gz \
   --dat /offline/geosite_RU.dat --output-dir /tmp/geosite-mrs
 cmp /offline/geosite_mrs.sha256sum /tmp/geosite-mrs/geosite_mrs.sha256sum
 (cd /tmp/geosite-mrs && sha256sum --check --strict /offline/geosite_mrs.sha256sum)
@@ -96,7 +96,9 @@ sealed with those files before publication.
 
 ## Reproduce sing-box SRS
 
-Use Linux x86-64 and the verified DAT with `bash tools/build_geosite_srs.sh --dat /offline/geosite_RU.dat --output-dir /tmp/geosite-srs`. The wrapper downloads pinned sing-box 1.13.12 and checks the archive digest; this wrapper is not an offline download-free entrypoint. For offline use prepare the verified compiler in advance and invoke `python3 tools/build_geosite_srs.py build --sing-box /offline/sing-box --dat /offline/geosite_RU.dat --output-dir /tmp/geosite-srs`. Verify the compiler archive against the digest pinned in the wrapper before extracting it. Compare the SRS manifest from the same trusted release. MRS compiler is pinned to v1.19.27.
+Use Linux x86-64 and the verified DAT with `bash tools/build_geosite_srs.sh --dat /offline/geosite_RU.dat --output-dir /tmp/geosite-srs`. The wrapper downloads pinned sing-box 1.14.9 and checks the archive digest; this wrapper is not an offline download-free entrypoint. For offline use prepare the verified compiler in advance and invoke `python3 tools/build_geosite_srs.py build --sing-box /offline/sing-box --dat /offline/geosite_RU.dat --output-dir /tmp/geosite-srs`. Verify the compiler archive against the digest pinned in the wrapper before extracting it. Compare the SRS manifest from the same trusted release. MRS compiler is pinned to v1.19.35.
+
+For byte-for-byte reproduction of an older release, use the compiler pins and wrappers from that release's source revision, not the current main pins.
 
 ## Keep a private recovery archive
 

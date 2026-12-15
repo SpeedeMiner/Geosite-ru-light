@@ -829,19 +829,19 @@ jobs:
           tmp="$(mktemp -d)"
           trap 'rm -rf "$tmp"' EXIT
           curl -fsSL --retry 2 --connect-timeout 15 --max-time 120 \
-            -o "$tmp/sing.tar.gz" https://github.com/SagerNet/sing-box/releases/download/v1.13.12/sing-box-1.13.12-linux-amd64.tar.gz
-          printf '%s  %s\n' 1540533adb3df24f5ad5f14b5c7ca3dbc2401b10a1c1eb278fcadcada47ec6c4 "$tmp/sing.tar.gz" | sha256sum --check --strict
-          tar -xzf "$tmp/sing.tar.gz" -C "$tmp" sing-box-1.13.12-linux-amd64/sing-box
+            -o "$tmp/sing.tar.gz" https://github.com/SagerNet/sing-box/releases/download/v1.14.9/sing-box-1.14.9-linux-amd64.tar.gz
+          printf '%s  %s\n' 24cadd90f6907ea0c5786a7dd61a3bfc1aa6b6fd0c4455fcf8737b57f6018f33 "$tmp/sing.tar.gz" | sha256sum --check --strict
+          tar -xzf "$tmp/sing.tar.gz" -C "$tmp" sing-box-1.14.9-linux-amd64/sing-box
           curl -fsSL --retry 2 --connect-timeout 15 --max-time 120 \
-            -o "$tmp/mihomo.gz" https://github.com/MetaCubeX/mihomo/releases/download/v1.19.27/mihomo-linux-amd64-v1-v1.19.27.gz
-          printf '%s  %s\n' b922f6fc90a232b9265db1cc9c5206fee8479dc2047bb037ebf09bc3c9e3b352 "$tmp/mihomo.gz" | sha256sum --check --strict
+            -o "$tmp/mihomo.gz" https://github.com/MetaCubeX/mihomo/releases/download/v1.19.35/mihomo-linux-amd64-v1-v1.19.35.gz
+          printf '%s  %s\n' 9380a643f794c115f4ac25ee6a78267e88992290222dea2b3e3523ae5e622ccb "$tmp/mihomo.gz" | sha256sum --check --strict
           gzip -dc "$tmp/mihomo.gz" > "$tmp/mihomo"
           chmod 700 "$tmp/mihomo"
           python3 tools/benchmark_geosite_pipeline.py \
             --base "$BENCHMARK_BASE" \
             --rolling /tmp/geosite-ru-released.dat \
             --floor /tmp/geosite-ru-release-floor.dat \
-            --sing "$tmp/sing-box-1.13.12-linux-amd64/sing-box" \
+            --sing "$tmp/sing-box-1.14.9-linux-amd64/sing-box" \
             --mihomo "$tmp/mihomo" --output geosite-paired-benchmark.json
 
       - name: Retain paired benchmark measurements
