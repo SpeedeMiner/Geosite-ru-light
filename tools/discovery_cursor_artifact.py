@@ -28,6 +28,23 @@ def decode(raw):
             raise ValueError("invalid discovery cursor map")
     return value
 
+def committed_cursor(run, jobs, created_at):
+    """A cursor may advance only after same-attempt research persistence."""
+    try:
+        matching=[j for j in jobs if j.get("run_id")==run["id"]
+                  and j.get("run_attempt")==run["run_attempt"]
+                  and j.get("head_sha")==run["head_sha"]]
+        audit=[j for j in matching if j["name"]=="corporate-audit"]
+        reserve=[j for j in matching if j["name"]=="weekly-vpn-reserve"]
+        # Legacy runs can advance only when their existing State writer
+        # succeeded. Never substitute quarantine if a new reserve was skipped.
+        writer=reserve or [j for j in matching if j["name"]=="weekly-vpn-quarantine"]
+        return (len(audit)==len(writer)==1 and audit[0]["conclusion"]=="success"
+                and writer[0]["conclusion"]=="success"
+                and audit[0]["started_at"]<=created_at<=audit[0]["completed_at"])
+    except (KeyError,TypeError):
+        return False
+
 def restore(archive_path, destination):
     """Read a single exact filename, never extract arbitrary ZIP paths."""
     with zipfile.ZipFile(archive_path) as archive:

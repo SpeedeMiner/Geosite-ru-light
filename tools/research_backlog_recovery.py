@@ -74,7 +74,7 @@ def restore(state, raw, artifact, run, *, repo, tip, cycle, ancestor):
     out=dict(state)
     queue=dict(state.get("research_queue",{}))
     for host, meta in recovered["research_queue"].items():
-        queue[host]=merge_provenance(queue.get(host,{}),meta)
+        queue[host]=merge_provenance(meta,queue.get(host,{}))
     if len(queue)>2000:
         raise ValueError("recovered research queue exceeds cap")
     out["research_queue"]=queue
@@ -111,11 +111,11 @@ def recover(state, tip, cycle):
     try:
         runs=json.loads(api(f"repos/{repo}/actions/workflows/blank.yml/runs?branch=main&status=completed&per_page=30"))["workflow_runs"]
         runs=[x for x in runs if trusted_run(x,repo) and str(x["id"])!=current][:MAX_RUNS]
-    except (ValueError,KeyError,TypeError,OSError,subprocess.SubprocessError,TimeoutError):
+    except (ValueError,KeyError,TypeError,AttributeError,OSError,subprocess.SubprocessError,TimeoutError):
         warn()
         return state
     out=state
-    for run in reversed(runs):
+    for run in runs:
         if time.monotonic()>=deadline:
             warn()
             break

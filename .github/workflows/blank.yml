@@ -1585,17 +1585,23 @@ jobs:
           # Verify the actual source workflow and event, not only a reusable
           # branch name on the artifact metadata. Same-run retries may reuse
           # the prior attempt's exact state.
-          while IFS=$'\t' read -r candidate run; do
+          while IFS=$'\t' read -r candidate run created; do
             [[ -n "$candidate" && -n "$run" ]] || continue
             gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" > "$RUNNER_TEMP/discovery-origin.json"
             if jq -e --argjson workflow "$workflow_id" --arg repo "$GITHUB_REPOSITORY" '
               .workflow_id == $workflow and .head_branch == "main"
               and .head_repository.full_name == $repo
               and (.event == "schedule" or .event == "workflow_dispatch")' "$RUNNER_TEMP/discovery-origin.json" >/dev/null; then
-              artifact="$candidate"
-              break
+              attempt="$(jq -r .run_attempt "$RUNNER_TEMP/discovery-origin.json")"
+              # A completed audit alone cannot advance past candidates that
+              # were never durably saved. Replay the earlier cursor instead.
+              if gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/attempts/$attempt/jobs?per_page=100" > "$RUNNER_TEMP/discovery-jobs.json" &&
+                 PYTHONPATH=tools python3 -c 'import json,sys; from discovery_cursor_artifact import committed_cursor; sys.exit(not committed_cursor(json.load(open(sys.argv[1])),json.load(open(sys.argv[2]))["jobs"],sys.argv[3]))' "$RUNNER_TEMP/discovery-origin.json" "$RUNNER_TEMP/discovery-jobs.json" "$created"; then
+                artifact="$candidate"
+                break
+              fi
             fi
-          done < <(jq -r '[.[].artifacts[] | select(.expired == false and .workflow_run.head_branch == "main")] | sort_by(.created_at,.id) | reverse | .[] | [.id,.workflow_run.id] | @tsv' "$RUNNER_TEMP/discovery-artifacts.json")
+          done < <(jq -r '[.[].artifacts[] | select(.expired == false and .workflow_run.head_branch == "main")] | sort_by(.created_at,.id) | reverse | .[:20][] | [.id,.workflow_run.id,.created_at] | @tsv' "$RUNNER_TEMP/discovery-artifacts.json")
           if [[ -n "$artifact" ]]; then
             gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact/zip" > "$RUNNER_TEMP/discovery-state.zip"
             python3 tools/discovery_cursor_artifact.py "$RUNNER_TEMP/discovery-state.zip" geosite_RU_discovery_state.json

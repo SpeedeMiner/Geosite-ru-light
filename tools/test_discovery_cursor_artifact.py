@@ -46,5 +46,21 @@ class CursorArtifactTests(unittest.TestCase):
                     restore(archive, target)
                 self.assertEqual(target.read_bytes(), original)
 
+    def test_cursor_cannot_advance_before_durable_backlog(self):
+        from discovery_cursor_artifact import committed_cursor
+        run=dict(id=1,run_attempt=2,head_sha="a"*40)
+        base=dict(run_id=1,run_attempt=2,head_sha="a"*40,conclusion="success")
+        audit=dict(base,name="corporate-audit",started_at="2026-12-14T01:00:00Z",
+                   completed_at="2026-12-14T01:01:00Z")
+        reserve=dict(base,name="weekly-vpn-reserve")
+        old=dict(base,name="weekly-vpn-quarantine")
+        stamp="2026-12-14T01:00:30Z"
+        self.assertTrue(committed_cursor(run,[audit,reserve],stamp))
+        self.assertTrue(committed_cursor(run,[audit,old],stamp))
+        self.assertFalse(committed_cursor(run,[audit],stamp))
+        self.assertFalse(committed_cursor(run,[audit,dict(reserve,conclusion="cancelled"),old],stamp))
+        self.assertFalse(committed_cursor(run,[audit,dict(reserve,run_attempt=1)],stamp))
+        self.assertFalse(committed_cursor(run,[audit,reserve],"2026-12-13T01:00:30Z"))
+
 if __name__ == "__main__":
     unittest.main()
