@@ -17,11 +17,11 @@ jobs:
     timeout-minutes: 15
     env:
       GOTOOLCHAIN: local
-      TARGET_SHA: '9f3ac11531e931b388fd567c016812370ca1c7f5'
+      TARGET_SHA: '57253a2dde93bcbf298b92057ab58a5ad0fb86e6'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: '9f3ac11531e931b388fd567c016812370ca1c7f5'
+          ref: '57253a2dde93bcbf298b92057ab58a5ad0fb86e6'
           persist-credentials: false
           fetch-depth: 1
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e
