@@ -106,22 +106,26 @@ class CorporateQueueTest(unittest.TestCase):
             with path.open("w",newline="") as stream:
                 w=csv.writer(stream,delimiter="\t")
                 w.writerow(fields)
-                w.writerows([row("seed.example.net","DNS_CNAME","yandex.ru (Yandex)"),
-                    row("inventory.example.net","EXTERNAL_INVENTORY"),
-                    row("tracker.example.net","CSP","yandex.ru (Yandex)"),
-                    row("unknown.example.net","DNS_CNAME","unknown.ru (X)"),
-                    row("unchecked.example.net","EXTERNAL_INVENTORY",dns="no"),
-                    row("protected.example.net","DNS_CNAME","yandex.ru (Yandex)",categories="BLOCK")])
+                w.writerows([row("seed.geosite-fixture.net","DNS_CNAME","yandex.ru (Yandex)"),
+                    row("inventory.geosite-fixture.net","EXTERNAL_INVENTORY"),
+                    row("tracker.geosite-fixture.net","CSP","yandex.ru (Yandex)"),
+                    row("unknown.geosite-fixture.net","DNS_CNAME","unknown.ru (X)"),
+                    row("unchecked.geosite-fixture.net","EXTERNAL_INVENTORY",dns="no"),
+                    row("protected.geosite-fixture.net","DNS_CNAME","yandex.ru (Yandex)",categories="BLOCK")])
             new=corporate_candidates(path,observed_at="2026-12-14T00:00:00+00:00")
-            self.assertEqual(set(new),{"seed.example.net","inventory.example.net"})
+            self.assertEqual(set(new),{"seed.geosite-fixture.net","inventory.geosite-fixture.net"})
             self.assertTrue(all(not m["reasons"] for m in new.values()))
             cats={"RU":{"domain_suffix":["ru"]}}
+            # Reserved examples must still be rejected by the real Level0 gate.
+            new["seed.example.net"]=dict(new["seed.geosite-fixture.net"])
             first=augment({"targets":[]},cats,{},set(),{"domains":{}},new)
+            self.assertEqual(set(first["research_queue"]),{"seed.geosite-fixture.net","inventory.geosite-fixture.net"})
+            self.assertEqual({r["host"] for r in first["targets"]},set(first["research_queue"]))
             self.assertEqual(len(first["targets"]),2)
             self.assertTrue(all(not r["direct_reasons"] for r in first["targets"]))
             state={"domains":{},"research_queue":first["research_queue"]}
             second=augment({"targets":[]},cats,{},set(),state,{})
             self.assertEqual(second["research_queue"],first["research_queue"])
             self.assertEqual(second["targets"],first["targets"])
-            third=augment({"targets":[]},cats,{},set(),state,{},manual_holds={"seed.example.net"})
-            self.assertEqual(set(third["research_queue"]),{"inventory.example.net"})
+            third=augment({"targets":[]},cats,{},set(),state,{},manual_holds={"seed.geosite-fixture.net"})
+            self.assertEqual(set(third["research_queue"]),{"inventory.geosite-fixture.net"})
