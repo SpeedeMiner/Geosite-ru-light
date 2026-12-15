@@ -483,6 +483,7 @@ def main():
     with open(os.environ["GITHUB_OUTPUT"],"a") as f:
         f.write("batches="+json.dumps(list(range(out["batch_count"])))+"\n")
         f.write("has_targets="+str(bool(out["targets"])).lower()+"\n")
+        f.write("plan_sha256="+hashlib.sha256((a.output/"manifest.json").read_bytes()).hexdigest()+"\n")
     print(f"RESEARCH_QUEUE new={len(new)} pending={len(out['research_queue'])} vpn_targets={len(out['targets'])}")
     if out.get("cycle_key"):
         print("DAILY_PLAN "+json.dumps(dict(cycle_key=out["cycle_key"],archived=sum(r["cohort"]=="weekly_unknown" for r in out["targets"]),candidates=sum(r["cohort"]!="weekly_unknown" for r in out["targets"]),batches=out["batch_count"],deferred=len(out.get("deferred_candidates",[])),state_domains=len(state["domains"]),state_schema=state.get("schema_version"),state_tip=tip),sort_keys=True))

@@ -123,6 +123,18 @@ class PromotionWorkflowTest(unittest.TestCase):
         self.assertFalse(self.condition(job_condition("weekly-vpn-quarantine"), "schedule",
                                         results={"weekly-vpn-measure": "failure"}))
 
+    def test_empty_plan_persists_research_only_without_promotion(self):
+        opts=dict(targets="false",results={"weekly-vpn-measure":"skipped",
+                  "weekly-vpn-collect":"skipped","weekly-vpn-kit":"skipped"})
+        self.assertTrue(self.condition(job_condition("weekly-vpn-quarantine"),"schedule",**opts))
+        self.assertTrue(self.condition(job_condition("weekly-vpn-quarantine"),"workflow_dispatch",full=True,**opts))
+        self.assertFalse(self.condition(job_condition("auto-promotion"),"schedule",**opts))
+        self.assertFalse(self.condition(job_condition("weekly-vpn-quarantine"),"pull_request",**opts))
+        self.assertFalse(self.condition(job_condition("weekly-vpn-quarantine"),"schedule",cancelled=True,**opts))
+        self.assertFalse(self.condition(job_condition("weekly-vpn-quarantine"),"schedule",mode_output="false",**opts))
+        self.assertFalse(self.condition(job_condition("weekly-vpn-quarantine"),"schedule",targets="false",
+                                        results={**opts["results"],"weekly-vpn-plan":"failure"}))
+
     def test_verified_partial_matrix_only(self):
         for job in ("weekly-vpn-quarantine","auto-promotion"):
             expr=job_condition(job)

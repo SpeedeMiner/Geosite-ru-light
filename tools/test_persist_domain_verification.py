@@ -22,7 +22,10 @@ class PersistenceTest(unittest.TestCase):
     def test_current_report_and_receipt_binding_real_git(self):
         self.exercise_bootstrap(False, current=True)
 
-    def exercise_bootstrap(self, seeded, current=False):
+    def test_research_only_real_git_no_evidence_and_next_day(self):
+        self.exercise_bootstrap(False, research_only=True)
+
+    def exercise_bootstrap(self, seeded, current=False, research_only=False):
         old=os.getcwd()
         with tempfile.TemporaryDirectory() as tmp:
             top=Path(tmp)
@@ -49,6 +52,15 @@ class PersistenceTest(unittest.TestCase):
                     raw=daily(date(2026,12,7),1)
                     raw.update(evidence_contract=VERSION,plan_sha256="a"*64,
                                complete=1,state_tip=None,full_weekly_run=False)
+                if research_only:
+                    raw=dict(evidence_contract=VERSION,event="schedule",source_run="1",
+                             cycle_key="2026-12-07",full_weekly_run=False,
+                             canary_required=True,tls_trust_store_required=True,
+                             targets=[],batch_count=0,state_tip=None,
+                             research_queue={"example.com":{"reasons":["direct_traffic_candidate"],
+                                 "first_seen_at":"2026-12-07T00:00:00Z"}},
+                             scheduler_seen={"example.com":"2026-12-07"},
+                             scheduler_first_observation={})
                 raw.update(source_sha=base,source_attempt="1")
                 rp=top/"report.json";rp.write_text(json.dumps(raw))
                 out=top/"state.json";receipt=top/"receipt.json";summary=top/"report.md"
@@ -61,15 +73,45 @@ class PersistenceTest(unittest.TestCase):
                     if current:
                         os.environ["VPN_REPORT_SHA256"]=hash_file(rp)
                         os.environ["VPN_CYCLE_KEY"]="2026-12-07"
-                    prepare(rp,out,summary,receipt,require_current=current)
-                    if current:
+                    if research_only:
+                        os.environ["VPN_PLAN_SHA256"]=hash_file(rp)
+                        os.environ["VPN_CYCLE_KEY"]=raw["cycle_key"]
+                    prepare(rp,out,summary,receipt,require_current=current or research_only,
+                            research_only=research_only)
+                    if current or research_only:
                         os.environ["STATE_RECEIPT_SHA256"]=hash_file(receipt)
 
                 def push_state():
-                    push(rp,out,receipt,require_current=current)
+                    push(rp,out,receipt,require_current=current or research_only,
+                         research_only=research_only)
 
                 with patch.dict(os.environ,env):
                     prepare_state()
+                    if research_only:
+                        original=rp.read_bytes()
+                        rp.write_bytes(original+b" ")
+                        with self.assertRaisesRegex(ValueError,"plan digest"):
+                            push_state()
+                        rp.write_bytes(original)
+                        push_state()
+                        tip=run("ls-remote","origin",REF).split()[0]
+                        self.assertEqual(run("diff","--name-only",base,tip),STATE)
+                        self.assertEqual(run("ls-remote","origin","refs/heads/main").split()[0],base)
+                        saved=json.loads(run("show",tip+":"+STATE))
+                        self.assertEqual(saved["domains"],{})
+                        self.assertNotIn("daily_plan",saved)
+                        self.assertEqual(saved["research_queue"],raw["research_queue"])
+                        self.assertEqual(saved["scheduler_seen"],raw["scheduler_seen"])
+                        raw.update(state_tip=tip,cycle_key="2026-12-08")
+                        rp.write_text(json.dumps(raw))
+                        prepare_state();push_state()
+                        self.assertEqual(run("ls-remote","origin",REF).split()[0],tip)
+                        self.assertEqual(json.loads(receipt.read_text())["changed"],0)
+                        raw.update(targets=[{"host":"example.com"}],batch_count=1)
+                        rp.write_text(json.dumps(raw))
+                        with self.assertRaisesRegex(ValueError,"empty daily effective plan"):
+                            prepare_state()
+                        return
                     if current:
                         original_report=rp.read_bytes()
                         original_receipt=receipt.read_bytes()

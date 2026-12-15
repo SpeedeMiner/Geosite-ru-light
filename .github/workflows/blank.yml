@@ -1074,6 +1074,7 @@ jobs:
     outputs:
       batches: ${{ steps.plan.outputs.batches }}
       has_targets: ${{ steps.plan.outputs.has_targets }}
+      plan_sha256: ${{ steps.plan.outputs.plan_sha256 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -1393,8 +1394,8 @@ jobs:
     env:
       GEOSITE_STATE_STORAGE: ${{ vars.GEOSITE_STATE_STORAGE || 'expanded' }}
     # Write only state to a separate fast-forward branch; never execute code from it.
-    needs: [build, weekly-vpn-kit, weekly-vpn-measure, weekly-vpn-collect]
-    if: ${{ !cancelled() && needs.build.result == 'success' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main')) && github.ref == 'refs/heads/main' && needs.weekly-vpn-kit.result == 'success' && (needs.weekly-vpn-measure.result == 'success' || (needs.weekly-vpn-measure.result == 'failure' && needs.weekly-vpn-collect.outputs.partial_verified == 'true')) && needs.weekly-vpn-collect.result == 'success' }}
+    needs: [build, weekly-vpn-plan, weekly-vpn-kit, weekly-vpn-measure, weekly-vpn-collect]
+    if: ${{ !cancelled() && needs.build.result == 'success' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && !inputs.promotion_publish_only && github.ref == 'refs/heads/main')) && github.ref == 'refs/heads/main' && needs.weekly-vpn-plan.result == 'success' && needs.build.outputs.vpn_research_enabled == 'true' && ((needs.weekly-vpn-plan.outputs.has_targets == 'false' && needs.weekly-vpn-measure.result == 'skipped' && needs.weekly-vpn-collect.result == 'skipped') || (needs.weekly-vpn-plan.outputs.has_targets == 'true' && needs.weekly-vpn-kit.result == 'success' && (needs.weekly-vpn-measure.result == 'success' || (needs.weekly-vpn-measure.result == 'failure' && needs.weekly-vpn-collect.outputs.partial_verified == 'true')) && needs.weekly-vpn-collect.result == 'success')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -1406,14 +1407,22 @@ jobs:
           fetch-depth: 0
           ref: ${{ github.sha }}
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        if: needs.weekly-vpn-plan.outputs.has_targets == 'true'
         with:
           name: weekly-vpn-report
           path: .quarantine
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        if: needs.weekly-vpn-plan.outputs.has_targets == 'false'
+        with:
+          name: weekly-vpn-effective-plan
+          path: .quarantine/plan
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        if: needs.weekly-vpn-plan.outputs.has_targets == 'true'
         with:
           name: weekly-vpn-toolkit-${{ github.run_attempt }}
           path: ${{ runner.temp }}/vpn-kit
       - name: Install bounded registration dependencies
+        if: needs.weekly-vpn-plan.outputs.has_targets == 'true'
         timeout-minutes: 2
         env:
           VPN_KIT_SHA256: ${{ needs.weekly-vpn-kit.outputs.manifest_sha256 }}
@@ -1426,6 +1435,8 @@ jobs:
         id: prepare_state
         timeout-minutes: 10
         env:
+          RESEARCH_ONLY: ${{ needs.weekly-vpn-plan.outputs.has_targets == 'false' }}
+          VPN_PLAN_SHA256: ${{ needs.weekly-vpn-plan.outputs.plan_sha256 }}
           VPN_REPORT_SHA256: ${{ needs.weekly-vpn-collect.outputs.report_sha256 }}
           VPN_CYCLE_KEY: ${{ needs.build.outputs.cycle_date }}
           GH_TOKEN: ${{ github.token }}
@@ -1434,12 +1445,18 @@ jobs:
         run: |
           set -euo pipefail
           python3 tools/promotion_transaction_journal.py guard
-          "$RUNNER_TEMP/registration/bin/python" tools/persist_domain_verification.py prepare .quarantine/weekly-vpn-report.json .quarantine/state.json .quarantine/receipt.json --summary .quarantine/weekly-quarantine-report.md
+          if [[ "$RESEARCH_ONLY" == true ]]; then
+            python3 tools/persist_domain_verification.py prepare .quarantine/plan/manifest.json .quarantine/state.json .quarantine/receipt.json --summary .quarantine/weekly-quarantine-report.md --research-only
+          else
+            "$RUNNER_TEMP/registration/bin/python" tools/persist_domain_verification.py prepare .quarantine/weekly-vpn-report.json .quarantine/state.json .quarantine/receipt.json --summary .quarantine/weekly-quarantine-report.md
+          fi
           echo "receipt_sha256=$(sha256sum .quarantine/receipt.json | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
           cat .quarantine/weekly-quarantine-report.md >> "$GITHUB_STEP_SUMMARY"
       - name: Persist state only
         timeout-minutes: 5
         env:
+          RESEARCH_ONLY: ${{ needs.weekly-vpn-plan.outputs.has_targets == 'false' }}
+          VPN_PLAN_SHA256: ${{ needs.weekly-vpn-plan.outputs.plan_sha256 }}
           VPN_REPORT_SHA256: ${{ needs.weekly-vpn-collect.outputs.report_sha256 }}
           VPN_CYCLE_KEY: ${{ needs.build.outputs.cycle_date }}
           STATE_RECEIPT_SHA256: ${{ steps.prepare_state.outputs.receipt_sha256 }}
@@ -1449,13 +1466,18 @@ jobs:
         run: |
           set -euo pipefail
           python3 tools/promotion_transaction_journal.py guard
-          python3 tools/persist_domain_verification.py push .quarantine/weekly-vpn-report.json .quarantine/state.json .quarantine/receipt.json
+          if [[ "$RESEARCH_ONLY" == true ]]; then
+            python3 tools/persist_domain_verification.py push .quarantine/plan/manifest.json .quarantine/state.json .quarantine/receipt.json --research-only
+          else
+            python3 tools/persist_domain_verification.py push .quarantine/weekly-vpn-report.json .quarantine/state.json .quarantine/receipt.json
+          fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
           name: weekly-quarantine-report
           path: |
             .quarantine/weekly-vpn-report.json
+            .quarantine/plan/manifest.json
             .quarantine/state.json
             .quarantine/receipt.json
             .quarantine/weekly-quarantine-report.md
