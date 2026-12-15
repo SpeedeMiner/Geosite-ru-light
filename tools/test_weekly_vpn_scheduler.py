@@ -60,3 +60,24 @@ class SchedulerTests(unittest.TestCase):
         keep,lanes=select_candidates(targets,set(),{}, {},day,retries,[],[],[],40)
         self.assertEqual(keep,set(retries))
         self.assertTrue(all(not targets[h]["direct_reasons"] for h in keep))
+
+    def test_eligible_tail_uses_only_spare_candidate_capacity(self):
+        day=date(2026,12,14)
+        hosts={f"candidate{i:02}.example.net" for i in range(71)}
+        oldest="candidate00.example.net"
+        seen={oldest:(day-timedelta(days=35)).isoformat()}
+        targets={h:dict(direct_reasons=[]) for h in hosts}
+        archive={f"archive{i}.example.net" for i in range(36)}
+        targets.update({h:dict(direct_reasons=[]) for h in archive})
+        before=dict(targets)
+        for cap in (0,1,16,40):
+            keep,lanes=select_candidates(targets,archive,{},seen,day,{},[],[],[],cap)
+            self.assertEqual(len(keep),len(archive)+cap)
+            self.assertEqual(set(lanes[4]),archive)
+            self.assertEqual(len(lanes[5]),cap)
+            self.assertEqual(len(keep),sum(map(len,lanes.values())))
+            if cap:
+                self.assertIn(oldest,lanes[5])
+            self.assertEqual((keep,lanes),select_candidates(dict(reversed(list(targets.items()))),archive,{},seen,day,{},[],[],[],cap))
+        self.assertEqual(targets,before)
+        self.assertTrue(all(not targets[h]["direct_reasons"] for h in hosts))
