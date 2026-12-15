@@ -38,7 +38,7 @@ RUN_ID заменить реальным ID. Отчёты: geosite-live-source-o
 | No-op | Bundle identity и actual delivery, не только DAT checksum; promotion no eligible отдельно |
 | VPN failure | shard plan, budget summary, pre/post canary, ASN metadata, cleanup; не считать host dead по degraded/incomplete |
 | Collector incomplete | complete/utls_complete, expected partition, errors/skipped, source provenance; only independently verified complete shards may credit evidence under the partial guard; reservation/backlog already persisted |
-| Stale state | schema2, daily_plan.cycle_key UTC, row timestamps, state tip; не backdate |
+| Stale state | logical schema 2 (storage schema 3), daily_plan.cycle_key UTC, row timestamps, state tip; не backdate |
 | Cap / hold | auto-promotion-review, prior usage, reasons, policy conflicts; не увеличивать caps автоматически |
 | Delivery failure | Seal, rolling asset digests, GitHub vs CDN actual bytes, retry history; не blind rollback |
 | Incident issue | schedule-alert only schedule/full failure/cancelled; ordinary manual и explicit recovery проверять отдельно; закрывать после подтверждения восстановления |

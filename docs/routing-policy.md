@@ -2,6 +2,10 @@
 
 Действующая политика на main e281cb85. Источник истины: [filter](../tools/ru-geosite-filter/), [gate](../tools/geosite-delta/), [approved manifest](../data/v11-approved-effective-ru.txt). Изменять покрытие только отдельной проверенной правкой.
 
+## Направление discovery
+
+Приоритет развития — полезные домены российских корпораций, начиная с актуального корпоративного ASN inventory [Geoip-ru-server](https://github.com/SpeedeMiner/Geoip-ru-server), с привязкой к префиксам и политике CORE/shared. Не вести отдельный ручной ASN registry и не импортировать все ASN по стране регистрации. CT/SAN, first-party seeds и DNS — исследовательские сигналы, не доказательство DIRECT сами по себе. BY/KZ рассматриваются только как возможное присутствие российских корпораций; самостоятельное национальное discovery и отдельные VPN-контуры BY/KZ вне scope. Существующие compact roots и утверждённое покрытие не меняются. Реализация ASN inventory и ASN-driven discovery — отдельные следующие задачи [единого плана](development-plan.md).
+
 ## Семантика и scope
 
 - domain: (RootDomain) — само имя и его потомки по границе DNS label; full: — ровно указанное имя. Positive text parser читает typed prefixes, но затем loadDomainList оставляет имена; окончательный Full выбирается по approved manifest. Внешние Full обычно превращаются в RootDomain, если не защищены exact policy. Добавление full в текст без соответствующего утверждения не гарантирует точность. BLOCK сохраняет типы, в том числе Clash DOMAIN как exact.

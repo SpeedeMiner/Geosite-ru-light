@@ -35,7 +35,7 @@ flowchart TD
 | Push main | Locked | Нет | Нет | Gated; numbered условно | Нет |
 | PR | Locked | Corporate read-only; same-repo official endpoints / offline kit и maintenance rehearsal | Нет | Нет | Нет |
 | Same-repo PR pilot | Locked | Read-only / bounded pilot | Нет | Нет | Нет |
-| Manual ordinary, full_weekly_run=false | Locked | Нет, все VPN jobs skipped | Только terminal marking при apply | Gated | Current UTC saved schema2 |
+| Manual ordinary, full_weekly_run=false | Locked | Нет, все VPN jobs skipped | Только terminal marking при apply | Gated | Current UTC saved logical schema 2 (storage schema 3 supported) |
 | Manual full, full_weekly_run=true | Live | Full | Reservation и verified evidence | Rolling-only, DAT должен совпасть | Forced dry-run |
 | Manual exact recovery, recovery_transaction=<ID> | Exact journal, без новой сборки | Нет | Только exact CAS при PREPARED | Rolling-only, exact bundle | Нет |
 | Recovery + full_weekly_run=true | Ошибка recovery | Нет | Нет | Нет | Нет |
