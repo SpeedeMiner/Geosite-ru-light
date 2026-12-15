@@ -1,44 +1,42 @@
 # Действующая архитектура CI/CD
 
-Baseline e281cb85; [workflow](../.github/workflows/blank.yml), [техническая сверка](audit/stage-3-architecture.md). Имена weekly-* исторические: cron ежедневно 00:00 UTC, 05:00 UTC+5; задержка GitHub возможна. Общий concurrency group, cancel-in-progress=false; это не гарантия сохранения всех pending runs.
+Источник истины — [действующий workflow](../.github/workflows/blank.yml); [техническая сверка e281cb85](audit/stage-3-architecture.md) — историческая. Имена `weekly-*`, `weekly_*`, `full_weekly_run` и `FULL_WEEKLY_RUN` сохранены для совместимости: цикл ежедневный, cron `0 0 * * *` (00:00 UTC, 05:00 UTC+5); дата цикла UTC, не понедельник. Production concurrency: общий group, `queue: max`, `cancel-in-progress: false`; PR — отдельный group на PR. Очередь ограничена GitHub, фактический старт может задерживаться.
 
 ```mermaid
 flowchart TD
-    B["build: inputs, tests, gate, formats"] --> P["publish if allowed and changed"]
-    P --> D["post-publish delivery"]
-    B --> D
+    H["recovery (schedule or explicit)"] -->|schedule idle only| B["build: inputs, tests, gate, formats"]
+    B --> P["publish if allowed and changed"]
+    P --> D["post-publish"]
+    B --> F["publication-check"]
+    P --> F
+    D --> F
     B --> C["corporate-audit"]
+    B --> O["official-endpoints"]
     B --> R["weekly-review if pending"]
     B --> V["weekly-vpn-plan"]
     C --> V
-    V --> M["weekly-vpn-measure"]
-    B --> M
-    M --> K["weekly-vpn-collect"]
-    B --> K
-    V --> K
-    K --> Q["weekly-vpn-quarantine"]
-    B --> Q
-    M --> Q
-    B --> A["auto-promotion guard"]
-    D --> A
-    P --> A
-    V --> A
-    M --> A
-    K --> A
-    Q --> A
-    A --> W["Validated main then state then rolling"]
+    O --> V
+    V --> T["weekly-vpn-reserve (trusted main)"]
+    B --> K["weekly-vpn-kit"]
+    T --> M["weekly-vpn-measure"]
+    K --> M
+    M --> L["weekly-vpn-collect"]
+    L --> Q["weekly-vpn-quarantine"]
+    Q --> A["auto-promotion"]
+    F --> A
+    A --> W["Journal, atomic main/state CAS, rolling delivery"]
 ```
 
-Граф зависимостей основных jobs; фактический запуск каждого job определяется guard ниже. Для читаемости schedule-alert не показан: он зависит от всех основных jobs.
+Упрощённый граф daily-цикла: не все стрелки обозначают полный список `needs`. PR/push/ordinary manual начинают с build при skipped recovery; explicit recovery и schedule с не-idle disposition не запускают новую сборку. Дополнительные maintenance и metrics jobs не разрешают публикацию. Точные зависимости и guards — в workflow.
 
 | Mode | Build | Corporate / VPN | State | Publish | Auto-Promotion |
 | --- | --- | --- | --- | --- | --- |
-| Schedule main | Live projection | Да / full | Да при полном evidence | Rolling-only, fresh/gated | Apply либо dry-run |
+| Schedule main | Recovery first; live projection only if idle | Да / full | Reservation до VPN; verified evidence | Rolling-only, fresh/gated | Apply либо dry-run |
 | Push main | Locked | Нет | Нет | Gated; numbered условно | Нет |
-| PR | Locked | Corporate read-only / нет | Нет | Нет | Нет |
+| PR | Locked | Corporate read-only; same-repo official endpoints / offline kit и maintenance rehearsal | Нет | Нет | Нет |
 | Same-repo PR pilot | Locked | Read-only / bounded pilot | Нет | Нет | Нет |
 | Manual ordinary, full_weekly_run=false | Locked | Нет, все VPN jobs skipped | Только terminal marking при apply | Gated | Current UTC saved schema2 |
-| Manual full, full_weekly_run=true | Live | Full | Да | Rolling-only, DAT должен совпасть | Forced dry-run |
+| Manual full, full_weekly_run=true | Live | Full | Reservation и verified evidence | Rolling-only, DAT должен совпасть | Forced dry-run |
 | Manual exact recovery, recovery_transaction=<ID> | Exact journal, без новой сборки | Нет | Только exact CAS при PREPARED | Rolling-only, exact bundle | Нет |
 | Recovery + full_weekly_run=true | Ошибка recovery | Нет | Нет | Нет | Нет |
 
@@ -46,19 +44,24 @@ Manual inputs: full_weekly_run, recovery_transaction. Обычный manual мо
 
 | Job | needs | Guard / права |
 | --- | --- | --- |
-| build | — | main/PR; read contents/actions; 30 min |
+| recovery | — | main schedule или explicit recovery; exact journal; contents write; 35 min |
+| build | recovery | main/PR; schedule только recovery idle; прочие только recovery skipped; read; 30 min |
 | publish | build | main non-PR; allowed and not identical; contents write; 15 min |
 | post-publish | build,publish | both success; read; 15 min |
+| publication-check | build,publish,post-publish | main non-PR; explicit publication disposition; read; 5 min |
+| official-endpoints | build | schedule/full или same-repo PR; research only; read; 8 min |
 | corporate-audit | build | PR/schedule/full; read; 8 min |
 | weekly-review | build | main schedule/full, review_pending; contents/PR write; 5 min |
-| weekly-vpn-plan | build,corporate | build success, corporate not failed/cancelled, batches, allowed mode; read; 5 min |
-| weekly-vpn-measure | build,plan | targets, allowed event; read; 25 min; max-parallel 4 |
-| weekly-vpn-collect | build,plan,measure | targets, allowed event; partial analysis allowed, incomplete fails; read |
-| weekly-vpn-quarantine | build,measure,collect | main schedule/full, measure/collect success; contents write; 20 min |
-| auto-promotion | build,publish,post,plan,measure,collect,quarantine | guard below; contents/PR write; 60 min |
-| schedule-alert | all main jobs | schedule/full failure/cancelled; issues write; 5 min |
+| weekly-vpn-plan | build,corporate,official-endpoints | research enabled, batches, corporate not failed/cancelled; read; 5 min |
+| weekly-vpn-reserve | build,plan | main schedule/full; exact plan, backlog and UTC budget before VPN; contents write; 5 min |
+| weekly-vpn-kit | build | offline toolkit; allowed research or PR kit test; read; 8 min |
+| weekly-vpn-measure | build,plan,reserve,kit | targets; successful reservation on main or skipped reserve on PR; read; 25 min; max-parallel 4 |
+| weekly-vpn-collect | build,plan,reserve,measure | targets; verified partial shards only under existing guard; read |
+| weekly-vpn-quarantine | build,plan,reserve,kit,measure,collect | main schedule/full; verified complete or allowed partial evidence; contents write; 20 min |
+| auto-promotion | build,publish,post,publication-check,plan,reserve,kit,measure,collect,quarantine | guard below; contents/PR write; 60 min |
+| schedule-alert | recovery,build,publish,post,publication-check,corporate,VPN jobs,review,promotion | schedule/full failure/cancelled; issues write; 5 min |
 
-Auto-promotion: !cancelled, main, build success; publish/post both success **или оба skipped**. Schedule/full требует всех четырёх VPN jobs success. Ordinary manual требует всех четырёх skipped. Empty plan может skip promotion; skipped publication не обязательно подтверждает delivery, может быть blocked review. Locked promotion повторяет strict validation. PR pilot только same repo и разрешённые ветки или label vpn-live-test; историческая fix/daily-approved-publication есть в build/plan, но не measure/collect без label (T05). Не ставить label на документационный PR. PR docs/** triggers, README alone нет; docs-only push main не запускает ordinary publish. Dated rehearsal launcher — исторический.
+Auto-promotion: !cancelled, main, build и publication-check success; publish/post оба success либо оба skipped при доказанном no-op или явной блокировке gate. Schedule/full требует plan/reserve/kit/collect/quarantine success и measure success либо failure с partial_verified=true; ordinary manual требует все шесть VPN jobs skipped. Empty plan сохраняет backlog/reservation, но не запускает measurement/promotion. Locked promotion повторяет strict validation. PR pilot только same repo и разрешённые ветки или label vpn-live-test; не ставить label на документационный PR. PR docs/** triggers, README alone нет; docs-only push main не запускает ordinary publish. Dated rehearsal launcher — исторический. `maintenance-rehearsal` — read-only same-repo PR; `maintenance-dossier`/`maintenance-draft` — schedule-only report lane, `pipeline-metrics` — наблюдение schedule/full. См. [maintenance](p2-2-maintenance.md).
 
 ## Gate
 

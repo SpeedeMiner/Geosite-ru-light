@@ -1,10 +1,10 @@
 # Auto-Promotion и Quarantine — действующая политика
 
-Baseline e281cb85, [apply code](../tools/apply_auto_promotion.py), [state code](../tools/domain_verification_state.py), [persistence](../tools/persist_domain_verification.py). История первоначального rollout: [stage3-auto-promotion](stage3-auto-promotion.md). Все сроки UTC.
+[Действующий workflow](../.github/workflows/blank.yml), [apply code](../tools/apply_auto_promotion.py), [state code](../tools/domain_verification_state.py), [persistence](../tools/persist_domain_verification.py), [transaction journal](../tools/promotion_transaction_journal.py). История первоначального rollout: [stage3-auto-promotion](stage3-auto-promotion.md). Все сроки UTC.
 
 ## State и evidence
 
-State branch automation/domain-verification-state содержит data/domain-verification-state.json. Schema2 daily; legacy schema1 сохраняется как история, counters без receipts не дают разрешение. Trusted main schedule/full manual, complete uTLS report, provenance run/SHA/attempt, state tip, bot commit metadata и единственный state file diff. Corrupt/missing existing state fail-closed. Same-day update заменяет наблюдение относительно сохранённого baseline, не даёт второй credit. Source/type change, missed interval или contradiction reset; incomplete run не обновляет state, degraded no credit/no reset. Terminal rows сохраняют applied_commit.
+State branch automation/domain-verification-state содержит data/domain-verification-state.json. Schema2 daily; legacy schema1 сохраняется как история, counters без receipts не дают разрешение. Trusted main schedule/full manual, complete uTLS report, provenance run/SHA/attempt, state tip, bot commit metadata и единственный state file diff. Corrupt/missing existing state fail-closed. Same-day update заменяет наблюдение относительно сохранённого baseline, не даёт второй credit. Source/type change, missed interval или contradiction reset; до VPN сохраняются reservation и backlog; при неполном run credit возможен только для проверенных полных shards в разрешённом partial mode, degraded/missing evidence no credit/no reset. Terminal rows сохраняют applied_commit.
 
 ```mermaid
 flowchart TD
@@ -14,9 +14,9 @@ flowchart TD
     P --> G{"Strict plan and validation"}
     R --> G
     G -->|Hold, cap or dry-run| H["No production rule or state write"]
-    G -->|Apply authorized| M["Main and receipt"]
-    M --> S["Terminal state: promoted or excluded"]
-    S --> L["Publish and verify"]
+    G -->|Apply authorized| M["Sealed journal and ACTIVE"]
+    M --> S["Atomic main/state CAS with exact leases"]
+    S --> L["Rolling publish and verify; complete ACTIVE"]
 ```
 
 Ready — промежуточный статус, не approval. Auto-Promotion rechecks current cycle, verified distinct run IDs and source SHA, >=2 distinct numeric ASNs/public exit IPs, per-ASN digests and consistent verdict, DNS/TLS/public target IP для positives. Два последовательных UTC дня >=20h и непрерывный source/type; UNKNOWN archive positive остаётся active.
@@ -38,17 +38,17 @@ Ready — промежуточный статус, не approval. Auto-Promotion
 
 ## Modes, caps, transaction
 
-Exact variable AUTOPROMOTION_MODE=apply + trusted main schedule/dispatch + evidence_ready. Остальные значения — dry-run. Full manual forced dry-run, PR/push без write job. Ordinary manual current UTC schema2: existing trusted tip, canonical daily_plan.cycle_key==today, row dates not future и last_checked_at UTC date agrees. No override old day; validation before planning/writes. Schedule/full requires all 4 VPN jobs success; ordinary requires all 4 skipped; build success and publish/post both success or skipped.
+Exact variable AUTOPROMOTION_MODE=apply + trusted main schedule/dispatch + evidence_ready. Остальные значения — dry-run. Full manual forced dry-run, PR/push без write job. Ordinary manual current UTC schema2: existing trusted tip, canonical daily_plan.cycle_key==today, row dates not future и last_checked_at UTC date agrees. No override old day; validation before planning/writes. Daily schedule/full и ordinary manual используют актуальные [guards](architecture.md): build и publication-check success; schedule/full — plan/reserve/kit/collect/quarantine success, measure success либо verified partial failure; ordinary — все шесть VPN jobs skipped. `full_weekly_run` — историческое имя полного daily manual, не недельное расписание. Explicit recovery не запускает новую promotion.
 
 Cap 50 additions / 20 exclusions **суммарно за UTC cycle**, включая previous committed receipts. Cap violation no apply, cap review draft; no eligible no writes. Reconcile всех main receipts до plan, даже no-op; terminal statuses и introducing main commit должны совпадать. Missing partial commit reconciliation blocks.
 
 1. Detached worktree, locked inputs, edit only authorized paths, receipt keyed state tip.
 2. Python/Go/uTLS tests (P0.1 test env isolated), build, strict release-check + exact promotion-check, DAT/SRS/MRS golden и seal.
-3. Recheck refs, commit only allowed paths, fast-forward main.
-4. Validate state row digest, mark terminal with applied_commit, fast-forward state.
-5. Publish exactly sealed validated bytes in same run, verify delivery; GITHUB_TOKEN push не запускает обычный push workflow.
+3. Prepare immutable journal с exact receipt, refs, DAT/bundle hashes и sealed assets; установить ACTIVE.
+4. Validate state row digest и terminal marking; атомарный Git push main/State с exact leases, без sequential fallback.
+5. Publish exact sealed rolling bundle, verify 81/81 и refs, затем completion. GITHUB_TOKEN push не запускает обычный push workflow.
 
-Это не атомарная транзакция main/state/release. Main receipt доказывает validated plan, не delivery; artifact дополнительно фиксирует applied state commit и publication status. Dry-run validates nonempty plan but never writes refs. Recovery: [runbook](operations.md), не blind rerun.
+Git main/State apply атомарен, REST release/CDN — нет. Main receipt доказывает validated plan, не delivery. Promotion dry-run не пишет promotion refs (full manual всё равно может записывать research State). При незавершённой delivery ACTIVE сохраняется; schedule сначала recovery, explicit `recovery_transaction` восстанавливает исходный sealed bundle без новой сборки. [Runbook](operations.md#4-частичная-транзакция), [journal](../tools/promotion_transaction_journal.py).
 
 ## Проверенные события
 

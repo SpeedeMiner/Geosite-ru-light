@@ -1,10 +1,10 @@
 # Ежедневный VPN evidence pipeline
 
-Действующий контракт после PR68–70; [исторический weekly документ](https://github.com/SpeedeMiner/Geosite-ru-light/blob/e281cb8529f845fec6aeb9e698ae310038610b68/docs/weekly-vpn-review.md). Legacy названия jobs сохранены, расписание daily. VPN evidence не является прямым разрешением маршрутизации.
+Действующий daily-контракт; [исторический weekly документ](https://github.com/SpeedeMiner/Geosite-ru-light/blob/e281cb8529f845fec6aeb9e698ae310038610b68/docs/weekly-vpn-review.md). Имена `weekly-*` jobs/artifacts, `weekly_*` scripts и input `full_weekly_run` исторические и сохранены для совместимости. Cron ежедневно `0 0 * * *` (00:00 UTC); cycle_key — UTC-дата, а не неделя. VPN evidence не является прямым разрешением маршрутизации.
 
 ## План
 
-[weekly_vpn_plan.py](../tools/weekly_vpn_plan.py), [augment_weekly_vpn_plan.py](../tools/augment_weekly_vpn_plan.py): 327 archived UNKNOWN, 9 стабильных partitions (36–37 до фильтра), максимум 40 archive и 40 candidates, 80 суммарно, 20/батч, 4 параллельных jobs. До 20 slots yesterday first success, затем oldest/unmeasured; same-day membership не расширяется. Не проверять под compact roots, уже исключённые/непубликуемые archive names пропускаются по политике. Source run/SHA/attempt, state tip, core receipt и redirect snapshot digest привязаны к плану.
+[weekly_vpn_plan.py](../tools/weekly_vpn_plan.py), [augment_weekly_vpn_plan.py](../tools/augment_weekly_vpn_plan.py): 327 archived UNKNOWN, 9 стабильных partitions (36–37 до фильтра), до 80 запланированных target attempts за UTC-день, до 40 non-archive, 20/батч, максимум 4 shards за день. `weekly-vpn-reserve` сохраняет exact effective plan и backlog в State до VPN (даже при пустом плане), без возврата бюджета при сбое/отмене/частичном результате. 24 logical transport attempts и 40 ASN skips — отдельные дневные пределы, не число физических подключений. До 20 slots yesterday first success, затем oldest/unmeasured; same-day membership не расширяется. Не проверять под compact roots, уже исключённые/непубликуемые archive names пропускаются по политике. Source run/SHA/attempt, state tip, core receipt и redirect snapshot digest привязаны к плану.
 
 Corporate audit использует проверенный CORE/ASN snapshot, seed HTTPS/TLS SAN, CT и ограниченную DNS discovery. [corporate_ct.py](../tools/corporate_ct.py): weekday seed shard, максимум 6 CT queries, 22s общий CT budget, 10s process deadline, 2 MiB response, до 100 names. [run_corporate_audit.sh](../tools/run_corporate_audit.sh): 210s timeout, 4 workers, seed timeout 3s, 200 candidates, 60 DNS, 25 inventory DNS. Durable queue cap 2000; превышение требует review, не молчаливого расширения. Corporate evidence не даёт прямого импорта.
 
@@ -32,7 +32,7 @@ InsecureSkipVerify=true используется с обязательным Ver
 
 ## Collector и классификация
 
-[Collector](../tools/weekly_vpn_collect.py) проверяет partition, host/type/url, run/SHA/attempt, ASN/IP, canary и trust, redirect/core digests, пересчитывает verdict. Complete=targets, utls_complete=targets, no errors/skipped; иначе job fails и state не обновляется. Два ASN с полностью отрицательными probes — полноценное evidence.
+[Collector](../tools/weekly_vpn_collect.py) проверяет partition, host/type/url, run/SHA/attempt, ASN/IP, canary и trust, redirect/core digests, пересчитывает verdict. Для полного отчёта complete=targets, utls_complete=targets, no errors/skipped. При failed matrix разрешён только проверенный partial mode (если `VPN_STRICT_ALL_SHARDS` не true): credit только целиком проверенным shards, не incomplete targets. Integrity errors не допускаются; reservation/backlog не являются evidence. Два ASN с полностью отрицательными probes — полноценное evidence.
 
 | Verdict | Значение |
 | --- | --- |
@@ -54,9 +54,9 @@ flowchart TD
     D -->|No| X
     D -->|Yes| E["Evidence from two ASNs"]
     E --> F{"Complete matrix and valid provenance"}
-    F -->|No| I["Incomplete: no state write"]
+    F -->|No| I["No credit for incomplete targets; reservation retained"]
     F -->|Yes, trusted schedule or full manual| Q["State update: positive, negative or quarantine reset"]
     F -->|Yes, PR pilot| R["Read-only report"]
 ```
 
-PR pilots read-only, ordinary manual VPN skipped. Schedule/full manual могут обновлять state после полного успеха. [Auto-Promotion](auto-promotion.md) и [архитектура](architecture.md). Исторические исследования [calibration](vpn-evidence-calibration.md), [modernization](pipeline-modernization.md).
+PR pilots read-only, ordinary manual VPN skipped. Schedule/full manual сохраняют reservation/backlog до VPN и могут обновлять evidence State только после проверки полных shards (включая разрешённый verified partial mode). [Auto-Promotion](auto-promotion.md) и [архитектура](architecture.md). Исторические исследования [calibration](vpn-evidence-calibration.md), [modernization](pipeline-modernization.md).
