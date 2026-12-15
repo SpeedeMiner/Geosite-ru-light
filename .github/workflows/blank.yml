@@ -177,6 +177,27 @@ jobs:
           # PR merge commit + both parents for the targeted replay regression.
           fetch-depth: 2
 
+      - name: Archive PR source for development
+        id: development_source
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        continue-on-error: true
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          git archive --format=tar.gz \
+            --output="${RUNNER_TEMP}/geosite-source.tar.gz" \
+            "$HEAD_SHA"
+
+      - name: Upload PR source archive
+        if: steps.development_source.outcome == 'success'
+        continue-on-error: true
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: geosite-source-${{ github.event.pull_request.head.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/geosite-source.tar.gz
+          retention-days: 7
+          if-no-files-found: error
+
       - name: Refuse production run while promotion is unfinished
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         env:
