@@ -242,7 +242,7 @@ jobs:
       # ------------------------------------------------------------
       - name: Restore last known-good Tier-2 source snapshots
         if: (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && github.ref == 'refs/heads/main'))
-        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         continue-on-error: true
         with:
           path: .geosite-source-cache
@@ -552,7 +552,7 @@ jobs:
       # Exact old DAT replay remains opt-in while its artifact exists.
       - name: Download retained run 515 regression evidence
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'fix/daily-approved-publication' && contains(github.event.pull_request.labels.*.name, 'historical-replay-515')
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: geosite-ru-main-blocked-update-review
           run-id: 47613310280
@@ -576,7 +576,7 @@ jobs:
         run: python3 tools/audit_arpa_inventory.py /tmp/geosite-ru-released.dat /tmp/geosite-ru-release-floor.dat "$HYDRA_INPUT_FILE" "$YULARZHI_INPUT_FILE" "$RUNNER_TEMP/geosite-arpa-inventory.json"
       - name: Upload separate ARPA inventory (read-only)
         if: steps.arpa_inventory.outcome == 'success'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         continue-on-error: ${{ github.event_name != 'pull_request' }}
         with:
           name: geosite-arpa-inventory-${{ github.run_attempt }}
@@ -585,7 +585,7 @@ jobs:
           retention-days: 30
       - name: Retain verified rolling DAT for endpoint research
         if: steps.semantic_gate.outcome == 'success' && (github.event_name == 'pull_request' || ((github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run)) && github.ref == 'refs/heads/main'))
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         continue-on-error: ${{ github.event_name != 'pull_request' }}
         with:
           name: geosite-maintenance-rolling-${{ github.run_attempt }}
@@ -595,7 +595,7 @@ jobs:
 
       - name: Upload validated input for corporate audit
         if: github.event_name == 'pull_request' || (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && github.ref == 'refs/heads/main')) || github.event_name == 'workflow_dispatch'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         continue-on-error: true
         with:
           name: geosite-corporate-audit-input
@@ -640,7 +640,7 @@ jobs:
           python3 tools/weekly_vpn_plan.py "$report" tools/ru-geosite-filter/weekly_review.go weekly-vpn-plan "${args[@]}"
       - name: Preserve weekly VPN plan
         if: steps.vpn_plan.outcome == 'success'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: weekly-vpn-plan
           path: weekly-vpn-plan/
@@ -702,7 +702,7 @@ jobs:
 
       - name: Retain read-only CAS rehearsal receipt
         if: ${{ !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'feat/durable-locked-input-storage' }}
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: geosite-cas-rehearsal-${{ github.run_attempt }}
           path: ${{ runner.temp }}/geosite-cas-rehearsal.json
@@ -744,7 +744,7 @@ jobs:
       # fails so maintainers can inspect and approve the incremental change.
       - name: Preserve blocked auto-update candidate for review
         if: ${{ !cancelled() && github.ref == 'refs/heads/main' && (failure() || steps.semantic_gate.outputs.review_pending == 'true') }}
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: geosite-ru-main-blocked-update-review
           retention-days: 14
@@ -846,7 +846,7 @@ jobs:
 
       - name: Retain paired benchmark measurements
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && contains(github.event.pull_request.labels.*.name, 'pipeline-benchmark-test') && !cancelled() && steps.paired_benchmark.outcome == 'success'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: geosite-paired-benchmark
           path: geosite-paired-benchmark.json
@@ -855,7 +855,7 @@ jobs:
 
       - name: Retain input diagnostics (not authorization)
         if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: geosite-input-diagnostics-${{ github.run_attempt }}
           path: ${{ runner.temp }}/geosite-input-diagnostics.jsonl
@@ -864,7 +864,7 @@ jobs:
 
       - name: Upload source attribution receipts
         if: github.event_name == 'pull_request' && !cancelled()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: geosite-source-attribution
           path: geosite_RU_source_attribution_*.json
@@ -873,7 +873,7 @@ jobs:
 
       - name: Upload PR candidate DAT and audit report
         if: ${{ !cancelled() && github.event_name == 'pull_request' }}
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: geosite-ru-v11-pr-audit
           retention-days: 14
@@ -904,7 +904,7 @@ jobs:
 
       - name: Preserve live source observations
         if: (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && github.ref == 'refs/heads/main')) && !cancelled()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: geosite-live-source-observations
           retention-days: 14
@@ -916,7 +916,7 @@ jobs:
 
       - name: Cache validated fresh Tier-2 discovery snapshots
         if: success() && github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && github.ref == 'refs/heads/main')) && steps.source_downloads.outputs.all_tier2_fresh == 'true'
-        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         continue-on-error: true
         with:
           path: .geosite-source-cache
@@ -952,7 +952,7 @@ jobs:
 
       - name: Upload approved release bundle
         if: steps.release_bundle.outcome == 'success' && steps.bundle_identity.outputs.identical != 'true'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: ${{ steps.release_bundle.outputs.bundle_name }}
           if-no-files-found: error
@@ -984,7 +984,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Download this run's approved release bundle
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: ${{ needs.build.outputs.bundle_name }}
           path: dist
@@ -1018,13 +1018,13 @@ jobs:
         with:
           persist-credentials: false
           ref: ${{ github.sha }}
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: geosite-maintenance-rolling-${{ github.run_attempt }}
           path: anchors
       - name: Restore schedule-only endpoint cache
         if: github.event_name == 'schedule'
-        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         continue-on-error: true
         with:
           path: .official-endpoint-cache/
@@ -1040,7 +1040,7 @@ jobs:
           printf '%s  %s\n' "$ROLLING_SHA" anchors/geosite-ru-released.dat | sha256sum -c --strict
           python3 tools/fetch_official_endpoints.py anchors/geosite-ru-released.dat .official-endpoint-cache/state.json official-endpoints.json
       - name: Upload endpoint research (not authorization)
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: geosite-official-endpoints-${{ github.run_attempt }}
           path: official-endpoints.json
@@ -1048,7 +1048,7 @@ jobs:
           retention-days: 30
       - name: Persist schedule-only endpoint cache
         if: github.event_name == 'schedule'
-        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         continue-on-error: true
         with:
           path: .official-endpoint-cache/
@@ -1071,15 +1071,15 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: weekly-vpn-plan
           path: base-plan
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: geosite-corporate-audit-input
           path: candidate
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         continue-on-error: true
         with:
           name: geosite-ru-corporate-domain-discovery
@@ -1087,7 +1087,7 @@ jobs:
       - name: Download same-attempt official endpoint research (optional)
         id: official_input
         if: needs.official-endpoints.result == 'success'
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         continue-on-error: true
         with:
           name: geosite-official-endpoints-${{ github.run_attempt }}
@@ -1113,7 +1113,7 @@ jobs:
             if [[ "$GITHUB_HEAD_REF" == feat/utls-russian-trusted-ca ]]; then args+=(--russian-ca-pilot); fi
           fi
           python3 tools/augment_weekly_vpn_plan.py base-plan candidate/geosite_RU.dat effective-plan --corporate corporate "${args[@]}"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: weekly-vpn-effective-plan
           path: effective-plan/
@@ -1138,7 +1138,7 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
           ref: ${{ github.sha }}
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: weekly-vpn-effective-plan
           path: .reservation/plan
@@ -1214,7 +1214,7 @@ jobs:
       - name: Seal exact toolkit
         id: seal
         run: python3 tools/weekly_vpn_toolkit.py create "$RUNNER_TEMP/vpn-kit"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         id: toolkit_upload
         with:
           name: weekly-vpn-toolkit-${{ github.run_attempt }}
@@ -1231,7 +1231,7 @@ jobs:
         id: toolkit_download_first
         if: github.event_name == 'pull_request'
         continue-on-error: true
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           artifact-ids: ${{ steps.toolkit_upload.outputs.artifact-id }}
           path: ${{ runner.temp }}/vpn-kit-roundtrip
@@ -1246,7 +1246,7 @@ jobs:
         id: toolkit_download_second
         if: github.event_name == 'pull_request' && steps.toolkit_download_first.outcome == 'failure'
         continue-on-error: true
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           artifact-ids: ${{ steps.toolkit_upload.outputs.artifact-id }}
           path: ${{ runner.temp }}/vpn-kit-roundtrip
@@ -1259,7 +1259,7 @@ jobs:
           sleep 15
       - name: Final exact toolkit artifact download
         if: github.event_name == 'pull_request' && steps.toolkit_download_second.outcome == 'failure'
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           artifact-ids: ${{ steps.toolkit_upload.outputs.artifact-id }}
           path: ${{ runner.temp }}/vpn-kit-roundtrip
@@ -1322,11 +1322,11 @@ jobs:
           ref: 7eef1efcaafbdbe259f3aa4e56a07c38979afbfb
           path: .vpn-pilot/geoip-release
           persist-credentials: false
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: weekly-vpn-effective-plan
           path: weekly-vpn-plan
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: weekly-vpn-toolkit-${{ github.run_attempt }}
           path: ${{ runner.temp }}/vpn-kit
@@ -1377,7 +1377,7 @@ jobs:
                 "$upstream" .vpn-pilot/reports/main --exits 2 --attempts 6 --connect-timeout 16
       - name: Preserve VPN observations and exit evidence
         if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: weekly-vpn-shard-${{ matrix.batch }}
           path: |
@@ -1405,11 +1405,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: weekly-vpn-effective-plan
           path: weekly-vpn-plan
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           pattern: weekly-vpn-shard-*
           path: weekly-vpn-results
@@ -1428,7 +1428,7 @@ jobs:
           if [[ "$VPN_MATRIX_RESULT" == failure && "$partial" != true ]]; then exit 1; fi
           echo "partial_verified=$partial" >> "$GITHUB_OUTPUT"
           echo "report_sha256=$(sha256sum weekly-vpn-report.json | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         if: always()
         with:
           name: weekly-vpn-report
@@ -1453,11 +1453,11 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
           ref: ${{ github.sha }}
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: weekly-vpn-report
           path: .quarantine
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: weekly-vpn-toolkit-${{ github.run_attempt }}
           path: ${{ runner.temp }}/vpn-kit
@@ -1500,7 +1500,7 @@ jobs:
           set -euo pipefail
           python3 tools/promotion_transaction_journal.py guard
           python3 tools/persist_domain_verification.py push .quarantine/weekly-vpn-report.json .quarantine/state.json .quarantine/receipt.json --reserved-evidence
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         if: always()
         with:
           name: weekly-quarantine-report
@@ -1531,7 +1531,7 @@ jobs:
           fetch-depth: 0
           ref: ${{ github.sha }}
       - name: Download blocked candidate evidence
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: geosite-ru-main-blocked-update-review
           path: ${{ runner.temp }}/geosite-weekly-review
@@ -1568,7 +1568,7 @@ jobs:
           cache: false
       - name: Download validated DAT
         id: audit_input
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         continue-on-error: true
         with:
           name: geosite-corporate-audit-input
@@ -1644,7 +1644,7 @@ jobs:
         run: python3 tools/validate_discovery_artifact.py
       - name: Preserve trusted discovery cursor
         if: steps.audit_report.outcome == 'success' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: geosite-discovery-state
           retention-days: 90
@@ -1654,7 +1654,7 @@ jobs:
 
       - name: Upload corporate audit evidence
         if: ${{ !cancelled() && steps.audit_input.outcome == 'success' }}
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         continue-on-error: true
         with:
           name: geosite-ru-corporate-domain-discovery
@@ -1683,7 +1683,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: ${{ needs.build.outputs.bundle_name }}
           path: dist
@@ -1781,7 +1781,7 @@ jobs:
         with:
           go-version-file: go.mod
           cache: false
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         if: needs.weekly-vpn-kit.result == 'success'
         with:
           name: weekly-vpn-toolkit-${{ github.run_attempt }}
@@ -1834,13 +1834,13 @@ jobs:
         run: cp "$RUNNER_TEMP/latest-optimized.dat" promotion-report/maintenance-rolling.dat
       - name: Retain promotion input diagnostics
         if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: geosite-promotion-diagnostics-${{ github.run_attempt }}
           path: promotion-report/input-diagnostics.jsonl
           if-no-files-found: warn
           retention-days: 30
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         if: always()
         with:
           name: auto-promotion-review
@@ -1861,15 +1861,15 @@ jobs:
         with:
           persist-credentials: false
           ref: ${{ github.sha }}
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: geosite-maintenance-rolling-${{ github.run_attempt }}
           path: anchors
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: geosite-official-endpoints-${{ github.run_attempt }}
           path: official
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: weekly-vpn-toolkit-${{ github.run_attempt }}
           path: ${{ runner.temp }}/vpn-kit
@@ -1889,7 +1889,7 @@ jobs:
           python3 -m unittest discover -s tools -p 'test_workflow_concurrency.py'
           python3 -m unittest discover -s tools -p 'test_promotion_workflow.py'
           python3 -m unittest discover -s tools -p 'test_recovery_workflow.py'
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: geosite-maintenance-rehearsal-${{ github.run_attempt }}
           path: maintenance-rehearsal/
@@ -1910,19 +1910,19 @@ jobs:
         with:
           persist-credentials: false
           ref: ${{ github.sha }}
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: weekly-quarantine-report
           path: quarantine
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: auto-promotion-review
           path: promotion
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: geosite-official-endpoints-${{ github.run_attempt }}
           path: official
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: weekly-vpn-toolkit-${{ github.run_attempt }}
           path: ${{ runner.temp }}/vpn-kit
@@ -1936,7 +1936,7 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/maintenance"
           "$RUNNER_TEMP/maintenance/bin/pip" --isolated install --no-index --find-links "$RUNNER_TEMP/vpn-kit/wheelhouse" --only-binary=:all: 'dnspython==2.7.0' 'publicsuffix2==2.20191221'
           "$RUNNER_TEMP/maintenance/bin/python" tools/publish_maintenance_prs.py generate quarantine promotion official/official-endpoints.json maintenance-dossier
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: geosite-maintenance-dossier-${{ github.run_attempt }}
           path: maintenance-dossier/
@@ -1959,7 +1959,7 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
           ref: ${{ github.sha }}
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: geosite-maintenance-dossier-${{ github.run_attempt }}
           path: maintenance-dossier
@@ -1986,23 +1986,23 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: geosite-ru-corporate-domain-discovery
           path: metrics-input/discovery
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: weekly-vpn-effective-plan
           path: metrics-input/plan
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: weekly-vpn-report
           path: metrics-input/vpn
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: weekly-quarantine-report
           path: metrics-input/quarantine
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: auto-promotion-review
           path: metrics-input/promotion
@@ -2021,7 +2021,7 @@ jobs:
           mkdir -p metrics-output
           python3 tools/report_cycle_metrics.py metrics-input metrics-output
           cat metrics-output/metrics.md >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: pipeline-effectiveness-metrics
           path: metrics-output/

@@ -51,7 +51,7 @@ jobs:
           python3 -m unittest discover -s tools -p test_audit_domain_parking.py
           python3 tools/audit_domain_parking.py audit-release.dat parking-evidence --state audit-state.json --locked-sources
           cat parking-evidence/report.md >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         if: always()
         with:
           name: domain-parking-evidence
@@ -74,7 +74,7 @@ jobs:
       - name: Confirm expiry candidates independently
         run: |
           "$RUNNER_TEMP/parking-registry/bin/python" tools/audit_parking_followup.py
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         if: always()
         with:
           name: parking-expiry-followup
