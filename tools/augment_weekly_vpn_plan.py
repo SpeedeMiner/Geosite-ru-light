@@ -411,6 +411,9 @@ def main():
     if manifest.get("event")!=os.environ.get("GITHUB_EVENT_NAME") or bool(manifest.get("full_weekly_run"))!=manual_full():
         raise ValueError("weekly mode provenance mismatch")
     state,tip=snapshot() if weekly_report(manifest) or daily_audit else ({"domains":{}},None)
+    if weekly_report(manifest) and manifest.get("cycle_key") and not a.pilot:
+        from research_backlog_recovery import recover
+        state=recover(state,tip,manifest["cycle_key"])
     from build_domain_research_queue import corporate_candidates
     new={}
     proof=None

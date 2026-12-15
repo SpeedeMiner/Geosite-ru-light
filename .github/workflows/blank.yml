@@ -1071,6 +1071,7 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: read
+      actions: read
     outputs:
       batches: ${{ steps.plan.outputs.batches }}
       has_targets: ${{ steps.plan.outputs.has_targets }}
