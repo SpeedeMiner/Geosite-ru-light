@@ -733,7 +733,7 @@ jobs:
           set -euo pipefail
           args=()
           if [[ "$FORCE_ATTRIBUTION" == true ]]; then args+=(--force); fi
-          python3 tools/geosite_build_fingerprint.py scope geosite_RU_source_attribution_scope.json "${args[@]}"
+          /tmp/geosite-delta attribution scope geosite_RU_source_attribution_scope.json "${args[@]}"
           if [[ "$(jq -r .required geosite_RU_source_attribution_scope.json)" == false ]]; then
             echo "### Source attribution skipped: only regular docs/audit Markdown changed. Live sources were not re-audited." >> "$GITHUB_STEP_SUMMARY"
           fi
