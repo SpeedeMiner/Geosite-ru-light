@@ -179,7 +179,7 @@ def runner_minutes(actions):
     if actions.get("complete") is not True:
         if actions.get("total_count")!=len(jobs):
             return None
-        names=("corporate-audit","weekly-vpn-plan","weekly-vpn-kit","weekly-vpn-measure","weekly-vpn-collect","weekly-vpn-quarantine","auto-promotion")
+        names=("corporate-audit","weekly-vpn-plan","weekly-vpn-reserve","weekly-vpn-kit","weekly-vpn-measure","weekly-vpn-collect","weekly-vpn-quarantine","auto-promotion")
         jobs=[j for j in jobs if any(j.get("name","")==n or j.get("name","").startswith(n+" (") for n in names)]
     if not jobs or len({j["id"] for j in jobs})!=len(jobs):
         return None
