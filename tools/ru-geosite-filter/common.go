@@ -30,7 +30,20 @@ func normalizeRuleName(value string) string {
 	if strings.HasSuffix(value, ".") {
 		return value
 	}
-	return retirement.CanonicalName(value)
+	canonical := retirement.CanonicalName(value)
+	if canonical != value || !strings.Contains(value, "_") {
+		return canonical
+	}
+	// IDNA Lookup rejects underscores even in a separate ASCII service
+	// label. Keep that existing syntax while converting the IDN labels.
+	labels := strings.Split(value, ".")
+	for i, label := range labels {
+		if strings.TrimSpace(label) != label {
+			return value
+		}
+		labels[i] = retirement.CanonicalName(label)
+	}
+	return strings.Join(labels, ".")
 }
 
 func hasAttributeMarker(value string) bool {
@@ -357,7 +370,12 @@ func normalizeDomainValue(value string) string {
 			break
 		}
 	}
-	return normalizeRuleName(strings.TrimSuffix(normalizeName(value), "."))
+	value = strings.TrimSuffix(normalizeName(value), ".")
+	// Do not turn whitespace before the final dot into a valid label.
+	if strings.TrimSpace(value) != value {
+		return value
+	}
+	return normalizeRuleName(value)
 }
 
 func parseRuleLine(raw string) (router.Domain_Type, string, skipReason) {

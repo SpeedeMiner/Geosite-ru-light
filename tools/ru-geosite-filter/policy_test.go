@@ -453,6 +453,7 @@ func TestIDNRuleInputCanonicalization(t *testing.T) {
 		{"BÜCHER.example", "xn--bcher-kva.example"},
 		{"bu\u0308cher.example", "xn--bcher-kva.example"},
 		{"例子.example", "xn--fsqu00a.example"},
+		{"_service.пример.example", "_service.xn--e1afmkfd.example"},
 	} {
 		for _, typed := range []struct {
 			prefix string
@@ -469,7 +470,7 @@ func TestIDNRuleInputCanonicalization(t *testing.T) {
 			}
 		}
 	}
-	for _, input := range []string{"full:пример..example", "full:пример.example.."} {
+	for _, input := range []string{"full:пример..example", "full:пример.example..", "full:example .", "full:пример .example"} {
 		if _, _, reason := parseRuleLine(input); reason != skipInvalid {
 			t.Fatalf("invalid IDN accepted: %q", input)
 		}
