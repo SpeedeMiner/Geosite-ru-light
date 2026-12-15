@@ -37,12 +37,12 @@ flowchart TD
 | Push main | Locked | Нет | Нет | Gated; numbered условно | Нет |
 | PR | Locked | Corporate read-only / нет | Нет | Нет | Нет |
 | Same-repo PR pilot | Locked | Read-only / bounded pilot | Нет | Нет | Нет |
-| Manual ordinary, false/false | Locked | Нет, все VPN jobs skipped | Только terminal marking при apply | Gated | Current UTC saved schema2 |
-| Manual full, true/false | Live | Full | Да | Rolling-only, DAT должен совпасть | Forced dry-run |
-| Manual publish-only, false/true | Locked | Нет | Нет | Gated fresh build | Нет |
-| true/true | Ошибка build | Нет | Нет | Нет | Нет |
+| Manual ordinary, full_weekly_run=false | Locked | Нет, все VPN jobs skipped | Только terminal marking при apply | Gated | Current UTC saved schema2 |
+| Manual full, full_weekly_run=true | Live | Full | Да | Rolling-only, DAT должен совпасть | Forced dry-run |
+| Manual exact recovery, recovery_transaction=<ID> | Exact journal, без новой сборки | Нет | Только exact CAS при PREPARED | Rolling-only, exact bundle | Нет |
+| Recovery + full_weekly_run=true | Ошибка recovery | Нет | Нет | Нет | Нет |
 
-Manual inputs: full_weekly_run, promotion_publish_only. Обычный manual может писать production при AUTOPROMOTION_MODE=apply. Full manual не полностью read-only: state может обновиться. Publish-only не извлекает автоматически старый ZIP и не принудительно rolling-only; [recovery ограничения](operations.md).
+Manual inputs: full_weekly_run, recovery_transaction. Обычный manual может писать production при AUTOPROMOTION_MODE=apply. Full manual не полностью read-only: state может обновиться. Для незавершённой promotion использовать только exact recovery из журнала, не новую сборку; [recovery ограничения](operations.md).
 
 | Job | needs | Guard / права |
 | --- | --- | --- |
@@ -58,7 +58,7 @@ Manual inputs: full_weekly_run, promotion_publish_only. Обычный manual м
 | auto-promotion | build,publish,post,plan,measure,collect,quarantine | guard below; contents/PR write; 60 min |
 | schedule-alert | all main jobs | schedule/full failure/cancelled; issues write; 5 min |
 
-Auto-promotion: !cancelled, main, build success; publish/post both success **или оба skipped**. Schedule/full требует всех четырёх VPN jobs success. Ordinary manual требует всех четырёх skipped и не publish-only. Empty plan может skip promotion; skipped publication не обязательно подтверждает delivery, может быть blocked review. Locked promotion повторяет strict validation. PR pilot только same repo и разрешённые ветки или label vpn-live-test; историческая fix/daily-approved-publication есть в build/plan, но не measure/collect без label (T05). Не ставить label на документационный PR. PR docs/** triggers, README alone нет; docs-only push main не запускает ordinary publish. Dated rehearsal launcher — исторический.
+Auto-promotion: !cancelled, main, build success; publish/post both success **или оба skipped**. Schedule/full требует всех четырёх VPN jobs success. Ordinary manual требует всех четырёх skipped. Empty plan может skip promotion; skipped publication не обязательно подтверждает delivery, может быть blocked review. Locked promotion повторяет strict validation. PR pilot только same repo и разрешённые ветки или label vpn-live-test; историческая fix/daily-approved-publication есть в build/plan, но не measure/collect без label (T05). Не ставить label на документационный PR. PR docs/** triggers, README alone нет; docs-only push main не запускает ordinary publish. Dated rehearsal launcher — исторический.
 
 ## Gate
 

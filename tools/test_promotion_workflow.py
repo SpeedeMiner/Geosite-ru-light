@@ -15,7 +15,7 @@ def job_condition(job):
 
 
 class PromotionWorkflowTest(unittest.TestCase):
-    def condition(self, expression, event, *, full=False, publish_only=False,
+    def condition(self, expression, event, *, full=False,
                   ref="refs/heads/main", same_repo=True, labels=(), cancelled=False,
                   results=None, targets="true", head_ref="fix/isolate-manual-auto-promotion",
                   semantic_outcome="success", vpn_batches="[1]", mode_output=None,
@@ -24,7 +24,6 @@ class PromotionWorkflowTest(unittest.TestCase):
         values = {
             "github.event_name": event,
             "inputs.full_weekly_run": full,
-            "inputs.promotion_publish_only": publish_only,
             "github.ref": ref,
             "github.head_ref": head_ref,
             "github.event.pull_request.head.repo.full_name": "owner/repo" if same_repo else "fork/repo",
@@ -41,7 +40,7 @@ class PromotionWorkflowTest(unittest.TestCase):
             values[f"needs.{job}.result"] = results.get(job, "success")
 
         values["needs.weekly-vpn-reserve.result"] = results.get("weekly-vpn-reserve",
-            "success" if event=="schedule" or (event=="workflow_dispatch" and full and not publish_only) else "skipped")
+            "success" if event=="schedule" or (event=="workflow_dispatch" and full) else "skipped")
 
         functions = {
             "cancelled": lambda: cancelled,
@@ -77,8 +76,6 @@ class PromotionWorkflowTest(unittest.TestCase):
                 ("schedule", True, {}),
                 ("workflow_dispatch", True, {"full": True}),
                 ("workflow_dispatch", False, {}),
-                ("workflow_dispatch", False, {"publish_only": True}),
-                ("workflow_dispatch", False, {"publish_only": True, "full": True}),
                 ("workflow_dispatch", False, {"full": True, "ref": "refs/heads/topic"}),
                 ("pull_request", False, {}),
                 ("pull_request", False, {"labels": ("vpn-live-test",), "same_repo": False}),
@@ -163,6 +160,7 @@ class PromotionWorkflowTest(unittest.TestCase):
             self.assertFalse(self.condition(expr,"pull_request",results={"weekly-vpn-measure":"failure"},partial_verified="true"))
 
     def test_main_ci_covers_internal_packages(self):
+        self.assertNotIn("promotion_publish_only", WORKFLOW)
         for event in ("pull_request", "push"):
             body = re.search(rf"^  {event}:\n(.*?)(?=^  [\w-]+:|^\w+:|\Z)",
                              WORKFLOW, re.M | re.S)[1]
@@ -194,7 +192,6 @@ class PromotionWorkflowTest(unittest.TestCase):
         self.assertFalse(self.condition(expression, "workflow_dispatch", results=dict(skipped, build="skipped")))
         self.assertFalse(self.condition(expression, "workflow_dispatch", results=dict(skipped, publish="skipped")))
         self.assertFalse(self.condition(expression, "workflow_dispatch", results=skipped, cancelled=True))
-        self.assertFalse(self.condition(expression, "workflow_dispatch", results=skipped, publish_only=True))
         self.assertFalse(self.condition(expression, "workflow_dispatch", results=skipped, ref="refs/heads/topic"))
         self.assertFalse(self.condition(expression, "workflow_dispatch"))
         for event in ("pull_request", "push"):
@@ -229,6 +226,5 @@ class PromotionWorkflowTest(unittest.TestCase):
         expr=job_condition("official-endpoints")
         self.assertTrue(self.condition(expr,"schedule"))
         self.assertTrue(self.condition(expr,"workflow_dispatch",full=True))
-        self.assertFalse(self.condition(expr,"workflow_dispatch",full=True,publish_only=True))
         self.assertFalse(self.condition(expr,"workflow_dispatch",full=True,ref="refs/heads/topic"))
         self.assertFalse(self.condition(expr,"push"))

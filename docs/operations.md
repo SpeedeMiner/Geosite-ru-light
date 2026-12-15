@@ -41,18 +41,18 @@ RUN_ID заменить реальным ID. Отчёты: geosite-live-source-o
 | Stale state | schema2, daily_plan.cycle_key UTC, row timestamps, state tip; не backdate |
 | Cap / hold | auto-promotion-review, prior usage, reasons, policy conflicts; не увеличивать caps автоматически |
 | Delivery failure | Seal, rolling asset digests, GitHub vs CDN actual bytes, retry history; не blind rollback |
-| Incident issue | schedule-alert only schedule/full failure/cancelled; ordinary manual и publish-only проверять отдельно; закрывать после подтверждения восстановления |
+| Incident issue | schedule-alert only schedule/full failure/cancelled; ordinary manual и explicit recovery проверять отдельно; закрывать после подтверждения восстановления |
 
 ## 3. Ручные режимы и пауза
 
 [Workflow UI](https://github.com/SpeedeMiner/Geosite-ru-light/actions/workflows/blank.yml). Перед ручной операцией проверить refs, active runs, actual repository variable, current UTC state and intended outcome. Значения inputs:
 
-| Цель | full_weekly_run | promotion_publish_only | Риски |
+| Цель | full_weekly_run | recovery_transaction | Риски |
 | --- | --- | --- | --- |
-| Ordinary locked | false | false | May apply current saved evidence; post-P0.2 live run не подтверждён |
-| Full rehearsal | true | false | VPN и state write; promotion dry-run; rolling DAT equality |
-| Recovery publication | false | true | Новый locked build, strict gate; не просто retry old ZIP, numbered guard остаётся |
-| Invalid | true | true | Build fails |
+| Ordinary locked | false | пусто | May apply current saved evidence; post-P0.2 live run не подтверждён |
+| Full rehearsal | true | пусто | VPN и state write; promotion dry-run; rolling DAT equality |
+| Exact recovery | false | точный ID ACTIVE | Exact journal, CAS и rolling-only delivery; без новой сборки |
+| Invalid | true | непусто | Recovery fails closed |
 
 Pause automatic apply: уполномоченный оператор может установить AUTOPROMOTION_MODE в dry-run (или иное значение, отличное от точного apply). Это не отменяет уже начавшийся run и не останавливает обычный publish/state update. Проверить сохранение переменной и отсутствие active applying run. Resume только после сверки receipts/state/release; восстановление прежнего значения — отдельное разрешённое действие. Не выполнять live verification с устаревшим snapshot или без явного разрешения.
 
@@ -70,7 +70,7 @@ flowchart TD
 ```
 
 - Main failed: verify both refs; no terminal marking. Main advanced/state failed: pause, inspect receipt introducing commit, state tip and exact state_row_sha256, operations and terminal status. Do not force push, fabricate evidence, delete receipt or blindly rerun. Reconciliation requires separate reviewed operational procedure; no automatic multi-ref rollback.
-- Main/state succeeded, delivery failed: check applied_commit in state, receipt validated_dat_sha256/validated_bundle_sha256, artifact applied_state_commit and publication field. Verify rolling SHA and public files. A publish-only run is a new locked build; it does not explicitly bind to old promotion receipt (T02). Compare candidate SHA and bundle against intended receipt before authorized publication, account for current main changes and numbered guard. If not identical, stop and review. No fully automated receipt-bound repair command is provided.
+- Незавершённая promotion: проверить ACTIVE, journal, exact main/State refs и receipt. При штатном восстановлении schedule сначала запускает recovery; для авторизованного ручного восстановления использовать только `recovery_transaction` с точным ID транзакции и `full_weekly_run=false`. Recovery восстанавливает исходный sealed bundle из Git, проверяет receipt, DAT/bundle SHA-256 и refs, выполняет только rolling publication и подтверждает 81/81 до completion. При конфликте или повреждении journal — fail closed; не очищать ACTIVE и не заменять recovery новой locked-сборкой.
 - Recovery to older release: [stage numbered assets](release-recovery.md), inspect routing losses and independently pinned hashes. Staging is read-only for GitHub. Production rollback is separate authorization and cannot bypass semantic floor/gate.
 
 ## 5. Проверка файлов и воспроизводимость
@@ -99,7 +99,7 @@ go test ./...
 
 ## 7. Ограничения и дальнейшее усиление
 
-T01 live manual evidence gap; T02 receipt binding publish-only; T03 partial reconciliation; T04 произвольные IDN U-label/ACE; T05 legacy pilot branch asymmetry; T06 manual alert gap; T07 weekly names; T08 внешняя wrapper assurance. Подробности и приоритеты [в аудите](audit/stage-3-architecture.md#8-findings-and-priority-queue-technical-audit). Эти предложения не реализованы изменением документации. Отдельный кодовый PR и regression tests при необходимости.
+T01 live manual evidence gap; T03 partial reconciliation; T05 legacy pilot branch asymmetry; T06 manual alert gap; T07 weekly names; T08 внешняя wrapper assurance. Подробности и приоритеты [в аудите](audit/stage-3-architecture.md#8-findings-and-priority-queue-technical-audit). Эти предложения не реализованы изменением документации. Отдельный кодовый PR и regression tests при необходимости.
 
 ### Incident #129: retirement of VPNyasha (P0, 2026-12-12)
 
