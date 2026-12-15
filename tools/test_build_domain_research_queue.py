@@ -2,7 +2,7 @@ import csv
 import tempfile
 import unittest
 from pathlib import Path
-from build_domain_research_queue import corporate_candidates
+from build_domain_research_queue import corporate_candidates, corporate_admission_summary
 
 
 class CorporateQueueTest(unittest.TestCase):
@@ -30,6 +30,8 @@ class CorporateQueueTest(unittest.TestCase):
             self.assertEqual(out["core.example.net"]["reasons"],["ru_asn_ip"])
             self.assertEqual(out["san.example.net"]["reasons"],["corporate_san_or_seed","ru_asn_ip"])
             self.assertEqual(set(corporate_candidates(path)),{"san.example.net"})
+            self.assertEqual(corporate_admission_summary(out), {
+                "accepted":2, "reasons":{"corporate_san_or_seed":1,"ru_asn_ip":2}, "empty_reasons":0})
 
     def test_bound_official_diagnostic_and_backlog(self):
         import json
@@ -115,6 +117,17 @@ class CorporateQueueTest(unittest.TestCase):
             new=corporate_candidates(path,observed_at="2026-12-14T00:00:00+00:00")
             self.assertEqual(set(new),{"seed.geosite-fixture.net","inventory.geosite-fixture.net"})
             self.assertTrue(all(not m["reasons"] for m in new.values()))
+            self.assertEqual(corporate_admission_summary(new), {
+                "accepted":2, "reasons":{}, "empty_reasons":2})
+            mixed=dict(new, **{"strong.geosite-fixture.net":{"reasons":["ru_asn_ip"]}})
+            self.assertEqual(corporate_admission_summary(mixed), {
+                "accepted":3, "reasons":{"ru_asn_ip":1}, "empty_reasons":2})
+            self.assertEqual(corporate_admission_summary({}), {
+                "accepted":0, "reasons":{}, "empty_reasons":0})
+            for invalid in ({"reasons":[]}, dict(new["seed.geosite-fixture.net"], signals=["CSP"]),
+                            dict(new["inventory.geosite-fixture.net"], dns_checked="no")):
+                with self.assertRaisesRegex(ValueError,"without diagnostic evidence"):
+                    corporate_admission_summary(dict(new, **{"invalid.geosite-fixture.net":invalid}))
             cats={"RU":{"domain_suffix":["ru"]}}
             # Reserved examples must still be rejected by the real Level0 gate.
             new["seed.example.net"]=dict(new["seed.geosite-fixture.net"])

@@ -106,6 +106,17 @@ def corporate_candidates(path, *, core_snapshot=None, policy=None, observed_at=N
     return result
 
 
+def corporate_admission_summary(queue):
+    """Count admitted evidence and diagnostics without granting DIRECT reasons."""
+    from collections import Counter
+    empty = [item for item in queue.values() if not item["reasons"]]
+    if any(not weak_diagnostic(item) for item in empty):
+        raise ValueError("empty reasons in admitted corporate queue without diagnostic evidence")
+    return {"accepted": len(queue),
+            "reasons": dict(Counter(reason for item in queue.values() for reason in item["reasons"])),
+            "empty_reasons": len(empty)}
+
+
 def official_candidates(path, *, base, run, attempt, event, rolling_sha, categories,
                         reviews, banned, weekly_holds=(), observed_at=None):
     """Same-attempt exact endpoint diagnostics; documentation grants no DIRECT reason."""
