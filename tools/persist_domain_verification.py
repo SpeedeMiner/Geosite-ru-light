@@ -9,8 +9,8 @@ import re
 import subprocess
 import tempfile
 import sys
-from datetime import date
-from weekly_vpn_evidence_contract import VERSION as EVIDENCE_VERSION, omitted_targets
+from datetime import date, datetime, timezone
+from weekly_vpn_evidence_contract import VERSION as EVIDENCE_VERSION, omitted_targets, validate_identity
 from domain_verification_state import update, validate, report_text, empty, REGISTRATION_DOMAIN_TIMEOUT, REGISTRATION_BUDGET
 from weekly_run import weekly_context, manual_full
 from domain_verification_codec import read_state, parse, MAX_BYTES, serialize_configured, configured_storage
@@ -130,7 +130,95 @@ def digest(raw):
     return hashlib.sha256(raw).hexdigest()
 
 
-def report_identity(report_path, *, require_current=False):
+def research_identity(plan_path, *, reservation=False):
+    """Bind the research/reservation input, not a measurement or verdict report."""
+    raw=plan_path.read_bytes()
+    plan=json.loads(raw)
+    base=context(plan)
+    validate_identity(plan, os.environ)
+    if ((not reservation and (plan.get("targets")!=[] or plan.get("batch_count")!=0))
+            or not isinstance(plan.get("targets"),list) or type(plan.get("batch_count")) is not int
+            or "state_tip" not in plan
+            or type(plan.get("full_weekly_run")) is not bool
+            or plan.get("week_key") is not None):
+        raise ValueError("reservation requires a daily effective plan" if reservation else
+                         "research-only persistence requires an empty daily effective plan")
+    if plan["state_tip"] is not None and (not isinstance(plan["state_tip"],str)
+            or not re.fullmatch(r"[0-9a-f]{40}",plan["state_tip"])):
+        raise ValueError("invalid plan state tip")
+    sha=digest(raw)
+    if os.environ.get("VPN_PLAN_SHA256")!=sha:
+        raise ValueError("effective research plan digest mismatch")
+    cycle=plan.get("cycle_key")
+    if (not isinstance(cycle,str) or date.fromisoformat(cycle).isoformat()!=cycle
+            or cycle!=os.environ.get("VPN_CYCLE_KEY")):
+        raise ValueError("research plan cycle mismatch")
+    return plan,dict(receipt_version=2,base=base,run=plan["source_run"],
+                     attempt=plan["source_attempt"],event=plan["event"],
+                     full_weekly_run=plan["full_weekly_run"],cycle=cycle,
+                     cycle_kind="reservation" if reservation else "research_only",report_sha256=None,plan_sha256=sha,
+                     evidence_contract=plan["evidence_contract"])
+
+
+def research_backlog(previous,plan):
+    """Copy only scheduler research metadata; never credit observations or lock a day."""
+    from weekly_vpn_plan import valid_host, compacted
+    validate(previous)
+    lock=previous.get("daily_plan")
+    if lock and lock["cycle_key"]>plan["cycle_key"]:
+        raise ValueError("stale research plan")
+    queue=plan.get("research_queue")
+    if (not isinstance(queue,dict) or len(queue)>2000
+            or any(not valid_host(h) or compacted(h) or not isinstance(m,dict)
+                   for h,m in queue.items())):
+        raise ValueError("invalid durable research queue")
+    out=json.loads(json.dumps(previous))
+    out["research_queue"]={h:m for h,m in queue.items()
+                           if out["domains"].get(h,{}).get("quarantine_status")!="evicted"}
+    for key in ("scheduler_seen","scheduler_first_observation"):
+        if not isinstance(plan.get(key),dict):
+            raise ValueError("missing research scheduler metadata")
+        out[key]=plan[key]
+    out["scheduler_first_observation"]={h:m for h,m in out["scheduler_first_observation"].items()
+                                        if h not in out["domains"]}
+    if out!=previous:
+        out["schema_version"]=2
+    validate(out)
+    return out
+
+
+def utc_day():
+    return datetime.now(timezone.utc).date().isoformat()
+
+
+def reserved_backlog(previous, plan, digest):
+    from weekly_vpn_daily_budget import KEY, reserve
+    out=research_backlog(previous,plan)
+    out[KEY]=reserve(previous,plan,digest,today=utc_day())
+    out["schema_version"]=2
+    validate(out)
+    return out
+
+
+def expected_plan_tip(report, reserved_evidence):
+    if not reserved_evidence:
+        return report.get("state_tip")
+    tip=os.environ.get("VPN_RESERVED_STATE_TIP","")
+    if not re.fullmatch(r"[0-9a-f]{40}",tip):
+        raise ValueError("missing reserved State tip")
+    return tip
+
+
+def verify_reserved_evidence(previous, report, tip, base):
+    from weekly_vpn_daily_budget import verify_report
+    if not tip or git("rev-parse",tip+"^")!=(report["state_tip"] or base):
+        raise ValueError("reservation is not the immediate child of the planned State")
+    verify_report(previous,report,omitted_targets(report))
+
+
+def report_identity(report_path, *, require_current=False, research_only=False, reservation=False):
+    if research_only or reservation:
+        return research_identity(report_path,reservation=reservation)
     raw=report_path.read_bytes()
     report=json.loads(raw)
     base=context(report)
@@ -170,13 +258,13 @@ def report_identity(report_path, *, require_current=False):
     return report,identity
 
 
-def prepare(report_path,out,summary,receipt,*,require_current=False):
-    report,identity=report_identity(report_path,require_current=require_current)
+def prepare(report_path,out,summary,receipt,*,require_current=False,research_only=False,reservation=False,reserved_evidence=False):
+    report,identity=report_identity(report_path,require_current=require_current,research_only=research_only,reservation=reservation)
     base=identity["base"]
     if remote_sha("refs/heads/main")!=base:
         raise ValueError("main advanced during run")
     tip=remote_sha(REF)
-    if "state_tip" in report and report["state_tip"]!=tip:
+    if "state_tip" in report and expected_plan_tip(report,reserved_evidence)!=tip:
         raise ValueError("state changed after effective VPN planning")
     if tip:
         git("fetch","--no-tags","origin",REF,remote=True)
@@ -188,6 +276,17 @@ def prepare(report_path,out,summary,receipt,*,require_current=False):
             raise ValueError("state branch changed other files")
     prior=tip or base
     previous=load_state(prior,existing_branch=bool(tip))
+    if reserved_evidence:
+        verify_reserved_evidence(previous,report,tip,base)
+    if research_only or reservation:
+        next_state=(reserved_backlog(previous,report,identity["plan_sha256"]) if reservation
+                    else research_backlog(previous,report))
+        out.write_bytes(serialize_configured(next_state))
+        summary.write_text("# Durable VPN reservation and backlog\n\nNo VPN evidence or verdicts; daily plan lock unchanged.\n" if reservation else
+                           "# Research-only backlog\n\nNo VPN evidence or verdicts; daily plan lock unchanged.\n")
+        receipt.write_text(json.dumps(dict(identity,tip=tip,sha256=digest(out.read_bytes()),
+                                           changed=int(next_state!=previous)),sort_keys=True)+"\n")
+        return
     from augment_weekly_vpn_plan import traffic_candidates
     from discover_corporate_domains import load_seeds
     policy_root=Path(__file__).resolve().parent.parent
@@ -209,8 +308,8 @@ def prepare(report_path,out,summary,receipt,*,require_current=False):
                                   sort_keys=True)+"\n")
     print(f"Quarantine: {len(changed)} newly recorded cycles; {len(next_state['domains'])} tracked")
 
-def push(report_path,out,receipt,*,require_current=False):
-    report,identity=report_identity(report_path,require_current=require_current)
+def push(report_path,out,receipt,*,require_current=False,research_only=False,reservation=False,reserved_evidence=False):
+    report,identity=report_identity(report_path,require_current=require_current,research_only=research_only,reservation=reservation)
     base=identity["base"]
     raw_proof=receipt.read_bytes()
     if require_current and os.environ.get("STATE_RECEIPT_SHA256")!=digest(raw_proof):
@@ -227,15 +326,21 @@ def push(report_path,out,receipt,*,require_current=False):
             type(proof["changed"]) is not int or proof["changed"]<0):
         raise ValueError("state receipt identity or content mismatch")
     tip=proof["tip"]
-    if (("state_tip" in report and report["state_tip"]!=tip) or
+    if (("state_tip" in report and expected_plan_tip(report,reserved_evidence)!=tip) or
             remote_sha("refs/heads/main")!=base or remote_sha(REF)!=tip):
         raise ValueError("state changed before push")
     parent=tip or base
     previous=load_state(parent,existing_branch=bool(tip))
+    if reserved_evidence:
+        verify_reserved_evidence(previous,report,tip,base)
+    if reservation and candidate!=reserved_backlog(previous,report,identity["plan_sha256"]):
+        raise ValueError("reserved State changed outside bound backlog and budget")
+    if research_only and candidate!=research_backlog(previous,report):
+        raise ValueError("research-only State changed outside the bound backlog")
     if bool(proof["changed"])!=(candidate!=previous):
         raise ValueError("state receipt change flag mismatch")
     if not proof["changed"]:
-        return
+        return tip
     with tempfile.TemporaryDirectory(prefix="geosite-state-index-") as tmp:
         env=dict(os.environ,GIT_INDEX_FILE=str(Path(tmp)/"index"),GIT_AUTHOR_NAME="github-actions[bot]",
                  GIT_AUTHOR_EMAIL=BOT,GIT_COMMITTER_NAME="github-actions[bot]",GIT_COMMITTER_EMAIL=BOT)
@@ -252,6 +357,7 @@ def push(report_path,out,receipt,*,require_current=False):
     if remote_sha(REF)!=commit:
         raise ValueError("state push not visible")
     print("Persisted quarantine commit "+commit)
+    return commit
 
 if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__)
@@ -260,9 +366,19 @@ if __name__=="__main__":
     p.add_argument("state",type=Path)
     p.add_argument("receipt",type=Path)
     p.add_argument("--summary",type=Path)
+    mode=p.add_mutually_exclusive_group()
+    mode.add_argument("--research-only",action="store_true")
+    mode.add_argument("--reserve",action="store_true")
+    mode.add_argument("--reserved-evidence",action="store_true")
     a=p.parse_args()
+    options=dict(require_current=True,research_only=a.research_only,reservation=a.reserve,reserved_evidence=a.reserved_evidence)
     if a.mode=="prepare":
         if not a.summary: p.error("prepare requires --summary")
-        prepare(a.report,a.state,a.summary,a.receipt,require_current=True)
+        prepare(a.report,a.state,a.summary,a.receipt,**options)
     else:
-        push(a.report,a.state,a.receipt,require_current=True)
+        tip=push(a.report,a.state,a.receipt,**options)
+        if a.reserve:
+            if not tip or not re.fullmatch(r"[0-9a-f]{40}",tip):
+                raise ValueError("reservation did not produce a durable State tip")
+            with open(os.environ["GITHUB_OUTPUT"],"a") as stream:
+                stream.write("state_tip="+tip+"\n")

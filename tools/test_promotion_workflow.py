@@ -40,6 +40,9 @@ class PromotionWorkflowTest(unittest.TestCase):
         for job in ("build", "publish", "post-publish", "publication-check", "corporate-audit", "weekly-vpn-kit", *VPN_JOBS):
             values[f"needs.{job}.result"] = results.get(job, "success")
 
+        values["needs.weekly-vpn-reserve.result"] = results.get("weekly-vpn-reserve",
+            "success" if event=="schedule" or (event=="workflow_dispatch" and full and not publish_only) else "skipped")
+
         functions = {
             "cancelled": lambda: cancelled,
             "always": lambda: True,
@@ -101,7 +104,7 @@ class PromotionWorkflowTest(unittest.TestCase):
                     with self.subTest(**opts):
                         for expression in readers:
                             self.assertEqual(self.condition(expression, "pull_request", **opts), expected)
-                        for job in ("weekly-vpn-quarantine", "auto-promotion"):
+                        for job in ("weekly-vpn-reserve", "weekly-vpn-quarantine", "auto-promotion"):
                             self.assertFalse(self.condition(job_condition(job), "pull_request", **opts))
 
     def test_research_fails_closed_and_collects_failed_measurements(self):
@@ -122,6 +125,33 @@ class PromotionWorkflowTest(unittest.TestCase):
                                        results={"weekly-vpn-measure": "failure"}))
         self.assertFalse(self.condition(job_condition("weekly-vpn-quarantine"), "schedule",
                                         results={"weekly-vpn-measure": "failure"}))
+
+    def test_empty_plan_reserves_backlog_without_promotion(self):
+        opts=dict(targets="false",results={"weekly-vpn-measure":"skipped",
+                  "weekly-vpn-collect":"skipped","weekly-vpn-kit":"skipped"})
+        for event,full in (("schedule",False),("workflow_dispatch",True)):
+            self.assertTrue(self.condition(job_condition("weekly-vpn-reserve"),event,full=full,**opts))
+            self.assertFalse(self.condition(job_condition("weekly-vpn-quarantine"),event,full=full,**opts))
+            self.assertFalse(self.condition(job_condition("auto-promotion"),event,full=full,**opts))
+        self.assertFalse(self.condition(job_condition("weekly-vpn-reserve"),"pull_request",**opts))
+        self.assertFalse(self.condition(job_condition("weekly-vpn-reserve"),"schedule",cancelled=True,**opts))
+        self.assertFalse(self.condition(job_condition("weekly-vpn-reserve"),"schedule",mode_output="false",**opts))
+        self.assertFalse(self.condition(job_condition("weekly-vpn-reserve"),"schedule",targets="false",
+                                        results={**opts["results"],"weekly-vpn-plan":"failure"}))
+
+    def test_production_measurement_requires_reservation(self):
+        for result in ("failure","cancelled","skipped"):
+            for job in ("weekly-vpn-measure","weekly-vpn-collect","weekly-vpn-quarantine","auto-promotion"):
+                self.assertFalse(self.condition(job_condition(job),"schedule",
+                                                results={"weekly-vpn-reserve":result}))
+        block=WORKFLOW.split("  weekly-vpn-reserve:\n",1)[1].split("  weekly-vpn-kit:\n",1)[0]
+        self.assertIn("contents: write",block)
+        self.assertIn("persist-credentials: false",block)
+        self.assertEqual(block.count("promotion_transaction_journal.py guard"),2)
+        self.assertEqual(block.count("--reserve"),2)
+        self.assertIn("VPN_PLAN_SHA256:",block)
+        self.assertIn("STATE_RECEIPT_SHA256",block)
+        self.assertIn("steps.reserve.outputs.state_tip",block)
 
     def test_verified_partial_matrix_only(self):
         for job in ("weekly-vpn-quarantine","auto-promotion"):
@@ -145,7 +175,7 @@ class PromotionWorkflowTest(unittest.TestCase):
         expression = job_condition("auto-promotion")
         for event in ("schedule", "workflow_dispatch"):
             self.assertTrue(self.condition(expression, event, full=True))
-            for job in VPN_JOBS:
+            for job in (*VPN_JOBS,"weekly-vpn-reserve"):
                 for result in ("skipped", "failure", "cancelled"):
                     with self.subTest(event=event, job=job, result=result):
                         self.assertFalse(self.condition(expression, event, full=True,
@@ -153,11 +183,11 @@ class PromotionWorkflowTest(unittest.TestCase):
 
     def test_manual_promotion_requires_vpn_skip_and_healthy_build_and_delivery(self):
         expression = job_condition("auto-promotion")
-        skipped = dict.fromkeys((*VPN_JOBS,"weekly-vpn-kit"), "skipped")
+        skipped = dict.fromkeys((*VPN_JOBS,"weekly-vpn-kit","weekly-vpn-reserve"), "skipped")
         for publish in ("success", "skipped"):
             results = dict(skipped, publish=publish, **{"post-publish": publish})
             self.assertTrue(self.condition(expression, "workflow_dispatch", results=results))
-            for job in ("build", "publish", "post-publish", "publication-check", *VPN_JOBS):
+            for job in ("build", "publish", "post-publish", "publication-check", *VPN_JOBS,"weekly-vpn-reserve"):
                 for result in ("failure", "cancelled"):
                     self.assertFalse(self.condition(expression, "workflow_dispatch",
                                                     results={**results, job: result}))
@@ -189,7 +219,7 @@ class PromotionWorkflowTest(unittest.TestCase):
         self.assertFalse(self.condition(delivery, "pull_request"))
 
     def test_official_intake_is_optional_read_only_and_bound(self):
-        block=WORKFLOW.split("  weekly-vpn-plan:\n",1)[1].split("  weekly-vpn-kit:\n",1)[0]
+        block=WORKFLOW.split("  weekly-vpn-plan:\n",1)[1].split("  weekly-vpn-reserve:\n",1)[0]
         self.assertIn("needs: [build, corporate-audit, official-endpoints]",block)
         self.assertIn("if: needs.official-endpoints.result == 'success'",block)
         self.assertIn("name: geosite-official-endpoints-${{ github.run_attempt }}",block)

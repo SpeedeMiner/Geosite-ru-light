@@ -83,6 +83,12 @@ def main():
     plan_path=Path(sys.argv[2]).resolve()
     provenance = producer_binding(plan_path)
     manifest=json.loads((plan_path.parent/"manifest.json").read_text())
+    if manifest["event"] in ("schedule","workflow_dispatch"):
+        from weekly_vpn_daily_budget import check_window, SHA, match
+        if (not match(SHA,os.environ.get("VPN_RESERVED_STATE_TIP"))
+                or provenance["plan_sha256"]!=os.environ.get("VPN_PLAN_SHA256")):
+            raise ValueError("VPN measurement requires same-attempt durable reservation")
+        check_window(manifest["cycle_key"])
     adapter_path = Path(sys.argv[1]).resolve()
     binary = Path(os.environ["UTLS_PROBE"]).resolve()
     prefixes = Path(os.environ["UTLS_RU_PREFIXES"]).resolve()

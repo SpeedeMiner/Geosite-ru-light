@@ -128,7 +128,7 @@ def core_snapshot(folder):
         raise ValueError("corporate prefix count mismatch")
     return proof
 
-def augment(manifest,categories,reviews,excluded,state,new,*,fresh=False,pilot=False,retirement_registry=None,health=None,manual_holds=()):
+def augment(manifest,categories,reviews,excluded,state,new,*,fresh=False,pilot=False,retirement_registry=None,health=None,manual_holds=(),daily_budget=None):
     queue=dict(state.get("research_queue",{}))
     if not isinstance(queue,dict) or len(queue)>MAX_QUEUE:
         raise ValueError("invalid research backlog")
@@ -364,20 +364,30 @@ def augment(manifest,categories,reviews,excluded,state,new,*,fresh=False,pilot=F
                 discovery_cohort.append(dict(host=h,**meta))
         if len(seen)>SEEN_CAP:
             raise ValueError("VPN scheduler backlog exceeds cap")
-        cap=min(DAILY_CANDIDATE_CAP,DAILY_PLAN_CAP-len(archived))
+        host_cap,candidate_cap=daily_budget if daily_budget is not None else (DAILY_PLAN_CAP,DAILY_CANDIDATE_CAP)
+        if not (0<=host_cap<=DAILY_PLAN_CAP and 0<=candidate_cap<=DAILY_CANDIDATE_CAP):
+            raise ValueError("invalid remaining daily budget")
+        # Archive still has first claim on capacity. On a partial same-day
+        # retry prioritize previously omitted members, then stable host order.
+        chosen_archive=set(sorted(archived,key=lambda h:(h not in pending,h))[:host_cap])
+        cap=min(candidate_cap,host_cap-len(chosen_archive))
         lock=state.get("daily_plan",{})
         if lock.get("cycle_key")==day.isoformat():
-            # Reuse only the candidate membership of the completed day.
-            # Refresh metadata from current sources, do not probe newly
-            # discovered or newly eligible names until tomorrow.
-            keep=archived|(candidates&set(lock["candidates"]))
-            lanes={}
+            # Never expand the completed day's candidate membership.
+            eligible=candidates&set(lock["candidates"])
+            if len(eligible)<=cap:
+                keep=chosen_archive|eligible
+                lanes={}
+            else:
+                allowed={h:targets[h] for h in chosen_archive|eligible}
+                keep,lanes=select_candidates(allowed,chosen_archive,domains,seen,day,pending,confirm,recovery,monitor,cap)
         else:
-            keep,lanes=select_candidates(targets,archived,domains,seen,day,pending,confirm,recovery,monitor,cap)
+            allowed={h:targets[h] for h in chosen_archive|candidates}
+            keep,lanes=select_candidates(allowed,chosen_archive,domains,seen,day,pending,confirm,recovery,monitor,cap)
         deferred=sorted(set(targets)-keep)
         targets={h:targets[h] for h in keep}
-        if len(targets)>DAILY_PLAN_CAP:
-            raise ValueError("daily effective plan exceeds cap")
+        if len(targets)>host_cap or len(set(targets)-chosen_archive)>candidate_cap:
+            raise ValueError("daily effective plan exceeds remaining cap")
     out=dict(manifest,targets=[targets[h] for h in sorted(targets)],research_queue=queue,
              deferred_candidates=deferred,
              batch_count=(len(targets)+BATCH_SIZE-1)//BATCH_SIZE)
@@ -413,6 +423,9 @@ def main():
     if manifest.get("event")!=os.environ.get("GITHUB_EVENT_NAME") or bool(manifest.get("full_weekly_run"))!=manual_full():
         raise ValueError("weekly mode provenance mismatch")
     state,tip=snapshot() if weekly_report(manifest) or daily_audit else ({"domains":{}},None)
+    if weekly_report(manifest) and manifest.get("cycle_key") and not a.pilot:
+        from research_backlog_recovery import recover
+        state=recover(state,tip,manifest["cycle_key"])
     from build_domain_research_queue import corporate_candidates
     new={}
     proof=None
@@ -461,7 +474,10 @@ def main():
                         (state["domains"][h].get("source")=="published_parking"
                          and not state["domains"][h].get("parking_receipts")))]
         health=cheap_health(rotating_slice(suspended,day,HEALTH_LIMIT)+rotating_slice(published,day,PUBLISHED_LIMIT),counters=prescreen_counts)
-    out=augment(manifest,categories,reviews,excluded,state,new,fresh=a.fresh,pilot=a.pilot,retirement_registry=registry,health=health,manual_holds=reviewed_weekly_holds())
+    from weekly_vpn_daily_budget import remaining
+    daily_budget=(remaining(state,manifest["cycle_key"])
+                  if weekly_report(manifest) and manifest.get("cycle_key") and not a.pilot else None)
+    out=augment(manifest,categories,reviews,excluded,state,new,fresh=a.fresh,pilot=a.pilot,retirement_registry=registry,health=health,manual_holds=reviewed_weekly_holds(),daily_budget=daily_budget)
     if a.calibration_pilot or a.russian_ca_pilot:
         if not a.pilot or os.environ.get("GITHUB_EVENT_NAME")!="pull_request":
             raise ValueError("calibration targets restricted to read-only PR pilot")
@@ -506,6 +522,7 @@ def main():
     with open(os.environ["GITHUB_OUTPUT"],"a") as f:
         f.write("batches="+json.dumps(list(range(out["batch_count"])))+"\n")
         f.write("has_targets="+str(bool(out["targets"])).lower()+"\n")
+        f.write("plan_sha256="+hashlib.sha256((a.output/"manifest.json").read_bytes()).hexdigest()+"\n")
     print(f"RESEARCH_QUEUE new={len(new)} pending={len(out['research_queue'])} vpn_targets={len(out['targets'])}")
     if out.get("cycle_key"):
         print("DAILY_PLAN "+json.dumps(dict(cycle_key=out["cycle_key"],archived=sum(r["cohort"]=="weekly_unknown" for r in out["targets"]),candidates=sum(r["cohort"]!="weekly_unknown" for r in out["targets"]),batches=out["batch_count"],deferred=len(out.get("deferred_candidates",[])),state_domains=len(state["domains"]),state_schema=state.get("schema_version"),state_tip=tip),sort_keys=True))

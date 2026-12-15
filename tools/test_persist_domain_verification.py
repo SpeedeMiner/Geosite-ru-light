@@ -22,7 +22,10 @@ class PersistenceTest(unittest.TestCase):
     def test_current_report_and_receipt_binding_real_git(self):
         self.exercise_bootstrap(False, current=True)
 
-    def exercise_bootstrap(self, seeded, current=False):
+    def test_research_only_real_git_no_evidence_and_next_day(self):
+        self.exercise_bootstrap(False, research_only=True)
+
+    def exercise_bootstrap(self, seeded, current=False, research_only=False):
         old=os.getcwd()
         with tempfile.TemporaryDirectory() as tmp:
             top=Path(tmp)
@@ -49,6 +52,19 @@ class PersistenceTest(unittest.TestCase):
                     raw=daily(date(2026,12,7),1)
                     raw.update(evidence_contract=VERSION,plan_sha256="a"*64,
                                complete=1,state_tip=None,full_weekly_run=False)
+                if research_only:
+                    raw=dict(evidence_contract=VERSION,event="schedule",source_run="1",
+                             cycle_key="2026-12-07",full_weekly_run=False,
+                             canary_required=True,tls_trust_store_required=True,
+                             targets=[],batch_count=0,state_tip=None,
+                             research_queue={"example.com":{"reasons":["direct_traffic_candidate"],
+                                 "first_seen_at":"2026-12-07T00:00:00Z",
+                                 "first_source":"direct_traffic_candidate",
+                                 "first_seen_quality":"observed",
+                                 "signals":["DOCUMENTED_DIRECT"],"seeds":[],
+                                 "evidence":"fixture provenance"}},
+                             scheduler_seen={"example.com":"2026-12-07"},
+                             scheduler_first_observation={})
                 raw.update(source_sha=base,source_attempt="1")
                 rp=top/"report.json";rp.write_text(json.dumps(raw))
                 out=top/"state.json";receipt=top/"receipt.json";summary=top/"report.md"
@@ -61,15 +77,119 @@ class PersistenceTest(unittest.TestCase):
                     if current:
                         os.environ["VPN_REPORT_SHA256"]=hash_file(rp)
                         os.environ["VPN_CYCLE_KEY"]="2026-12-07"
-                    prepare(rp,out,summary,receipt,require_current=current)
-                    if current:
+                    if research_only:
+                        os.environ["VPN_PLAN_SHA256"]=hash_file(rp)
+                        os.environ["VPN_CYCLE_KEY"]=raw["cycle_key"]
+                    prepare(rp,out,summary,receipt,require_current=current or research_only,
+                            research_only=research_only)
+                    if current or research_only:
                         os.environ["STATE_RECEIPT_SHA256"]=hash_file(receipt)
 
                 def push_state():
-                    push(rp,out,receipt,require_current=current)
+                    push(rp,out,receipt,require_current=current or research_only,
+                         research_only=research_only)
 
                 with patch.dict(os.environ,env):
                     prepare_state()
+                    if research_only:
+                        original=rp.read_bytes()
+                        rp.write_bytes(original+b" ")
+                        with self.assertRaisesRegex(ValueError,"plan digest"):
+                            push_state()
+                        rp.write_bytes(original)
+                        push_state()
+                        tip=run("ls-remote","origin",REF).split()[0]
+                        self.assertEqual(run("diff","--name-only",base,tip),STATE)
+                        self.assertEqual(run("ls-remote","origin","refs/heads/main").split()[0],base)
+                        saved=json.loads(run("show",tip+":"+STATE))
+                        self.assertEqual(saved["domains"],{})
+                        self.assertNotIn("daily_plan",saved)
+                        self.assertEqual(saved["research_queue"],raw["research_queue"])
+                        self.assertEqual(saved["scheduler_seen"],raw["scheduler_seen"])
+                        # Restore the real persisted State through the next
+                        # day's scheduler without rediscovering this host.
+                        from augment_weekly_vpn_plan import augment
+                        from persist_domain_verification import load_state
+                        restored=load_state(tip,existing_branch=True)
+                        next_plan=augment(dict(cycle_key="2026-12-08",event="schedule",
+                                               planned_at="2026-12-08T01:00:00Z",targets=[]),
+                                          {"RU":{"domain_suffix":["ru"]}},
+                                          {},set(),restored,{})
+                        self.assertEqual([r["host"] for r in next_plan["targets"]],["example.com"])
+                        self.assertEqual(next_plan["batch_count"],1)
+                        self.assertEqual(next_plan["targets"][0]["research"],raw["research_queue"]["example.com"])
+                        self.assertEqual(next_plan["scheduler_seen"],raw["scheduler_seen"])
+                        self.assertEqual(next_plan["discovery_cohort"],[])
+                        self.assertEqual(restored["domains"],{})
+                        raw.update(state_tip=tip,cycle_key="2026-12-08")
+                        rp.write_text(json.dumps(raw))
+                        prepare_state();push_state()
+                        self.assertEqual(run("ls-remote","origin",REF).split()[0],tip)
+                        self.assertEqual(json.loads(receipt.read_text())["changed"],0)
+                        raw.update(targets=[{"host":"example.com"}],batch_count=1)
+                        rp.write_text(json.dumps(raw))
+                        with self.assertRaisesRegex(ValueError,"empty daily effective plan"):
+                            prepare_state()
+
+                        # Initialize the ledger without assuming any unused
+                        # legacy daily capacity, then reserve a real next-day
+                        # plan in the isolated Git remote. No observations yet.
+                        from weekly_vpn_daily_budget import KEY, remaining
+                        def reserve_plan():
+                            rp.write_text(json.dumps(raw))
+                            os.environ["VPN_PLAN_SHA256"]=hash_file(rp)
+                            os.environ["VPN_CYCLE_KEY"]=raw["cycle_key"]
+                            with patch("persist_domain_verification.utc_day",return_value=raw["cycle_key"]):
+                                prepare(rp,out,summary,receipt,require_current=True,reservation=True)
+                                os.environ["STATE_RECEIPT_SHA256"]=hash_file(receipt)
+                                return push(rp,out,receipt,require_current=True,reservation=True)
+                        raw.update(targets=[],batch_count=0)
+                        initialized=reserve_plan()
+                        self.assertEqual(remaining(load_state(initialized,existing_branch=True),"2026-12-08"),(0,0))
+                        raw.update(state_tip=initialized,cycle_key="2026-12-09",
+                                   source_run="2",targets=[{"host":"example.com","cohort":"weekly_delta"}],batch_count=1)
+                        os.environ["GITHUB_RUN_ID"]="2"
+                        reserved=reserve_plan()
+                        plan_hash=hash_file(rp)
+                        prior=load_state(reserved,existing_branch=True)
+                        self.assertEqual(remaining(prior,"2026-12-09"),(60,39))
+                        self.assertEqual(prior["domains"],{})
+                        self.assertNotIn("daily_plan",prior)
+                        self.assertEqual(prior["research_queue"],raw["research_queue"])
+                        self.assertEqual(run("rev-parse",reserved+"^"),initialized)
+
+                        # The receipt cannot be used against an unrelated tip
+                        # or a different effective plan. Only verified evidence
+                        # advances the original daily lock and streak.
+                        evidence=daily(date(2026,12,9),2)
+                        evidence.update(evidence_contract=VERSION,plan_sha256=plan_hash,
+                                        complete=1,state_tip=initialized,full_weekly_run=False,
+                                        source_sha=base,source_attempt="1",batch_count=1)
+                        rp.write_text(json.dumps(evidence))
+                        os.environ["VPN_REPORT_SHA256"]=hash_file(rp)
+                        os.environ["VPN_RESERVED_STATE_TIP"]=initialized
+                        with self.assertRaisesRegex(ValueError,"state changed"):
+                            prepare(rp,out,summary,receipt,require_current=True,reserved_evidence=True)
+                        os.environ["VPN_RESERVED_STATE_TIP"]=reserved
+                        evidence["plan_sha256"]="f"*64
+                        rp.write_text(json.dumps(evidence))
+                        os.environ["VPN_REPORT_SHA256"]=hash_file(rp)
+                        with self.assertRaisesRegex(ValueError,"does not match"):
+                            prepare(rp,out,summary,receipt,require_current=True,reserved_evidence=True)
+                        evidence["plan_sha256"]=plan_hash
+                        rp.write_text(json.dumps(evidence))
+                        os.environ["VPN_REPORT_SHA256"]=hash_file(rp)
+                        prepare(rp,out,summary,receipt,require_current=True,reserved_evidence=True)
+                        os.environ["STATE_RECEIPT_SHA256"]=hash_file(receipt)
+                        tip2=push(rp,out,receipt,require_current=True,reserved_evidence=True)
+                        final=load_state(tip2,existing_branch=True)
+                        self.assertEqual(final[KEY],prior[KEY])
+                        self.assertEqual(final["domains"]["example.com"]["consecutive_success_cycles"],1)
+                        self.assertEqual(final["daily_plan"]["candidates"],["example.com"])
+                        self.assertEqual(run("ls-remote","origin","refs/heads/main").split()[0],base)
+                        with self.assertRaisesRegex(ValueError,"state changed"):
+                            prepare(rp,out,summary,receipt,require_current=True,reserved_evidence=True)
+                        return
                     if current:
                         original_report=rp.read_bytes()
                         original_receipt=receipt.read_bytes()
