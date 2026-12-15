@@ -72,6 +72,21 @@ class WorkflowConcurrencyTest(unittest.TestCase):
         self.assertIn("gh workflow run blank.yml", launcher)
         self.assertNotRegex(launcher, r"(?m)^\s+(contents|issues|pull-requests): write$")
 
+    def test_live_parking_audit_is_scoped_to_parking_changes(self):
+        parking = (ROOT / ".github/workflows/domain-parking-audit.yml").read_text(encoding="utf-8")
+        paths = re.search(r"(?m)^    paths:\n((?:      - .+\n)+)", parking)[1]
+        self.assertEqual(set(re.findall(r"      - '([^']+)'", paths)), {
+            "tools/audit_domain_parking.py", "tools/test_audit_domain_parking.py",
+            "tools/audit_parking_followup.py", "internal/ruretired/**",
+        })
+        self.assertIn("\n  workflow_dispatch:\n", parking)
+        guard = ("if: (github.event_name == 'pull_request' && "
+                 "github.event.pull_request.head.repo.full_name == github.repository) || "
+                 "(github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')")
+        self.assertEqual(parking.count(guard), 2)
+        self.assertNotIn("continue-on-error:", parking)
+        self.assertIn('"$RUNNER_TEMP/parking-registry/bin/python" tools/audit_parking_followup.py', parking)
+
     def test_release_cas_writer_is_manual_main_only_and_separate(self):
         workflow = (ROOT / ".github/workflows/locked-inputs-cas.yml").read_text()
         self.assertRegex(workflow,r"(?m)^on:\n  workflow_dispatch:$")
