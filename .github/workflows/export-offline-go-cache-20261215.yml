@@ -42,62 +42,8 @@ jobs:
           git diff --exit-code -- go.mod tools/utls-probe/go.mod
           git restore --source="$TARGET_SHA" -- go.sum tools/utls-probe/go.sum
           export GOPROXY=off GOSUMDB=off
-          go test -mod=readonly -run '^          go build -mod=readonly -o "$RUNNER_TEMP/ru-geosite-filter" ./tools/ru-geosite-filter
-          go build -mod=readonly -o "$RUNNER_TEMP/geosite-delta" ./tools/geosite-delta
-          (cd tools/utls-probe && go build -mod=readonly -o "$RUNNER_TEMP/utls-probe" .)
-          git diff --exit-code -- go.mod go.sum tools/utls-probe/go.mod tools/utls-probe/go.sum
-      - name: Pack clean sources and module cache
-        run: |
-          set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/export"
-          git archive --format=tar.gz --prefix=Geosite-ru-light/ -o "$RUNNER_TEMP/export/geosite-source.tar.gz" "$TARGET_SHA"
-          tar -czf "$RUNNER_TEMP/export/geosite-go-modcache.tar.gz" -C "$RUNNER_TEMP" geosite-go-modcache
-          cd "$RUNNER_TEMP/export"
-          ls -lh *.tar.gz
-          sha256sum *.tar.gz | tee -a "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: geosite-go-modcache
-          path: ${{ runner.temp }}/export/geosite-go-modcache.tar.gz
-          compression-level: 0
-          if-no-files-found: error
-          retention-days: 7
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: geosite-source
-          path: ${{ runner.temp }}/export/geosite-source.tar.gz
-          compression-level: 0
-          if-no-files-found: error
-          retention-days: 7
- ./...
-          (cd tools/utls-probe && go test -mod=readonly -run '^          go build -mod=readonly -o "$RUNNER_TEMP/ru-geosite-filter" ./tools/ru-geosite-filter
-          go build -mod=readonly -o "$RUNNER_TEMP/geosite-delta" ./tools/geosite-delta
-          (cd tools/utls-probe && go build -mod=readonly -o "$RUNNER_TEMP/utls-probe" .)
-          git diff --exit-code -- go.mod go.sum tools/utls-probe/go.mod tools/utls-probe/go.sum
-      - name: Pack clean sources and module cache
-        run: |
-          set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/export"
-          git archive --format=tar.gz --prefix=Geosite-ru-light/ -o "$RUNNER_TEMP/export/geosite-source.tar.gz" "$TARGET_SHA"
-          tar -czf "$RUNNER_TEMP/export/geosite-go-modcache.tar.gz" -C "$RUNNER_TEMP" geosite-go-modcache
-          cd "$RUNNER_TEMP/export"
-          ls -lh *.tar.gz
-          sha256sum *.tar.gz | tee -a "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: geosite-go-modcache
-          path: ${{ runner.temp }}/export/geosite-go-modcache.tar.gz
-          compression-level: 0
-          if-no-files-found: error
-          retention-days: 7
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: geosite-source
-          path: ${{ runner.temp }}/export/geosite-source.tar.gz
-          compression-level: 0
-          if-no-files-found: error
-          retention-days: 7
- ./...)
+          go test -mod=readonly -run '^$' ./...
+          (cd tools/utls-probe && go test -mod=readonly -run '^$' ./...)
           go build -mod=readonly -o "$RUNNER_TEMP/ru-geosite-filter" ./tools/ru-geosite-filter
           go build -mod=readonly -o "$RUNNER_TEMP/geosite-delta" ./tools/geosite-delta
           (cd tools/utls-probe && go build -mod=readonly -o "$RUNNER_TEMP/utls-probe" .)
