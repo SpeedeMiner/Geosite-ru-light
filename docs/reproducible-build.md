@@ -2,13 +2,13 @@
 
 The build has two modes.
 
-- Pull requests, main pushes and ordinary/publish-only manual builds use
+- Pull requests, main pushes and ordinary manual builds use
   `data/geosite-inputs.lock.json`. The file fixes the v2fly checkout and
   all 9 active input files by revision, exact size and SHA-256. For GitHub release
   assets the record also carries the release tag, asset ID and upstream
   digest observed at review. The release URL is not a trust anchor: the
   expected bytes are checked after download. A mismatch is a hard failure.
-- Daily scheduled runs and full manual rehearsals (schedule 00:00 UTC) build from live sources and compare their hashes
+- Daily scheduled runs (00:00 UTC, after idle recovery) and full manual rehearsals (`full_weekly_run=true`, historical input name; promotion forced dry-run) build from live sources and compare their hashes
   and the v2fly revision against the lock. With all sources freshly fetched
   and the semantic gate and DAT/SRS/MRS checks passing, an approved projection may update the
   `latest-optimized` rolling release and the CDN `release` branch. Full manual rehearsal additionally requires the DAT to match the published baseline.
@@ -29,7 +29,7 @@ Current baseline: rolling 4543 RU, SHA-256 `ba098e91e33193ebb248a195f1fea7362662
 ## Offline replay
 
 Prepare the repository checkout, the Go version in `go.mod` and its
-populated module cache. Keep a copy of every payload specified by the trusted lock (ten active at the current baseline; historical locks can differ), using the
+populated module cache. Keep a copy of every payload specified by the trusted lock for the selected checkout (historical locks can differ), using the
 `output` filenames in the lock, in a separate directory. The payloads
 may come from an earlier verified download or an offline mirror.
 Prepare a clean checkout of the locked v2fly commit in
@@ -49,6 +49,8 @@ This checks the v2fly commit and tracked data, then stages the files before
 installing the verified inputs. For the historical v11.6 checkout (not current main), the final DAT is
 83,092 bytes with SHA-256
 `b0be3f70f8a4950fde0aec2d237d8af5bbfc156c99079ac11cfb41f386d74107`.
+
+Explicit `recovery_transaction` restores the exact sealed journal bundle, not a new locked build. See [recovery](release-recovery.md).
 
 The same build script is used by Actions. A replay of the compiler is
 offline; the production release gate separately fetches and checks the
