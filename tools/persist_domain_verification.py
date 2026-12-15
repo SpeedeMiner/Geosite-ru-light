@@ -192,9 +192,21 @@ def utc_day():
 
 
 def reserved_backlog(previous, plan, digest):
-    from weekly_vpn_daily_budget import KEY, reserve
+    from weekly_vpn_daily_budget import KEY, LEGACY_KEY, reserve
     out=research_backlog(previous,plan)
-    out[KEY]=reserve(previous,plan,digest,today=utc_day())
+    binding=reserve(previous,plan,digest,today=utc_day())
+    if plan["targets"]:
+        out[KEY]=binding
+        out.pop(LEGACY_KEY,None)
+    # Preserve new ordinary targets even if a cancelled attempt's base delta
+    # disappears. Existing observations and special rotation/recovery lanes
+    # retain their own scheduling policy; omitted shards still use vpn_pending.
+    pending=out.get("vpn_pending",{})
+    for row in plan["targets"]:
+        if row["cohort"] in {"weekly_delta","weekly_hold","corporate_audit"} and row["host"] not in previous["domains"]:
+            pending.setdefault(row["host"],dict(cohort=row["cohort"],type=row["type"],since=plan["cycle_key"]))
+    if pending or "vpn_pending" in out:
+        out["vpn_pending"]=pending
     out["schema_version"]=2
     validate(out)
     return out
@@ -282,8 +294,8 @@ def prepare(report_path,out,summary,receipt,*,require_current=False,research_onl
         next_state=(reserved_backlog(previous,report,identity["plan_sha256"]) if reservation
                     else research_backlog(previous,report))
         out.write_bytes(serialize_configured(next_state))
-        summary.write_text("# Durable VPN reservation and backlog\n\nNo VPN evidence or verdicts; daily plan lock unchanged.\n" if reservation else
-                           "# Research-only backlog\n\nNo VPN evidence or verdicts; daily plan lock unchanged.\n")
+        summary.write_text("# Durable VPN plan binding and backlog\n\nNo VPN evidence or verdicts; no daily quota.\n" if reservation else
+                           "# Research-only backlog\n\nNo VPN evidence or verdicts; current-cycle marker unchanged.\n")
         receipt.write_text(json.dumps(dict(identity,tip=tip,sha256=digest(out.read_bytes()),
                                            changed=int(next_state!=previous)),sort_keys=True)+"\n")
         return
@@ -334,7 +346,7 @@ def push(report_path,out,receipt,*,require_current=False,research_only=False,res
     if reserved_evidence:
         verify_reserved_evidence(previous,report,tip,base)
     if reservation and candidate!=reserved_backlog(previous,report,identity["plan_sha256"]):
-        raise ValueError("reserved State changed outside bound backlog and budget")
+        raise ValueError("reserved State changed outside bound plan and backlog")
     if research_only and candidate!=research_backlog(previous,report):
         raise ValueError("research-only State changed outside the bound backlog")
     if bool(proof["changed"])!=(candidate!=previous):

@@ -1,6 +1,6 @@
 """Recover advisory research from completed trusted plans before a State write.
 
-Never use Actions artifacts to credit VPN work or reconstruct the budget.
+Never use Actions artifacts to credit VPN work or bind a new attempt.
 Only an exact current State-tip match can recover a plan's research fields.
 """
 import hashlib
@@ -70,7 +70,7 @@ def restore(state, raw, artifact, run, *, repo, tip, cycle, ancestor):
     plan_row(plan,hashlib.sha256(manifest_raw).hexdigest())
     recovered=research_backlog(state,plan)
     # Merge only validated advisory fields. Do not copy targets, pending
-    # measurement work, daily lock, ledger, domain rows, or evidence.
+    # measurement work, daily marker, plan binding, domain rows, or evidence.
     out=dict(state)
     queue=dict(state.get("research_queue",{}))
     for host, meta in recovered["research_queue"].items():
@@ -91,7 +91,7 @@ def restore(state, raw, artifact, run, *, repo, tip, cycle, ancestor):
 
 
 def recover(state, tip, cycle):
-    """Bounded best-effort Actions read. Current State is the sole budget authority."""
+    """Bounded best-effort Actions read. Current State is the sole evidence authority."""
     repo=os.environ["GITHUB_REPOSITORY"]
     current=os.environ["GITHUB_RUN_ID"]
     base=os.environ["GITHUB_SHA"]

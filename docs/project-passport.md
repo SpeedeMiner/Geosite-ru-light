@@ -39,7 +39,7 @@ Locked attribution [CI artifact](https://github.com/SpeedeMiner/Geosite-ru-light
 
 См. [граф и матрицу workflow](architecture.md). Daily cron `0 0 * * *` (00:00 UTC / 05:00 UTC+5), фактическое время запуска может задерживаться. `weekly-*`, `weekly_*` и `full_weekly_run` — исторические имена для совместимости. Locked build для PR/push/ordinary manual, live + projection для schedule (после idle recovery)/full manual (forced promotion dry-run); explicit recovery — exact journal без новой сборки. Gate сверяет rolling, независимый floor, approved manifest, review decisions и protected categories. Выходы DAT, SRS v1, MRS domain. 43 GitHub assets и 38 CDN files проверяются по sealed manifest.
 
-Corporate discovery: CORE policy/ASN, CT/SAN и seeds формируют исследовательские кандидаты. До 80 VPN целей, 20/батч, два проверенных RU ASN, uTLS Chrome, обязательный canary 3/5 до и после. Архив 327 UNKNOWN разбит на 9 стабильных групп. Подробнее [VPN evidence](weekly-vpn-review.md).
+Corporate discovery: CORE policy/ASN, CT/SAN и seeds формируют исследовательские кандидаты. Без суточной квоты; до 160 VPN целей за запуск, 20/батч, максимум 4 батча одновременно, два проверенных RU ASN, uTLS Chrome, обязательный canary 3/5 до и после. Архив 327 UNKNOWN разбит на 9 стабильных групп. Подробнее [VPN evidence](weekly-vpn-review.md).
 
 ## 5. State и применение
 

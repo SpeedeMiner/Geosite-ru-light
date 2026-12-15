@@ -1121,7 +1121,7 @@ jobs:
           retention-days: 30
 
   weekly-vpn-reserve:
-    # Persist research and charge the complete plan before any production VPN shard.
+    # Persist research and bind the exact plan before any production VPN shard.
     needs: [build, weekly-vpn-plan]
     if: ${{ !cancelled() && needs.build.result == 'success' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && github.ref == 'refs/heads/main')) && github.ref == 'refs/heads/main' && needs.weekly-vpn-plan.result == 'success' && needs.build.outputs.vpn_research_enabled == 'true' }}
     runs-on: ubuntu-24.04
@@ -1142,7 +1142,7 @@ jobs:
         with:
           name: weekly-vpn-effective-plan
           path: .reservation/plan
-      - name: Persist exact effective plan reservation and research backlog
+      - name: Persist exact effective plan binding and research backlog
         id: reserve
         env:
           VPN_PLAN_SHA256: ${{ needs.weekly-vpn-plan.outputs.plan_sha256 }}

@@ -25,7 +25,7 @@ class ResearchQueueTest(unittest.TestCase):
         again=augment(manifest,categories,{},{"4pda.to"},{"domains":{},"research_queue":out["research_queue"]},{})
         self.assertEqual(again["targets"],out["targets"])
 
-    def test_daily_cap_keeps_rotation_and_revisits(self):
+    def test_run_bound_keeps_rotation_and_revisits(self):
         def row(h,cohort):
             return dict(host=h,cohort=cohort,type="full",rule=h,url="https://"+h+"/",markers="",source="test")
         old=[row(f"archive{i}.example.net","weekly_unknown") for i in range(37)]
@@ -34,14 +34,14 @@ class ResearchQueueTest(unittest.TestCase):
         domains={candidates[-1]["host"]:measured("2026-12-07",reasons=["ru_asn_ip"])}
         new={f"corp{i}.example.net":{"reasons":["corporate_san_or_seed"]} for i in range(60)}
         out=augment(manifest,{"RU":{"domain_suffix":["ru"],"domain":[r["host"] for r in old]}}, {},set(),{"domains":domains},new)
-        self.assertEqual(len(out["targets"]),77)
-        self.assertEqual(out["batch_count"],4)
-        self.assertEqual(len(out["deferred_candidates"]),120)
+        self.assertEqual(len(out["targets"]),160)
+        self.assertEqual(out["batch_count"],8)
+        self.assertEqual(len(out["deferred_candidates"]),37)
         self.assertEqual(sum(r["cohort"]=="weekly_unknown" for r in out["targets"]),37)
         self.assertIn(candidates[-1]["host"],{r["host"] for r in out["targets"]})
         self.assertEqual(len(out["research_queue"]),60)
 
-    def test_same_day_lock_and_off_rotation_archive(self):
+    def test_same_day_new_work_and_off_rotation_archive(self):
         def row(h):
             return dict(host=h,cohort="weekly_hold",type="domain",rule=h)
         candidates=[f"h{i:02}.example.net" for i in range(80)]
@@ -54,10 +54,11 @@ class ResearchQueueTest(unittest.TestCase):
                "daily_plan":{"cycle_key":"2026-12-08","candidates":names}}
         new={h:{"reasons":["corporate_san_or_seed"]} for h in ("archive.example.net","new.example.net")}
         second=augment(manifest,cats,{},set(),state,new)
-        self.assertEqual(second["targets"],[])
-        self.assertLessEqual({r["host"] for r in second["targets"]},set(state["daily_plan"]["candidates"]))
+        second_names={r["host"] for r in second["targets"]}
+        self.assertIn("new.example.net",second_names)
+        self.assertFalse(second_names & set(names))
         self.assertNotIn("archive.example.net",second["research_queue"])
-        self.assertIn("new.example.net",second["deferred_candidates"])
+        self.assertNotIn("archive.example.net",second_names)
         tomorrow=augment(dict(manifest,cycle_key="2026-12-09"),cats,{},set(),state,new)
         self.assertNotEqual([r["host"] for r in tomorrow["targets"]],names)
 
@@ -115,16 +116,15 @@ class ResearchQueueTest(unittest.TestCase):
         self.assertEqual(out["research_queue"],{})
         self.assertEqual(out["batch_count"],1)
         self.assertEqual(next(r for r in out["targets"] if r["host"]=="geo.example.net")["direct_reasons"],[])
-        # State lock restricts candidate membership, not rotation. A missing
-        # completed row (e.g. degraded exit) can still retry on the same day.
+        # A missing completed row can retry on the same day alongside new
+        # candidates, but already credited rows remain excluded.
         state["daily_plan"]={"cycle_key":day,"candidates":["diagnostic.example.net","delta.example.net"]}
         state["domains"]["diagnostic.example.net"]=measured(day)
         state["domains"]["delta.example.net"]={"cycle_key":day}
         replay=augment(manifest,cats,reviews,exclusions,state,
                        {"new.example.net":{"reasons":["direct_traffic_candidate"]}},fresh=True)
         candidates={r["host"] for r in replay["targets"] if r["cohort"]!="weekly_unknown"}
-        self.assertEqual(candidates,{"delta.example.net"})
-        self.assertLessEqual(candidates,set(state["daily_plan"]["candidates"]))
+        self.assertEqual(candidates,{"delta.example.net","geo.example.net","new.example.net"})
 
     def test_explicit_weekly_hold_schedule_is_diagnostic_only(self):
         day="2026-12-10"
@@ -192,8 +192,8 @@ class ResearchQueueTest(unittest.TestCase):
         names={r["host"] for r in out["targets"]}
         self.assertNotIn("z-diagnostic.example.net",names)
         self.assertIn("z-confirm.example.net",names)
-        # No eligible tail: its four slots remain non-transferable.
-        self.assertEqual(len(names),36)
+        # All eligible rows fit in the resource-bounded run.
+        self.assertEqual(len(names),41)
 
     def test_retired_research_backlog_removed(self):
         from augment_weekly_vpn_plan import excluded_names

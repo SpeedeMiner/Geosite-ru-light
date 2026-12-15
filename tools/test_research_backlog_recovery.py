@@ -49,9 +49,9 @@ class ResearchRecoveryTest(unittest.TestCase):
         self.assertEqual(out["domains"],{})
         self.assertNotIn("vpn_daily_budget",out)
         self.assertEqual(self.state["domains"],{})
-    def test_restored_reasonless_diagnostics_respect_budget_and_level0(self):
+    def test_restored_reasonless_diagnostics_respect_level0(self):
         from augment_weekly_vpn_plan import augment
-        from weekly_vpn_daily_budget import KEY, remaining, reserve
+        from weekly_vpn_daily_budget import KEY, reserve
         hosts={f"probe{i:02}.geosite-fixture.net" for i in range(24)}
         held="probe00.geosite-fixture.net"
         self.plan["research_queue"]={h:dict(reasons=[],signals=["DNS_CNAME"],
@@ -65,14 +65,10 @@ class ResearchRecoveryTest(unittest.TestCase):
         self.assertEqual(out["daily_plan"],self.state["daily_plan"])
         manifest=dict(cycle_key="2026-12-15",event="schedule",targets=[])
         cats={"RU":{"domain_suffix":["ru"]}}
-        result=augment(manifest,cats,{},set(),out,{},manual_holds={held},
-                       daily_budget=remaining(out,manifest["cycle_key"]))
+        result=augment(manifest,cats,{},set(),out,{},manual_holds={held})
         self.assertEqual(set(result["research_queue"]),hosts-{held})
         self.assertEqual({r["host"] for r in result["targets"]},hosts-{held})
         self.assertTrue(all(not r["direct_reasons"] for r in result["targets"]))
-        blocked=augment(manifest,cats,{},set(),out,{},manual_holds={held},daily_budget=(0,0))
-        self.assertEqual(blocked["targets"],[])
-        self.assertEqual(blocked["research_queue"],result["research_queue"])
         self.assertEqual(out["domains"],{})
 
     def test_reject_stale_tip_attempt_and_untrusted_origin(self):

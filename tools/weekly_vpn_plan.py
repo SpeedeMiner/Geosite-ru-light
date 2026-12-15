@@ -13,8 +13,8 @@ HEADER = re.compile(r"^## RU — added effective rules \((\d+)\)$", re.M)
 RULE = re.compile(r"^- `(domain|full):([^`]+)`$")
 LABEL = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
 BATCH_SIZE = 20
-DAILY_CANDIDATE_CAP = 40
-DAILY_PLAN_CAP = 80
+RUN_BATCH_CAP = 8  # at most two waves with workflow max-parallel=4
+RUN_TARGET_CAP = RUN_BATCH_CAP * BATCH_SIZE
 ROTATION_MAX = 40
 ROTATION_ANCHOR = date(2026, 12, 7)
 COMPACT_ROOTS = set('ru su by kz xn--90ais xn--80ao21a xn--p1ai moscow tatar xn--80adxhks xn--p1acf xn--d1acj3b xn--c1avg xn--j1aef xn--80aswg xn--80asehdb yandex sber'.split())
@@ -124,9 +124,10 @@ def make_plan(report, held, out, unknown=(), rotation_info=None, cycle_date=None
         base_candidates=[r for r in rows if r['cohort']!='weekly_unknown']
         if len(base_candidates)>2000:
             raise ValueError('daily candidate backlog exceeds cap')
-        rows=[r for r in rows if r['cohort']=='weekly_unknown']+base_candidates[:DAILY_CANDIDATE_CAP]
-        if len(rows)>DAILY_PLAN_CAP:
-            raise ValueError('daily plan exceeds cap')
+        archived=[r for r in rows if r['cohort']=='weekly_unknown']
+        if len(archived)>RUN_TARGET_CAP:
+            raise ValueError('archive rotation exceeds per-run shard limit')
+        rows=archived+base_candidates[:RUN_TARGET_CAP-len(archived)]
     pilot_omitted = []
     if pilot_limit is not None:
         if os.environ.get("GITHUB_EVENT_NAME")!="pull_request" or not 1<=pilot_limit<=BATCH_SIZE:

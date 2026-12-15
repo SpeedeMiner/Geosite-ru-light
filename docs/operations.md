@@ -6,7 +6,7 @@
 
 Временный семидневный benchmark Контура 3 закрыт досрочно; календарный запрет merge отменён. История и открытые сценарии: [журнал проекта](audit/progress.md). Исправление → отдельная ветка → обязательные тесты и CI → merge по технической готовности → ближайший штатный schedule → read-only наблюдение. A/B на одинаковых входах и сопоставимых условиях только при изменениях производительности/ресурсов; не требовать новый календарный период.
 
-Единственный постоянный ChatGPT-монитор «Контроль Geosite RU» — ежедневно 21:00 UTC+5, без записи в репозиторий или запуска production. Cron 05:00 UTC+5; поздний/идущий запуск PENDING, оценивать watchdog и историю. Проверять jobs, источники, discovery, очередь/возраст, VPN budget/evidence/State, promotion и пропуски, semantic gate, publish/no-op, DAT/SRS/MRS и 81/81, journal/ACTIVE/recovery, wall/runner time и ресурсы по доступным receipts. Отсутствующие измерения — UNKNOWN, не ноль. Норма — краткий результат; отклонение — причина, последствия, evidence и минимальное исправление. Не создавать ежедневные записи об успехе. Ни один технический gate, независимые циклы/ASN, TLS/canary, VPN cap, atomic CAS или fail-closed не отменён.
+Единственный постоянный ChatGPT-монитор «Контроль Geosite RU» — ежедневно 21:00 UTC+5, без записи в репозиторий или запуска production. Cron 05:00 UTC+5; поздний/идущий запуск PENDING, оценивать watchdog и историю. Проверять jobs, источники, discovery, очередь/возраст, VPN resource limits/evidence/State, promotion и пропуски, semantic gate, publish/no-op, DAT/SRS/MRS и 81/81, journal/ACTIVE/recovery, wall/runner time и ресурсы по доступным receipts. Отсутствующие измерения — UNKNOWN, не ноль. Норма — краткий результат; отклонение — причина, последствия, evidence и минимальное исправление. Не создавать ежедневные записи об успехе. Ни один технический gate, независимые циклы/ASN, TLS/canary, VPN per-run resource limits, atomic CAS или fail-closed не отменён.
 
 ## 1. Проверка состояния и CI
 
@@ -37,7 +37,7 @@ RUN_ID заменить реальным ID. Отчёты: geosite-live-source-o
 | Review pending | Research DAT vs approved projection, semantic report, PR60; штатное удержание, не failure |
 | No-op | Bundle identity и actual delivery, не только DAT checksum; promotion no eligible отдельно |
 | VPN failure | shard plan, budget summary, pre/post canary, ASN metadata, cleanup; не считать host dead по degraded/incomplete |
-| Collector incomplete | complete/utls_complete, expected partition, errors/skipped, source provenance; only independently verified complete shards may credit evidence under the partial guard; reservation/backlog already persisted |
+| Collector incomplete | complete/utls_complete, expected partition, errors/skipped, source provenance; only independently verified complete shards may credit evidence under the partial guard; plan binding/backlog already persisted |
 | Stale state | logical schema 2 (storage schema 3), daily_plan.cycle_key UTC, row timestamps, state tip; не backdate |
 | Cap / hold | auto-promotion-review, prior usage, reasons, policy conflicts; не увеличивать caps автоматически |
 | Delivery failure | Seal, rolling asset digests, GitHub vs CDN actual bytes, retry history; не blind rollback |
@@ -50,7 +50,7 @@ RUN_ID заменить реальным ID. Отчёты: geosite-live-source-o
 | Цель | full_weekly_run | recovery_transaction | Риски |
 | --- | --- | --- | --- |
 | Ordinary locked | false | пусто | May apply current saved evidence; post-P0.2 live run не подтверждён |
-| Full daily rehearsal (legacy input) | true | пусто | Reservation, VPN и state write; promotion dry-run; rolling DAT equality |
+| Full daily rehearsal (legacy input) | true | пусто | Plan binding, VPN и state write; promotion dry-run; rolling DAT equality |
 | Exact recovery | false | точный ID ACTIVE | Exact journal, CAS и rolling-only delivery; без новой сборки |
 | Invalid | true | непусто | Recovery fails closed |
 

@@ -31,12 +31,12 @@ flowchart TD
 
 | Mode | Build | Corporate / VPN | State | Publish | Auto-Promotion |
 | --- | --- | --- | --- | --- | --- |
-| Schedule main | Recovery first; live projection only if idle | Да / full | Reservation до VPN; verified evidence | Rolling-only, fresh/gated | Apply либо dry-run |
+| Schedule main | Recovery first; live projection only if idle | Да / full | Plan binding/backlog до VPN; verified evidence | Rolling-only, fresh/gated | Apply либо dry-run |
 | Push main | Locked | Нет | Нет | Gated; numbered условно | Нет |
 | PR | Locked | Corporate read-only; same-repo official endpoints / offline kit и maintenance rehearsal | Нет | Нет | Нет |
 | Same-repo PR pilot | Locked | Read-only / bounded pilot | Нет | Нет | Нет |
 | Manual ordinary, full_weekly_run=false | Locked | Нет, все VPN jobs skipped | Только terminal marking при apply | Gated | Current UTC saved logical schema 2 (storage schema 3 supported) |
-| Manual full, full_weekly_run=true | Live | Full | Reservation и verified evidence | Rolling-only, DAT должен совпасть | Forced dry-run |
+| Manual full, full_weekly_run=true | Live | Full | Plan binding и verified evidence | Rolling-only, DAT должен совпасть | Forced dry-run |
 | Manual exact recovery, recovery_transaction=<ID> | Exact journal, без новой сборки | Нет | Только exact CAS при PREPARED | Rolling-only, exact bundle | Нет |
 | Recovery + full_weekly_run=true | Ошибка recovery | Нет | Нет | Нет | Нет |
 
@@ -53,15 +53,15 @@ Manual inputs: full_weekly_run, recovery_transaction. Обычный manual мо
 | corporate-audit | build | PR/schedule/full; read; 8 min |
 | weekly-review | build | main schedule/full, review_pending; contents/PR write; 5 min |
 | weekly-vpn-plan | build,corporate,official-endpoints | research enabled, batches, corporate not failed/cancelled; read; 5 min |
-| weekly-vpn-reserve | build,plan | main schedule/full; exact plan, backlog and UTC budget before VPN; contents write; 5 min |
+| weekly-vpn-reserve | build,plan | main schedule/full; exact plan binding and durable backlog before VPN; contents write; 5 min |
 | weekly-vpn-kit | build | offline toolkit; allowed research or PR kit test; read; 8 min |
-| weekly-vpn-measure | build,plan,reserve,kit | targets; successful reservation on main or skipped reserve on PR; read; 25 min; max-parallel 4 |
+| weekly-vpn-measure | build,plan,reserve,kit | targets; successful plan binding on main or skipped reserve on PR; read; 25 min; max-parallel 4; up to 8 shards per run |
 | weekly-vpn-collect | build,plan,reserve,measure | targets; verified partial shards only under existing guard; read |
 | weekly-vpn-quarantine | build,plan,reserve,kit,measure,collect | main schedule/full; verified complete or allowed partial evidence; contents write; 20 min |
 | auto-promotion | build,publish,post,publication-check,plan,reserve,kit,measure,collect,quarantine | guard below; contents/PR write; 60 min |
 | schedule-alert | recovery,build,publish,post,publication-check,corporate,VPN jobs,review,promotion | schedule/full failure/cancelled; issues write; 5 min |
 
-Auto-promotion: !cancelled, main, build и publication-check success; publish/post оба success либо оба skipped при доказанном no-op или явной блокировке gate. Schedule/full требует plan/reserve/kit/collect/quarantine success и measure success либо failure с partial_verified=true; ordinary manual требует все шесть VPN jobs skipped. Empty plan сохраняет backlog/reservation, но не запускает measurement/promotion. Locked promotion повторяет strict validation. PR pilot только same repo и разрешённые ветки или label vpn-live-test; не ставить label на документационный PR. PR docs/** triggers, README alone нет; docs-only push main не запускает ordinary publish. Dated rehearsal launcher — исторический. `maintenance-rehearsal` — read-only same-repo PR; `maintenance-dossier`/`maintenance-draft` — schedule-only report lane, `pipeline-metrics` — наблюдение schedule/full. См. [maintenance](p2-2-maintenance.md).
+Auto-promotion: !cancelled, main, build и publication-check success; publish/post оба success либо оба skipped при доказанном no-op или явной блокировке gate. Schedule/full требует plan/reserve/kit/collect/quarantine success и measure success либо failure с partial_verified=true; ordinary manual требует все шесть VPN jobs skipped. Empty plan сохраняет backlog, но не запускает measurement/promotion. Locked promotion повторяет strict validation. PR pilot только same repo и разрешённые ветки или label vpn-live-test; не ставить label на документационный PR. PR docs/** triggers, README alone нет; docs-only push main не запускает ordinary publish. Dated rehearsal launcher — исторический. `maintenance-rehearsal` — read-only same-repo PR; `maintenance-dossier`/`maintenance-draft` — schedule-only report lane, `pipeline-metrics` — наблюдение schedule/full. См. [maintenance](p2-2-maintenance.md).
 
 ## Gate
 
