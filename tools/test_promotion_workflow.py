@@ -217,3 +217,18 @@ class PromotionWorkflowTest(unittest.TestCase):
             self.assertFalse(self.condition(delivery, event, cancelled=True))
         self.assertFalse(self.condition(publish, "pull_request"))
         self.assertFalse(self.condition(delivery, "pull_request"))
+
+    def test_official_intake_is_optional_read_only_and_bound(self):
+        block=WORKFLOW.split("  weekly-vpn-plan:\n",1)[1].split("  weekly-vpn-reserve:\n",1)[0]
+        self.assertIn("needs: [build, corporate-audit, official-endpoints]",block)
+        self.assertIn("if: needs.official-endpoints.result == 'success'",block)
+        self.assertIn("name: geosite-official-endpoints-${{ github.run_attempt }}",block)
+        self.assertIn("OFFICIAL_ROLLING_SHA: ${{ needs.build.outputs.rolling_sha }}",block)
+        self.assertIn('args+=(--official official/official-endpoints.json)',block)
+        self.assertNotRegex(block,r"(?m)^\s+\w[\w-]*: write$")
+        expr=job_condition("official-endpoints")
+        self.assertTrue(self.condition(expr,"schedule"))
+        self.assertTrue(self.condition(expr,"workflow_dispatch",full=True))
+        self.assertFalse(self.condition(expr,"workflow_dispatch",full=True,publish_only=True))
+        self.assertFalse(self.condition(expr,"workflow_dispatch",full=True,ref="refs/heads/topic"))
+        self.assertFalse(self.condition(expr,"push"))

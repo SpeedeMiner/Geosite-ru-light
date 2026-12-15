@@ -204,6 +204,19 @@ Base at initial review: `27b67f9591766e03b466d50dfe2ca1242fe1b8ac`. Owner closed
 - Same-day scheduler membership is an explicit persisted safety contract, not an accidental filter: augment intersects with `daily_plan.candidates`; State rejects expansion and tests require it. Do not remove it or infer unused attempts from successful receipts. A safe refill needs durable accounting for prior planned/attempted targets, including interrupted runs; this remains unresolved. No scheduler behavior changed in this commit.
 - Corporate candidate intake intentionally requires priority and independently recognized SAN/seed or validated CORE evidence; weak graph signals alone must not acquire promotion authority. The exact weak-candidate replay, backlog handling and production pipeline acceptance remain open. No synthetic result is claimed as live evidence.
 
+### 2026-12-15 — discovery intake continuation (Draft PR #141)
+
+- PR [#139](https://github.com/SpeedeMiner/Geosite-ru-light/pull/139) HEAD `932a0957ecf57a8cba0ae69d5eeabbbc414368dd`, [CI 49520158926](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/49520158926): SUCCESS; 571 unit tests (one skip), 222/222 golden assertions, corporate/official research jobs successful, production writers skipped.
+- PR [#140](https://github.com/SpeedeMiner/Geosite-ru-light/pull/140) HEAD `d3814b937bddd33ba7ea6933cf96de887718a3ce`, [CI 49520759585](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/49520759585): SUCCESS; 571 unit tests (one skip), 222/222 golden assertions. The synthetic 71-diagnostic regression validates spare-capacity selection only; it does not establish same-day budget or live VPN acceptance.
+- PR [#141](https://github.com/SpeedeMiner/Geosite-ru-light/pull/141) reuses the official artifact validator, current-run attempt/rolling digest, checked-in source registry and existing Level0/planner admission to carry exact endpoints as reasonless diagnostics. Preserve official source content digests and observation identity in queue metadata; never grant a DIRECT reason from documentation. Optional source failure leaves the other inputs available. No production events or policy writes. Fresh exact-HEAD CI required.
+- Run 49282302293 had 71 deferred candidates and no VPN targets after two prior runs (46+18 planned attempts; 3+1 batches, one failed shard), but only 46 credited hosts in State `3e64bd5e9abe8d35534ff90964f98dd13bca270b`. Keep the same-day lock until cumulative planned/attempted work, including canceled/failed/partial/rerun attempts, is accounted for durably. No-target persistence and end-to-end weak/external discovery acceptance remain open. No claim of production parity or new live measurement.
+
+
+### 2026-12-15 — official intake exact-HEAD CI follow-up
+
+At `2f7bebdf8f223422f65c4685975f519c42a71407`, publication guard run 49523561738 succeeded; main CI 49523562022 failed one test (572 tests, 1 failure, 1 skipped): `test_normal_jobs_depend_on_build_or_its_descendants` omitted the existing official-endpoints job from its dependency traversal after the planner gained that dependency. Include it in the tested graph, retaining the transitive-build assertion for every job. Attribution upload failure followed the failed build. No runtime or policy changes in this correction. New exact-HEAD CI required.
+
+- Follow-up: narrow weak corporate/external research intake. Verified-seed DNS/redirect/canonical/assetlinks/manifest signals or DNS-checked external inventory can enter the existing bounded diagnostic queue with empty DIRECT reasons; CSP/preconnect alone, unknown seeds, other DAT categories and unchecked inventory do not qualify. Same Level0 admission applies, retained provenance is tested without rediscovery. This is a passive regression proposal, not a live finding or automatic import.
 
 ### 2026-12-15 — no-target research backlog persistence (candidate)
 
@@ -218,3 +231,10 @@ Use the existing State branch, codec, prepare/push receipt and main/State CAS ra
 - PR #142 follow-up: bounded read-only recovery of prior completed trusted main workflow effective-plan artifacts, exact State tip/run/attempt/event/commit/digest and current-main ancestry; only advisory queue and first-observation metadata are merged, rechecked by the current planner. Missing/corrupt/expired/stale artifacts never reset the reservation ledger or create evidence; fallback retains durable State. Cancellation before any effective-plan artifact exists remains unrecoverable without rediscovery. Passive ZIP/identity and fallback fixtures added.
 
 - CT cursor restoration now requires a successful same-attempt audit and durable writer (reserve, or legacy quarantine when reserve did not exist), with cursor artifact creation inside the audit job interval. A cancelled pre-persistence run therefore cannot advance the cursor past unsaved discoveries; replay may rediscover candidates when source data remain available. Exact-attempt tests added. Recovery prioritizes newest bound plans within its existing time/cap limits.
+
+
+### 2026-12-15 — sequential integration checkpoint
+
+- #140 merged as `192d23b54f1272fd702364a70bf946821f001186` after exact HEAD `c7749f146dbc8e835ea1f49e37ea052b0ac4c131`, CI 49528422557 SUCCESS on retry of the artifact-service failure.
+- #141 merged as `99db9ecfd291ebe98d37b5b7c94e89c67ae0ef48` after synchronized HEAD `99cb4a94ac6b6e88360e4382c4f5e7e29c4603fb`, CI 49534991932 and guard 49534991573 SUCCESS. Reserved example-domain test fixtures corrected without relaxing Level0.
+- #142 standalone HEAD `175bec13eedaa924b78a6001f9e57547e25a4c9a`: main 49530240159, publication guard 49530239945 and registry 49530239877 SUCCESS (584 tests, one skip; semantic release gate passed). Integration retains both workflow lanes, tests planner read-only independently from the reservation writer, and exercises restored reasonless diagnostics with the existing daily budget and Level0. Integrated exact-HEAD CI and production acceptance pending; no synthetic VPN event.
