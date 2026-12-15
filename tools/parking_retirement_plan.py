@@ -2,7 +2,7 @@
 from hashlib import sha256
 from pathlib import Path
 from domain_verification_state import published, verified_cycle
-from parking_lifecycle import consecutive, valid_scope
+from parking_lifecycle import current_receipts, retirement_reason, valid_scope
 from retired_domains import canonical, conflicts, proposal, validate
 from routing_assertions import matches
 
@@ -32,7 +32,7 @@ def shadow_plan(state,categories,reviews,banned,registry,cycle,*,golden=(),root_
         reason=None
         if row.get("cycle_key")!=cycle:
             reason="parking_stale_cycle"
-        elif not published(row) or row.get("parking_shadow_only") is not True or len(receipts)!=3 or not consecutive(receipts,verified_cycle):
+        elif not published(row) or row.get("parking_shadow_only") is not True or not current_receipts(row,cycle,verified_cycle):
             reason="parking_missing_current_verified_receipts"
         elif row["rule_type"]!="full:":
             # A parked apex does not establish that its entire suffix is
@@ -62,7 +62,7 @@ def shadow_plan(state,categories,reviews,banned,registry,cycle,*,golden=(),root_
             holds.append({"host":host,"reason":reason})
             continue
         evidence=sha256(canonical(dict(cycles=receipts,scope=row["parking_scope"]))).hexdigest()
-        entry=proposal(host,"full:"+host,cycle,evidence,provenance)
+        entry=proposal(host,"full:"+host,cycle,evidence,provenance,reason=retirement_reason(receipts))
         proposals.append(dict(host=host,rule=entry["rule"],state_row_sha256=sha256(canonical(row)).hexdigest(),
                               cycles=receipts,scope=row["parking_scope"],registry_entry=entry,
                               decision="shadow_only_pending_scope_and_transaction_acceptance"))

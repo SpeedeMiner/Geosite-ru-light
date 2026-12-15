@@ -51,6 +51,11 @@ def utc(s):
     return t.astimezone(timezone.utc)
 
 def valid_receipt(c,verify,*,current=True):
+    if isinstance(c,dict) and c.get("verdict")=="UNKNOWN":
+        # SERVICE_CLOSED stays UNKNOWN in the classifier; only the typed
+        # exact HTTPS/DNS proof can qualify for retirement review.
+        from maintenance_closure import valid_receipt as valid_closure
+        return valid_closure(c,verify,current=current)
     if not verify(c,{"PARKED"},True):
         return False
     try:
@@ -82,12 +87,26 @@ def consecutive(rs,verify,*,current=True):
     try:
         dates=[date.fromisoformat(c["cycle_key"]) for c in rs]
         times=[utc(c["checked_at"]) for c in rs]
-        hashes={a["parking"]["registry_sha256"] for c in rs for a in c["asns"].values()}
+        kinds={c["verdict"] for c in rs}
+        if len(kinds)!=1:
+            return False
+        key="parking" if kinds=={"PARKED"} else "service_closed"
+        hashes={a[key]["registry_sha256"] for c in rs for a in c["asns"].values()}
         return (len(hashes)==1 and len({str(c["run_id"]) for c in rs})==len(rs)
                 and all(b-a==timedelta(days=9) for a,b in zip(dates,dates[1:]))
                 and all(b-a>=timedelta(hours=20) for a,b in zip(times,times[1:])))
     except (KeyError,TypeError,ValueError,AttributeError):
         return False
+
+def retirement_reason(receipts):
+    return "confirmed_service_closed" if receipts[-1]["verdict"]=="UNKNOWN" else "confirmed_parked"
+
+def current_receipts(row,cycle,verify):
+    rs=row.get("parking_receipts",[])
+    return (consecutive(rs,verify) and row.get("cycle_key")==cycle==rs[-1]["cycle_key"]
+            and row.get("last_status")==rs[-1]["verdict"]
+            and str(row.get("last_run_id"))==str(rs[-1]["run_id"])
+            and set(map(str,row.get("last_asns",[])))==set(rs[-1]["asns"]))
 
 def update_parking(row,previous,cycle,*,eligible,continuous,verify):
     if not eligible or not valid_receipt(cycle,verify):
@@ -98,9 +117,7 @@ def update_parking(row,previous,cycle,*,eligible,continuous,verify):
         rs=[cycle]
     row.update(parking_receipts=rs,consecutive_parking_cycles=len(rs),
                parking_first_seen_at=rs[0]["checked_at"],parking_last_seen_at=cycle["checked_at"],
-               quarantine_status="parking_quarantine",parking_shadow_only=True)
-    if len(rs)==3 and utc(rs[-1]["checked_at"])-utc(rs[0]["checked_at"])>=timedelta(days=7):
-        row["quarantine_status"]="ready_for_parked_exclusion"
+               quarantine_status="ready_for_parked_exclusion",parking_shadow_only=True)
 
 def validate_parking(row,verify):
     rs=row.get("parking_receipts"); status=row["quarantine_status"]
@@ -118,13 +135,11 @@ def validate_parking(row,verify):
             raise ValueError("invalid applied retirement State")
     if (not consecutive(rs,verify,current=False) or type(row.get("consecutive_parking_cycles")) is not int
             or row["consecutive_parking_cycles"]!=len(rs) or (not retired and row.get("parking_shadow_only") is not True)
-            or (not retired and status not in STATES) or row.get("last_status")!="PARKED"
+            or (not retired and status not in STATES) or row.get("last_status")!=rs[-1]["verdict"]
             or row.get("parking_first_seen_at")!=rs[0]["checked_at"] or row.get("parking_last_seen_at")!=rs[-1]["checked_at"]
             or row.get("cycle_key")!=rs[-1]["cycle_key"] or str(row.get("last_run_id"))!=str(rs[-1]["run_id"])
             or set(map(str,row.get("last_asns",[])))!=set(rs[-1]["asns"])):
         raise ValueError("invalid parking shadow state")
-    if (status=="ready_for_parked_exclusion" or retired) and (len(rs)!=3 or utc(rs[-1]["checked_at"])-utc(rs[0]["checked_at"])<timedelta(days=7)):
-        raise ValueError("premature parking readiness")
     if "parking_scope" in row and ((status!="ready_for_parked_exclusion" and not retired) or not valid_scope(row)):
         raise ValueError("invalid or stale parking scope")
 

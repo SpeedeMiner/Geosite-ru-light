@@ -16,7 +16,7 @@ from check_domain_registration import registrable
 from domain_verification_codec import read_state
 from domain_verification_state import published, streak, validate, verified_cycle
 from fetch_official_endpoints import level0, maintenance_exclusions, validate_official_input
-from parking_lifecycle import consecutive, valid_scope, valid_receipt
+from parking_lifecycle import current_receipts, valid_scope, valid_receipt
 from maintenance_closure import current_streak as closure_streak, valid_receipt as valid_closure
 from routing_assertions import CATEGORIES, matches, load as load_assertions
 from weekly_vpn_classify import SUCCESS
@@ -54,7 +54,7 @@ def provenance(cycle):
             "cycle":cycle.get("cycle_key",cycle.get("week_key")),
             "verdict":cycle["verdict"],"reasons":sorted(set(cycle.get("reasons",[]))),
             "asns":[]}
-    parking=valid_receipt(cycle,verified_cycle)
+    parking=cycle.get("verdict")=="PARKED" and valid_receipt(cycle,verified_cycle)
     closure=valid_closure(cycle,verified_cycle)
     if cycle.get("manual_hold") is True:
         result["manual_hold"]=True
@@ -140,7 +140,7 @@ def parking_dossier(state,categories,approved,reviews,banned,names,cycle,*,root_
     ru=categories["RU"]
     for host,row in sorted(state["domains"].items()):
         prohibited=row.get("prohibited_receipts",[])
-        closure_history=[c for c in row.get("failure_receipts",[]) if valid_closure(c,verified_cycle)]
+        closure_history=[c for c in row.get("parking_receipts",row.get("failure_receipts",[])) if valid_closure(c,verified_cycle)]
         if not (row.get("manual_removal_review") or row.get("parking_receipts") or closure_history
                 or any(c.get("verdict") in {"PARKED","SERVICE_CLOSED"} for c in prohibited)):
             continue
@@ -156,14 +156,11 @@ def parking_dossier(state,categories,approved,reviews,banned,names,cycle,*,root_
         if closed:
             receipts=closed
         elif row.get("last_status")!="PARKED":
-            reason="service_closed_or_other_prohibited_without_two_verified_cycles"
-        elif (len(receipts)!=3 or not consecutive(receipts,verified_cycle)
+            reason="service_closed_or_other_prohibited_without_current_verified_receipt"
+        elif (not current_receipts(row,cycle,verified_cycle)
               or row.get("quarantine_status")!="ready_for_parked_exclusion"
-              or row.get("parking_shadow_only") is not True
-              or row.get("cycle_key")!=cycle
-              or str(receipts[-1]["run_id"])!=str(row.get("last_run_id"))
-              or receipts[-1]["cycle_key"]!=cycle):
-            reason="need_current_three_verified_parking_cycles"
+              or row.get("parking_shadow_only") is not True):
+            reason="need_current_verified_parking_receipt"
         if reason is not None:
             item["reason"]=reason
             holds.append(item)
@@ -267,7 +264,7 @@ def make_dossier(state,categories,approved,reviews,banned,promotion,official,cyc
             "parking_candidates":[x for x in parked if x["evidence_kind"]=="PARKED"],"parking_holds":parking_holds,
             "service_closed":{"candidates":[x for x in parked if x["evidence_kind"]=="SERVICE_CLOSED"],
                               "status":"report_only_typed_closure_receipts",
-                              "note":"Two scheduled cycles with verified exact HTTPS 410, explicit shutdown text and independent strong DNS fingerprints on each of two RU ASNs; production verdict remains UNKNOWN."},
+                              "note":"One scheduled cycle with verified exact HTTPS 410, explicit shutdown text and independent strong DNS fingerprints on each of two RU ASNs; production verdict remains UNKNOWN."},
             "suffix_proposals":suffix_dossier(categories,approved,reviews,banned,promotion,
                                               root_for=root_for,shared_zone=shared_zone,weekly_holds=weekly_holds,golden_forbidden=golden_forbidden),
             "weekly_hold_confirmed":confirmed,"weekly_hold_pending":holds,
@@ -276,7 +273,7 @@ def make_dossier(state,categories,approved,reviews,banned,promotion,official,cyc
 
 def markdown(dossier):
     lines=[HEADER.rstrip(),"","Report only. No rules, exclusions, State, floor or release are changed.",
-           "Merging this report does not approve a rule. Review evidence and open a separate policy PR.",
+           "Merging this report does not approve a rule. Use the bound evidence directly in a reviewed policy PR; no report-only PR is required.",
            "Known-descendant and DNS checks are bounded; absence of all possible children is not asserted.",""]
     if dossier.get("input_provenance",{}).get("mode")=="read_only_pr_rehearsal":
         lines.extend(["READ-ONLY REHEARSAL — synthetic State; not scheduled evidence.",""])

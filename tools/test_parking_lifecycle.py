@@ -24,6 +24,7 @@ class ParkingLifecycleTest(unittest.TestCase):
         for i in range(3):
             r=self.apply(cycle((date(2026,12,1)+timedelta(days=9*i)).isoformat(),i+1),r)
             self.assertEqual(r["consecutive_parking_cycles"],i+1)
+            self.assertEqual(r["quarantine_status"],"ready_for_parked_exclusion")
         self.assertEqual(r["quarantine_status"],"ready_for_parked_exclusion")
         self.assertTrue(r["parking_shadow_only"])
 

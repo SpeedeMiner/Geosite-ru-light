@@ -34,13 +34,13 @@ class ClosureTests(unittest.TestCase):
             other=deepcopy(obs)
             other["hops"][0][key]=value
             self.assertIsNone(observation(other),key)
-    def test_two_current_verified_ru_cycles_require_every_asn(self):
+    def test_one_current_verified_ru_cycle_requires_every_asn(self):
         cycles=[receipt("2026-12-01",1),receipt("2026-12-10",2)]
         row={"last_status":"UNKNOWN","cycle_key":"2026-12-10","last_run_id":"2","last_asns":["123","456"],
              "failure_receipts":cycles}
         self.assertTrue(valid_receipt(cycles[0],verified_cycle))
-        self.assertEqual(current_streak(row,"2026-12-10",verified_cycle),cycles)
-        self.assertIsNone(current_streak(dict(row,failure_receipts=cycles[-1:]),"2026-12-10",verified_cycle))
+        self.assertEqual(current_streak(row,"2026-12-10",verified_cycle),cycles[-1:])
+        self.assertEqual(current_streak(dict(row,failure_receipts=cycles[-1:]),"2026-12-10",verified_cycle),cycles[-1:])
         bad=deepcopy(row)
         bad["failure_receipts"][1]["asns"]["456"].pop("service_closed")
         self.assertIsNone(current_streak(bad,"2026-12-10",verified_cycle))
@@ -60,6 +60,8 @@ class ClosureTests(unittest.TestCase):
         self.assertEqual(holds[0]["evidence_kind"],"SERVICE_CLOSED")
         self.assertEqual(holds[0]["reason"],"known_descendants_require_independent_review")
         self.assertEqual(len(holds[0]["closure_receipts"]),2)
+        # One current observation is enough; no need for the older receipt.
+        row["failure_receipts"]=cycles[-1:]
         from publish_maintenance_prs import CHILD_LABELS,DNS_RESOLVERS
         registry={"registrable_domain":"vendor.net","status":"registered",
                   "dns":{"status":"delegated","answers":[{"rcode":"NOERROR","ns":["ns.vendor.net"],"ip":"8.8.8.8","aa":True}]},

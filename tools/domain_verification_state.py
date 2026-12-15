@@ -576,7 +576,7 @@ def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,cloc
             receipts=previous.get("failure_receipts",[]) if continuous and previous else []
             row["failure_receipts"]=(receipts+[cycle])[-(4 if daily and is_published else 3):]
         update_parking(row, previous, cycle, eligible=(daily and report.get("event")=="schedule" and is_published and not early
-                       and values=={"PARKED"} and not r.get("contradictory")
+                       and values in ({"PARKED"},{"UNKNOWN"}) and not r.get("contradictory")
                        and type(report.get("evidence_contract")) is int and report["evidence_contract"]==EVIDENCE_VERSION
                        and bool(SHA.fullmatch(str(report.get("plan_sha256",""))))),
                        continuous=continuous, verify=verified_cycle)
@@ -585,7 +585,7 @@ def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,cloc
         credited=True
         if host not in changed:
             changed.append(host)
-        if bad>=3 and source!=MONITOR_COHORT:
+        if bad>=3 and source!=MONITOR_COHORT and row["quarantine_status"]=="quarantined":
             # Three 9-day samples span only 18 days; require a fourth
             # confirmation at >=27 elapsed days for archive exclusions.
             if not daily or not is_published or (bad>=4 and len(row["failure_receipts"])==4

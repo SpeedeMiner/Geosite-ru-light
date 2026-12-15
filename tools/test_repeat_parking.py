@@ -16,14 +16,14 @@ from retired_domains import read,PATH
 from routing_assertions import CATEGORIES
 
 class RepeatParkingTest(unittest.TestCase):
-    def observe(self,s,reg,h,day,run,*,source_sha="d"*40):
-        c=cycle(day,run)
+    def observe(self,s,reg,h,day,run,*,source_sha="d"*40,make_cycle=cycle):
+        c=make_cycle(day,run)
         c["source_sha"]=source_sha
         report=dict(schema_version=2,event="schedule",cycle_key=day,evidence_contract=2,
                     source_sha=source_sha,source_run=str(run),plan_sha256="a"*64,
                     targets=1,utls_complete=1,errors=[],skipped=[],rows=[dict(
                       host=h,cohort=COHORT,rule_type="full",published_rule=True,utls_complete=True,
-                      last_checked_at=c["checked_at"],verdict="PARKED",asn_verdicts={a:"PARKED" for a in c["asns"]},
+                      last_checked_at=c["checked_at"],verdict=c["verdict"],asn_verdicts={a:c["verdict"] for a in c["asns"]},
                       cycle_evidence=c["asns"],direct_reasons=[])])
         registration=dict(registrable_domain="example.net",status="registered",
              dns=dict(status="delegated",answers=[dict(ns="ns.test.net",ip="1.1.1.1",rcode="NOERROR",ns_referral=True)]),
@@ -43,11 +43,10 @@ class RepeatParkingTest(unittest.TestCase):
             reg=read(root/PATH);old=deepcopy(s["domains"][h]);oid=old["retirement_operation_id"]
             self.assertEqual(due_hosts(reg,s,[h],[],{h},"2027-01-03",allowed=lambda _:True),[])
             self.assertEqual(due_hosts(reg,s,[h],[],{h},"2027-01-04",allowed=lambda _:True),[h])
-            for i in range(3):
-                day=(date(2027,1,4)+timedelta(days=9*i)).isoformat()
-                s=self.observe(s,reg,h,day,100+i)
-                self.assertEqual(s["domains"][h]["consecutive_parking_cycles"],i+1)
-                self.assertEqual(s["retirement_archive"][oid],old)
+            day="2027-01-04"
+            s=self.observe(s,reg,h,day,100)
+            self.assertEqual(s["domains"][h]["consecutive_parking_cycles"],1)
+            self.assertEqual(s["retirement_archive"][oid],old)
             cats={k:dict(domain=[],domain_suffix=[]) for k in CATEGORIES}
             cats["RU"]["domain"]=[h,"api."+h]
             p=shadow_plan(s,cats,{},set(),reg,day,root_for=lambda _:"example.net",
@@ -61,6 +60,25 @@ class RepeatParkingTest(unittest.TestCase):
             self.assertNotEqual(reg2["domains"][h]["operation_id"],oid)
             self.assertIn(oid,s["recovery_applied"])
             self.assertEqual(s["retirement_archive"][oid],old)
+
+    def test_closure_current_state_and_weak_unknown(self):
+        from test_maintenance_closure import receipt
+        h="closed.example.net";reg=dict(schema_version=1,domains={})
+        s=dict(schema_version=2,domains={})
+        strong=self.observe(s,reg,h,"2027-01-04",100,make_cycle=receipt)
+        r=strong["domains"][h]
+        self.assertEqual(r["quarantine_status"],"ready_for_parked_exclusion")
+        self.assertEqual(r["last_status"],"UNKNOWN")
+        self.assertEqual(len(r["parking_receipts"]),1)
+        self.assertIn("parking_scope",r)
+        validate(strong)
+        def weak(day,run):
+            c=receipt(day,run)
+            c["asns"]["456"].pop("service_closed")
+            return c
+        incomplete=self.observe(s,reg,h,"2027-01-04",100,make_cycle=weak)
+        self.assertEqual(incomplete["domains"][h]["quarantine_status"],"quarantined")
+        self.assertNotIn("parking_receipts",incomplete["domains"][h])
 
     def test_monitor_caps_and_coverage(self):
         s={"domains":{}}

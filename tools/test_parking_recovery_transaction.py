@@ -132,8 +132,8 @@ class RecoveryTransactionTest(unittest.TestCase):
                 from test_repeat_parking import RepeatParkingTest
                 from parking_retirement_plan import shadow_plan as retirement_plan
                 reg=read(PATH);second=deepcopy(recovered)
-                for i,day in enumerate(("2027-01-04","2027-01-13","2027-01-22")):
-                    second=RepeatParkingTest().observe(second,reg,h,day,100+i,source_sha=recovered_main)
+                day="2027-01-04"
+                second=RepeatParkingTest().observe(second,reg,h,day,100,source_sha=recovered_main)
                 second_tip=state_commit(recovered_tip,second)
                 self.assertEqual(reconcile_receipts(recovered_main,second),usage)
                 cats={k:dict(domain=[],domain_suffix=[]) for k in CATEGORIES};cats["RU"]["domain"]=[h,"api."+h]

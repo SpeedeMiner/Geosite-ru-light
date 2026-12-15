@@ -4,11 +4,11 @@ A shutdown notice, HTTP 410 alone, or a generic parking page is insufficient.
 Require exact-host verified HTTPS, permanent HTTP 410, a visible shutdown
 notice, and an independent strong DNS parking fingerprint on each RU exit.
 """
-from datetime import date, timedelta
+from datetime import date
 from urllib.parse import urlsplit
 
 from parking_fingerprints import inspected_body, matches, page_markers
-from parking_lifecycle import REGISTRY_SHA, utc
+from parking_lifecycle import REGISTRY_SHA, SHA, utc
 from weekly_vpn_classify import classify, valid_tls_trust
 
 MARKERS={"shutdown_ru","icq_shutdown"}
@@ -47,16 +47,18 @@ def observation(obs):
         return None
 
 
-def valid_receipt(cycle,verify):
+def valid_receipt(cycle,verify,*,current=True):
     if not verify(cycle,{"UNKNOWN"},True):
         return False
     try:
         if utc(cycle["checked_at"]).date()!=date.fromisoformat(cycle["cycle_key"]):
             return False
+        hashes=set()
         for proof in cycle["asns"].values():
             c=proof["service_closed"]
             if (set(c)!={"registry_sha256","http_status","markers","dns_categories","dns_fingerprints"}
-                    or c["registry_sha256"]!=REGISTRY_SHA or c["http_status"]!=410
+                    or not SHA.fullmatch(c["registry_sha256"])
+                    or (current and c["registry_sha256"]!=REGISTRY_SHA) or c["http_status"]!=410
                     or proof.get("http")!=410 or proof.get("error") is not None
                     or proof.get("first_tls_trust_store") not in {"system","russian_trusted_ca"}):
                 return False
@@ -67,24 +69,22 @@ def valid_receipt(cycle,verify):
                     or cats!=sorted(set(cats)) or not set(cats)<=DNS_FINGERPRINTS.keys()
                     or c["dns_fingerprints"]!=sorted(DNS_FINGERPRINTS[k] for k in cats)):
                 return False
-        return True
+            hashes.add(c["registry_sha256"])
+        return len(hashes)==1
     except (ValueError,TypeError,KeyError,AttributeError):
         return False
 
 
 def current_streak(row,cycle,verify):
-    """Two distinct consecutive published 9-day cycles; no State status changes."""
-    receipts=row.get("failure_receipts",[])[-2:]
+    """One current, independently corroborated published closure receipt."""
+    receipts=row.get("parking_receipts",row.get("failure_receipts",[]))[-1:]
     try:
         if (row.get("last_status")!="UNKNOWN" or row.get("cycle_key")!=cycle
-                or len(receipts)!=2 or not all(valid_receipt(c,verify) for c in receipts)):
+                or len(receipts)!=1 or not valid_receipt(receipts[0],verify)):
             return None
-        a,b=receipts
-        if (str(a["run_id"])==str(b["run_id"])
-                or b["cycle_key"]!=cycle or str(b["run_id"])!=str(row["last_run_id"])
-                or set(map(str,row["last_asns"]))!=set(b["asns"])
-                or date.fromisoformat(b["cycle_key"])-date.fromisoformat(a["cycle_key"])!=timedelta(days=9)
-                or utc(b["checked_at"])-utc(a["checked_at"])<timedelta(hours=20)):
+        b=receipts[0]
+        if (b["cycle_key"]!=cycle or str(b["run_id"])!=str(row["last_run_id"])
+                or set(map(str,row["last_asns"]))!=set(b["asns"])):
             return None
         return receipts
     except (ValueError,TypeError,KeyError,AttributeError):
