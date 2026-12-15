@@ -58,7 +58,11 @@ class PersistenceTest(unittest.TestCase):
                              canary_required=True,tls_trust_store_required=True,
                              targets=[],batch_count=0,state_tip=None,
                              research_queue={"example.com":{"reasons":["direct_traffic_candidate"],
-                                 "first_seen_at":"2026-12-07T00:00:00Z"}},
+                                 "first_seen_at":"2026-12-07T00:00:00Z",
+                                 "first_source":"direct_traffic_candidate",
+                                 "first_seen_quality":"observed",
+                                 "signals":["DOCUMENTED_DIRECT"],"seeds":[],
+                                 "evidence":"fixture provenance"}},
                              scheduler_seen={"example.com":"2026-12-07"},
                              scheduler_first_observation={})
                 raw.update(source_sha=base,source_attempt="1")
@@ -102,6 +106,21 @@ class PersistenceTest(unittest.TestCase):
                         self.assertNotIn("daily_plan",saved)
                         self.assertEqual(saved["research_queue"],raw["research_queue"])
                         self.assertEqual(saved["scheduler_seen"],raw["scheduler_seen"])
+                        # Restore the real persisted State through the next
+                        # day's scheduler without rediscovering this host.
+                        from augment_weekly_vpn_plan import augment
+                        from persist_domain_verification import load_state
+                        restored=load_state(tip,existing_branch=True)
+                        next_plan=augment(dict(cycle_key="2026-12-08",event="schedule",
+                                               planned_at="2026-12-08T01:00:00Z",targets=[]),
+                                          {"RU":{"domain_suffix":["ru"]}},
+                                          {},set(),restored,{})
+                        self.assertEqual([r["host"] for r in next_plan["targets"]],["example.com"])
+                        self.assertEqual(next_plan["batch_count"],1)
+                        self.assertEqual(next_plan["targets"][0]["research"],raw["research_queue"]["example.com"])
+                        self.assertEqual(next_plan["scheduler_seen"],raw["scheduler_seen"])
+                        self.assertEqual(next_plan["discovery_cohort"],[])
+                        self.assertEqual(restored["domains"],{})
                         raw.update(state_tip=tip,cycle_key="2026-12-08")
                         rp.write_text(json.dumps(raw))
                         prepare_state();push_state()
