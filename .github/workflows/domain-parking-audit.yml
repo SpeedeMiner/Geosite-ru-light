@@ -1,19 +1,20 @@
 name: Read-only full domain parking audit
 on:
+  workflow_dispatch:
   pull_request:
     types: [opened, synchronize, reopened]
     branches: [main]
+    # Live expiry evidence is relevant to parking changes, not CI-only edits.
     paths:
       - 'tools/audit_domain_parking.py'
       - 'tools/test_audit_domain_parking.py'
       - 'tools/audit_parking_followup.py'
       - 'internal/ruretired/**'
-      - '.github/workflows/domain-parking-audit.yml'
 permissions:
   contents: read
 jobs:
   audit:
-    if: github.event.pull_request.head.repo.full_name == github.repository
+    if: (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
@@ -59,7 +60,7 @@ jobs:
           if-no-files-found: warn
 
   expiry-followup:
-    if: github.event.pull_request.head.repo.full_name == github.repository
+    if: (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
