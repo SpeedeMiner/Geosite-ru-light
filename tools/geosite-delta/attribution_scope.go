@@ -115,6 +115,9 @@ func attributionScope(base, head string, force bool) (map[string]any, error) {
 }
 
 func attributionCommand(args []string) error {
+	if len(args) == 2 && args[0] == "batch" {
+		return attributionBatchCommand(args[1])
+	}
 	if len(args) == 3 && args[0] == "row" {
 		return attributionRowCommand(args[1], args[2])
 	}

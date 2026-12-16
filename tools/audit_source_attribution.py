@@ -5,13 +5,9 @@ Never modifies inputs or authorizes production removal. Hydra omission affects
 only its positive RU inputs, not its sixteen protected output categories.
 """
 import argparse
-from concurrent.futures import ThreadPoolExecutor
-import time
-from hashlib import sha256
 import json
 import os
 from pathlib import Path
-import re
 import subprocess
 import tempfile
 
@@ -21,132 +17,33 @@ from locked_geosite_inputs import reviewed_tree_revision
 DAT_NAMES=("runetfreedom","hydra","grimbird","mvrvntn","yularzhi","kirill","digne")
 TEXT_NAMES=("davoyan","w1zardz","kyoresuas")
 NAMES=DAT_NAMES+TEXT_NAMES+("v2fly","local")
-def digest(path):
-    return sha256(path.read_bytes()).hexdigest()
-
-def attribution_command(delta_bin, *args):
-    proc = subprocess.run([str(delta_bin), "attribution", *(str(arg) for arg in args)],
-                          capture_output=True, text=True, timeout=90)
-    if proc.returncode:
-        raise ValueError(proc.stderr.strip())
-    return proc.stdout
-
-
-def shared_identity(delta_bin, category_dir, paths):
-    return json.loads(attribution_command(delta_bin, "inputs", category_dir, *paths))
 
 
 def run(filter_bin,delta_bin,baseline,mode,*,workers=2,compare_sequential=False,reuse=True):
     if type(workers) is not int or not 1 <= workers <= 4:
         raise ValueError('attribution workers must be in 1..4')
-    total=json.loads(attribution_command(delta_bin, "row", baseline, baseline))["ru_rules"]
-    inputs={s.name:s.output.resolve() for s in sources()}
-    if set(inputs)!=set(DAT_NAMES+TEXT_NAMES)-{"digne"}:
-        raise ValueError("unrecognized production source inventory")
-    manifest=Path(os.environ["CATEGORY_FILE"]).resolve()
-    hydra=Path(os.environ["HYDRA_APPEND_FILE"]).resolve()
-    local=Path(os.environ["LOCAL_RU_INPUT_FILE"]).resolve()
-    block=Path(os.environ["LOCAL_BLOCK_INPUT_FILE"]).resolve()
-    v2fly=Path("v2fly-corporate-extra-domains.txt").resolve()
-    env=dict(os.environ,MIN_RU_RULES="1")
-    env["RU_APPROVED_MANIFEST"]=str(Path(env["RU_APPROVED_MANIFEST"]).resolve())
-    baseline=baseline.resolve()
-    baseline_bytes=baseline.read_bytes()
-    with tempfile.TemporaryDirectory(prefix="geosite-attribution-") as temp:
-        tmp=Path(temp)
-        # The builder requires a category-ru record in runetfreedom and
-        # nonempty text sources. A category with zero domains and a hostname
-        # under the already-mandatory .ru compact root introduce no coverage.
-        research_only=tmp/"research-only-placeholder.dat"
-        no_dat=tmp/"empty-category-ru.dat"
-        no_text=tmp/"empty-positive.txt"
-        attribution_command(delta_bin, "placeholders", tmp)
-        # The only implicit data reads by the Go builder are local/categories
-        # and the approved manifest; all remaining inputs are positional.
-        category_dir=Path("local/categories")
-        shared=[filter_bin,delta_bin,baseline,manifest,hydra,local,block,v2fly,
-                Path(env["RU_APPROVED_MANIFEST"]),research_only,no_dat,no_text,*inputs.values()]
-        before=shared_identity(delta_bin,category_dir,shared)
-        control_key=None
-        control_bytes=None
-
-        def build(omit, directory, allow_reuse=False):
-            directory.mkdir()
-            task_env=dict(env,RU_SUPPRESSED_ROOTS_REPORT=str(directory/"suppressed.tsv"))
-            selected=directory/"manifest.txt"
-            merged=directory/"local.txt"
-            attribution_command(delta_bin, "stage", directory, omit or "", manifest, local, v2fly)
-            output=directory/"candidate.dat"
-            dats=[str(no_dat if omit==name=="runetfreedom" else research_only if name=="digne" else inputs[name]) for name in DAT_NAMES]
-            texts=[str(no_text if omit==name else inputs[name]) for name in TEXT_NAMES]
-            args=dats+[texts[0],str(selected),str(hydra),str(merged),str(block),
-                       texts[1],texts[2],str(directory/"new-sources.txt"),str(output)]
-            # Paths of generated inputs may differ; their exact bytes must
-            # match. Every other positional input is the same shared file,
-            # and all shared bytes are checked again before returning a report.
-            key=(tuple(dats),tuple(texts),selected.read_bytes(),merged.read_bytes(),
-                 str(hydra),str(block),env["RU_APPROVED_MANIFEST"],env["MIN_RU_RULES"])
-            if allow_reuse and control_key==key:
-                output.write_bytes(control_bytes)
-                return output,key,True
-            proc=subprocess.run([str(filter_bin),"build",*args],env=task_env,check=False,
-                                capture_output=True,text=True,timeout=90)
-            if proc.returncode:
-                raise RuntimeError("ablation "+str(omit)+": "+proc.stderr[-1600:])
-            return output,key,False
-        control,control_key,_=build(None,tmp/"control")
-        control_bytes=control.read_bytes()
-        if control_bytes!=baseline_bytes:
-            raise ValueError("attribution control does not reproduce baseline bytes")
-        def measure(name, directory, allow_reuse):
-            output,_,hit=build(name,directory,allow_reuse)
-            row=json.loads(attribution_command(delta_bin, "row", baseline, output))
-            if row.pop("ru_rules") != total:
-                raise ValueError("attribution baseline rule count changed")
-            sha=row.pop("sha256")
-            # Independently compare the same actual DATs with the semantic gate.
-            report=directory/"semantic.md"
-            check=subprocess.run([str(delta_bin),str(baseline),str(output),str(report)],
-                                 capture_output=True,text=True,timeout=30)
-            match=re.search(r"DELTA RU: release=\d+ candidate=\d+ newly_covered=(\d+) lost=(\d+)",check.stdout)
-            if not match or (int(match[1]),int(match[2]))!=(row["ru_added"],row["ru_lost"]):
-                raise ValueError("independent coverage disagreement: "+name)
-            if row["protected_identical"] and not row["ru_lost"] and not row["ru_added"] and check.returncode!=0:
-                raise ValueError("unexpected independent gate failure: "+name)
-            row.update(source=name,unique_loss_pct=round(100*row["ru_lost"]/total,4))
-            return row,sha,hit
-
-        def batch(count, label, allow_reuse):
-            directory=tmp/label
-            directory.mkdir()
-            start=time.perf_counter()
-            if count==1:
-                result=[measure(name,directory/name,allow_reuse) for name in NAMES]
-            else:
-                with ThreadPoolExecutor(max_workers=count) as pool:
-                    result=list(pool.map(lambda name:measure(name,directory/name,allow_reuse),NAMES))
-            elapsed=time.perf_counter()-start
-            print(f"ATTRIBUTION_TIMING {mode} {label} workers={count} ablations={len(result)} seconds={elapsed:.3f}",flush=True)
-            hits=[row["source"] for row,_,hit in result if hit]
-            print(f"ATTRIBUTION_REUSE {mode} {label} hits={len(hits)} sources={','.join(hits)}",flush=True)
-            return [(row,sha) for row,sha,_ in result],elapsed
-
-        # Preserve report schema/order; compare all rows and exact DAT digests.
-        result,parallel_time=batch(workers,"primary",reuse)
-        if compare_sequential:
-            serial,serial_time=batch(1,"reference",False)
-            if result!=serial:
-                raise ValueError("parallel attribution differs from sequential reference")
-            print(f"ATTRIBUTION_EQUIVALENT {mode} {len(result)}/{len(NAMES)} report rows and DAT digests; speedup={serial_time/max(parallel_time,1e-9):.3f}",flush=True)
-        if shared_identity(delta_bin,category_dir,shared)!=before:
-            raise ValueError("shared attribution inputs changed during evaluation")
-        rows=[row for row,_ in result]
-        for row in rows:
-            print(f"ATTRIBUTION {mode} {row['source']} lost={row['ru_lost']} added={row['ru_added']} typed_identical={str(row['typed_identical']).lower()} protected={str(row['protected_identical']).lower()}",flush=True)
-    return dict(schema=1,mode=mode,baseline_sha256=digest(baseline),ru_rules=total,
-                inputs={name:digest(path) for name,path in inputs.items()},
-                v2fly_revision=reviewed_tree_revision(mode),
-                manifest_sha256=digest(manifest),local_sha256=digest(local),rows=rows)
+    config=dict(Filter=str(filter_bin.resolve()), Delta=str(delta_bin.resolve()),
+                Baseline=str(baseline.resolve()), Mode=mode, Workers=workers,
+                CompareSequential=compare_sequential, Reuse=reuse,
+                Inputs={s.name:str(s.output.resolve()) for s in sources()},
+                V2fly=str(Path("v2fly-corporate-extra-domains.txt").resolve()))
+    for field,key in (("Manifest","CATEGORY_FILE"),("Hydra","HYDRA_APPEND_FILE"),
+                      ("Local","LOCAL_RU_INPUT_FILE"),("Block","LOCAL_BLOCK_INPUT_FILE"),
+                      ("Approved","RU_APPROVED_MANIFEST")):
+        config[field]=str(Path(os.environ[key]).resolve())
+    with tempfile.TemporaryDirectory(prefix="geosite-attribution-result-") as tmp:
+        output=Path(tmp)/"result.json"
+        proc=subprocess.run([str(delta_bin),"attribution","batch",str(output)],
+                            input=json.dumps(config),text=True,stderr=subprocess.PIPE)
+        if proc.returncode:
+            raise ValueError(proc.stderr.strip())
+        result=json.loads(output.read_text())
+    # Keep the legacy JSON representation and rounding exactly until all report
+    # consumers migrate. Revision still uses the shared reviewed-tree adapter.
+    result["v2fly_revision"]=reviewed_tree_revision(mode)
+    for row in result["rows"]:
+        row["unique_loss_pct"]=round(100*row["ru_lost"]/result["ru_rules"],4)
+    return result
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)

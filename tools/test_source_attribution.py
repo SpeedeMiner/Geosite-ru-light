@@ -32,18 +32,13 @@ class AttributionTest(unittest.TestCase):
 
     def test_parallel_isolated_outputs_and_sequential_equivalence(self):
         import os
-        from pathlib import Path
-        from tempfile import TemporaryDirectory
-        from threading import Barrier, Lock
-        from types import SimpleNamespace
         from unittest.mock import patch
         import audit_source_attribution as audit
         from fetch_geosite_sources import Source
         from locked_geosite_inputs import locked_cli
-        real_run = audit.subprocess.run
-        _, identity_bin = locked_cli()
+        _, binary = locked_cli()
 
-        with TemporaryDirectory() as tmp:
+        with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp)
             previous=Path.cwd()
             os.chdir(root)
@@ -58,91 +53,118 @@ class AttributionTest(unittest.TestCase):
                 files["CATEGORY_FILE"].write_text(manifest)
                 (root/"v2fly-corporate-extra-domains.txt").write_text("fixture\n")
                 baseline=root/"baseline.dat"
-                parts=[site(name, [(3, "example.org", b"")]) for name in sorted(CATEGORIES)]
+                parts=[site(name, [(3, "example.org", b"")] +
+                            ([(3,"second.example.org",b""),(3,"third.example.org",b"")] if name=="RU" else []))
+                       for name in sorted(CATEGORIES)]
                 control=b"".join(parts)
                 reordered=b"".join(reversed(parts))
                 baseline.write_bytes(control)
-                (root/"filter").write_bytes(b"fixture binary")
-                (root/"delta").write_bytes(b"fixture comparator")
+                (root/"reordered.dat").write_bytes(reordered)
+                (root/"lost.dat").write_bytes(control.replace(
+                    site("RU",[(3,"example.org",b""),(3,"second.example.org",b""),(3,"third.example.org",b"")]),
+                    site("RU",[(3,"example.org",b""),(3,"second.example.org",b"")])))
                 inputs=[]
                 for name in audit.DAT_NAMES+audit.TEXT_NAMES:
                     if name!="digne":
                         p=root/(name+".source")
                         p.write_bytes(name.encode())
                         inputs.append(Source(name,"https://example.org/"+name,p,1))
-                seen=set()
-                lock=Lock()
-                barrier=Barrier(2)
-                def fake_run(args,**kwargs):
-                    if args[1]=="attribution":
-                        return real_run([str(identity_bin), *args[1:]], **kwargs)
-                    if args[1]=="build":
-                        output=Path(args[-1])
-                        directory=output.parent
-                        suppressed=Path(kwargs["env"]["RU_SUPPRESSED_ROOTS_REPORT"])
-                        self.assertEqual(suppressed.parent,directory)
-                        self.assertEqual(Path(args[-2]).parent,directory)
-                        with lock:
-                            self.assertNotIn(directory,seen)
-                            seen.add(directory)
-                        if directory.parent.name=="primary" and directory.name in audit.NAMES[:2]:
-                            barrier.wait(timeout=5)
-                        output.write_bytes(control if directory.name in ("control","digne") else reordered)
-                        suppressed.write_text(directory.name)
-                        Path(args[-2]).write_text(directory.name)
-                        return SimpleNamespace(returncode=0,stdout="",stderr="")
-                    output=Path(args[2])
-                    report=Path(args[3])
-                    self.assertEqual(output.parent,report.parent)
-                    report.write_text("fixture")
-                    return SimpleNamespace(returncode=0,stdout="DELTA RU: release=1 candidate=1 newly_covered=0 lost=0",stderr="")
+                filter_bin=root/"filter"
+                filter_bin.write_text('''#!/bin/sh
+set -eu
+[ "$1" = build ] && [ "$#" = 17 ]
+report="${16}"
+output="${17}"
+dir=${output%/*}
+name=${dir##*/}
+parent=${dir%/*}
+label=${parent##*/}
+[ "${RU_SUPPRESSED_ROOTS_REPORT%/*}" = "$dir" ]
+[ "${report%/*}" = "$dir" ]
+[ "$MIN_RU_RULES" = 1 ]
+case "$RU_APPROVED_MANIFEST" in /*) ;; *) exit 1;; esac
+seen="seen/$label-$name"
+(set -C; : > "$seen")
+if [ "$label" = primary ]; then
+    case "$name" in
+        runetfreedom) other=hydra;;
+        hydra) other=runetfreedom;;
+        *) other=;;
+    esac
+    if [ -n "$other" ]; then
+        i=0
+        while [ ! -f "seen/primary-$other" ]; do
+            [ "$i" -lt 500 ]; i=$((i+1)); sleep .01
+        done
+    fi
+fi
+case "$name" in
+    control|digne) raw=baseline.dat;;
+    w1zardz) raw=lost.dat;;
+    *) raw=reordered.dat;;
+esac
+case "${FAKE_MODE:-}:$label:$name" in
+    serial:reference:*) if [ "$raw" = baseline.dat ]; then raw=reordered.dat; else raw=baseline.dat; fi;;
+    changed:*:local) printf 'changed input' > runetfreedom.source;;
+    category:*:local) mkdir -p local/categories; printf 'domain:example.org\\n' > local/categories/new.txt;;
+    control:*:control) raw=reordered.dat;;
+    build:*:local) exit 1;;
+esac
+cp "$raw" "$output"
+printf '%s' "$name" > "$RU_SUPPRESSED_ROOTS_REPORT"
+printf '%s' "$name" > "$report"
+''')
+                filter_bin.chmod(0o700)
+                seen=root/"seen"
+                seen.mkdir()
+                def evaluate(mode="", delta=Path(binary), **kwargs):
+                    for file in seen.iterdir():
+                        file.unlink()
+                    with patch.dict(os.environ,{"FAKE_MODE":mode}):
+                        return audit.run(filter_bin,delta,baseline,"locked",workers=2,**kwargs)
                 with patch.dict(os.environ,{k:str(v) for k,v in files.items()}), \
                         patch.object(audit,"sources",return_value=inputs), \
-                        patch.object(audit.subprocess,"run",side_effect=fake_run), \
                         patch.object(audit,"reviewed_tree_revision",return_value="a"*40):
-                    result=audit.run(root/"filter",root/"delta",baseline,"locked",workers=2,compare_sequential=True)
+                    result=evaluate(compare_sequential=True)
                     self.assertEqual([r["source"] for r in result["rows"]],list(audit.NAMES))
-                    self.assertEqual(len(seen),2*len(audit.NAMES))
+                    self.assertEqual(len(list(seen.iterdir())),2*len(audit.NAMES))
                     self.assertTrue(next(r for r in result["rows"] if r["source"]=="digne")["dat_identical"])
-                    self.assertTrue(all(r["typed_identical"] for r in result["rows"]))
-                    # Same reported rule counts do not excuse different DAT bytes.
-                    def corrupted(args,**kwargs):
-                        reply=fake_run(args,**kwargs)
-                        if args[1]=="build" and Path(args[-1]).parent.parent.name=="reference":
-                            path=Path(args[-1])
-                            path.write_bytes(reordered if path.read_bytes()==control else control)
-                        return reply
-                    seen.clear()
+                    self.assertTrue(all(r["typed_identical"] for r in result["rows"] if r["source"]!="w1zardz"))
+                    loss=next(r for r in result["rows"] if r["source"]=="w1zardz")
+                    self.assertEqual((loss["ru_lost"],loss["unique_loss_pct"],loss["typed_identical"]),(1,33.3333,False))
+                    self.assertEqual(result,evaluate(compare_sequential=True,reuse=False))
+                    self.assertEqual(len(list(seen.iterdir())),1+2*len(audit.NAMES))
                     files["CATEGORY_FILE"].write_text(manifest+"digne|category-ru\n")
-                    # Digne now changes the selected manifest, so its primary
-                    # build must execute, not use the cached control.
-                    audit.run(root/"filter",root/"delta",baseline,"locked",workers=2,compare_sequential=True)
-                    self.assertEqual(len(seen),1+2*len(audit.NAMES))
-                    seen.clear()
+                    evaluate(compare_sequential=True)
+                    self.assertEqual(len(list(seen.iterdir())),1+2*len(audit.NAMES))
                     files["CATEGORY_FILE"].write_text(manifest)
-                    with patch.object(audit.subprocess,"run",side_effect=corrupted):
-                        with self.assertRaisesRegex(ValueError,"differs from sequential"):
-                            audit.run(root/"filter",root/"delta",baseline,"locked",workers=2,compare_sequential=True)
-                    seen.clear()
-                    def changed(args,**kwargs):
-                        reply=fake_run(args,**kwargs)
-                        if args[1]=="build" and Path(args[-1]).parent.name=="local":
-                            inputs[0].output.write_bytes(b"changed input")
-                        return reply
-                    with patch.object(audit.subprocess,"run",side_effect=changed):
-                        with self.assertRaisesRegex(ValueError,"shared attribution inputs changed"):
-                            audit.run(root/"filter",root/"delta",baseline,"locked",workers=2)
-                    seen.clear()
-                    def added_category(args,**kwargs):
-                        reply=fake_run(args,**kwargs)
-                        if args[1]=="build" and Path(args[-1]).parent.name=="local":
-                            directory=root/"local"/"categories"
-                            directory.mkdir(parents=True)
-                            (directory/"new.txt").write_text("domain:example.org\n")
-                        return reply
-                    with patch.object(audit.subprocess,"run",side_effect=added_category):
-                        with self.assertRaisesRegex(ValueError,"shared attribution inputs changed"):
-                            audit.run(root/"filter",root/"delta",baseline,"locked",workers=2)
+                    for mode,error in (("serial","differs from sequential"),
+                                       ("control","does not reproduce baseline bytes"),
+                                       ("build","ablation local"),
+                                       ("changed","shared attribution inputs changed"),
+                                       ("category","shared attribution inputs changed")):
+                        with self.subTest(mode=mode),self.assertRaisesRegex(ValueError,error):
+                            evaluate(mode,compare_sequential=mode=="serial")
+                        inputs[0].output.write_bytes(inputs[0].name.encode())
+                    fake_delta=root/"gate-wrapper"
+                    fake_delta.write_text('''#!/bin/sh
+if [ "$1" = attribution ]; then exec "$REAL_DELTA" "$@"; fi
+if [ "$FAKE_MODE" = disagreement ]; then
+    echo "DELTA RU: release=3 candidate=3 newly_covered=99 lost=0"
+    exit 0
+fi
+"$REAL_DELTA" "$@"
+exit 1
+''')
+                    fake_delta.chmod(0o700)
+                    with patch.dict(os.environ,{"REAL_DELTA":str(binary)}):
+                        for mode,error in (("disagreement","independent coverage disagreement"),
+                                           ("gate-fail","unexpected independent gate failure")):
+                            with self.subTest(mode=mode),self.assertRaisesRegex(ValueError,error):
+                                evaluate(mode,delta=fake_delta)
+                    with patch.object(audit,"sources",return_value=inputs[:-1]):
+                        with self.assertRaisesRegex(ValueError,"unrecognized production source inventory"):
+                            evaluate()
             finally:
                 os.chdir(previous)
 

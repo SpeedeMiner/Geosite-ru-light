@@ -768,7 +768,7 @@ jobs:
         run: |
           set -euo pipefail
           args=()
-          if git diff --quiet HEAD^1 HEAD -- tools/audit_source_attribution.py tools/audit_live_source_attribution.sh; then
+          if git diff --quiet HEAD^1 HEAD -- tools/audit_source_attribution.py tools/audit_live_source_attribution.sh 'tools/geosite-delta/attribution_*.go'; then
             if [[ "$COMPARE_ATTRIBUTION" == true ]]; then args+=(--compare-sequential); fi
           else
             rc=$?
@@ -786,7 +786,7 @@ jobs:
         run: |
           set -euo pipefail
           args=()
-          if git diff --quiet HEAD^1 HEAD -- tools/audit_source_attribution.py tools/audit_live_source_attribution.sh; then
+          if git diff --quiet HEAD^1 HEAD -- tools/audit_source_attribution.py tools/audit_live_source_attribution.sh 'tools/geosite-delta/attribution_*.go'; then
             if [[ "$COMPARE_ATTRIBUTION" == true ]]; then args+=(--compare-sequential); fi
           else
             rc=$?
