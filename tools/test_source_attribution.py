@@ -34,7 +34,6 @@ class AttributionTest(unittest.TestCase):
         import os
         from unittest.mock import patch
         import audit_source_attribution as audit
-        from fetch_geosite_sources import Source
         from locked_geosite_inputs import locked_cli
         _, binary = locked_cli()
         lock=json.loads((Path(__file__).resolve().parents[1]/"data/geosite-inputs.lock.json").read_text())
@@ -72,12 +71,22 @@ class AttributionTest(unittest.TestCase):
                 (root/"lost.dat").write_bytes(control.replace(
                     site("RU",[(3,"example.org",b""),(3,"second.example.org",b""),(3,"third.example.org",b"")]),
                     site("RU",[(3,"example.org",b""),(3,"second.example.org",b"")])))
-                inputs=[]
-                for name in audit.DAT_NAMES+audit.TEXT_NAMES:
-                    if name!="digne":
-                        p=root/(name+".source")
-                        p.write_bytes(name.encode())
-                        inputs.append(Source(name,"https://example.org/"+name,p,1))
+                source_env={}
+                for name,url,output in (
+                    ("runetfreedom","GEOSITE_URL","INPUT_FILE"),
+                    ("hydra","HYDRA_GEOSITE_URL","HYDRA_INPUT_FILE"),
+                    ("grimbird","GRIMBIRD_GEOSITE_URL","GRIMBIRD_INPUT_FILE"),
+                    ("mvrvntn","MVR_GEOSITE_URL","MVR_INPUT_FILE"),
+                    ("yularzhi","YULARZHI_GEOSITE_URL","YULARZHI_INPUT_FILE"),
+                    ("kirill","KIRILL_GEOSITE_URL","KIRILL_INPUT_FILE"),
+                    ("davoyan","DAVOYAN_LEGACY_URL","DAVOYAN_LEGACY_INPUT_FILE"),
+                    ("w1zardz","W1ZARDZ_RU_DIRECT_URL","W1ZARDZ_RU_DIRECT_INPUT_FILE"),
+                    ("kyoresuas","KYORESUAS_RU_STANDARD_URL","KYORESUAS_RU_STANDARD_INPUT_FILE"),
+                ):
+                    p=root/(name+".source")
+                    p.write_bytes(name.encode())
+                    source_env[url]="https://example.org/"+name
+                    source_env[output]=p.name
                 filter_bin=root/"filter"
                 filter_bin.write_text('''#!/bin/sh
 set -eu
@@ -131,8 +140,7 @@ printf '%s' "$name" > "$report"
                         file.unlink()
                     with patch.dict(os.environ,{"FAKE_MODE":mode}):
                         return audit.run(filter_bin,delta,baseline,"locked",workers=2,**kwargs)
-                with patch.dict(os.environ,{k:str(v) for k,v in files.items()}), \
-                        patch.object(audit,"sources",return_value=inputs):
+                with patch.dict(os.environ,{**source_env,**{k:str(v) for k,v in files.items()}}):
                     report=root/"report.json"
                     result=evaluate(compare_sequential=True,report=report)
                     self.assertEqual(result["v2fly_revision"],"a"*40)
@@ -145,6 +153,20 @@ printf '%s' "$name" > "$report"
                     self.assertTrue(all(r["typed_identical"] for r in result["rows"] if r["source"]!="w1zardz"))
                     loss=next(r for r in result["rows"] if r["source"]=="w1zardz")
                     self.assertEqual((loss["ru_lost"],loss["unique_loss_pct"],loss["typed_identical"]),(1,33.3333,False))
+                    # Compare the direct CLI with the explicit legacy batch configuration.
+                    for file in seen.iterdir():
+                        file.unlink()
+                    config=dict(Filter=str(filter_bin),Delta=str(binary),Baseline=str(baseline),
+                                Mode="locked",Workers=2,CompareSequential=True,Reuse=True,
+                                Inputs={name:str(root/(name+".source")) for name in audit.DAT_NAMES+audit.TEXT_NAMES if name!="digne"},
+                                V2fly=str(root/"v2fly-corporate-extra-domains.txt"),
+                                **{field:str(files[key]) for field,key in (
+                                    ("Manifest","CATEGORY_FILE"),("Hydra","HYDRA_APPEND_FILE"),
+                                    ("Local","LOCAL_RU_INPUT_FILE"),("Block","LOCAL_BLOCK_INPUT_FILE"),
+                                    ("Approved","RU_APPROVED_MANIFEST"))})
+                    legacy=root/"legacy.json"
+                    subprocess.run([binary,"attribution","batch",legacy],input=json.dumps(config),text=True,check=True)
+                    self.assertEqual(report.read_bytes(),legacy.read_bytes())
                     self.assertEqual(result,evaluate(compare_sequential=True,reuse=False))
                     self.assertEqual(len(list(seen.iterdir())),1+2*len(audit.NAMES))
                     files["CATEGORY_FILE"].write_text(manifest+"digne|category-ru\n")
@@ -158,7 +180,7 @@ printf '%s' "$name" > "$report"
                                        ("category","shared attribution inputs changed")):
                         with self.subTest(mode=mode),self.assertRaisesRegex(ValueError,error):
                             evaluate(mode,compare_sequential=mode=="serial")
-                        inputs[0].output.write_bytes(inputs[0].name.encode())
+                        (root/"runetfreedom.source").write_bytes(b"runetfreedom")
                     fake_delta=root/"gate-wrapper"
                     fake_delta.write_text('''#!/bin/sh
 if [ "$1" = attribution ]; then exec "$REAL_DELTA" "$@"; fi
@@ -180,8 +202,9 @@ exit 1
                     with self.assertRaisesRegex(ValueError,"v2fly data archive fingerprint mismatch"):
                         evaluate(report=report)
                     self.assertEqual(report.read_bytes(),before)
-                    with patch.object(audit,"sources",return_value=inputs[:-1]):
-                        with self.assertRaisesRegex(ValueError,"unrecognized production source inventory"):
+                    with patch.dict(os.environ):
+                        del os.environ["KYORESUAS_RU_STANDARD_INPUT_FILE"]
+                        with self.assertRaisesRegex(ValueError,"missing source environment variable KYORESUAS_RU_STANDARD_INPUT_FILE"):
                             evaluate()
             finally:
                 os.chdir(previous)

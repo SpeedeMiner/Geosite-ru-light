@@ -268,6 +268,10 @@ func attributionBatchCommand(output string) error {
 	if err := json.NewDecoder(os.Stdin).Decode(&config); err != nil {
 		return err
 	}
+	return writeAttributionBatch(config, output)
+}
+
+func writeAttributionBatch(config attributionBatchConfig, output string) error {
 	result, err := attributionBatch(config)
 	if err != nil {
 		return err

@@ -24,4 +24,4 @@ if (len(expected) != 9 or len(rows) != len(expected)
     raise SystemExit("live audit requires exactly nine configured fresh inputs")
 PY
 bash tools/build_geosite_dat.sh /tmp/ru-geosite-filter > "$work/live-build.log"
-python3 tools/audit_source_attribution.py /tmp/ru-geosite-filter /tmp/geosite-delta "$OUTPUT_FILE" live "$root/geosite_RU_source_attribution_live.json" "$@"
+/tmp/geosite-delta attribution audit /tmp/ru-geosite-filter /tmp/geosite-delta "$OUTPUT_FILE" live "$root/geosite_RU_source_attribution_live.json" "$@"

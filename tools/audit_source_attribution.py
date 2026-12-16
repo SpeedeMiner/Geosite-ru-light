@@ -6,12 +6,9 @@ only its positive RU inputs, not its sixteen protected output categories.
 """
 import argparse
 import json
-import os
 from pathlib import Path
 import subprocess
 import tempfile
-
-from fetch_geosite_sources import sources
 
 DAT_NAMES=("runetfreedom","hydra","grimbird","mvrvntn","yularzhi","kirill","digne")
 TEXT_NAMES=("davoyan","w1zardz","kyoresuas")
@@ -21,19 +18,15 @@ NAMES=DAT_NAMES+TEXT_NAMES+("v2fly","local")
 def run(filter_bin,delta_bin,baseline,mode,*,workers=2,compare_sequential=False,reuse=True,report=None):
     if type(workers) is not int or not 1 <= workers <= 4:
         raise ValueError('attribution workers must be in 1..4')
-    config=dict(Filter=str(filter_bin.resolve()), Delta=str(delta_bin.resolve()),
-                Baseline=str(baseline.resolve()), Mode=mode, Workers=workers,
-                CompareSequential=compare_sequential, Reuse=reuse,
-                Inputs={s.name:str(s.output.resolve()) for s in sources(delta_bin)},
-                V2fly=str(Path("v2fly-corporate-extra-domains.txt").resolve()))
-    for field,key in (("Manifest","CATEGORY_FILE"),("Hydra","HYDRA_APPEND_FILE"),
-                      ("Local","LOCAL_RU_INPUT_FILE"),("Block","LOCAL_BLOCK_INPUT_FILE"),
-                      ("Approved","RU_APPROVED_MANIFEST")):
-        config[field]=str(Path(os.environ[key]).resolve())
     with tempfile.TemporaryDirectory(prefix="geosite-attribution-result-") as tmp:
         output=Path(tmp)/"result.json"
-        proc=subprocess.run([str(delta_bin),"attribution","batch",str(output)],
-                            input=json.dumps(config),text=True,stderr=subprocess.PIPE)
+        args=[str(delta_bin.resolve()),"attribution","audit",str(filter_bin.resolve()),
+              str(delta_bin.resolve()),str(baseline.resolve()),mode,str(output),"--workers",str(workers)]
+        if compare_sequential:
+            args.append("--compare-sequential")
+        if not reuse:
+            args.append("--no-reuse")
+        proc=subprocess.run(args,text=True,stderr=subprocess.PIPE)
         if proc.returncode:
             raise ValueError(proc.stderr.strip())
         raw=output.read_bytes()

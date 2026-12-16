@@ -794,7 +794,7 @@ jobs:
             [[ "$rc" == 1 ]] || exit "$rc"
             args+=(--compare-sequential)
           fi
-          python3 tools/audit_source_attribution.py /tmp/ru-geosite-filter /tmp/geosite-delta "$OUTPUT_FILE" locked geosite_RU_source_attribution_locked.json "${args[@]}"
+          /tmp/geosite-delta attribution audit /tmp/ru-geosite-filter /tmp/geosite-delta "$OUTPUT_FILE" locked geosite_RU_source_attribution_locked.json "${args[@]}"
 
       - name: Measure isolated live source attribution
         if: github.event_name == 'pull_request' && (steps.attribution_scope.outcome != 'success' || steps.attribution_scope.outputs.required != 'false')
