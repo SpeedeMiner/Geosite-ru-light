@@ -4,6 +4,8 @@ import argparse
 import json
 from pathlib import Path
 import re
+import subprocess
+import tempfile
 
 CATEGORIES = set("RU BLOCK APPLE EPICGAMES ESCAPEFROMTARKOV FACEIT GITHUB GOOGLE-DEEPMIND GOOGLE-PLAY MICROSOFT PINTEREST RIOT STEAM TELEGRAM TWITCH TWITCH-ADS WIN-SPY YOUTUBE".split())
 HOST = re.compile(r"[a-z0-9_-]+(?:\.[a-z0-9_-]+)*")
@@ -36,15 +38,17 @@ def check(path, rules, label):
     print(f"{label}: {sum(map(len, data.values()))} golden routing assertions passed")
 
 def main():
-    from build_geosite_srs import parse_dat
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--dat", required=True, type=Path)
     p.add_argument("--assertions", default="tests/routing_assertions.yaml")
     args = p.parse_args()
-    categories = parse_dat(args.dat)
-    if set(categories) != CATEGORIES:
-        raise ValueError("published category contract changed")
-    check(args.assertions, categories["RU"], "DAT")
+    root = Path(__file__).resolve().parents[1]
+    with tempfile.TemporaryDirectory(prefix="geosite-dat-assertions-") as tmp:
+        binary = Path(tmp) / "geosite-delta"
+        subprocess.run(["go", "-C", root, "build", "-o", binary,
+                        "./tools/geosite-delta"], check=True)
+        subprocess.run([binary, "dat-assertions", "--dat", args.dat,
+                        "--assertions", args.assertions], check=True)
 
 if __name__ == "__main__":
     main()

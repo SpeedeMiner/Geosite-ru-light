@@ -667,7 +667,7 @@ jobs:
           sha256sum "$tmp/indexed.dat"
 
       - name: Golden routing assertions for DAT
-        run: python3 tools/routing_assertions.py --dat "$OUTPUT_FILE"
+        run: /tmp/geosite-delta dat-assertions --dat "$OUTPUT_FILE"
 
       - name: Build and round-trip verify sing-box rule-sets
         if: steps.semantic_gate.outputs.publish_allowed == 'true' || steps.semantic_gate.outputs.review_pending == 'true' || env.FULL_WEEKLY_RUN == 'true'

@@ -438,7 +438,7 @@ class PromotionValidationEnvironmentTest(unittest.TestCase):
                 ["bash", "tools/build_geosite_dat.sh"],
                 ["./.promotion-delta", "release-check"],
                 ["./.promotion-delta", "promotion-check"],
-                ["python3", "tools/routing_assertions.py"],
+                ["./.promotion-delta", "dat-assertions"],
                 ["bash", "tools/build_geosite_srs.sh"],
                 ["bash", "tools/build_geosite_mrs.sh"],
             ])
