@@ -99,7 +99,7 @@ class WorkflowConcurrencyTest(unittest.TestCase):
         self.assertIn("GH_TOKEN: ${{ github.token }}",seed)
         self.assertNotIn("GH_TOKEN",reader)
         self.assertIn("needs: seed",reader)
-        self.assertIn("python3 tools/github_release_cas.py --verify-only",reader)
+        self.assertIn('go run -mod=readonly ./tools/geosite-delta reviewed-tree release-verify data/geosite-inputs.lock.json "$CANDIDATE"',reader)
         self.assertIn("ref: ${{ github.sha }}",seed)
         self.assertIn("ref: ${{ github.sha }}",reader)
         for forbidden in ("git push","gh workflow run","--apply","publish_geosite",

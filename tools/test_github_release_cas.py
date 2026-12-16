@@ -100,6 +100,12 @@ if args[-1] == "https://api.github.com/repos/SpeedeMiner/Geosite-ru-light/releas
     print(os.getenv("FIXTURE_RELEASE_STATUS", "200"), end="")
     sys.exit(int(os.getenv("FIXTURE_RELEASE_EXIT", "0")))
 assert args[args.index("--proto-redir") + 1] == "=https"
+candidate = os.getenv("FIXTURE_CANDIDATE_SHA")
+if candidate and args[-1] == "https://raw.githubusercontent.com/SpeedeMiner/Geosite-ru-light/" + candidate + "/data/geosite-inputs.lock.json":
+    assert args[args.index("--max-filesize") + 1] == str(4 * 1024 * 1024)
+    Path(args[args.index("-o") + 1]).write_bytes(Path(os.environ["FIXTURE_CANDIDATE_LOCK"]).read_bytes())
+    print("200", end="")
+    sys.exit(0)
 prefix = "https://github.com/SpeedeMiner/Geosite-ru-light/releases/download/locked-inputs-cas/"
 assert args[-1].startswith(prefix)
 name = args[-1].removeprefix(prefix)
@@ -191,6 +197,40 @@ if args[3].endswith("/" + os.getenv("FIXTURE_DELETE_FAIL", "never")):
         self.restore()
         self.assertEqual((self.dest/"inputs/input.txt").read_bytes(), b"full:example.test\n")
         archive.verify_restored(self.dest, self.lock)
+
+    def test_independent_public_readback_through_go_cli(self):
+        candidate = "c" * 40
+        expected = ("RELEASE_CAS public readback verified lock_sha256=" + archive.file_sha(self.lock)
+                    + " sources=2\n").encode()
+        args = [locked_cli()[1], "reviewed-tree", "release-verify"]
+        with patch.dict(os.environ, FIXTURE_CANDIDATE_SHA=candidate,
+                        FIXTURE_CANDIDATE_LOCK=str(self.lock), GH_TOKEN=""):
+            for lock_path, ref in ((self.lock, ""), (self.root / "absent", candidate)):
+                with self.subTest(ref=ref):
+                    result = subprocess.run([*args, lock_path, ref], capture_output=True)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(result.stdout, expected)
+            result = subprocess.run([*args, self.lock, "main"], capture_output=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(b"candidate must be an exact commit SHA", result.stderr)
+            self.assertEqual(result.stdout, b"")
+            # A missing manifest or corrupt referenced object must never emit success.
+            for name in (self.name, object_name(self.row)):
+                original = self.assets[name]
+                self.assets[name] = b"corrupt"
+                self.sync_assets()
+                result = subprocess.run([*args, self.lock, candidate], capture_output=True)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual(result.stdout, b"")
+                self.assets[name] = original
+            self.sync_assets()
+            del self.assets[self.name]
+            self.sync_assets()
+            result = subprocess.run([*args, self.lock, candidate], capture_output=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertEqual(result.stdout, b"")
+            self.assertIn(b"manifest missing", result.stderr)
+        self.assertEqual(self.deletes(), [])
 
     def test_missing_manifest_is_only_cache_miss(self):
         del self.assets[self.name]

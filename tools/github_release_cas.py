@@ -3,12 +3,10 @@ import argparse
 import json
 import os
 from pathlib import Path
-import re
 import subprocess
 import tempfile
 import zipfile
 
-from fetch_geosite_sources import curl
 from locked_geosite_inputs import (LOCK, SnapshotMissing, read_lock,
                                    require, v2fly_row, offline_sources, prepare_reviewed, locked_cli)
 import geosite_input_archive as archive
@@ -18,7 +16,6 @@ TAG = "locked-inputs-cas"
 API = f"repos/{REPO}/releases"
 WORKFLOW = f"{REPO}/.github/workflows/locked-inputs-cas.yml@refs/heads/main"
 MAX_PACK = archive.MAX_DATA_BYTES + 2 * 1024 * 1024
-MAX_MANIFEST = archive.STORE_MAX_MANIFEST
 
 
 def restore_release(output, lock_path=LOCK):
@@ -58,19 +55,8 @@ def upload_snapshot(snapshot, lock_path=LOCK):
 
 def verify_public(candidate=None):
     """Independent runner readback; never accesses the upstream or a token."""
-    with tempfile.TemporaryDirectory(prefix="release-cas-verify-") as tmp:
-        work = Path(tmp)
-        lock_path = work / "lock.json"
-        if candidate:
-            require(re.fullmatch(r"[0-9a-f]{40}", candidate), "candidate must be an exact commit SHA")
-            curl(f"https://raw.githubusercontent.com/{REPO}/{candidate}/{LOCK}",
-                 lock_path, max_size=MAX_MANIFEST)
-        else:
-            lock_path.write_bytes(LOCK.read_bytes())
-        restore_release(work / "snapshot", lock_path)
-        lock = read_lock(lock_path)
-        print("RELEASE_CAS public readback verified lock_sha256=" + archive.file_sha(lock_path)
-              + " sources=" + str(len(lock["sources"]) + 1))
+    subprocess.run([locked_cli()[1], "reviewed-tree", "release-verify", LOCK,
+                    candidate or ""], check=True)
 
 
 def seed(candidate=None):
