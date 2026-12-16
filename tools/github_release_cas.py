@@ -21,7 +21,6 @@ TAG = "locked-inputs-cas"
 API = f"repos/{REPO}/releases"
 URL = f"https://github.com/{REPO}/releases/download/{TAG}/"
 WORKFLOW = f"{REPO}/.github/workflows/locked-inputs-cas.yml@refs/heads/main"
-HASH = re.compile(r"[0-9a-f]{64}")
 OBJECT = re.compile(r"sha256-([0-9a-f]{64})")
 MANIFEST = re.compile(r"lock-([0-9a-f]{64})\.json")
 MAX_ASSETS = 900
@@ -46,35 +45,13 @@ def manifest_name(lock_path):
     return "lock-" + archive.file_sha(lock_path) + ".json"
 
 
-def valid_entry(entry, limit):
-    require(isinstance(entry, dict) and set(entry) == {"size", "sha256"}
-            and type(entry["size"]) is int and 0 < entry["size"] <= limit
-            and isinstance(entry["sha256"], str) and HASH.fullmatch(entry["sha256"]),
-            "invalid Release CAS object identity")
-
-
 def parse_manifest(raw, name, lock_path=None):
-    m = json.loads(raw)
-    require(isinstance(m, dict) and set(m) == {"schema", "lock_sha256", "sources", "tree"}
-            and type(m["schema"]) is int and m["schema"] == 1
-            and MANIFEST.fullmatch(name) and m["lock_sha256"] == MANIFEST.fullmatch(name)[1]
-            and raw == canonical(m), "invalid Release CAS manifest")
-    rows = m["sources"]
-    require(isinstance(rows, dict) and 0 < len(rows) <= 64, "invalid Release CAS inventory")
-    for output, entry in rows.items():
-        require(re.fullmatch(r"[a-z0-9][a-z0-9.-]+\.(dat|txt)", output),
-                "invalid Release CAS output")
-        valid_entry(entry, 128 * 1024 * 1024)
-    require(sum(e["size"] for e in rows.values()) <= 256 * 1024 * 1024,
-            "oversized Release CAS payload inventory")
-    valid_entry(m["tree"], MAX_PACK)
+    args = [locked_cli()[1], "reviewed-tree", "release-manifest", name]
     if lock_path is not None:
-        lock = read_lock(lock_path)
-        archive.validate_store_lock(lock)
-        require(name == manifest_name(lock_path), "Release CAS lock mismatch")
-        require(rows == {r["output"]: {k: r[k] for k in ("size", "sha256")}
-                         for r in lock["sources"]}, "Release CAS source identity mismatch")
-    return m
+        args.append(lock_path)
+    result = subprocess.run(args, input=raw, capture_output=True)
+    require(result.returncode == 0, result.stderr.decode().strip())
+    return json.loads(raw)
 
 
 def public_fetch(name, dest, limit):
@@ -218,7 +195,7 @@ def upload_snapshot(snapshot, lock_path=LOCK):
                 archive.screen_credentials(path, v2fly_row(lock))
                 archive.write_entry(z, name, path)
         tree_entry = identity(tree)
-        valid_entry(tree_entry, MAX_PACK)
+        require(0 < tree_entry["size"] <= MAX_PACK, "invalid Release CAS object identity")
         # Verify the encoded tree before any remote writes or manifest publication.
         checked = work / "checked-tree"
         checked.mkdir()

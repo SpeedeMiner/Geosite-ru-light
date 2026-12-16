@@ -17,6 +17,7 @@ import (
 const releaseCASURL = "https://github.com/SpeedeMiner/Geosite-ru-light/releases/download/locked-inputs-cas/"
 const releaseCASMaxPack = reviewedTreeMaxBytes + 2*1024*1024
 
+var releaseCASManifestName = regexp.MustCompile(`^lock-([0-9a-f]{64})\.json$`)
 var releaseCASOutput = regexp.MustCompile(`^[a-z0-9][a-z0-9.-]+\.(dat|txt)$`)
 
 func releaseCASIdentity(value any, limit int64) (storeEntry, error) {
@@ -29,7 +30,9 @@ func releaseCASIdentity(value any, limit int64) (storeEntry, error) {
 	return storeEntry{sha: sha, size: size}, nil
 }
 
-func parseReleaseCASManifest(raw, lockRaw []byte, lock map[string]any) (storeEntry, error) {
+// Validate both historical GC manifests and exact-lock readback manifests.
+// A nil lock is only used by the writer when inspecting historical manifests.
+func parseReleaseCASManifest(raw []byte, name string, lockRaw []byte, lock map[string]any) (storeEntry, error) {
 	m, err := storeJSON(raw)
 	if err != nil {
 		return storeEntry{}, err
@@ -41,7 +44,8 @@ func parseReleaseCASManifest(raw, lockRaw []byte, lock map[string]any) (storeEnt
 	if err := enc.Encode(m); err != nil {
 		return storeEntry{}, err
 	}
-	if !storeFields(m, "schema", "lock_sha256", "sources", "tree") || lockInt(m, "schema") != 1 || lockString(m, "lock_sha256") != fingerprintSHA(lockRaw) || !bytes.Equal(canonical.Bytes(), raw) {
+	match := releaseCASManifestName.FindStringSubmatch(name)
+	if !storeFields(m, "schema", "lock_sha256", "sources", "tree") || lockInt(m, "schema") != 1 || match == nil || lockString(m, "lock_sha256") != match[1] || !bytes.Equal(canonical.Bytes(), raw) {
 		return storeEntry{}, fmt.Errorf("invalid Release CAS manifest")
 	}
 	rows, ok := m["sources"].(map[string]any)
@@ -66,8 +70,14 @@ func parseReleaseCASManifest(raw, lockRaw []byte, lock map[string]any) (storeEnt
 	if err != nil {
 		return storeEntry{}, err
 	}
+	if lock == nil {
+		return tree, nil
+	}
 	if err := validateStoreLock(lock); err != nil {
 		return storeEntry{}, err
+	}
+	if match[1] != fingerprintSHA(lockRaw) {
+		return storeEntry{}, fmt.Errorf("Release CAS lock mismatch")
 	}
 	expected := map[string]any{}
 	for _, value := range lock["sources"].([]any) {
@@ -221,7 +231,7 @@ func restoreReviewedRelease(output string, raw []byte, download func(string, str
 	if len(manifestRaw) > storeMaxManifest {
 		return fmt.Errorf("invalid Release CAS manifest size")
 	}
-	tree, err := parseReleaseCASManifest(manifestRaw, raw, lock)
+	tree, err := parseReleaseCASManifest(manifestRaw, "lock-"+fingerprintSHA(raw)+".json", raw, lock)
 	if err != nil {
 		return err
 	}
@@ -288,5 +298,37 @@ func reviewedReleaseCommand(args []string) error {
 			return e
 		}
 	}
+	return err
+}
+
+// The Python writer/GC retains transport and ZIP encoding, but uses the same
+// manifest parser as the Go reader before admitting or deleting any assets.
+func releaseCASManifestCommand(args []string) error {
+	if len(args) < 1 || len(args) > 2 {
+		return fmt.Errorf("usage: geosite-delta reviewed-tree release-manifest NAME [LOCK] < manifest.json")
+	}
+	raw, err := io.ReadAll(io.LimitReader(os.Stdin, storeMaxManifest+1))
+	if err != nil {
+		return err
+	}
+	if len(raw) == 0 || len(raw) > storeMaxManifest {
+		return fmt.Errorf("invalid Release CAS manifest size")
+	}
+	var lockRaw []byte
+	var lock map[string]any
+	if len(args) == 2 {
+		lockRaw, err = os.ReadFile(args[1])
+		if err != nil {
+			return err
+		}
+		if err := validateInputLock(bytes.NewReader(lockRaw)); err != nil {
+			return err
+		}
+		lock, err = storeJSON(lockRaw)
+		if err != nil {
+			return err
+		}
+	}
+	_, err = parseReleaseCASManifest(raw, args[0], lockRaw, lock)
 	return err
 }

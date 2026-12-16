@@ -87,6 +87,37 @@ print("200", end="")
         self.sync_assets()
         cas.restore_release(self.dest, self.lock)
 
+    def test_manifest_validation_shared_by_writer_and_gc(self):
+        import copy
+
+        raw = self.assets[self.name]
+        self.assertEqual(cas.parse_manifest(raw, self.name), self.manifest)
+        self.assertEqual(cas.parse_manifest(raw, self.name, self.lock), self.manifest)
+        for field, value in (("schema", True), ("schema", 1.0),
+                             ("lock_sha256", "c" * 64), ("sources", {}),
+                             ("sources", {"../bad.txt": self.manifest["tree"]}),
+                             ("tree", {"size": True, "sha256": "a" * 64}),
+                             ("tree", {"size": cas.MAX_PACK + 1, "sha256": "a" * 64})):
+            with self.subTest(field=field, value=value):
+                changed = dict(self.manifest, **{field: value})
+                with self.assertRaises(ValueError):
+                    cas.parse_manifest(cas.canonical(changed), self.name)
+        for invalid in (raw.rstrip(), raw.replace(b'"schema": 1', b'"schema": 1, "schema": 1'),
+                        b"{}", b"null"):
+            with self.assertRaises(ValueError):
+                cas.parse_manifest(invalid, self.name)
+        with self.assertRaisesRegex(ValueError, "invalid Release CAS manifest"):
+            cas.parse_manifest(raw, self.name + ".bak")
+        changed = copy.deepcopy(self.manifest)
+        changed["sources"]["input.txt"]["sha256"] = "0" * 64
+        changed_raw = cas.canonical(changed)
+        self.assertEqual(cas.parse_manifest(changed_raw, self.name), changed)
+        with self.assertRaisesRegex(ValueError, "source identity mismatch"):
+            cas.parse_manifest(changed_raw, self.name, self.lock)
+        changed["lock_sha256"] = "c" * 64
+        with self.assertRaisesRegex(ValueError, "lock mismatch"):
+            cas.parse_manifest(cas.canonical(changed), "lock-" + "c" * 64 + ".json", self.lock)
+
     def test_public_read_exact_source_and_tree(self):
         self.restore()
         self.assertEqual((self.dest/"inputs/input.txt").read_bytes(), b"full:example.test\n")

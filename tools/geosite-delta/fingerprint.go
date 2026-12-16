@@ -176,6 +176,9 @@ func verifyReviewedCheckout(tree, revision string) error {
 }
 
 func reviewedTreeCommand(args []string) error {
+	if len(args) > 0 && args[0] == "release-manifest" {
+		return releaseCASManifestCommand(args[1:])
+	}
 	if len(args) > 0 && args[0] == "verify-archive" {
 		return reviewedArchiveCommand(args[1:])
 	}

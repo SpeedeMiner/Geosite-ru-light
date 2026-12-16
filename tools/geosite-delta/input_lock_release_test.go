@@ -187,3 +187,34 @@ func TestReleaseCASTreeEntries(t *testing.T) {
 		})
 	}
 }
+
+func TestReleaseCASHistoricalManifest(t *testing.T) {
+	sha := strings.Repeat("a", 64)
+	name := "lock-" + sha + ".json"
+	entry := map[string]any{"size": 1, "sha256": sha}
+	manifest := map[string]any{"schema": 1, "lock_sha256": sha, "sources": map[string]any{"input.txt": entry}, "tree": entry}
+	raw, err := json.MarshalIndent(manifest, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw = append(raw, '\n')
+	if tree, err := parseReleaseCASManifest(raw, name, nil, nil); err != nil || tree.sha != sha || tree.size != 1 {
+		t.Fatalf("valid historical manifest: %v, %v", tree, err)
+	}
+	for _, tc := range []struct {
+		name string
+		raw  []byte
+	}{
+		{name + ".bak", raw},
+		{"lock-" + strings.Repeat("b", 64) + ".json", raw},
+		{name, bytes.TrimSpace(raw)},
+		{name, bytes.Replace(raw, []byte(`"schema": 1`), []byte(`"schema": true`), 1)},
+		{name, bytes.Replace(raw, []byte(`"schema": 1`), []byte(`"schema": 1, "schema": 1`), 1)},
+		{name, bytes.Replace(raw, []byte(`"size": 1`), []byte(`"size": 1.0`), 1)},
+		{name, bytes.Replace(raw, []byte(`"input.txt"`), []byte(`"../input.txt"`), 1)},
+	} {
+		if _, err := parseReleaseCASManifest(tc.raw, tc.name, nil, nil); err == nil {
+			t.Errorf("accepted invalid historical manifest: %s %s", tc.name, tc.raw)
+		}
+	}
+}
