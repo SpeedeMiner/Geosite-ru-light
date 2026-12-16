@@ -5,7 +5,6 @@ import json
 import os
 from pathlib import Path
 import re
-import shutil
 import stat
 import subprocess
 import tempfile
@@ -29,20 +28,12 @@ MAX_TOTAL = archive.STORE_MAX_BYTES
 MAX_MANIFEST = archive.STORE_MAX_MANIFEST
 
 
-def canonical(obj):
-    return (json.dumps(obj, sort_keys=True, indent=2) + "\n").encode()
-
-
 def identity(path):
     return {"size": path.stat().st_size, "sha256": archive.file_sha(path)}
 
 
 def object_name(entry):
     return "sha256-" + entry["sha256"]
-
-
-def manifest_name(lock_path):
-    return "lock-" + archive.file_sha(lock_path) + ".json"
 
 
 def parse_manifest(raw, name, lock_path=None):
@@ -175,41 +166,25 @@ def upload_snapshot(snapshot, lock_path=LOCK):
     archive.validate_store_lock(lock)
     with tempfile.TemporaryDirectory(prefix="release-cas-write-") as tmp:
         work = Path(tmp)
-        objects = {}
-        def stage(path, row):
-            archive.screen_credentials(path, row)
-            entry = identity(path)
-            name = object_name(entry)
-            if name not in objects:
-                target = work / name
-                shutil.copyfile(path, target)
-                archive.verified_object(target, entry["size"], entry["sha256"], row)
-                objects[name] = target
-            return entry
-        rows = {r["output"]: stage(snapshot / "inputs" / r["output"], r)
-                for r in lock["sources"]}
         tree = work / "tree.zip"
         paths = archive.data_paths(snapshot / "domain-list-community")
         with zipfile.ZipFile(tree, "w") as z:
             for name, path in sorted(paths.items()):
                 archive.screen_credentials(path, v2fly_row(lock))
                 archive.write_entry(z, name, path)
-        tree_entry = identity(tree)
-        require(0 < tree_entry["size"] <= MAX_PACK, "invalid Release CAS object identity")
+        require(0 < tree.stat().st_size <= MAX_PACK, "invalid Release CAS object identity")
         # Verify the encoded tree before any remote writes or manifest publication.
         checked = work / "checked-tree"
         checked.mkdir()
         unpack_tree(tree, checked)
         archive.verify_data_tree(lock, checked / "domain-list-community")
-        tree_name = object_name(tree_entry)
-        if tree_name not in objects:
-            tree.rename(work / tree_name)
-            objects[tree_name] = work / tree_name
-        name = manifest_name(lock_path)
+        raw = lock_path.read_bytes()
+        result = subprocess.run([locked_cli()[1], "reviewed-tree", "stage-release", snapshot, tree, work],
+                                input=raw, capture_output=True)
+        archive.checked_snapshot_result(result, raw)
+        *object_names, name = json.loads(result.stdout)
+        objects = {n: work / n for n in object_names}
         manifest = work / name
-        manifest.write_bytes(canonical(dict(schema=1, lock_sha256=archive.file_sha(lock_path),
-                                            sources=rows, tree=tree_entry)))
-        parse_manifest(manifest.read_bytes(), name, lock_path)
         status = public_http_status(f"{API}/tags/{TAG}")
         if status == 404:
             gh("release", "create", TAG, "--repo", REPO, "--target", os.environ["GITHUB_SHA"],

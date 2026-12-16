@@ -2,6 +2,7 @@
 import hashlib
 import json
 import os
+import subprocess
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -10,7 +11,12 @@ import zipfile
 
 import github_release_cas as cas
 import geosite_input_archive as archive
-from locked_geosite_inputs import SnapshotMissing, SnapshotIntegrityError
+from locked_geosite_inputs import SnapshotMissing, SnapshotIntegrityError, locked_cli
+
+
+def canonical(obj):
+    # Original Python writer encoding, kept as an independent byte oracle.
+    return (json.dumps(obj, sort_keys=True, indent=2) + "\n").encode()
 
 
 class ReleaseCASTests(unittest.TestCase):
@@ -37,10 +43,10 @@ class ReleaseCASTests(unittest.TestCase):
         self.row = row
         entry = {k: row[k] for k in ("size", "sha256")}
         self.tree_entry = cas.identity(pack)
-        self.name = cas.manifest_name(self.lock)
+        self.name = "lock-" + archive.file_sha(self.lock) + ".json"
         self.manifest = dict(schema=1, lock_sha256=archive.file_sha(self.lock),
                              sources={"input.txt": entry}, tree=self.tree_entry)
-        self.assets = {self.name: cas.canonical(self.manifest),
+        self.assets = {self.name: canonical(self.manifest),
                        cas.object_name(entry): raw, cas.object_name(self.tree_entry): pack.read_bytes()}
         self.dest = self.root / "restored"
         # Exercise the real Go CLI and curl argument contract, without network.
@@ -101,7 +107,7 @@ print("200", end="")
             with self.subTest(field=field, value=value):
                 changed = dict(self.manifest, **{field: value})
                 with self.assertRaises(ValueError):
-                    cas.parse_manifest(cas.canonical(changed), self.name)
+                    cas.parse_manifest(canonical(changed), self.name)
         for invalid in (raw.rstrip(), raw.replace(b'"schema": 1', b'"schema": 1, "schema": 1'),
                         b"{}", b"null"):
             with self.assertRaises(ValueError):
@@ -110,13 +116,13 @@ print("200", end="")
             cas.parse_manifest(raw, self.name + ".bak")
         changed = copy.deepcopy(self.manifest)
         changed["sources"]["input.txt"]["sha256"] = "0" * 64
-        changed_raw = cas.canonical(changed)
+        changed_raw = canonical(changed)
         self.assertEqual(cas.parse_manifest(changed_raw, self.name), changed)
         with self.assertRaisesRegex(ValueError, "source identity mismatch"):
             cas.parse_manifest(changed_raw, self.name, self.lock)
         changed["lock_sha256"] = "c" * 64
         with self.assertRaisesRegex(ValueError, "lock mismatch"):
-            cas.parse_manifest(cas.canonical(changed), "lock-" + "c" * 64 + ".json", self.lock)
+            cas.parse_manifest(canonical(changed), "lock-" + "c" * 64 + ".json", self.lock)
 
     def test_public_read_exact_source_and_tree(self):
         self.restore()
@@ -146,7 +152,7 @@ print("200", end="")
 
     def test_manifest_cannot_override_reviewed_pin(self):
         self.manifest["sources"]["input.txt"]["sha256"] = "0"*64
-        self.assets[self.name] = cas.canonical(self.manifest)
+        self.assets[self.name] = canonical(self.manifest)
         with self.assertRaisesRegex(ValueError, "source identity mismatch"):
             self.restore()
         self.assertFalse(self.dest.exists())
@@ -224,6 +230,45 @@ print("200", end="")
         self.assertEqual(set(uploaded),set(self.assets))
         self.assertEqual(calls[-1],self.name)
         self.assertEqual(uploaded,self.assets)
+
+    def test_stage_release_dedup_order_and_integrity(self):
+        self.restore()
+        raw = json.loads(self.lock.read_bytes())
+        duplicate = dict(self.row, name="duplicate", output="duplicate.txt")
+        raw["sources"].append(duplicate)
+        (self.dest / "inputs/duplicate.txt").write_bytes(b"full:example.test\n")
+        lock = json.dumps(raw).encode()
+        name = "lock-" + hashlib.sha256(lock).hexdigest() + ".json"
+        expected = dict(self.manifest, lock_sha256=hashlib.sha256(lock).hexdigest(),
+                        sources={**self.manifest["sources"], "duplicate.txt": self.manifest["sources"]["input.txt"]})
+        def stage(work, lock_bytes):
+            work.mkdir()
+            return subprocess.run([locked_cli()[1], "reviewed-tree", "stage-release", self.dest,
+                                   self.root / "tree.zip", work], input=lock_bytes, capture_output=True)
+        work = self.root / "stage"
+        result = stage(work, lock)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        names = [cas.object_name(self.row), cas.object_name(self.tree_entry), name]
+        self.assertEqual(json.loads(result.stdout), names)
+        self.assertEqual(set(p.name for p in work.iterdir()), set(names))
+        self.assertEqual((work / name).read_bytes(), canonical(expected))
+        for obj in names[:-1]:
+            self.assertEqual((work / obj).read_bytes(), self.assets[obj])
+        (self.dest / "inputs/duplicate.txt").write_bytes(b"x" * duplicate["size"])
+        work = self.root / "corrupt"
+        result = stage(work, lock)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(json.loads(result.stdout)["Reason"], "checksum_mismatch")
+        self.assertFalse((work / name).exists())
+        credential = b"-----BEGIN PRIVATE KEY-----"
+        (self.dest / "inputs/input.txt").write_bytes(credential)
+        raw["sources"][0].update(size=len(credential), sha256=hashlib.sha256(credential).hexdigest())
+        work = self.root / "credential"
+        result = stage(work, json.dumps(raw).encode())
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(json.loads(result.stdout)["Reason"], "archive_invalid")
+        self.assertNotIn(credential, result.stdout + result.stderr)
+        self.assertFalse(list(work.glob("lock-*.json")))
 
     def test_gc_protects_admitted_pending_and_recent_objects(self):
         from datetime import datetime, timezone

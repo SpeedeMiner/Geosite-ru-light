@@ -187,15 +187,6 @@ def store_size(store):
     return total
 
 
-def verified_object(path, size, sha, row):
-    check_snapshot(row, path.is_file() and not path.is_symlink(),
-                   "archive_invalid", f"missing durable object: {sha}")
-    check_snapshot(row, path.stat().st_size == size, "checksum_mismatch",
-                   f"durable object size mismatch: {sha}")
-    check_snapshot(row, file_sha(path) == sha, "checksum_mismatch",
-                   f"durable object SHA-256 mismatch: {sha}")
-
-
 def ingest_store(archive, store, lock_path=LOCK):
     """Verify a private archive, then ingest it through the Go CAS writer.
 
