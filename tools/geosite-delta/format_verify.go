@@ -27,14 +27,20 @@ func verifyFormatAssets(dat, folder, format string) ([]string, error) {
 		return nil, err
 	}
 	extension := "." + format
+	// Match the exporter and legacy publisher: sort category names before
+	// adding the extension (TWITCH precedes TWITCH-ADS).
+	ordered := make([]string, 0, len(categories))
+	for category := range categories {
+		ordered = append(ordered, category)
+	}
+	sort.Strings(ordered)
 	names := make([]string, 0, len(categories))
 	allowed := make(map[string]bool, len(categories))
-	for category := range categories {
+	for _, category := range ordered {
 		name := "geosite_" + category + extension
 		names = append(names, name)
 		allowed[name] = true
 	}
-	sort.Strings(names)
 	entries, err := os.ReadDir(folder)
 	if err != nil {
 		return nil, err

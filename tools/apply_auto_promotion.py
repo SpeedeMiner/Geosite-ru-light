@@ -414,7 +414,7 @@ def seal_bundle(root,output,expected):
     names=["geosite_RU.dat","geosite_RU.dat.sha256sum","geosite_RU_categories.txt",
            "geosite_RU_hydra_appended_categories.txt","geosite_RU_new_sources.txt"]
     for fmt in ("srs","mrs"):
-        names+=subprocess.check_output(["python3",f"tools/build_geosite_{fmt}.py","verify-assets",
+        names+=subprocess.check_output(["./.promotion-delta","format-verify-assets","--format",fmt,
                                         "--dat","geosite_RU.dat"],cwd=root,text=True,timeout=30).splitlines()
     bundle=output/"validated-bundle"
     bundle.mkdir()

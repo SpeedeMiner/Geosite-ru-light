@@ -155,6 +155,54 @@ cp "$5" "$4"
                     else:
                         self.assertEqual(go.stdout, b"")
 
+    def test_promotion_seal_uses_go_and_preserves_asset_bytes(self):
+        from hashlib import sha256
+        from apply_auto_promotion import seal_bundle
+        from routing_assertions import CATEGORIES
+
+        root = self.root / "promotion"
+        root.mkdir()
+        (root / ".promotion-delta").symlink_to(self.delta)
+        dat = root / "geosite_RU.dat"
+        dat.write_bytes(b"".join(site(name, [(3, "api.example.org", b"")])
+                                 for name in sorted(CATEGORIES)))
+        expected = sha256(dat.read_bytes()).hexdigest()
+        names = [dat.name, "geosite_RU.dat.sha256sum", "geosite_RU_categories.txt",
+                 "geosite_RU_hydra_appended_categories.txt", "geosite_RU_new_sources.txt"]
+        (root / names[1]).write_text(f"{expected}  {dat.name}\n")
+        for name in names[2:]:
+            (root / name).write_text(name + "\n")
+        for fmt in ("srs", "mrs"):
+            assets = [f"geosite_{category}.{fmt}" for category in sorted(CATEGORIES)]
+            for name in assets:
+                (root / name).write_bytes(name.encode())
+            (root / f"geosite_{fmt}.sha256sum").write_text("".join(
+                f"{sha256((root / name).read_bytes()).hexdigest()}  {name}\n" for name in assets))
+            # Retain the independent Python verifier as the A/B oracle.
+            legacy = subprocess.check_output([
+                "python3", Path(__file__).with_name(f"build_geosite_{fmt}.py"),
+                "verify-assets", "--dat", dat, "--output-dir", root], text=True)
+            names.extend(legacy.splitlines())
+        self.assertEqual(len(names), 43)
+        original = {name: (root / name).read_bytes() for name in names}
+        seal = "".join(f"{sha256(original[name]).hexdigest()}  {name}\n" for name in names).encode()
+        output = self.root / "sealed"
+        output.mkdir()
+        self.assertEqual(seal_bundle(root, output, expected), sha256(seal).hexdigest())
+        bundle = output / "validated-bundle"
+        self.assertEqual({p.name: p.read_bytes() for p in bundle.iterdir()},
+                         dict(original, **{"release-bundle.sha256sum": seal}))
+        for fmt in ("srs", "mrs"):
+            with self.subTest(format=fmt):
+                name = f"geosite_RU.{fmt}"
+                (root / name).write_bytes(b"tampered")
+                rejected = self.root / f"rejected-{fmt}"
+                rejected.mkdir()
+                with self.assertRaises(subprocess.CalledProcessError):
+                    seal_bundle(root, rejected, expected)
+                self.assertFalse((rejected / "validated-bundle").exists())
+                (root / name).write_bytes(original[name])
+
     def test_roundtrip_checksum_and_unexpected_assets(self):
         self.build_fixture()
         verify_assets(self.out, NAMES)
