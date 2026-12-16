@@ -88,7 +88,7 @@ func TestReleaseInventoryWriterGuard(t *testing.T) {
 		env[key] = value
 	}
 	t.Setenv("GITHUB_EVENT_NAME", "pull_request")
-	if _, err := releaseInventoryGH("api", "unused"); err == nil || !strings.Contains(err.Error(), "trusted main") {
+	if _, err := releaseCASGH("api", "unused"); err == nil || !strings.Contains(err.Error(), "trusted main") {
 		t.Fatalf("unguarded invocation: %v", err)
 	}
 }

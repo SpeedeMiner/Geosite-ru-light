@@ -9,7 +9,7 @@ import subprocess
 import tempfile
 import zipfile
 
-from fetch_geosite_sources import curl, TransferError, public_http_status
+from fetch_geosite_sources import curl, public_http_status
 from locked_geosite_inputs import (LOCK, SnapshotMissing, read_lock,
                                    require, v2fly_row, offline_sources, prepare_reviewed, locked_cli, reviewed_tree_cli)
 import geosite_input_archive as archive
@@ -33,17 +33,6 @@ def public_fetch(name, dest, limit):
     require(OBJECT.fullmatch(name) or MANIFEST.fullmatch(name), "invalid CAS asset name")
     # No Authorization header, even when GH_TOKEN is present in the process.
     curl(URL + name, dest, max_size=limit)
-
-
-def fetch_manifest(name, dest, fetch=public_fetch):
-    try:
-        fetch(name, dest, MAX_MANIFEST)
-    except TransferError as exc:
-        if exc.status == 404:
-            raise SnapshotMissing("Release CAS exact-lock manifest missing") from exc
-        raise ValueError("Release CAS manifest transport failure") from exc
-    require(0 < dest.stat().st_size <= MAX_MANIFEST, "invalid Release CAS manifest size")
-    return dest.read_bytes()
 
 
 def restore_release(output, lock_path=LOCK):
@@ -73,20 +62,17 @@ def release_inventory():
 
 
 def cleanup_orphans(assets, work, now, pending=()):
-    work.mkdir()
-    # Transport stays here; Go validates all manifests/references and plans
-    # deletions before the first remote mutation. Preserve inventory order.
-    for name in assets:
-        if MANIFEST.fullmatch(name):
-            fetch_manifest(name, work / name)
     request = dict(assets=[dict(asset, name=name) for name, asset in assets.items()],
                    pending=list(pending), now=now.isoformat())
-    result = subprocess.run([locked_cli()[1], "reviewed-tree", "release-gc-plan", work],
+    result = subprocess.run([locked_cli()[1], "reviewed-tree", "release-gc", work],
                             input=json.dumps(request).encode(), capture_output=True)
-    require(result.returncode == 0, result.stderr.decode().strip())
-    for name in json.loads(result.stdout):
-        gh("api", "--method", "DELETE", f"{API}/assets/{assets[name]['id']}")
-        del assets[name]
+    if result.stdout:
+        for name in json.loads(result.stdout):
+            del assets[name]
+    error = result.stderr.decode().strip()
+    if "Release CAS exact-lock manifest missing" in error:
+        raise SnapshotMissing("Release CAS exact-lock manifest missing")
+    require(result.returncode == 0, error)
 
 
 def upload_snapshot(snapshot, lock_path=LOCK):

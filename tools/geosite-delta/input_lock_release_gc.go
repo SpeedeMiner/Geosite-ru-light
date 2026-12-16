@@ -2,10 +2,12 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"time"
 )
 
@@ -118,17 +120,57 @@ func planReleaseGC(work string, request releaseGCRequest) ([]string, error) {
 	return remove, nil
 }
 
+// Fetch every admitted manifest before planning, then apply only the fully
+// validated deletion list. Return the successful prefix on transport failure
+// so the compatibility caller can keep its in-memory inventory accurate.
+func cleanupReleaseOrphans(work string, request releaseGCRequest, download func(string, string, int64) error, gh func(...string) ([]byte, error)) ([]string, error) {
+	removed := []string{}
+	assets, err := indexReleaseAssets(request.Assets)
+	if err != nil {
+		return removed, err
+	}
+	if err := os.Mkdir(work, 0700); err != nil {
+		return removed, err
+	}
+	for _, asset := range request.Assets {
+		if !releaseCASManifestName.MatchString(asset.Name) {
+			continue
+		}
+		if err := download(releaseCASURL+asset.Name, filepath.Join(work, asset.Name), storeMaxManifest); err != nil {
+			var transfer liveTransferError
+			if errors.As(err, &transfer) && transfer.status == 404 {
+				return removed, fmt.Errorf("Release CAS exact-lock manifest missing")
+			}
+			return removed, fmt.Errorf("Release CAS manifest transport failure")
+		}
+	}
+	plan, err := planReleaseGC(work, request)
+	if err != nil {
+		return removed, err
+	}
+	for _, name := range plan {
+		if _, err := gh("api", "--method", "DELETE", releaseCASAPI+"/assets/"+strconv.FormatInt(assets[name].ID, 10)); err != nil {
+			return removed, err
+		}
+		removed = append(removed, name)
+	}
+	return removed, nil
+}
+
 func releaseGCCommand(args []string) error {
 	if len(args) != 1 {
-		return fmt.Errorf("usage: geosite-delta reviewed-tree release-gc-plan WORK < inventory.json")
+		return fmt.Errorf("usage: geosite-delta reviewed-tree release-gc WORK < inventory.json")
+	}
+	if err := requireReleaseCASWriter(os.Getenv); err != nil {
+		return err
 	}
 	var request releaseGCRequest
 	if err := json.NewDecoder(os.Stdin).Decode(&request); err != nil {
 		return err
 	}
-	remove, err := planReleaseGC(args[0], request)
-	if err != nil {
-		return err
+	removed, err := cleanupReleaseOrphans(args[0], request, liveCurlLimit, releaseCASGH)
+	if encodeErr := json.NewEncoder(os.Stdout).Encode(removed); encodeErr != nil {
+		return encodeErr
 	}
-	return json.NewEncoder(os.Stdout).Encode(remove)
+	return err
 }

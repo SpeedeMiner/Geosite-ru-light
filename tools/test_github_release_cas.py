@@ -96,6 +96,33 @@ print("200", end="")
         env.start()
         self.addCleanup(env.stop)
         self.sync_assets()
+        self.delete_log = self.root / "deletes.jsonl"
+        gh = bin_dir / "gh"
+        gh.write_text("""#!/usr/bin/env python3
+import json
+import os
+from pathlib import Path
+import sys
+args = sys.argv[1:]
+assert args[:3] == ["api", "--method", "DELETE"]
+assert args[3].startswith("repos/SpeedeMiner/Geosite-ru-light/releases/assets/")
+log = Path(os.environ["FIXTURE_CAS_ASSETS"]).parent / "deletes.jsonl"
+with log.open("a") as stream:
+    print(json.dumps(args), file=stream)
+if args[3].endswith("/" + os.getenv("FIXTURE_DELETE_FAIL", "never")):
+    sys.exit(1)
+""")
+        gh.chmod(0o755)
+
+    def writer_env(self, **overrides):
+        return patch.dict(os.environ, dict(GITHUB_ACTIONS="true", GITHUB_REPOSITORY=cas.REPO,
+                          GITHUB_REF="refs/heads/main", GITHUB_EVENT_NAME="workflow_dispatch",
+                          GITHUB_WORKFLOW_REF=cas.WORKFLOW, GH_TOKEN="fixture") | overrides)
+
+    def deletes(self):
+        if not self.delete_log.exists():
+            return []
+        return [json.loads(line) for line in self.delete_log.read_text().splitlines()]
 
     def sync_assets(self):
         for path in self.public_assets.iterdir():
@@ -294,7 +321,7 @@ else:
             calls.append(path.name)
         def fetch(name, dest, limit):
             dest.write_bytes(uploaded[name])
-        with patch.object(cas,"require_writer"), patch.object(cas,"public_http_status",return_value=200), \
+        with self.writer_env(), patch.object(cas,"public_http_status",return_value=200), \
              patch.object(cas,"release_inventory") as inventory, patch.object(cas,"gh",side_effect=gh), \
              patch.object(cas,"public_fetch",side_effect=fetch):
             # A recent orphan cannot be collected to make room. Exercise the
@@ -375,13 +402,9 @@ else:
         inventory[orphan] = metadata(orphan,b"old",10)
         inventory[pending] = metadata(pending,b"pending",11)
         inventory[recent] = metadata(recent,b"recent",12,"2026-12-11T00:00:00Z")
-        def get(name, dest):
-            raw = self.assets[name]
-            dest.write_bytes(raw)
-            return raw
-        with patch.object(cas,"fetch_manifest",side_effect=get), patch.object(cas,"gh") as gh:
+        with self.writer_env():
             cas.cleanup_orphans(inventory,self.root/"gc",now,[pending])
-            gh.assert_called_once_with("api","--method","DELETE",f"{cas.API}/assets/10")
+        self.assertEqual(self.deletes(), [["api", "--method", "DELETE", f"{cas.API}/assets/10"]])
         self.assertNotIn(orphan,inventory)
         self.assertIn(pending,inventory)
         self.assertIn(recent,inventory)
@@ -391,13 +414,10 @@ else:
         from datetime import datetime, timezone
         inventory = {self.name:dict(id=1,state="uploaded",size=2,digest="sha256:"+
                                   hashlib.sha256(b"{}").hexdigest())}
-        def get(name,dest):
-            dest.write_bytes(b"{}")
-            return b"{}"
-        with patch.object(cas,"fetch_manifest",side_effect=get), patch.object(cas,"gh") as gh:
-            with self.assertRaises(ValueError):
-                cas.cleanup_orphans(inventory,self.root/"gc",datetime.now(timezone.utc))
-            gh.assert_not_called()
+        (self.public_assets / self.name).write_bytes(b"{}")
+        with self.writer_env(), self.assertRaises(ValueError):
+            cas.cleanup_orphans(inventory,self.root/"gc",datetime.now(timezone.utc))
+        self.assertEqual(self.deletes(), [])
 
     def test_gc_fails_before_deleting_on_bad_reference_or_timestamp(self):
         from datetime import datetime, timezone
@@ -408,9 +428,6 @@ else:
             return dict(name=name, id=n, size=len(raw),
                         digest="sha256:" + hashlib.sha256(raw).hexdigest(),
                         state="uploaded", updated_at="2026-12-05T00:00:00Z")
-        def get(name, dest):
-            dest.write_bytes(self.assets[name])
-            return self.assets[name]
         for case in ("reference", "timestamp", "boundary"):
             with self.subTest(case=case):
                 inventory = {orphan: metadata(orphan, b"old", 10)}
@@ -419,13 +436,38 @@ else:
                     inventory[object_name(self.row)]["digest"] = "sha256:" + "0" * 64
                 elif case == "timestamp":
                     inventory[invalid] = dict(metadata(invalid, b"bad", 11), updated_at="not-a-time")
-                with patch.object(cas, "fetch_manifest", side_effect=get), patch.object(cas, "gh") as gh:
+                with self.writer_env():
                     if case == "boundary":
                         cas.cleanup_orphans(inventory, self.root / case, now)
-                        gh.assert_called_once_with("api", "--method", "DELETE", f"{cas.API}/assets/10")
+                        self.assertEqual(self.deletes(), [["api", "--method", "DELETE", f"{cas.API}/assets/10"]])
                         self.assertNotIn(orphan, inventory)
                     else:
                         with self.assertRaisesRegex(ValueError, "referenced CAS asset|invalid Release CAS asset update time"):
                             cas.cleanup_orphans(inventory, self.root / case, now)
-                        gh.assert_not_called()
+                        self.assertEqual(self.deletes(), [])
                         self.assertIn(orphan, inventory)
+
+    def test_gc_partial_delete_preserves_successful_prefix(self):
+        from datetime import datetime, timezone
+        names = ["sha256-" + c * 64 for c in "abc"]
+        inventory = {name: dict(id=i, size=1, updated_at="2026-12-01T00:00:00Z")
+                     for i, name in enumerate(names, 1)}
+        with self.writer_env(FIXTURE_DELETE_FAIL="2"), self.assertRaisesRegex(ValueError, "gh transport failure"):
+            cas.cleanup_orphans(inventory, self.root / "gc", datetime(2026, 12, 12, tzinfo=timezone.utc))
+        self.assertEqual(list(inventory), names[1:])
+        self.assertEqual(self.deletes(), [["api", "--method", "DELETE", f"{cas.API}/assets/{i}"] for i in (1, 2)])
+
+    def test_gc_missing_manifest_and_untrusted_context_do_not_delete(self):
+        from datetime import datetime, timezone
+        now = datetime(2026, 12, 12, tzinfo=timezone.utc)
+        orphan = "sha256-" + "a" * 64
+        inventory = {orphan: dict(id=1, size=1, updated_at="2026-12-01T00:00:00Z"),
+                     self.name: dict(id=2, size=len(self.assets[self.name]))}
+        (self.public_assets / self.name).unlink()
+        with self.writer_env(GITHUB_EVENT_NAME="pull_request"), self.assertRaisesRegex(ValueError, "trusted main"):
+            cas.cleanup_orphans(inventory, self.root / "denied", now)
+        self.assertFalse((self.root / "denied").exists())
+        with self.writer_env(), self.assertRaises(SnapshotMissing):
+            cas.cleanup_orphans(inventory, self.root / "missing", now)
+        self.assertEqual(self.deletes(), [])
+        self.assertEqual(list(inventory), [orphan, self.name])

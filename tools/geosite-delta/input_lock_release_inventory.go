@@ -27,7 +27,7 @@ func requireReleaseCASWriter(env func(string) string) error {
 	return nil
 }
 
-func releaseInventoryGH(args ...string) ([]byte, error) {
+func releaseCASGH(args ...string) ([]byte, error) {
 	if err := requireReleaseCASWriter(os.Getenv); err != nil {
 		return nil, err
 	}
@@ -35,7 +35,7 @@ func releaseInventoryGH(args ...string) ([]byte, error) {
 	defer cancel()
 	out, err := exec.CommandContext(ctx, "gh", args...).Output()
 	if err != nil {
-		return nil, fmt.Errorf("Release CAS inventory transport failure: %w", err)
+		return nil, fmt.Errorf("Release CAS gh transport failure: %w", err)
 	}
 	return out, nil
 }
@@ -87,7 +87,7 @@ func releaseInventoryCommand(args []string) error {
 	if len(args) != 0 {
 		return fmt.Errorf("usage: geosite-delta reviewed-tree release-inventory")
 	}
-	assets, err := releaseInventory(releaseInventoryGH)
+	assets, err := releaseInventory(releaseCASGH)
 	if err != nil {
 		return err
 	}

@@ -185,7 +185,7 @@ func reviewedTreeCommand(args []string) error {
 	if len(args) > 0 && args[0] == "release-upload-plan" {
 		return releaseUploadCommand(args[1:])
 	}
-	if len(args) > 0 && args[0] == "release-gc-plan" {
+	if len(args) > 0 && args[0] == "release-gc" {
 		return releaseGCCommand(args[1:])
 	}
 	if len(args) > 0 && args[0] == "verify-release-tree" {
