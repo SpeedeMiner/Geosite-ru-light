@@ -24,7 +24,7 @@ def run(filter_bin,delta_bin,baseline,mode,*,workers=2,compare_sequential=False,
     config=dict(Filter=str(filter_bin.resolve()), Delta=str(delta_bin.resolve()),
                 Baseline=str(baseline.resolve()), Mode=mode, Workers=workers,
                 CompareSequential=compare_sequential, Reuse=reuse,
-                Inputs={s.name:str(s.output.resolve()) for s in sources()},
+                Inputs={s.name:str(s.output.resolve()) for s in sources(delta_bin)},
                 V2fly=str(Path("v2fly-corporate-extra-domains.txt").resolve()))
     for field,key in (("Manifest","CATEGORY_FILE"),("Hydra","HYDRA_APPEND_FILE"),
                       ("Local","LOCAL_RU_INPUT_FILE"),("Block","LOCAL_BLOCK_INPUT_FILE"),

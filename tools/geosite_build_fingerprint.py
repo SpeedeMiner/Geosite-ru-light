@@ -20,7 +20,7 @@ def main():
     capture.add_argument("output", type=Path)
     a = parser.parse_args()
     config = dict(Sources=[dict(Name=s.name, URL=s.url, Output=str(s.output), Tier=s.tier)
-                           for s in sources()], Python=sys.version)
+                           for s in sources(a.delta)], Python=sys.version)
     if a.input_mode == "locked" and not (Path("domain-list-community") / ".git").exists():
         tree = read_lock()["domain_list_community"]
         config.update(ArchivedRevision=tree["revision"],

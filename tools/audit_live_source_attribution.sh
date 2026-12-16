@@ -15,7 +15,7 @@ import csv
 import sys
 sys.path.insert(0, "tools")
 from fetch_geosite_sources import sources
-expected = {s.name: str(s.tier) for s in sources()}
+expected = {s.name: str(s.tier) for s in sources("/tmp/geosite-delta")}
 with open("geosite_RU_source_fetch.tsv") as stream:
     rows = list(csv.DictReader(stream, delimiter="\t"))
 if (len(expected) != 9 or len(rows) != len(expected)

@@ -6,7 +6,6 @@ import json
 import os
 import re
 import subprocess
-import tempfile
 import sys
 from threading import Lock
 
@@ -21,20 +20,22 @@ class Source:
     tier: int
 
 
-def sources():
-    pairs = [
-        ("runetfreedom", "GEOSITE_URL", "INPUT_FILE", 1),
-        ("hydra", "HYDRA_GEOSITE_URL", "HYDRA_INPUT_FILE", 1),
-        ("grimbird", "GRIMBIRD_GEOSITE_URL", "GRIMBIRD_INPUT_FILE", 2),
-        ("mvrvntn", "MVR_GEOSITE_URL", "MVR_INPUT_FILE", 2),
-        ("yularzhi", "YULARZHI_GEOSITE_URL", "YULARZHI_INPUT_FILE", 2),
-        ("kirill", "KIRILL_GEOSITE_URL", "KIRILL_INPUT_FILE", 2),
-        ("davoyan", "DAVOYAN_LEGACY_URL", "DAVOYAN_LEGACY_INPUT_FILE", 2),
-        ("w1zardz", "W1ZARDZ_RU_DIRECT_URL", "W1ZARDZ_RU_DIRECT_INPUT_FILE", 2),
-        ("kyoresuas", "KYORESUAS_RU_STANDARD_URL", "KYORESUAS_RU_STANDARD_INPUT_FILE", 2),
-    ]
-    return [Source(name, os.environ[url], Path(os.environ[output]), tier)
-            for name, url, output, tier in pairs]
+def sources(binary=None):
+    # The Go inventory is shared by every existing consumer. Preserve Path
+    # normalization and the Python Source shape at the compatibility boundary.
+    if binary is None:
+        from locked_geosite_inputs import locked_cli
+        binary = locked_cli()[1]
+    result = subprocess.run([Path(binary).resolve(), "source-fetch", "inventory"],
+                            text=True, capture_output=True)
+    if result.returncode:
+        error = result.stderr.strip()
+        prefix = "ERROR: missing source environment variable "
+        if error.startswith(prefix):
+            raise KeyError(error.removeprefix(prefix))
+        raise ValueError(error)
+    return [Source(row["Name"], row["URL"], Path(row["Output"]), row["Tier"])
+            for row in json.loads(result.stdout)]
 
 
 def digest(path):
@@ -129,29 +130,25 @@ def curl(url, output, *, max_size=MAX_SOURCE_BYTES):
 
 
 def main(binary=None):
-    # Keep the single configured source inventory and existing lock validation
-    # until the locked-input consumers move to Go. Go owns live/LKG decisions.
+    # Keep the existing lock validation and compatibility CLI.
     for key in ("LOCAL_RU_INPUT_FILE", "LOCAL_BLOCK_INPUT_FILE"):
         if not Path(os.environ[key]).is_file():
             raise SystemExit(f"required local list missing: {os.environ[key]}")
-    inputs = sources()
+    from locked_geosite_inputs import locked_cli, read_lock
+    if binary is None:
+        binary = locked_cli()[1]
+    inputs = sources(binary)
     if len({s.output for s in inputs}) != len(inputs):
         raise SystemExit("source output paths are not unique")
-    from locked_geosite_inputs import read_lock
     locked_rows = {r["name"]: r for r in read_lock()["sources"]}
     config = dict(Sources=[dict(Name=s.name, URL=s.url, Output=str(s.output), Tier=s.tier,
                                 Repository=locked_rows[s.name]["repository"],
                                 Revision=locked_rows[s.name]["revision"],
                                 SHA256=locked_rows[s.name]["sha256"]) for s in inputs],
                   RunetSHAURL=os.environ["GEOSITE_SHA_URL"])
-    with tempfile.TemporaryDirectory(prefix="geosite-live-cli-") as tmp:
-        if binary is None:
-            binary = Path(tmp) / "geosite-delta"
-            root = Path(__file__).resolve().parents[1]
-            subprocess.run(["go", "-C", root, "build", "-o", binary, "./tools/geosite-delta"], check=True)
-        result = subprocess.run([Path(binary).resolve(), "source-fetch"], input=json.dumps(config), text=True)
-        if result.returncode:
-            raise SystemExit(result.returncode)
+    result = subprocess.run([Path(binary).resolve(), "source-fetch"], input=json.dumps(config), text=True)
+    if result.returncode:
+        raise SystemExit(result.returncode)
 
 
 if __name__ == "__main__":

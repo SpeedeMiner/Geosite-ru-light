@@ -415,6 +415,9 @@ func liveAppend(path, value string) error {
 	return closeErr
 }
 func liveFetchCommand(args []string) error {
+	if len(args) == 1 && args[0] == "inventory" {
+		return sourceInventoryCommand()
+	}
 	if len(args) != 0 {
 		return fmt.Errorf("usage: geosite-delta source-fetch < validated-config.json")
 	}
