@@ -153,9 +153,20 @@ class ArchiveTests(unittest.TestCase):
         from fetch_geosite_sources import Source
         from locked_geosite_inputs import prepare_reviewed
         config = [Source("fixture", "https://example.test/live", Path("input.txt"), 2)]
-        def no_network(*args, **kwargs):
-            self.fail("exact snapshot must not contact upstream")
-        prepare_reviewed(self.lock, config, checkout=no_network, **kwargs)
+        # The resolver itself must not fall through to upstream. Disable all
+        # Git transports so a failed fixture can never contact a live source.
+        with patch.dict(os.environ, GIT_ALLOW_PROTOCOL=""):
+            prepare_reviewed(self.lock, config, **kwargs)
+
+    def assert_resolver_failure(self, row, method, reason, message, **kwargs):
+        diagnostics = self.root / "resolve-diagnostics.jsonl"
+        diagnostics.unlink(missing_ok=True)
+        with patch.dict(os.environ, GEOSITE_INPUT_DIAGNOSTICS=str(diagnostics)):
+            with self.assertRaisesRegex(ValueError, message):
+                self.resolve(**kwargs)
+        self.assertEqual([json.loads(line) for line in diagnostics.read_text().splitlines()], [
+            dict(schema=1, mode="locked", source=row["name"], revision=row["revision"],
+                 expected_digest=row["sha256"], fetch_method=method, failure_reason=reason)])
 
     def test_durable_snapshot_reproduces_deleted_upstream(self):
         self.make_archive()
@@ -231,8 +242,11 @@ class ArchiveTests(unittest.TestCase):
         self.make_archive()
         archive.restore(self.bundle, self.dest, self.lock_path)
         self.set_reviewed_cwd()
-        with patch.object(archive, "restore_store", side_effect=AssertionError("durable not needed")):
-            self.resolve(snapshot=self.dest, store=self.root / "durable")
+        # Present but invalid durable store must not be read when the local
+        # snapshot is preferred and no independent readback is required.
+        store = self.root / "durable"
+        store.mkdir(mode=0o755)
+        self.resolve(snapshot=self.dest, store=store)
         self.assertTrue(Path("input.txt").is_file())
 
     def test_missing_snapshot_and_deleted_upstream_fail_closed(self):
@@ -245,14 +259,18 @@ class ArchiveTests(unittest.TestCase):
         config = [Source("fixture", "https://example.test/live", Path("input.txt"), 2)]
         store = self.root / "durable"
         empty_store(store)
-        def checkout(lock, tree):
-            shutil.copytree(self.tree, tree)
         fake = self.root / "curl"
         fake.write_text('#!/bin/sh\nprintf 404\ncase "$*" in *api.github.com/repos/*) exit 0;; esac\nexit 22\n')
         fake.chmod(0o755)
-        with patch.dict(os.environ, {"PATH": str(self.root) + os.pathsep + os.environ["PATH"]}):
+        # Exercise real exact Git checkout against the local fixture, not the
+        # network; the pinned payload fetch then fails via the curl stub.
+        env = {"PATH": str(self.root) + os.pathsep + os.environ["PATH"],
+               "GIT_ALLOW_PROTOCOL": "file", "GIT_CONFIG_COUNT": "1",
+               "GIT_CONFIG_KEY_0": f"url.{self.tree.as_uri()}.insteadOf",
+               "GIT_CONFIG_VALUE_0": "https://github.com/v2fly/domain-list-community.git"}
+        with patch.dict(os.environ, env):
             with self.assertRaisesRegex(ValueError, "HTTP=404"):
-                prepare_reviewed(self.lock, config, store=store, checkout=checkout)
+                prepare_reviewed(self.lock, config, store=store)
         self.assertFalse(Path("input.txt").exists())
         self.assertEqual((cache / "payload").read_bytes(), b"not the reviewed bytes")
 
@@ -269,16 +287,10 @@ class ArchiveTests(unittest.TestCase):
         manifest.write_bytes(valid)
         row = self.lock["sources"][0]
         (store / "objects" / row["sha256"]).write_bytes(b"x" * row["size"])
-        with patch("locked_geosite_inputs.diagnostic") as diag:
-            with self.assertRaisesRegex(ValueError, "SHA-256 mismatch"):
-                self.resolve(store=store)
-            diag.assert_called_once_with(row, "durable_storage", "checksum_mismatch", mode="locked")
+        self.assert_resolver_failure(row, "durable_storage", "checksum_mismatch", "SHA-256 mismatch", store=store)
         self.assertFalse(Path("input.txt").exists())
         (store / "objects" / row["sha256"]).unlink()
-        with patch("locked_geosite_inputs.diagnostic") as diag:
-            with self.assertRaisesRegex(ValueError, "missing durable object"):
-                self.resolve(store=store)
-            diag.assert_called_once_with(row, "durable_storage", "archive_invalid", mode="locked")
+        self.assert_resolver_failure(row, "durable_storage", "archive_invalid", "missing durable object", store=store)
 
     def test_store_readback_rejects_noncanonical_and_unsafe_inventory(self):
         from fetch_geosite_sources import SnapshotMissing, SnapshotIntegrityError
@@ -333,11 +345,8 @@ class ArchiveTests(unittest.TestCase):
         row = self.lock["sources"][0]
         (self.dest / "inputs/input.txt").write_bytes(b"x" * row["size"])
         self.set_reviewed_cwd()
-        with patch.object(archive, "restore_store", side_effect=AssertionError("must not bypass corruption")), \
-                patch("locked_geosite_inputs.diagnostic") as diag:
-            with self.assertRaisesRegex(ValueError, "SHA-256 mismatch"):
-                self.resolve(snapshot=self.dest, store=self.root / "durable")
-            diag.assert_called_once_with(row, "local_snapshot", "checksum_mismatch", mode="locked")
+        self.assert_resolver_failure(row, "local_snapshot", "checksum_mismatch", "SHA-256 mismatch",
+                                     snapshot=self.dest, store=self.root / "durable")
         self.assertFalse(Path("input.txt").exists())
 
     def test_new_lock_needs_durable_readback_even_with_local_snapshot(self):
@@ -351,6 +360,13 @@ class ArchiveTests(unittest.TestCase):
         with self.assertRaisesRegex(FileNotFoundError, "durable snapshot missing"):
             self.resolve(snapshot=self.dest, store=store, require_durable=True)
         self.assertFalse(Path("input.txt").exists())
+        # A valid durable readback is required even when local bytes exist;
+        # after that readback the local snapshot remains the preferred source.
+        archive.ingest_store(self.bundle, store, self.lock_path)
+        self.resolve(snapshot=self.dest, store=store, require_durable=True)
+        self.assertEqual(Path("input.txt").read_bytes(), (self.inputs / "input.txt").read_bytes())
+        self.assertEqual(Path("geosite_RU_inputs.json").read_bytes(),
+                         (json.dumps(self.lock, indent=2) + "\n").encode())
 
     def test_credential_signature_is_rejected_without_exposing_value(self):
         raw = b"example.test\n-----BEGIN PRIVATE KEY-----\nfixture-only\n"
@@ -387,33 +403,32 @@ class ArchiveTests(unittest.TestCase):
         self.assertFalse(store.exists())
 
     def test_git_fetch_failure_distinguishes_missing_revision_from_repository(self):
-        from locked_geosite_inputs import checkout_pinned_tree, v2fly_row
-        from fetch_geosite_sources import TransferError, transfer_reason
+        self.set_reviewed_cwd()
         fake_bin = self.root / "bin"
         fake_bin.mkdir()
         git = fake_bin / "git"
         git.write_text('#!/bin/sh\ncase "$*" in *fetch*) exit 128;; *) exit 0;; esac\n')
         git.chmod(0o755)
         curl = fake_bin / "curl"
-        curl.write_text('#!/bin/sh\nprintf "%s" "$FIXTURE_HTTP_STATUS"\n')
+        curl.write_text('#!/bin/sh\ncase "$*" in *commits/*) printf "%s" "$FIXTURE_HTTP_STATUS";; *) printf "%s" "$FIXTURE_REPO_STATUS";; esac\n')
         curl.chmod(0o755)
-        # Compile before putting the offline Git stub on PATH.
         from locked_geosite_inputs import locked_cli
         locked_cli()
-        for status in (0, 404, 503):
+        diagnostics = self.root / "git-diagnostics.jsonl"
+        for status, repo, reason in ((0, 200, "network_failure"), (404, 200, "http_404"),
+                                     (503, 200, "http_failure"), (404, 404, "upstream_unavailable")):
+            diagnostics.unlink(missing_ok=True)
             env = {"PATH": str(fake_bin) + os.pathsep + os.environ["PATH"],
-                   "FIXTURE_HTTP_STATUS": f"{status:03d}"}
+                   "FIXTURE_HTTP_STATUS": f"{status:03d}", "FIXTURE_REPO_STATUS": str(repo),
+                   "GEOSITE_INPUT_DIAGNOSTICS": str(diagnostics)}
             with patch.dict(os.environ, env):
-                with self.assertRaises(TransferError) as caught:
-                    checkout_pinned_tree(self.lock, self.root/"not-created")
-            self.assertEqual(caught.exception.exit_code, 128)
-            row = v2fly_row(self.lock)
-            with patch("fetch_geosite_sources.public_http_status", return_value=200):
-                self.assertEqual(transfer_reason(caught.exception, row),
-                                 {0:"network_failure", 404:"http_404", 503:"http_failure"}[status])
-            if status == 404:
-                with patch("fetch_geosite_sources.public_http_status", return_value=404):
-                    self.assertEqual(transfer_reason(caught.exception, row), "upstream_unavailable")
+                with self.assertRaisesRegex(ValueError, f"exit=128 HTTP={status}"):
+                    self.resolve()
+            rows = [json.loads(line) for line in diagnostics.read_text().splitlines()]
+            self.assertEqual([(r["fetch_method"], r["failure_reason"]) for r in rows],
+                             [("durable_storage", "snapshot_missing"), ("pinned_upstream", reason)])
+            self.assertFalse(Path("input.txt").exists())
+            self.assertFalse(Path("domain-list-community").exists())
 
     def test_corrupt_archive_no_manifest(self):
         self.make_archive()

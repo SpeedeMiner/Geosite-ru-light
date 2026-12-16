@@ -38,16 +38,17 @@ func checkoutReviewedTree(tree, revision string, run func(time.Duration, ...stri
 	return verifyReviewedCheckout(tree, revision)
 }
 
+func runReviewedGit(timeout time.Duration, args ...string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+	return exec.CommandContext(ctx, "git", args...).Run()
+}
+
 func reviewedCheckoutCommand(args []string) error {
 	if len(args) != 2 {
 		return fmt.Errorf("usage: geosite-delta reviewed-tree fetch TREE REVISION")
 	}
-	run := func(timeout time.Duration, args ...string) error {
-		ctx, cancel := context.WithTimeout(context.Background(), timeout)
-		defer cancel()
-		return exec.CommandContext(ctx, "git", args...).Run()
-	}
-	err := checkoutReviewedTree(args[0], args[1], run, livePublicStatus)
+	err := checkoutReviewedTree(args[0], args[1], runReviewedGit, livePublicStatus)
 	var transfer liveTransferError
 	if errors.As(err, &transfer) {
 		if encodeErr := json.NewEncoder(os.Stdout).Encode(map[string]int{"exit": transfer.exit, "status": transfer.status}); encodeErr != nil {

@@ -214,15 +214,20 @@ print("200", end="")
         # The fixture source tree must not exist at the materialization destination.
         (self.root / "domain-list-community").rename(self.root / "original-tree")
         lock = json.loads(self.lock.read_text())
-        def no_upstream(*args, **kwargs):
-            self.fail("must not fall back to upstream")
-        for error, durable in ((SnapshotMissing("missing"), True),
-                               (SnapshotIntegrityError(self.row,"checksum_mismatch","bad"), False)):
-            with patch.object(cas, "restore_release", side_effect=error), self.assertRaises(type(error)):
-                prepare_reviewed(lock, offline_sources(lock), release=True,
-                                 require_durable=durable, checkout=no_upstream)
-        prepare_reviewed(lock, offline_sources(lock), release=True, require_durable=True,
-                         checkout=no_upstream)
+        with patch.dict(os.environ, GIT_ALLOW_PROTOCOL="", FIXTURE_CAS_STATUS="404"):
+            with self.assertRaises(SnapshotMissing):
+                prepare_reviewed(lock, offline_sources(lock), release=True, require_durable=True)
+        payload = self.public_assets / object_name(self.manifest["sources"]["input.txt"])
+        original = payload.read_bytes()
+        payload.write_bytes(b"x" * len(original))
+        with patch.dict(os.environ, GIT_ALLOW_PROTOCOL=""):
+            with self.assertRaises(SnapshotIntegrityError) as caught:
+                prepare_reviewed(lock, offline_sources(lock), release=True)
+            self.assertEqual(caught.exception.row, self.row)
+            self.assertEqual(caught.exception.reason, "checksum_mismatch")
+            self.assertFalse(Path("input.txt").exists())
+            payload.write_bytes(original)
+            prepare_reviewed(lock, offline_sources(lock), release=True, require_durable=True)
         self.assertEqual(Path("input.txt").read_bytes(), b"full:example.test\n")
 
     def test_manifest_network_error_does_not_fall_back(self):

@@ -8,8 +8,8 @@ import sys
 import subprocess
 import tempfile
 
-from fetch_geosite_sources import (Source, sources, diagnostic, transfer_reason,
-                                   TransferError, SnapshotMissing, SnapshotIntegrityError)
+from fetch_geosite_sources import (Source, sources,
+                                   SnapshotMissing, SnapshotIntegrityError)
 
 LOCK = Path("data/geosite-inputs.lock.json")
 REPORT = Path("geosite_RU_inputs.json")
@@ -90,107 +90,30 @@ def reviewed_tree_revision(mode, tree=Path("domain-list-community")):
                                    text=True).strip()
 
 
-def checkout_pinned_tree(lock, tree):
-    result = subprocess.run([locked_cli()[1], "reviewed-tree", "fetch", tree,
-                             lock["domain_list_community"]["revision"]],
-                            text=True, capture_output=True)
-    if result.returncode and result.stdout:
-        failure = json.loads(result.stdout)
-        raise TransferError(failure["exit"], failure["status"])
-    require(result.returncode == 0, result.stderr.strip())
-
-
-def prepare_reviewed(lock, inputs, *, snapshot=None, store=None, release=False, require_durable=False,
-                     checkout=checkout_pinned_tree):
-    """Resolve the exact reviewed set, never live/LKG, including the v2fly tree.
-
-    Missing snapshots may fall through; present invalid snapshots are fatal.
-    A changed lock requires a readback from the persistent store itself.
-    """
-    from geosite_input_archive import restore_store, verify_restored, verify_data_tree
-    import zipfile
-
-    def restore_durable(destination):
-        if store is not None:  # explicit local/offline rehearsal backend
-            restore_store(store, destination)
-        else:
-            from github_release_cas import restore_release
-            restore_release(destination)
-
-    tree = Path("domain-list-community")
-    tree_row = v2fly_row(lock)
+def prepare_reviewed(lock, inputs, *, snapshot=None, store=None, release=False, require_durable=False):
+    """Resolve exact reviewed inputs via the Go backend; keep the legacy CLI."""
     require({(s.name, s.output.as_posix()) for s in inputs} ==
             {(r["name"], r["output"]) for r in lock["sources"]} and
             len(inputs) == len(lock["sources"]), "lock does not match configured build inputs")
-    require(not os.path.lexists(tree), "reviewed tree destination already exists")
-
-    def reject(exc, method):
-        row = exc.row if isinstance(exc, SnapshotIntegrityError) else tree_row
-        reason = exc.reason if isinstance(exc, SnapshotIntegrityError) else "archive_invalid"
-        diagnostic(row, method, reason, mode="locked")
-
-    def install(source, method):
-        with tempfile.TemporaryDirectory(prefix=".geosite-tree-", dir=".") as tmp:
-            staged_tree = Path(tmp) / "tree"
-            try:
-                restored = verify_restored(source, stage_tree=staged_tree)
-                check_snapshot(tree_row, restored["domain_list_community"].get("archive_tree_sha256") ==
-                               tree_row["sha256"], "checksum_mismatch",
-                               "v2fly data archive fingerprint mismatch")
-            except (ValueError, OSError, KeyError, TypeError, zipfile.BadZipFile) as exc:
-                reject(exc, method)
-                raise
-            materialize(lock, inputs, source / "inputs", method=method)
-            staged_tree.rename(tree)
-        diagnostic(tree_row, method, "verified", mode="locked")
-
-    with tempfile.TemporaryDirectory(prefix=".geosite-reviewed-", dir=".") as tmp:
-        durable = Path(tmp) / "durable"
-        # For a changed lock, a local snapshot alone cannot satisfy approval.
-        # The persistent store must be independently read back first.
-        if require_durable:
-            if store is None and not release:
-                diagnostic(tree_row, "durable_storage", "snapshot_missing", mode="locked")
-                raise ValueError("new lock requires durable snapshot")
-            try:
-                restore_durable(durable)
-            except SnapshotMissing:
-                diagnostic(tree_row, "durable_storage", "snapshot_missing", mode="locked")
-                raise
-            except (ValueError, OSError, KeyError, TypeError, zipfile.BadZipFile) as exc:
-                reject(exc, "durable_storage")
-                raise
-        if snapshot is not None:
-            if os.path.lexists(snapshot):
-                install(snapshot, "local_snapshot")
-                return
-            diagnostic(tree_row, "local_snapshot", "snapshot_missing", mode="locked")
-        if store is not None or release:
-            if not require_durable:
-                try:
-                    restore_durable(durable)
-                except SnapshotMissing:
-                    diagnostic(tree_row, "durable_storage", "snapshot_missing", mode="locked")
-                except (ValueError, OSError, KeyError, TypeError, zipfile.BadZipFile) as exc:
-                    reject(exc, "durable_storage")
-                    raise
-            if durable.is_dir():
-                install(durable, "durable_storage")
-                return
+    config = dict(Lock=LOCK.read_bytes().decode("utf-8"),
+                  Snapshot=str(snapshot) if snapshot is not None else "",
+                  Store=str(store) if store is not None else "", Release=release,
+                  RequireDurable=require_durable, ReportJSON=json.dumps(lock, indent=2) + "\n")
+    result = subprocess.run([locked_cli()[1], "reviewed-tree", "resolve"],
+                            input=json.dumps(config), text=True, capture_output=True)
+    failure = None
+    for line in result.stdout.splitlines():
+        if line.startswith("GEOSITE_REVIEWED_FAILURE "):
+            failure = json.loads(line.removeprefix("GEOSITE_REVIEWED_FAILURE "))
         else:
-            diagnostic(tree_row, "durable_storage", "snapshot_missing", mode="locked")
-        require(not require_durable, "new lock requires durable snapshot")
-        staged_tree = Path(tmp) / "upstream-tree"
-        try:
-            checkout(lock, staged_tree)
-            verify_data_tree(lock, staged_tree)
-        except (ValueError, OSError, subprocess.SubprocessError) as exc:
-            reason = exc.reason if isinstance(exc, SnapshotIntegrityError) else transfer_reason(exc, tree_row)
-            diagnostic(tree_row, "pinned_upstream", reason, mode="locked")
-            raise
-        diagnostic(tree_row, "pinned_upstream", "verified", mode="locked")
-        materialize(lock, inputs)
-        staged_tree.rename(tree)
+            print(line, flush=True)
+    if result.returncode and failure:
+        if failure["Reason"] == "snapshot_missing":
+            raise SnapshotMissing(failure["Message"])
+        row = (v2fly_row(lock) if not failure["Source"] else
+               next(r for r in lock["sources"] if r["name"] == failure["Source"]))
+        raise SnapshotIntegrityError(row, failure["Reason"], failure["Message"])
+    require(result.returncode == 0, result.stderr.strip().removeprefix("ERROR: "))
 
 
 def live_report(lock, inputs, revision, report=REPORT):
