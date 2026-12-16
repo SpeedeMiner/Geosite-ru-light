@@ -106,6 +106,10 @@ if candidate and args[-1] == "https://raw.githubusercontent.com/SpeedeMiner/Geos
     Path(args[args.index("-o") + 1]).write_bytes(Path(os.environ["FIXTURE_CANDIDATE_LOCK"]).read_bytes())
     print("200", end="")
     sys.exit(0)
+if args[-1] == "https://raw.githubusercontent.com/test/fixture/" + "a" * 40 + "/input.txt":
+    Path(args[args.index("-o") + 1]).write_bytes(Path(os.environ["FIXTURE_PINNED_INPUT"]).read_bytes())
+    print("200", end="")
+    sys.exit(0)
 prefix = "https://github.com/SpeedeMiner/Geosite-ru-light/releases/download/locked-inputs-cas/"
 assert args[-1].startswith(prefix)
 name = args[-1].removeprefix(prefix)
@@ -355,6 +359,65 @@ if sys.argv[1] == "api":
                     result = run(*args)
                     self.assertNotEqual(result.returncode, 0)
                     self.assertEqual(result.stdout, b"")
+
+    def test_seed_prepares_same_snapshot_without_private_zip(self):
+        self.restore()
+        expected = {p.relative_to(self.dest): p.read_bytes()
+                    for p in self.dest.rglob("*") if p.is_file()}
+        def publish(snapshot, lock_path):
+            self.assertEqual(lock_path.read_bytes(), self.lock.read_bytes())
+            actual = {p.relative_to(snapshot): p.read_bytes()
+                      for p in snapshot.rglob("*") if p.is_file()}
+            self.assertEqual(actual, expected)
+            self.assertFalse((snapshot.parent / "inputs.zip").exists())
+        with self.writer_env(), patch.dict(os.environ, GIT_ALLOW_PROTOCOL=""), \
+             patch.object(cas, "LOCK", self.lock), patch.object(cas, "upload_snapshot", side_effect=publish) as upload:
+            cas.seed()
+            upload.assert_called_once()
+            upload.reset_mock()
+            for name in (self.name, object_name(self.row)):
+                path = self.public_assets / name
+                path.write_bytes(b"bad")
+                with self.assertRaises(ValueError):
+                    cas.seed()
+                upload.assert_not_called()
+                path.write_bytes(self.assets[name])
+            with patch.dict(os.environ, GITHUB_EVENT_NAME="pull_request"):
+                with self.assertRaises(ValueError):
+                    cas.seed()
+                upload.assert_not_called()
+
+    def test_seed_missing_manifest_uses_exact_pinned_upstream(self):
+        tree = self.root / "domain-list-community"
+        subprocess.run(["git", "init", "-q", tree], check=True)
+        subprocess.run(["git", "-C", tree, "add", "LICENSE", "data"], check=True)
+        subprocess.run(["git", "-C", tree, "-c", "user.name=fixture", "-c",
+                        "user.email=fixture@example.test", "commit", "-qm", "fixture"], check=True)
+        raw = json.loads(self.lock.read_bytes())
+        raw["domain_list_community"]["revision"] = subprocess.check_output(
+            ["git", "-C", tree, "rev-parse", "HEAD"], text=True).strip()
+        self.lock.write_text(json.dumps(raw) + "\n")
+        pinned = self.root / "pinned.txt"
+        pinned.write_bytes(self.assets[object_name(self.row)])
+        work = self.root / "seed-work"
+        work.mkdir(mode=0o700)
+        with self.writer_env(), patch.dict(os.environ, GIT_ALLOW_PROTOCOL="file",
+             GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_COUNT="1",
+             GIT_CONFIG_KEY_0=f"url.{tree.as_uri()}.insteadOf",
+             GIT_CONFIG_VALUE_0="https://github.com/v2fly/domain-list-community.git",
+             FIXTURE_PINNED_INPUT=str(pinned)):
+            result = subprocess.run([locked_cli()[1], "reviewed-tree", "release-seed-prepare",
+                                     self.lock, ""], cwd=work, capture_output=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(b'"failure_reason":"snapshot_missing"', result.stdout)
+        self.assertIn(b'"fetch_method":"pinned_upstream"', result.stdout)
+        snapshot = work / "snapshot"
+        self.assertEqual((snapshot / "geosite-inputs.lock.json").read_bytes(),
+                         self.lock.read_bytes())
+        self.assertEqual((snapshot / "inputs/input.txt").read_bytes(), pinned.read_bytes())
+        self.assertEqual((snapshot / "domain-list-community/data/example").read_bytes(),
+                         (tree / "data/example").read_bytes())
+        self.assertFalse((snapshot / "domain-list-community/.git").exists())
 
     def test_release_inventory_through_go_cli(self):
         release = dict(tag_name=cas.TAG, draft=False, prerelease=True, id=123)

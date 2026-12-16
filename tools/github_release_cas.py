@@ -1,14 +1,12 @@
 """Public, lock-verified Release CAS transport; writes only from trusted main."""
 import argparse
-import json
 import os
 from pathlib import Path
 import subprocess
 import tempfile
 import zipfile
 
-from locked_geosite_inputs import (LOCK, SnapshotMissing, read_lock,
-                                   require, v2fly_row, offline_sources, prepare_reviewed, locked_cli)
+from locked_geosite_inputs import (LOCK, require, v2fly_row, locked_cli)
 import geosite_input_archive as archive
 
 REPO = "SpeedeMiner/Geosite-ru-light"
@@ -63,25 +61,13 @@ def seed(candidate=None):
     require_writer()
     with tempfile.TemporaryDirectory(prefix="release-cas-seed-") as tmp:
         work = Path(tmp)
-        lock_path = work / LOCK
-        lock_path.parent.mkdir()
-        result = subprocess.run([locked_cli()[1], "reviewed-tree", "release-seed-lock", LOCK, candidate or ""],
-                                capture_output=True)
+        result = subprocess.run([locked_cli()[1], "reviewed-tree", "release-seed-prepare",
+                                 LOCK.resolve(), candidate or ""], cwd=work,
+                                stderr=subprocess.PIPE)
         require(result.returncode == 0, result.stderr.decode().strip())
-        lock_path.write_bytes(result.stdout)
-        lock = json.loads(result.stdout)
-        previous = Path.cwd()
-        try:
-            os.chdir(work)
-            # Only exact pins or an already verified Release CAS are eligible.
-            prepare_reviewed(lock, offline_sources(lock), release=True)
-            packed = work / "inputs.zip"
-            archive.create(work, work / "domain-list-community", packed, lock_path)
-            snapshot = work / "snapshot"
-            archive.restore(packed, snapshot, lock_path)
-            upload_snapshot(snapshot, lock_path)
-        finally:
-            os.chdir(previous)
+        snapshot = work / "snapshot"
+        lock_path = snapshot / archive.LOCK_ENTRY
+        upload_snapshot(snapshot, lock_path)
         print("RELEASE_CAS verified lock_sha256=" + archive.file_sha(lock_path))
 
 
