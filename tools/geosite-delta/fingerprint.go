@@ -176,6 +176,9 @@ func verifyReviewedCheckout(tree, revision string) error {
 }
 
 func reviewedTreeCommand(args []string) error {
+	if len(args) > 0 && args[0] == "release-publish" {
+		return releasePublishCommand(args[1:])
+	}
 	if len(args) > 0 && args[0] == "release-ensure" {
 		return releaseEnsureCommand(args[1:])
 	}

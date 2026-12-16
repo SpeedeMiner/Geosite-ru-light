@@ -108,13 +108,16 @@ class WorkflowConcurrencyTest(unittest.TestCase):
             self.assertNotIn(forbidden,workflow)
         transport = (ROOT / "tools/github_release_cas.py").read_text()
         self.assertIn('TAG = "locked-inputs-cas"',transport)
-        self.assertIn('reviewed_tree_cli("release-ensure")',transport)
+        self.assertIn('"reviewed-tree", "release-publish"',transport)
+        publish = (ROOT / "tools/geosite-delta/input_lock_release_publish.go").read_text()
+        self.assertIn("requireReleaseCASWriter(os.Getenv)",publish)
+        self.assertIn("ensureReleaseCAS(livePublicAPIStatus, releaseCASGH",publish)
         # Release creation now runs in Go; keep the isolation contract on
         # the actual transport as well as its Python caller.
         writer = (ROOT / "tools/geosite-delta/input_lock_release_inventory.go").read_text()
         self.assertRegex(writer, r'(?m)^\s*releaseCASTag\s*= "locked-inputs-cas"$')
         self.assertIn('"--prerelease", "--latest=false"',writer)
-        for implementation in (transport, writer):
+        for implementation in (transport, writer, publish):
             self.assertNotIn("latest-optimized",implementation)
             self.assertNotIn("git push",implementation)
 

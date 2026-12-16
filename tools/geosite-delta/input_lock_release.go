@@ -343,6 +343,16 @@ func verifyReleaseTreeCommand(args []string) error {
 	if err != nil {
 		return err
 	}
+	err = verifyReleaseTree(args[0], args[1], raw)
+	if failure, ok := err.(*snapshotFailure); ok {
+		if e := json.NewEncoder(os.Stdout).Encode(failure); e != nil {
+			return e
+		}
+	}
+	return err
+}
+
+func verifyReleaseTree(pack, stage string, raw []byte) error {
 	if err := validateInputLock(bytes.NewReader(raw)); err != nil {
 		return err
 	}
@@ -350,20 +360,15 @@ func verifyReleaseTreeCommand(args []string) error {
 	if err != nil {
 		return err
 	}
-	if err := unpackReleaseCASTree(args[0], args[1]); err != nil {
+	if err := unpackReleaseCASTree(pack, stage); err != nil {
 		return err
 	}
-	tree := filepath.Join(args[1], "domain-list-community")
+	tree := filepath.Join(stage, "domain-list-community")
 	digest, err := fingerprintDataTree(tree)
 	if err != nil {
 		err = snapshotError("", "archive_invalid", "invalid v2fly archive tree")
 	} else if digest != lockString(lock["domain_list_community"].(map[string]any), "archive_tree_sha256") {
 		err = snapshotError("", "checksum_mismatch", "v2fly data archive fingerprint mismatch")
-	}
-	if failure, ok := err.(*snapshotFailure); ok {
-		if e := json.NewEncoder(os.Stdout).Encode(failure); e != nil {
-			return e
-		}
 	}
 	return err
 }

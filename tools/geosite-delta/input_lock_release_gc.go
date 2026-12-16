@@ -139,7 +139,7 @@ func cleanupReleaseOrphans(work string, request releaseGCRequest, download func(
 		if err := download(releaseCASURL+asset.Name, filepath.Join(work, asset.Name), storeMaxManifest); err != nil {
 			var transfer liveTransferError
 			if errors.As(err, &transfer) && transfer.status == 404 {
-				return removed, fmt.Errorf("Release CAS exact-lock manifest missing")
+				return removed, storeMissing("Release CAS exact-lock manifest missing")
 			}
 			return removed, fmt.Errorf("Release CAS manifest transport failure")
 		}

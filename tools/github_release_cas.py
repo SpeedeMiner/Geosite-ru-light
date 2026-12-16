@@ -1,6 +1,5 @@
 """Public, lock-verified Release CAS transport; writes only from trusted main."""
 import argparse
-from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
@@ -11,7 +10,7 @@ import zipfile
 
 from fetch_geosite_sources import curl
 from locked_geosite_inputs import (LOCK, SnapshotMissing, read_lock,
-                                   require, v2fly_row, offline_sources, prepare_reviewed, locked_cli, reviewed_tree_cli)
+                                   require, v2fly_row, offline_sources, prepare_reviewed, locked_cli)
 import geosite_input_archive as archive
 
 REPO = "SpeedeMiner/Geosite-ru-light"
@@ -38,25 +37,6 @@ def require_writer(env=None):
             "Release CAS writes require trusted main workflow_dispatch")
 
 
-def release_inventory():
-    require_writer()
-    return {asset["name"]: asset for asset in json.loads(reviewed_tree_cli("release-inventory"))}
-
-
-def cleanup_orphans(assets, work, now, pending=()):
-    request = dict(assets=[dict(asset, name=name) for name, asset in assets.items()],
-                   pending=list(pending), now=now.isoformat())
-    result = subprocess.run([locked_cli()[1], "reviewed-tree", "release-gc", work],
-                            input=json.dumps(request).encode(), capture_output=True)
-    if result.stdout:
-        for name in json.loads(result.stdout):
-            del assets[name]
-    error = result.stderr.decode().strip()
-    if "Release CAS exact-lock manifest missing" in error:
-        raise SnapshotMissing("Release CAS exact-lock manifest missing")
-    require(result.returncode == 0, error)
-
-
 def upload_snapshot(snapshot, lock_path=LOCK):
     require_writer()
     lock = archive.verify_restored(snapshot, lock_path)
@@ -70,34 +50,10 @@ def upload_snapshot(snapshot, lock_path=LOCK):
                 archive.screen_credentials(path, v2fly_row(lock))
                 archive.write_entry(z, name, path)
         require(0 < tree.stat().st_size <= MAX_PACK, "invalid Release CAS object identity")
-        # Verify the encoded tree before any remote writes or manifest publication.
-        checked = work / "checked-tree"
-        checked.mkdir()
         raw = lock_path.read_bytes()
-        result = subprocess.run([locked_cli()[1], "reviewed-tree", "verify-release-tree", tree, checked],
+        result = subprocess.run([locked_cli()[1], "reviewed-tree", "release-publish", snapshot, tree, work],
                                 input=raw, capture_output=True)
         archive.checked_snapshot_result(result, raw)
-        result = subprocess.run([locked_cli()[1], "reviewed-tree", "stage-release", snapshot, tree, work],
-                                input=raw, capture_output=True)
-        archive.checked_snapshot_result(result, raw)
-        *object_names, name = json.loads(result.stdout)
-        reviewed_tree_cli("release-ensure")
-        assets = release_inventory()
-        # Existing manifests must be read back without replacing assets, even
-        # if a different zip compressor would produce another valid tree pack.
-        if name in assets:
-            restore_release(work / "readback", lock_path)
-            cleanup_orphans(assets, work / "gc", datetime.now(timezone.utc))
-            return
-        # Validate/clean inventory before measuring capacity. Never delete
-        # objects needed by the pending snapshot, even if previously orphaned.
-        cleanup_orphans(assets, work / "gc", datetime.now(timezone.utc), object_names)
-        request = dict(assets=[dict(asset, name=n) for n, asset in assets.items()],
-                       pending=[*object_names, name])
-        result = subprocess.run([locked_cli()[1], "reviewed-tree", "release-upload", work],
-                                input=json.dumps(request).encode(), capture_output=True)
-        require(result.returncode == 0, result.stderr.decode().strip())
-        restore_release(work / "readback", lock_path)
 
 
 def verify_public(candidate=None):

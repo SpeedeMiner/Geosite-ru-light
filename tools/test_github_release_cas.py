@@ -11,7 +11,7 @@ import zipfile
 
 import github_release_cas as cas
 import geosite_input_archive as archive
-from locked_geosite_inputs import SnapshotMissing, SnapshotIntegrityError, locked_cli
+from locked_geosite_inputs import SnapshotMissing, SnapshotIntegrityError, locked_cli, reviewed_tree_cli, require
 
 
 def canonical(obj):
@@ -31,6 +31,24 @@ def parse_manifest(raw, name, lock_path=None):
     if result.returncode:
         raise ValueError(result.stderr.decode().strip())
     return json.loads(raw)
+
+
+def release_inventory():
+    return {asset["name"]: asset for asset in json.loads(reviewed_tree_cli("release-inventory"))}
+
+
+def cleanup_orphans(assets, work, now, pending=()):
+    request = dict(assets=[dict(asset, name=name) for name, asset in assets.items()],
+                   pending=list(pending), now=now.isoformat())
+    result = subprocess.run([locked_cli()[1], "reviewed-tree", "release-gc", work],
+                            input=json.dumps(request).encode(), capture_output=True)
+    if result.stdout:
+        for name in json.loads(result.stdout):
+            del assets[name]
+    error = result.stderr.decode().strip()
+    if "Release CAS exact-lock manifest missing" in error:
+        raise SnapshotMissing("Release CAS exact-lock manifest missing")
+    require(result.returncode == 0, error)
 
 
 class ReleaseCASTests(unittest.TestCase):
@@ -230,7 +248,7 @@ if args[3].endswith("/" + os.getenv("FIXTURE_DELETE_FAIL", "never")):
             with self.subTest(key=key), self.assertRaises(ValueError):
                 cas.require_writer(dict(env, **{key:value}))
         with patch.dict("os.environ", dict(env, GITHUB_EVENT_NAME="pull_request"), clear=True):
-            with patch.object(cas, "reviewed_tree_cli") as cli, self.assertRaises(ValueError):
+            with patch.object(cas, "locked_cli") as cli, self.assertRaises(ValueError):
                 cas.upload_snapshot(self.dest, self.lock)
             cli.assert_not_called()
 
@@ -327,19 +345,19 @@ else:
                    GITHUB_REF="refs/heads/main", GITHUB_EVENT_NAME="workflow_dispatch",
                    GITHUB_WORKFLOW_REF=cas.WORKFLOW, GH_TOKEN="fixture")
         with patch.dict(os.environ, env):
-            self.assertEqual(list(cas.release_inventory().items()),
+            self.assertEqual(list(release_inventory().items()),
                              [(first["name"], first), (second["name"], second)])
             pages.write_text(json.dumps([[]]))
-            self.assertEqual(cas.release_inventory(), {})
+            self.assertEqual(release_inventory(), {})
             pages.write_text(json.dumps([[first], [first]]))
             with self.assertRaisesRegex(ValueError, "unexpected CAS asset inventory"):
-                cas.release_inventory()
+                release_inventory()
             metadata.write_text(json.dumps(dict(release, draft=True)))
             with self.assertRaisesRegex(ValueError, "unexpected CAS release metadata"):
-                cas.release_inventory()
+                release_inventory()
             with patch.dict(os.environ, GITHUB_EVENT_NAME="pull_request"):
                 with self.assertRaisesRegex(ValueError, "trusted main"):
-                    cas.release_inventory()
+                    release_inventory()
 
     def test_resolver_requires_release_readback_and_rejects_corruption(self):
         from locked_geosite_inputs import prepare_reviewed, offline_sources
@@ -386,6 +404,14 @@ import os
 from pathlib import Path
 import sys
 args = sys.argv[1:]
+root = Path(os.environ["FIXTURE_CAS_ASSETS"]).parent
+api = "repos/SpeedeMiner/Geosite-ru-light/releases"
+if args == ["api", api + "/tags/locked-inputs-cas"]:
+    print(json.dumps(dict(tag_name="locked-inputs-cas", draft=False, prerelease=True, id=123)))
+    sys.exit(0)
+if args == ["api", "--paginate", "--slurp", api + "/123/assets?per_page=100"]:
+    print((root / "pages.json").read_text())
+    sys.exit(0)
 assert args[:3] == ["release", "upload", "locked-inputs-cas"]
 assert args[4:] == ["--repo", "SpeedeMiner/Geosite-ru-light"]
 path = Path(args[3])
@@ -397,28 +423,62 @@ with (assets / path.name).open("xb") as target:
 ''')
         def calls():
             return [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
-        with self.writer_env(), patch.object(cas,"release_inventory") as inventory:
+        def inventory(assets):
+            (self.root / "pages.json").write_text(json.dumps([[dict(asset, name=name)
+                for name, asset in assets.items()]]))
+        with self.writer_env():
             # A recent orphan cannot be collected to make room. Exercise the
             # production capacity limit without creating a multi-GiB fixture.
             orphan = "sha256-" + "c" * 64
-            inventory.return_value = {orphan: dict(id=1, size=archive.STORE_MAX_BYTES,
+            inventory({orphan: dict(id=1, size=archive.STORE_MAX_BYTES,
                 state="uploaded", digest="sha256:" + "c" * 64,
-                updated_at="2999-01-01T00:00:00Z")}
+                updated_at="2999-01-01T00:00:00Z")})
             with self.assertRaisesRegex(ValueError,"capacity"):
                 cas.upload_snapshot(self.dest,self.lock)
             self.assertEqual(calls(),[])
             # A reused object is not uploaded again, but must be read back.
             name = object_name(self.row)
             raw = self.assets[name]
-            inventory.return_value = {name: dict(id=2, size=len(raw), state="uploaded",
+            reused = {name: dict(id=2, size=len(raw), state="uploaded",
                 digest="sha256:" + "0" * 64, updated_at="2999-01-01T00:00:00Z")}
+            inventory(reused)
             with self.assertRaisesRegex(ValueError, "refusing overwrite"):
                 cas.upload_snapshot(self.dest,self.lock)
             self.assertEqual(calls(), [])
-            inventory.return_value[name]["digest"] = "sha256:" + hashlib.sha256(raw).hexdigest()
+            reused[name]["digest"] = "sha256:" + hashlib.sha256(raw).hexdigest()
+            inventory(reused)
             (self.public_assets / name).write_bytes(raw)
             cas.upload_snapshot(self.dest,self.lock)
             self.assertNotIn(name, calls())
+            # Re-admit the existing exact manifest without uploading anything,
+            # even when a different valid compressor produces another tree pack.
+            inventory({n: dict(id=i, size=len(data), state="uploaded",
+                digest="sha256:" + hashlib.sha256(data).hexdigest(),
+                updated_at="2999-01-01T00:00:00Z")
+                for i, (n, data) in enumerate(self.assets.items(), 1)})
+            before = calls()
+            work = self.root / "retry"
+            work.mkdir()
+            pack = work / "tree.zip"
+            with zipfile.ZipFile(pack, "w") as z:
+                for n, path in sorted(archive.data_paths(self.dest / "domain-list-community").items()):
+                    info = zipfile.ZipInfo(n)
+                    info.create_system = 3
+                    info.external_attr = 0o100644 << 16
+                    z.writestr(info, path.read_bytes())
+            self.assertNotEqual(archive.file_sha(pack), self.tree_entry["sha256"])
+            result = subprocess.run([locked_cli()[1], "reviewed-tree", "release-publish",
+                self.dest, pack, work], input=self.lock.read_bytes(), capture_output=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(calls(), before)
+            self.assertEqual((work / "readback" / "geosite-inputs.lock.json").read_bytes(),
+                             self.lock.read_bytes())
+            # A corrupt existing manifest cannot be replaced or repaired by upload.
+            (self.public_assets / self.name).write_bytes(b"{}")
+            with self.assertRaises(ValueError):
+                cas.upload_snapshot(self.dest, self.lock)
+            self.assertEqual(calls(), before)
+            (self.public_assets / self.name).write_bytes(self.assets[self.name])
         self.assertEqual(calls()[-1],self.name)
         self.assertEqual({p.name: p.read_bytes() for p in self.public_assets.iterdir()}, self.assets)
 
@@ -475,7 +535,7 @@ with (assets / path.name).open("xb") as target:
         inventory[pending] = metadata(pending,b"pending",11)
         inventory[recent] = metadata(recent,b"recent",12,"2026-12-11T00:00:00Z")
         with self.writer_env():
-            cas.cleanup_orphans(inventory,self.root/"gc",now,[pending])
+            cleanup_orphans(inventory,self.root/"gc",now,[pending])
         self.assertEqual(self.deletes(), [["api", "--method", "DELETE", f"{cas.API}/assets/10"]])
         self.assertNotIn(orphan,inventory)
         self.assertIn(pending,inventory)
@@ -488,7 +548,7 @@ with (assets / path.name).open("xb") as target:
                                   hashlib.sha256(b"{}").hexdigest())}
         (self.public_assets / self.name).write_bytes(b"{}")
         with self.writer_env(), self.assertRaises(ValueError):
-            cas.cleanup_orphans(inventory,self.root/"gc",datetime.now(timezone.utc))
+            cleanup_orphans(inventory,self.root/"gc",datetime.now(timezone.utc))
         self.assertEqual(self.deletes(), [])
 
     def test_gc_fails_before_deleting_on_bad_reference_or_timestamp(self):
@@ -510,12 +570,12 @@ with (assets / path.name).open("xb") as target:
                     inventory[invalid] = dict(metadata(invalid, b"bad", 11), updated_at="not-a-time")
                 with self.writer_env():
                     if case == "boundary":
-                        cas.cleanup_orphans(inventory, self.root / case, now)
+                        cleanup_orphans(inventory, self.root / case, now)
                         self.assertEqual(self.deletes(), [["api", "--method", "DELETE", f"{cas.API}/assets/10"]])
                         self.assertNotIn(orphan, inventory)
                     else:
                         with self.assertRaisesRegex(ValueError, "referenced CAS asset|invalid Release CAS asset update time"):
-                            cas.cleanup_orphans(inventory, self.root / case, now)
+                            cleanup_orphans(inventory, self.root / case, now)
                         self.assertEqual(self.deletes(), [])
                         self.assertIn(orphan, inventory)
 
@@ -525,7 +585,7 @@ with (assets / path.name).open("xb") as target:
         inventory = {name: dict(id=i, size=1, updated_at="2026-12-01T00:00:00Z")
                      for i, name in enumerate(names, 1)}
         with self.writer_env(FIXTURE_DELETE_FAIL="2"), self.assertRaisesRegex(ValueError, "gh transport failure"):
-            cas.cleanup_orphans(inventory, self.root / "gc", datetime(2026, 12, 12, tzinfo=timezone.utc))
+            cleanup_orphans(inventory, self.root / "gc", datetime(2026, 12, 12, tzinfo=timezone.utc))
         self.assertEqual(list(inventory), names[1:])
         self.assertEqual(self.deletes(), [["api", "--method", "DELETE", f"{cas.API}/assets/{i}"] for i in (1, 2)])
 
@@ -537,9 +597,9 @@ with (assets / path.name).open("xb") as target:
                      self.name: dict(id=2, size=len(self.assets[self.name]))}
         (self.public_assets / self.name).unlink()
         with self.writer_env(GITHUB_EVENT_NAME="pull_request"), self.assertRaisesRegex(ValueError, "trusted main"):
-            cas.cleanup_orphans(inventory, self.root / "denied", now)
+            cleanup_orphans(inventory, self.root / "denied", now)
         self.assertFalse((self.root / "denied").exists())
         with self.writer_env(), self.assertRaises(SnapshotMissing):
-            cas.cleanup_orphans(inventory, self.root / "missing", now)
+            cleanup_orphans(inventory, self.root / "missing", now)
         self.assertEqual(self.deletes(), [])
         self.assertEqual(list(inventory), [orphan, self.name])
