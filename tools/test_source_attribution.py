@@ -19,6 +19,9 @@ class AttributionTest(unittest.TestCase):
         from unittest.mock import patch
         import audit_source_attribution as audit
         from fetch_geosite_sources import Source
+        from locked_geosite_inputs import locked_cli
+        real_run = audit.subprocess.run
+        _, identity_bin = locked_cli()
 
         with TemporaryDirectory() as tmp:
             root=Path(tmp)
@@ -27,7 +30,7 @@ class AttributionTest(unittest.TestCase):
             try:
                 files={key:root/name for key,name in (
                     ("CATEGORY_FILE","categories"),("HYDRA_APPEND_FILE","hydra"),
-                    ("LOCAL_RU_INPUT_FILE","local"),("LOCAL_BLOCK_INPUT_FILE","block"),
+                    ("LOCAL_RU_INPUT_FILE","ru.txt"),("LOCAL_BLOCK_INPUT_FILE","block"),
                     ("RU_APPROVED_MANIFEST","approved"))}
                 for path in files.values():
                     path.write_text("fixture\n")
@@ -49,6 +52,8 @@ class AttributionTest(unittest.TestCase):
                 lock=Lock()
                 barrier=Barrier(2)
                 def fake_run(args,**kwargs):
+                    if args[1:3]==["attribution", "inputs"]:
+                        return real_run([str(identity_bin), *args[1:]], **kwargs)
                     if args[1]=="build":
                         output=Path(args[-1])
                         directory=output.parent
@@ -103,6 +108,17 @@ class AttributionTest(unittest.TestCase):
                             inputs[0].output.write_bytes(b"changed input")
                         return reply
                     with patch.object(audit.subprocess,"run",side_effect=changed):
+                        with self.assertRaisesRegex(ValueError,"shared attribution inputs changed"):
+                            audit.run(root/"filter",root/"delta",baseline,"locked",workers=2)
+                    seen.clear()
+                    def added_category(args,**kwargs):
+                        reply=fake_run(args,**kwargs)
+                        if args[1]=="build" and Path(args[-1]).parent.name=="local":
+                            directory=root/"local"/"categories"
+                            directory.mkdir(parents=True)
+                            (directory/"new.txt").write_text("domain:example.org\n")
+                        return reply
+                    with patch.object(audit.subprocess,"run",side_effect=added_category):
                         with self.assertRaisesRegex(ValueError,"shared attribution inputs changed"):
                             audit.run(root/"filter",root/"delta",baseline,"locked",workers=2)
             finally:

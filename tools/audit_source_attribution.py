@@ -7,7 +7,7 @@ only its positive RU inputs, not its sixteen protected output categories.
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 import time
-from hashlib import sha256, file_digest
+from hashlib import sha256
 import json
 import os
 from pathlib import Path
@@ -46,29 +46,13 @@ def varint(n):
 def field(n,data):
     return varint(n*8+2)+varint(len(data))+data
 
-def shared_identity(paths):
-    """Bind actual shared inputs, including the binary and implicit local rules."""
-    result={}
-    for path in sorted(set(Path(p).absolute() for p in paths)):
-        before=path.stat()
-        if path.is_symlink() or not path.is_file():
-            raise ValueError("nonregular attribution input: "+str(path))
-        with path.open("rb") as stream:
-            sha=file_digest(stream,"sha256").hexdigest()
-        after=path.stat()
-        if (before.st_size,before.st_mtime_ns,before.st_ino)!=(after.st_size,after.st_mtime_ns,after.st_ino):
-            raise ValueError("attribution input changed while hashing: "+str(path))
-        result[str(path)]=(after.st_size,sha)
-    return result
-
-
-def implicit_inputs(directory):
-    if directory.is_symlink():
-        raise ValueError("symlink local categories directory")
-    paths=list(directory.rglob("*")) if directory.exists() else []
-    if any(p.is_symlink() for p in paths):
-        raise ValueError("symlink local category input")
-    return [p for p in paths if not p.is_dir()]
+def shared_identity(delta_bin, category_dir, paths):
+    proc = subprocess.run([str(delta_bin), "attribution", "inputs", str(category_dir),
+                           *(str(path) for path in paths)],
+                          capture_output=True, text=True, timeout=90)
+    if proc.returncode:
+        raise ValueError(proc.stderr.strip())
+    return json.loads(proc.stdout)
 
 
 def run(filter_bin,delta_bin,baseline,mode,*,workers=2,compare_sequential=False,reuse=True):
@@ -103,11 +87,9 @@ def run(filter_bin,delta_bin,baseline,mode,*,workers=2,compare_sequential=False,
         # The only implicit data reads by the Go builder are local/categories
         # and the approved manifest; all remaining inputs are positional.
         category_dir=Path("local/categories")
-        implicit=implicit_inputs(category_dir)
         shared=[filter_bin,delta_bin,baseline,manifest,hydra,local,block,v2fly,
-                Path(env["RU_APPROVED_MANIFEST"]),research_only,no_dat,no_text,*inputs.values(),
-                *implicit]
-        before=shared_identity(shared)
+                Path(env["RU_APPROVED_MANIFEST"]),research_only,no_dat,no_text,*inputs.values()]
+        before=shared_identity(delta_bin,category_dir,shared)
         control_key=None
         control_bytes=None
 
@@ -188,8 +170,7 @@ def run(filter_bin,delta_bin,baseline,mode,*,workers=2,compare_sequential=False,
             if result!=serial:
                 raise ValueError("parallel attribution differs from sequential reference")
             print(f"ATTRIBUTION_EQUIVALENT {mode} {len(result)}/{len(NAMES)} report rows and DAT digests; speedup={serial_time/max(parallel_time,1e-9):.3f}",flush=True)
-        after_shared=[p for p in shared if p not in implicit]+implicit_inputs(category_dir)
-        if shared_identity(after_shared)!=before:
+        if shared_identity(delta_bin,category_dir,shared)!=before:
             raise ValueError("shared attribution inputs changed during evaluation")
         rows=[row for row,_ in result]
         for row in rows:
