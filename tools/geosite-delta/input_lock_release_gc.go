@@ -25,20 +25,29 @@ type releaseGCRequest struct {
 	Now     time.Time        `json:"now"`
 }
 
+// Share the inventory identity checks between GC and upload planning.
+func indexReleaseAssets(inventory []releaseGCAsset) (map[string]releaseGCAsset, error) {
+	assets := map[string]releaseGCAsset{}
+	ids := map[int64]bool{}
+	for _, asset := range inventory {
+		if (!releaseCASObjectName.MatchString(asset.Name) && !releaseCASManifestName.MatchString(asset.Name)) || asset.ID <= 0 || asset.Size < 0 || ids[asset.ID] || assets[asset.Name].ID != 0 {
+			return nil, fmt.Errorf("unexpected CAS asset inventory")
+		}
+		assets[asset.Name] = asset
+		ids[asset.ID] = true
+	}
+	return assets, nil
+}
+
 // Plan only: verify all admitted manifests and referenced objects before
 // returning any deletion candidates. No remote mutations here.
 func planReleaseGC(work string, request releaseGCRequest) ([]string, error) {
 	if request.Now.IsZero() {
 		return nil, fmt.Errorf("missing Release CAS GC time")
 	}
-	assets := map[string]releaseGCAsset{}
-	ids := map[int64]bool{}
-	for _, asset := range request.Assets {
-		if (!releaseCASObjectName.MatchString(asset.Name) && !releaseCASManifestName.MatchString(asset.Name)) || asset.ID <= 0 || asset.Size < 0 || ids[asset.ID] || assets[asset.Name].ID != 0 {
-			return nil, fmt.Errorf("unexpected CAS asset inventory")
-		}
-		assets[asset.Name] = asset
-		ids[asset.ID] = true
+	assets, err := indexReleaseAssets(request.Assets)
+	if err != nil {
+		return nil, err
 	}
 	protected := map[string]bool{}
 	for _, name := range request.Pending {

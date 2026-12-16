@@ -110,3 +110,83 @@ func releaseCASStageCommand(args []string) error {
 	}
 	return json.NewEncoder(os.Stdout).Encode(names)
 }
+
+const releaseCASMaxAssets = 900
+
+type releaseUploadRequest struct {
+	Assets  []releaseGCAsset `json:"assets"`
+	Pending []string         `json:"pending"`
+}
+
+// Plan uploads in staged order, checking all reused assets and capacity
+// before the first upload. The manifest must be last, even on retry.
+func planReleaseUploads(work string, request releaseUploadRequest) ([]string, error) {
+	assets, err := indexReleaseAssets(request.Assets)
+	if err != nil {
+		return nil, err
+	}
+	if len(request.Pending) < 2 {
+		return nil, fmt.Errorf("invalid pending Release CAS inventory")
+	}
+	seen := map[string]bool{}
+	newNames := []string{}
+	var growth int64
+	for i, name := range request.Pending {
+		valid := releaseCASObjectName.MatchString(name)
+		if i == len(request.Pending)-1 {
+			valid = releaseCASManifestName.MatchString(name)
+		}
+		if !valid || seen[name] {
+			return nil, fmt.Errorf("invalid pending Release CAS inventory")
+		}
+		seen[name] = true
+		path := filepath.Join(work, name)
+		info, err := os.Lstat(path)
+		if err != nil || !info.Mode().IsRegular() || info.Size() <= 0 || info.Size() > liveMaxBytes {
+			return nil, fmt.Errorf("invalid staged Release CAS asset")
+		}
+		if asset, ok := assets[name]; ok {
+			sha, err := liveHash(path)
+			if err != nil {
+				return nil, err
+			}
+			if asset.State != "uploaded" || asset.Size != info.Size() || asset.Digest != "sha256:"+sha {
+				return nil, fmt.Errorf("existing Release CAS asset differs; refusing overwrite")
+			}
+		} else {
+			newNames = append(newNames, name)
+			if info.Size() > storeMaxBytes-growth {
+				return nil, fmt.Errorf("Release CAS capacity exceeded")
+			}
+			growth += info.Size()
+		}
+	}
+	if len(assets)+len(newNames) > releaseCASMaxAssets {
+		return nil, fmt.Errorf("Release CAS capacity exceeded")
+	}
+	// Subtract each size from the remaining capacity rather than summing
+	// untrusted inventory sizes (which could overflow int64).
+	remaining := int64(storeMaxBytes) - growth
+	for _, asset := range request.Assets {
+		if asset.Size > remaining {
+			return nil, fmt.Errorf("Release CAS capacity exceeded")
+		}
+		remaining -= asset.Size
+	}
+	return newNames, nil
+}
+
+func releaseUploadCommand(args []string) error {
+	if len(args) != 1 {
+		return fmt.Errorf("usage: geosite-delta reviewed-tree release-upload-plan WORK < inventory.json")
+	}
+	var request releaseUploadRequest
+	if err := json.NewDecoder(os.Stdin).Decode(&request); err != nil {
+		return err
+	}
+	names, err := planReleaseUploads(args[0], request)
+	if err != nil {
+		return err
+	}
+	return json.NewEncoder(os.Stdout).Encode(names)
+}

@@ -247,12 +247,30 @@ print("200", end="")
         def fetch(name, dest, limit):
             dest.write_bytes(uploaded[name])
         with patch.object(cas,"require_writer"), patch.object(cas,"public_http_status",return_value=200), \
-             patch.object(cas,"release_inventory",return_value={}), patch.object(cas,"gh",side_effect=gh), \
+             patch.object(cas,"release_inventory") as inventory, patch.object(cas,"gh",side_effect=gh), \
              patch.object(cas,"public_fetch",side_effect=fetch):
-            with patch.object(cas,"MAX_TOTAL",1), self.assertRaisesRegex(ValueError,"capacity"):
+            # A recent orphan cannot be collected to make room. Exercise the
+            # production capacity limit without creating a multi-GiB fixture.
+            orphan = "sha256-" + "c" * 64
+            inventory.return_value = {orphan: dict(id=1, size=archive.STORE_MAX_BYTES,
+                state="uploaded", digest="sha256:" + "c" * 64,
+                updated_at="2999-01-01T00:00:00Z")}
+            with self.assertRaisesRegex(ValueError,"capacity"):
                 cas.upload_snapshot(self.dest,self.lock)
             self.assertEqual(calls,[])
+            # A reused object is not uploaded again, but must be read back.
+            name = object_name(self.row)
+            raw = self.assets[name]
+            inventory.return_value = {name: dict(id=2, size=len(raw), state="uploaded",
+                digest="sha256:" + "0" * 64, updated_at="2999-01-01T00:00:00Z")}
+            with self.assertRaisesRegex(ValueError, "refusing overwrite"):
+                cas.upload_snapshot(self.dest,self.lock)
+            self.assertEqual(calls, [])
+            inventory.return_value[name]["digest"] = "sha256:" + hashlib.sha256(raw).hexdigest()
+            (self.public_assets / name).write_bytes(raw)
+            uploaded[name] = raw
             cas.upload_snapshot(self.dest,self.lock)
+            self.assertNotIn(name, calls)
         self.assertEqual(set(uploaded),set(self.assets))
         self.assertEqual(calls[-1],self.name)
         self.assertEqual(uploaded,self.assets)

@@ -21,9 +21,7 @@ URL = f"https://github.com/{REPO}/releases/download/{TAG}/"
 WORKFLOW = f"{REPO}/.github/workflows/locked-inputs-cas.yml@refs/heads/main"
 OBJECT = re.compile(r"sha256-([0-9a-f]{64})")
 MANIFEST = re.compile(r"lock-([0-9a-f]{64})\.json")
-MAX_ASSETS = 900
 MAX_PACK = archive.MAX_DATA_BYTES + 2 * 1024 * 1024
-MAX_TOTAL = archive.STORE_MAX_BYTES
 MAX_MANIFEST = archive.STORE_MAX_MANIFEST
 
 
@@ -84,12 +82,6 @@ def release_inventory():
                 and asset["size"] >= 0, "unexpected CAS asset inventory")
         assets[name] = asset
     return assets
-
-
-def asset_matches(asset, path):
-    require(asset["state"] == "uploaded" and asset["size"] == path.stat().st_size
-            and asset["digest"] == "sha256:" + archive.file_sha(path),
-            "existing Release CAS asset differs; refusing overwrite")
 
 
 def cleanup_orphans(assets, work, now, pending=()):
@@ -153,14 +145,12 @@ def upload_snapshot(snapshot, lock_path=LOCK):
         # objects needed by the pending snapshot, even if previously orphaned.
         cleanup_orphans(assets, work / "gc", datetime.now(timezone.utc), objects)
         pending = {**objects, name: manifest}
-        for n, path in pending.items():
-            if n in assets:
-                asset_matches(assets[n], path)
-        new = {n: p for n, p in pending.items() if n not in assets}
-        require(len(assets) + len(new) <= MAX_ASSETS and
-                sum(a["size"] for a in assets.values()) +
-                sum(p.stat().st_size for p in new.values()) <= MAX_TOTAL,
-                "Release CAS capacity exceeded")
+        request = dict(assets=[dict(asset, name=n) for n, asset in assets.items()],
+                       pending=list(pending))
+        result = subprocess.run([locked_cli()[1], "reviewed-tree", "release-upload-plan", work],
+                                input=json.dumps(request).encode(), capture_output=True)
+        require(result.returncode == 0, result.stderr.decode().strip())
+        new = set(json.loads(result.stdout))
         # Manifest last; no clobber. Verify the bytes through public transport.
         for n, path in pending.items():
             if n in new:
