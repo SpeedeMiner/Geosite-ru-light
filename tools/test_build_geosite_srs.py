@@ -96,6 +96,65 @@ cp "$5" "$4"
                 with self.assertRaises(ValueError):
                     parse_dat(self.dat)
 
+    def test_build_side_verify_assets_matches_publisher(self):
+        from hashlib import sha256
+        cases = ("valid", "crlf", "missing", "extra", "tampered", "empty",
+                 "asset-link", "manifest-link", "manifest-missing", "manifest-invalid",
+                 "manifest-duplicate", "dat-truncated", "dat-duplicate")
+        for fmt in ("srs", "mrs"):
+            names = [Path(name).with_suffix("." + fmt).name for name in NAMES]
+            checksum = f"geosite_{fmt}.sha256sum"
+            for case in cases:
+                with self.subTest(format=fmt, case=case):
+                    folder = self.root / f"{fmt}-{case}"
+                    folder.mkdir()
+                    for name in names:
+                        (folder / name).write_bytes(name.encode())
+                    manifest = folder / checksum
+                    original = "".join(f"{sha256(name.encode()).hexdigest()}  {name}\n"
+                                       for name in names).encode()
+                    manifest.write_bytes(original)
+                    asset = folder / names[0]
+                    self.dat.write_bytes(FIXTURE)
+                    if case == "crlf":
+                        manifest.write_bytes(original.replace(b"\n", b"\r\n"))
+                    elif case == "missing":
+                        asset.unlink()
+                    elif case == "extra":
+                        (folder / f"geosite_EXTRA.{fmt}").write_bytes(b"extra")
+                    elif case == "tampered":
+                        asset.write_bytes(b"changed")
+                    elif case == "empty":
+                        asset.write_bytes(b"")
+                    elif case in ("asset-link", "manifest-link"):
+                        target = asset if case == "asset-link" else manifest
+                        backup = folder / "backup"
+                        target.rename(backup)
+                        target.symlink_to(backup)
+                    elif case == "manifest-missing":
+                        manifest.unlink()
+                    elif case == "manifest-invalid":
+                        manifest.write_bytes(b"\xff")
+                    elif case == "manifest-duplicate":
+                        manifest.write_bytes(original + original)
+                    elif case == "dat-truncated":
+                        self.dat.write_bytes(FIXTURE[:-1])
+                    elif case == "dat-duplicate":
+                        self.dat.write_bytes(FIXTURE + FIXTURE)
+                    args = ["--dat", self.dat, "--output-dir", folder]
+                    legacy = subprocess.run(["python3", Path(__file__).with_name(f"build_geosite_{fmt}.py"),
+                                             "verify-assets", *args], capture_output=True, timeout=15)
+                    go = subprocess.run([self.delta, "format-verify-assets", "--format", fmt, *args],
+                                        capture_output=True, timeout=15)
+                    accepted = case == "valid" or (case == "crlf" and fmt == "srs")
+                    self.assertEqual(legacy.returncode == 0, accepted, legacy.stderr)
+                    self.assertEqual(go.returncode == 0, accepted, go.stderr)
+                    self.assertEqual(go.stdout, legacy.stdout)
+                    if accepted:
+                        self.assertEqual(go.stdout.decode().splitlines(), [*names, checksum])
+                    else:
+                        self.assertEqual(go.stdout, b"")
+
     def test_roundtrip_checksum_and_unexpected_assets(self):
         self.build_fixture()
         verify_assets(self.out, NAMES)

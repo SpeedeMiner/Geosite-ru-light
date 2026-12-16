@@ -910,9 +910,9 @@ jobs:
         run: |
           set -euo pipefail
           files=("$OUTPUT_FILE" "$OUTPUT_SHA_FILE" "$CATEGORY_FILE" "$HYDRA_APPEND_FILE" "$NEW_SOURCES_REPORT_FILE")
-          srs_files="$(python3 tools/build_geosite_srs.py verify-assets --dat "$OUTPUT_FILE")"
+          srs_files="$(/tmp/geosite-delta format-verify-assets --format srs --dat "$OUTPUT_FILE")"
           mapfile -t srs_assets <<< "$srs_files"
-          mrs_files="$(python3 tools/build_geosite_mrs.py verify-assets --dat "$OUTPUT_FILE")"
+          mrs_files="$(/tmp/geosite-delta format-verify-assets --format mrs --dat "$OUTPUT_FILE")"
           mapfile -t mrs_assets <<< "$mrs_files"
           files+=("${srs_assets[@]}" "${mrs_assets[@]}")
           for file in "${files[@]}"; do test -s "$file"; done
