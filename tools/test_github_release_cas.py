@@ -19,6 +19,20 @@ def canonical(obj):
     return (json.dumps(obj, sort_keys=True, indent=2) + "\n").encode()
 
 
+def object_name(entry):
+    return "sha256-" + entry["sha256"]
+
+
+def parse_manifest(raw, name, lock_path=None):
+    args = [locked_cli()[1], "reviewed-tree", "release-manifest", name]
+    if lock_path is not None:
+        args.append(lock_path)
+    result = subprocess.run(args, input=raw, capture_output=True)
+    if result.returncode:
+        raise ValueError(result.stderr.decode().strip())
+    return json.loads(raw)
+
+
 class ReleaseCASTests(unittest.TestCase):
     def setUp(self):
         tmp = TemporaryDirectory()
@@ -47,7 +61,7 @@ class ReleaseCASTests(unittest.TestCase):
         self.manifest = dict(schema=1, lock_sha256=archive.file_sha(self.lock),
                              sources={"input.txt": entry}, tree=self.tree_entry)
         self.assets = {self.name: canonical(self.manifest),
-                       cas.object_name(entry): raw, cas.object_name(self.tree_entry): pack.read_bytes()}
+                       object_name(entry): raw, object_name(self.tree_entry): pack.read_bytes()}
         self.dest = self.root / "restored"
         # Exercise the real Go CLI and curl argument contract, without network.
         self.public_assets = self.root / "public-assets"
@@ -97,8 +111,8 @@ print("200", end="")
         import copy
 
         raw = self.assets[self.name]
-        self.assertEqual(cas.parse_manifest(raw, self.name), self.manifest)
-        self.assertEqual(cas.parse_manifest(raw, self.name, self.lock), self.manifest)
+        self.assertEqual(parse_manifest(raw, self.name), self.manifest)
+        self.assertEqual(parse_manifest(raw, self.name, self.lock), self.manifest)
         for field, value in (("schema", True), ("schema", 1.0),
                              ("lock_sha256", "c" * 64), ("sources", {}),
                              ("sources", {"../bad.txt": self.manifest["tree"]}),
@@ -107,22 +121,22 @@ print("200", end="")
             with self.subTest(field=field, value=value):
                 changed = dict(self.manifest, **{field: value})
                 with self.assertRaises(ValueError):
-                    cas.parse_manifest(canonical(changed), self.name)
+                    parse_manifest(canonical(changed), self.name)
         for invalid in (raw.rstrip(), raw.replace(b'"schema": 1', b'"schema": 1, "schema": 1'),
                         b"{}", b"null"):
             with self.assertRaises(ValueError):
-                cas.parse_manifest(invalid, self.name)
+                parse_manifest(invalid, self.name)
         with self.assertRaisesRegex(ValueError, "invalid Release CAS manifest"):
-            cas.parse_manifest(raw, self.name + ".bak")
+            parse_manifest(raw, self.name + ".bak")
         changed = copy.deepcopy(self.manifest)
         changed["sources"]["input.txt"]["sha256"] = "0" * 64
         changed_raw = canonical(changed)
-        self.assertEqual(cas.parse_manifest(changed_raw, self.name), changed)
+        self.assertEqual(parse_manifest(changed_raw, self.name), changed)
         with self.assertRaisesRegex(ValueError, "source identity mismatch"):
-            cas.parse_manifest(changed_raw, self.name, self.lock)
+            parse_manifest(changed_raw, self.name, self.lock)
         changed["lock_sha256"] = "c" * 64
         with self.assertRaisesRegex(ValueError, "lock mismatch"):
-            cas.parse_manifest(canonical(changed), "lock-" + "c" * 64 + ".json", self.lock)
+            parse_manifest(canonical(changed), "lock-" + "c" * 64 + ".json", self.lock)
 
     def test_public_read_exact_source_and_tree(self):
         self.restore()
@@ -136,13 +150,13 @@ print("200", end="")
         self.assertFalse(self.dest.exists())
 
     def test_missing_referenced_object_is_fatal(self):
-        del self.assets[cas.object_name(self.row)]
+        del self.assets[object_name(self.row)]
         with self.assertRaises(SnapshotIntegrityError):
             self.restore()
         self.assertFalse(self.dest.exists())
 
     def test_wrong_size_or_digest_is_fatal(self):
-        name = cas.object_name(self.row)
+        name = object_name(self.row)
         for raw in (b"x", b"x"*self.row["size"]):
             with self.subTest(raw=raw):
                 self.assets[name] = raw
@@ -158,18 +172,18 @@ print("200", end="")
         self.assertFalse(self.dest.exists())
 
     def test_tree_pack_hash_is_checked(self):
-        self.assets[cas.object_name(self.tree_entry)] = b"x"*self.tree_entry["size"]
+        self.assets[object_name(self.tree_entry)] = b"x"*self.tree_entry["size"]
         with self.assertRaises(SnapshotIntegrityError):
             self.restore()
         self.assertFalse(self.dest.exists())
 
     def test_tree_pack_rejects_mismatched_local_header_even_with_matching_sha(self):
-        tree_name = cas.object_name(self.tree_entry)
+        tree_name = object_name(self.tree_entry)
         pack = self.assets.pop(tree_name)
         self.assertEqual(pack[:4], b"PK\x03\x04")
         pack = pack[:30] + b"X" + pack[31:]
         entry = {"size": len(pack), "sha256": hashlib.sha256(pack).hexdigest()}
-        self.assets[cas.object_name(entry)] = pack
+        self.assets[object_name(entry)] = pack
         self.assets[self.name] = canonical(dict(self.manifest, tree=entry))
         with self.assertRaisesRegex(ValueError, "local header name differs"):
             self.restore()
@@ -260,7 +274,7 @@ print("200", end="")
         work = self.root / "stage"
         result = stage(work, lock)
         self.assertEqual(result.returncode, 0, result.stderr)
-        names = [cas.object_name(self.row), cas.object_name(self.tree_entry), name]
+        names = [object_name(self.row), object_name(self.tree_entry), name]
         self.assertEqual(json.loads(result.stdout), names)
         self.assertEqual(set(p.name for p in work.iterdir()), set(names))
         self.assertEqual((work / name).read_bytes(), canonical(expected))
@@ -309,7 +323,7 @@ print("200", end="")
 
     def test_gc_stops_if_admitted_manifest_is_corrupt(self):
         from datetime import datetime, timezone
-        inventory = {self.name:dict(state="uploaded",size=2,digest="sha256:"+
+        inventory = {self.name:dict(id=1,state="uploaded",size=2,digest="sha256:"+
                                   hashlib.sha256(b"{}").hexdigest())}
         def get(name,dest):
             dest.write_bytes(b"{}")
@@ -318,3 +332,34 @@ print("200", end="")
             with self.assertRaises(ValueError):
                 cas.cleanup_orphans(inventory,self.root/"gc",datetime.now(timezone.utc))
             gh.assert_not_called()
+
+    def test_gc_fails_before_deleting_on_bad_reference_or_timestamp(self):
+        from datetime import datetime, timezone
+        now = datetime(2026, 12, 12, tzinfo=timezone.utc)
+        orphan = "sha256-" + "c" * 64
+        invalid = "sha256-" + "d" * 64
+        def metadata(name, raw, n):
+            return dict(name=name, id=n, size=len(raw),
+                        digest="sha256:" + hashlib.sha256(raw).hexdigest(),
+                        state="uploaded", updated_at="2026-12-05T00:00:00Z")
+        def get(name, dest):
+            dest.write_bytes(self.assets[name])
+            return self.assets[name]
+        for case in ("reference", "timestamp", "boundary"):
+            with self.subTest(case=case):
+                inventory = {orphan: metadata(orphan, b"old", 10)}
+                inventory.update({n: metadata(n, raw, i) for i, (n, raw) in enumerate(self.assets.items(), 1)})
+                if case == "reference":
+                    inventory[object_name(self.row)]["digest"] = "sha256:" + "0" * 64
+                elif case == "timestamp":
+                    inventory[invalid] = dict(metadata(invalid, b"bad", 11), updated_at="not-a-time")
+                with patch.object(cas, "fetch_manifest", side_effect=get), patch.object(cas, "gh") as gh:
+                    if case == "boundary":
+                        cas.cleanup_orphans(inventory, self.root / case, now)
+                        gh.assert_called_once_with("api", "--method", "DELETE", f"{cas.API}/assets/10")
+                        self.assertNotIn(orphan, inventory)
+                    else:
+                        with self.assertRaisesRegex(ValueError, "referenced CAS asset|invalid Release CAS asset update time"):
+                            cas.cleanup_orphans(inventory, self.root / case, now)
+                        gh.assert_not_called()
+                        self.assertIn(orphan, inventory)

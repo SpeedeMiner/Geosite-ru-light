@@ -1,6 +1,6 @@
 """Public, lock-verified Release CAS transport; writes only from trusted main."""
 import argparse
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
@@ -29,19 +29,6 @@ MAX_MANIFEST = archive.STORE_MAX_MANIFEST
 
 def identity(path):
     return {"size": path.stat().st_size, "sha256": archive.file_sha(path)}
-
-
-def object_name(entry):
-    return "sha256-" + entry["sha256"]
-
-
-def parse_manifest(raw, name, lock_path=None):
-    args = [locked_cli()[1], "reviewed-tree", "release-manifest", name]
-    if lock_path is not None:
-        args.append(lock_path)
-    result = subprocess.run(args, input=raw, capture_output=True)
-    require(result.returncode == 0, result.stderr.decode().strip())
-    return json.loads(raw)
 
 
 def public_fetch(name, dest, limit):
@@ -107,28 +94,19 @@ def asset_matches(asset, path):
 
 def cleanup_orphans(assets, work, now, pending=()):
     work.mkdir()
-    # All admitted lock manifests are retained. Only old unreferenced objects
-    # (including failed upload stubs) may be removed; malformed manifests stop GC.
-    protected = set(pending)
-    for name, asset in assets.items():
+    # Transport stays here; Go validates all manifests/references and plans
+    # deletions before the first remote mutation. Preserve inventory order.
+    for name in assets:
         if MANIFEST.fullmatch(name):
-            dest = work / name
-            raw = fetch_manifest(name, dest)
-            asset_matches(asset, dest)
-            m = parse_manifest(raw, name)
-            for entry in [*m["sources"].values(), m["tree"]]:
-                obj = object_name(entry)
-                require(obj in assets and assets[obj]["state"] == "uploaded"
-                        and assets[obj]["size"] == entry["size"]
-                        and assets[obj]["digest"] == "sha256:" + entry["sha256"],
-                        "referenced CAS asset missing or corrupt; refusing GC")
-                protected.add(obj)
-    for name, asset in list(assets.items()):
-        if OBJECT.fullmatch(name) and name not in protected:
-            updated = datetime.fromisoformat(asset["updated_at"].replace("Z", "+00:00"))
-            if now - updated >= timedelta(days=7):
-                gh("api", "--method", "DELETE", f"{API}/assets/{asset['id']}")
-                del assets[name]
+            fetch_manifest(name, work / name)
+    request = dict(assets=[dict(asset, name=name) for name, asset in assets.items()],
+                   pending=list(pending), now=now.isoformat())
+    result = subprocess.run([locked_cli()[1], "reviewed-tree", "release-gc-plan", work],
+                            input=json.dumps(request).encode(), capture_output=True)
+    require(result.returncode == 0, result.stderr.decode().strip())
+    for name in json.loads(result.stdout):
+        gh("api", "--method", "DELETE", f"{API}/assets/{assets[name]['id']}")
+        del assets[name]
 
 
 def upload_snapshot(snapshot, lock_path=LOCK):
