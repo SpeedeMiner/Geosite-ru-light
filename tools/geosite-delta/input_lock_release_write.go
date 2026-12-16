@@ -176,17 +176,57 @@ func planReleaseUploads(work string, request releaseUploadRequest) ([]string, er
 	return newNames, nil
 }
 
+// Upload only after the complete inventory and capacity check. Read back each
+// object (including reused assets) through public transport before proceeding
+// to the next one. The caller independently restores the entire snapshot.
+func uploadReleaseAssets(work string, request releaseUploadRequest, download func(string, string, int64) error, gh func(...string) ([]byte, error)) error {
+	newNames, err := planReleaseUploads(work, request)
+	if err != nil {
+		return err
+	}
+	newAssets := map[string]bool{}
+	for _, name := range newNames {
+		newAssets[name] = true
+	}
+	for _, name := range request.Pending {
+		path := filepath.Join(work, name)
+		info, err := os.Lstat(path)
+		if err != nil {
+			return err
+		}
+		sha, err := liveHash(path)
+		if err != nil {
+			return err
+		}
+		if newAssets[name] {
+			if _, err := gh("release", "upload", releaseCASTag, path, "--repo", releaseCASRepo); err != nil {
+				return err
+			}
+		}
+		downloaded := filepath.Join(work, "readback-asset")
+		if err := download(releaseCASURL+name, downloaded, info.Size()); err != nil {
+			return err
+		}
+		if err := verifyStoreObject(downloaded, storeEntry{sha: sha, size: info.Size()}); err != nil {
+			return fmt.Errorf("Release CAS upload readback mismatch")
+		}
+		if err := os.Remove(downloaded); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func releaseUploadCommand(args []string) error {
 	if len(args) != 1 {
-		return fmt.Errorf("usage: geosite-delta reviewed-tree release-upload-plan WORK < inventory.json")
+		return fmt.Errorf("usage: geosite-delta reviewed-tree release-upload WORK < inventory.json")
+	}
+	if err := requireReleaseCASWriter(os.Getenv); err != nil {
+		return err
 	}
 	var request releaseUploadRequest
 	if err := json.NewDecoder(os.Stdin).Decode(&request); err != nil {
 		return err
 	}
-	names, err := planReleaseUploads(args[0], request)
-	if err != nil {
-		return err
-	}
-	return json.NewEncoder(os.Stdout).Encode(names)
+	return uploadReleaseAssets(args[0], request, liveCurlLimit, releaseCASGH)
 }

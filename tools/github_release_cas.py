@@ -17,22 +17,9 @@ import geosite_input_archive as archive
 REPO = "SpeedeMiner/Geosite-ru-light"
 TAG = "locked-inputs-cas"
 API = f"repos/{REPO}/releases"
-URL = f"https://github.com/{REPO}/releases/download/{TAG}/"
 WORKFLOW = f"{REPO}/.github/workflows/locked-inputs-cas.yml@refs/heads/main"
-OBJECT = re.compile(r"sha256-([0-9a-f]{64})")
-MANIFEST = re.compile(r"lock-([0-9a-f]{64})\.json")
 MAX_PACK = archive.MAX_DATA_BYTES + 2 * 1024 * 1024
 MAX_MANIFEST = archive.STORE_MAX_MANIFEST
-
-
-def identity(path):
-    return {"size": path.stat().st_size, "sha256": archive.file_sha(path)}
-
-
-def public_fetch(name, dest, limit):
-    require(OBJECT.fullmatch(name) or MANIFEST.fullmatch(name), "invalid CAS asset name")
-    # No Authorization header, even when GH_TOKEN is present in the process.
-    curl(URL + name, dest, max_size=limit)
 
 
 def restore_release(output, lock_path=LOCK):
@@ -99,8 +86,6 @@ def upload_snapshot(snapshot, lock_path=LOCK):
                                 input=raw, capture_output=True)
         archive.checked_snapshot_result(result, raw)
         *object_names, name = json.loads(result.stdout)
-        objects = {n: work / n for n in object_names}
-        manifest = work / name
         status = public_http_status(f"{API}/tags/{TAG}")
         if status == 404:
             gh("release", "create", TAG, "--repo", REPO, "--target", os.environ["GITHUB_SHA"],
@@ -117,22 +102,12 @@ def upload_snapshot(snapshot, lock_path=LOCK):
             return
         # Validate/clean inventory before measuring capacity. Never delete
         # objects needed by the pending snapshot, even if previously orphaned.
-        cleanup_orphans(assets, work / "gc", datetime.now(timezone.utc), objects)
-        pending = {**objects, name: manifest}
+        cleanup_orphans(assets, work / "gc", datetime.now(timezone.utc), object_names)
         request = dict(assets=[dict(asset, name=n) for n, asset in assets.items()],
-                       pending=list(pending))
-        result = subprocess.run([locked_cli()[1], "reviewed-tree", "release-upload-plan", work],
+                       pending=[*object_names, name])
+        result = subprocess.run([locked_cli()[1], "reviewed-tree", "release-upload", work],
                                 input=json.dumps(request).encode(), capture_output=True)
         require(result.returncode == 0, result.stderr.decode().strip())
-        new = set(json.loads(result.stdout))
-        # Manifest last; no clobber. Verify the bytes through public transport.
-        for n, path in pending.items():
-            if n in new:
-                gh("release", "upload", TAG, str(path), "--repo", REPO)
-            downloaded = work / "readback-asset"
-            public_fetch(n, downloaded, path.stat().st_size)
-            require(identity(downloaded) == identity(path), "Release CAS upload readback mismatch")
-            downloaded.unlink()
         restore_release(work / "readback", lock_path)
 
 

@@ -56,7 +56,7 @@ class ReleaseCASTests(unittest.TestCase):
                 archive_tree_sha256=archive.data_digest(tree)))))
         self.row = row
         entry = {k: row[k] for k in ("size", "sha256")}
-        self.tree_entry = cas.identity(pack)
+        self.tree_entry = dict(size=pack.stat().st_size, sha256=archive.file_sha(pack))
         self.name = "lock-" + archive.file_sha(self.lock) + ".json"
         self.manifest = dict(schema=1, lock_sha256=archive.file_sha(self.lock),
                              sources={"input.txt": entry}, tree=self.tree_entry)
@@ -310,20 +310,27 @@ else:
         self.restore()
         for path in self.public_assets.iterdir():
             path.unlink()
-        uploaded = {}
-        calls = []
-        def gh(*args):
-            self.assertEqual(args[:3], ("release","upload",cas.TAG))
-            path = Path(args[3])
-            self.assertNotIn(path.name, uploaded)
-            uploaded[path.name] = path.read_bytes()
-            (self.public_assets / path.name).write_bytes(uploaded[path.name])
-            calls.append(path.name)
-        def fetch(name, dest, limit):
-            dest.write_bytes(uploaded[name])
+        log = self.root / "uploads.jsonl"
+        gh = self.root / "bin" / "gh"
+        gh.write_text('''#!/usr/bin/env python3
+import json
+import os
+from pathlib import Path
+import sys
+args = sys.argv[1:]
+assert args[:3] == ["release", "upload", "locked-inputs-cas"]
+assert args[4:] == ["--repo", "SpeedeMiner/Geosite-ru-light"]
+path = Path(args[3])
+assets = Path(os.environ["FIXTURE_CAS_ASSETS"])
+with (assets.parent / "uploads.jsonl").open("a") as stream:
+    print(json.dumps(path.name), file=stream)
+with (assets / path.name).open("xb") as target:
+    target.write(path.read_bytes())
+''')
+        def calls():
+            return [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
         with self.writer_env(), patch.object(cas,"public_http_status",return_value=200), \
-             patch.object(cas,"release_inventory") as inventory, patch.object(cas,"gh",side_effect=gh), \
-             patch.object(cas,"public_fetch",side_effect=fetch):
+             patch.object(cas,"release_inventory") as inventory:
             # A recent orphan cannot be collected to make room. Exercise the
             # production capacity limit without creating a multi-GiB fixture.
             orphan = "sha256-" + "c" * 64
@@ -332,7 +339,7 @@ else:
                 updated_at="2999-01-01T00:00:00Z")}
             with self.assertRaisesRegex(ValueError,"capacity"):
                 cas.upload_snapshot(self.dest,self.lock)
-            self.assertEqual(calls,[])
+            self.assertEqual(calls(),[])
             # A reused object is not uploaded again, but must be read back.
             name = object_name(self.row)
             raw = self.assets[name]
@@ -340,15 +347,13 @@ else:
                 digest="sha256:" + "0" * 64, updated_at="2999-01-01T00:00:00Z")}
             with self.assertRaisesRegex(ValueError, "refusing overwrite"):
                 cas.upload_snapshot(self.dest,self.lock)
-            self.assertEqual(calls, [])
+            self.assertEqual(calls(), [])
             inventory.return_value[name]["digest"] = "sha256:" + hashlib.sha256(raw).hexdigest()
             (self.public_assets / name).write_bytes(raw)
-            uploaded[name] = raw
             cas.upload_snapshot(self.dest,self.lock)
-            self.assertNotIn(name, calls)
-        self.assertEqual(set(uploaded),set(self.assets))
-        self.assertEqual(calls[-1],self.name)
-        self.assertEqual(uploaded,self.assets)
+            self.assertNotIn(name, calls())
+        self.assertEqual(calls()[-1],self.name)
+        self.assertEqual({p.name: p.read_bytes() for p in self.public_assets.iterdir()}, self.assets)
 
     def test_stage_release_dedup_order_and_integrity(self):
         self.restore()

@@ -182,7 +182,7 @@ func reviewedTreeCommand(args []string) error {
 	if len(args) > 0 && args[0] == "resolve" {
 		return reviewedResolveCommand(args[1:])
 	}
-	if len(args) > 0 && args[0] == "release-upload-plan" {
+	if len(args) > 0 && args[0] == "release-upload" {
 		return releaseUploadCommand(args[1:])
 	}
 	if len(args) > 0 && args[0] == "release-gc" {
