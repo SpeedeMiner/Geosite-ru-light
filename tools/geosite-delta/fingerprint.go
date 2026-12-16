@@ -176,6 +176,12 @@ func verifyReviewedCheckout(tree, revision string) error {
 }
 
 func reviewedTreeCommand(args []string) error {
+	if len(args) > 0 && args[0] == "release-ensure" {
+		return releaseEnsureCommand(args[1:])
+	}
+	if len(args) > 0 && args[0] == "release-candidate-lock" {
+		return releaseCandidateLockCommand(args[1:])
+	}
 	if len(args) > 0 && args[0] == "release-inventory" {
 		return releaseInventoryCommand(args[1:])
 	}

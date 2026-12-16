@@ -76,8 +76,12 @@ import sys
 args = sys.argv[1:]
 assert args[0] == "-q"
 assert args[args.index("--proto") + 1] == "=https"
-assert args[args.index("--proto-redir") + 1] == "=https"
 assert "--header" not in args and "-H" not in args
+if args[-1] == "https://api.github.com/repos/SpeedeMiner/Geosite-ru-light/releases/tags/locked-inputs-cas":
+    assert args == ["-q", "-sS", "--proto", "=https", "--connect-timeout", "5", "--max-time", "10", "-o", os.devnull, "-w", "%{http_code}", "--", args[-1]]
+    print(os.getenv("FIXTURE_RELEASE_STATUS", "200"), end="")
+    sys.exit(int(os.getenv("FIXTURE_RELEASE_EXIT", "0")))
+assert args[args.index("--proto-redir") + 1] == "=https"
 prefix = "https://github.com/SpeedeMiner/Geosite-ru-light/releases/download/locked-inputs-cas/"
 assert args[-1].startswith(prefix)
 name = args[-1].removeprefix(prefix)
@@ -226,9 +230,63 @@ if args[3].endswith("/" + os.getenv("FIXTURE_DELETE_FAIL", "never")):
             with self.subTest(key=key), self.assertRaises(ValueError):
                 cas.require_writer(dict(env, **{key:value}))
         with patch.dict("os.environ", dict(env, GITHUB_EVENT_NAME="pull_request"), clear=True):
-            with patch.object(cas, "gh") as gh, self.assertRaises(ValueError):
+            with patch.object(cas, "reviewed_tree_cli") as cli, self.assertRaises(ValueError):
                 cas.upload_snapshot(self.dest, self.lock)
-            gh.assert_not_called()
+            cli.assert_not_called()
+
+    def test_release_creation_and_candidate_lock_through_go_cli(self):
+        gh = self.root / "bin" / "gh"
+        gh.write_text("""#!/usr/bin/env python3
+import json
+import os
+from pathlib import Path
+import sys
+root = Path(os.environ["FIXTURE_CAS_ASSETS"]).parent
+with (root / "gh.jsonl").open("a") as stream:
+    print(json.dumps(sys.argv[1:]), file=stream)
+if os.getenv("FIXTURE_GH_FAIL"):
+    sys.exit(1)
+if sys.argv[1] == "api":
+    sys.stdout.buffer.write((root / "candidate.json").read_bytes())
+""")
+        gh.chmod(0o755)
+        candidate = "b" * 40
+        raw = self.lock.read_bytes() + b"\r\n"
+        (self.root / "candidate.json").write_bytes(raw)
+        log = self.root / "gh.jsonl"
+        def calls():
+            return [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
+        def run(*args):
+            return subprocess.run([locked_cli()[1], "reviewed-tree", *args], capture_output=True)
+        with self.writer_env(GITHUB_SHA="a" * 40):
+            self.assertEqual(run("release-ensure").returncode, 0)
+            for status, exit_code in (("403", "0"), ("503", "0"), ("404", "7"), ("bad", "0")):
+                with patch.dict(os.environ, FIXTURE_RELEASE_STATUS=status, FIXTURE_RELEASE_EXIT=exit_code):
+                    result = run("release-ensure")
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn(b"CAS release lookup failed", result.stderr)
+            with patch.dict(os.environ, FIXTURE_RELEASE_STATUS="404", GITHUB_SHA="main"):
+                self.assertNotEqual(run("release-ensure").returncode, 0)
+            with patch.dict(os.environ, GITHUB_EVENT_NAME="pull_request", FIXTURE_RELEASE_STATUS="404"):
+                self.assertNotEqual(run("release-ensure").returncode, 0)
+                self.assertNotEqual(run("release-candidate-lock", candidate).returncode, 0)
+            self.assertNotEqual(run("release-candidate-lock", "main").returncode, 0)
+            self.assertEqual(calls(), [])
+            with patch.dict(os.environ, FIXTURE_RELEASE_STATUS="404"):
+                self.assertEqual(run("release-ensure").returncode, 0)
+            self.assertEqual(calls(), [["release", "create", cas.TAG, "--repo", cas.REPO,
+                "--target", "a" * 40, "--prerelease", "--latest=false", "--title", "Locked inputs CAS",
+                "--notes", "Service storage only. Not a GeoSite distribution release."]])
+            result = run("release-candidate-lock", candidate)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(result.stdout, raw)
+            self.assertEqual(calls()[-1], ["api", "-H", "Accept: application/vnd.github.raw+json",
+                f"repos/{cas.REPO}/contents/{cas.LOCK}?ref={candidate}"])
+            with patch.dict(os.environ, FIXTURE_GH_FAIL="1", FIXTURE_RELEASE_STATUS="404"):
+                for args in (("release-ensure",), ("release-candidate-lock", candidate)):
+                    result = run(*args)
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertEqual(result.stdout, b"")
 
     def test_release_inventory_through_go_cli(self):
         release = dict(tag_name=cas.TAG, draft=False, prerelease=True, id=123)
@@ -329,8 +387,7 @@ with (assets / path.name).open("xb") as target:
 ''')
         def calls():
             return [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
-        with self.writer_env(), patch.object(cas,"public_http_status",return_value=200), \
-             patch.object(cas,"release_inventory") as inventory:
+        with self.writer_env(), patch.object(cas,"release_inventory") as inventory:
             # A recent orphan cannot be collected to make room. Exercise the
             # production capacity limit without creating a multi-GiB fixture.
             orphan = "sha256-" + "c" * 64

@@ -9,7 +9,7 @@ import subprocess
 import tempfile
 import zipfile
 
-from fetch_geosite_sources import curl, public_http_status
+from fetch_geosite_sources import curl
 from locked_geosite_inputs import (LOCK, SnapshotMissing, read_lock,
                                    require, v2fly_row, offline_sources, prepare_reviewed, locked_cli, reviewed_tree_cli)
 import geosite_input_archive as archive
@@ -36,11 +36,6 @@ def require_writer(env=None):
             and env.get("GITHUB_EVENT_NAME") == "workflow_dispatch"
             and env.get("GITHUB_WORKFLOW_REF") == WORKFLOW and bool(env.get("GH_TOKEN")),
             "Release CAS writes require trusted main workflow_dispatch")
-
-
-def gh(*args):
-    require_writer()
-    return subprocess.check_output(["gh", *args], timeout=180)
 
 
 def release_inventory():
@@ -86,13 +81,7 @@ def upload_snapshot(snapshot, lock_path=LOCK):
                                 input=raw, capture_output=True)
         archive.checked_snapshot_result(result, raw)
         *object_names, name = json.loads(result.stdout)
-        status = public_http_status(f"{API}/tags/{TAG}")
-        if status == 404:
-            gh("release", "create", TAG, "--repo", REPO, "--target", os.environ["GITHUB_SHA"],
-               "--prerelease", "--latest=false", "--title", "Locked inputs CAS",
-               "--notes", "Service storage only. Not a GeoSite distribution release.")
-        else:
-            require(status == 200, "CAS release lookup failed")
+        reviewed_tree_cli("release-ensure")
         assets = release_inventory()
         # Existing manifests must be read back without replacing assets, even
         # if a different zip compressor would produce another valid tree pack.
@@ -136,9 +125,10 @@ def seed(candidate=None):
         lock_path = work / LOCK
         lock_path.parent.mkdir()
         if candidate:
-            require(re.fullmatch(r"[0-9a-f]{40}", candidate), "candidate must be an exact commit SHA")
-            lock_path.write_bytes(gh("api", "-H", "Accept: application/vnd.github.raw+json",
-                                     f"repos/{REPO}/contents/{LOCK}?ref={candidate}"))
+            result = subprocess.run([locked_cli()[1], "reviewed-tree", "release-candidate-lock", candidate],
+                                    capture_output=True)
+            require(result.returncode == 0, result.stderr.decode().strip())
+            lock_path.write_bytes(result.stdout)
         else:
             lock_path.write_bytes(LOCK.read_bytes())
         lock = read_lock(lock_path)

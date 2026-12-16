@@ -93,3 +93,56 @@ func releaseInventoryCommand(args []string) error {
 	}
 	return json.NewEncoder(os.Stdout).Encode(assets)
 }
+
+// Only a confirmed public 404 admits release creation. Inventory validation
+// remains mandatory before any upload or deletion.
+func ensureReleaseCAS(status func(string) int, gh func(...string) ([]byte, error), target func() string) error {
+	switch status(releaseCASAPI + "/tags/" + releaseCASTag) {
+	case 200:
+		return nil
+	case 404:
+		sha := target()
+		if !lockedRevision.MatchString(sha) {
+			return fmt.Errorf("CAS release target must be an exact commit SHA")
+		}
+		_, err := gh("release", "create", releaseCASTag, "--repo", releaseCASRepo, "--target", sha,
+			"--prerelease", "--latest=false", "--title", "Locked inputs CAS",
+			"--notes", "Service storage only. Not a GeoSite distribution release.")
+		return err
+	default:
+		return fmt.Errorf("CAS release lookup failed")
+	}
+}
+
+func releaseEnsureCommand(args []string) error {
+	if len(args) != 0 {
+		return fmt.Errorf("usage: geosite-delta reviewed-tree release-ensure")
+	}
+	if err := requireReleaseCASWriter(os.Getenv); err != nil {
+		return err
+	}
+	return ensureReleaseCAS(livePublicAPIStatus, releaseCASGH, func() string { return os.Getenv("GITHUB_SHA") })
+}
+
+func releaseCandidateLock(candidate string, gh func(...string) ([]byte, error)) ([]byte, error) {
+	if !lockedRevision.MatchString(candidate) {
+		return nil, fmt.Errorf("candidate must be an exact commit SHA")
+	}
+	return gh("api", "-H", "Accept: application/vnd.github.raw+json",
+		"repos/"+releaseCASRepo+"/contents/data/geosite-inputs.lock.json?ref="+candidate)
+}
+
+func releaseCandidateLockCommand(args []string) error {
+	if len(args) != 1 {
+		return fmt.Errorf("usage: geosite-delta reviewed-tree release-candidate-lock SHA")
+	}
+	if err := requireReleaseCASWriter(os.Getenv); err != nil {
+		return err
+	}
+	raw, err := releaseCandidateLock(args[0], releaseCASGH)
+	if err != nil {
+		return err
+	}
+	_, err = os.Stdout.Write(raw)
+	return err
+}

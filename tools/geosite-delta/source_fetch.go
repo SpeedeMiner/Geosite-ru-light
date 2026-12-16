@@ -78,9 +78,13 @@ func liveCurlLimit(url, dest string, maxBytes int64) error {
 	return nil
 }
 func livePublicStatus(repo string) int {
+	return livePublicAPIStatus("repos/" + repo)
+}
+
+func livePublicAPIStatus(path string) int {
 	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, "curl", "-q", "-sS", "--proto", "=https", "--connect-timeout", "5", "--max-time", "10", "-o", os.DevNull, "-w", "%{http_code}", "--", "https://api.github.com/repos/"+repo).Output()
+	out, err := exec.CommandContext(ctx, "curl", "-q", "-sS", "--proto", "=https", "--connect-timeout", "5", "--max-time", "10", "-o", os.DevNull, "-w", "%{http_code}", "--", "https://api.github.com/"+path).Output()
 	if err != nil || len(out) != 3 {
 		return 0
 	}
