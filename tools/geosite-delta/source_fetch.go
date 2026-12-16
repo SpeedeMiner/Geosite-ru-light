@@ -418,12 +418,19 @@ func liveFetchCommand(args []string) error {
 	if len(args) == 1 && args[0] == "inventory" {
 		return sourceInventoryCommand()
 	}
-	if len(args) != 0 {
-		return fmt.Errorf("usage: geosite-delta source-fetch < validated-config.json")
-	}
 	var config liveConfig
-	if err := json.NewDecoder(os.Stdin).Decode(&config); err != nil {
-		return err
+	if len(args) == 1 && args[0] == "configured" {
+		var err error
+		config, err = configuredLiveFetch(os.LookupEnv, "data/geosite-inputs.lock.json")
+		if err != nil {
+			return err
+		}
+	} else if len(args) == 0 {
+		if err := json.NewDecoder(os.Stdin).Decode(&config); err != nil {
+			return err
+		}
+	} else {
+		return fmt.Errorf("usage: geosite-delta source-fetch [inventory|configured] (or JSON on stdin)")
 	}
 	return liveFetch(config, time.Now().Unix(), liveCurl, func() { time.Sleep(3 * time.Second) }, livePublicStatus)
 }

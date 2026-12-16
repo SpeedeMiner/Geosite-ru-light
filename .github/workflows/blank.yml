@@ -272,9 +272,9 @@ jobs:
         continue-on-error: true
         with:
           path: .geosite-source-cache
-          key: geosite-tier2-v1-${{ hashFiles('tools/fetch_geosite_sources.py', 'tools/geosite-delta/source_fetch.go') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: geosite-tier2-v1-${{ hashFiles('tools/fetch_geosite_sources.py', 'tools/geosite-delta/source_fetch*.go', 'tools/geosite-delta/source_inventory.go') }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
-            geosite-tier2-v1-${{ hashFiles('tools/fetch_geosite_sources.py', 'tools/geosite-delta/source_fetch.go') }}-
+            geosite-tier2-v1-${{ hashFiles('tools/fetch_geosite_sources.py', 'tools/geosite-delta/source_fetch*.go', 'tools/geosite-delta/source_inventory.go') }}-
             geosite-tier2-v1-
       - name: Materialize reviewed GeoSite inputs
         if: ${{ !(github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && github.ref == 'refs/heads/main')) }}
@@ -484,7 +484,7 @@ jobs:
           if git diff --quiet HEAD^1 HEAD -- \
             .github/workflows/blank.yml go.mod go.sum internal/ data/ local/ \
             tools/ru-geosite-filter/ tools/build_geosite_dat.sh \
-            tools/build_ru_category_manifest.py tools/geosite-delta/category_graph.go tools/fetch_geosite_sources.py tools/geosite-delta/source_fetch.go \
+            tools/build_ru_category_manifest.py tools/geosite-delta/category_graph.go tools/fetch_geosite_sources.py tools/geosite-delta/source_fetch*.go tools/geosite-delta/source_inventory.go \
             tools/locked_geosite_inputs.py tools/geosite_input_archive.py tools/geosite-delta/locked_materialize*.go tools/geosite-delta/input_lock*.go tools/geosite-delta/fingerprint*.go \
             tools/stage_geosite_rollback.py tools/verify_numbered_geosite_recovery.py \
             tools/test_verify_numbered_geosite_recovery.py tools/test_geosite_recovery.py; then
@@ -921,7 +921,7 @@ jobs:
         continue-on-error: true
         with:
           path: .geosite-source-cache
-          key: geosite-tier2-v1-${{ hashFiles('tools/fetch_geosite_sources.py', 'tools/geosite-delta/source_fetch.go') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: geosite-tier2-v1-${{ hashFiles('tools/fetch_geosite_sources.py', 'tools/geosite-delta/source_fetch*.go', 'tools/geosite-delta/source_inventory.go') }}-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Seal approved release bundle
         id: release_bundle

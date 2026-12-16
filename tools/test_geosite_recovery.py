@@ -440,7 +440,8 @@ class ArchiveTests(unittest.TestCase):
         self.assertFalse(archive.store_manifest_path(store, self.lock_path).exists())
 
     def test_durable_snapshot_does_not_make_live_lkg_fresh(self):
-        from fetch_geosite_sources import Source, main
+        from fetch_geosite_sources import Source
+        from locked_geosite_inputs import locked_cli
         import time
         self.make_archive()
         store = self.root / "durable"
@@ -465,8 +466,14 @@ class ArchiveTests(unittest.TestCase):
         env = dict(LOCAL_RU_INPUT_FILE="local.txt", LOCAL_BLOCK_INPUT_FILE="local.txt",
                    GEOSITE_SHA_URL="https://example.test/sum", GITHUB_OUTPUT=str(self.root/"output"),
                    GEOSITE_DURABLE_INPUT_DIR=str(store), PATH=str(fake_bin) + os.pathsep + os.environ["PATH"])
-        with patch.dict(os.environ, env), patch("fetch_geosite_sources.sources", return_value=[source]):
-            main()
+        row = self.lock["sources"][0]
+        config = dict(Sources=[dict(Name=source.name, URL=source.url, Output=str(source.output),
+                                    Tier=source.tier, Repository=row["repository"],
+                                    Revision=row["revision"], SHA256=row["sha256"])],
+                      RunetSHAURL=env["GEOSITE_SHA_URL"])
+        with patch.dict(os.environ, env):
+            subprocess.run([locked_cli()[1], "source-fetch"], input=json.dumps(config),
+                           text=True, check=True)
         self.assertEqual(source.output.read_bytes(), b"old live bytes")
         self.assertIn("fixture\t2\tfallback\t" + checksum, Path("geosite_RU_source_fetch.tsv").read_text())
         self.assertIn("all_tier2_fresh=false", Path("output").read_text())

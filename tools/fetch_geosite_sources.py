@@ -130,23 +130,11 @@ def curl(url, output, *, max_size=MAX_SOURCE_BYTES):
 
 
 def main(binary=None):
-    # Keep the existing lock validation and compatibility CLI.
-    for key in ("LOCAL_RU_INPUT_FILE", "LOCAL_BLOCK_INPUT_FILE"):
-        if not Path(os.environ[key]).is_file():
-            raise SystemExit(f"required local list missing: {os.environ[key]}")
-    from locked_geosite_inputs import locked_cli, read_lock
+    # The configured Go command owns local-list, inventory and lock checks.
+    from locked_geosite_inputs import locked_cli
     if binary is None:
         binary = locked_cli()[1]
-    inputs = sources(binary)
-    if len({s.output for s in inputs}) != len(inputs):
-        raise SystemExit("source output paths are not unique")
-    locked_rows = {r["name"]: r for r in read_lock()["sources"]}
-    config = dict(Sources=[dict(Name=s.name, URL=s.url, Output=str(s.output), Tier=s.tier,
-                                Repository=locked_rows[s.name]["repository"],
-                                Revision=locked_rows[s.name]["revision"],
-                                SHA256=locked_rows[s.name]["sha256"]) for s in inputs],
-                  RunetSHAURL=os.environ["GEOSITE_SHA_URL"])
-    result = subprocess.run([Path(binary).resolve(), "source-fetch"], input=json.dumps(config), text=True)
+    result = subprocess.run([Path(binary).resolve(), "source-fetch", "configured"])
     if result.returncode:
         raise SystemExit(result.returncode)
 
