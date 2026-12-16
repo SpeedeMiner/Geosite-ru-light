@@ -400,8 +400,8 @@ def validate_build(root,rolling,floor,manifest,*,require_durable=False):
              "promotion-semantic.md",APPROVED,"data/v11-external-domain-review.tsv"],root,env)
     command(["./.promotion-delta","promotion-check",str(rolling),"geosite_RU.dat",str(manifest)],root,env)
     command(["./.promotion-delta","dat-assertions","--dat","geosite_RU.dat"],root,env)
-    command(["bash","tools/build_geosite_srs.sh","--dat","geosite_RU.dat"],root,env)
-    command(["bash","tools/build_geosite_mrs.sh","--dat","geosite_RU.dat"],root,env)
+    command(["bash","tools/build_geosite_srs.sh","--delta","./.promotion-delta","--dat","geosite_RU.dat"],root,env)
+    command(["bash","tools/build_geosite_mrs.sh","--delta","./.promotion-delta","--dat","geosite_RU.dat"],root,env)
     return sha256((root/"geosite_RU.dat").read_bytes()).hexdigest()
 
 def seal_bundle(root,output,expected):

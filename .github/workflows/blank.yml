@@ -697,7 +697,7 @@ jobs:
           set -euo pipefail
           args=()
           if [[ "$COMPARE_FORMATS" == true ]]; then args+=(--compare-sequential); fi
-          bash tools/build_geosite_srs.sh --dat "$OUTPUT_FILE" "${args[@]}"
+          bash tools/build_geosite_srs.sh --delta /tmp/geosite-delta --dat "$OUTPUT_FILE" "${args[@]}"
 
       - name: Build and round-trip verify mihomo domain rule-sets
         if: steps.semantic_gate.outputs.publish_allowed == 'true' || steps.semantic_gate.outputs.review_pending == 'true' || env.FULL_WEEKLY_RUN == 'true'
@@ -708,7 +708,7 @@ jobs:
           set -euo pipefail
           args=()
           if [[ "$COMPARE_FORMATS" == true ]]; then args+=(--compare-sequential); fi
-          bash tools/build_geosite_mrs.sh --dat "$OUTPUT_FILE" "${args[@]}"
+          bash tools/build_geosite_mrs.sh --delta /tmp/geosite-delta --dat "$OUTPUT_FILE" "${args[@]}"
 
       - name: Verify numbered release recovery
         id: numbered_recovery

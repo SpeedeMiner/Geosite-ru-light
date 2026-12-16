@@ -442,6 +442,8 @@ class PromotionValidationEnvironmentTest(unittest.TestCase):
                 ["bash", "tools/build_geosite_srs.sh"],
                 ["bash", "tools/build_geosite_mrs.sh"],
             ])
+            for args, *_ in production[-2:]:
+                self.assertEqual(args[2:], ["--delta", "./.promotion-delta", "--dat", "geosite_RU.dat"])
             for args, cwd, env, *rest in production:
                 self.assertEqual(env["GEOSITE_ROUTING_ASSERTIONS"],
                                  str(root / "tests/routing_assertions.yaml"), args)

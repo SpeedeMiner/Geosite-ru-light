@@ -316,6 +316,15 @@ cp "$5" "$4"
         self.build_fixture()
         verify_assets(self.out, ["geosite_BLOCK.srs", "geosite_RU.srs"])
 
+    def test_explicit_missing_delta_fails_before_archive_fetch(self):
+        script = Path(__file__).with_name("build_geosite_srs.sh")
+        run = subprocess.run(["bash", script, "--delta", self.root / "missing-delta",
+                              "--dat", self.dat, "--output-dir", self.out],
+                             capture_output=True, text=True, timeout=5)
+        self.assertNotEqual(run.returncode, 0)
+        self.assertIn("invalid geosite-delta executable", run.stderr)
+        self.assertFalse(self.out.exists())
+
     def test_incorrect_offline_archive_fails_before_extraction(self):
         import subprocess
         archive = self.root / "sing-box.tar.gz"
