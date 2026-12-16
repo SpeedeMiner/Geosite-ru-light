@@ -119,24 +119,15 @@ def verify_public(candidate=None):
 
 def seed(candidate=None):
     require_writer()
-    reviewed = read_lock()
     with tempfile.TemporaryDirectory(prefix="release-cas-seed-") as tmp:
         work = Path(tmp)
         lock_path = work / LOCK
         lock_path.parent.mkdir()
-        if candidate:
-            result = subprocess.run([locked_cli()[1], "reviewed-tree", "release-candidate-lock", candidate],
-                                    capture_output=True)
-            require(result.returncode == 0, result.stderr.decode().strip())
-            lock_path.write_bytes(result.stdout)
-        else:
-            lock_path.write_bytes(LOCK.read_bytes())
-        lock = read_lock(lock_path)
-        archive.validate_store_lock(lock)
-        def registry(data):
-            return {(r["name"], r["repository"], r["output"], r["asset"] is None)
-                    for r in data["sources"]}
-        require(registry(lock) == registry(reviewed), "candidate source registry changed")
+        result = subprocess.run([locked_cli()[1], "reviewed-tree", "release-seed-lock", LOCK, candidate or ""],
+                                capture_output=True)
+        require(result.returncode == 0, result.stderr.decode().strip())
+        lock_path.write_bytes(result.stdout)
+        lock = json.loads(result.stdout)
         previous = Path.cwd()
         try:
             os.chdir(work)

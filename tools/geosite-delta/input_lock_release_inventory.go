@@ -1,9 +1,11 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"strconv"
@@ -132,14 +134,63 @@ func releaseCandidateLock(candidate string, gh func(...string) ([]byte, error)) 
 		"repos/"+releaseCASRepo+"/contents/data/geosite-inputs.lock.json?ref="+candidate)
 }
 
-func releaseCandidateLockCommand(args []string) error {
-	if len(args) != 1 {
-		return fmt.Errorf("usage: geosite-delta reviewed-tree release-candidate-lock SHA")
+// Select the exact lock for a seed operation, without re-encoding its bytes.
+// Pins may change, but the reviewed source registry may not.
+func releaseSeedLock(reviewed []byte, candidate string, gh func(...string) ([]byte, error)) ([]byte, error) {
+	if err := validateInputLock(bytes.NewReader(reviewed)); err != nil {
+		return nil, err
+	}
+	base, err := storeJSON(reviewed)
+	if err != nil {
+		return nil, err
+	}
+	raw := reviewed
+	if candidate != "" {
+		raw, err = releaseCandidateLock(candidate, gh)
+		if err != nil {
+			return nil, err
+		}
+		if err := validateInputLock(bytes.NewReader(raw)); err != nil {
+			return nil, err
+		}
+	}
+	lock, err := storeJSON(raw)
+	if err != nil {
+		return nil, err
+	}
+	if err := validateStoreLock(lock); err != nil {
+		return nil, err
+	}
+	type sourceIdentity struct {
+		name, repository, output string
+		raw                      bool
+	}
+	registry := func(lock map[string]any) map[sourceIdentity]bool {
+		out := map[sourceIdentity]bool{}
+		for _, value := range lock["sources"].([]any) {
+			row := value.(map[string]any)
+			out[sourceIdentity{lockString(row, "name"), lockString(row, "repository"), lockString(row, "output"), row["asset"] == nil}] = true
+		}
+		return out
+	}
+	if !maps.Equal(registry(base), registry(lock)) {
+		return nil, fmt.Errorf("candidate source registry changed")
+	}
+	return raw, nil
+}
+
+func releaseSeedLockCommand(args []string) error {
+	if len(args) != 2 {
+		return fmt.Errorf("usage: geosite-delta reviewed-tree release-seed-lock REVIEWED_LOCK CANDIDATE_OR_EMPTY")
 	}
 	if err := requireReleaseCASWriter(os.Getenv); err != nil {
 		return err
 	}
-	raw, err := releaseCandidateLock(args[0], releaseCASGH)
+	reviewed, err := os.ReadFile(args[0])
+	if err != nil {
+		return err
+	}
+	raw, err := releaseSeedLock(reviewed, args[1], releaseCASGH)
 	if err != nil {
 		return err
 	}

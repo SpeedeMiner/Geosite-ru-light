@@ -1,8 +1,10 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
+	"os"
 	"reflect"
 	"strings"
 	"testing"
@@ -90,5 +92,76 @@ func TestReleaseInventoryWriterGuard(t *testing.T) {
 	t.Setenv("GITHUB_EVENT_NAME", "pull_request")
 	if _, err := releaseCASGH("api", "unused"); err == nil || !strings.Contains(err.Error(), "trusted main") {
 		t.Fatalf("unguarded invocation: %v", err)
+	}
+}
+
+func TestReleaseSeedLock(t *testing.T) {
+	reviewed, err := os.ReadFile("../../data/geosite-inputs.lock.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name string
+		edit func(map[string]any, []any, map[string]any)
+		want string
+	}{
+		{"unchanged", nil, ""},
+		{"reordered", func(_ map[string]any, rows []any, _ map[string]any) { rows[0], rows[1] = rows[1], rows[0] }, ""},
+		{"new-pin", func(_ map[string]any, _ []any, row map[string]any) {
+			rev := strings.Repeat("a", 40)
+			row["url"] = strings.ReplaceAll(lockString(row, "url"), lockString(row, "revision"), rev)
+			row["revision"] = rev
+		}, ""},
+		{"name", func(_ map[string]any, _ []any, row map[string]any) { row["name"] = "other" }, "candidate source registry changed"},
+		{"output", func(_ map[string]any, _ []any, row map[string]any) { row["output"] = "other.dat" }, "candidate source registry changed"},
+		{"repository", func(_ map[string]any, _ []any, row map[string]any) {
+			row["url"] = strings.ReplaceAll(lockString(row, "url"), lockString(row, "repository"), "other/repo")
+			row["repository"] = "other/repo"
+		}, "candidate source registry changed"},
+		{"transport-kind", func(_ map[string]any, _ []any, row map[string]any) {
+			row["asset"] = map[string]any{"id": 1, "size": row["size"], "digest": "sha256:" + lockString(row, "sha256"), "tag": "v1"}
+			row["url"] = "https://github.com/" + lockString(row, "repository") + "/releases/download/v1/geosite.dat"
+		}, "candidate source registry changed"},
+		{"missing-source", func(l map[string]any, rows []any, _ map[string]any) { l["sources"] = rows[1:] }, "candidate source registry changed"},
+		{"extra-field", func(l map[string]any, _ []any, _ map[string]any) { l["unexpected"] = "x" }, "unexpected lock fields"},
+		{"invalid-pin", func(_ map[string]any, _ []any, row map[string]any) { row["revision"] = "main" }, "invalid repository or revision"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			lock, err := storeJSON(reviewed)
+			if err != nil {
+				t.Fatal(err)
+			}
+			rows := lock["sources"].([]any)
+			if tc.edit != nil {
+				tc.edit(lock, rows, rows[0].(map[string]any))
+			}
+			raw, err := json.MarshalIndent(lock, "", "  ")
+			if err != nil {
+				t.Fatal(err)
+			}
+			raw = append(raw, '\r', '\n')
+			calls := 0
+			got, err := releaseSeedLock(reviewed, strings.Repeat("b", 40), func(...string) ([]byte, error) { calls++; return raw, nil })
+			if calls != 1 {
+				t.Fatalf("calls=%d", calls)
+			}
+			if tc.want == "" {
+				if err != nil || !bytes.Equal(got, raw) {
+					t.Fatalf("exact bytes not returned: %v", err)
+				}
+			} else if err == nil || !strings.Contains(err.Error(), tc.want) || got != nil {
+				t.Fatalf("want %q, got %v", tc.want, err)
+			}
+		})
+	}
+	noFetch := func(...string) ([]byte, error) { t.Fatal("unexpected fetch"); return nil, nil }
+	if got, err := releaseSeedLock(reviewed, "", noFetch); err != nil || !bytes.Equal(got, reviewed) {
+		t.Fatalf("main lock: %v", err)
+	}
+	if _, err := releaseSeedLock(reviewed, "main", noFetch); err == nil {
+		t.Fatal("accepted mutable ref")
+	}
+	if _, err := releaseSeedLock([]byte("invalid"), strings.Repeat("b", 40), noFetch); err == nil {
+		t.Fatal("accepted invalid main lock")
 	}
 }

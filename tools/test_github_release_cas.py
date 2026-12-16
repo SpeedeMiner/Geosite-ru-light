@@ -269,21 +269,31 @@ if sys.argv[1] == "api":
                 self.assertNotEqual(run("release-ensure").returncode, 0)
             with patch.dict(os.environ, GITHUB_EVENT_NAME="pull_request", FIXTURE_RELEASE_STATUS="404"):
                 self.assertNotEqual(run("release-ensure").returncode, 0)
-                self.assertNotEqual(run("release-candidate-lock", candidate).returncode, 0)
-            self.assertNotEqual(run("release-candidate-lock", "main").returncode, 0)
+                self.assertNotEqual(run("release-seed-lock", self.lock, candidate).returncode, 0)
+            self.assertNotEqual(run("release-seed-lock", self.lock, "main").returncode, 0)
+            result = run("release-seed-lock", self.lock, "")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(result.stdout, self.lock.read_bytes())
             self.assertEqual(calls(), [])
             with patch.dict(os.environ, FIXTURE_RELEASE_STATUS="404"):
                 self.assertEqual(run("release-ensure").returncode, 0)
             self.assertEqual(calls(), [["release", "create", cas.TAG, "--repo", cas.REPO,
                 "--target", "a" * 40, "--prerelease", "--latest=false", "--title", "Locked inputs CAS",
                 "--notes", "Service storage only. Not a GeoSite distribution release."]])
-            result = run("release-candidate-lock", candidate)
+            result = run("release-seed-lock", self.lock, candidate)
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual(result.stdout, raw)
             self.assertEqual(calls()[-1], ["api", "-H", "Accept: application/vnd.github.raw+json",
                 f"repos/{cas.REPO}/contents/{cas.LOCK}?ref={candidate}"])
+            changed = json.loads(raw)
+            changed["sources"][0]["name"] = "changed"
+            (self.root / "candidate.json").write_text(json.dumps(changed))
+            result = run("release-seed-lock", self.lock, candidate)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertEqual(result.stdout, b"")
+            self.assertIn(b"candidate source registry changed", result.stderr)
             with patch.dict(os.environ, FIXTURE_GH_FAIL="1", FIXTURE_RELEASE_STATUS="404"):
-                for args in (("release-ensure",), ("release-candidate-lock", candidate)):
+                for args in (("release-ensure",), ("release-seed-lock", self.lock, candidate)):
                     result = run(*args)
                     self.assertNotEqual(result.returncode, 0)
                     self.assertEqual(result.stdout, b"")
