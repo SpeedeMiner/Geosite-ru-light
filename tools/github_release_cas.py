@@ -12,8 +12,8 @@ import tempfile
 import zipfile
 
 from fetch_geosite_sources import curl, TransferError, public_http_status
-from locked_geosite_inputs import (LOCK, SnapshotMissing, check_snapshot, read_lock,
-                                   require, v2fly_row, offline_sources, prepare_reviewed)
+from locked_geosite_inputs import (LOCK, SnapshotMissing, read_lock,
+                                   require, v2fly_row, offline_sources, prepare_reviewed, locked_cli)
 import geosite_input_archive as archive
 
 REPO = "SpeedeMiner/Geosite-ru-light"
@@ -94,15 +94,6 @@ def fetch_manifest(name, dest, fetch=public_fetch):
     return dest.read_bytes()
 
 
-def fetch_object(entry, dest, row, fetch=public_fetch):
-    try:
-        fetch(object_name(entry), dest, entry["size"])
-    except TransferError as exc:
-        check_snapshot(row, False, "http_404" if exc.status == 404 else "network_failure",
-                       "Release CAS referenced object unavailable")
-    archive.verified_object(dest, entry["size"], entry["sha256"], row)
-
-
 def unpack_tree(pack, stage):
     # Bound expansion and reject duplicate entries, traversal and symlinks.
     names = set()
@@ -131,29 +122,11 @@ def unpack_tree(pack, stage):
                 require(remaining == 0, "truncated Release CAS tree entry")
 
 
-def restore_release(output, lock_path=LOCK, *, fetch=public_fetch):
-    require(not os.path.lexists(output), "Release CAS destination already exists")
-    lock = read_lock(lock_path)
-    with tempfile.TemporaryDirectory(prefix=".release-cas-", dir=output.parent) as tmp:
-        work = Path(tmp)
-        name = manifest_name(lock_path)
-        m = parse_manifest(fetch_manifest(name, work / "manifest", fetch), name, lock_path)
-        stage = work / "snapshot"
-        (stage / "inputs").mkdir(parents=True)
-        (stage / LOCK.name).write_bytes(lock_path.read_bytes())
-        for row in lock["sources"]:
-            dest = stage / "inputs" / row["output"]
-            fetch_object(m["sources"][row["output"]], dest, row, fetch)
-            archive.screen_credentials(dest, row)
-        tree_row = v2fly_row(lock)
-        pack = work / "tree.zip"
-        fetch_object(m["tree"], pack, tree_row, fetch)
-        unpack_tree(pack, stage)
-        archive.verify_restored(stage, lock_path)
-        for path in archive.data_paths(stage / "domain-list-community").values():
-            archive.screen_credentials(path, tree_row)
-        require(not os.path.lexists(output), "Release CAS destination already exists")
-        stage.rename(output)
+def restore_release(output, lock_path=LOCK):
+    raw = lock_path.read_bytes()
+    result = subprocess.run([locked_cli()[1], "reviewed-tree", "restore-release", output],
+                            input=raw, capture_output=True)
+    archive.checked_snapshot_result(result, raw)
 
 
 def require_writer(env=None):

@@ -1,6 +1,7 @@
 """Isolated transport tests; no credentials or real GitHub requests."""
 import hashlib
 import json
+import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -9,7 +10,6 @@ import zipfile
 
 import github_release_cas as cas
 import geosite_input_archive as archive
-from fetch_geosite_sources import TransferError
 from locked_geosite_inputs import SnapshotMissing, SnapshotIntegrityError
 
 
@@ -43,14 +43,49 @@ class ReleaseCASTests(unittest.TestCase):
         self.assets = {self.name: cas.canonical(self.manifest),
                        cas.object_name(entry): raw, cas.object_name(self.tree_entry): pack.read_bytes()}
         self.dest = self.root / "restored"
+        # Exercise the real Go CLI and curl argument contract, without network.
+        self.public_assets = self.root / "public-assets"
+        self.public_assets.mkdir()
+        bin_dir = self.root / "bin"
+        bin_dir.mkdir()
+        curl = bin_dir / "curl"
+        curl.write_text("""#!/usr/bin/env python3
+import os
+from pathlib import Path
+import sys
+args = sys.argv[1:]
+assert args[0] == "-q"
+assert args[args.index("--proto") + 1] == "=https"
+assert args[args.index("--proto-redir") + 1] == "=https"
+assert "--header" not in args and "-H" not in args
+prefix = "https://github.com/SpeedeMiner/Geosite-ru-light/releases/download/locked-inputs-cas/"
+assert args[-1].startswith(prefix)
+name = args[-1].removeprefix(prefix)
+assert name == Path(name).name
+status = os.getenv("FIXTURE_CAS_STATUS")
+source = Path(os.environ["FIXTURE_CAS_ASSETS"]) / name
+if status or not source.is_file():
+    print(status or "404", end="")
+    sys.exit(22)
+Path(args[args.index("-o") + 1]).write_bytes(source.read_bytes())
+print("200", end="")
+""")
+        curl.chmod(0o755)
+        env = patch.dict(os.environ, PATH=str(bin_dir) + os.pathsep + os.environ["PATH"],
+                         FIXTURE_CAS_ASSETS=str(self.public_assets), GH_TOKEN="fixture-not-used")
+        env.start()
+        self.addCleanup(env.stop)
+        self.sync_assets()
 
-    def fetch(self, name, dest, limit):
-        if name not in self.assets:
-            raise TransferError(22, 404)
-        dest.write_bytes(self.assets[name])
+    def sync_assets(self):
+        for path in self.public_assets.iterdir():
+            path.unlink()
+        for name, raw in self.assets.items():
+            (self.public_assets / name).write_bytes(raw)
 
     def restore(self):
-        cas.restore_release(self.dest, self.lock, fetch=self.fetch)
+        self.sync_assets()
+        cas.restore_release(self.dest, self.lock)
 
     def test_public_read_exact_source_and_tree(self):
         self.restore()
@@ -106,7 +141,6 @@ class ReleaseCASTests(unittest.TestCase):
             gh.assert_not_called()
 
     def test_resolver_requires_release_readback_and_rejects_corruption(self):
-        import os
         from locked_geosite_inputs import prepare_reviewed, offline_sources
         lockdir = self.root / "data"
         lockdir.mkdir()
@@ -124,21 +158,20 @@ class ReleaseCASTests(unittest.TestCase):
             with patch.object(cas, "restore_release", side_effect=error), self.assertRaises(type(error)):
                 prepare_reviewed(lock, offline_sources(lock), release=True,
                                  require_durable=durable, checkout=no_upstream)
-        real_restore = cas.restore_release
-        with patch.object(cas, "restore_release", side_effect=lambda dest: real_restore(dest, self.lock, fetch=self.fetch)):
-            prepare_reviewed(lock, offline_sources(lock), release=True, require_durable=True,
-                             checkout=no_upstream)
+        prepare_reviewed(lock, offline_sources(lock), release=True, require_durable=True,
+                         checkout=no_upstream)
         self.assertEqual(Path("input.txt").read_bytes(), b"full:example.test\n")
 
     def test_manifest_network_error_does_not_fall_back(self):
-        def unavailable(*args):
-            raise TransferError(22, 503)
-        with self.assertRaisesRegex(ValueError, "transport failure"):
-            cas.restore_release(self.dest, self.lock, fetch=unavailable)
+        with patch.dict(os.environ, FIXTURE_CAS_STATUS="503"), \
+             self.assertRaisesRegex(ValueError, "transport failure"):
+            self.restore()
         self.assertFalse(self.dest.exists())
 
     def test_manifest_last_dedup_and_capacity(self):
         self.restore()
+        for path in self.public_assets.iterdir():
+            path.unlink()
         uploaded = {}
         calls = []
         def gh(*args):
@@ -146,15 +179,13 @@ class ReleaseCASTests(unittest.TestCase):
             path = Path(args[3])
             self.assertNotIn(path.name, uploaded)
             uploaded[path.name] = path.read_bytes()
+            (self.public_assets / path.name).write_bytes(uploaded[path.name])
             calls.append(path.name)
         def fetch(name, dest, limit):
             dest.write_bytes(uploaded[name])
-        real_restore = cas.restore_release
-        def restore(dest, lock_path):
-            real_restore(dest, lock_path, fetch=fetch)
         with patch.object(cas,"require_writer"), patch.object(cas,"public_http_status",return_value=200), \
              patch.object(cas,"release_inventory",return_value={}), patch.object(cas,"gh",side_effect=gh), \
-             patch.object(cas,"public_fetch",side_effect=fetch), patch.object(cas,"restore_release",side_effect=restore):
+             patch.object(cas,"public_fetch",side_effect=fetch):
             with patch.object(cas,"MAX_TOTAL",1), self.assertRaisesRegex(ValueError,"capacity"):
                 cas.upload_snapshot(self.dest,self.lock)
             self.assertEqual(calls,[])

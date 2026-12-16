@@ -1,0 +1,292 @@
+package main
+
+import (
+	"archive/zip"
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"reflect"
+	"regexp"
+	"strings"
+)
+
+const releaseCASURL = "https://github.com/SpeedeMiner/Geosite-ru-light/releases/download/locked-inputs-cas/"
+const releaseCASMaxPack = reviewedTreeMaxBytes + 2*1024*1024
+
+var releaseCASOutput = regexp.MustCompile(`^[a-z0-9][a-z0-9.-]+\.(dat|txt)$`)
+
+func releaseCASIdentity(value any, limit int64) (storeEntry, error) {
+	row, _ := value.(map[string]any)
+	size := lockInt(row, "size")
+	sha := lockString(row, "sha256")
+	if !storeFields(row, "size", "sha256") || size <= 0 || size > limit || !liveSHA.MatchString(sha) {
+		return storeEntry{}, fmt.Errorf("invalid Release CAS object identity")
+	}
+	return storeEntry{sha: sha, size: size}, nil
+}
+
+func parseReleaseCASManifest(raw, lockRaw []byte, lock map[string]any) (storeEntry, error) {
+	m, err := storeJSON(raw)
+	if err != nil {
+		return storeEntry{}, err
+	}
+	var canonical bytes.Buffer
+	enc := json.NewEncoder(&canonical)
+	enc.SetEscapeHTML(false)
+	enc.SetIndent("", "  ")
+	if err := enc.Encode(m); err != nil {
+		return storeEntry{}, err
+	}
+	if !storeFields(m, "schema", "lock_sha256", "sources", "tree") || lockInt(m, "schema") != 1 || lockString(m, "lock_sha256") != fingerprintSHA(lockRaw) || !bytes.Equal(canonical.Bytes(), raw) {
+		return storeEntry{}, fmt.Errorf("invalid Release CAS manifest")
+	}
+	rows, ok := m["sources"].(map[string]any)
+	if !ok || len(rows) == 0 || len(rows) > 64 {
+		return storeEntry{}, fmt.Errorf("invalid Release CAS inventory")
+	}
+	var total int64
+	for name, value := range rows {
+		if !releaseCASOutput.MatchString(name) {
+			return storeEntry{}, fmt.Errorf("invalid Release CAS output")
+		}
+		entry, err := releaseCASIdentity(value, liveMaxBytes)
+		if err != nil {
+			return storeEntry{}, err
+		}
+		total += entry.size
+	}
+	if total > 256*1024*1024 {
+		return storeEntry{}, fmt.Errorf("oversized Release CAS payload inventory")
+	}
+	tree, err := releaseCASIdentity(m["tree"], releaseCASMaxPack)
+	if err != nil {
+		return storeEntry{}, err
+	}
+	if err := validateStoreLock(lock); err != nil {
+		return storeEntry{}, err
+	}
+	expected := map[string]any{}
+	for _, value := range lock["sources"].([]any) {
+		row := value.(map[string]any)
+		expected[lockString(row, "output")] = map[string]any{"size": row["size"], "sha256": row["sha256"]}
+	}
+	if !reflect.DeepEqual(rows, expected) {
+		return storeEntry{}, fmt.Errorf("Release CAS source identity mismatch")
+	}
+	return tree, nil
+}
+
+func fetchReleaseCASObject(entry storeEntry, dest string, download func(string, string, int64) error) error {
+	if err := download(releaseCASURL+"sha256-"+entry.sha, dest, entry.size); err != nil {
+		var transfer liveTransferError
+		if !errors.As(err, &transfer) {
+			return err
+		}
+		reason := "network_failure"
+		if transfer.status == 404 {
+			reason = "http_404"
+		}
+		return snapshotError(entry.source, reason, "Release CAS referenced object unavailable")
+	}
+	info, err := os.Lstat(dest)
+	if err != nil || !info.Mode().IsRegular() {
+		return snapshotError(entry.source, "archive_invalid", "missing durable object: "+entry.sha)
+	}
+	if info.Size() != entry.size {
+		return snapshotError(entry.source, "checksum_mismatch", "durable object size mismatch: "+entry.sha)
+	}
+	sha, err := liveHash(dest)
+	if err != nil {
+		return err
+	}
+	if sha != entry.sha {
+		return snapshotError(entry.source, "checksum_mismatch", "durable object SHA-256 mismatch: "+entry.sha)
+	}
+	return nil
+}
+
+func unpackReleaseCASTree(pack, stage string) error {
+	z, err := zip.OpenReader(pack)
+	if err != nil {
+		return err
+	}
+	defer z.Close()
+	names := map[string]bool{}
+	var total uint64
+	for _, f := range z.File {
+		name := f.Name
+		base := strings.TrimPrefix(name, storeTreePrefix+"data/")
+		if names[name] || f.Flags&(1|1<<5|1<<6) != 0 || f.ExternalAttrs>>16&0170000 != 0100000 || (name != storeTreePrefix+"LICENSE" && (!strings.HasPrefix(name, storeTreePrefix+"data/") || !fingerprintDataName.MatchString(base) || base == "." || base == "..")) {
+			return fmt.Errorf("invalid Release CAS tree entry")
+		}
+		names[name] = true
+		if len(names) > 4096 || f.UncompressedSize64 > uint64(reviewedTreeMaxBytes)-total {
+			return fmt.Errorf("oversized Release CAS tree")
+		}
+		total += f.UncompressedSize64
+		target := filepath.Join(stage, name)
+		if err := os.MkdirAll(filepath.Dir(target), 0755); err != nil {
+			return err
+		}
+		if err := unpackReleaseCASFile(f, target); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func unpackReleaseCASFile(f *zip.File, target string) error {
+	src, err := f.Open()
+	if err != nil {
+		return err
+	}
+	defer src.Close()
+	dst, err := os.OpenFile(target, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0644)
+	if err != nil {
+		return err
+	}
+	size := int64(f.UncompressedSize64)
+	n, copyErr := io.Copy(dst, io.LimitReader(src, size+1))
+	closeErr := dst.Close()
+	if copyErr != nil {
+		return copyErr
+	}
+	if closeErr != nil {
+		return closeErr
+	}
+	if n > size {
+		return fmt.Errorf("Release CAS tree entry exceeds size")
+	}
+	if n != size {
+		return fmt.Errorf("truncated Release CAS tree entry")
+	}
+	return nil
+}
+
+func restoreReviewedRelease(output string, raw []byte, download func(string, string, int64) error) error {
+	absent := func() error {
+		if _, err := os.Lstat(output); err == nil {
+			return fmt.Errorf("Release CAS destination already exists")
+		} else if !os.IsNotExist(err) {
+			return err
+		}
+		return nil
+	}
+	if err := absent(); err != nil {
+		return err
+	}
+	if err := validateInputLock(bytes.NewReader(raw)); err != nil {
+		return err
+	}
+	lock, err := storeJSON(raw)
+	if err != nil {
+		return err
+	}
+	work, err := os.MkdirTemp(filepath.Dir(output), ".release-cas-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(work)
+	manifestPath := filepath.Join(work, "manifest")
+	if err := download(releaseCASURL+"lock-"+fingerprintSHA(raw)+".json", manifestPath, storeMaxManifest); err != nil {
+		var transfer liveTransferError
+		if !errors.As(err, &transfer) {
+			return err
+		}
+		if transfer.status == 404 {
+			return storeMissing("Release CAS exact-lock manifest missing")
+		}
+		return fmt.Errorf("Release CAS manifest transport failure")
+	}
+	info, err := os.Lstat(manifestPath)
+	if err != nil || !info.Mode().IsRegular() || info.Size() <= 0 || info.Size() > storeMaxManifest {
+		return fmt.Errorf("invalid Release CAS manifest size")
+	}
+	f, err := os.Open(manifestPath)
+	if err != nil {
+		return err
+	}
+	manifestRaw, err := io.ReadAll(io.LimitReader(f, storeMaxManifest+1))
+	closeErr := f.Close()
+	if err != nil {
+		return err
+	}
+	if closeErr != nil {
+		return closeErr
+	}
+	if len(manifestRaw) > storeMaxManifest {
+		return fmt.Errorf("invalid Release CAS manifest size")
+	}
+	tree, err := parseReleaseCASManifest(manifestRaw, raw, lock)
+	if err != nil {
+		return err
+	}
+	stage := filepath.Join(work, "snapshot")
+	if err := os.MkdirAll(filepath.Join(stage, "inputs"), 0755); err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(stage, "geosite-inputs.lock.json"), raw, 0644); err != nil {
+		return err
+	}
+	for _, value := range lock["sources"].([]any) {
+		row := value.(map[string]any)
+		entry := storeEntry{source: lockString(row, "name"), sha: lockString(row, "sha256"), size: lockInt(row, "size")}
+		dest := filepath.Join(stage, "inputs", lockString(row, "output"))
+		if err := fetchReleaseCASObject(entry, dest, download); err != nil {
+			return err
+		}
+		if err := screenStoreObject(dest, entry.source); err != nil {
+			return err
+		}
+	}
+	pack := filepath.Join(work, "tree.zip")
+	if err := fetchReleaseCASObject(tree, pack, download); err != nil {
+		return err
+	}
+	if err := unpackReleaseCASTree(pack, stage); err != nil {
+		return err
+	}
+	if err := verifyReviewedSnapshot(stage, raw); err != nil {
+		return err
+	}
+	root := filepath.Join(stage, "domain-list-community")
+	paths, err := reviewedTreePaths(root)
+	if err != nil {
+		return err
+	}
+	for _, name := range paths {
+		if err := screenStoreObject(filepath.Join(root, name), ""); err != nil {
+			return err
+		}
+	}
+	if err := absent(); err != nil {
+		return err
+	}
+	return os.Rename(stage, output)
+}
+
+func reviewedReleaseCommand(args []string) error {
+	if len(args) != 1 {
+		return fmt.Errorf("usage: geosite-delta reviewed-tree restore-release DESTINATION < lock.json")
+	}
+	raw, err := io.ReadAll(os.Stdin)
+	if err != nil {
+		return err
+	}
+	err = restoreReviewedRelease(args[0], raw, liveCurlLimit)
+	switch failure := err.(type) {
+	case storeMissing:
+		if e := json.NewEncoder(os.Stdout).Encode(snapshotFailure{"", "snapshot_missing", failure.Error()}); e != nil {
+			return e
+		}
+	case *snapshotFailure:
+		if e := json.NewEncoder(os.Stdout).Encode(failure); e != nil {
+			return e
+		}
+	}
+	return err
+}
