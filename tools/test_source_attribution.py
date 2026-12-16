@@ -37,6 +37,7 @@ class AttributionTest(unittest.TestCase):
         from fetch_geosite_sources import Source
         from locked_geosite_inputs import locked_cli
         _, binary = locked_cli()
+        lock=json.loads((Path(__file__).resolve().parents[1]/"data/geosite-inputs.lock.json").read_text())
 
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp)
@@ -52,6 +53,14 @@ class AttributionTest(unittest.TestCase):
                 manifest="".join(name+"|category-ru\n" for name in audit.DAT_NAMES[1:] if name!="digne")
                 files["CATEGORY_FILE"].write_text(manifest)
                 (root/"v2fly-corporate-extra-domains.txt").write_text("fixture\n")
+                tree=root/"domain-list-community"
+                (tree/"data").mkdir(parents=True)
+                (tree/"LICENSE").write_text("fixture license\n")
+                (tree/"data/category-ru").write_text("example.org\n")
+                tree_digest=subprocess.check_output([binary,"reviewed-tree","digest",tree],text=True).strip()
+                lock["domain_list_community"].update(revision="a"*40,archive_tree_sha256=tree_digest)
+                (root/"data").mkdir()
+                (root/"data/geosite-inputs.lock.json").write_text(json.dumps(lock))
                 baseline=root/"baseline.dat"
                 parts=[site(name, [(3, "example.org", b"")] +
                             ([(3,"second.example.org",b""),(3,"third.example.org",b"")] if name=="RU" else []))
@@ -123,9 +132,13 @@ printf '%s' "$name" > "$report"
                     with patch.dict(os.environ,{"FAKE_MODE":mode}):
                         return audit.run(filter_bin,delta,baseline,"locked",workers=2,**kwargs)
                 with patch.dict(os.environ,{k:str(v) for k,v in files.items()}), \
-                        patch.object(audit,"sources",return_value=inputs), \
-                        patch.object(audit,"reviewed_tree_revision",return_value="a"*40):
-                    result=evaluate(compare_sequential=True)
+                        patch.object(audit,"sources",return_value=inputs):
+                    report=root/"report.json"
+                    result=evaluate(compare_sequential=True,report=report)
+                    self.assertEqual(result["v2fly_revision"],"a"*40)
+                    for row in result["rows"]:
+                        self.assertEqual(row["unique_loss_pct"],round(100*row["ru_lost"]/result["ru_rules"],4))
+                    self.assertEqual(report.read_bytes(),(json.dumps(result,indent=2,sort_keys=True)+"\n").encode())
                     self.assertEqual([r["source"] for r in result["rows"]],list(audit.NAMES))
                     self.assertEqual(len(list(seen.iterdir())),2*len(audit.NAMES))
                     self.assertTrue(next(r for r in result["rows"] if r["source"]=="digne")["dat_identical"])
@@ -162,6 +175,11 @@ exit 1
                                            ("gate-fail","unexpected independent gate failure")):
                             with self.subTest(mode=mode),self.assertRaisesRegex(ValueError,error):
                                 evaluate(mode,delta=fake_delta)
+                    (tree/"data/category-ru").write_text("changed\n")
+                    before=report.read_bytes()
+                    with self.assertRaisesRegex(ValueError,"v2fly data archive fingerprint mismatch"):
+                        evaluate(report=report)
+                    self.assertEqual(report.read_bytes(),before)
                     with patch.object(audit,"sources",return_value=inputs[:-1]):
                         with self.assertRaisesRegex(ValueError,"unrecognized production source inventory"):
                             evaluate()

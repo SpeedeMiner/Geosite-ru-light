@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -271,9 +272,72 @@ func attributionBatchCommand(output string) error {
 	if err != nil {
 		return err
 	}
-	data, err := json.Marshal(result)
+	revision, err := attributionRevision(config.Mode, "domain-list-community", "data/geosite-inputs.lock.json")
+	if err != nil {
+		return err
+	}
+	data, err := attributionReport(result, revision)
 	if err != nil {
 		return err
 	}
 	return os.WriteFile(output, data, 0600)
+}
+
+// Preserve the legacy archived-tree check and report the actual checkout HEAD
+// for live or checked-out inputs. Do not substitute a lock revision for HEAD.
+func attributionRevision(mode, tree, lockPath string) (string, error) {
+	_, err := os.Stat(filepath.Join(tree, ".git"))
+	if mode == "locked" && os.IsNotExist(err) {
+		raw, err := os.ReadFile(lockPath)
+		if err != nil {
+			return "", err
+		}
+		if err := validateInputLock(bytes.NewReader(raw)); err != nil {
+			return "", err
+		}
+		lock, err := storeJSON(raw)
+		if err != nil {
+			return "", err
+		}
+		pin := lock["domain_list_community"].(map[string]any)
+		digest, err := fingerprintDataTree(tree)
+		if err != nil {
+			return "", fmt.Errorf("invalid v2fly archive tree: %w", err)
+		}
+		if digest != lockString(pin, "archive_tree_sha256") {
+			return "", fmt.Errorf("v2fly data archive fingerprint mismatch")
+		}
+		return lockString(pin, "revision"), nil
+	}
+	head, err := attributionGit("-C", tree, "rev-parse", "HEAD")
+	return strings.TrimSpace(head), err
+}
+
+// Python round(..., 4) rounds the binary64 quotient to four decimal places.
+// Keep the same decimal representation, including .0 for whole percentages.
+func attributionPercent(lost, total int) json.Number {
+	value := float64(100*lost) / float64(total)
+	decimal := strings.TrimRight(strconv.FormatFloat(value, 'f', 4, 64), "0")
+	if strings.HasSuffix(decimal, ".") {
+		decimal += "0"
+	}
+	return json.Number(decimal)
+}
+
+func attributionReport(result map[string]any, revision string) ([]byte, error) {
+	result["v2fly_revision"] = revision
+	total := result["ru_rules"].(int)
+	for _, row := range result["rows"].([]map[string]any) {
+		row["unique_loss_pct"] = attributionPercent(row["ru_lost"].(int), total)
+	}
+	compact, err := fingerprintJSON(result)
+	if err != nil {
+		return nil, err
+	}
+	var pretty bytes.Buffer
+	if err := json.Indent(&pretty, compact, "", "  "); err != nil {
+		return nil, err
+	}
+	pretty.WriteByte('\n')
+	return pretty.Bytes(), nil
 }

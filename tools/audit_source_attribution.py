@@ -12,14 +12,13 @@ import subprocess
 import tempfile
 
 from fetch_geosite_sources import sources
-from locked_geosite_inputs import reviewed_tree_revision
 
 DAT_NAMES=("runetfreedom","hydra","grimbird","mvrvntn","yularzhi","kirill","digne")
 TEXT_NAMES=("davoyan","w1zardz","kyoresuas")
 NAMES=DAT_NAMES+TEXT_NAMES+("v2fly","local")
 
 
-def run(filter_bin,delta_bin,baseline,mode,*,workers=2,compare_sequential=False,reuse=True):
+def run(filter_bin,delta_bin,baseline,mode,*,workers=2,compare_sequential=False,reuse=True,report=None):
     if type(workers) is not int or not 1 <= workers <= 4:
         raise ValueError('attribution workers must be in 1..4')
     config=dict(Filter=str(filter_bin.resolve()), Delta=str(delta_bin.resolve()),
@@ -37,13 +36,11 @@ def run(filter_bin,delta_bin,baseline,mode,*,workers=2,compare_sequential=False,
                             input=json.dumps(config),text=True,stderr=subprocess.PIPE)
         if proc.returncode:
             raise ValueError(proc.stderr.strip())
-        result=json.loads(output.read_text())
-    # Keep the legacy JSON representation and rounding exactly until all report
-    # consumers migrate. Revision still uses the shared reviewed-tree adapter.
-    result["v2fly_revision"]=reviewed_tree_revision(mode)
-    for row in result["rows"]:
-        row["unique_loss_pct"]=round(100*row["ru_lost"]/result["ru_rules"],4)
-    return result
+        raw=output.read_bytes()
+        result=json.loads(raw)
+        if report is not None:
+            report.write_bytes(raw)
+        return result
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
@@ -56,9 +53,8 @@ def main():
     p.add_argument("--compare-sequential",action="store_true")
     p.add_argument("--no-reuse",action="store_true")
     a=p.parse_args()
-    result=run(a.filter.resolve(),a.delta.resolve(),a.baseline.resolve(),a.mode,
-               workers=a.workers,compare_sequential=a.compare_sequential,reuse=not a.no_reuse)
-    a.output.write_text(json.dumps(result,indent=2,sort_keys=True)+"\n")
+    run(a.filter.resolve(),a.delta.resolve(),a.baseline.resolve(),a.mode,
+        workers=a.workers,compare_sequential=a.compare_sequential,reuse=not a.no_reuse,report=a.output)
 
 if __name__=="__main__":
     main()
