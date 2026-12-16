@@ -7,16 +7,11 @@ from locked_geosite_inputs import locked_cli
 DATA = Path("domain-list-community/data")
 output = Path(os.environ["CATEGORY_FILE"])
 
-# Keep Python normalization of dynamic filenames and suffixes until IDNA and
-# Unicode case mapping are proven equivalent. Go owns the category inventory.
-roots = [path.name.strip().lower() for path in sorted(DATA.iterdir())
-         if path.is_file() and not path.name.startswith(".") and path.name.lower().endswith("-ru")]
-
 # Reuse the caller's built delta when available; the standalone CLI uses the
 # existing local compatibility compiler. Keep Python's IDNA 2003 normalization
 # until a byte-equivalent replacement is proven.
 binary = os.environ.get("GEOSITE_CATEGORY_DELTA") or locked_cli()[1]
-result = subprocess.run([binary, "category-graph", "manifest", DATA], input=json.dumps(roots),
+result = subprocess.run([binary, "category-graph", "manifest-auto", DATA],
                         text=True, capture_output=True)
 if result.returncode:
     raise SystemExit(result.stderr.strip())

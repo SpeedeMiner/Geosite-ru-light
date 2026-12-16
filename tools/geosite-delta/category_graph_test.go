@@ -134,3 +134,28 @@ func TestWriteCategoryManifest(t *testing.T) {
 		}
 	}
 }
+
+func TestCategoryDynamicRoots(t *testing.T) {
+	root := t.TempDir()
+	for _, name := range []string{"extra-ru", "EXTRA-RU", " .hidden-ru", ".hidden-ru", "edge-ru ", "\u001cTrim-RU", "İ-RU", "ΟΣ-RU", "ordinary"} {
+		if err := os.WriteFile(filepath.Join(root, name), nil, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Mkdir(filepath.Join(root, "directory-ru"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	for name, target := range map[string]string{"alias-ru": "ordinary", "broken-ru": "missing", "loop-ru": "loop-ru", "dirlink-ru": "directory-ru"} {
+		if err := os.Symlink(target, filepath.Join(root, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := categoryDynamicRoots(root)
+	want := []string{"trim-ru", ".hidden-ru", "extra-ru", "alias-ru", "extra-ru", "i\u0307-ru", "ος-ru"}
+	if err != nil || !reflect.DeepEqual(got, want) {
+		t.Fatalf("roots: %q, want %q, err %v", got, want, err)
+	}
+	if _, err := categoryDynamicRoots(filepath.Join(root, "missing")); err == nil {
+		t.Fatal("missing data directory accepted")
+	}
+}

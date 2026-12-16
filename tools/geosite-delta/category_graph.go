@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -10,8 +11,12 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"syscall"
 	"unicode"
 	"unicode/utf8"
+
+	"golang.org/x/text/cases"
+	"golang.org/x/text/language"
 )
 
 var categoryTarget = regexp.MustCompile(`^[A-Za-z0-9_.!+-]+$`)
@@ -94,7 +99,7 @@ func categoryGraph(data string, roots []string) (categoryGraphResult, error) {
 			return nil
 		}
 		seen[name] = true
-		// Root names are normalized by the compatibility CLI. Include names
+		// Root names are normalized before traversal. Include names
 		// are restricted to the legacy ASCII grammar before reaching here.
 		if filepath.Base(name) != name {
 			return fmt.Errorf("invalid v2fly category name %q", name)
@@ -143,7 +148,49 @@ func categoryGraph(data string, roots []string) (categoryGraphResult, error) {
 	return result, nil
 }
 
+// Discover the same dynamic roots as the legacy Python Path.iterdir/is_file
+// scan. Test the original name before trimming and follow file symlinks.
+func categoryDynamicRoots(data string) ([]string, error) {
+	entries, err := os.ReadDir(data)
+	if err != nil {
+		return nil, err
+	}
+	roots := []string{}
+	lower := cases.Lower(language.Und)
+	for _, entry := range entries {
+		name := entry.Name()
+		info, err := os.Stat(filepath.Join(data, name))
+		if os.IsNotExist(err) || errors.Is(err, syscall.ENOTDIR) || errors.Is(err, syscall.ELOOP) || errors.Is(err, syscall.EBADF) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		if !info.Mode().IsRegular() || strings.HasPrefix(name, ".") {
+			continue
+		}
+		// The old JSON handoff replaces surrogate-escaped filename bytes
+		// with RuneError; valid UTF-8 keeps its original code points.
+		name = string([]rune(name))
+		if strings.HasSuffix(lower.String(name), "-ru") {
+			roots = append(roots, lower.String(strings.TrimFunc(name, categorySpace)))
+		}
+	}
+	return roots, nil
+}
+
 func categoryGraphCommand(args []string) error {
+	if len(args) == 2 && args[0] == "manifest-auto" {
+		roots, err := categoryDynamicRoots(args[1])
+		if err != nil {
+			return err
+		}
+		result, err := categoryManifest(args[1], roots)
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(os.Stdout).Encode(result)
+	}
 	if len(args) == 3 && args[0] == "write" {
 		var graph categoryManifestResult
 		if err := json.NewDecoder(os.Stdin).Decode(&graph); err != nil {
@@ -178,7 +225,7 @@ func categoryGraphCommand(args []string) error {
 }
 
 // categoryManifest owns the fixed category inventory and keeps the legacy
-// ordering. Dynamic -ru roots are normalized by the compatibility adapter.
+// ordering. Dynamic -ru roots are normalized before calling categoryManifest.
 var optionalRUCategories = strings.Fields("2gis aviasales autoru avito dzen kinopoisk mailru mailru-group max mosmetro mts ok okko ozon rutube sokolov wildberries wb wink x5 yandex beget carrotquest cdek comssone drweb envybox habr gismeteo group-ib headhunter ideco-ru kaspersky kontur mindbox myoffice-ru netcraze nic-ru positive-technologies regru selectel servicepipe skyeng smena tilda timeweb ucoz whoosh megafon mts-ru rostelecom t2-ru vk sberbank tinkoff alfabank vtb gazprombank")
 
 var externalRUCategories = map[string]string{
