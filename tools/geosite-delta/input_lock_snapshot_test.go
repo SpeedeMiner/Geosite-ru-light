@@ -45,6 +45,7 @@ func TestReviewedSnapshot(t *testing.T) {
 			write(payload, "abc")
 			write(filepath.Join(tree, "LICENSE"), "license")
 			write(filepath.Join(tree, "data", "example"), "example.test")
+			write(filepath.Join(tree, "ignored.txt"), "not part of reviewed tree")
 			digest, err := fingerprintDataTree(tree)
 			must(err)
 			rev := strings.Repeat("a", 40)
@@ -77,11 +78,30 @@ func TestReviewedSnapshot(t *testing.T) {
 				must(os.RemoveAll(snapshot))
 			}
 			err = verifyReviewedSnapshot(snapshot, raw)
+			staged := filepath.Join(root, "staged")
+			stageErr := stageReviewedSnapshot(snapshot, staged, raw)
+			if (err == nil) != (stageErr == nil) || (err != nil && err.Error() != stageErr.Error()) {
+				t.Fatalf("verification/staging mismatch: %v / %v", err, stageErr)
+			}
 			if tc.message == "" {
 				if err != nil {
 					t.Fatal(err)
 				}
+				stagedDigest, err := fingerprintDataTree(staged)
+				must(err)
+				if stagedDigest != digest {
+					t.Fatal("staged tree digest differs")
+				}
+				if _, err := os.Lstat(filepath.Join(staged, "ignored.txt")); !os.IsNotExist(err) {
+					t.Fatal("unreviewed root file copied")
+				}
+				if err := stageReviewedSnapshot(snapshot, staged, raw); err == nil {
+					t.Fatal("overwrote existing stage")
+				}
 				return
+			}
+			if _, statErr := os.Lstat(staged); !os.IsNotExist(statErr) {
+				t.Fatalf("invalid snapshot left a stage: %v", statErr)
 			}
 			if err == nil || !strings.Contains(err.Error(), tc.message) {
 				t.Fatalf("wanted %q, got %v", tc.message, err)

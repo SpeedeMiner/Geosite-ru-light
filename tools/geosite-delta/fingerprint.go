@@ -76,6 +76,8 @@ func fingerprintFile(path string) (map[string]any, error) {
 	return map[string]any{"size": n, "sha256": fmt.Sprintf("%x", h.Sum(nil))}, nil
 }
 
+const reviewedTreeMaxBytes = 16 * 1024 * 1024
+
 var fingerprintDataName = regexp.MustCompile(`^[a-zA-Z0-9_!.-]+$`)
 
 // Reviewed v2fly inventory is shared by fingerprint observation and archive consumers.
@@ -123,7 +125,7 @@ func fingerprintDataTree(tree string) (string, error) {
 			return "", err
 		}
 		total += info.Size()
-		if !info.Mode().IsRegular() || total > 16*1024*1024 {
+		if !info.Mode().IsRegular() || total > reviewedTreeMaxBytes {
 			return "", fmt.Errorf("invalid or oversized v2fly data")
 		}
 		// Bound the actual read as well as the declared file size.
@@ -174,6 +176,9 @@ func verifyReviewedCheckout(tree, revision string) error {
 }
 
 func reviewedTreeCommand(args []string) error {
+	if len(args) > 0 && args[0] == "fetch" {
+		return reviewedCheckoutCommand(args[1:])
+	}
 	if len(args) > 0 && args[0] == "snapshot" {
 		return reviewedSnapshotCommand(args[1:])
 	}
@@ -197,7 +202,7 @@ func reviewedTreeCommand(args []string) error {
 			return json.NewEncoder(os.Stdout).Encode(names)
 		}
 	}
-	return fmt.Errorf("usage: geosite-delta reviewed-tree digest|paths TREE, or checkout TREE REVISION")
+	return fmt.Errorf("usage: geosite-delta reviewed-tree digest|paths TREE, or checkout|fetch TREE REVISION")
 }
 
 func fingerprintObserve(config fingerprintConfig, filter, delta, mode string) (map[string]any, error) {

@@ -146,10 +146,12 @@ STORE_MAX_BYTES = 2 * 1024 * 1024 * 1024
 STORE_MAX_MANIFEST = 4 * 1024 * 1024
 
 
-def verify_restored(snapshot, lock_path=LOCK):
+def verify_restored(snapshot, lock_path=LOCK, *, stage_tree=None):
     raw = lock_path.read_bytes()
-    result = subprocess.run([locked_cli()[1], "reviewed-tree", "snapshot", snapshot],
-                            input=raw, capture_output=True)
+    args = [locked_cli()[1], "reviewed-tree", "snapshot", snapshot]
+    if stage_tree is not None:
+        args.append(stage_tree)
+    result = subprocess.run(args, input=raw, capture_output=True)
     if result.returncode:
         if result.stdout:
             failure = json.loads(result.stdout)

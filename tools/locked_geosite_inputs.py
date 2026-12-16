@@ -4,13 +4,12 @@ from functools import lru_cache
 import os
 from pathlib import Path
 import re
-import shutil
 import sys
 import subprocess
 import tempfile
 
 from fetch_geosite_sources import (Source, sources, diagnostic, transfer_reason,
-                                   public_http_status, TransferError, SnapshotMissing, SnapshotIntegrityError)
+                                   TransferError, SnapshotMissing, SnapshotIntegrityError)
 
 LOCK = Path("data/geosite-inputs.lock.json")
 REPORT = Path("geosite_RU_inputs.json")
@@ -92,20 +91,13 @@ def reviewed_tree_revision(mode, tree=Path("domain-list-community")):
 
 
 def checkout_pinned_tree(lock, tree):
-    revision = lock["domain_list_community"]["revision"]
-    subprocess.run(["git", "init", "--quiet", str(tree)], check=True, timeout=30)
-    try:
-        subprocess.run(["git", "-C", str(tree), "fetch", "--depth=1", "--no-tags",
-                        "https://github.com/v2fly/domain-list-community.git", revision],
-                       check=True, timeout=180, capture_output=True)
-    except subprocess.SubprocessError as exc:
-        # Git transport alone cannot reliably distinguish a missing object
-        # from a network failure. Probe the exact revision, not a floating ref.
-        status = public_http_status("repos/v2fly/domain-list-community/commits/" + revision)
-        raise TransferError(getattr(exc, "returncode", 1), status if status >= 400 else 0) from None
-    subprocess.run(["git", "-C", str(tree), "checkout", "--detach", "FETCH_HEAD"],
-                   check=True, timeout=90)
-    verify_tree(lock, tree)
+    result = subprocess.run([locked_cli()[1], "reviewed-tree", "fetch", tree,
+                             lock["domain_list_community"]["revision"]],
+                            text=True, capture_output=True)
+    if result.returncode and result.stdout:
+        failure = json.loads(result.stdout)
+        raise TransferError(failure["exit"], failure["status"])
+    require(result.returncode == 0, result.stderr.strip())
 
 
 def prepare_reviewed(lock, inputs, *, snapshot=None, store=None, release=False, require_durable=False,
@@ -138,17 +130,13 @@ def prepare_reviewed(lock, inputs, *, snapshot=None, store=None, release=False, 
         diagnostic(row, method, reason, mode="locked")
 
     def install(source, method):
-        from geosite_input_archive import data_paths
         with tempfile.TemporaryDirectory(prefix=".geosite-tree-", dir=".") as tmp:
             staged_tree = Path(tmp) / "tree"
             try:
-                verify_restored(source)
-                original = source / "domain-list-community"
-                for p in data_paths(original).values():
-                    dest = staged_tree / p.relative_to(original)
-                    dest.parent.mkdir(parents=True, exist_ok=True)
-                    shutil.copyfile(p, dest)
-                verify_data_tree(lock, staged_tree)
+                restored = verify_restored(source, stage_tree=staged_tree)
+                check_snapshot(tree_row, restored["domain_list_community"].get("archive_tree_sha256") ==
+                               tree_row["sha256"], "checksum_mismatch",
+                               "v2fly data archive fingerprint mismatch")
             except (ValueError, OSError, KeyError, TypeError, zipfile.BadZipFile) as exc:
                 reject(exc, method)
                 raise

@@ -77,15 +77,86 @@ func verifyReviewedSnapshot(snapshot string, raw []byte) error {
 	return nil
 }
 
+// Stage only the verified compiler tree; payload installation remains in
+// lockedMaterialize, after the staged tree has passed its own digest check.
+func stageReviewedSnapshot(snapshot, destination string, raw []byte) (err error) {
+	if err := verifyReviewedSnapshot(snapshot, raw); err != nil {
+		return err
+	}
+	var lock map[string]any
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.UseNumber()
+	if err := decoder.Decode(&lock); err != nil {
+		return err
+	}
+	expected := lockString(lock["domain_list_community"].(map[string]any), "archive_tree_sha256")
+	source := filepath.Join(snapshot, "domain-list-community")
+	names, err := reviewedTreePaths(source)
+	if err != nil {
+		return snapshotError("", "archive_invalid", "invalid v2fly archive tree")
+	}
+	if err := os.Mkdir(destination, 0755); err != nil {
+		return err
+	}
+	defer func() {
+		if err != nil {
+			os.RemoveAll(destination)
+		}
+	}()
+	if err := os.Mkdir(filepath.Join(destination, "data"), 0755); err != nil {
+		return err
+	}
+	remaining := int64(reviewedTreeMaxBytes)
+	for _, name := range names {
+		n, err := copyReviewedTreeFile(filepath.Join(source, name), filepath.Join(destination, name), remaining)
+		if err != nil {
+			return err
+		}
+		remaining -= n
+	}
+	digest, err := fingerprintDataTree(destination)
+	if err != nil {
+		return snapshotError("", "archive_invalid", "invalid v2fly archive tree")
+	}
+	if digest != expected {
+		return snapshotError("", "checksum_mismatch", "v2fly data archive fingerprint mismatch")
+	}
+	return nil
+}
+
+func copyReviewedTreeFile(source, destination string, remaining int64) (int64, error) {
+	info, err := os.Lstat(source)
+	if err != nil || !info.Mode().IsRegular() || info.Size() > remaining {
+		return 0, snapshotError("", "archive_invalid", "invalid or oversized v2fly data")
+	}
+	in, err := os.Open(source)
+	if err != nil {
+		return 0, err
+	}
+	defer in.Close()
+	content, err := io.ReadAll(io.LimitReader(in, info.Size()+1))
+	if err != nil {
+		return 0, err
+	}
+	if int64(len(content)) != info.Size() {
+		return 0, snapshotError("", "archive_invalid", "v2fly data changed while staging")
+	}
+	return int64(len(content)), os.WriteFile(destination, content, 0644)
+}
+
 func reviewedSnapshotCommand(args []string) error {
-	if len(args) != 1 {
-		return fmt.Errorf("usage: geosite-delta reviewed-tree snapshot SNAPSHOT < lock.json")
+	if len(args) != 1 && len(args) != 2 {
+		return fmt.Errorf("usage: geosite-delta reviewed-tree snapshot SNAPSHOT [STAGED_TREE] < lock.json")
 	}
 	raw, err := io.ReadAll(os.Stdin)
 	if err != nil {
 		return err
 	}
-	err = verifyReviewedSnapshot(args[0], raw)
+	if len(args) == 2 {
+		err = stageReviewedSnapshot(args[0], args[1], raw)
+	} else {
+		err = verifyReviewedSnapshot(args[0], raw)
+	}
 	if failure, ok := err.(*snapshotFailure); ok {
 		if encodeErr := json.NewEncoder(os.Stdout).Encode(failure); encodeErr != nil {
 			return encodeErr

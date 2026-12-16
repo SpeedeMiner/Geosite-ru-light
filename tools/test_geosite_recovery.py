@@ -262,12 +262,24 @@ class ArchiveTests(unittest.TestCase):
     def test_git_fetch_failure_distinguishes_missing_revision_from_repository(self):
         from locked_geosite_inputs import checkout_pinned_tree, v2fly_row
         from fetch_geosite_sources import TransferError, transfer_reason
+        fake_bin = self.root / "bin"
+        fake_bin.mkdir()
+        git = fake_bin / "git"
+        git.write_text('#!/bin/sh\ncase "$*" in *fetch*) exit 128;; *) exit 0;; esac\n')
+        git.chmod(0o755)
+        curl = fake_bin / "curl"
+        curl.write_text('#!/bin/sh\nprintf "%s" "$FIXTURE_HTTP_STATUS"\n')
+        curl.chmod(0o755)
+        # Compile before putting the offline Git stub on PATH.
+        from locked_geosite_inputs import locked_cli
+        locked_cli()
         for status in (0, 404, 503):
-            with patch("locked_geosite_inputs.subprocess.run",
-                       side_effect=[None, subprocess.CalledProcessError(128, ["git", "fetch"])]), \
-                    patch("locked_geosite_inputs.public_http_status", return_value=status):
+            env = {"PATH": str(fake_bin) + os.pathsep + os.environ["PATH"],
+                   "FIXTURE_HTTP_STATUS": f"{status:03d}"}
+            with patch.dict(os.environ, env):
                 with self.assertRaises(TransferError) as caught:
                     checkout_pinned_tree(self.lock, self.root/"not-created")
+            self.assertEqual(caught.exception.exit_code, 128)
             row = v2fly_row(self.lock)
             with patch("fetch_geosite_sources.public_http_status", return_value=200):
                 self.assertEqual(transfer_reason(caught.exception, row),
