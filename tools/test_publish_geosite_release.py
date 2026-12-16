@@ -74,6 +74,14 @@ class PublishBoundaryTest(unittest.TestCase):
         self.assertIn('gh release upload "$rolling" "${changed[@]}"', source)
         self.assertIn("CDN delivery: pending independent sealed verification", source)
 
+    def test_compiler_failure_stops_before_any_remote_call(self):
+        fake = self.path / "go"
+        fake.write_text("#!/bin/sh\nexit 42\n")
+        fake.chmod(0o700)
+        run = self.run_publisher()
+        self.assertEqual(run.returncode, 42, run.stderr)
+        self.assertFalse(self.called.exists())
+
     def test_verified_bundle_reaches_main_revision_check(self):
         run = self.run_publisher()
         self.assertNotEqual(run.returncode, 0)

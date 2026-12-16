@@ -11,7 +11,7 @@ import (
 )
 
 // Verify the complete file set and manifest against the strictly decoded DAT.
-// Publisher/recovery retain independent Python verification until migration.
+// Used by build, promotion, publisher and exact recovery.
 func verifyFormatAssets(dat, folder, format string) ([]string, error) {
 	var manifest string
 	switch format {
