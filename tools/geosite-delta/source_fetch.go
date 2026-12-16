@@ -415,6 +415,9 @@ func liveAppend(path, value string) error {
 	return closeErr
 }
 func liveFetchCommand(args []string) error {
+	if len(args) == 2 && args[0] == "require-fresh" {
+		return requireFreshSourcesCommand(args[1])
+	}
 	if len(args) == 1 && args[0] == "inventory" {
 		return sourceInventoryCommand()
 	}
@@ -430,7 +433,7 @@ func liveFetchCommand(args []string) error {
 			return err
 		}
 	} else {
-		return fmt.Errorf("usage: geosite-delta source-fetch [inventory|configured] (or JSON on stdin)")
+		return fmt.Errorf("usage: geosite-delta source-fetch [inventory|configured|require-fresh TSV] (or JSON on stdin)")
 	}
 	return liveFetch(config, time.Now().Unix(), liveCurl, func() { time.Sleep(3 * time.Second) }, livePublicStatus)
 }
