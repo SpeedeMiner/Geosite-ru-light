@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -143,6 +144,14 @@ func categoryGraph(data string, roots []string) (categoryGraphResult, error) {
 }
 
 func categoryGraphCommand(args []string) error {
+	if len(args) == 3 && args[0] == "write" {
+		var graph categoryManifestResult
+		if err := json.NewDecoder(os.Stdin).Decode(&graph); err != nil {
+			return err
+		}
+		return writeCategoryManifest(graph, args[1], args[2], "v2fly-corporate-extra-domains.txt", os.Stdout)
+	}
+
 	manifest := len(args) == 2 && args[0] == "manifest"
 	if manifest {
 		args = args[1:]
@@ -233,4 +242,56 @@ func categoryManifest(data string, dynamicRoots []string) (categoryManifestResul
 		result.HydraAppend = append(result.HydraAppend, "hydra|"+name)
 	}
 	return result, nil
+}
+
+// The compatibility caller supplies IDNA-2003-normalized suffix tokens.
+// Keep the legacy ASCII validation, exact sorted output and diagnostic order.
+var manifestDomain = regexp.MustCompile(`^[a-z0-9-]+(?:\.[a-z0-9-]+)+$`)
+
+func writeCategoryManifest(graph categoryManifestResult, output, appendOutput, directOutput string, stdout io.Writer) error {
+	if len(graph.Missing) != 0 {
+		fmt.Fprintln(stdout, "\nERROR: required v2fly include categories are missing:")
+		for _, name := range graph.Missing {
+			fmt.Fprintf(stdout, "  - %s\n", name)
+		}
+		return fmt.Errorf("missing required v2fly include categories")
+	}
+	fmt.Fprintf(stdout, "\nOptional standalone categories present: %d/%d\n", graph.OptionalTotal-len(graph.OptionalMissing), graph.OptionalTotal)
+	if len(graph.OptionalMissing) != 0 {
+		fmt.Fprintln(stdout, "Optional standalone categories absent in current v2fly data (not fatal):")
+		for _, name := range graph.OptionalMissing {
+			fmt.Fprintf(stdout, "  - %s\n", name)
+		}
+	}
+	var domains []string
+	for _, token := range graph.Suffixes {
+		if manifestDomain.MatchString(token) {
+			domains = append(domains, token)
+		}
+	}
+	sort.Strings(domains)
+	domains = slices.Compact(domains)
+	if len(domains) == 0 {
+		return fmt.Errorf("empty direct v2fly corporate domain extraction")
+	}
+	var direct strings.Builder
+	direct.WriteString("# Generated positive v2fly suffix rules\n")
+	for _, domain := range domains {
+		fmt.Fprintf(&direct, "domain:%s\n", domain)
+	}
+	if err := os.WriteFile(directOutput, []byte(direct.String()), 0666); err != nil {
+		return err
+	}
+	fmt.Fprintf(stdout, "Direct v2fly positive RU-tree suffix rules: %d\n", len(domains))
+	for _, item := range graph.ExcludedExternal {
+		fmt.Fprintf(stdout, "Excluded negative external category: %s\n", item)
+	}
+	if err := os.WriteFile(output, []byte(strings.Join(graph.Manifest, "\n")+"\n"), 0666); err != nil {
+		return err
+	}
+	if err := os.WriteFile(appendOutput, []byte(strings.Join(graph.HydraAppend, "\n")+"\n"), 0666); err != nil {
+		return err
+	}
+	fmt.Fprintf(stdout, "\n========================================\nRU CATEGORY MANIFEST\n========================================\nManifest entries: %d\nManifest written to: %s\nExcluded v2fly categories: 3 fixed names + negative-name patterns\nExcluded negative external categories: %d\n", len(graph.Manifest), output, len(graph.ExcludedExternal))
+	return nil
 }

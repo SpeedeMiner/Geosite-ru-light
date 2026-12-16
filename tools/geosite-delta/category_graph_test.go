@@ -90,3 +90,47 @@ func TestCategoryManifest(t *testing.T) {
 		t.Fatalf("missing: %v %v", got.Missing, err)
 	}
 }
+
+func TestWriteCategoryManifest(t *testing.T) {
+	root := t.TempDir()
+	output, hydra, direct := filepath.Join(root, "categories.txt"), filepath.Join(root, "hydra.txt"), filepath.Join(root, "direct.txt")
+	graph := categoryManifestResult{
+		categoryGraphResult: categoryGraphResult{Suffixes: []string{"z.example", "a.example", "a.example", "xn--e1afmkfd.example", "invalid", "DOMAIN:bad.example", "bad..example", "a.example\n"}},
+		Manifest:            []string{"hydra|private", "runetfreedom|category-ru"}, OptionalTotal: 2, OptionalMissing: []string{"missing"}, HydraAppend: []string{"hydra|twitch", "hydra|twitch-ads"}, ExcludedExternal: []string{"external|blocked"},
+	}
+	var stdout strings.Builder
+	if err := writeCategoryManifest(graph, output, hydra, direct, &stdout); err != nil {
+		t.Fatal(err)
+	}
+	for path, want := range map[string]string{output: "hydra|private\nrunetfreedom|category-ru\n", hydra: "hydra|twitch\nhydra|twitch-ads\n", direct: "# Generated positive v2fly suffix rules\ndomain:a.example\ndomain:xn--e1afmkfd.example\ndomain:z.example\n"} {
+		got, err := os.ReadFile(path)
+		if err != nil || string(got) != want {
+			t.Fatalf("%s: %q %v", path, got, err)
+		}
+	}
+	want := "\nOptional standalone categories present: 1/2\nOptional standalone categories absent in current v2fly data (not fatal):\n  - missing\nDirect v2fly positive RU-tree suffix rules: 3\nExcluded negative external category: external|blocked\n\n========================================\nRU CATEGORY MANIFEST\n========================================\nManifest entries: 2\nManifest written to: " + output + "\nExcluded v2fly categories: 3 fixed names + negative-name patterns\nExcluded negative external categories: 1\n"
+	if stdout.String() != want {
+		t.Fatalf("stdout: %q", stdout.String())
+	}
+	for _, path := range []string{output, hydra, direct} {
+		if err := os.Remove(path); err != nil {
+			t.Fatal(err)
+		}
+	}
+	graph.Missing = []string{"required"}
+	stdout.Reset()
+	if err := writeCategoryManifest(graph, output, hydra, direct, &stdout); err == nil || stdout.String() != "\nERROR: required v2fly include categories are missing:\n  - required\n" {
+		t.Fatalf("missing: %s %v", stdout.String(), err)
+	}
+	graph.Missing = nil
+	graph.Suffixes = []string{"invalid"}
+	stdout.Reset()
+	if err := writeCategoryManifest(graph, output, hydra, direct, &stdout); err == nil || err.Error() != "empty direct v2fly corporate domain extraction" {
+		t.Fatalf("empty: %v", err)
+	}
+	for _, path := range []string{output, hydra, direct} {
+		if _, err := os.Stat(path); !os.IsNotExist(err) {
+			t.Fatalf("unexpected output %s: %v", path, err)
+		}
+	}
+}
