@@ -5,7 +5,6 @@ import json
 import os
 from pathlib import Path
 import re
-import stat
 import subprocess
 import tempfile
 import zipfile
@@ -60,34 +59,6 @@ def fetch_manifest(name, dest, fetch=public_fetch):
         raise ValueError("Release CAS manifest transport failure") from exc
     require(0 < dest.stat().st_size <= MAX_MANIFEST, "invalid Release CAS manifest size")
     return dest.read_bytes()
-
-
-def unpack_tree(pack, stage):
-    # Bound expansion and reject duplicate entries, traversal and symlinks.
-    names = set()
-    total = 0
-    with zipfile.ZipFile(pack) as z:
-        for info in z.infolist():
-            name = info.filename
-            require(name == info.orig_filename and name not in names
-                    and stat.S_ISREG(info.external_attr >> 16)
-                    and (name == archive.DATA + "LICENSE" or
-                         (name.startswith(archive.DATA + "data/") and
-                          archive.safe_name(name.removeprefix(archive.DATA + "data/")))),
-                    "invalid Release CAS tree entry")
-            names.add(name)
-            total += info.file_size
-            require(len(names) <= archive.MAX_DATA_FILES and total <= archive.MAX_DATA_BYTES,
-                    "oversized Release CAS tree")
-            target = stage / name
-            target.parent.mkdir(parents=True, exist_ok=True)
-            with z.open(info) as src, target.open("xb") as dst:
-                remaining = info.file_size
-                while chunk := src.read(min(1024 * 1024, remaining + 1)):
-                    remaining -= len(chunk)
-                    require(remaining >= 0, "Release CAS tree entry exceeds size")
-                    dst.write(chunk)
-                require(remaining == 0, "truncated Release CAS tree entry")
 
 
 def restore_release(output, lock_path=LOCK):
@@ -176,9 +147,10 @@ def upload_snapshot(snapshot, lock_path=LOCK):
         # Verify the encoded tree before any remote writes or manifest publication.
         checked = work / "checked-tree"
         checked.mkdir()
-        unpack_tree(tree, checked)
-        archive.verify_data_tree(lock, checked / "domain-list-community")
         raw = lock_path.read_bytes()
+        result = subprocess.run([locked_cli()[1], "reviewed-tree", "verify-release-tree", tree, checked],
+                                input=raw, capture_output=True)
+        archive.checked_snapshot_result(result, raw)
         result = subprocess.run([locked_cli()[1], "reviewed-tree", "stage-release", snapshot, tree, work],
                                 input=raw, capture_output=True)
         archive.checked_snapshot_result(result, raw)

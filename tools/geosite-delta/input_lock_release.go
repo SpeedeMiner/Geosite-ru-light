@@ -120,11 +120,11 @@ func fetchReleaseCASObject(entry storeEntry, dest string, download func(string, 
 }
 
 func unpackReleaseCASTree(pack, stage string) error {
-	z, err := zip.OpenReader(pack)
+	file, z, err := openReviewedZIP(pack)
 	if err != nil {
 		return err
 	}
-	defer z.Close()
+	defer file.Close()
 	names := map[string]bool{}
 	var total uint64
 	for _, f := range z.File {
@@ -330,5 +330,40 @@ func releaseCASManifestCommand(args []string) error {
 		}
 	}
 	_, err = parseReleaseCASManifest(raw, args[0], lockRaw, lock)
+	return err
+}
+
+// Verify the writer's deterministic ZIP against the reviewed tree before any
+// remote writes. The same bounded extraction is used by public readback.
+func verifyReleaseTreeCommand(args []string) error {
+	if len(args) != 2 {
+		return fmt.Errorf("usage: geosite-delta reviewed-tree verify-release-tree PACK STAGE < lock.json")
+	}
+	raw, err := io.ReadAll(os.Stdin)
+	if err != nil {
+		return err
+	}
+	if err := validateInputLock(bytes.NewReader(raw)); err != nil {
+		return err
+	}
+	lock, err := storeJSON(raw)
+	if err != nil {
+		return err
+	}
+	if err := unpackReleaseCASTree(args[0], args[1]); err != nil {
+		return err
+	}
+	tree := filepath.Join(args[1], "domain-list-community")
+	digest, err := fingerprintDataTree(tree)
+	if err != nil {
+		err = snapshotError("", "archive_invalid", "invalid v2fly archive tree")
+	} else if digest != lockString(lock["domain_list_community"].(map[string]any), "archive_tree_sha256") {
+		err = snapshotError("", "checksum_mismatch", "v2fly data archive fingerprint mismatch")
+	}
+	if failure, ok := err.(*snapshotFailure); ok {
+		if e := json.NewEncoder(os.Stdout).Encode(failure); e != nil {
+			return e
+		}
+	}
 	return err
 }

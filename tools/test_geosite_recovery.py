@@ -116,9 +116,21 @@ class ArchiveTests(unittest.TestCase):
         # Change only the first local-header filename, not the central directory.
         self.assertEqual(raw[:4], b"PK\x03\x04")
         self.bundle.write_bytes(raw[:30] + b"X" + raw[31:])
-        with self.assertRaises(zipfile.BadZipFile):
+        with self.assertRaisesRegex(ValueError, "local header name differs"):
             archive.restore(self.bundle, self.dest, self.lock_path)
         self.assertFalse(self.dest.exists())
+
+    def test_archive_accepts_zip64_local_headers(self):
+        self.make_archive()
+        target = self.root / "zip64.zip"
+        with zipfile.ZipFile(self.bundle) as src, zipfile.ZipFile(target, "w") as out:
+            for info in src.infolist():
+                content = src.read(info.filename)
+                with out.open(info, "w", force_zip64=True) as entry:
+                    entry.write(content)
+        archive.restore(target, self.dest, self.lock_path)
+        self.assertEqual((self.dest / "inputs/input.txt").read_bytes(),
+                         (self.inputs / "input.txt").read_bytes())
 
     def test_create_does_not_leave_an_invalid_archive(self):
         path = self.inputs / "input.txt"
@@ -408,7 +420,7 @@ class ArchiveTests(unittest.TestCase):
         store = self.root / "durable"
         broken = self.root / "broken.zip"
         broken.write_bytes(b"not a zip")
-        with self.assertRaises(zipfile.BadZipFile):
+        with self.assertRaisesRegex(ValueError, "not a valid zip file"):
             archive.ingest_store(broken, store, self.lock_path)
         self.assertFalse(archive.store_manifest_path(store, self.lock_path).exists())
 

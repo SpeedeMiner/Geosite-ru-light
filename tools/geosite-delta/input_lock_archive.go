@@ -1,7 +1,6 @@
 package main
 
 import (
-	"archive/zip"
 	"bytes"
 	"encoding/json"
 	"fmt"
@@ -27,11 +26,11 @@ func verifyReviewedArchive(archive, stage string, raw []byte) error {
 		row := value.(map[string]any)
 		payloads["inputs/"+lockString(row, "output")] = row
 	}
-	z, err := zip.OpenReader(archive)
+	file, z, err := openReviewedZIP(archive)
 	if err != nil {
 		return err
 	}
-	defer z.Close()
+	defer file.Close()
 	names := map[string]bool{}
 	var treeBytes uint64
 	treeCount := 0

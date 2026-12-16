@@ -163,6 +163,18 @@ print("200", end="")
             self.restore()
         self.assertFalse(self.dest.exists())
 
+    def test_tree_pack_rejects_mismatched_local_header_even_with_matching_sha(self):
+        tree_name = cas.object_name(self.tree_entry)
+        pack = self.assets.pop(tree_name)
+        self.assertEqual(pack[:4], b"PK\x03\x04")
+        pack = pack[:30] + b"X" + pack[31:]
+        entry = {"size": len(pack), "sha256": hashlib.sha256(pack).hexdigest()}
+        self.assets[cas.object_name(entry)] = pack
+        self.assets[self.name] = canonical(dict(self.manifest, tree=entry))
+        with self.assertRaisesRegex(ValueError, "local header name differs"):
+            self.restore()
+        self.assertFalse(self.dest.exists())
+
     def test_writer_rejects_pr_and_non_main(self):
         env = dict(GITHUB_ACTIONS="true", GITHUB_REPOSITORY=cas.REPO,
                    GITHUB_REF="refs/heads/main", GITHUB_EVENT_NAME="workflow_dispatch",

@@ -17,13 +17,7 @@ from locked_geosite_inputs import (LOCK, read_lock, require, verify_tree, v2fly_
 DATA = "domain-list-community/"
 PAYLOAD = "inputs/"
 LOCK_ENTRY = LOCK.name
-FILE = re.compile(r"[a-zA-Z0-9_!.-]+")
-MAX_DATA_FILES = 4096
 MAX_DATA_BYTES = 16 * 1024 * 1024
-
-
-def safe_name(name):
-    return FILE.fullmatch(name) and name not in {".", ".."}
 
 
 def expected_inputs(lock):
@@ -62,13 +56,6 @@ def write_entry(z, name, path):
 
 
 def verify_archive(archive, stage, lock_path):
-    # Go archive/zip trusts central-directory names. Retain zipfile's local
-    # header name/overlap validation until the remaining ZIP writer migrates.
-    with zipfile.ZipFile(archive) as z:
-        for info in z.infolist():
-            require(info.filename == info.orig_filename, "invalid archive entry name")
-            with z.open(info):
-                pass
     raw = lock_path.read_bytes()
     result = subprocess.run([locked_cli()[1], "reviewed-tree", "verify-archive", archive, stage],
                             input=raw, capture_output=True)
