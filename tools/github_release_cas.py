@@ -11,7 +11,7 @@ import zipfile
 
 from fetch_geosite_sources import curl, TransferError, public_http_status
 from locked_geosite_inputs import (LOCK, SnapshotMissing, read_lock,
-                                   require, v2fly_row, offline_sources, prepare_reviewed, locked_cli)
+                                   require, v2fly_row, offline_sources, prepare_reviewed, locked_cli, reviewed_tree_cli)
 import geosite_input_archive as archive
 
 REPO = "SpeedeMiner/Geosite-ru-light"
@@ -68,20 +68,8 @@ def gh(*args):
 
 
 def release_inventory():
-    release = json.loads(gh("api", f"{API}/tags/{TAG}"))
-    require(release["tag_name"] == TAG and release["draft"] is False
-            and release["prerelease"] is True and type(release["id"]) is int,
-            "unexpected CAS release metadata")
-    pages = json.loads(gh("api", "--paginate", "--slurp",
-                          f"{API}/{release['id']}/assets?per_page=100"))
-    assets = {}
-    for asset in (a for page in pages for a in page):
-        name = asset["name"]
-        require((OBJECT.fullmatch(name) or MANIFEST.fullmatch(name)) and name not in assets
-                and type(asset["id"]) is int and type(asset["size"]) is int
-                and asset["size"] >= 0, "unexpected CAS asset inventory")
-        assets[name] = asset
-    return assets
+    require_writer()
+    return {asset["name"]: asset for asset in json.loads(reviewed_tree_cli("release-inventory"))}
 
 
 def cleanup_orphans(assets, work, now, pending=()):

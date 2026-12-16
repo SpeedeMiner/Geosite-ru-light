@@ -203,6 +203,49 @@ print("200", end="")
                 cas.upload_snapshot(self.dest, self.lock)
             gh.assert_not_called()
 
+    def test_release_inventory_through_go_cli(self):
+        release = dict(tag_name=cas.TAG, draft=False, prerelease=True, id=123)
+        first = dict(name="sha256-" + "a" * 64, id=1, size=0, state="uploaded",
+                     extra={"x": 42})
+        second = dict(name=self.name, id=2, size=10)
+        metadata = self.root / "release.json"
+        pages = self.root / "pages.json"
+        metadata.write_text(json.dumps(release))
+        pages.write_text(json.dumps([[first], [second]]))
+        gh = self.root / "bin" / "gh"
+        gh.write_text("""#!/usr/bin/env python3
+import os
+from pathlib import Path
+import sys
+root = Path(os.environ["FIXTURE_CAS_ASSETS"]).parent
+api = "repos/SpeedeMiner/Geosite-ru-light/releases"
+args = sys.argv[1:]
+if args == ["api", api + "/tags/locked-inputs-cas"]:
+    print((root / "release.json").read_text())
+elif args == ["api", "--paginate", "--slurp", api + "/123/assets?per_page=100"]:
+    print((root / "pages.json").read_text())
+else:
+    sys.exit(2)
+""")
+        gh.chmod(0o755)
+        env = dict(GITHUB_ACTIONS="true", GITHUB_REPOSITORY=cas.REPO,
+                   GITHUB_REF="refs/heads/main", GITHUB_EVENT_NAME="workflow_dispatch",
+                   GITHUB_WORKFLOW_REF=cas.WORKFLOW, GH_TOKEN="fixture")
+        with patch.dict(os.environ, env):
+            self.assertEqual(list(cas.release_inventory().items()),
+                             [(first["name"], first), (second["name"], second)])
+            pages.write_text(json.dumps([[]]))
+            self.assertEqual(cas.release_inventory(), {})
+            pages.write_text(json.dumps([[first], [first]]))
+            with self.assertRaisesRegex(ValueError, "unexpected CAS asset inventory"):
+                cas.release_inventory()
+            metadata.write_text(json.dumps(dict(release, draft=True)))
+            with self.assertRaisesRegex(ValueError, "unexpected CAS release metadata"):
+                cas.release_inventory()
+            with patch.dict(os.environ, GITHUB_EVENT_NAME="pull_request"):
+                with self.assertRaisesRegex(ValueError, "trusted main"):
+                    cas.release_inventory()
+
     def test_resolver_requires_release_readback_and_rejects_corruption(self):
         from locked_geosite_inputs import prepare_reviewed, offline_sources
         lockdir = self.root / "data"
