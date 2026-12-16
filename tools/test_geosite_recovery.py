@@ -201,6 +201,53 @@ class ArchiveTests(unittest.TestCase):
                 self.resolve(store=store)
             diag.assert_called_once_with(row, "durable_storage", "archive_invalid", mode="locked")
 
+    def test_store_readback_rejects_noncanonical_and_unsafe_inventory(self):
+        from fetch_geosite_sources import SnapshotMissing, SnapshotIntegrityError
+        self.make_archive()
+        store = self.root / "durable"
+        with self.assertRaises(SnapshotMissing):
+            archive.restore_store(store, self.dest, self.lock_path)
+        archive.store_dirs(store, initialize=True)
+        with self.assertRaises(SnapshotMissing):
+            archive.restore_store(store, self.dest, self.lock_path)
+        archive.ingest_store(self.bundle, store, self.lock_path)
+        manifest = archive.store_manifest_path(store, self.lock_path)
+        valid = manifest.read_bytes()
+        def change(edit):
+            m = json.loads(valid)
+            edit(m["entries"])
+            return (json.dumps(m, sort_keys=True, indent=2) + "\n").encode()
+        row = self.lock["sources"][0]
+        for raw, reason in (
+            (valid + b"\n", "noncanonical"),
+            (change(lambda e: e.pop("inputs/input.txt")), "missing durable manifest entry"),
+            (change(lambda e: e.update({"domain-list-community/data/../escape": pin(b"x")})), "unexpected durable entry"),
+            (change(lambda e: e["inputs/input.txt"].update(size=True)), "invalid durable entry identity"),
+            (change(lambda e: e["inputs/input.txt"].update(sha256="0"*64)), "payload mismatch"),
+            (change(lambda e: e.update({"domain-list-community/data/oversized": {"size": 17*1024*1024, "sha256": "0"*64}})), "oversized durable v2fly tree"),
+        ):
+            with self.subTest(reason=reason):
+                manifest.write_bytes(raw)
+                with self.assertRaisesRegex(ValueError, reason):
+                    archive.restore_store(store, self.dest, self.lock_path)
+                self.assertFalse(self.dest.exists())
+        manifest.write_bytes(valid)
+        obj = store / "objects" / row["sha256"]
+        moved = self.root / "moved"
+        obj.rename(moved)
+        obj.symlink_to(moved)
+        with self.assertRaises(SnapshotIntegrityError) as caught:
+            archive.restore_store(store, self.dest, self.lock_path)
+        self.assertEqual(caught.exception.row, row)
+        self.assertEqual(caught.exception.reason, "archive_invalid")
+        self.assertFalse(self.dest.exists())
+        obj.unlink()
+        moved.rename(obj)
+        archive.restore_store(store, self.dest, self.lock_path)
+        with self.assertRaisesRegex(ValueError, "already exists"):
+            archive.restore_store(store, self.dest, self.lock_path)
+        self.assertEqual((self.dest / "inputs/input.txt").read_bytes(), (self.inputs / "input.txt").read_bytes())
+
     def test_present_snapshot_wrong_digest_is_fatal(self):
         self.make_archive()
         archive.restore(self.bundle, self.dest, self.lock_path)

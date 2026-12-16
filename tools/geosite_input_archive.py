@@ -152,9 +152,15 @@ def verify_restored(snapshot, lock_path=LOCK, *, stage_tree=None):
     if stage_tree is not None:
         args.append(stage_tree)
     result = subprocess.run(args, input=raw, capture_output=True)
+    return checked_snapshot_result(result, raw)
+
+
+def checked_snapshot_result(result, raw):
     if result.returncode:
         if result.stdout:
             failure = json.loads(result.stdout)
+            if failure["Reason"] == "snapshot_missing":
+                raise SnapshotMissing(failure["Message"])
             lock = json.loads(raw)
             row = (v2fly_row(lock) if not failure["Source"] else
                    next(r for r in lock["sources"] if r["name"] == failure["Source"]))
@@ -345,67 +351,10 @@ def restore_store(store, output, lock_path=LOCK):
 
     A present but corrupt manifest/object is a fatal integrity failure.
     """
-    if not os.path.lexists(store):
-        raise SnapshotMissing("durable storage directory missing")
-    store_dirs(store)
-    target = store_manifest_path(store, lock_path)
-    if not os.path.lexists(target):
-        raise SnapshotMissing("durable snapshot missing for reviewed lock")
-    require(target.is_file() and not target.is_symlink() and
-            0 < target.stat().st_size <= STORE_MAX_MANIFEST, "invalid durable manifest")
-    manifest = json.loads(target.read_text())
-    lock = read_lock(lock_path)
-    validate_store_lock(lock)
-    require(isinstance(manifest, dict) and set(manifest) == {"schema", "lock_sha256", "lock", "entries"}
-            and manifest.get("schema") == 1 and manifest.get("lock_sha256") == file_sha(lock_path)
-            and manifest.get("lock") == lock, "durable manifest lock mismatch")
-    require(target.read_bytes() == (json.dumps(manifest, sort_keys=True, indent=2) + "\n").encode(),
-            "noncanonical durable manifest")
-    entries = manifest["entries"]
-    inputs = expected_inputs(lock)
-    require(isinstance(entries, dict), "invalid durable inventory")
-    for name, row in inputs.items():
-        check_snapshot(row, name in entries, "archive_invalid", "missing durable manifest entry: " + name)
-    require(DATA + "LICENSE" in entries, "incomplete durable manifest")
-    require(len(entries) <= MAX_DATA_FILES + len(inputs), "oversized durable inventory")
-    data_bytes = 0
-    for name, entry in entries.items():
-        row = inputs.get(name, v2fly_row(lock))
-        check_snapshot(row, isinstance(entry, dict) and set(entry) == {"sha256", "size"},
-                       "archive_invalid", "invalid durable entry fields: " + name)
-        sha, size = entry["sha256"], entry["size"]
-        check_snapshot(row, isinstance(sha, str) and re.fullmatch(r"[0-9a-f]{64}", sha) and
-                       type(size) is int and 0 <= size <= STORE_MAX_BYTES,
-                       "archive_invalid", "invalid durable entry identity: " + name)
-        if name in inputs:
-            check_snapshot(row, sha == row["sha256"] and size == row["size"],
-                           "checksum_mismatch", "durable manifest payload mismatch: " + name)
-        else:
-            require(name == DATA + "LICENSE" or
-                    (name.startswith(DATA + "data/") and safe_name(name.removeprefix(DATA + "data/"))),
-                    "unexpected durable entry: " + name)
-            data_bytes += size
-            require(data_bytes <= MAX_DATA_BYTES, "oversized durable v2fly tree")
-    require(not os.path.lexists(output), "restore destination already exists")
-    with tempfile.TemporaryDirectory(prefix=".geosite-durable-", dir=output.parent) as tmp:
-        stage = Path(tmp) / "verified"
-        stage.mkdir()
-        (stage / LOCK_ENTRY).write_bytes(lock_path.read_bytes())
-        scanned = set()
-        for name, entry in entries.items():
-            source = store / "objects" / entry["sha256"]
-            row = inputs.get(name, v2fly_row(lock))
-            verified_object(source, entry["size"], entry["sha256"], row)
-            dest = stage / name
-            dest.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(source, dest)
-            verified_object(dest, entry["size"], entry["sha256"], row)
-            if entry["sha256"] not in scanned:
-                screen_credentials(dest, row)
-                scanned.add(entry["sha256"])
-        verify_restored(stage, lock_path)
-        require(not os.path.lexists(output), "restore destination already exists")
-        stage.rename(output)
+    raw = lock_path.read_bytes()
+    result = subprocess.run([locked_cli()[1], "reviewed-tree", "restore-store", store, output],
+                            input=raw, capture_output=True)
+    checked_snapshot_result(result, raw)
 
 
 def main():
