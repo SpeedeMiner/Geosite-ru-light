@@ -86,14 +86,14 @@ For an already built `geosite-delta` and verified mihomo binary, use
 `geosite-delta mrs-build --mihomo /offline/mihomo --dat /offline/geosite_RU.dat --output-dir /tmp/geosite-mrs`.
 
 If you have the downloaded MRS files instead, check the complete file set
-and manifest against the DAT's categories without running the compiler:
+and manifest against the DAT's categories without running mihomo. Use the already built trusted `geosite-delta` (no compiler download is needed):
 
 ```sh
-python3 tools/build_geosite_mrs.py verify-assets \
+geosite-delta format-verify-assets --format mrs \
   --dat /offline/geosite_RU.dat --output-dir /offline/published-mrs
 ```
 
-This last command verifies the file set and hashes. For an independent
+The compatibility Python CLI `tools/build_geosite_mrs.py verify-assets` accepts the same DAT and output-directory flags, but builds `geosite-delta` from the source checkout and therefore requires the local Go toolchain and dependencies. This command verifies the file set and hashes. For an independent
 content check, reproduce the MRS files and compare the trusted manifest
 as shown above. The numbered recovery receipt still covers the original
 five core files. MRS files and their manifest are separately checked and

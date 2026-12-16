@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
-"""Compatibility build CLI and strict DAT/asset readers for remaining Python consumers."""
+"""Compatibility format CLI and strict DAT reader for remaining Python consumers."""
 
 import argparse
-import hashlib
 from pathlib import Path
 import re
 import subprocess
@@ -78,39 +77,20 @@ def parse_dat(dat):
     return categories
 
 
-def srs_name(category):
-    return f"geosite_{category}.srs"
-
-
-def sha256(path):
-    return hashlib.sha256(path.read_bytes()).hexdigest()
-
-
-def checksum_lines(folder, names):
-    for name in names:
-        path = folder / name
-        if not path.is_file() or path.is_symlink() or not path.stat().st_size:
-            raise ValueError(f"invalid SRS asset: {name}")
-        yield f"{sha256(path)}  {name}\n"
-
-
-def verify_assets(folder, names):
-    if {path.name for path in folder.glob("geosite_*.srs")} != set(names):
-        raise ValueError("SRS files do not match GeoSite DAT categories")
-    manifest = folder / CHECKSUM
-    if manifest.is_symlink() or manifest.read_text(encoding="ascii") != "".join(checksum_lines(folder, names)):
-        raise ValueError("SRS checksum manifest does not match exported files")
-
-
-def build_with_go(args):
+def run_with_go(args, fmt):
     root = Path(__file__).resolve().parents[1]
-    with tempfile.TemporaryDirectory(prefix="geosite-srs-cli-") as tmp:
+    with tempfile.TemporaryDirectory(prefix=f"geosite-{fmt}-cli-") as tmp:
         binary = Path(tmp) / "geosite-delta"
         subprocess.run(["go", "-C", root, "build", "-o", binary, "./tools/geosite-delta"], check=True)
-        command = [binary, "srs-build", "--dat", args.dat, "--sing-box", args.sing_box,
-                   "--output-dir", args.output_dir, "--workers", str(args.workers)]
-        if args.compare_sequential:
-            command.append("--compare-sequential")
+        if args.mode == "verify-assets":
+            command = [binary, "format-verify-assets", "--format", fmt,
+                       "--dat", args.dat, "--output-dir", args.output_dir]
+        else:
+            compiler = ("--sing-box", args.sing_box) if fmt == "srs" else ("--mihomo", args.mihomo)
+            command = [binary, f"{fmt}-build", "--dat", args.dat, *compiler,
+                       "--output-dir", args.output_dir, "--workers", str(args.workers)]
+            if args.compare_sequential:
+                command.append("--compare-sequential")
         subprocess.run(command, check=True)
 
 
@@ -124,13 +104,7 @@ def main():
     parser.add_argument("--compare-sequential", action="store_true")
     args = parser.parse_args()
     try:
-        if args.mode == "build":
-            build_with_go(args)
-        else:
-            categories = parse_dat(args.dat)
-            names = [srs_name(category) for category in sorted(categories)]
-            verify_assets(args.output_dir, names)
-            print(*names, CHECKSUM, sep="\n")
+        run_with_go(args, "srs")
     except (ValueError, OSError, subprocess.SubprocessError) as error:
         parser.exit(1, f"GeoSite SRS: {error}\n")
 

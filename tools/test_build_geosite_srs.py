@@ -3,7 +3,42 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from build_geosite_srs import CHECKSUM, parse_dat, verify_assets
+from build_geosite_srs import parse_dat
+
+CHECKSUM = "geosite_srs.sha256sum"
+
+
+def legacy_verify_assets(folder, names, fmt):
+    """Independent pre-Go verifier, retained exclusively as a test oracle."""
+    from hashlib import sha256
+    if {path.name for path in folder.glob(f"geosite_*.{fmt}")} != set(names):
+        raise ValueError(f"{fmt.upper()} files do not match GeoSite DAT categories")
+    lines = []
+    for name in names:
+        path = folder / name
+        if not path.is_file() or path.is_symlink() or not path.stat().st_size:
+            raise ValueError(f"invalid {fmt.upper()} asset: {name}")
+        lines.append(f"{sha256(path.read_bytes()).hexdigest()}  {name}\n")
+    manifest = folder / f"geosite_{fmt}.sha256sum"
+    expected = "".join(lines)
+    error = f"{fmt.upper()} checksum manifest does not match exported files"
+    if manifest.is_symlink():
+        raise ValueError(error)
+    if fmt == "srs":
+        if manifest.read_text(encoding="ascii") != expected:
+            raise ValueError(error)
+    elif manifest.read_bytes() != expected.encode("ascii"):
+        raise ValueError(error)
+
+
+def legacy_verify(dat, folder, fmt):
+    names = [f"geosite_{category}.{fmt}" for category in sorted(parse_dat(dat))]
+    legacy_verify_assets(folder, names, fmt)
+    return names + [f"geosite_{fmt}.sha256sum"]
+
+
+def verify_assets(folder, names):
+    legacy_verify_assets(folder, names, "srs")
 
 
 def varint(value):
@@ -142,18 +177,43 @@ cp "$5" "$4"
                     elif case == "dat-duplicate":
                         self.dat.write_bytes(FIXTURE + FIXTURE)
                     args = ["--dat", self.dat, "--output-dir", folder]
-                    legacy = subprocess.run(["python3", Path(__file__).with_name(f"build_geosite_{fmt}.py"),
-                                             "verify-assets", *args], capture_output=True, timeout=15)
+                    try:
+                        legacy_stdout = ("\n".join(legacy_verify(self.dat, folder, fmt)) + "\n").encode()
+                        legacy_accepted = True
+                    except (ValueError, OSError):
+                        legacy_stdout = b""
+                        legacy_accepted = False
                     go = subprocess.run([self.delta, "format-verify-assets", "--format", fmt, *args],
                                         capture_output=True, timeout=15)
                     accepted = case == "valid" or (case == "crlf" and fmt == "srs")
-                    self.assertEqual(legacy.returncode == 0, accepted, legacy.stderr)
+                    self.assertEqual(legacy_accepted, accepted)
                     self.assertEqual(go.returncode == 0, accepted, go.stderr)
-                    self.assertEqual(go.stdout, legacy.stdout)
+                    self.assertEqual(go.stdout, legacy_stdout)
                     if accepted:
                         self.assertEqual(go.stdout.decode().splitlines(), [*names, checksum])
                     else:
                         self.assertEqual(go.stdout, b"")
+
+    def test_compatibility_verify_cli(self):
+        from hashlib import sha256
+        for fmt in ("srs", "mrs"):
+            with self.subTest(format=fmt):
+                folder = self.root / fmt
+                folder.mkdir()
+                names = [Path(name).with_suffix("." + fmt).name for name in NAMES]
+                for name in names:
+                    (folder / name).write_bytes(name.encode())
+                (folder / f"geosite_{fmt}.sha256sum").write_text("".join(
+                    f"{sha256(name.encode()).hexdigest()}  {name}\n" for name in names))
+                args = ["python3", Path(__file__).with_name(f"build_geosite_{fmt}.py"),
+                        "verify-assets", "--dat", self.dat, "--output-dir", folder]
+                run = subprocess.run(args, capture_output=True, text=True, timeout=60)
+                self.assertEqual(run.returncode, 0, run.stderr)
+                self.assertEqual(run.stdout.splitlines(), legacy_verify(self.dat, folder, fmt))
+                (folder / names[0]).write_bytes(b"tampered")
+                run = subprocess.run(args, capture_output=True, text=True, timeout=60)
+                self.assertNotEqual(run.returncode, 0)
+                self.assertEqual(run.stdout, "")
 
     def test_promotion_seal_uses_go_and_preserves_asset_bytes(self):
         from hashlib import sha256
@@ -179,10 +239,7 @@ cp "$5" "$4"
             (root / f"geosite_{fmt}.sha256sum").write_text("".join(
                 f"{sha256((root / name).read_bytes()).hexdigest()}  {name}\n" for name in assets))
             # Retain the independent Python verifier as the A/B oracle.
-            legacy = subprocess.check_output([
-                "python3", Path(__file__).with_name(f"build_geosite_{fmt}.py"),
-                "verify-assets", "--dat", dat, "--output-dir", root], text=True)
-            names.extend(legacy.splitlines())
+            names.extend(legacy_verify(dat, root, fmt))
         self.assertEqual(len(names), 43)
         original = {name: (root / name).read_bytes() for name in names}
         seal = "".join(f"{sha256(original[name]).hexdigest()}  {name}\n" for name in names).encode()

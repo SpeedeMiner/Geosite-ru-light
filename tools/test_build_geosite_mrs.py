@@ -1,11 +1,17 @@
-"""Go exporter / Python publisher boundary and pinned compiler admission."""
+"""Go exporter / independent verifier and pinned compiler admission."""
 from pathlib import Path
 import subprocess
 import tempfile
 import unittest
 
-from build_geosite_mrs import CHECKSUM, verify_assets
-from test_build_geosite_srs import FIXTURE, IDN_FIXTURE, NAMES as SRS_NAMES
+from test_build_geosite_srs import FIXTURE, IDN_FIXTURE, NAMES as SRS_NAMES, legacy_verify_assets
+
+CHECKSUM = "geosite_mrs.sha256sum"
+
+
+def verify_assets(folder, names):
+    legacy_verify_assets(folder, names, "mrs")
+
 
 NAMES = [Path(name).with_suffix(".mrs").name for name in SRS_NAMES]
 ROOT = Path(__file__).resolve().parents[1]
