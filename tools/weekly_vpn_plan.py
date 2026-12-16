@@ -161,6 +161,7 @@ def main():
     p.add_argument("output", type=Path)
     p.add_argument("--unknown", type=Path)
     p.add_argument("--published-dat", type=Path)
+    p.add_argument("--dat-decoder", type=Path, help="trusted prebuilt geosite-delta")
     p.add_argument("--cycle-date", type=date.fromisoformat)
     p.add_argument("--pilot-limit",type=int)
     a = p.parse_args()
@@ -173,7 +174,7 @@ def main():
         archive=a.unknown.read_text(encoding="utf-8")
         archive_hosts=[h.strip() for h in archive.splitlines() if h.strip() and not h.lstrip().startswith("#")]
         unknown, info = rotation(archive,
-                                 parse_dat(a.published_dat)["RU"], a.cycle_date)
+                                 parse_dat(a.published_dat, go_binary=a.dat_decoder)["RU"], a.cycle_date)
     batches = make_plan(a.report.read_text(encoding="utf-8"), held_roots(a.held.read_text(encoding="utf-8")), a.output, unknown, info, a.cycle_date, a.pilot_limit, archive_hosts)
     with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
         f.write("batches=" + json.dumps(batches) + "\n")

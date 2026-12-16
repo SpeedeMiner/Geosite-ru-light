@@ -649,7 +649,7 @@ jobs:
             created="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --jq '.created_at')"
             cycle="$(python3 tools/weekly_run.py "${created:0:10}")"
             echo "cycle_date=$cycle" >> "$GITHUB_OUTPUT"
-            args=(--unknown docs/ru-audit-unknown-2026-11-25.txt --published-dat /tmp/geosite-ru-released.dat --cycle-date "$cycle")
+            args=(--unknown docs/ru-audit-unknown-2026-11-25.txt --published-dat /tmp/geosite-ru-released.dat --dat-decoder /tmp/geosite-delta --cycle-date "$cycle")
           elif [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
             args=(--pilot-limit 4)
           fi

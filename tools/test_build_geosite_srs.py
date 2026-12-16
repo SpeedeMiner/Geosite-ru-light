@@ -131,6 +131,37 @@ cp "$5" "$4"
                 with self.assertRaises(ValueError):
                     parse_dat(self.dat)
 
+    def test_go_dat_inventory_matches_legacy_reader(self):
+        typed = (site("RU", [(3, "Example.org", b""), (2, "Example.org", b""),
+                             (3, "é.example", b""), (3, "例.example", b""),
+                             (3, "a.example", b""), (2, "example.org.", b"")])
+                 + site("BLOCK", [(3, "blocked.example", b"")]))
+        for raw in (FIXTURE, IDN_FIXTURE, typed):
+            with self.subTest(raw=raw):
+                self.dat.write_bytes(raw)
+                self.assertEqual(parse_dat(self.dat, go_binary=self.delta), parse_dat(self.dat))
+        invalid = (
+            b"", FIXTURE[:-1], FIXTURE + site("RU", [(3, "dup.example", b"")]),
+            FIXTURE + site("OTHER", [(2, "dup.example", b""), (2, "dup.example", b"")]),
+            FIXTURE + site("OTHER", [(3, "attr.example", message(3, b"attribute"))]),
+            FIXTURE + site("OTHER", [(3, "dup.example", message(2, b"extra"))]),
+            FIXTURE + site("OTHER", [(3, "dup.example", b"\x08\x03")]),
+            FIXTURE + site("OTHER", [(0, "unsupported.example", b"")]),
+            FIXTURE + site("OTHER", [(1, "unsupported.example", b"")]),
+            FIXTURE + site("OTHER", []), FIXTURE + site("../RU", [(2, "x.example", b"")]),
+            site("RU", [(3, "only.example", b"")]),
+            site("BLOCK", [(3, "only.example", b"")]),
+            FIXTURE + message(1, message(1, b"OTHER") + message(1, b"OTHER")),
+            FIXTURE + message(1, message(1, b"OTHER") + message(2, b"\x08\x03" + message(2, b"\xff"))),
+            FIXTURE + varint((2**32 + 1) * 8 + 2) + b"\x00",
+        )
+        for raw in invalid:
+            with self.subTest(raw=raw):
+                self.dat.write_bytes(raw)
+                for binary in (None, self.delta):
+                    with self.assertRaises(ValueError):
+                        parse_dat(self.dat, go_binary=binary)
+
     def test_build_side_verify_assets_matches_publisher(self):
         from hashlib import sha256
         cases = ("valid", "crlf", "missing", "extra", "tampered", "empty",

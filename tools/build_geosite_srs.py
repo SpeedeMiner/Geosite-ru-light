@@ -2,6 +2,7 @@
 """Compatibility format CLI and strict DAT reader for remaining Python consumers."""
 
 import argparse
+import json
 from pathlib import Path
 import re
 import subprocess
@@ -45,7 +46,13 @@ def fields(data, schema):
         yield number, value
 
 
-def parse_dat(dat):
+def parse_dat(dat, *, go_binary=None):
+    if go_binary is not None:
+        result = subprocess.run([go_binary, "dat-inventory", dat],
+                                text=True, capture_output=True, encoding="utf-8")
+        if result.returncode:
+            raise ValueError(result.stderr.strip())
+        return json.loads(result.stdout)
     categories = {}
     for _, site in fields(dat.read_bytes(), {1: 2}):
         category = None

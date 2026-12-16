@@ -254,6 +254,10 @@ func main(){
     if err:=mrsCommand(os.Args[2:]);err!=nil{fmt.Fprintln(os.Stderr,"GeoSite MRS:",err);os.Exit(1)}
     return
   }
+  if len(os.Args)>1 && os.Args[1]=="dat-inventory" {
+    if err:=datInventoryCommand(os.Args[2:]);err!=nil{fmt.Fprintln(os.Stderr,"ERROR:",err);os.Exit(1)}
+    return
+  }
   if len(os.Args)>1 && os.Args[1]=="dat-assertions" {
     if err:=datAssertionsCommand(os.Args[2:]);err!=nil{fmt.Fprintln(os.Stderr,"ERROR:",err);os.Exit(1)}
     return

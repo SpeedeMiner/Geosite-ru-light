@@ -792,7 +792,7 @@ def main() -> int:
     if args.covered_dat:
         from build_geosite_srs import parse_dat
         from routing_assertions import matches
-        categories = parse_dat(args.covered_dat)
+        categories = parse_dat(args.covered_dat, go_binary=args.asn_discovery)
         covered = lambda host: any(matches(host, categories[cat]) for cat in ("RU", "BLOCK"))
     discovery_state = {}
     if args.discovery_state and args.discovery_state.is_file():
