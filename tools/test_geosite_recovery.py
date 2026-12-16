@@ -102,14 +102,23 @@ class ArchiveTests(unittest.TestCase):
         for name, content, duplicate, message in (
             ("../escape", b"no", False, "unexpected"),
             ("inputs/input.txt", b"no", True, "duplicate"),
-            ("domain-list-community/data/too-large", b"x" * 2048, False, "oversized"),
+            ("domain-list-community/data/too-large", b"x" * (archive.MAX_DATA_BYTES + 1), False, "oversized"),
         ):
             target = self.rewrite_archive(name, content, duplicate)
-            with patch.object(archive, "MAX_DATA_BYTES", 1024):
-                with self.assertRaisesRegex(ValueError, message):
-                    archive.restore(target, self.dest, self.lock_path)
+            with self.assertRaisesRegex(ValueError, message):
+                archive.restore(target, self.dest, self.lock_path)
             self.assertFalse(self.dest.exists())
             target.unlink()
+
+    def test_archive_rejects_mismatched_local_header(self):
+        self.make_archive()
+        raw = self.bundle.read_bytes()
+        # Change only the first local-header filename, not the central directory.
+        self.assertEqual(raw[:4], b"PK\x03\x04")
+        self.bundle.write_bytes(raw[:30] + b"X" + raw[31:])
+        with self.assertRaises(zipfile.BadZipFile):
+            archive.restore(self.bundle, self.dest, self.lock_path)
+        self.assertFalse(self.dest.exists())
 
     def test_create_does_not_leave_an_invalid_archive(self):
         path = self.inputs / "input.txt"

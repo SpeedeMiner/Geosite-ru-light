@@ -61,50 +61,18 @@ def write_entry(z, name, path):
         shutil.copyfileobj(source, dest)
 
 
-def allowed_entries(z, lock, lock_path):
-    payloads = expected_inputs(lock)
-    names, data_size, data_count = set(), 0, 0
-    for info in z.infolist():
-        name = info.filename
-        require(name == info.orig_filename and name not in names and
-                stat.S_ISREG(info.external_attr >> 16), f"invalid or duplicate archive entry: {name!r}")
-        names.add(name)
-        if name == LOCK_ENTRY:
-            require(info.file_size == lock_path.stat().st_size, "archive lock size mismatch")
-        elif name in payloads:
-            require(info.file_size == payloads[name]["size"], f"archive payload size mismatch: {name}")
-        elif name == DATA + "LICENSE" or (name.startswith(DATA + "data/") and
-                                         safe_name(name.removeprefix(DATA + "data/"))):
-            data_size += info.file_size
-            data_count += 1
-            require(data_size <= MAX_DATA_BYTES and data_count <= MAX_DATA_FILES, "oversized v2fly archive")
-        else:
-            raise ValueError(f"unexpected archive entry: {name!r}")
-    require({LOCK_ENTRY, DATA + "LICENSE", *payloads} <= names and data_count > 1,
-            "incomplete archive")
-
-
-def verify_archive(archive, stage, lock_path, lock):
-    payloads = expected_inputs(lock)
+def verify_archive(archive, stage, lock_path):
+    # Go archive/zip trusts central-directory names. Retain zipfile's local
+    # header name/overlap validation until the remaining ZIP writer migrates.
     with zipfile.ZipFile(archive) as z:
-        allowed_entries(z, lock, lock_path)
         for info in z.infolist():
-            p = stage / info.filename
-            p.parent.mkdir(exist_ok=True, parents=True)
-            h = hashlib.sha256()
-            with z.open(info) as src, p.open("xb") as dest:
-                remaining = info.file_size
-                while chunk := src.read(min(1024 * 1024, remaining + 1)):
-                    remaining -= len(chunk)
-                    require(remaining >= 0, f"entry exceeds declared size: {info.filename}")
-                    h.update(chunk)
-                    dest.write(chunk)
-                require(remaining == 0, f"truncated archive entry: {info.filename}")
-            if info.filename in payloads:
-                require(h.hexdigest() == payloads[info.filename]["sha256"],
-                        f"archive payload SHA-256 mismatch: {info.filename}")
-    require((stage / LOCK_ENTRY).read_bytes() == lock_path.read_bytes(), "archive lock differs from reviewed lock")
-    verify_data_tree(lock, stage / "domain-list-community")
+            require(info.filename == info.orig_filename, "invalid archive entry name")
+            with z.open(info):
+                pass
+    raw = lock_path.read_bytes()
+    result = subprocess.run([locked_cli()[1], "reviewed-tree", "verify-archive", archive, stage],
+                            input=raw, capture_output=True)
+    checked_snapshot_result(result, raw)
 
 
 def create(inputs, tree, output, lock_path=LOCK):
@@ -124,16 +92,15 @@ def create(inputs, tree, output, lock_path=LOCK):
         with zipfile.ZipFile(archive, "w") as z:
             for name, p in sorted(paths.items()):
                 write_entry(z, name, p)
-        verify_archive(archive, stage / "verify", lock_path, lock)
+        verify_archive(archive, stage / "verify", lock_path)
         os.link(archive, output)
 
 
 def restore(archive, output, lock_path=LOCK):
     require(not os.path.lexists(output), "restore destination already exists")
-    lock = read_lock(lock_path)
     with tempfile.TemporaryDirectory(prefix=".geosite-restore-", dir=output.parent) as tmp:
         stage = Path(tmp) / "verified"
-        verify_archive(archive, stage, lock_path, lock)
+        verify_archive(archive, stage, lock_path)
         require(not os.path.lexists(output), "restore destination already exists")
         stage.rename(output)
 
