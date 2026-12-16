@@ -35,24 +35,16 @@ def delta(a,b):
     return sorted(kind+":"+host for field,kind in (("domain","full"),("domain_suffix","domain"))
                   for host in a.get(field,()) if not covered(host,b,field=="domain_suffix"))
 
-def varint(n):
-    result=bytearray()
-    while n>=128:
-        result.append((n&127)|128)
-        n>>=7
-    result.append(n)
-    return bytes(result)
-
-def field(n,data):
-    return varint(n*8+2)+varint(len(data))+data
-
-def shared_identity(delta_bin, category_dir, paths):
-    proc = subprocess.run([str(delta_bin), "attribution", "inputs", str(category_dir),
-                           *(str(path) for path in paths)],
+def attribution_command(delta_bin, *args):
+    proc = subprocess.run([str(delta_bin), "attribution", *(str(arg) for arg in args)],
                           capture_output=True, text=True, timeout=90)
     if proc.returncode:
         raise ValueError(proc.stderr.strip())
-    return json.loads(proc.stdout)
+    return proc.stdout
+
+
+def shared_identity(delta_bin, category_dir, paths):
+    return json.loads(attribution_command(delta_bin, "inputs", category_dir, *paths))
 
 
 def run(filter_bin,delta_bin,baseline,mode,*,workers=2,compare_sequential=False,reuse=True):
@@ -79,11 +71,9 @@ def run(filter_bin,delta_bin,baseline,mode,*,workers=2,compare_sequential=False,
         # nonempty text sources. A category with zero domains and a hostname
         # under the already-mandatory .ru compact root introduce no coverage.
         research_only=tmp/"research-only-placeholder.dat"
-        research_only.touch()
         no_dat=tmp/"empty-category-ru.dat"
-        no_dat.write_bytes(field(1,field(1,b"category-ru")))
         no_text=tmp/"empty-positive.txt"
-        no_text.write_text("domain:attribution-placeholder.ru\n")
+        attribution_command(delta_bin, "placeholders", tmp)
         # The only implicit data reads by the Go builder are local/categories
         # and the approved manifest; all remaining inputs are positional.
         category_dir=Path("local/categories")
@@ -97,11 +87,8 @@ def run(filter_bin,delta_bin,baseline,mode,*,workers=2,compare_sequential=False,
             directory.mkdir()
             task_env=dict(env,RU_SUPPRESSED_ROOTS_REPORT=str(directory/"suppressed.tsv"))
             selected=directory/"manifest.txt"
-            selected.write_text("".join(line+"\n" for line in manifest.read_text().splitlines()
-                                        if omit not in DAT_NAMES[1:] or not line.startswith(omit+"|")))
             merged=directory/"local.txt"
-            merged.write_bytes((b"" if omit=="local" else local.read_bytes())+b"\n"+
-                               (b"" if omit=="v2fly" else v2fly.read_bytes()))
+            attribution_command(delta_bin, "stage", directory, omit or "", manifest, local, v2fly)
             output=directory/"candidate.dat"
             dats=[str(no_dat if omit==name=="runetfreedom" else research_only if name=="digne" else inputs[name]) for name in DAT_NAMES]
             texts=[str(no_text if omit==name else inputs[name]) for name in TEXT_NAMES]

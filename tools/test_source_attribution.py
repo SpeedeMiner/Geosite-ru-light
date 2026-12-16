@@ -52,7 +52,7 @@ class AttributionTest(unittest.TestCase):
                 lock=Lock()
                 barrier=Barrier(2)
                 def fake_run(args,**kwargs):
-                    if args[1:3]==["attribution", "inputs"]:
+                    if args[1]=="attribution":
                         return real_run([str(identity_bin), *args[1:]], **kwargs)
                     if args[1]=="build":
                         output=Path(args[-1])
