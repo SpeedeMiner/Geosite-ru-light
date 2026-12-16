@@ -593,7 +593,7 @@ jobs:
         id: arpa_inventory
         if: steps.semantic_gate.outcome == 'success' && (github.event_name == 'pull_request' || (github.event_name == 'schedule' && github.ref == 'refs/heads/main'))
         continue-on-error: ${{ github.event_name != 'pull_request' }}
-        run: python3 tools/audit_arpa_inventory.py /tmp/geosite-ru-released.dat /tmp/geosite-ru-release-floor.dat "$HYDRA_INPUT_FILE" "$YULARZHI_INPUT_FILE" "$RUNNER_TEMP/geosite-arpa-inventory.json"
+        run: /tmp/geosite-delta attribution arpa /tmp/geosite-ru-released.dat /tmp/geosite-ru-release-floor.dat "$HYDRA_INPUT_FILE" "$YULARZHI_INPUT_FILE" "$RUNNER_TEMP/geosite-arpa-inventory.json"
       - name: Upload separate ARPA inventory (read-only)
         if: steps.arpa_inventory.outcome == 'success'
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0

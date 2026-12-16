@@ -22,7 +22,7 @@ class MaintenanceWorkflowTests(unittest.TestCase):
             self.assertNotIn("pull-requests: write",body)
             self.assertNotIn("GH_TOKEN:",body)
             self.assertIn("persist-credentials: false",body)
-        self.assertIn("audit_arpa_inventory.py",job("build"))
+        self.assertIn("/tmp/geosite-delta attribution arpa",job("build"))
         self.assertIn("geosite-arpa-inventory-",job("build"))
 
     def test_rehearsal_never_calls_writer(self):
