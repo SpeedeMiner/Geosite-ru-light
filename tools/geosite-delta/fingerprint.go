@@ -182,6 +182,9 @@ func reviewedTreeCommand(args []string) error {
 	if len(args) > 0 && args[0] == "restore-release" {
 		return reviewedReleaseCommand(args[1:])
 	}
+	if len(args) > 0 && args[0] == "ingest-store" {
+		return reviewedStoreIngestCommand(args[1:])
+	}
 	if len(args) > 0 && args[0] == "restore-store" {
 		return reviewedStoreCommand(args[1:])
 	}

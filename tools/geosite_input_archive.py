@@ -207,40 +207,8 @@ def screen_credentials(path, row):
             tail = block[-512:]
 
 
-def sync_file(path):
-    with path.open("rb") as stream:
-        os.fsync(stream.fileno())
-
-
-def sync_dir(path):
-    fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
-    try:
-        os.fsync(fd)
-    finally:
-        os.close(fd)
-
-
 def store_manifest_path(store, lock_path):
     return store / "manifests" / (file_sha(lock_path) + ".json")
-
-
-def private_dir(path):
-    require(path.is_dir() and not path.is_symlink() and not (path.stat().st_mode & 0o077),
-            f"private non-symlink directory required: {path}")
-
-
-def store_dirs(store, *, initialize=False):
-    if initialize:
-        # Require the owner-provisioned mount/parent to exist. Never create
-        # a hierarchy that could masquerade as an absent persistent mount.
-        require(store.parent.is_dir(), "durable store parent is not provisioned")
-        store.mkdir(mode=0o700, exist_ok=True)
-    private_dir(store)
-    for name in ("objects", "manifests"):
-        p = store / name
-        if initialize:
-            p.mkdir(mode=0o700, exist_ok=True)
-        private_dir(p)
 
 
 def store_size(store):
@@ -261,89 +229,20 @@ def verified_object(path, size, sha, row):
                    f"durable object SHA-256 mismatch: {sha}")
 
 
-def manifest_for(snapshot, lock_path):
-    lock = verify_restored(snapshot, lock_path)
-    validate_store_lock(lock)
-    paths = {name: snapshot / name for name in expected_inputs(lock)}
-    paths.update(data_paths(snapshot / "domain-list-community"))
-    entries = {name: dict(size=p.stat().st_size, sha256=file_sha(p))
-               for name, p in sorted(paths.items())}
-    return dict(schema=1, lock_sha256=file_sha(lock_path), lock=lock, entries=entries), paths
-
-
 def ingest_store(archive, store, lock_path=LOCK):
-    """Ingest an independently verified archive into an owner-private mount.
+    """Verify a private archive, then ingest it through the Go CAS writer.
 
-    The caller is responsible for authorization to retain these upstream bytes;
-    this command never uploads them or accepts credentials as manifest fields.
+    The caller remains responsible for authorization to retain upstream bytes;
+    this command never uploads them.
     """
-    import fcntl
     validate_store_lock(read_lock(lock_path))
-    store_dirs(store, initialize=True)
-    sync_dir(store.parent)
-    sync_dir(store)
-    fd = os.open(store / ".writer.lock", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
-    with os.fdopen(fd, "a+b") as writer:
-        require(stat.S_ISREG(os.fstat(writer.fileno()).st_mode), "invalid store writer lock")
-        fcntl.flock(writer, fcntl.LOCK_EX)
-        with tempfile.TemporaryDirectory(prefix="geosite-ingest-") as tmp:
-            snapshot = Path(tmp) / "snapshot"
-            restore(archive, snapshot, lock_path)
-            manifest, paths = manifest_for(snapshot, lock_path)
-            raw = (json.dumps(manifest, sort_keys=True, indent=2) + "\n").encode()
-            require(len(raw) <= STORE_MAX_MANIFEST, "durable manifest too large")
-            target = store_manifest_path(store, lock_path)
-            if os.path.lexists(target):
-                require(target.is_file() and not target.is_symlink() and target.read_bytes() == raw,
-                        "durable manifest differs")
-            pending = {}
-            lock = manifest["lock"]
-            rows = expected_inputs(lock)
-            for name, entry in manifest["entries"].items():
-                row = rows.get(name, v2fly_row(lock))
-                sha, size = entry["sha256"], entry["size"]
-                p = store / "objects" / sha
-                if os.path.lexists(p):
-                    verified_object(p, size, sha, row)
-                else:
-                    pending[sha] = (paths[name], size, row)
-            growth = sum(size for _, size, _ in pending.values()) + (0 if target.exists() else len(raw))
-            require(store_size(store) + growth <= STORE_MAX_BYTES, "durable store capacity exceeded")
-            # Screen the exact reviewed corpus before adding any objects.
-            scanned = set()
-            for name, entry in manifest["entries"].items():
-                if entry["sha256"] not in scanned:
-                    screen_credentials(paths[name], rows.get(name, v2fly_row(lock)))
-                    scanned.add(entry["sha256"])
-            for sha, (source, size, row) in pending.items():
-                # Stage in the destination directory. If killed, orphan
-                # staging files count against the store cap on the next ingest.
-                fd, name = tempfile.mkstemp(prefix=".pending-", dir=store / "objects")
-                os.close(fd)
-                p = Path(name)
-                try:
-                    shutil.copyfile(source, p)
-                    verified_object(p, size, sha, row)
-                    os.chmod(p, 0o600)
-                    sync_file(p)
-                    os.link(p, store / "objects" / sha)
-                finally:
-                    p.unlink(missing_ok=True)
-            sync_dir(store / "objects")
-            if not target.exists():
-                fd, name = tempfile.mkstemp(prefix=".pending-", dir=store / "manifests")
-                os.close(fd)
-                p = Path(name)
-                try:
-                    p.write_bytes(raw)
-                    os.chmod(p, 0o600)
-                    sync_file(p)
-                    os.link(p, target)
-                finally:
-                    p.unlink(missing_ok=True)
-            sync_dir(store / "manifests")
-            # Verify through the reader, including all reconstructed bytes.
-            restore_store(store, Path(tmp) / "readback", lock_path)
+    raw = lock_path.read_bytes()
+    with tempfile.TemporaryDirectory(prefix="geosite-ingest-") as tmp:
+        snapshot = Path(tmp) / "snapshot"
+        restore(archive, snapshot, lock_path)
+        result = subprocess.run([locked_cli()[1], "reviewed-tree", "ingest-store", snapshot, store],
+                                input=raw, capture_output=True)
+        checked_snapshot_result(result, raw)
 
 
 def restore_store(store, output, lock_path=LOCK):

@@ -15,6 +15,11 @@ import geosite_input_archive as archive
 import stage_geosite_rollback as rollback
 
 
+def empty_store(store):
+    for path in (store, store / "objects", store / "manifests"):
+        path.mkdir(mode=0o700)
+
+
 def pin(content):
     return {"size": len(content), "sha256": hashlib.sha256(content).hexdigest()}
 
@@ -148,6 +153,59 @@ class ArchiveTests(unittest.TestCase):
         self.assertEqual(manifest["lock"], self.lock)
         self.assertEqual(manifest["entries"]["inputs/input.txt"], pin(Path("input.txt").read_bytes()))
 
+    def test_store_writer_manifest_bytes_dedup_and_empty_tree_file(self):
+        # A zero-length v2fly data entry is valid, unlike a source payload.
+        (self.tree / "data/empty").touch()
+        (self.tree / "data/duplicate").write_bytes((self.inputs / "input.txt").read_bytes())
+        subprocess.run(["git", "-C", self.tree, "add", "data"], check=True)
+        subprocess.run(["git", "-C", self.tree, "-c", "user.name=Fixture", "-c",
+                        "user.email=fixture@example.test", "commit", "-qm", "extra"], check=True)
+        self.lock["domain_list_community"].update(
+            revision=subprocess.check_output(["git", "-C", self.tree, "rev-parse", "HEAD"], text=True).strip(),
+            archive_tree_sha256=archive.data_digest(self.tree))
+        self.lock_path.write_text(json.dumps(self.lock))
+        self.make_archive()
+        store = self.root / "durable"
+        archive.ingest_store(self.bundle, store, self.lock_path)
+        entries = {"inputs/input.txt": pin((self.inputs / "input.txt").read_bytes())}
+        entries.update({name: pin(path.read_bytes()) for name, path in archive.data_paths(self.tree).items()})
+        expected = dict(schema=1, lock_sha256=archive.file_sha(self.lock_path), lock=self.lock, entries=entries)
+        manifest = archive.store_manifest_path(store, self.lock_path)
+        self.assertEqual(manifest.read_bytes(), (json.dumps(expected, sort_keys=True, indent=2) + "\n").encode())
+        self.assertEqual({p.name for p in (store / "objects").iterdir()}, {e["sha256"] for e in entries.values()})
+        for path in [manifest, *(store / "objects").iterdir()]:
+            self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
+        archive.restore_store(store, self.dest, self.lock_path)
+        self.assertEqual((self.dest / "domain-list-community/data/empty").read_bytes(), b"")
+        # Existing manifest/object corruption must not be repaired by overwriting it.
+        manifest.write_bytes(b"{}")
+        with self.assertRaisesRegex(ValueError, "manifest differs"):
+            archive.ingest_store(self.bundle, store, self.lock_path)
+        self.assertEqual(manifest.read_bytes(), b"{}")
+        manifest.write_bytes((json.dumps(expected, sort_keys=True, indent=2) + "\n").encode())
+        row = self.lock["sources"][0]
+        obj = store / "objects" / row["sha256"]
+        obj.write_bytes(b"x" * row["size"])
+        with self.assertRaisesRegex(ValueError, "SHA-256 mismatch"):
+            archive.ingest_store(self.bundle, store, self.lock_path)
+        self.assertEqual(obj.read_bytes(), b"x" * row["size"])
+
+    def test_store_writer_rejects_unprovisioned_and_unsafe_directories(self):
+        self.make_archive()
+        with self.assertRaisesRegex(ValueError, "parent is not provisioned"):
+            archive.ingest_store(self.bundle, self.root / "missing" / "durable", self.lock_path)
+        store = self.root / "durable"
+        store.mkdir(mode=0o755)
+        with self.assertRaisesRegex(ValueError, "private non-symlink directory"):
+            archive.ingest_store(self.bundle, store, self.lock_path)
+        store.rmdir()
+        target = self.root / "target"
+        target.mkdir(mode=0o700)
+        store.symlink_to(target, target_is_directory=True)
+        with self.assertRaisesRegex(ValueError, "private non-symlink directory"):
+            archive.ingest_store(self.bundle, store, self.lock_path)
+        self.assertEqual(list(target.iterdir()), [])
+
     def test_local_snapshot_precedes_store(self):
         self.make_archive()
         archive.restore(self.bundle, self.dest, self.lock_path)
@@ -165,7 +223,7 @@ class ArchiveTests(unittest.TestCase):
         (cache / "payload").write_bytes(b"not the reviewed bytes")
         config = [Source("fixture", "https://example.test/live", Path("input.txt"), 2)]
         store = self.root / "durable"
-        archive.store_dirs(store, initialize=True)
+        empty_store(store)
         def checkout(lock, tree):
             shutil.copytree(self.tree, tree)
         fake = self.root / "curl"
@@ -207,7 +265,7 @@ class ArchiveTests(unittest.TestCase):
         store = self.root / "durable"
         with self.assertRaises(SnapshotMissing):
             archive.restore_store(store, self.dest, self.lock_path)
-        archive.store_dirs(store, initialize=True)
+        empty_store(store)
         with self.assertRaises(SnapshotMissing):
             archive.restore_store(store, self.dest, self.lock_path)
         archive.ingest_store(self.bundle, store, self.lock_path)
@@ -268,7 +326,7 @@ class ArchiveTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "requires durable snapshot"):
             self.resolve(snapshot=self.dest, require_durable=True)
         store = self.root / "durable"
-        archive.store_dirs(store, initialize=True)
+        empty_store(store)
         with self.assertRaisesRegex(FileNotFoundError, "durable snapshot missing"):
             self.resolve(snapshot=self.dest, store=store, require_durable=True)
         self.assertFalse(Path("input.txt").exists())
@@ -289,12 +347,13 @@ class ArchiveTests(unittest.TestCase):
     def test_pending_crash_files_count_towards_store_cap(self):
         self.make_archive()
         store = self.root/"durable"
-        archive.store_dirs(store, initialize=True)
-        (store/"objects/.pending-fixture").write_bytes(b"orphan")
-        with patch.object(archive,"STORE_MAX_BYTES", 6):
-            with self.assertRaisesRegex(ValueError, "capacity"):
-                archive.ingest_store(self.bundle, store, self.lock_path)
-        self.assertEqual(archive.store_size(store),6)
+        empty_store(store)
+        # Sparse file exercises the real fixed Go capacity without allocating 2 GiB.
+        with (store/"objects/.pending-fixture").open("wb") as stream:
+            stream.truncate(archive.STORE_MAX_BYTES)
+        with self.assertRaisesRegex(ValueError, "capacity"):
+            archive.ingest_store(self.bundle, store, self.lock_path)
+        self.assertEqual(archive.store_size(store), archive.STORE_MAX_BYTES)
         self.assertFalse(archive.store_manifest_path(store,self.lock_path).exists())
 
     def test_store_rejects_extra_manifest_metadata(self):
@@ -335,13 +394,9 @@ class ArchiveTests(unittest.TestCase):
                 with patch("fetch_geosite_sources.public_http_status", return_value=404):
                     self.assertEqual(transfer_reason(caught.exception, row), "upstream_unavailable")
 
-    def test_capacity_limit_and_corrupt_archive_no_manifest(self):
+    def test_corrupt_archive_no_manifest(self):
         self.make_archive()
         store = self.root / "durable"
-        with patch.object(archive, "STORE_MAX_BYTES", 1):
-            with self.assertRaisesRegex(ValueError, "capacity"):
-                archive.ingest_store(self.bundle, store, self.lock_path)
-        self.assertFalse(archive.store_manifest_path(store, self.lock_path).exists())
         broken = self.root / "broken.zip"
         broken.write_bytes(b"not a zip")
         with self.assertRaises(zipfile.BadZipFile):
