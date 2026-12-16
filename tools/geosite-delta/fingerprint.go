@@ -78,34 +78,43 @@ func fingerprintFile(path string) (map[string]any, error) {
 
 var fingerprintDataName = regexp.MustCompile(`^[a-zA-Z0-9_!.-]+$`)
 
-// Same archive tree digest as geosite_input_archive.data_digest. Retain that
-// Python helper until the archive/CAS consumers themselves are migrated.
-func fingerprintDataTree(tree string) (string, error) {
+// Reviewed v2fly inventory is shared by fingerprint observation and archive consumers.
+func reviewedTreePaths(tree string) ([]string, error) {
 	for _, dir := range []string{tree, filepath.Join(tree, "data")} {
 		info, err := os.Lstat(dir)
 		if err != nil {
-			return "", err
+			return nil, err
 		}
 		if !info.IsDir() {
-			return "", fmt.Errorf("invalid v2fly directory: %s", dir)
+			return nil, fmt.Errorf("invalid v2fly directory: %s", dir)
 		}
 	}
 	entries, err := os.ReadDir(filepath.Join(tree, "data"))
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	if len(entries) == 0 || len(entries)+1 > 4096 {
-		return "", fmt.Errorf("invalid number of v2fly files")
+		return nil, fmt.Errorf("invalid number of v2fly files")
 	}
-	h := sha256.New()
-	fmt.Fprint(h, "geosite-v2fly-data-v1\n")
 	names := []string{"LICENSE"}
 	for _, entry := range entries {
 		if !fingerprintDataName.MatchString(entry.Name()) || entry.Name() == "." || entry.Name() == ".." {
-			return "", fmt.Errorf("invalid v2fly filename")
+			return nil, fmt.Errorf("invalid v2fly filename: %s", entry.Name())
 		}
 		names = append(names, "data/"+entry.Name())
 	}
+	return names, nil
+}
+
+// Bind relative filenames, sizes and bytes, including LICENSE, in the existing
+// geosite-v2fly-data-v1 format used by reviewed locks and durable archives.
+func fingerprintDataTree(tree string) (string, error) {
+	names, err := reviewedTreePaths(tree)
+	if err != nil {
+		return "", err
+	}
+	h := sha256.New()
+	fmt.Fprint(h, "geosite-v2fly-data-v1\n")
 	var total int64
 	for _, name := range names {
 		path := filepath.Join(tree, name)
@@ -136,6 +145,56 @@ func fingerprintDataTree(tree string) (string, error) {
 		fmt.Fprintf(h, "domain-list-community/%s\x00%d\x00%s\n", name, info.Size(), fingerprintSHA(content))
 	}
 	return fmt.Sprintf("%x", h.Sum(nil)), nil
+}
+
+func verifyReviewedCheckout(tree, revision string) error {
+	// Do not let git -C silently resolve a parent repository for an archive.
+	prefix, err := attributionGit("-C", tree, "rev-parse", "--show-prefix")
+	if err != nil {
+		return err
+	}
+	if strings.TrimSpace(prefix) != "" {
+		return fmt.Errorf("v2fly checkout is not a Git repository root")
+	}
+	head, err := attributionGit("-C", tree, "rev-parse", "HEAD")
+	if err != nil {
+		return err
+	}
+	if strings.TrimSpace(head) != revision {
+		return fmt.Errorf("v2fly checkout revision does not match input lock")
+	}
+	status, err := attributionGit("-C", tree, "status", "--porcelain", "--untracked-files=all", "--ignored", "--", "data")
+	if err != nil {
+		return err
+	}
+	if strings.TrimSpace(status) != "" {
+		return fmt.Errorf("v2fly data contains modified or untracked files")
+	}
+	return nil
+}
+
+func reviewedTreeCommand(args []string) error {
+	if len(args) == 3 && args[0] == "checkout" {
+		return verifyReviewedCheckout(args[1], args[2])
+	}
+	if len(args) == 2 {
+		switch args[0] {
+		case "digest":
+			digest, err := fingerprintDataTree(args[1])
+			if err != nil {
+				return err
+			}
+			fmt.Println(digest)
+			return nil
+		case "paths":
+			names, err := reviewedTreePaths(args[1])
+			if err != nil {
+				return err
+			}
+			return json.NewEncoder(os.Stdout).Encode(names)
+		}
+	}
+	return fmt.Errorf("usage: geosite-delta reviewed-tree digest|paths TREE, or checkout TREE REVISION")
 }
 
 func fingerprintObserve(config fingerprintConfig, filter, delta, mode string) (map[string]any, error) {

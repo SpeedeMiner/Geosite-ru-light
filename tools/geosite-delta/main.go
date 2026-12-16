@@ -226,6 +226,10 @@ func main(){
     if err:=fingerprintCommand(os.Args[2:]);err!=nil{fmt.Fprintln(os.Stderr,"ERROR:",err);os.Exit(1)}
     return
   }
+  if len(os.Args)>1 && os.Args[1]=="reviewed-tree" {
+    if err:=reviewedTreeCommand(os.Args[2:]);err!=nil{fmt.Fprintln(os.Stderr,"ERROR:",err);os.Exit(1)}
+    return
+  }
   if len(os.Args)>1 && os.Args[1]=="lock-validate" {
     if err:=inputLockCommand(os.Args[2:]);err!=nil{fmt.Fprintln(os.Stderr,"ERROR:",err);os.Exit(1)}
     return

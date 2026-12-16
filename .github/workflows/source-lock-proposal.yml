@@ -13,6 +13,8 @@ on:
       - "tools/test_propose_geosite_input_lock.py"
       - "tools/locked_geosite_inputs.py"
       - "tools/geosite-delta/input_lock*.go"
+      - "tools/geosite-delta/fingerprint*.go"
+      - "tools/geosite_input_archive.py"
       - "tools/github_release_cas.py"
       - "data/geosite-inputs.lock.json"
 

@@ -54,14 +54,16 @@ def read_lock(path=LOCK):
     return json.loads(raw)
 
 
+def reviewed_tree_cli(*args):
+    result = subprocess.run([locked_cli()[1], "reviewed-tree", *args],
+                            text=True, capture_output=True)
+    require(result.returncode == 0, result.stderr.strip())
+    return result.stdout
+
+
 def verify_tree(lock, tree=Path("domain-list-community")):
     """Require checked-out source data to be exactly the tracked tree."""
-    def git(*args):
-        return subprocess.check_output(["git", "-C", str(tree), *args], text=True).strip()
-    require(git("rev-parse", "HEAD") == lock["domain_list_community"]["revision"],
-            "v2fly checkout revision does not match input lock")
-    require(not git("status", "--porcelain", "--untracked-files=all", "--ignored", "--", "data"),
-            "v2fly data contains modified or untracked files")
+    reviewed_tree_cli("checkout", tree, lock["domain_list_community"]["revision"])
 
 
 def materialize(lock, inputs, snapshot=None, report=REPORT, *, method=None):

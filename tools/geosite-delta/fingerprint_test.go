@@ -147,3 +147,89 @@ func TestFingerprintRejectsInvalidTreeAndFile(t *testing.T) {
 		t.Fatalf("empty identity %s: %v", raw, err)
 	}
 }
+
+func TestReviewedCheckout(t *testing.T) {
+	tree := t.TempDir()
+	git := func(args ...string) string {
+		t.Helper()
+		out, err := exec.Command("git", append([]string{"-C", tree}, args...)...).CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %v: %v: %s", args, err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	write := func(name, value string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(tree, name), []byte(value), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Mkdir(filepath.Join(tree, "data"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	git("init", "-q")
+	write(".gitignore", "data/ignored\n")
+	write("data/category-ru", "example.org\n")
+	git("add", ".")
+	git("-c", "user.name=Test", "-c", "user.email=test@example.org", "commit", "-qm", "fixture")
+	revision := git("rev-parse", "HEAD")
+	if err := verifyReviewedCheckout(tree, revision); err != nil {
+		t.Fatal(err)
+	}
+	if err := verifyReviewedCheckout(tree, strings.Repeat("a", 40)); err == nil {
+		t.Fatal("accepted wrong revision")
+	}
+	if err := verifyReviewedCheckout(filepath.Join(tree, "data"), revision); err == nil {
+		t.Fatal("accepted parent Git repository")
+	}
+	for _, name := range []string{"data/category-ru", "data/extra", "data/ignored"} {
+		write(name, "unexpected\n")
+		if err := verifyReviewedCheckout(tree, revision); err == nil || !strings.Contains(err.Error(), "modified or untracked") {
+			t.Fatalf("accepted changed data %s: %v", name, err)
+		}
+		if name == "data/category-ru" {
+			git("restore", name)
+		} else if err := os.Remove(filepath.Join(tree, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := verifyReviewedCheckout(tree, revision); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestReviewedTreeInventory(t *testing.T) {
+	tree := t.TempDir()
+	if err := os.Mkdir(filepath.Join(tree, "data"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	for name, contents := range map[string]string{"LICENSE": "license\n", "data/z": "z\n", "data/!a": "", "data/A": "a\n"} {
+		if err := os.WriteFile(filepath.Join(tree, name), []byte(contents), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	names, err := reviewedTreePaths(tree)
+	if err != nil || strings.Join(names, ",") != "LICENSE,data/!a,data/A,data/z" {
+		t.Fatalf("inventory %v: %v", names, err)
+	}
+	got, err := fingerprintDataTree(tree)
+	if err != nil || got != "d45a02c6aaa2f31662f7cb8673875ba75d60b544cd4c978e349f02bae0ef3a52" {
+		t.Fatalf("digest %s: %v", got, err)
+	}
+	invalid := filepath.Join(tree, "data", "invalid name")
+	if err := os.WriteFile(invalid, nil, 0644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := reviewedTreePaths(tree); err == nil {
+		t.Fatal("accepted invalid name")
+	}
+	if err := os.Remove(invalid); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Truncate(filepath.Join(tree, "data", "z"), 16*1024*1024); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fingerprintDataTree(tree); err == nil {
+		t.Fatal("accepted oversized tree")
+	}
+}

@@ -12,7 +12,7 @@ import tempfile
 import zipfile
 
 from locked_geosite_inputs import (LOCK, read_lock, require, verify_tree, v2fly_row,
-                                   SnapshotMissing, SnapshotIntegrityError, check_snapshot)
+                                   SnapshotMissing, SnapshotIntegrityError, check_snapshot, reviewed_tree_cli)
 
 DATA = "domain-list-community/"
 PAYLOAD = "inputs/"
@@ -31,30 +31,13 @@ def expected_inputs(lock):
 
 
 def data_paths(tree):
-    require(tree.is_dir() and not tree.is_symlink(), "invalid v2fly tree directory")
-    data = tree / "data"
-    require(data.is_dir() and not data.is_symlink(), "missing or invalid v2fly data directory")
-    paths = {DATA + "LICENSE": tree / "LICENSE"}
-    for p in data.iterdir():
-        require(safe_name(p.name), f"invalid v2fly filename: {p.name}")
-        paths[DATA + "data/" + p.name] = p
-    require(1 < len(paths) <= MAX_DATA_FILES, "invalid number of v2fly files")
-    return paths
+    names = json.loads(reviewed_tree_cli("paths", tree))
+    return {DATA + name: tree / name for name in names}
 
 
 def data_digest(tree):
     """Bind relative filenames, exact sizes and bytes, including v2fly LICENSE."""
-    h = hashlib.sha256(b"geosite-v2fly-data-v1\n")
-    total = 0
-    for name, path in sorted(data_paths(tree).items()):
-        require(path.is_file() and not path.is_symlink(), f"not a regular file: {name}")
-        size = path.stat().st_size
-        total += size
-        require(total <= MAX_DATA_BYTES, "v2fly data too large")
-        content = path.read_bytes()
-        require(len(content) == size, f"v2fly data changed while hashing: {name}")
-        h.update(f"{name}\0{size}\0{hashlib.sha256(content).hexdigest()}\n".encode("ascii"))
-    return h.hexdigest()
+    return reviewed_tree_cli("digest", tree).strip()
 
 
 def verify_data_tree(lock, tree):
