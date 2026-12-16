@@ -15,25 +15,14 @@ import re
 import subprocess
 import tempfile
 
-from build_geosite_srs import parse_dat
 from fetch_geosite_sources import sources
 from locked_geosite_inputs import reviewed_tree_revision
-from routing_assertions import CATEGORIES
 
 DAT_NAMES=("runetfreedom","hydra","grimbird","mvrvntn","yularzhi","kirill","digne")
 TEXT_NAMES=("davoyan","w1zardz","kyoresuas")
 NAMES=DAT_NAMES+TEXT_NAMES+("v2fly","local")
 def digest(path):
     return sha256(path.read_bytes()).hexdigest()
-
-def covered(host,rules,root=False):
-    return (not root and host in rules.get("domain",())) or any(
-        host==suffix or host.endswith("."+suffix) for suffix in rules.get("domain_suffix",()))
-
-def delta(a,b):
-    # Same exact/full and label-boundary RootDomain semantics as geosite-delta.
-    return sorted(kind+":"+host for field,kind in (("domain","full"),("domain_suffix","domain"))
-                  for host in a.get(field,()) if not covered(host,b,field=="domain_suffix"))
 
 def attribution_command(delta_bin, *args):
     proc = subprocess.run([str(delta_bin), "attribution", *(str(arg) for arg in args)],
@@ -50,9 +39,7 @@ def shared_identity(delta_bin, category_dir, paths):
 def run(filter_bin,delta_bin,baseline,mode,*,workers=2,compare_sequential=False,reuse=True):
     if type(workers) is not int or not 1 <= workers <= 4:
         raise ValueError('attribution workers must be in 1..4')
-    original=parse_dat(baseline)
-    if set(original)!=CATEGORIES:
-        raise ValueError("baseline category contract changed")
+    total=json.loads(attribution_command(delta_bin, "row", baseline, baseline))["ru_rules"]
     inputs={s.name:s.output.resolve() for s in sources()}
     if set(inputs)!=set(DAT_NAMES+TEXT_NAMES)-{"digne"}:
         raise ValueError("unrecognized production source inventory")
@@ -111,29 +98,23 @@ def run(filter_bin,delta_bin,baseline,mode,*,workers=2,compare_sequential=False,
         control_bytes=control.read_bytes()
         if control_bytes!=baseline_bytes:
             raise ValueError("attribution control does not reproduce baseline bytes")
-        total=sum(len(v) for v in original["RU"].values())
         def measure(name, directory, allow_reuse):
             output,_,hit=build(name,directory,allow_reuse)
-            categories=parse_dat(output)
-            protected=all(categories.get(c)==original[c] for c in original if c!="RU") and set(categories)==set(original)
-            lost=delta(original["RU"],categories["RU"])
-            added=delta(categories["RU"],original["RU"])
-            # Independently compare the same actual DATs with the Go tool.
+            row=json.loads(attribution_command(delta_bin, "row", baseline, output))
+            if row.pop("ru_rules") != total:
+                raise ValueError("attribution baseline rule count changed")
+            sha=row.pop("sha256")
+            # Independently compare the same actual DATs with the semantic gate.
             report=directory/"semantic.md"
             check=subprocess.run([str(delta_bin),str(baseline),str(output),str(report)],
                                  capture_output=True,text=True,timeout=30)
             match=re.search(r"DELTA RU: release=\d+ candidate=\d+ newly_covered=(\d+) lost=(\d+)",check.stdout)
-            if not match or (int(match[1]),int(match[2]))!=(len(added),len(lost)):
-                raise ValueError("Go/Python coverage disagreement: "+name)
-            exact=categories==original
-            if protected and not lost and not added and check.returncode!=0:
+            if not match or (int(match[1]),int(match[2]))!=(row["ru_added"],row["ru_lost"]):
+                raise ValueError("independent coverage disagreement: "+name)
+            if row["protected_identical"] and not row["ru_lost"] and not row["ru_added"] and check.returncode!=0:
                 raise ValueError("unexpected independent gate failure: "+name)
-            row=dict(source=name,ru_lost=len(lost),ru_added=len(added),
-                     unique_loss_pct=round(100*len(lost)/total,4),
-                     protected_identical=protected,typed_identical=exact,
-                     dat_identical=output.read_bytes()==baseline_bytes,
-                     lost=lost,added=added)
-            return row,digest(output),hit
+            row.update(source=name,unique_loss_pct=round(100*row["ru_lost"]/total,4))
+            return row,sha,hit
 
         def batch(count, label, allow_reuse):
             directory=tmp/label

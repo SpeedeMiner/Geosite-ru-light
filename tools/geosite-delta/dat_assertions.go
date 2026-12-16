@@ -14,6 +14,13 @@ func datAssertions(dat, assertions string) error {
 	if err != nil {
 		return err
 	}
+	if err := checkPublishedCategories(categories); err != nil {
+		return err
+	}
+	return checkFormatAssertions(assertions, categories["RU"], "DAT")
+}
+
+func checkPublishedCategories(categories map[string]rules) error {
 	expected := strings.Fields("RU BLOCK APPLE EPICGAMES ESCAPEFROMTARKOV FACEIT GITHUB GOOGLE-DEEPMIND GOOGLE-PLAY MICROSOFT PINTEREST RIOT STEAM TELEGRAM TWITCH TWITCH-ADS WIN-SPY YOUTUBE")
 	if len(categories) != len(expected) {
 		return fmt.Errorf("published category contract changed")
@@ -23,7 +30,7 @@ func datAssertions(dat, assertions string) error {
 			return fmt.Errorf("published category contract changed")
 		}
 	}
-	return checkFormatAssertions(assertions, categories["RU"], "DAT")
+	return nil
 }
 
 func datAssertionsCommand(args []string) error {
