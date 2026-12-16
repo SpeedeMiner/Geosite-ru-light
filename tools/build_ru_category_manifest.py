@@ -1,15 +1,14 @@
 from pathlib import Path
 import os
 import re
-from v2fly_category_graph import CategoryGraph
+import json
+import subprocess
+from locked_geosite_inputs import locked_cli
 
 DATA = Path("domain-list-community/data")
-graph = CategoryGraph(DATA)
 output = Path(os.environ["CATEGORY_FILE"])
 
 selected = set()
-visited = set()
-missing_v2fly = set()
 
 excluded = {
     "private",
@@ -28,43 +27,10 @@ def is_negative_category(name: str) -> bool:
         return True
     return re.search(r"(^|[-_.])ban([-_.]|$)", name) is not None
 
-def is_excluded(name: str) -> bool:
-    name = normalize(name)
-    if not name:
-        return True
-    if name in excluded:
-        return True
-    return is_negative_category(name)
-
-def visit(name: str):
-    name = normalize(name)
-
-    if not name or name in visited or is_excluded(name):
-        return
-
-    visited.add(name)
-    entries = graph.entries(name)
-    if entries is None:
-        missing_v2fly.add(name)
-        return
-    selected.add(f"runetfreedom|{name}")
-    for line in entries:
-        target = graph.selection_child(line)
-        if target is not None:
-            visit(target)
-
-visit("category-ru")
-# Explicit root: category-ru does not include this upstream category.
-# Its include dependencies are merged through the same RU manifest path.
-visit("category-ip-geo-detect")
-
+roots = ["category-ru", "category-ip-geo-detect"]
 for path in sorted(DATA.iterdir()):
-    if (
-        path.is_file()
-        and not path.name.startswith(".")
-        and path.name.lower().endswith("-ru")
-    ):
-        visit(path.name)
+    if path.is_file() and not path.name.startswith(".") and path.name.lower().endswith("-ru"):
+        roots.append(normalize(path.name))
 
 extra_categories = {
     "2gis", "aviasales", "autoru", "avito", "dzen", "kinopoisk",
@@ -85,9 +51,21 @@ for name in sorted(extra_categories):
     normalized = normalize(name)
     path = DATA / normalized
     if path.is_file():
-        visit(normalized)
+        roots.append(normalized)
     else:
         optional_missing.append(normalized)
+
+# Reuse the caller's built delta when available; the standalone CLI uses the
+# existing local compatibility compiler. Keep Python's IDNA 2003 normalization
+# until a byte-equivalent replacement is proven.
+binary = os.environ.get("GEOSITE_CATEGORY_DELTA") or locked_cli()[1]
+result = subprocess.run([binary, "category-graph", DATA], input=json.dumps(roots),
+                        text=True, capture_output=True)
+if result.returncode:
+    raise SystemExit(result.stderr.strip())
+graph = json.loads(result.stdout)
+selected.update(f"runetfreedom|{name}" for name in graph["selected"])
+missing_v2fly = graph["missing"]
 
 if missing_v2fly:
     print()
@@ -107,71 +85,13 @@ if optional_missing:
 # be absent as a top-level category in runetfreedom's compiled DAT.
 # No global DNS/TLD, generic cloud provider or negative category promotion.
 corporate_domains = set()
-corporate_visited = set()
-corporate_missing = set()
-
-def safe_corporate_suffix_tokens(parts):
-    if not parts:
-        return False
-    token = parts[0].lower()
-    if token.startswith(("full:", "regexp:", "keyword:", "include:")):
-        return False
-    # v2fly attributes are selectors. Do not treat arbitrary
-    # @cn/@!ru/@ads/@telemetry as RU-owned domain evidence.
-    return all(attr.lower() == "@ru" for attr in parts[1:])
-
-# Regression tests run at each PR and main/scheduled build.
-assert safe_corporate_suffix_tokens(["service.example.com"])
-assert safe_corporate_suffix_tokens(["service.example.com", "@ru"])
-assert safe_corporate_suffix_tokens(["service.example.com", "@RU", "@ru"])
-for sample in (
-    ["service.example.com", "@ads"],
-    ["service.example.com", "@ru", "@ads"],
-    ["service.example.com", "@!ru"],
-    ["service.example.com", "@cn"],
-    ["service.example.com", "@telemetry"],
-    ["full:service.example.com", "@ru"],
-    ["regexp:.*", "@ru"],
-    ["keyword:service", "@ru"],
-):
-    assert not safe_corporate_suffix_tokens(sample), sample
-
-def import_corporate_category(name: str):
-    name = normalize(name)
-    if name in corporate_visited or is_excluded(name):
-        return
-    corporate_visited.add(name)
-    entries = graph.entries(name)
-    if entries is None:
-        corporate_missing.add(name)
-        return
-    for entry in entries:
-        parts = entry.split()
-        token = parts[0]
-        if token.lower().startswith("include:"):
-            child = graph.direct_child(parts)
-            if child is not None:
-                import_corporate_category(child)
-            continue
-        if not safe_corporate_suffix_tokens(parts):
-            continue
-        if token.startswith("domain:"):
-            token = token[7:]
-        try:
-            token = token.strip(".").lower().encode("idna").decode("ascii")
-        except UnicodeError:
-            continue
-        if re.fullmatch(r"[a-z0-9-]+(?:\.[a-z0-9-]+)+", token):
-            corporate_domains.add(token)
-
-# All positive include dependencies of category-ru and extra_categories.
-# This catches bank/retail/entertainment source-only rules, not just
-# manually enumerated corporate categories.
-for category in sorted(visited):
-    if graph.entries(category) is not None:
-        import_corporate_category(category)
-if corporate_missing:
-    raise SystemExit("missing v2fly dependencies: " + ", ".join(sorted(corporate_missing)))
+for token in graph["suffixes"]:
+    try:
+        token = token.strip(".").lower().encode("idna").decode("ascii")
+    except UnicodeError:
+        continue
+    if re.fullmatch(r"[a-z0-9-]+(?:\.[a-z0-9-]+)+", token):
+        corporate_domains.add(token)
 if not corporate_domains:
     raise SystemExit("empty direct v2fly corporate domain extraction")
 direct_output = Path("v2fly-corporate-extra-domains.txt")

@@ -376,16 +376,29 @@ jobs:
         run: python3 tools/geosite_build_fingerprint.py observe /tmp/ru-geosite-filter /tmp/geosite-delta "$FINGERPRINT_MODE" geosite_RU_build_fingerprint.json
 
       - name: Compare original and shared v2fly graph
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && contains(github.event.pull_request.labels.*.name, 'pipeline-regression-test')
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          FORCE_GRAPH_COMPARE: ${{ contains(github.event.pull_request.labels.*.name, 'pipeline-regression-test') }}
         shell: bash
         run: |
           set -euo pipefail
-          pinned=3aeef354ea9aae7c06753e77b4c286132fc1d096
+          git rev-parse --verify HEAD^2 >/dev/null
+          if [[ "$FORCE_GRAPH_COMPARE" != true ]]; then
+            if git diff --quiet HEAD^1 HEAD -- tools/build_ru_category_manifest.py tools/v2fly_category_graph.py tools/geosite-delta/category_graph.go; then
+              echo "No source graph changes; comparison not needed."
+              exit 0
+            else
+              test "$?" -eq 1
+            fi
+          fi
+          # Compare against the accepted pre-migration graph, after source retirement.
+          pinned=3964175ab56d90f0b40c902fbaa98dc7f047ad8a
           git fetch --no-tags --depth=1 origin "$pinned"
           test "$(git rev-parse FETCH_HEAD)" = "$pinned"
           tmp="$(mktemp -d)"
           trap 'rm -rf "$tmp"' EXIT
           git show "$pinned:tools/build_ru_category_manifest.py" > "$tmp/original.py"
+          git show "$pinned:tools/v2fly_category_graph.py" > "$tmp/v2fly_category_graph.py"
           python3 - "$tmp" <<'PY'
           import hashlib
           import os
@@ -405,7 +418,8 @@ jobs:
                   work=tmp/f"{key}-{i}"
                   work.mkdir()
                   (work/"domain-list-community").symlink_to(root/"domain-list-community",target_is_directory=True)
-                  env=dict(os.environ,CATEGORY_FILE="categories.txt",HYDRA_APPEND_FILE="hydra.txt")
+                  env=dict(os.environ,CATEGORY_FILE="categories.txt",HYDRA_APPEND_FILE="hydra.txt",
+                           GEOSITE_CATEGORY_DELTA="/tmp/geosite-delta")
                   start=time.perf_counter()
                   subprocess.run([sys.executable,str(scripts[key])],cwd=work,env=env,check=True)
                   timings[key].append(time.perf_counter()-start)
@@ -421,7 +435,7 @@ jobs:
           PY
 
       - name: Build and validate lightweight DAT
-        run: bash tools/build_geosite_dat.sh /tmp/ru-geosite-filter
+        run: GEOSITE_CATEGORY_DELTA=/tmp/geosite-delta bash tools/build_geosite_dat.sh /tmp/ru-geosite-filter
 
       - name: Compare indexed and original exclusion policy on identical inputs
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && contains(github.event.pull_request.labels.*.name, 'pipeline-regression-test')
@@ -465,7 +479,7 @@ jobs:
           if git diff --quiet HEAD^1 HEAD -- \
             .github/workflows/blank.yml go.mod go.sum internal/ data/ local/ \
             tools/ru-geosite-filter/ tools/build_geosite_dat.sh \
-            tools/build_ru_category_manifest.py tools/fetch_geosite_sources.py tools/geosite-delta/source_fetch.go \
+            tools/build_ru_category_manifest.py tools/geosite-delta/category_graph.go tools/fetch_geosite_sources.py tools/geosite-delta/source_fetch.go \
             tools/locked_geosite_inputs.py tools/geosite_input_archive.py tools/geosite-delta/locked_materialize*.go tools/geosite-delta/input_lock*.go tools/geosite-delta/fingerprint*.go \
             tools/stage_geosite_rollback.py tools/verify_numbered_geosite_recovery.py \
             tools/test_verify_numbered_geosite_recovery.py tools/test_geosite_recovery.py; then

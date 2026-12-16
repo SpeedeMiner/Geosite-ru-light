@@ -1,0 +1,153 @@
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strings"
+	"unicode"
+	"unicode/utf8"
+)
+
+var categoryTarget = regexp.MustCompile(`^[A-Za-z0-9_.!+-]+$`)
+var categoryBan = regexp.MustCompile(`(^|[-_.])ban([-_.]|$)`)
+
+type categoryGraphResult struct {
+	Selected []string `json:"selected"`
+	Missing  []string `json:"missing"`
+	Suffixes []string `json:"suffixes"`
+}
+
+func categorySpace(r rune) bool {
+	return unicode.IsSpace(r) || r >= 0x1c && r <= 0x1f
+}
+
+func categoryLineBreak(r rune) bool {
+	return strings.ContainsRune("\n\r\v\f\x1c\x1d\x1e\u0085\u2028\u2029", r)
+}
+
+func excludedV2flyCategory(name string) bool {
+	switch name {
+	case "", "private", "tld-ru", "category-geoblock-ru":
+		return true
+	}
+	for _, marker := range []string{"blocked", "geoblock", "re-filter", "refilter"} {
+		if strings.Contains(name, marker) {
+			return true
+		}
+	}
+	return categoryBan.MatchString(name)
+}
+
+// Preserve the Python lower mapping for dotted capital I before ASCII prefix checks.
+func categoryLower(value string) string {
+	return strings.ToLower(strings.ReplaceAll(value, "İ", "i\u0307"))
+}
+
+// Selection accepts an unqualified include with optional space after the
+// colon. The legacy direct-extraction grammar is a subset of this grammar.
+func categorySelectionChild(line string) string {
+	if !strings.HasPrefix(categoryLower(line), "include:") {
+		return ""
+	}
+	parts := strings.FieldsFunc(line[len("include:"):], categorySpace)
+	if len(parts) == 1 && categoryTarget.MatchString(parts[0]) {
+		return strings.ToLower(parts[0])
+	}
+	return ""
+}
+
+func categorySuffix(line string) string {
+	parts := strings.FieldsFunc(line, categorySpace)
+	if len(parts) == 0 {
+		return ""
+	}
+	for _, prefix := range []string{"full:", "regexp:", "keyword:", "include:"} {
+		if strings.HasPrefix(categoryLower(parts[0]), prefix) {
+			return ""
+		}
+	}
+	for _, attr := range parts[1:] {
+		if strings.ToLower(attr) != "@ru" {
+			return ""
+		}
+	}
+	return strings.TrimPrefix(parts[0], "domain:")
+}
+
+func categoryGraph(data string, roots []string) (categoryGraphResult, error) {
+	result := categoryGraphResult{Selected: []string{}, Missing: []string{}, Suffixes: []string{}}
+	seen := map[string]bool{}
+	suffixes := map[string]bool{}
+	var visit func(string) error
+	visit = func(name string) error {
+		if seen[name] || excludedV2flyCategory(name) {
+			return nil
+		}
+		seen[name] = true
+		// Root names are normalized by the compatibility CLI. Include names
+		// are restricted to the legacy ASCII grammar before reaching here.
+		if filepath.Base(name) != name {
+			return fmt.Errorf("invalid v2fly category name %q", name)
+		}
+		path := filepath.Join(data, name)
+		info, err := os.Stat(path)
+		if os.IsNotExist(err) || err == nil && !info.Mode().IsRegular() {
+			result.Missing = append(result.Missing, name)
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		raw, err := os.ReadFile(path)
+		if err != nil || !utf8.Valid(raw) {
+			return fmt.Errorf("failed to read v2fly category %s: invalid UTF-8 or read error: %v", name, err)
+		}
+		result.Selected = append(result.Selected, name)
+		for _, rawLine := range strings.FieldsFunc(string(raw), categoryLineBreak) {
+			line, _, _ := strings.Cut(rawLine, "#")
+			line = strings.TrimFunc(line, categorySpace)
+			if child := categorySelectionChild(line); child != "" {
+				if err := visit(child); err != nil {
+					return err
+				}
+			}
+			// The old extraction visited every selected category, not only
+			// direct-child edges. No direct child can be outside selection.
+			if suffix := categorySuffix(line); suffix != "" {
+				suffixes[suffix] = true
+			}
+		}
+		return nil
+	}
+	for _, root := range roots {
+		if err := visit(root); err != nil {
+			return result, err
+		}
+	}
+	for suffix := range suffixes {
+		result.Suffixes = append(result.Suffixes, suffix)
+	}
+	sort.Strings(result.Selected)
+	sort.Strings(result.Missing)
+	sort.Strings(result.Suffixes)
+	return result, nil
+}
+
+func categoryGraphCommand(args []string) error {
+	if len(args) != 1 {
+		return fmt.Errorf("category-graph requires a v2fly data directory")
+	}
+	var roots []string
+	if err := json.NewDecoder(os.Stdin).Decode(&roots); err != nil {
+		return err
+	}
+	result, err := categoryGraph(args[0], roots)
+	if err != nil {
+		return err
+	}
+	return json.NewEncoder(os.Stdout).Encode(result)
+}
