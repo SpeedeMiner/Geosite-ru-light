@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"unicode"
@@ -34,6 +35,10 @@ func excludedV2flyCategory(name string) bool {
 	case "", "private", "tld-ru", "category-geoblock-ru":
 		return true
 	}
+	return negativeCategoryName(name)
+}
+
+func negativeCategoryName(name string) bool {
 	for _, marker := range []string{"blocked", "geoblock", "re-filter", "refilter"} {
 		if strings.Contains(name, marker) {
 			return true
@@ -138,6 +143,10 @@ func categoryGraph(data string, roots []string) (categoryGraphResult, error) {
 }
 
 func categoryGraphCommand(args []string) error {
+	manifest := len(args) == 2 && args[0] == "manifest"
+	if manifest {
+		args = args[1:]
+	}
 	if len(args) != 1 {
 		return fmt.Errorf("category-graph requires a v2fly data directory")
 	}
@@ -145,9 +154,83 @@ func categoryGraphCommand(args []string) error {
 	if err := json.NewDecoder(os.Stdin).Decode(&roots); err != nil {
 		return err
 	}
+	if manifest {
+		result, err := categoryManifest(args[0], roots)
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(os.Stdout).Encode(result)
+	}
 	result, err := categoryGraph(args[0], roots)
 	if err != nil {
 		return err
 	}
 	return json.NewEncoder(os.Stdout).Encode(result)
+}
+
+// categoryManifest owns the fixed category inventory and keeps the legacy
+// ordering. Dynamic -ru roots are normalized by the compatibility adapter.
+var optionalRUCategories = strings.Fields("2gis aviasales autoru avito dzen kinopoisk mailru mailru-group max mosmetro mts ok okko ozon rutube sokolov wildberries wb wink x5 yandex beget carrotquest cdek comssone drweb envybox habr gismeteo group-ib headhunter ideco-ru kaspersky kontur mindbox myoffice-ru netcraze nic-ru positive-technologies regru selectel servicepipe skyeng smena tilda timeweb ucoz whoosh megafon mts-ru rostelecom t2-ru vk sberbank tinkoff alfabank vtb gazprombank")
+
+var externalRUCategories = map[string]string{
+	"hydra":    "whitelist private category-ru",
+	"mvrvntn":  "category-ru",
+	"yularzhi": "category-ru private",
+	"kirill":   "category-ru",
+	"grimbird": "category-ru-whitelist ozon ru-analytics ru-cdn ru-finance ru-medical ru-retail-extra ru-transport ru-tv ru-whitelist-extended swift",
+}
+
+var hydraAppendCategories = strings.Fields("apple epicgames escapefromtarkov faceit github google-deepmind google-play microsoft pinterest riot steam telegram twitch twitch-ads youtube win-spy")
+
+type categoryManifestResult struct {
+	categoryGraphResult
+	Manifest         []string `json:"manifest"`
+	OptionalMissing  []string `json:"optional_missing"`
+	OptionalTotal    int      `json:"optional_total"`
+	HydraAppend      []string `json:"hydra_append"`
+	ExcludedExternal []string `json:"excluded_external"`
+}
+
+func categoryManifest(data string, dynamicRoots []string) (categoryManifestResult, error) {
+	result := categoryManifestResult{OptionalMissing: []string{}, ExcludedExternal: []string{}, OptionalTotal: len(optionalRUCategories)}
+	roots := append([]string{"category-ru", "category-ip-geo-detect"}, dynamicRoots...)
+	optional := append([]string(nil), optionalRUCategories...)
+	sort.Strings(optional)
+	for _, name := range optional {
+		info, err := os.Stat(filepath.Join(data, name))
+		if os.IsNotExist(err) || err == nil && !info.Mode().IsRegular() {
+			result.OptionalMissing = append(result.OptionalMissing, name)
+			continue
+		}
+		if err != nil {
+			return result, err
+		}
+		roots = append(roots, name)
+	}
+	graph, err := categoryGraph(data, roots)
+	if err != nil {
+		return result, err
+	}
+	result.categoryGraphResult = graph
+	for _, name := range graph.Selected {
+		result.Manifest = append(result.Manifest, "runetfreedom|"+name)
+	}
+	for source, names := range externalRUCategories {
+		for _, name := range strings.Fields(names) {
+			// External private is intentionally retained; only negative-name
+			// patterns are forbidden (not the v2fly-specific exclusions).
+			if negativeCategoryName(name) {
+				result.ExcludedExternal = append(result.ExcludedExternal, source+"|"+name)
+				continue
+			}
+			result.Manifest = append(result.Manifest, source+"|"+name)
+		}
+	}
+	sort.Strings(result.Manifest)
+	result.Manifest = slices.Compact(result.Manifest)
+	sort.Strings(result.ExcludedExternal)
+	for _, name := range hydraAppendCategories {
+		result.HydraAppend = append(result.HydraAppend, "hydra|"+name)
+	}
+	return result, nil
 }
