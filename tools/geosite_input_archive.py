@@ -12,7 +12,7 @@ import tempfile
 import zipfile
 
 from locked_geosite_inputs import (LOCK, read_lock, require, verify_tree, v2fly_row,
-                                   SnapshotMissing, SnapshotIntegrityError, check_snapshot, reviewed_tree_cli)
+                                   SnapshotMissing, SnapshotIntegrityError, check_snapshot, reviewed_tree_cli, locked_cli)
 
 DATA = "domain-list-community/"
 PAYLOAD = "inputs/"
@@ -147,22 +147,18 @@ STORE_MAX_MANIFEST = 4 * 1024 * 1024
 
 
 def verify_restored(snapshot, lock_path=LOCK):
-    lock = read_lock(lock_path)
-    require(snapshot.is_dir() and not snapshot.is_symlink(), "invalid snapshot directory")
-    p = snapshot / LOCK_ENTRY
-    require(p.is_file() and not p.is_symlink() and p.stat().st_size == lock_path.stat().st_size
-            and p.read_bytes() == lock_path.read_bytes(),
-            "restored snapshot uses a different input lock")
-    for name, row in expected_inputs(lock).items():
-        p = snapshot / name
-        check_snapshot(row, p.is_file() and not p.is_symlink() and not p.parent.is_symlink(),
-                       "archive_invalid", f"missing snapshot payload: {name}")
-        check_snapshot(row, p.stat().st_size == row["size"], "checksum_mismatch",
-                       f"snapshot size mismatch: {name}")
-        check_snapshot(row, file_sha(p) == row["sha256"], "checksum_mismatch",
-                       f"snapshot SHA-256 mismatch: {name}")
-    verify_data_tree(lock, snapshot / "domain-list-community")
-    return lock
+    raw = lock_path.read_bytes()
+    result = subprocess.run([locked_cli()[1], "reviewed-tree", "snapshot", snapshot],
+                            input=raw, capture_output=True)
+    if result.returncode:
+        if result.stdout:
+            failure = json.loads(result.stdout)
+            lock = json.loads(raw)
+            row = (v2fly_row(lock) if not failure["Source"] else
+                   next(r for r in lock["sources"] if r["name"] == failure["Source"]))
+            raise SnapshotIntegrityError(row, failure["Reason"], failure["Message"])
+        require(False, result.stderr.decode().strip())
+    return json.loads(raw)
 
 
 def file_sha(path):

@@ -174,6 +174,9 @@ func verifyReviewedCheckout(tree, revision string) error {
 }
 
 func reviewedTreeCommand(args []string) error {
+	if len(args) > 0 && args[0] == "snapshot" {
+		return reviewedSnapshotCommand(args[1:])
+	}
 	if len(args) == 3 && args[0] == "checkout" {
 		return verifyReviewedCheckout(args[1], args[2])
 	}
