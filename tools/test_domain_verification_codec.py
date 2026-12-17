@@ -113,6 +113,27 @@ class CodecTests(unittest.TestCase):
                 convert_file(compact,original,compact=False)
             self.assertEqual(original.read_bytes(),before)
 
+    def test_pinned_state_storage_byte_parity(self):
+        from pathlib import Path
+        from hashlib import sha256
+        from domain_verification_codec import read_state, serialize
+        path = Path(__file__).resolve().parents[1] / "tests/fixtures/p03-state-schema2-2026-12-09.json"
+        state = read_state(path.read_bytes())
+        self.assertEqual(digest(state), "e289eb33ce7f32180ff62d70dfb81bd66de1fb280f88f48e5bc3ed102e07b3b9")
+        compact = serialize(state, version=3)
+        self.assertEqual(sha256(compact).hexdigest(), "bd56ff44b71b82aa331ab24dd20047ee645abba8fcd6a47a666697c667139066")
+        self.assertEqual(canonical(read_state(compact)), canonical(state))
+
+    def test_storage_does_not_authorize_invalid_logical_state(self):
+        from domain_verification_codec import _native_codec
+        state = fixture()
+        state["domains"]["h0.example.net"]["rule_type"] = "invalid"
+        envelope = _native_codec("encode", state)
+        with self.assertRaisesRegex(ValueError, "invalid quarantine row"):
+            decode(envelope)
+        with self.assertRaisesRegex(ValueError, "invalid quarantine row"):
+            encode(state)
+
     def test_git_reader_and_configured_writer_roundtrip(self):
         import os
         from pathlib import Path

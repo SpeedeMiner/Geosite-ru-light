@@ -363,6 +363,7 @@ jobs:
           tmp="$(mktemp -d)"
           trap 'rm -rf "$tmp"' EXIT
           git show "$pinned:data/domain-verification-state.json" > "$tmp/legacy.json"
+          export GEOSITE_INPUT_DELTA=/tmp/geosite-delta
           python3 tools/domain_verification_codec.py "$tmp/legacy.json"
           python3 tools/domain_verification_codec.py "$tmp/legacy.json" --compact --output "$tmp/compact.json"
           python3 tools/domain_verification_codec.py "$tmp/compact.json" --expand --output "$tmp/restored.json"
@@ -1158,6 +1159,10 @@ jobs:
         with:
           name: weekly-vpn-effective-plan
           path: .reservation/plan
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
       - name: Persist exact effective plan binding and research backlog
         id: reserve
         env:
@@ -1168,6 +1173,8 @@ jobs:
           GIT_TERMINAL_PROMPT: "0"
         run: |
           set -euo pipefail
+          go build -mod=readonly -o "$RUNNER_TEMP/geosite-delta" ./tools/geosite-delta
+          export GEOSITE_INPUT_DELTA="$RUNNER_TEMP/geosite-delta"
           python3 tools/promotion_transaction_journal.py guard
           python3 tools/persist_domain_verification.py prepare .reservation/plan/manifest.json .reservation/state.json .reservation/receipt.json --summary .reservation/summary.md --reserve
           export STATE_RECEIPT_SHA256="$(sha256sum .reservation/receipt.json | cut -d' ' -f1)"

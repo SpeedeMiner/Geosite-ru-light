@@ -9,6 +9,8 @@ on:
       - 'tools/geosite-delta/vpn_evidence.go'
       - 'tools/persist_domain_verification.py'
       - 'tools/domain_verification_state.py'
+      - 'tools/domain_verification_codec.py'
+      - 'tools/geosite-delta/state_codec*.go'
       - 'tools/weekly_vpn_scheduler.py'
       - 'tools/geosite-delta/vpn_state_history*.go'
       - 'tools/test_check_domain_registration.py'

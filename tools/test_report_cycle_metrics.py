@@ -55,7 +55,7 @@ class CycleMetricsTest(unittest.TestCase):
                 p.parent.mkdir(exist_ok=True)
                 p.write_text(json.dumps(dict(identity,operation_counts=counts,**values)))
             raw=serialize({"schema_version":2,"domains":{}})
-            (root/"state.json").write_bytes(raw)
+            (root/"state.json").write_bytes(serialize({"schema_version":2,"domains":{}},version=3))
             (root/"quarantine/state.json").write_bytes(raw)
             (root/"state-tip.txt").write_text("b"*40)
             job=dict(id=1,name="weekly-vpn-measure (0)",started_at="2026-12-10T00:00:00Z",completed_at="2026-12-10T00:02:00Z",conclusion="success")
