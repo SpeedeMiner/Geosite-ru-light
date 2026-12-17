@@ -4,6 +4,7 @@ import importlib.util
 import pathlib
 import tempfile
 import unittest
+from test_corporate_ct import fixture_scheduler
 
 ROOT = pathlib.Path(__file__).resolve().parent
 spec = importlib.util.spec_from_file_location("discover_corporate_domains", ROOT / "discover_corporate_domains.py")
@@ -306,7 +307,6 @@ class P01Tests(unittest.TestCase):
         self.assertEqual({r["domain"] for r in rows}, {"new.example.net", "weak.example.net", "inventory.example.net"})
 
     def test_all_compact_roots_excluded_from_every_source_before_dns(self):
-        from unittest.mock import patch
         blocked = ["asset." + root for root in sorted(mod.COMPACT_ROOTS)]
         calls = []
         counts = {}
@@ -318,12 +318,11 @@ class P01Tests(unittest.TestCase):
                    "x-geosite-verified-redirect": ",".join(blocked)}
         body = "".join('<link rel="preconnect" href="https://' + host + '">'
                        for host in blocked).encode()
-        with patch.object(mod, "parse_ct", return_value=blocked + ["ct.example.net"]):
-            rows, errors, successes, total = mod.discover(
+        rows, errors, successes, total = mod.discover(
                 [("X", "seed.ru")], [], {}, 1, 200, 60,
                 probe=lambda *_: (blocked + ["new.example.net", "covered.example.net"], headers, body),
                 resolver=resolve, inventory=blocked + ["covered.example.net", "inventory.example.net"],
-                max_inventory_dns=25, ct_query=lambda _: [], max_ct=1,
+                max_inventory_dns=25, ct_scheduler=fixture_scheduler(lambda seed: [{"name_value": "\n".join([seed] + blocked + ["ct.example.net"])}]), max_ct=1,
                 covered=lambda h: h == "covered.example.net", exclusion_counts=counts)
         self.assertEqual(set(calls), {"new.example.net", "ct.example.net", "inventory.example.net"})
         self.assertEqual({r["domain"] for r in rows}, set(calls))
@@ -333,17 +332,15 @@ class P01Tests(unittest.TestCase):
         self.assertEqual(counts, {"compact_roots_skipped": 18, "covered_dns_skipped": 1, "reviewed_policy_skipped": 0})
 
     def test_retired_and_unregistered_are_not_dns_targets(self):
-        from unittest.mock import patch
         blocked = ["ads.icq.com", "ciciq.net", "goicq.org", "sub.showmyip.biz",
                    "xn--d1abkf4ap.fun", "sub.tinkoffdigital.com"]
         counts = {}
         calls = []
-        with patch.object(mod, "parse_ct", return_value=blocked):
-            rows, _, _, _ = mod.discover(
+        rows, _, _, _ = mod.discover(
                 [("X", "seed.ru")], [], {}, 1, 200, 60,
                 probe=lambda *_: (blocked + ["keep.example.net"], {}, b""),
                 resolver=lambda host: calls.append(host) or ["8.8.8.8"],
-                inventory=blocked, max_inventory_dns=25, ct_query=lambda _: [], max_ct=1,
+                inventory=blocked, max_inventory_dns=25, ct_scheduler=fixture_scheduler(lambda seed: [{"name_value": "\n".join([seed] + blocked)}]), max_ct=1,
                 exclusion_counts=counts)
         self.assertEqual(calls, ["keep.example.net"])
         self.assertEqual([r["domain"] for r in rows], calls)

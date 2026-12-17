@@ -28,7 +28,7 @@ from weekly_vpn_plan import COMPACT_ROOTS
 from research_exclusions import BANNED, excluded_target
 from discovery_graph import DiscoveryGraph, rotate_inventory, atomic_json, load_denylist, matches_suffix
 from discovery_sources import dns_dependencies, document_hosts, valid_etag, MAX_DOCUMENT
-from corporate_ct import CircuitBreaker, incremental_ct, query_ct, parse_ct, MAX_QUERIES, CTUnavailable, daily_seeds, CT_WALL_BUDGET, CT_QUERY_DEADLINE, oversized_certificate
+from corporate_ct import schedule_ct, MAX_QUERIES, CTUnavailable, daily_seeds, CT_WALL_BUDGET, oversized_certificate
 
 CORE_CLASS = "CORE_CORPORATE"
 IP_ORIGINS = re.compile(r"\bAS(\d+)\b", re.IGNORECASE)
@@ -467,7 +467,7 @@ def core_matches(ips: list[str], prefixes, policy) -> tuple[list[str], list[str]
 
 def discover(seeds, prefixes, policy, timeout: float, max_candidates: int,
              max_dns: int, probe=probe_seed, resolver=public_dns_ips,
-             inventory=(), max_inventory_dns=0, workers=1, ct_query=None, max_ct=0, ct_day=None, ct_budget=CT_WALL_BUDGET, clock=time.monotonic, covered=None, exclusion_counts=None, discovery_counts=None, graph=None, discovery_state=None, metadata=None, advance_inventory=True, seed_ips=None):
+             inventory=(), max_inventory_dns=0, workers=1, ct_scheduler=None, max_ct=0, ct_day=None, ct_budget=CT_WALL_BUDGET, covered=None, exclusion_counts=None, discovery_counts=None, graph=None, discovery_state=None, metadata=None, advance_inventory=True, seed_ips=None):
     graph = graph if graph is not None else DiscoveryGraph([(group, host) for group, host in seeds if is_valid_seed(host)])
     incremental = discovery_state is not None
     discovery_state = discovery_state if discovery_state is not None else {}
@@ -538,6 +538,7 @@ def discover(seeds, prefixes, policy, timeout: float, max_candidates: int,
                 else:
                     doc_cache[key] = value
             errors.extend({"seed": seed, "error": warning} for warning in warnings)
+    live_observations = []
     for group, seed, fetched, error in results:
         if error:
             errors.append({"seed": seed, "error": error})
@@ -564,12 +565,11 @@ def discover(seeds, prefixes, policy, timeout: float, max_candidates: int,
         # Verified redirect edges retain their actual source, not a flattened
         # seed-to-final-host shortcut which could bypass the depth guard.
         previous_host = seed
-        redirect_rows = []
         for name in headers.get("x-geosite-verified-redirect", "").split(","):
             if name and name != previous_host:
                 eligible = eligible_target(name)
-                if graph.observe(previous_host, name, "HTTPS_REDIRECT") and eligible:
-                    redirect_rows.append((name, "HTTPS_REDIRECT", f"verified HTTPS redirect from {previous_host}"))
+                live_observations.append((previous_host, name, "HTTPS_REDIRECT", eligible,
+                    f"verified HTTPS redirect from {previous_host}", seed, group))
                 previous_host = name
         page_evidence = []
         for name, source, directive in parse_csp(headers):
@@ -591,18 +591,25 @@ def discover(seeds, prefixes, policy, timeout: float, max_candidates: int,
                 pass
         if seed in meta_results:
             evidence.extend(meta_results[seed][0])
-        accepted = list(redirect_rows)
         for origin, observations in ((seed, evidence), (previous_host, page_evidence)):
             for name, kind, detail in observations:
                 eligible = eligible_target(name)
-                if graph.observe(origin, name, kind) and eligible:
-                    accepted.append((name, kind, detail))
-        for name, kind, detail in accepted:
-            cell = discovered.setdefault(name, {"signals": set(), "seeds": set(),
-                                               "evidence": set()})
+                live_observations.append((origin, name, kind, eligible, detail, seed, group))
+
+    def apply_observations(observations):
+        if not observations:
+            return
+        accepted = graph.observe_many((origin, name, kind, 0)
+            for origin, name, kind, _, _, _, _ in observations)
+        for (_, name, kind, eligible, detail, seed, group), admitted in zip(observations, accepted, strict=True):
+            if not admitted or not eligible:
+                continue
+            cell = discovered.setdefault(name, {"signals": set(), "seeds": set(), "evidence": set()})
             cell["signals"].add(kind)
             cell["seeds"].add(seed + " (" + group + ")")
             cell["evidence"].add(detail)
+
+    apply_observations(live_observations)
     # Only successful, exact curated seeds are eligible for CT. The fixed
     # six-query budget is independent of number of returned names.
     # Reserve enough report rows for all incremental CT observations.
@@ -610,57 +617,31 @@ def discover(seeds, prefixes, policy, timeout: float, max_candidates: int,
     ct_capacity = max_candidates - min(max_inventory_dns, max_dns, max_candidates)
     ct_limit = min(max_ct, MAX_QUERIES, ct_capacity) if incremental else min(max_ct, MAX_QUERIES)
     ct_page_quota = min(100, max(1, ct_capacity // max(1, ct_limit)))
-    if ct_query and ct_limit:
-        def ct_inspect(item):
-            group,seed=item
-            try:
-                raw = ct_query(seed)
-                if incremental:
-                    names, cursor = incremental_ct(raw, seed, normalize_domain, ct_cursors.get(seed), limit=ct_page_quota)
-                    return group, seed, names, None, cursor
-                return group,seed,parse_ct(raw,seed,normalize_domain),None,None
-            except (OSError,ValueError,TimeoutError,subprocess.SubprocessError) as exc:
-                detail=str(exc) if isinstance(exc,CTUnavailable) else type(exc).__name__
-                return group,seed,[],detail,None
-        # Start queries in deterministic order; after three consecutive
-        # failures do not contact crt.sh again during this cycle. Existing
-        # independently verified live TLS SANs remain the free fallback.
-        deadline=clock()+ct_budget
-        breaker = CircuitBreaker()
-        # Rotate the start of each weekday shard independently of the
-        # provider high-water mark. A breaker/timeout at the front must not
-        # permanently starve the tail of a shard. This scheduling hint is
-        # deliberately allowed to advance on failure; certificate cursors aren't.
+    if ct_scheduler and ct_limit > 0:
         shard_key = str(ct_day.weekday()) if ct_day else "all"
         schedule = discovery_state.setdefault("ct_schedule", {})
         if not isinstance(schedule, dict):
             raise ValueError("invalid CT scheduling cursor")
-        groups = {seed:group for group, seed in ct_seeds}
-        chosen_names, _ = rotate_inventory(groups, ct_limit,
-                                          schedule.get(shard_key, ""))
-        chosen = [(groups[seed], seed) for seed in chosen_names]
-        for group, seed in chosen:
-            if breaker.open:
-                errors.append({"seed":seed,"error":"CT: circuit open; live SAN fallback"})
-                continue
-            if deadline-clock()<CT_QUERY_DEADLINE+1:
-                errors.append({"seed":"daily-shard","error":"CT: budget exhausted"})
-                break
-            schedule[shard_key] = seed
-            group,seed,names,error,cursor = ct_inspect((group,seed))
-            breaker.record(error is None)
-            if error:
-                errors.append({"seed":seed,"error":"CT: "+error})
-            elif cursor is not None:
-                ct_cursors[seed] = cursor
-            for name in names:
-                eligible = eligible_target(name)
-                if not graph.observe(seed, name, "CT_SAN") or not eligible:
-                    continue
-                cell=discovered.setdefault(name,{"signals":set(),"seeds":set(),"evidence":set()})
-                cell["signals"].add("CT_SAN")
-                cell["seeds"].add(seed+" ("+group+")")
-                cell["evidence"].add("CT co-SAN with exact verified seed "+seed)
+        groups = {seed: group for group, seed in ct_seeds}
+        try:
+            result = ct_scheduler(groups, schedule.get(shard_key, ""), ct_cursors,
+                                  incremental, ct_limit, ct_page_quota, ct_budget)
+        except CTUnavailable as exc:
+            # A failed process supplies no trustworthy cursor update.
+            errors.append({"seed": "daily-shard", "error": "CT: " + str(exc)})
+        else:
+            if result["attempted"]:
+                schedule[shard_key] = result["cursor"]
+            ct_cursors.update(result["cursors"])
+            errors.extend(result["warnings"])
+            ct_observations = []
+            for page in result["pages"]:
+                seed = page["seed"]
+                for name in page["names"]:
+                    eligible = eligible_target(name)
+                    ct_observations.append((seed, name, "CT_SAN", eligible,
+                        "CT co-SAN with exact verified seed " + seed, seed, groups[seed]))
+            apply_observations(ct_observations)
     # Prefer certificate evidence before weak page dependencies.
     eligible = sorted({name for name in inventory if eligible_target(name)})
     eligible = [name for name in eligible if not graph.shared(name)]
@@ -804,7 +785,7 @@ def main() -> int:
             raise ValueError("discovery cursor exceeds size limit")
         discovery_state = prune(args.discovery_state.read_bytes(), args.seeds)
     discovery_state["schema_version"] = 1
-    graph = DiscoveryGraph(seeds)
+    graph = DiscoveryGraph(seeds, go_binary=args.asn_discovery)
     exclusion_counts = {}; discovery_counts = {}
     seed_ips = {}
     reserve = 8 if args.asn_discovery else 0
@@ -812,7 +793,7 @@ def main() -> int:
                                                args.max_candidates - reserve, args.max_dns - reserve,
                                                inventory=inventory,
                                                max_inventory_dns=args.max_inventory_dns,
-                                               workers=args.workers, ct_query=query_ct, max_ct=args.max_ct,ct_day=args.ct_day, covered=covered, exclusion_counts=exclusion_counts,discovery_counts=discovery_counts,graph=graph,discovery_state=discovery_state,metadata=official_metadata,advance_inventory=not args.no_advance_inventory, seed_ips=seed_ips)
+                                               workers=args.workers, ct_scheduler=schedule_ct, max_ct=args.max_ct,ct_day=args.ct_day, covered=covered, exclusion_counts=exclusion_counts,discovery_counts=discovery_counts,graph=graph,discovery_state=discovery_state,metadata=official_metadata,advance_inventory=not args.no_advance_inventory, seed_ips=seed_ips)
     asn_evidence = None
     if args.asn_discovery:
         asn_evidence = append_asn_observations(rows, graph, discovery_state, seed_ips, args, categories)

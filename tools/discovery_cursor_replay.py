@@ -4,19 +4,20 @@ import json
 from pathlib import Path
 from discovery_cursor_artifact import decode, write
 from discover_corporate_domains import discover
+from corporate_ct import schedule_ct
+from functools import partial
 
 SEED = "seed.ru"
 HOSTS = ["ct1.example.net", "ct2.example.net", "ct3.example.net"]
 INVENTORY = ["i1.example.net", "i2.example.net", "i3.example.net"]
 
 def cycle(state):
-    def ct(host):
-        return [{"id":11, "not_before":"2026-12-02T00:00:00",
-                 "name_value":"\n".join([host]+HOSTS)}]
+    fixture = {SEED: {"rows": [{"id":11, "not_before":"2026-12-02T00:00:00",
+                 "name_value":"\n".join([SEED]+HOSTS)}]}}
     rows, errors, *_ = discover([("fixture", SEED)], [], {}, 1, 3, 1,
         probe=lambda host, timeout: ([host], {}, b""),
         resolver=lambda _: ["8.8.8.8"], inventory=INVENTORY, max_inventory_dns=1,
-        ct_query=ct, max_ct=1, discovery_state=state)
+        ct_scheduler=partial(schedule_ct, fixtures=fixture), max_ct=1, discovery_state=state)
     if errors:
         raise ValueError("unexpected replay errors")
     return {r["domain"] for r in rows if "CT_SAN" in r["signals"]}, {

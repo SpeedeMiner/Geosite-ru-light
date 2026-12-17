@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -257,6 +258,10 @@ func ctQuery(client *http.Client, seed string) ([]any, error) {
 	q := url.Values{"q": {seed}, "output": {"json"}}
 	response, err := client.Get("https://crt.sh/?" + q.Encode())
 	if err != nil {
+		var timeout net.Error
+		if errors.As(err, &timeout) && timeout.Timeout() {
+			return nil, fmt.Errorf("CT request timeout")
+		}
 		return nil, fmt.Errorf("CT network failure")
 	}
 	defer response.Body.Close()
@@ -267,8 +272,18 @@ func ctQuery(client *http.Client, seed string) ([]any, error) {
 		return nil, fmt.Errorf("response too large")
 	}
 	raw, err := io.ReadAll(io.LimitReader(response.Body, ctMaxBytes+1))
-	if err != nil || len(raw) > ctMaxBytes || !utf8.Valid(raw) {
-		return nil, fmt.Errorf("incomplete or oversized CT response")
+	if err != nil {
+		var timeout net.Error
+		if errors.As(err, &timeout) && timeout.Timeout() {
+			return nil, fmt.Errorf("CT response timeout")
+		}
+		return nil, fmt.Errorf("incomplete CT response")
+	}
+	if len(raw) > ctMaxBytes {
+		return nil, fmt.Errorf("response too large")
+	}
+	if !utf8.Valid(raw) {
+		return nil, fmt.Errorf("invalid CT response encoding")
 	}
 	var rows []any
 	if err := ctDecode(strings.NewReader(string(raw)), &rows); err != nil || rows == nil {
@@ -278,6 +293,9 @@ func ctQuery(client *http.Client, seed string) ([]any, error) {
 }
 
 func corporateCTCommand(args []string) error {
+	if len(args) == 1 && (args[0] == "schedule" || args[0] == "schedule-replay") {
+		return corporateCTScheduleCommand(args)
+	}
 	if len(args) != 1 {
 		return fmt.Errorf("usage: geosite-delta corporate-ct query|parse|incremental|oversized|shard")
 	}

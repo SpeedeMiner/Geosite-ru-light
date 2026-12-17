@@ -85,7 +85,7 @@ func TestCorporateCTTransport(t *testing.T) {
 		body string
 		want string
 	}{
-		{200, `[]`, ""}, {429, "remote secret", "HTTP 429"}, {302, "remote secret", "HTTP 302"}, {200, `{}`, "invalid CT response"}, {200, `[] {}`, "invalid CT response"}, {200, strings.Repeat("a", ctMaxBytes+1), "incomplete or oversized CT response"}, {200, "\xff", "incomplete or oversized CT response"},
+		{200, `[]`, ""}, {429, "remote secret", "HTTP 429"}, {302, "remote secret", "HTTP 302"}, {200, `{}`, "invalid CT response"}, {200, `[] {}`, "invalid CT response"}, {200, strings.Repeat("a", ctMaxBytes+1), "response too large"}, {200, "\xff", "invalid CT response encoding"},
 	} {
 		client := ctClient()
 		client.Transport = ctRoundTrip(func(r *http.Request) (*http.Response, error) {
@@ -106,5 +106,45 @@ func TestCorporateCTTransport(t *testing.T) {
 	tr := c.Transport.(*http.Transport)
 	if c.Timeout != 8*time.Second || tr.Proxy != nil || c.CheckRedirect(nil, nil) != http.ErrUseLastResponse {
 		t.Fatal("unexpected transport guard")
+	}
+}
+
+func TestCorporateCTSchedule(t *testing.T) {
+	now := time.Unix(0, 0)
+	clock := func() time.Time { return now }
+	seeds := []string{"s5.ru", "s1.ru", "s0.ru", "s4.ru", "s3.ru", "s2.ru"}
+	in := ctScheduleInput{Seeds: seeds, Limit: 6, PageQuota: 2, Incremental: true, Cursors: map[string]map[string]any{"s0.ru": {"entry_id": json.Number("10")}}}
+	fail := func(string) ([]any, error) { return nil, fmt.Errorf("HTTP 503") }
+	first, err := runCTSchedule(in, 100*time.Second, clock, fail)
+	if err != nil || !reflect.DeepEqual(first.Attempted, []string{"s0.ru", "s1.ru", "s2.ru"}) || first.Cursor != "s2.ru" || len(first.Warnings) != 6 || first.Cursors["s0.ru"]["entry_id"] != json.Number("10") {
+		t.Fatal(first, err)
+	}
+	in.Cursor = first.Cursor
+	second, err := runCTSchedule(in, 100*time.Second, clock, fail)
+	if err != nil || !reflect.DeepEqual(second.Attempted, []string{"s3.ru", "s4.ru", "s5.ru"}) {
+		t.Fatal(second, err)
+	}
+	// Elapsed time leaves insufficient reserved wall time for the next request.
+	in.Cursor = ""
+	slow := func(seed string) ([]any, error) { now = now.Add(12 * time.Second); return []any{}, nil }
+	result, err := runCTSchedule(in, 22*time.Second, clock, slow)
+	if err != nil || len(result.Attempted) != 1 || result.Cursor != "s0.ru" || len(result.Warnings) != 1 || result.Warnings[0].Error != "CT: budget exhausted" {
+		t.Fatal(result, err)
+	}
+	// A successful query resets the breaker; a malformed page counts as failure.
+	in.Incremental = true
+	in.Cursors = map[string]map[string]any{}
+	mixed := func(seed string) ([]any, error) {
+		if seed == "s2.ru" {
+			return []any{}, nil
+		}
+		if seed == "s3.ru" {
+			return []any{map[string]any{"id": json.Number("12")}}, nil
+		}
+		return fail(seed)
+	}
+	result, err = runCTSchedule(in, 100*time.Second, clock, mixed)
+	if err != nil || len(result.Attempted) != 6 || len(result.Pages) != 1 || result.Pages[0].Seed != "s2.ru" || result.Cursors["s3.ru"] != nil {
+		t.Fatal(result, err)
 	}
 }

@@ -1,6 +1,20 @@
 import unittest
-from corporate_ct import parse_ct
+from corporate_ct import parse_ct, schedule_ct, CTUnavailable
 from discover_corporate_domains import normalize_domain,is_target,discover
+
+def fixture_scheduler(query, calls=None):
+    def schedule(seeds, *args):
+        fixtures = {}
+        for seed in seeds:
+            try:
+                fixtures[seed] = {"rows": query(seed)}
+            except CTUnavailable as exc:
+                fixtures[seed] = {"error": str(exc)}
+        result = schedule_ct(seeds, *args, fixtures=fixtures)
+        if calls is not None:
+            calls.extend(result["attempted"])
+        return result
+    return schedule
 
 class CTTest(unittest.TestCase):
     def test_exact_seed_and_wildcards(self):
@@ -17,40 +31,25 @@ class CTTest(unittest.TestCase):
             if host=="failed.example.net": raise OSError("offline")
             return [host],{},b""
         def ct(seed):
-            calls.append(seed)
             return [{"name_value":seed+"\napi.example.net\nwww.habr.com\nx.ru"}]
         rows,errors,success,total=discover([("X","seed.example.com"),("Y","failed.example.net")],
-                 [],{},1,10,0,probe=probe,ct_query=ct,max_ct=6)
+                 [],{},1,10,0,probe=probe,ct_scheduler=fixture_scheduler(ct, calls),max_ct=6)
         self.assertEqual(calls,["seed.example.com"])
         self.assertEqual(next(r for r in rows if r["domain"]=="api.example.net")["signals"],"CT_SAN")
         self.assertFalse(any(r["domain"] in ("www.habr.com","x.ru") for r in rows))
 
     def test_http_errors_and_timeouts_retain_verified_san(self):
-        import subprocess
-        from unittest.mock import patch
-        from corporate_ct import query_ct, CTUnavailable
         def probe(host,timeout):
             return [host,"san.example.net"],{},b""
-        for failure in (429,502,503,"timeout","network"):
+        for failure in ("HTTP 429", "HTTP 502", "HTTP 503", "CT request timeout", "CT network failure", "response too large", "invalid CT response"):
             with self.subTest(failure=failure):
-                from corporate_ct import _native
-                def call(operation, **request):
-                    if operation != "query":
-                        return _native(operation, **request)
-                    if failure == "timeout":
-                        raise subprocess.TimeoutExpired("corporate-ct", 10)
-                    if failure == "network":
-                        raise CTUnavailable("CT network failure")
-                    raise CTUnavailable("HTTP " + str(failure))
-                with patch("corporate_ct._native", side_effect=call):
-                    rows,errors,success,total=discover([("X","seed.example.com")],[],{},1,10,0,
-                                                      probe=probe,ct_query=query_ct,max_ct=6)
+                def fail(seed):
+                    raise CTUnavailable(failure)
+                rows,errors,success,total=discover([("X","seed.example.com")],[],{},1,10,0,
+                    probe=probe,ct_scheduler=fixture_scheduler(fail),max_ct=6)
                 self.assertEqual(success,1)
                 self.assertIn("san.example.net",{r["domain"] for r in rows})
-                self.assertEqual(len(errors),1)
-                self.assertTrue(errors[0]["error"].startswith("CT: "))
-                if isinstance(failure,int):
-                    self.assertIn(str(failure),errors[0]["error"])
+                self.assertEqual(errors,[{"seed":"seed.example.com","error":"CT: "+failure}])
 
     def test_daily_shards_and_budget(self):
         from corporate_ct import daily_seeds
@@ -64,9 +63,9 @@ class CTTest(unittest.TestCase):
         self.assertEqual(shards[0],daily_seeds(list(reversed(seeds)),day+timedelta(days=7)))
         calls=[]
         def probe(host,timeout):return [host,"san.example.org"],{},b""
-        def ct(seed):calls.append(seed);return []
+        def ct(seed):return []
         rows,errors,*_=discover([("X",s) for s in seeds],[],{},1,20,0,probe=probe,
-            ct_query=ct,max_ct=6,ct_day=day,ct_budget=0)
+            ct_scheduler=fixture_scheduler(ct, calls),max_ct=6,ct_day=day,ct_budget=0)
         self.assertFalse(calls)
         self.assertTrue(any(e["error"]=="CT: budget exhausted" for e in errors))
         self.assertIn("san.example.org",{r["domain"] for r in rows})
@@ -74,10 +73,9 @@ class CTTest(unittest.TestCase):
     def test_compact_seed_rotation_and_excluded_candidates(self):
         calls = []
         def ct(seed):
-            calls.append(seed)
             return [{"name_value": seed+"\napi.example.net\napi.ru\nstream.kick.com"}]
         rows, errors, successes, _ = discover([("X", "seed.ru"), ("Y", "habr.com"), ("Z", "4pda.to")],
-            [], {}, 1, 10, 0, probe=lambda h,t: ([h],{},b""), ct_query=ct, max_ct=6)
+            [], {}, 1, 10, 0, probe=lambda h,t: ([h],{},b""), ct_scheduler=fixture_scheduler(ct, calls), max_ct=6)
         self.assertEqual(calls, ["seed.ru"])
         self.assertEqual([r["domain"] for r in rows], ["api.example.net"])
         self.assertEqual(successes, 1)
@@ -96,7 +94,7 @@ class CTTest(unittest.TestCase):
         def fail(seed):
             raise CTUnavailable("HTTP 429")
         _, errors, successes, _ = discover([("X","seed.ru")],[],{},1,10,0,
-            probe=lambda h,t: ([h],{},b""),ct_query=fail,max_ct=6)
+            probe=lambda h,t: ([h],{},b""),ct_scheduler=fixture_scheduler(fail),max_ct=6)
         self.assertEqual(collection_status(successes, 1, errors), "partial")
 
 
@@ -139,12 +137,11 @@ class IncrementalCTTests(unittest.TestCase):
         state = {"ct_cursors": {host: {"entry_id": 10} for _, host in seeds}}
         calls = []
         def fail(host):
-            calls.append(host)
             raise CTUnavailable("HTTP 503")
         for _ in range(2):
             discover(seeds, [], {}, 1, 20, 0,
                      probe=lambda host, timeout: ([host], {}, b""),
-                     ct_query=fail, max_ct=6, discovery_state=state, ct_budget=100)
+                     ct_scheduler=fixture_scheduler(fail, calls), max_ct=6, discovery_state=state, ct_budget=100)
         self.assertEqual(calls, [host for _, host in seeds])
         self.assertEqual({v["entry_id"] for v in state["ct_cursors"].values()}, {10})
 
@@ -158,13 +155,13 @@ class IncrementalCTTests(unittest.TestCase):
             return [host, "live1.example.net", "live2.example.net"], {}, b""
         first, _, _, _ = discover([("A","seed.ru")], [], {}, 1, 3, 1,
             probe=probe, resolver=lambda _: [], inventory=["inventory.example.net"],
-            max_inventory_dns=1, ct_query=ct, max_ct=1, discovery_state=state)
+            max_inventory_dns=1, ct_scheduler=fixture_scheduler(ct), max_ct=1, discovery_state=state)
         self.assertEqual({r["domain"] for r in first if "CT_SAN" in r["signals"]},
                          {"ct1.example.net","ct2.example.net"})
         self.assertEqual(state["ct_cursors"]["seed.ru"].get("entry_id",0),0)
         second, _, _, _ = discover([("A","seed.ru")], [], {}, 1, 3, 1,
             probe=probe, resolver=lambda _: [], inventory=["inventory.example.net"],
-            max_inventory_dns=1, ct_query=ct, max_ct=1, discovery_state=state)
+            max_inventory_dns=1, ct_scheduler=fixture_scheduler(ct), max_ct=1, discovery_state=state)
         self.assertIn("ct3.example.net", {r["domain"] for r in second})
         self.assertEqual(state["ct_cursors"]["seed.ru"]["entry_id"],11)
 
@@ -175,11 +172,10 @@ class IncrementalCTTests(unittest.TestCase):
         calls = []
         cursors = {"ct_cursors": {host: {"entry_id": 10} for _, host in seeds}}
         def fail(host):
-            calls.append(host)
             raise CTUnavailable("HTTP 429")
         rows, errors, *_ = discover(seeds, [], {}, 1, 20, 0,
              probe=lambda host, timeout: ([host, "san.example.net"], {}, b""),
-             ct_query=fail, max_ct=6, discovery_state=cursors, ct_budget=100)
+             ct_scheduler=fixture_scheduler(fail, calls), max_ct=6, discovery_state=cursors, ct_budget=100)
         self.assertEqual(len(calls), 3)
         self.assertEqual(sum("circuit open" in x["error"] for x in errors), 3)
         self.assertEqual({v["entry_id"] for v in cursors["ct_cursors"].values()}, {10})
