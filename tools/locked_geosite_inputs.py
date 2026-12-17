@@ -32,8 +32,19 @@ def check_snapshot(row, condition, reason, message):
         raise SnapshotIntegrityError(row, reason, message)
 
 
-@lru_cache(maxsize=1)
 def locked_cli():
+    # Only a trusted caller with an exact checkout may supply this binary.
+    # An explicit invalid path never falls back to compilation.
+    if "GEOSITE_INPUT_DELTA" in os.environ:
+        binary = Path(os.environ["GEOSITE_INPUT_DELTA"])
+        require(binary.is_absolute() and binary.is_file() and os.access(binary, os.X_OK),
+                "GEOSITE_INPUT_DELTA must be an executable absolute file path")
+        return None, binary
+    return compiled_locked_cli()
+
+
+@lru_cache(maxsize=1)
+def compiled_locked_cli():
     # Reuse one compiled binary within each Python compatibility process.
     root = Path(__file__).resolve().parents[1]
     tmp = tempfile.TemporaryDirectory(prefix="geosite-locked-cli-")
@@ -116,24 +127,6 @@ def prepare_reviewed(lock, inputs, *, snapshot=None, store=None, release=False, 
     require(result.returncode == 0, result.stderr.strip().removeprefix("ERROR: "))
 
 
-def live_report(lock, inputs, revision, report=REPORT):
-    """Record observations only. A live report must not authorize a release."""
-    import csv
-    with Path("geosite_RU_source_fetch.tsv").open() as f:
-        observed = {row["source"]: row for row in csv.DictReader(f, delimiter="\t")}
-    expected = {r["name"]: r["sha256"] for r in lock["sources"]}
-    report.write_text(json.dumps({
-        "schema": 1, "mode": "discovery", "domain_list_community_revision": revision,
-        "tree_changed": revision != lock["domain_list_community"]["revision"],
-        "sources": [
-            {"name": s.name, "url": s.url, "output": s.output.as_posix(),
-             "size": s.output.stat().st_size, "changed": observed[s.name]["sha256"] != expected[s.name],
-             **observed[s.name]}
-            for s in inputs
-        ],
-    }, indent=2) + "\n")
-
-
 def offline_sources(lock):
     return [Source(row["name"], row["url"], Path(row["output"]), 0) for row in lock["sources"]]
 
@@ -141,6 +134,9 @@ def offline_sources(lock):
 if __name__ == "__main__":
     try:
         mode, *args = sys.argv[1:]
+        if mode == "discovery-report" and len(args) == 1 and re.fullmatch(r"[a-f0-9]{40}", args[0]):
+            subprocess.run([locked_cli()[1], "source-fetch", "discovery-report", args[0]], check=True)
+            sys.exit(0)
         lock = read_lock()
         if mode == "ref" and not args:
             print(lock["domain_list_community"]["revision"])
@@ -168,8 +164,6 @@ if __name__ == "__main__":
             # The compiler consumes the local tree, not the one in the snapshot directory.
             verify_data_tree(lock, Path("domain-list-community"))
             materialize(lock, offline_sources(lock), snapshot / "inputs")
-        elif mode == "discovery-report" and len(args) == 1 and re.fullmatch(r"[a-f0-9]{40}", args[0]):
-            live_report(lock, sources(), args[0])
         else:
             raise ValueError("use ref, prepare-reviewed [--require-durable], materialize [payloads-dir], materialize-archive RESTORED_DIR, or discovery-report V2FLY_SHA")
     except (ValueError, OSError, KeyError, TypeError, subprocess.SubprocessError) as error:

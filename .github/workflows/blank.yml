@@ -250,9 +250,17 @@ jobs:
           go-version-file: go.mod
           cache-dependency-path: go.sum
 
+      - name: Compile shared GeoSite delta tool
+        run: go build -mod=readonly -o /tmp/geosite-delta ./tools/geosite-delta
+
       - name: Read reviewed source revisions
         id: input_lock
-        run: echo "v2fly_ref=$(python3 tools/locked_geosite_inputs.py ref)" >> "$GITHUB_OUTPUT"
+        env:
+          GEOSITE_INPUT_DELTA: /tmp/geosite-delta
+        run: |
+          set -euo pipefail
+          ref="$(python3 tools/locked_geosite_inputs.py ref)"
+          echo "v2fly_ref=$ref" >> "$GITHUB_OUTPUT"
 
       - name: Clone domain-list-community
         if: (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && github.ref == 'refs/heads/main'))
@@ -280,6 +288,7 @@ jobs:
         if: ${{ !(github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && github.ref == 'refs/heads/main')) }}
         env:
           GEOSITE_RELEASE_CAS: "true"
+          GEOSITE_INPUT_DELTA: /tmp/geosite-delta
           GEOSITE_INPUT_DIAGNOSTICS: ${{ runner.temp }}/geosite-input-diagnostics.jsonl
           PUSH_BEFORE: ${{ github.event.before }}
         run: |
@@ -315,8 +324,8 @@ jobs:
           GEOSITE_INPUT_DIAGNOSTICS: ${{ runner.temp }}/geosite-input-diagnostics.jsonl
         run: |
           set -euo pipefail
-          python3 tools/fetch_geosite_sources.py
-          python3 tools/locked_geosite_inputs.py discovery-report "$(git -C domain-list-community rev-parse HEAD)"
+          /tmp/geosite-delta source-fetch configured
+          /tmp/geosite-delta source-fetch discovery-report "$(git -C domain-list-community rev-parse HEAD)"
 
       # ------------------------------------------------------------
       # 6. Compile and unit-test the RU GeoSite tool
@@ -330,7 +339,6 @@ jobs:
           go test ./...
           (cd tools/utls-probe && go test -mod=readonly ./...)
           go build -o /tmp/ru-geosite-filter ./tools/ru-geosite-filter
-          go build -o /tmp/geosite-delta ./tools/geosite-delta
           echo "Filter compiled and policy-tested successfully."
 
       - name: Replay pinned historical VPN JSONL incident (read-only)
