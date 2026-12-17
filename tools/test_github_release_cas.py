@@ -636,13 +636,28 @@ with (assets / path.name).open("xb") as target:
             inventory(reused)
             (self.public_assets / name).write_bytes(raw)
             cas.upload_snapshot(self.dest,self.lock)
-            self.assertNotIn(name, calls())
+            # Fresh admission uses native Go ZIP bytes, not the legacy fixture.
+            # Verify its content and canonical manifest independently before
+            # using the actual admitted identities as the retry inventory.
+            tree_name, manifest_name = calls()
+            self.assertEqual(manifest_name, self.name)
+            tree_pack = self.public_assets / tree_name
+            tree_entry = dict(size=tree_pack.stat().st_size, sha256=archive.file_sha(tree_pack))
+            self.assertEqual(tree_name, object_name(tree_entry))
+            with zipfile.ZipFile(tree_pack) as z:
+                paths = archive.data_paths(self.dest / "domain-list-community")
+                self.assertEqual(z.namelist(), sorted(paths))
+                self.assertEqual({n: z.read(n) for n in z.namelist()},
+                                 {n: p.read_bytes() for n, p in paths.items()})
+            admitted = {name: raw, tree_name: tree_pack.read_bytes(),
+                        self.name: canonical(dict(self.manifest, tree=tree_entry))}
+            self.assertEqual({p.name: p.read_bytes() for p in self.public_assets.iterdir()}, admitted)
             # Re-admit the existing exact manifest without uploading anything,
             # even when a different valid compressor produces another tree pack.
             inventory({n: dict(id=i, size=len(data), state="uploaded",
                 digest="sha256:" + hashlib.sha256(data).hexdigest(),
                 updated_at="2999-01-01T00:00:00Z")
-                for i, (n, data) in enumerate(self.assets.items(), 1)})
+                for i, (n, data) in enumerate(admitted.items(), 1)})
             before = calls()
             work = self.root / "retry"
             work.mkdir()
@@ -653,7 +668,7 @@ with (assets / path.name).open("xb") as target:
                     info.create_system = 3
                     info.external_attr = 0o100644 << 16
                     z.writestr(info, path.read_bytes())
-            self.assertNotEqual(archive.file_sha(pack), self.tree_entry["sha256"])
+            self.assertNotEqual(archive.file_sha(pack), tree_entry["sha256"])
             result = subprocess.run([locked_cli()[1], "reviewed-tree", "release-publish",
                 self.dest, pack, work], input=self.lock.read_bytes(), capture_output=True)
             self.assertEqual(result.returncode, 0, result.stderr)
@@ -665,9 +680,9 @@ with (assets / path.name).open("xb") as target:
             with self.assertRaises(ValueError):
                 cas.upload_snapshot(self.dest, self.lock)
             self.assertEqual(calls(), before)
-            (self.public_assets / self.name).write_bytes(self.assets[self.name])
+            (self.public_assets / self.name).write_bytes(admitted[self.name])
         self.assertEqual(calls()[-1],self.name)
-        self.assertEqual({p.name: p.read_bytes() for p in self.public_assets.iterdir()}, self.assets)
+        self.assertEqual({p.name: p.read_bytes() for p in self.public_assets.iterdir()}, admitted)
 
     def test_stage_release_dedup_order_and_integrity(self):
         self.restore()
