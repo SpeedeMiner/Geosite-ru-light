@@ -397,6 +397,22 @@ func numberedRecoveryCommand(args []string) error {
 	if len(args) > 0 {
 		a := args[1:]
 		switch args[0] {
+		case "replay-current":
+			if len(a) == 0 {
+				return numberedReplayCurrent(".", os.Stdout)
+			}
+		case "replay-work":
+			if len(a) == 3 {
+				return numberedReplayWork(a[0], a[1], a[2])
+			}
+		case "check":
+			if len(a) == 4 || (len(a) == 6 && a[4] == "--previous-files") {
+				previousFiles := ""
+				if len(a) == 6 {
+					previousFiles = a[5]
+				}
+				return numberedCheckReplay(".", a[0], a[1], a[2], a[3], previousFiles, numberedArchiveReplay, liveCurlLimit, os.Stdout)
+			}
 		case "registry":
 			if len(a) == 2 {
 				return verifyNumberedRegistry(a[0], a[1], func(tag string) (string, error) {
@@ -444,5 +460,5 @@ func numberedRecoveryCommand(args []string) error {
 			}
 		}
 	}
-	return fmt.Errorf("usage: geosite-delta numbered-recovery registry|read|stage|pins|selection|verify-receipt ...")
+	return fmt.Errorf("usage: geosite-delta numbered-recovery registry|read|stage|pins|selection|replay-current|replay-work|check|verify-receipt ...")
 }

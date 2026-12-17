@@ -3,31 +3,16 @@ import argparse
 import json
 import os
 from pathlib import Path
-import shutil
 import subprocess
 import tempfile
 import zipfile
 
 from fetch_geosite_sources import digest
-from geosite_input_archive import create, restore
+from geosite_input_archive import create
 from locked_geosite_inputs import LOCK, require
-from stage_geosite_rollback import CHECK, DAT, NAMES, REGISTRY, numbered_cli, stage_release
+from stage_geosite_rollback import CHECK, DAT, NAMES, REGISTRY, numbered_cli
 
 RECEIPT = "geosite_numbered_recovery.json"
-# Use the same checked-in defaults as a normal local build. CI's build job
-# sets absolute paths and filenames referring to the *original* workspace.
-# VPNYASHA_INPUT_FILE is retained only to scrub inherited legacy environments;
-# the retired payload is not a build input.
-BUILD_ENV = {
-    "CATEGORY_FILE", "HYDRA_APPEND_FILE", "RU_APPROVED_MANIFEST", "RU_SUPPRESSED_ROOTS_REPORT",
-    "OUTPUT_FILE", "NEW_SOURCES_REPORT_FILE", "INPUT_FILE", "HYDRA_INPUT_FILE", "GRIMBIRD_INPUT_FILE",
-    "MVR_INPUT_FILE", "YULARZHI_INPUT_FILE", "VPNYASHA_INPUT_FILE", "KIRILL_INPUT_FILE",
-    "DIGNE_INPUT_FILE", "DAVOYAN_LEGACY_INPUT_FILE", "LOCAL_RU_INPUT_FILE", "LOCAL_BLOCK_INPUT_FILE",
-    "W1ZARDZ_RU_DIRECT_INPUT_FILE", "KYORESUAS_RU_STANDARD_INPUT_FILE", "MIN_RU_RULES",
-    "GEOSITE_INPUT_DELTA", "GEOSITE_CATEGORY_DELTA",
-}
-
-
 def selection(tag, sha, previous):
     numbered_cli("selection", tag, sha, previous)
 
@@ -37,49 +22,11 @@ def asset_pins(folder):
 
 
 def replay(root, snapshot, work):
-    work.mkdir()
-    # The filter imports checked-in Go packages from internal/.
-    for part in ("data", "local", "tools", "internal"):
-        shutil.copytree(root / part, work / part, ignore=shutil.ignore_patterns("__pycache__"))
-    for name in ("go.mod", "go.sum"):
-        shutil.copyfile(root / name, work / name)
-    shutil.copytree(snapshot / "domain-list-community", work / "domain-list-community")
-
-    env = {key: val for key, val in os.environ.items() if key not in BUILD_ENV}
-    env.update(GOPROXY="off", GOSUMDB="off", GOTOOLCHAIN="local", GOWORK="off",
-               PYTHONDONTWRITEBYTECODE="1")
-
-    def run(*args, **overrides):
-        subprocess.run(args, cwd=work, env=dict(env, **overrides), check=True)
-
-    delta = str((work / "recovery-delta").resolve())
-    run("go", "build", "-mod=readonly", "-o", delta, "./tools/geosite-delta")
-    run(delta, "reviewed-tree", "materialize-archive", str(snapshot))
-    run("go", "build", "-mod=readonly", "-o", "./recovery-filter", "./tools/ru-geosite-filter")
-    run("bash", "tools/build_geosite_dat.sh", "./recovery-filter", GEOSITE_CATEGORY_DELTA=delta)
-    (work / CHECK).write_text(f'{digest(work / DAT)}  {DAT}\n', encoding="ascii")
-
-
-def verify_archive_replay(root, tmp):
-    """Reproduce the current five core assets, without authorizing publication."""
-    candidate = asset_pins(root)
-    archive, snapshot, work = tmp / "inputs.zip", tmp / "restored", tmp / "replay"
-    # The archive API resolves its default lock relative to the caller's cwd.
-    # The caller is always the source root for both CLI entrypoints.
-    require(root == Path.cwd(), "replay source must be the current directory")
-    create(root, root / "domain-list-community", archive)
-    restore(archive, snapshot)
-    replay(root, snapshot, work)
-    for name, observed in asset_pins(work).items():
-        require(candidate[name] == observed, f"archive replay differs: {name}")
-    return candidate, digest(archive)
+    print(numbered_cli("replay-work", root, snapshot, work), end="")
 
 
 def replay_current():
-    """Read-only CI regression for locked inputs, regardless of numbered DAT pin."""
-    with tempfile.TemporaryDirectory(prefix="geosite-replay-current-") as directory:
-        verify_archive_replay(Path.cwd(), Path(directory))
-    print("Current locked input recovery: all five core assets match after offline replay")
+    print(numbered_cli("replay-current"), end="")
 
 
 def rehearse_current_cas(rolling, floor, report):
@@ -157,27 +104,10 @@ def rehearse_current_cas(rolling, floor, report):
 
 
 def check(tag, sha, previous, report, previous_files=None):
-    selection(tag, sha, previous)
-    root = Path.cwd()
-    require(not os.path.lexists(report), "recovery receipt already exists")
-    if digest(root / DAT) != sha:
-        print(f"Recovery proof not required: candidate is not approved snapshot {tag}")
-        return
-    with tempfile.TemporaryDirectory(prefix="geosite-numbered-recovery-") as directory:
-        tmp = Path(directory)
-        candidate, archive_sha = verify_archive_replay(root, tmp)
-
-        baseline = stage_release(previous, tmp / "rollback", source=previous_files)
-        receipt = {
-            "schema": 1, "tag": tag, "candidate_assets": candidate,
-            "baseline_tag": previous, "baseline_commit": baseline["commit"],
-            "baseline_assets": baseline["assets"], "inputs_lock_sha256": digest(LOCK),
-            "input_archive_sha256": archive_sha,
-        }
-    with report.open("x", encoding="utf-8") as output:
-        output.write(json.dumps(receipt, indent=2, sort_keys=True) + "\n")
-    print(f"Numbered recovery verified for {tag}: all five files match after offline replay")
-    print(f"Rollback to {previous}: all five pinned release files are available without rebuilding")
+    args = ["check", tag, sha, previous, report]
+    if previous_files is not None:
+        args.extend(["--previous-files", previous_files])
+    print(numbered_cli(*args), end="")
 
 
 def verify_receipt(tag, sha, previous, bundle, expected_receipt_sha, receipt_path):

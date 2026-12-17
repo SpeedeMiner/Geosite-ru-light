@@ -500,7 +500,7 @@ jobs:
           else
             result=$?
             test "$result" -eq 1
-            GEOSITE_INPUT_DELTA=/tmp/geosite-delta python3 tools/verify_numbered_geosite_recovery.py replay-current
+            /tmp/geosite-delta numbered-recovery replay-current
           fi
 
       # ------------------------------------------------------------
@@ -724,7 +724,7 @@ jobs:
         run: |
           set -euo pipefail
           receipt=geosite_numbered_recovery.json
-          GEOSITE_INPUT_DELTA=/tmp/geosite-delta python3 tools/verify_numbered_geosite_recovery.py check \
+          /tmp/geosite-delta numbered-recovery check \
             "$NUMBERED_RELEASE" "$NUMBERED_DAT_SHA" "$NUMBERED_RECOVERY_BASELINE" "$receipt"
           if [ -f "$receipt" ]; then
             echo "receipt_sha=$(sha256sum "$receipt" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
@@ -846,7 +846,7 @@ jobs:
           printf '%s  %s\n' 9380a643f794c115f4ac25ee6a78267e88992290222dea2b3e3523ae5e622ccb "$tmp/mihomo.gz" | sha256sum --check --strict
           gzip -dc "$tmp/mihomo.gz" > "$tmp/mihomo"
           chmod 700 "$tmp/mihomo"
-          python3 tools/benchmark_geosite_pipeline.py \
+          /tmp/geosite-delta paired-benchmark \
             --base "$BENCHMARK_BASE" \
             --rolling /tmp/geosite-ru-released.dat \
             --floor /tmp/geosite-ru-release-floor.dat \
