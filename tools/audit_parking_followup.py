@@ -2,13 +2,12 @@
 """Second-pass evidence for expiry candidates, never edits policy."""
 import json
 import subprocess
-import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from audit_domain_parking import probe, dns as probe_dns, EXPIRY_CANDIDATES
 from parking_fingerprints import entries
-from check_domain_registration import check, registrable, bootstrap, rdap, registry_transport
+from check_domain_registration import review, registry_transport
 
 CANDIDATES = tuple(EXPIRY_CANDIDATES)
 
@@ -41,22 +40,6 @@ def examine(host):
         _,attempts=probe_dns(host,retry_ipv4=True)
         row["ns_retry"]=[a for a in attempts if a["type"]=="NS"]
     return row
-
-
-def independent_registry(root, *, query=rdap, services=bootstrap, sleep=time.sleep):
-    """Retry transient registry failures; never accept an unconfirmed result."""
-    attempts = []
-    for delay in (0, 2, 5):
-        if delay:
-            sleep(delay)
-        try:
-            result = query(root, services())
-        except (OSError, ValueError, TimeoutError) as exc:
-            result = {"status": "inconclusive", "error": type(exc).__name__}
-        attempts.append(result)
-        if result.get("status") in ("registered", "absent", "no_bootstrap"):
-            break
-    return attempts[-1], attempts
 
 
 EXPIRED_NS = {
@@ -120,18 +103,22 @@ def expiry_review(row):
 
 
 def main():
-    # Registry functions use signal deadlines, so run them in the main thread.
     with ThreadPoolExecutor(max_workers=7) as pool:
         rows = list(pool.map(examine, CANDIDATES))
+    try:
+        registry = review(CANDIDATES)
+    except Exception:
+        registry = {}
     for row in rows:
         host = row["host"]
         try:
-            root = registrable(host)
-            row["registration"] = check(host)
-            if root:
-                row["independent_rdap"], row["independent_rdap_attempts"] = independent_registry(root)
+            evidence = registry[host]
+            if "registration" not in evidence:
+                row["registration"] = evidence
+            else:
+                row.update(evidence)
                 if host in REVIEWED_IDNS and row["independent_rdap"]["status"] == "inconclusive":
-                    row["parent_expiry_delegation"] = parent_expiry_delegation(root)
+                    row["parent_expiry_delegation"] = parent_expiry_delegation(row["registration"]["registrable_domain"])
         except Exception as exc:
             row["registration_error"] = type(exc).__name__
         if host in REVIEWED_IDNS:

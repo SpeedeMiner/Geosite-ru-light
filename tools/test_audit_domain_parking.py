@@ -209,25 +209,6 @@ class ParkingAuditTest(unittest.TestCase):
             self.assertEqual(result["status"],"DNS_UNCONFIRMED")
             fetch.assert_not_called()
 
-    def test_registry_retry_keeps_confirmation_strict(self):
-        from audit_parking_followup import independent_registry
-        from unittest.mock import Mock
-        query = Mock(side_effect=[{"status": "inconclusive"}, {"status": "registered"}])
-        sleep = Mock()
-        result, attempts = independent_registry("example.com", query=query, services=lambda: {}, sleep=sleep)
-        self.assertEqual(result["status"], "registered")
-        self.assertEqual(len(attempts), 2)
-        sleep.assert_called_once_with(2)
-        for status in ("absent", "no_bootstrap"):
-            query = Mock(return_value={"status": status})
-            result, attempts = independent_registry("example.com", query=query, services=lambda: {}, sleep=Mock())
-            self.assertEqual(result["status"], status)
-            self.assertEqual(len(attempts), 1)
-        query = Mock(return_value={"status": "inconclusive"})
-        result, attempts = independent_registry("example.com", query=query, services=lambda: {}, sleep=Mock())
-        self.assertEqual(result["status"], "inconclusive")
-        self.assertEqual(len(attempts), 3)
-
     def test_authoritative_expiry_fallback_is_narrow_and_fail_closed(self):
         from audit_parking_followup import expiry_review
         import copy

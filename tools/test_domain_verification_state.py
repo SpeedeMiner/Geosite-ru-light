@@ -1,7 +1,6 @@
 import unittest
 from datetime import date,timedelta
 from domain_verification_state import empty,update
-from check_domain_registration import check
 
 def report(week,run,verdicts,cohort="weekly_unknown"):
     return dict(schema_version=2,event="schedule",errors=[],skipped=[],utls_complete=1,targets=1,
@@ -56,17 +55,6 @@ class QuarantineTest(unittest.TestCase):
         self.assertEqual(s["domains"]["example.com"]["consecutive_success_cycles"],1)
         bad=report(week,1,v);bad["event"]="workflow_dispatch"
         with self.assertRaises(ValueError):update(empty(),bad,registry("registered"))
-    def test_registration_combinations(self):
-        def probe(dns,rdap,whois):
-            return check("a.example.com",root_for=lambda h:"example.com",
-                         dns_check=lambda h:{"status":dns},rdap_check=lambda h,s:{"status":rdap},
-                         whois_check=lambda h:{"status":whois},services_for=lambda:{})
-        self.assertEqual(probe("absent","absent","inconclusive")["status"],"unregistered")
-        self.assertEqual(probe("absent","no_bootstrap","absent")["status"],"unregistered")
-        self.assertEqual(probe("absent","registered","absent")["status"],"registered")
-        self.assertEqual(probe("inconclusive","absent","absent")["status"],"inconclusive")
-        self.assertEqual(probe("absent","inconclusive","absent")["status"],"inconclusive")
-
     def test_external_failure_and_deferred_budget(self):
         week=date(2026,12,7);v={"1":"UNKNOWN","2":"UNKNOWN"}
         s=empty();calls=[]
@@ -118,17 +106,6 @@ class QuarantineTest(unittest.TestCase):
         s,_=update(s,next_run,absent)
         self.assertEqual(len(calls),9)
         self.assertEqual(sum(r.get("candidate_registration_pending",False) for r in s["domains"].values()),0)
-
-    def test_registry_request_has_hard_deadline(self):
-        from unittest.mock import patch
-        from check_domain_registration import request_deadline
-        import time
-        @request_deadline
-        def slow():
-            time.sleep(1)
-        with patch("check_domain_registration.REQUEST_TIMEOUT",0.02):
-            with self.assertRaises(TimeoutError):
-                slow()
 
 class DegradedTests(unittest.TestCase):
     def test_preserves_streak(self):

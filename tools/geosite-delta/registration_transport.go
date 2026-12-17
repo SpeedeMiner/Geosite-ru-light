@@ -426,8 +426,11 @@ func registrationWHOISRead(conn net.Conn, name string) (any, error) {
 	return strings.ToValidUTF8(string(body), "\uFFFD"), nil
 }
 func registrationTransportCommand(args []string) error {
+	if len(args) == 1 && (args[0] == "check" || args[0] == "batch" || args[0] == "review") {
+		return registrationRegistryCommand(args[0])
+	}
 	if len(args) < 2 {
-		return fmt.Errorf("usage: vpn-evidence registration parent|expiry|children|rdap|whois ...")
+		return fmt.Errorf("usage: vpn-evidence registration check|batch|review|parent|expiry|children|rdap|whois ...")
 	}
 	counts := registrationCounts{}
 	timeout := 7 * time.Second
