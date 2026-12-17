@@ -1,6 +1,6 @@
 import unittest
 from datetime import date,timedelta
-from weekly_vpn_scheduler import backoff,validate_backoff,priority_key,select_candidates,revived
+from weekly_vpn_scheduler import backoff,validate_backoff,select_candidates,revived
 
 class SchedulerTests(unittest.TestCase):
     def test_backoff_and_suspension(self):
@@ -39,7 +39,6 @@ class SchedulerTests(unittest.TestCase):
         self.assertEqual(len(lanes[5]),4)
         self.assertIn(oldest,lanes[5])
         self.assertEqual(len(keep),77)
-        self.assertEqual(priority_key(oldest,targets[oldest],{},seen,day,{},5)[2],-40)
         self.assertEqual((keep,lanes),select_candidates(dict(reversed(list(targets.items()))),archive,{},seen,day,{},confirm,[],[],40))
 
     def test_tail_is_reserved_before_high_and_pending_does_not_supply_direct_reason(self):

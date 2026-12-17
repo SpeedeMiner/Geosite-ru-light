@@ -3,7 +3,6 @@
 The queue is data only; neither a CT co-SAN nor feed membership authorizes RU.
 """
 import argparse
-import csv
 import hashlib
 import json
 import os
@@ -17,10 +16,10 @@ from build_geosite_srs import parse_dat
 from routing_assertions import matches
 from weekly_vpn_plan import valid_host, compacted, BATCH_SIZE, RUN_TARGET_CAP, reviewed_weekly_holds
 from weekly_run import weekly_report, manual_full
-from weekly_vpn_partition import POLICY, balanced_batches, FIELDS
+from weekly_vpn_partition import POLICY
 from persist_domain_verification import REF, remote_sha, git, load_state, BOT, MESSAGE
 
-from weekly_vpn_scheduler import (SEEN_CAP,HEALTH_LIMIT,PUBLISHED_LIMIT,oldest_date,select_candidates,
+from weekly_vpn_scheduler import (SEEN_CAP,HEALTH_LIMIT,PUBLISHED_LIMIT,oldest_dates,schedule_candidates,
                                   revived,degradation,rotating_slice,cheap_health)
 
 MAX_QUEUE=2000
@@ -337,8 +336,8 @@ def augment(manifest,categories,reviews,excluded,state,new,*,fresh=False,pilot=F
                             prior_direct_reasons(domains[h]) & (set(targets[h]["direct_reasons"])|{"ru_asn_ip"}))}
         # Store first-seen dates even for deferred base candidates; no
         # promotion authority or liveness data is attached to this map.
-        seen={h:v for h,v in seen.items() if (not blocked(h) or (h in candidates and explicit_hold(h,targets[h]))) and not covered(h) and (h in queue or h in domains or h in pending or h in candidates)} | {h:oldest_date(h,targets[h],domains.get(h,{}),seen,day).isoformat()
-              for h in sorted(candidates)}
+        seen={h:v for h,v in seen.items() if (not blocked(h) or (h in candidates and explicit_hold(h,targets[h]))) and not covered(h) and (h in queue or h in domains or h in pending or h in candidates)} | oldest_dates(
+                  {h: targets[h] for h in candidates}, domains, seen, day, go_binary=go_binary)
         # Keep only pending first-observation metadata, not a second history.
         # Legacy day-only scheduler entries are not fabricated into timestamps.
         from domain_verification_state import first_observation, SOURCE
@@ -372,9 +371,9 @@ def augment(manifest,categories,reviews,excluded,state,new,*,fresh=False,pilot=F
         if len(archived)>RUN_TARGET_CAP:
             raise ValueError("archive rotation exceeds per-run shard limit")
         cap=RUN_TARGET_CAP-len(archived)
-        keep,lanes=select_candidates(targets,archived,domains,seen,day,pending,confirm,recovery,monitor,cap)
-        deferred=sorted(set(targets)-keep)
-        targets={h:targets[h] for h in keep}
+        schedule=schedule_candidates(targets,archived,domains,seen,day,pending,confirm,recovery,monitor,cap,go_binary=go_binary)
+        deferred=schedule["deferred"]
+        targets={h:targets[h] for h in schedule["keep"]}
     out=dict(manifest,targets=[targets[h] for h in sorted(targets)],research_queue=queue,
              deferred_candidates=deferred,
              batch_count=(len(targets)+BATCH_SIZE-1)//BATCH_SIZE)
@@ -382,9 +381,9 @@ def augment(manifest,categories,reviews,excluded,state,new,*,fresh=False,pilot=F
         out["scheduler_seen"]=seen
         out["scheduler_first_observation"]=first_pending
         out["discovery_cohort"]=discovery_cohort
-        out["scheduler_lanes"]={str(k):len(v) for k,v in lanes.items()}
-        out["deferred_queue_age_days"]=[(day-date.fromisoformat(seen[h])).days for h in deferred if h in seen]
-        out["deferred_queue_age_missing"]=sum(h not in seen for h in deferred)
+        out["scheduler_lanes"]={k:len(v) for k,v in schedule["lanes"].items()}
+        out["deferred_queue_age_days"]=schedule["deferred_age_days"]
+        out["deferred_queue_age_missing"]=schedule["deferred_age_missing"]
     return out
 
 def main():
@@ -485,28 +484,18 @@ def main():
     out["tls_trust_store_required"]=True
     out["state_tip"]=tip
     out["core_snapshot"]=proof
-    a.output.mkdir()
     rules=categories["RU"]
     redirect_data="".join("full:"+h+"\n" for h in sorted(set(rules.get("domain",[]))))+"".join("domain:"+h+"\n" for h in sorted(set(rules.get("domain_suffix",[]))))
-    (a.output/"redirect-rules.txt").write_text(redirect_data)
     out["redirect_rules_sha256"]=hashlib.sha256(redirect_data.encode()).hexdigest()
-    if proof:
-        (a.output/"core.txt").write_bytes((a.corporate/"core.txt").read_bytes())
-        (a.output/"policy.tsv").write_bytes((a.corporate/"policy.tsv").read_bytes())
-        (a.output/"geosite_RU_geoip_upstream.json").write_text(json.dumps(proof))
-    batches=balanced_batches(out["targets"])
-    if len(batches)!=out["batch_count"]:
-        raise ValueError("effective plan batch count mismatch")
     out["batch_policy"]=POLICY
-    for i,rows in enumerate(batches):
-        with (a.output/f"batch-{i:03d}.tsv").open("w",newline="") as stream:
-            writer=csv.DictWriter(stream,fieldnames=FIELDS,delimiter="\t",extrasaction="ignore")
-            writer.writeheader();writer.writerows(rows)
-    (a.output/"manifest.json").write_text(json.dumps(out,indent=2,sort_keys=True)+"\n")
-    with open(os.environ["GITHUB_OUTPUT"],"a") as f:
-        f.write("batches="+json.dumps(list(range(out["batch_count"])))+"\n")
-        f.write("has_targets="+str(bool(out["targets"])).lower()+"\n")
-        f.write("plan_sha256="+hashlib.sha256((a.output/"manifest.json").read_bytes()).hexdigest()+"\n")
+    from discovery_cursor_artifact import native
+    request=dict(manifest=json.dumps(out,indent=2,sort_keys=True)+"\n",
+                 redirect=redirect_data,core_proof=json.dumps(proof) if proof else "")
+    args=[a.output]+([a.corporate] if proof else [])
+    outputs=native("vpn-effective-plan","write",*args,raw=json.dumps(request).encode(),
+                   go_binary=a.dat_decoder.resolve() if a.dat_decoder else None)
+    with open(os.environ["GITHUB_OUTPUT"],"ab") as f:
+        f.write(outputs)
     print(f"RESEARCH_QUEUE new={len(new)} pending={len(out['research_queue'])} vpn_targets={len(out['targets'])}")
     if out.get("cycle_key"):
         print("DAILY_PLAN "+json.dumps(dict(cycle_key=out["cycle_key"],archived=sum(r["cohort"]=="weekly_unknown" for r in out["targets"]),candidates=sum(r["cohort"]!="weekly_unknown" for r in out["targets"]),batches=out["batch_count"],deferred=len(out.get("deferred_candidates",[])),state_domains=len(state["domains"]),state_schema=state.get("schema_version"),state_tip=tip),sort_keys=True))

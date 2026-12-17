@@ -242,6 +242,10 @@ func main(){
     if err:=corporateCTCommand(os.Args[2:]);err!=nil{fmt.Fprintln(os.Stderr,"ERROR:",err);os.Exit(1)}
     return
   }
+  if len(os.Args)>1 && os.Args[1]=="vpn-effective-plan" {
+    if err:=vpnEffectiveCommand(os.Args[2:]);err!=nil{fmt.Fprintln(os.Stderr,"ERROR:",err);os.Exit(1)}
+    return
+  }
   if len(os.Args)>1 && os.Args[1]=="vpn-plan" {
     if err:=vpnPlanCommand(os.Args[2:]);err!=nil{fmt.Fprintln(os.Stderr,"ERROR:",err);os.Exit(1)}
     return
