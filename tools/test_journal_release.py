@@ -89,6 +89,77 @@ class JournalReleaseTests(unittest.TestCase):
                                            commit=commit,tx=tx,destination='unused')
 
 
+    def test_receipt_history_reuses_registry_authority(self):
+        from apply_auto_promotion import reconcile_receipts, mark_applied, RETIREMENT_PATH
+        from test_parking_transaction import ParkingTransactionTest
+        from test_parking_recovery_transaction import RecoveryTransactionTest
+        state, host, receipt = ParkingTransactionTest().fixture()
+        tip, main, next_tip, recovered_main = '1'*40, '2'*40, '3'*40, '4'*40
+        def bind(r, tip):
+            return dict(r, schema_version=1, state_tip=tip, dry_run=False,
+                        validation='full_build_and_semantic_gate_passed', validated_dat_sha256='a'*64)
+        receipt = bind(receipt, tip)
+        target = mark_applied(state, receipt, main)
+        registry = dict(schema_version=1, domains={host:copy.deepcopy(receipt['exclusions'][0]['registry_entry'])})
+        op = RecoveryTransactionTest().ready(target, registry, host)
+        recovery = bind(dict(cycle_key='2027-01-03', base_main='c'*40, promotions=[op], exclusions=[]), next_tip)
+        recovered = mark_applied(target, recovery, recovered_main)
+        from retired_domains import restored
+        registry = restored(registry, host, op['recovery_event'])
+        # The history reader must be insensitive to path order, and must still
+        # compare the independently reconstructed registry before returning usage.
+        records = {journal.RECEIPT_DIR+'/'+tip+'.json': (main, receipt),
+                   journal.RECEIPT_DIR+'/'+next_tip+'.json': (recovered_main, recovery)}
+        def git(*args):
+            if args[:3] == ('ls-tree','-r','--name-only'):
+                return '\n'.join(reversed(list(records)))
+            if args[0]=='show':
+                return journal.canonical(records[args[1].split(':',1)[1]][1]).decode()
+            if args[0]=='log':
+                return records[args[-1]][0]
+            if args[0]=='ls-tree' and args[-1]==str(RETIREMENT_PATH):
+                return 'present'
+            raise AssertionError(args)
+        with patch('apply_auto_promotion.git', side_effect=git), \
+                patch.object(journal, 'regular_blob', return_value=journal.canonical(registry)):
+            self.assertEqual(reconcile_receipts(recovered_main, recovered), {
+                receipt['cycle_key']:dict(promotions=0, exclusions=1),
+                recovery['cycle_key']:dict(promotions=1, exclusions=0)})
+            bad=copy.deepcopy(recovered);bad['recovery_applied'].clear()
+            with self.assertRaisesRegex(ValueError, 'incomplete or duplicate'):
+                reconcile_receipts(recovered_main, bad)
+        with patch('apply_auto_promotion.git', side_effect=git), \
+                patch.object(journal, 'regular_blob', return_value=journal.canonical(dict(schema_version=1,domains={}))):
+            with self.assertRaisesRegex(ValueError, 'registry diverges'):
+                reconcile_receipts(recovered_main, recovered)
+
+    def test_receipt_target_keeps_exact_transition_and_hash_checks(self):
+        record,_,_=fixture()
+        host='fixture.example'
+        receipt=dict(schema_version=1,base_main=record['base_main'],state_tip=record['base_state'],
+            dry_run=False,validation='full_build_and_semantic_gate_passed',
+            validated_bundle_sha256=record['bundle_sha256'],validated_dat_sha256=record['dat_sha256'],
+            rolling_sha256=record['rolling_sha256'],cycle_key=record['cycle'],
+            promotions=[dict(host=host)],exclusions=[])
+        target=dict(domains={host:dict(quarantine_status='promoted',applied_commit=record['target_main'])})
+        raw=journal.canonical(receipt);record['receipt_sha256']=journal.digest(raw)
+        path=journal.RECEIPT_DIR+'/'+record['base_state']+'.json'
+        with patch.object(journal,'parent_is'),patch.object(journal,'git',side_effect=[journal.STATE,path]*3), \
+                patch.object(journal,'blob',return_value=raw), \
+                patch('domain_verification_codec.read_state',return_value=target), \
+                patch.object(journal,'validate_exact_transition') as exact:
+            journal.validate_targets(record)
+            exact.assert_called_once_with(record,receipt,path)
+            exact.reset_mock()
+            target['domains'][host]['applied_commit']='f'*40
+            with self.assertRaisesRegex(ValueError,'exact applied main'):
+                journal.validate_targets(record)
+            exact.assert_not_called()
+            with self.assertRaisesRegex(ValueError,'receipt hash mismatch'):
+                journal.validate_targets(dict(record,receipt_sha256='f'*64))
+            exact.assert_not_called()
+
+
 class JournalRemoteTests(unittest.TestCase):
     def test_guard_keeps_lightweight_independent_check(self):
         with patch.object(journal, 'journal_release') as native:

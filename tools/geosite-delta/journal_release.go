@@ -237,6 +237,10 @@ func journalReleaseRequest(mode string, q map[string]any) (any, error) {
 	switch mode {
 	case "remote-ref", "remote-fetch", "remote-phase", "remote-observe", "remote-prepare", "remote-apply", "remote-complete":
 		return journalRemoteRequest(mode, q, journalGitCommand)
+	case "receipt-history":
+		return journalReceiptHistory(q)
+	case "receipt-target":
+		return journalReceiptTarget(q)
 	case "descriptor":
 		return true, journalDescriptor(r)
 	case "baseline":

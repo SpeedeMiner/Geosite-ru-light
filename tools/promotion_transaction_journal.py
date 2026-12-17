@@ -87,36 +87,9 @@ def validate_targets(record):
     require(digest(raw) == record["receipt_sha256"], "promotion receipt hash mismatch")
     from domain_verification_codec import parse
     receipt = parse(raw)
-    require(isinstance(receipt,dict),"invalid promotion receipt")
-    for key, expected in {
-        "schema_version": 1, "base_main": record["base_main"],
-        "state_tip": record["base_state"], "dry_run": False,
-        "validation": "full_build_and_semantic_gate_passed",
-        "validated_bundle_sha256": record["bundle_sha256"],
-        "validated_dat_sha256": record["dat_sha256"],
-        "rolling_sha256": record["rolling_sha256"],
-    }.items():
-        require(type(receipt.get(key)) is type(expected) and receipt[key] == expected,
-                "promotion receipt binding mismatch: " + key)
-    require((receipt.get("cycle_key") or receipt.get("week_key")) == record["cycle"],
-            "promotion receipt cycle mismatch")
     from domain_verification_codec import read_state
     target = read_state(blob(record["target_state"], STATE))
-    from parking_recovery_transaction import KIND as RECOVERY_KIND, applied_matches
-    count = 0
-    for key, status in (("promotions", "promoted"), ("exclusions", "excluded")):
-        for item in receipt[key]:
-            row = target["domains"][item["host"]]
-            if key=="promotions" and item.get("kind")==RECOVERY_KIND:
-                require(record["schema_version"]==2 and applied_matches(target,item,record["target_main"]),
-                        "target state does not record the exact applied recovery")
-                count += 1
-                continue
-            require(row.get("quarantine_status") == status and
-                    row.get("applied_commit") == record["target_main"],
-                    "target state does not record the exact applied main")
-            count += 1
-    require(count > 0, "empty promotion transaction")
+    journal_release("receipt-target",record=record,receipt=receipt,state=target)
     if record["schema_version"]==2:
         validate_exact_transition(record,receipt,path)
 

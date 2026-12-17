@@ -27,7 +27,7 @@ from retired_domains import (read as read_retirement_registry, PATH as RETIREMEN
 from parking_retirement_plan import shadow_plan, sources_for
 from parking_recovery import shadow_plan as recovery_shadow_plan
 from parking_recovery_transaction import (KIND as RECOVERY_KIND, split_promotions, materialize as recovery_materialize,
-    validate_operation as validate_recovery_operation, mark_recovered, applied_matches)
+    validate_operation as validate_recovery_operation, mark_recovered)
 from parking_transaction import split_operations, prepare_registry, write_registry, mark_retired, materialize, validate_operation, KIND as PARKING_KIND
 
 PROMOTE_CAP=50
@@ -247,77 +247,31 @@ def reconcile_receipts(base,state):
     A newer quarantine tip must not hide a partially committed older plan.
     Applied rows are terminal and retain their exact main commit identity.
     """
-    usage={}
-    from parking_monitor import historical_row
-    recovery_events={}; generations={}; seen_retirement_ids=set(); seen_archived_promotions=set()
-    paths=git("ls-tree","-r","--name-only",base,"--",RECEIPT_DIR).splitlines()
-    for path in paths:
+    records=[]
+    from domain_verification_codec import parse
+    for path in git("ls-tree","-r","--name-only",base,"--",RECEIPT_DIR).splitlines():
         if not re.fullmatch(re.escape(RECEIPT_DIR)+r"/[0-9a-f]{40}\.json",path):
             raise ValueError("unexpected promotion receipt path; manual reconciliation required")
-        record=json.loads(git("show",base+":"+path))
-        tip=Path(path).stem
+        record=parse(git("show",base+":"+path))
         commit=git("log","-1","--format=%H",base,"--",path)
-        if (record.get("schema_version")!=1 or record.get("state_tip")!=tip or
-                record.get("dry_run") is not False or record.get("validation")!="full_build_and_semantic_gate_passed"
-                or not SHA.fullmatch(str(record.get("validated_dat_sha256",""))) or not OID.fullmatch(commit)):
-            raise ValueError("invalid main promotion receipt; manual reconciliation required: "+path)
-        key_date=record.get("cycle_key") or record.get("week_key")
-        date.fromisoformat(key_date)
-        counts=usage.setdefault(key_date,{"promotions":0,"exclusions":0})
-        split_promotions(record["promotions"])
-        split_operations(record["exclusions"])
-        for key,status in (("promotions","promoted"),("exclusions","excluded")):
-            counts[key]+=len(record[key])
-            for op in record[key]:
-                row=state["domains"].get(op["host"],{})
-                if key=="promotions" and op.get("kind")==RECOVERY_KIND:
-                    if not applied_matches(state,op,commit) or op["operation_id"] in recovery_events:
-                        raise ValueError("incomplete or duplicate main -> state recovery: "+path+" "+op["host"])
-                    recovery_events[op["operation_id"]]=(op["host"],op["recovery_event"])
-                    continue
-                if key=="promotions" and op["host"] in state.get("promotion_archive",{}):
-                    row=state["promotion_archive"][op["host"]]
-                    if op["host"] in seen_archived_promotions:
-                        raise ValueError("duplicate archived promotion receipt")
-                    seen_archived_promotions.add(op["host"])
-                if key=="exclusions" and op.get("kind")==PARKING_KIND:
-                    row=historical_row(state,op["host"],op["registry_entry"]["operation_id"])
-                if row.get("quarantine_status")!=status or row.get("applied_commit")!=commit:
-                    raise ValueError("incomplete main -> state promotion; manual reconciliation required: "+path+" "+op["host"])
-                if key=="exclusions" and op.get("kind")==PARKING_KIND:
-                    h=op["host"]; entry=op["registry_entry"]
-                    oid=entry["operation_id"]
-                    if oid in seen_retirement_ids or row.get("retirement_operation_id")!=oid or row.get("domain")!=h:
-                        raise ValueError("duplicate or mismatched historical retirement")
-                    seen_retirement_ids.add(oid)
-                    generations.setdefault(h,[]).append(entry)
-    # Reconstruct the complete registry from committed, reconciled operations.
-    # Git path order is not chronological; resolve recoveries only after all retirements.
+        records.append(dict(path=path,commit=commit,receipt=record))
+    history=journal.journal_release("receipt-history",state=state,receipts=records)
+    # Reuse the shared, independently validated retirement policy, including
+    # generation ordering, overlap, exact scope and operation/event identity.
     expected=dict(schema_version=1,domains={})
-    used_recoveries=set()
-    for h,entries in sorted(generations.items()):
-        for entry in sorted(entries,key=lambda e:e["excluded_on"]):
-            expected=retired_again(expected,h,entry)
-            oid=entry["operation_id"]
-            if oid in recovery_events:
-                owner,event=recovery_events[oid]
-                if owner!=h: raise ValueError("recovery host mismatch")
-                expected=restore_registry_entry(expected,h,event)
-                used_recoveries.add(oid)
-    if set(state.get("recovery_applied",{}))!=set(recovery_events) or used_recoveries!=set(recovery_events):
-        raise ValueError("orphan recovery State history")
-    if seen_archived_promotions!=set(state.get("promotion_archive",{})):
-        raise ValueError("orphan ordinary promotion archive")
-    observed={r["retirement_operation_id"] for r in state["domains"].values() if r.get("retirement_operation_id")}
-    if observed & set(state.get("retirement_archive",{})) or observed|set(state.get("retirement_archive",{}))!=seen_retirement_ids:
-        raise ValueError("orphan retirement State history")
+    for host,entries in sorted(history["generations"].items()):
+        for entry in entries:
+            expected=retired_again(expected,host,entry)
+            recovery=history["recoveries"].get(entry["operation_id"])
+            if recovery is not None:
+                expected=restore_registry_entry(expected,host,recovery["event"])
     if git("ls-tree",base,"--",str(RETIREMENT_PATH)):
         actual=validate_retirement_registry(json.loads(journal.regular_blob(base,str(RETIREMENT_PATH)),object_pairs_hook=unique_pairs))
         if actual!=expected:
             raise ValueError("retirement registry diverges from committed history")
-    elif generations:
+    elif history["generations"]:
         raise ValueError("missing historical retirement registry")
-    return usage
+    return history["usage"]
 
 def state_commit(tip,state):
     load_state(tip,existing_branch=True)
