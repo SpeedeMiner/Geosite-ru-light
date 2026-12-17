@@ -2,7 +2,6 @@ package main
 
 import (
 	"os"
-	"os/exec"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -164,19 +163,12 @@ func TestCategoryDynamicRoots(t *testing.T) {
 func TestNormalizeCategorySuffixes(t *testing.T) {
 	valid := strings.Repeat("a", 63) + ".example"
 	long := strings.Repeat("a", 64) + ".example"
-	got, err := normalizeCategorySuffixes([]string{".EXAMPLE.ORG.", valid, long, "bad..example", "a.example\n", "a_b.example", "single", "DOMAIN:bad.example", "..."}, filepath.Join(t.TempDir(), "missing-python"))
-	if err != nil || !reflect.DeepEqual(got, []string{"example.org", valid}) {
-		t.Fatalf("ASCII normalization: %q, %v", got, err)
+	got := normalizeCategorySuffixes([]string{".EXAMPLE.ORG.", valid, long, "bad..example", "a.example\n", "a_b.example", "single", "DOMAIN:bad.example", "..."})
+	if !reflect.DeepEqual(got, []string{"example.org", valid}) {
+		t.Fatalf("ASCII normalization: %q", got)
 	}
-	if _, err := normalizeCategorySuffixes([]string{"example.org", "straße.example"}, filepath.Join(t.TempDir(), "missing-python")); err == nil {
-		t.Fatal("missing Unicode normalizer accepted")
-	}
-	python, err := exec.LookPath("python3")
-	if err != nil {
-		t.Skip("legacy Unicode codec unavailable")
-	}
-	got, err = normalizeCategorySuffixes([]string{"EXAMPLE.ORG", "straße.example", "例え。テスト", "a\u200db.example", "\u0080.example"}, python)
-	if err != nil || !reflect.DeepEqual(got, []string{"example.org", "strasse.example", "xn--r8jz45g.xn--zckzah", "ab.example"}) {
-		t.Fatalf("Unicode normalization: %q, %v", got, err)
+	got = normalizeCategorySuffixes([]string{"EXAMPLE.ORG", "straße.example", "例え。テスト", "a\u200db.example", "\u0080.example", "бизнес.shop", "bad..пример"})
+	if !reflect.DeepEqual(got, []string{"example.org", "strasse.example", "xn--r8jz45g.xn--zckzah", "ab.example", "xn--90aifd0az.shop"}) {
+		t.Fatalf("Unicode normalization: %q", got)
 	}
 }

@@ -93,8 +93,8 @@ func releaseSeedPrepareCommand(args []string) error {
 // The seed CLI owns its private workspace. Only the resolver needs a working
 // directory; restore the caller's cwd before invoking the existing publisher.
 func releaseSeedCommand(args []string) error {
-	if len(args) != 3 {
-		return fmt.Errorf("usage: geosite-delta reviewed-tree release-seed REVIEWED_LOCK CANDIDATE_OR_EMPTY PYTHON")
+	if len(args) != 2 {
+		return fmt.Errorf("usage: geosite-delta reviewed-tree release-seed REVIEWED_LOCK CANDIDATE_OR_EMPTY")
 	}
 	if err := requireReleaseCASWriter(os.Getenv); err != nil {
 		return err
@@ -131,7 +131,7 @@ func releaseSeedCommand(args []string) error {
 	if prepareErr != nil {
 		return prepareErr
 	}
-	if err := packAndPublishRelease(filepath.Join(absolute, "snapshot"), args[2], raw); err != nil {
+	if err := packAndPublishRelease(filepath.Join(absolute, "snapshot"), raw); err != nil {
 		return err
 	}
 	fmt.Printf("RELEASE_CAS verified lock_sha256=%x\n", sha256.Sum256(raw))

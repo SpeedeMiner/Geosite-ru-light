@@ -1,13 +1,11 @@
 package main
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -17,6 +15,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"golang.org/x/net/idna"
 	"golang.org/x/text/cases"
 	"golang.org/x/text/language"
 )
@@ -181,24 +180,28 @@ func categoryDynamicRoots(data string) ([]string, error) {
 	return roots, nil
 }
 
-// ASCII names need only the legacy strip/lower, label-size and final
-// grammar checks. Non-ASCII names still use Python's IDNA 2003 codec:
-// IDNA 2008/UTS #46 is not an equivalent replacement (e.g. sharp s).
-func normalizeCategorySuffixes(tokens []string, python string) ([]string, error) {
-	var normalized, unicodeTokens []string
+// ASCII keeps the established grammar. For Unicode use the existing Go IDNA
+// library with transitional lookup mapping (including sharp s and joiners).
+// Do not treat a rejected token as a new routing rule.
+func normalizeCategorySuffixes(tokens []string) []string {
+	profile := idna.New(idna.MapForLookup(), idna.Transitional(true))
+	var normalized []string
 	for _, token := range tokens {
+		token = strings.ToLower(strings.Trim(token, "."))
 		ascii := true
-		for i := 0; i < len(token); i++ {
-			if token[i] >= utf8.RuneSelf {
+		for _, r := range token {
+			if r >= utf8.RuneSelf {
 				ascii = false
 				break
 			}
 		}
 		if !ascii {
-			unicodeTokens = append(unicodeTokens, token)
-			continue
+			var err error
+			token, err = profile.ToASCII(token)
+			if err != nil {
+				continue
+			}
 		}
-		token = strings.ToLower(strings.Trim(token, "."))
 		if !manifestDomain.MatchString(token) {
 			continue
 		}
@@ -213,39 +216,11 @@ func normalizeCategorySuffixes(tokens []string, python string) ([]string, error)
 			normalized = append(normalized, token)
 		}
 	}
-	if len(unicodeTokens) == 0 {
-		return normalized, nil
-	}
-	// Preserve the exact legacy Unicode mapping, including rejection of
-	// invalid tokens. A failed interpreter is fatal, not a partial manifest.
-	const codec = `import json, sys
-normalized = []
-for token in json.load(sys.stdin):
-    try:
-        normalized.append(token.strip(".").lower().encode("idna").decode("ascii"))
-    except UnicodeError:
-        continue
-json.dump(normalized, sys.stdout)
-`
-	raw, err := json.Marshal(unicodeTokens)
-	if err != nil {
-		return nil, err
-	}
-	cmd := exec.Command(python, "-c", codec)
-	cmd.Stdin = bytes.NewReader(raw)
-	out, err := cmd.Output()
-	if err != nil {
-		return nil, fmt.Errorf("IDNA 2003 normalization: %w", err)
-	}
-	var extra []string
-	if err := json.Unmarshal(out, &extra); err != nil {
-		return nil, fmt.Errorf("IDNA 2003 normalization: %w", err)
-	}
-	return append(normalized, extra...), nil
+	return normalized
 }
 
 func categoryGraphCommand(args []string) error {
-	if len(args) == 5 && args[0] == "generate" {
+	if len(args) == 4 && args[0] == "generate" {
 		roots, err := categoryDynamicRoots(args[1])
 		if err != nil {
 			return err
@@ -255,10 +230,7 @@ func categoryGraphCommand(args []string) error {
 			return err
 		}
 		if len(graph.Missing) == 0 {
-			graph.Suffixes, err = normalizeCategorySuffixes(graph.Suffixes, args[4])
-			if err != nil {
-				return err
-			}
+			graph.Suffixes = normalizeCategorySuffixes(graph.Suffixes)
 		}
 		return writeCategoryManifest(graph, args[2], args[3], "v2fly-corporate-extra-domains.txt", os.Stdout)
 	}
@@ -374,7 +346,7 @@ func categoryManifest(data string, dynamicRoots []string) (categoryManifestResul
 	return result, nil
 }
 
-// The compatibility caller supplies IDNA-2003-normalized suffix tokens.
+// The generator supplies Go-IDNA-normalized suffix tokens.
 // Keep the legacy ASCII validation, exact sorted output and diagnostic order.
 var manifestDomain = regexp.MustCompile(`^[a-z0-9-]+(?:\.[a-z0-9-]+)+$`)
 

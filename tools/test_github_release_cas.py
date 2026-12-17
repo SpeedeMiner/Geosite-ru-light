@@ -295,7 +295,7 @@ if args[3].endswith("/" + os.getenv("FIXTURE_DELETE_FAIL", "never")):
             self.restore()
         self.assertFalse(self.dest.exists())
 
-    def test_private_zip_writer_matches_legacy_and_fails_closed(self):
+    def test_private_zip_writer_preserves_inventory_and_fails_closed(self):
         tree = self.root / "domain-list-community"
         inputs = self.root / "inputs"
         inputs.mkdir()
@@ -309,17 +309,18 @@ if args[3].endswith("/" + os.getenv("FIXTURE_DELETE_FAIL", "never")):
                 legacy_write_entry(z, name, path)
         output = self.root / "new.zip"
         archive.create(inputs, tree, output, self.lock)
-        self.assertEqual(output.read_bytes(), oracle.read_bytes())
+        with zipfile.ZipFile(output) as new, zipfile.ZipFile(oracle) as old:
+            self.assertEqual(new.namelist(), old.namelist())
+            self.assertEqual({n: new.read(n) for n in new.namelist()},
+                             {n: old.read(n) for n in old.namelist()})
+        repeat = self.root / "repeat.zip"
+        archive.create(inputs, tree, repeat, self.lock)
+        self.assertEqual(output.read_bytes(), repeat.read_bytes())
         archive.restore(output, self.dest, self.lock)
+        archive.restore(oracle, self.root / "legacy-restored", self.lock)
         with self.assertRaisesRegex(ValueError, "already exists"):
             archive.create(inputs, tree, output, self.lock)
         failed = self.root / "failed.zip"
-        args = [locked_cli()[1], "reviewed-tree", "archive-create", inputs,
-                tree, self.lock, failed, self.root / "missing-python"]
-        result = subprocess.run(args, input=self.lock.read_bytes(), capture_output=True)
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn(b"ZIP encoding", result.stderr)
-        self.assertFalse(failed.exists())
         payload.write_bytes(b"x" * self.row["size"])
         with self.assertRaisesRegex(ValueError, "payload SHA-256"):
             archive.create(inputs, tree, failed, self.lock)
@@ -453,10 +454,6 @@ else:
             log = self.root / "seed-gh.jsonl"
             before = log.read_bytes()
             self.assertEqual(len(before.splitlines()), 2)
-            result = subprocess.run(seed_args + [self.root / "missing-python"], capture_output=True)
-            self.assertNotEqual(result.returncode, 0)
-            self.assertIn(b"ZIP encoding", result.stderr)
-            self.assertEqual(log.read_bytes(), before)
             for name in (self.name, object_name(self.row)):
                 path = self.public_assets / name
                 path.write_bytes(b"bad")
@@ -467,7 +464,7 @@ else:
             with patch.dict(os.environ, GITHUB_EVENT_NAME="pull_request"):
                 with self.assertRaises(ValueError):
                     cas.seed()
-                result = subprocess.run(seed_args + ["python3"], capture_output=True)
+                result = subprocess.run(seed_args, capture_output=True)
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn(b"trusted main", result.stderr)
                 self.assertEqual(log.read_bytes(), before)

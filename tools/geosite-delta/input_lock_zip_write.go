@@ -1,45 +1,62 @@
 package main
 
 import (
-	"bytes"
+	"archive/zip"
 	"encoding/json"
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"strings"
+	"sort"
 )
 
-// Keep the exact zipfile/zlib encoding until a replacement proves byte parity.
-// Go owns admission, the private workspace, validation and publication.
-func encodeReviewedZIP(output, python string, paths map[string]string) error {
-	const codec = `import json, pathlib, shutil, stat, sys, zipfile
-with zipfile.ZipFile(sys.argv[1], "w") as z:
-    for name, value in sorted(json.load(sys.stdin).items()):
-        path = pathlib.Path(value)
-        if not path.is_file() or path.is_symlink():
-            sys.exit("not a regular file: " + name)
-        info = zipfile.ZipInfo(name)
-        info.compress_type = zipfile.ZIP_DEFLATED
-        info.create_system = 3
-        info.external_attr = (stat.S_IFREG | 0o644) << 16
-        with path.open("rb") as source, z.open(info, "w") as dest:
-            shutil.copyfileobj(source, dest)
-`
-	raw, err := json.Marshal(paths)
+// New ZIPs have a deterministic Go encoding. Existing admitted CAS objects
+// retain their original bytes and digest; snapshot identity is the exact lock
+// and verified uncompressed inventory, not a particular compressor.
+func encodeReviewedZIP(output string, paths map[string]string) error {
+	file, err := os.OpenFile(output, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
 	if err != nil {
 		return err
 	}
-	cmd := exec.Command(python, "-c", codec, output)
-	cmd.Stdin = bytes.NewReader(raw)
-	if out, err := cmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("ZIP encoding: %w: %s", err, strings.TrimSpace(string(out)))
+	defer file.Close()
+	writer := zip.NewWriter(file)
+	defer writer.Close()
+	names := make([]string, 0, len(paths))
+	for name := range paths {
+		names = append(names, name)
 	}
-	return nil
+	sort.Strings(names)
+	for _, name := range names {
+		path := paths[name]
+		info, err := os.Lstat(path)
+		if err != nil || !info.Mode().IsRegular() {
+			return fmt.Errorf("not a regular file: %s", name)
+		}
+		source, err := os.Open(path)
+		if err != nil {
+			return err
+		}
+		header := &zip.FileHeader{Name: name, Method: zip.Deflate, ModifiedDate: 33}
+		header.SetMode(0644)
+		dest, err := writer.CreateHeader(header)
+		if err == nil {
+			_, err = io.Copy(dest, source)
+		}
+		closeErr := source.Close()
+		if err != nil {
+			return err
+		}
+		if closeErr != nil {
+			return closeErr
+		}
+	}
+	if err := writer.Close(); err != nil {
+		return err
+	}
+	return file.Close()
 }
 
-func createReviewedArchive(inputs, tree, lockPath, output, python string, raw []byte) error {
+func createReviewedArchive(inputs, tree, lockPath, output string, raw []byte) error {
 	if _, err := os.Lstat(output); err == nil {
 		return fmt.Errorf("archive destination already exists")
 	} else if !os.IsNotExist(err) {
@@ -55,7 +72,7 @@ func createReviewedArchive(inputs, tree, lockPath, output, python string, raw []
 	}
 	defer os.RemoveAll(work)
 	pack := filepath.Join(work, "archive.zip")
-	if err := encodeReviewedZIP(pack, python, paths); err != nil {
+	if err := encodeReviewedZIP(pack, paths); err != nil {
 		return err
 	}
 	if err := verifyReviewedArchive(pack, filepath.Join(work, "verify"), raw); err != nil {
@@ -64,7 +81,7 @@ func createReviewedArchive(inputs, tree, lockPath, output, python string, raw []
 	return os.Link(pack, output)
 }
 
-func packAndPublishRelease(snapshot, python string, raw []byte) error {
+func packAndPublishRelease(snapshot string, raw []byte) error {
 	if err := requireReleaseCASWriter(os.Getenv); err != nil {
 		return err
 	}
@@ -78,14 +95,14 @@ func packAndPublishRelease(snapshot, python string, raw []byte) error {
 	}
 	defer os.RemoveAll(work)
 	pack := filepath.Join(work, "tree.zip")
-	if err := encodeReviewedZIP(pack, python, paths); err != nil {
+	if err := encodeReviewedZIP(pack, paths); err != nil {
 		return err
 	}
 	return publishReleaseSnapshot(snapshot, pack, work, raw)
 }
 
 func reviewedZIPWriteCommand(mode string, args []string) error {
-	if (mode == "archive-create" && len(args) != 5) || (mode == "release-pack-publish" && len(args) != 2) {
+	if (mode == "archive-create" && len(args) != 4) || (mode == "release-pack-publish" && len(args) != 1) {
 		return fmt.Errorf("invalid %s arguments", mode)
 	}
 	if mode == "release-pack-publish" {
@@ -98,9 +115,9 @@ func reviewedZIPWriteCommand(mode string, args []string) error {
 		return err
 	}
 	if mode == "archive-create" {
-		err = createReviewedArchive(args[0], args[1], args[2], args[3], args[4], raw)
+		err = createReviewedArchive(args[0], args[1], args[2], args[3], raw)
 	} else {
-		err = packAndPublishRelease(args[0], args[1], raw)
+		err = packAndPublishRelease(args[0], raw)
 	}
 	switch failure := err.(type) {
 	case storeMissing:

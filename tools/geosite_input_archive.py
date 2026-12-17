@@ -5,7 +5,6 @@ import json
 import os
 from pathlib import Path
 import subprocess
-import sys
 import zipfile
 
 from locked_geosite_inputs import (LOCK, read_lock, require, verify_tree, v2fly_row,
@@ -41,7 +40,7 @@ def create(inputs, tree, output, lock_path=LOCK):
     require(not os.path.lexists(output), "archive destination already exists")
     raw = lock_path.read_bytes()
     result = subprocess.run([locked_cli()[1], "reviewed-tree", "archive-create",
-                             inputs, tree, lock_path, output, sys.executable],
+                             inputs, tree, lock_path, output],
                             input=raw, capture_output=True)
     checked_snapshot_result(result, raw)
 

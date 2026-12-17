@@ -2,7 +2,6 @@
 import argparse
 import os
 import subprocess
-import sys
 
 from locked_geosite_inputs import (LOCK, require, locked_cli)
 import geosite_input_archive as archive
@@ -34,7 +33,7 @@ def upload_snapshot(snapshot, lock_path=LOCK):
     require_writer()
     raw = lock_path.read_bytes()
     result = subprocess.run([locked_cli()[1], "reviewed-tree", "release-pack-publish",
-                             snapshot, sys.executable], input=raw, capture_output=True)
+                             snapshot], input=raw, capture_output=True)
     archive.checked_snapshot_result(result, raw)
 
 
@@ -47,7 +46,7 @@ def verify_public(candidate=None):
 def seed(candidate=None):
     require_writer()
     result = subprocess.run([locked_cli()[1], "reviewed-tree", "release-seed",
-                             LOCK.resolve(), candidate or "", sys.executable],
+                             LOCK.resolve(), candidate or ""],
                             stderr=subprocess.PIPE)
     require(result.returncode == 0, result.stderr.decode().strip())
 

@@ -110,7 +110,7 @@ class WorkflowConcurrencyTest(unittest.TestCase):
         self.assertIn('TAG = "locked-inputs-cas"',transport)
         self.assertIn('"reviewed-tree", "release-pack-publish"',transport)
         self.assertIn('"reviewed-tree", "release-seed"',transport)
-        self.assertIn('go run -mod=readonly ./tools/geosite-delta reviewed-tree release-seed data/geosite-inputs.lock.json "$CANDIDATE" python3',seed)
+        self.assertIn('go run -mod=readonly ./tools/geosite-delta reviewed-tree release-seed data/geosite-inputs.lock.json "$CANDIDATE"',seed)
         seed_impl = (ROOT / "tools/geosite-delta/input_lock_release_seed.go").read_text()
         self.assertIn("requireReleaseCASWriter(os.Getenv)",seed_impl)
         self.assertIn("packAndPublishRelease(",seed_impl)
