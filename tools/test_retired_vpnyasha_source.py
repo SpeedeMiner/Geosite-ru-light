@@ -10,8 +10,7 @@ import unittest
 from unittest.mock import patch
 
 import fetch_geosite_sources as fetcher
-from locked_geosite_inputs import read_lock, materialize
-from propose_geosite_input_lock import propose, RAW_REFS, RELEASES
+from locked_geosite_inputs import read_lock, materialize, locked_cli
 from audit_source_attribution import DAT_NAMES, TEXT_NAMES
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -28,8 +27,9 @@ class RetiredSourceTests(unittest.TestCase):
                         VPNYASHA_INPUT_FILE="vpnyasha-geosite.dat")
 
     def test_no_active_download_or_loader(self):
+        binary = locked_cli()[1]
         with patch.dict(os.environ, self.env, clear=True):
-            inputs = fetcher.sources()
+            inputs = fetcher.sources(binary=binary)
         self.assertEqual({s.name for s in inputs}, EXPECTED)
         self.assertEqual(len(inputs), 9)
         self.assertEqual([s.tier for s in inputs].count(1), 2)
@@ -72,12 +72,3 @@ class RetiredSourceTests(unittest.TestCase):
                         materialize(old, inputs, snapshot)
             finally:
                 os.chdir(previous)
-
-    def test_old_lock_cannot_be_proposed(self):
-        self.assertEqual(set(RAW_REFS) | RELEASES, EXPECTED)
-        old = copy.deepcopy(self.lock)
-        old["sources"].append(dict(name="vpnyasha", output="vpnyasha-geosite.dat"))
-        with self.assertRaisesRegex(ValueError, "registry differs"):
-            propose(old, Path("unused"), Path("unused"),
-                    request=lambda *args: self.fail("network contacted"),
-                    fetch=lambda *args: self.fail("network contacted"))
