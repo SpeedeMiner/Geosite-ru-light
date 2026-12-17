@@ -144,22 +144,19 @@ def expiry_review(row):
     if not referrals or any(records!=EXPIRED_NS for records in referrals):
         return "delegation_unconfirmed"
     status = row.get("independent_rdap", {}).get("status")
+    # One actual expiry notice plus the exact registrar delegation above is
+    # sufficient for these reviewed exclusions; www is not a second mandatory
+    # witness. A live response from either name still vetoes confirmation.
     # A registered RDAP object is not itself an expiry signal.
-    notices = all(row.get(secure, {}).get("status") == "EXPIRED_SIGNAL"
-                  or row.get(plain, {}).get("status") == "EXPIRED_SIGNAL"
-                  for secure, plain in (("https", "http_diagnostic"),
-                                        ("www_https", "www_http_diagnostic")))
-    if status == "registered" and notices:
+    notice = any(row.get(key, {}).get("status") == "EXPIRED_SIGNAL"
+                 for key in ("https", "www_https", "http_diagnostic", "www_http_diagnostic"))
+    if status == "registered" and notice:
         return "rdap_confirmed"
     # Only an inconclusive RDAP response permits this distinct evidence path.
-    # Both names must yield the actual expiry notice, not only an HTTP failure.
     if (row["host"] in REVIEWED_IDNS and status == "inconclusive"
             and row.get("parent_expiry_delegation", {}).get("status") == "expired_delegation"
             and row["parent_expiry_delegation"].get("matches", 0) >= 2
-            and all(row.get(secure, {}).get("status") == "EXPIRED_SIGNAL"
-                    or row.get(plain, {}).get("status") == "EXPIRED_SIGNAL"
-                    for secure, plain in (("https", "http_diagnostic"),
-                                          ("www_https", "www_http_diagnostic")))):
+            and notice):
         return "authoritative_delegation_and_notice"
     return "registry_unconfirmed"
 

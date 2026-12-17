@@ -174,7 +174,7 @@ class ParkingAuditTest(unittest.TestCase):
         for key, value in (("independent_rdap", {"status": "absent"}),
                            ("parent_expiry_delegation", {"status": "expired_delegation", "matches": 1}),
                            ("parent_expiry_delegation", {"status": "conflict", "matches": 2}),
-                           ("www_http_diagnostic", {"status": "TRANSFER_ERROR"}),
+                           ("www_http_diagnostic", {"status": "RESPONDED"}),
                            ("http_diagnostic", {"status": "RESPONDED"}),
                            ("https", {"status": "RESPONDED"}),
                            ("dns", {})):
@@ -189,7 +189,23 @@ class ParkingAuditTest(unittest.TestCase):
         self.assertEqual(expiry_review(fallback),"authoritative_delegation_and_notice")
         fallback["ns_retry"][0]["output"]=fallback["ns_retry"][0]["output"].replace(host,"other.example.net")
         self.assertEqual(expiry_review(fallback),"delegation_unconfirmed")
-        self.assertEqual(expiry_review(dict(row, independent_rdap={"status": "registered"}, http_diagnostic={"status":"TRANSFER_ERROR"})), "registry_unconfirmed")
+        # S05: one explicit notice and exact registrar NS suffice; network
+        # errors or WAF on the other hostname are not proof of a live service.
+        for missing in ("TRANSFER_ERROR", "DNS_UNCONFIRMED", "WAF_OR_RESTRICTED"):
+            for key in ("http_diagnostic", "www_http_diagnostic"):
+                changed = dict(row, **{key: {"status": missing}})
+                self.assertEqual(expiry_review(changed), "authoritative_delegation_and_notice")
+                self.assertEqual(expiry_review(dict(changed, independent_rdap={"status": "registered"})),
+                                 "rdap_confirmed")
+        no_notice = dict(row, http_diagnostic={"status": "TRANSFER_ERROR"},
+                         www_http_diagnostic={"status": "WAF_OR_RESTRICTED"})
+        self.assertEqual(expiry_review(no_notice), "registry_unconfirmed")
+        self.assertEqual(expiry_review(dict(no_notice, independent_rdap={"status": "registered"})),
+                         "registry_unconfirmed")
+        self.assertEqual(expiry_review(dict(row, www_https={"status": "RESPONDED"})), "live_response")
+        conflict = copy.deepcopy(row)
+        conflict["ns_retry"] = [dict(exit=0, output=";; status: NOERROR\n"+host+". 60 IN NS ns1.example.net.")]
+        self.assertEqual(expiry_review(conflict), "delegation_unconfirmed")
 
     def test_non_success_and_weak_signals(self):
         self.assertEqual(page_signals(b"this domain is for sale", {}, "https://example.com/", 403)[0], "WAF_OR_RESTRICTED")
