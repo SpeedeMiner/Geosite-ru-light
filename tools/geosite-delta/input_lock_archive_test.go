@@ -72,10 +72,44 @@ func TestReviewedArchive(t *testing.T) {
 			if tc.message == "" {
 				must(err)
 				must(verifyReviewedSnapshot(stage, raw))
+				output := filepath.Join(dir, "output")
+				must(restoreReviewedArchive(archive, output, raw))
+				must(verifyReviewedSnapshot(output, raw))
+				if err := restoreReviewedArchive(archive, output, raw); err == nil || !strings.Contains(err.Error(), "already exists") {
+					t.Fatalf("existing destination accepted: %v", err)
+				}
+				link := filepath.Join(dir, "dangling")
+				must(os.Symlink(filepath.Join(dir, "absent"), link))
+				if err := restoreReviewedArchive(archive, link, raw); err == nil || !strings.Contains(err.Error(), "already exists") {
+					t.Fatalf("dangling destination accepted: %v", err)
+				}
+				store := filepath.Join(dir, "store")
+				must(ingestReviewedArchive(archive, store, raw))
+				must(ingestReviewedArchive(archive, store, raw))
+				readback := filepath.Join(dir, "readback")
+				must(restoreReviewedStore(store, readback, raw))
+				must(verifyReviewedSnapshot(readback, raw))
 				return
 			}
 			if err == nil || !strings.Contains(err.Error(), tc.message) {
 				t.Fatalf("expected %q, got %v", tc.message, err)
+			}
+			output := filepath.Join(dir, "output")
+			if err := restoreReviewedArchive(archive, output, raw); err == nil || !strings.Contains(err.Error(), tc.message) {
+				t.Fatalf("restore: expected %q, got %v", tc.message, err)
+			}
+			if _, err := os.Lstat(output); !os.IsNotExist(err) {
+				t.Fatal("invalid archive published a snapshot")
+			}
+			if matches, err := filepath.Glob(filepath.Join(dir, ".geosite-restore-*")); err != nil || len(matches) != 0 {
+				t.Fatalf("restore left staging data: %v, %v", matches, err)
+			}
+			store := filepath.Join(dir, "store")
+			if err := ingestReviewedArchive(archive, store, raw); err == nil || !strings.Contains(err.Error(), tc.message) {
+				t.Fatalf("ingest: expected %q, got %v", tc.message, err)
+			}
+			if _, err := os.Lstat(store); !os.IsNotExist(err) {
+				t.Fatal("invalid archive touched the store")
 			}
 			if tc.name == "duplicate" || tc.name == "traversal" || tc.name == "missing" || tc.name == "symlink" || tc.name == "oversize" || tc.name == "wrong size" {
 				if _, err := os.Stat(stage); !os.IsNotExist(err) {

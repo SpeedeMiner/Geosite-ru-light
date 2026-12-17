@@ -85,11 +85,10 @@ def create(inputs, tree, output, lock_path=LOCK):
 
 def restore(archive, output, lock_path=LOCK):
     require(not os.path.lexists(output), "restore destination already exists")
-    with tempfile.TemporaryDirectory(prefix=".geosite-restore-", dir=output.parent) as tmp:
-        stage = Path(tmp) / "verified"
-        verify_archive(archive, stage, lock_path)
-        require(not os.path.lexists(output), "restore destination already exists")
-        stage.rename(output)
+    raw = lock_path.read_bytes()
+    result = subprocess.run([locked_cli()[1], "reviewed-tree", "restore-archive", archive, output],
+                            input=raw, capture_output=True)
+    checked_snapshot_result(result, raw)
 
 
 
@@ -180,14 +179,10 @@ def ingest_store(archive, store, lock_path=LOCK):
     The caller remains responsible for authorization to retain upstream bytes;
     this command never uploads them.
     """
-    validate_store_lock(read_lock(lock_path))
     raw = lock_path.read_bytes()
-    with tempfile.TemporaryDirectory(prefix="geosite-ingest-") as tmp:
-        snapshot = Path(tmp) / "snapshot"
-        restore(archive, snapshot, lock_path)
-        result = subprocess.run([locked_cli()[1], "reviewed-tree", "ingest-store", snapshot, store],
-                                input=raw, capture_output=True)
-        checked_snapshot_result(result, raw)
+    result = subprocess.run([locked_cli()[1], "reviewed-tree", "ingest-archive", archive, store],
+                            input=raw, capture_output=True)
+    checked_snapshot_result(result, raw)
 
 
 def restore_store(store, output, lock_path=LOCK):

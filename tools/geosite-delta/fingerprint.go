@@ -212,8 +212,8 @@ func reviewedTreeCommand(args []string) error {
 	if len(args) > 0 && args[0] == "release-manifest" {
 		return releaseCASManifestCommand(args[1:])
 	}
-	if len(args) > 0 && args[0] == "verify-archive" {
-		return reviewedArchiveCommand(args[1:])
+	if len(args) > 0 && (args[0] == "verify-archive" || args[0] == "restore-archive" || args[0] == "ingest-archive") {
+		return reviewedArchiveCommand(args[0], args[1:])
 	}
 	if len(args) > 0 && args[0] == "fetch" {
 		return reviewedCheckoutCommand(args[1:])
