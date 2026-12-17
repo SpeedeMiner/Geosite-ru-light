@@ -3,6 +3,8 @@ import hashlib
 import json
 import os
 import subprocess
+import shutil
+import stat
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -12,6 +14,17 @@ import zipfile
 import github_release_cas as cas
 import geosite_input_archive as archive
 from locked_geosite_inputs import SnapshotMissing, SnapshotIntegrityError, locked_cli, reviewed_tree_cli, require
+
+
+def legacy_write_entry(z, name, path):
+    # Independent oracle: previous deterministic Python ZIP encoder.
+    require(path.is_file() and not path.is_symlink(), f"not a regular file: {name}")
+    info = zipfile.ZipInfo(name)
+    info.compress_type = zipfile.ZIP_DEFLATED
+    info.create_system = 3
+    info.external_attr = (stat.S_IFREG | 0o644) << 16
+    with path.open("rb") as source, z.open(info, "w") as dest:
+        shutil.copyfileobj(source, dest)
 
 
 def canonical(obj):
@@ -63,7 +76,7 @@ class ReleaseCASTests(unittest.TestCase):
         pack = self.root / "tree.zip"
         with zipfile.ZipFile(pack, "w") as z:
             for name, path in sorted(archive.data_paths(tree).items()):
-                archive.write_entry(z, name, path)
+                legacy_write_entry(z, name, path)
         raw = b"full:example.test\n"
         row = dict(name="fixture", repository="test/fixture", revision="a"*40,
                    url="https://raw.githubusercontent.com/test/fixture/"+"a"*40+"/input.txt",
@@ -281,6 +294,37 @@ if args[3].endswith("/" + os.getenv("FIXTURE_DELETE_FAIL", "never")):
         with self.assertRaisesRegex(ValueError, "local header name differs"):
             self.restore()
         self.assertFalse(self.dest.exists())
+
+    def test_private_zip_writer_matches_legacy_and_fails_closed(self):
+        tree = self.root / "domain-list-community"
+        inputs = self.root / "inputs"
+        inputs.mkdir()
+        payload = inputs / self.row["output"]
+        payload.write_bytes(self.assets[object_name(self.row)])
+        paths = archive.data_paths(tree)
+        paths.update({archive.LOCK_ENTRY: self.lock, "inputs/input.txt": payload})
+        oracle = self.root / "legacy.zip"
+        with zipfile.ZipFile(oracle, "w") as z:
+            for name, path in sorted(paths.items()):
+                legacy_write_entry(z, name, path)
+        output = self.root / "new.zip"
+        archive.create(inputs, tree, output, self.lock)
+        self.assertEqual(output.read_bytes(), oracle.read_bytes())
+        archive.restore(output, self.dest, self.lock)
+        with self.assertRaisesRegex(ValueError, "already exists"):
+            archive.create(inputs, tree, output, self.lock)
+        failed = self.root / "failed.zip"
+        args = [locked_cli()[1], "reviewed-tree", "archive-create", inputs,
+                tree, self.lock, failed, self.root / "missing-python"]
+        result = subprocess.run(args, input=self.lock.read_bytes(), capture_output=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(b"ZIP encoding", result.stderr)
+        self.assertFalse(failed.exists())
+        payload.write_bytes(b"x" * self.row["size"])
+        with self.assertRaisesRegex(ValueError, "payload SHA-256"):
+            archive.create(inputs, tree, failed, self.lock)
+        self.assertFalse(failed.exists())
+        self.assertEqual(list(self.root.glob(".geosite-archive-*")), [])
 
     def test_writer_rejects_pr_and_non_main(self):
         env = dict(GITHUB_ACTIONS="true", GITHUB_REPOSITORY=cas.REPO,

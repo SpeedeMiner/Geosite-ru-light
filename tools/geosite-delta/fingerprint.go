@@ -176,6 +176,9 @@ func verifyReviewedCheckout(tree, revision string) error {
 }
 
 func reviewedTreeCommand(args []string) error {
+	if len(args) > 0 && (args[0] == "archive-create" || args[0] == "release-pack-publish") {
+		return reviewedZIPWriteCommand(args[0], args[1:])
+	}
 	if len(args) > 0 && (args[0] == "archive-pack-plan" || args[0] == "release-pack-plan") {
 		return archivePackPlanCommand(args[0], args[1:])
 	}

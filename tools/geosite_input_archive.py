@@ -4,10 +4,8 @@ import hashlib
 import json
 import os
 from pathlib import Path
-import shutil
-import stat
 import subprocess
-import tempfile
+import sys
 import zipfile
 
 from locked_geosite_inputs import (LOCK, read_lock, require, verify_tree, v2fly_row,
@@ -39,34 +37,13 @@ def verify_data_tree(lock, tree):
                    "v2fly data archive fingerprint mismatch")
 
 
-def write_entry(z, name, path):
-    require(path.is_file() and not path.is_symlink(), f"not a regular file: {name}")
-    info = zipfile.ZipInfo(name)
-    info.compress_type = zipfile.ZIP_DEFLATED
-    info.create_system = 3
-    info.external_attr = (stat.S_IFREG | 0o644) << 16
-    with path.open("rb") as source, z.open(info, "w") as dest:
-        shutil.copyfileobj(source, dest)
-
-
-def verify_archive(archive, stage, lock_path):
-    raw = lock_path.read_bytes()
-    result = subprocess.run([locked_cli()[1], "reviewed-tree", "verify-archive", archive, stage],
-                            input=raw, capture_output=True)
-    checked_snapshot_result(result, raw)
-
-
 def create(inputs, tree, output, lock_path=LOCK):
     require(not os.path.lexists(output), "archive destination already exists")
-    paths = pack_paths("archive-pack-plan", lock_path, inputs, tree, lock_path)
-    with tempfile.TemporaryDirectory(prefix=".geosite-archive-", dir=output.parent) as tmp:
-        stage = Path(tmp)
-        archive = stage / "archive.zip"
-        with zipfile.ZipFile(archive, "w") as z:
-            for name, p in sorted(paths.items()):
-                write_entry(z, name, p)
-        verify_archive(archive, stage / "verify", lock_path)
-        os.link(archive, output)
+    raw = lock_path.read_bytes()
+    result = subprocess.run([locked_cli()[1], "reviewed-tree", "archive-create",
+                             inputs, tree, lock_path, output, sys.executable],
+                            input=raw, capture_output=True)
+    checked_snapshot_result(result, raw)
 
 
 def restore(archive, output, lock_path=LOCK):
@@ -111,14 +88,6 @@ def checked_snapshot_result(result, raw):
 def file_sha(path):
     with path.open("rb") as stream:
         return hashlib.file_digest(stream, "sha256").hexdigest()
-
-
-def pack_paths(mode, lock_path, *args):
-    raw = lock_path.read_bytes()
-    result = subprocess.run([locked_cli()[1], "reviewed-tree", mode, *args],
-                            input=raw, capture_output=True)
-    checked_snapshot_result(result, raw)
-    return {name: Path(path) for name, path in json.loads(result.stdout).items()}
 
 
 def store_manifest_path(store, lock_path):

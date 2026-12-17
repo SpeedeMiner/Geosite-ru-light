@@ -4,7 +4,7 @@ import os
 from pathlib import Path
 import subprocess
 import tempfile
-import zipfile
+import sys
 
 from locked_geosite_inputs import (LOCK, require, locked_cli)
 import geosite_input_archive as archive
@@ -34,18 +34,10 @@ def require_writer(env=None):
 
 def upload_snapshot(snapshot, lock_path=LOCK):
     require_writer()
-    paths = archive.pack_paths("release-pack-plan", lock_path, snapshot)
-    with tempfile.TemporaryDirectory(prefix="release-cas-write-") as tmp:
-        work = Path(tmp)
-        tree = work / "tree.zip"
-        with zipfile.ZipFile(tree, "w") as z:
-            for name, path in sorted(paths.items()):
-                archive.write_entry(z, name, path)
-        require(0 < tree.stat().st_size <= MAX_PACK, "invalid Release CAS object identity")
-        raw = lock_path.read_bytes()
-        result = subprocess.run([locked_cli()[1], "reviewed-tree", "release-publish", snapshot, tree, work],
-                                input=raw, capture_output=True)
-        archive.checked_snapshot_result(result, raw)
+    raw = lock_path.read_bytes()
+    result = subprocess.run([locked_cli()[1], "reviewed-tree", "release-pack-publish",
+                             snapshot, sys.executable], input=raw, capture_output=True)
+    archive.checked_snapshot_result(result, raw)
 
 
 def verify_public(candidate=None):
