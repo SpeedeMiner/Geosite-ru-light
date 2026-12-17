@@ -657,13 +657,13 @@ jobs:
             created="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --jq '.created_at')"
             cycle="$(python3 tools/weekly_run.py "${created:0:10}")"
             echo "cycle_date=$cycle" >> "$GITHUB_OUTPUT"
-            args=(--unknown docs/ru-audit-unknown-2026-11-25.txt --published-dat /tmp/geosite-ru-released.dat --dat-decoder /tmp/geosite-delta --cycle-date "$cycle")
+            args=(--unknown docs/ru-audit-unknown-2026-11-25.txt --published-dat /tmp/geosite-ru-released.dat --cycle-date "$cycle")
           elif [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
             args=(--pilot-limit 4)
           fi
           report=geosite_RU_semantic_delta.md
           if [[ -s geosite_RU_research_delta.md ]]; then report=geosite_RU_research_delta.md; fi
-          python3 tools/weekly_vpn_plan.py "$report" tools/ru-geosite-filter/weekly_review.go weekly-vpn-plan "${args[@]}"
+          /tmp/geosite-delta vpn-plan "$report" tools/ru-geosite-filter/weekly_review.go weekly-vpn-plan "${args[@]}"
       - name: Preserve weekly VPN plan
         if: steps.vpn_plan.outcome == 'success'
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
@@ -746,7 +746,7 @@ jobs:
             /tmp/geosite-ru-released.dat "$OUTPUT_FILE" geosite_RU_inventory_delta.md \
             /tmp/geosite-ru-external-candidates.json geosite_RU_external_candidate_audit.md \
             data/v11-external-domain-review.tsv "$RU_APPROVED_MANIFEST"
-          python3 tools/build_domain_research_queue.py geosite_RU_external_candidate_audit.md geosite_RU_attribution_research_queue.tsv
+          /tmp/geosite-delta research-queue geosite_RU_external_candidate_audit.md geosite_RU_attribution_research_queue.tsv
 
       # Unreviewed upstream additions must not silently land in a production
       # release. Preserve the candidate and the diff even if main/schedule gate

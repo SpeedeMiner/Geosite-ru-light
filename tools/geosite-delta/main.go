@@ -222,6 +222,15 @@ func reportExternalCandidates(input, path, reviewPath string, categories map[str
   return nil
 }
 func main(){
+  if len(os.Args)>1 && os.Args[1]=="vpn-plan" {
+    if err:=vpnPlanCommand(os.Args[2:]);err!=nil{fmt.Fprintln(os.Stderr,"ERROR:",err);os.Exit(1)}
+    return
+  }
+  if len(os.Args)>1 && os.Args[1]=="research-queue" {
+    if len(os.Args)!=4{fmt.Fprintln(os.Stderr,"usage: geosite-delta research-queue AUDIT OUTPUT");os.Exit(1)}
+    if err:=researchQueue(os.Args[2],os.Args[3]);err!=nil{fmt.Fprintln(os.Stderr,"ERROR:",err);os.Exit(1)}
+    return
+  }
   if len(os.Args)>1 && os.Args[1]=="paired-benchmark" {
     if err:=pairedBenchmarkCommand(os.Args[2:]);err!=nil{fmt.Fprintln(os.Stderr,"ERROR:",err);os.Exit(1)}
     return
