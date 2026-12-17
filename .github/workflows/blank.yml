@@ -1049,9 +1049,9 @@ jobs:
         continue-on-error: true
         with:
           path: .official-endpoint-cache/
-          key: official-endpoints-v1-${{ hashFiles('tools/fetch_official_endpoints.py', 'data/official-endpoint-sources.json') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: official-endpoints-v1-${{ hashFiles('tools/fetch_official_endpoints.py', 'tools/geosite-delta/official_collect.go', 'tools/geosite-delta/official_intake.go', 'data/official-endpoint-sources.json') }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
-            official-endpoints-v1-${{ hashFiles('tools/fetch_official_endpoints.py', 'data/official-endpoint-sources.json') }}-
+            official-endpoints-v1-${{ hashFiles('tools/fetch_official_endpoints.py', 'tools/geosite-delta/official_collect.go', 'tools/geosite-delta/official_intake.go', 'data/official-endpoint-sources.json') }}-
       - name: Collect official endpoints against verified rolling DAT
         env:
           ROLLING_SHA: ${{ needs.build.outputs.rolling_sha }}
@@ -1073,7 +1073,7 @@ jobs:
         continue-on-error: true
         with:
           path: .official-endpoint-cache/
-          key: official-endpoints-v1-${{ hashFiles('tools/fetch_official_endpoints.py', 'data/official-endpoint-sources.json') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: official-endpoints-v1-${{ hashFiles('tools/fetch_official_endpoints.py', 'tools/geosite-delta/official_collect.go', 'tools/geosite-delta/official_intake.go', 'data/official-endpoint-sources.json') }}-${{ github.run_id }}-${{ github.run_attempt }}
 
   weekly-vpn-plan:
     needs: [build, corporate-audit, official-endpoints]

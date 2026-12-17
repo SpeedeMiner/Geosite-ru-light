@@ -281,6 +281,9 @@ func officialIntakeCommand(args []string) error {
 	if len(args) != 1 {
 		return fmt.Errorf("expected official intake operation")
 	}
+	if args[0] == "collect" {
+		return officialCollectCommand(os.Stdin, os.Stdout)
+	}
 	if args[0] == "registry" {
 		raw, e := io.ReadAll(io.LimitReader(os.Stdin, officialInputMax+1))
 		if e != nil {
