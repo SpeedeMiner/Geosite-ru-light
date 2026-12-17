@@ -272,7 +272,7 @@ func journalReleaseRequest(mode string, q map[string]any) (any, error) {
 			return true, nil
 		}
 	}
-	return nil, fmt.Errorf("invalid journal release mode")
+	return journalObjectRequest(mode, q, journalGitCommand)
 }
 func journalReleaseCommand(args []string) error {
 	if len(args) != 1 {

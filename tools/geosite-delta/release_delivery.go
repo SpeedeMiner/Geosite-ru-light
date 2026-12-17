@@ -50,6 +50,10 @@ func deliveryManifest(path, expected string) ([]deliveryEntry, error) {
 	if err != nil {
 		return nil, err
 	}
+	return deliveryManifestBytes(raw, expected)
+}
+
+func deliveryManifestBytes(raw []byte, expected string) ([]deliveryEntry, error) {
 	if !liveSHA.MatchString(expected) || fingerprintSHA(raw) != expected {
 		return nil, fmt.Errorf("sealed manifest hash mismatch")
 	}

@@ -414,8 +414,9 @@ class JournalTest(unittest.TestCase):
         self.assertEqual(result["missing"],["geosite_RU.dat"])
         self.assertEqual(result["replace"],["geosite_RU.dat.sha256sum"])
         self.assertEqual(result["release_commit"],raw)
-        self.assertEqual(journal.bundle_bytes(destination,self.record),
-                         journal.bundle_bytes(self.bundle,self.record))
+        journal.verify_bundle(destination,self.record)
+        self.assertEqual({p.name:p.read_bytes() for p in destination.iterdir()},
+                         {p.name:p.read_bytes() for p in self.bundle.iterdir()})
         self.assertEqual(journal.remote_sha(journal.ACTIVE),commit)
         self.assertIsNone(journal.remote_sha(journal.COMPLETED+tx))
 

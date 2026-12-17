@@ -1,6 +1,7 @@
 """Offline release-boundary regression; no repository Git commands or network."""
 import copy
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 import promotion_transaction_journal as journal
@@ -65,3 +66,22 @@ class JournalReleaseTests(unittest.TestCase):
         self.assertTrue(journal.origin_ready(r,c,m,snapshot))
         self.assertFalse(journal.origin_ready(r,c,m,dict(snapshot,release_commit=r['release_baseline']['release_commit'])))
         self.assertFalse(journal.origin_ready(r,c,dict(m,body='old'),snapshot))
+
+    def test_native_restore_requires_independent_target_authority(self):
+        record,_,_=fixture()
+        raw=journal.canonical(record)
+        commit='e'*40
+        tx=journal.identity(record)
+        with patch.object(journal,'blob',return_value=raw), \
+                patch.object(journal,'validate_descriptor',side_effect=ValueError('target mismatch')), \
+                patch.object(journal,'journal_release') as native:
+            with self.assertRaisesRegex(ValueError,'target mismatch'):
+                journal.restore_bundle(commit,tx,Path('unused'))
+            native.assert_not_called()
+        with patch.object(journal,'blob',return_value=raw), \
+                patch.object(journal,'validate_descriptor') as validate, \
+                patch.object(journal,'journal_release') as native:
+            self.assertEqual(journal.restore_bundle(commit,tx,Path('unused')),record)
+            validate.assert_called_once_with(record)
+            native.assert_called_once_with('object-read',timeout=300,record=record,
+                                           commit=commit,tx=tx,destination='unused')

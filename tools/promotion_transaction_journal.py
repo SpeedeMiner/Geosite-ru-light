@@ -1,8 +1,8 @@
-"""R4.1: durable, immutable preparation records for promotion transactions.
+"""Durable promotion transaction authority and exact remote ref orchestration.
 
-This module is not yet called by the production workflow. A prepared record
-is NOT authority to publish or replay. It retains exact target objects and
-the already sealed derived release bundle, not downloaded source archives.
+A prepared record is NOT authority to publish or replay. Native local object
+handling retains exact target objects and the already sealed release bundle,
+not downloaded source archives.
 """
 import hashlib
 import json
@@ -12,8 +12,8 @@ import re
 import subprocess
 from tempfile import TemporaryDirectory
 
-from persist_domain_verification import BOT, REF, STATE, git, remote_sha
-from verify_geosite_distribution import CDN, manifest, verify_distribution
+from persist_domain_verification import REF, STATE, git, remote_sha
+from verify_geosite_distribution import manifest, verify_distribution
 
 MAIN = "refs/heads/main"
 PREFIX = "refs/heads/automation/promotion-transactions/"
@@ -26,7 +26,6 @@ SEAL = "release-bundle.sha256sum"
 OID = re.compile(r"[0-9a-f]{40}")
 SHA = re.compile(r"[0-9a-f]{64}")
 MAX_FILE = 16 * 1024 * 1024
-MAX_BUNDLE = 64 * 1024 * 1024
 
 
 def require(condition, message):
@@ -235,10 +234,10 @@ def validate_exact_transition(record,receipt,path):
                     "target main differs from receipted edits: "+name)
 
 
-def journal_release(mode, **request):
+def journal_release(mode, *, timeout=30, **request):
     from locked_geosite_inputs import locked_cli
     result = subprocess.run([locked_cli()[1], "journal-release", mode],
-                            input=canonical(request), capture_output=True, timeout=30)
+                            input=canonical(request), capture_output=True, timeout=timeout)
     require(result.returncode == 0, result.stderr.decode().strip())
     return json.loads(result.stdout)
 
@@ -247,30 +246,15 @@ def validate_descriptor(record):
     journal_release("descriptor", record=record)
     validate_targets(record)
 
-def bundle_bytes(directory, record):
-    seal = bounded_file(directory / SEAL)
-    entries = manifest(directory / SEAL, record["bundle_sha256"])
-    require(digest(seal) == record["bundle_sha256"], "bundle seal changed")
-    require(set(p.name for p in directory.iterdir()) == set(entries) | {SEAL},
-            "unexpected bundle file set")
-    result = {SEAL: seal}
-    total = len(seal)
-    for name, expected in entries.items():
-        raw = bounded_file(directory / name)
-        total += len(raw)
-        require(total <= MAX_BUNDLE and digest(raw) == expected, "bundle file hash or size mismatch")
-        result[name] = raw
-    require(digest(result["geosite_RU.dat"]) == record["dat_sha256"], "DAT hash mismatch")
-    require(result["geosite_RU.dat.sha256sum"] ==
-            (record["dat_sha256"] + "  geosite_RU.dat\n").encode("ascii"), "DAT checksum mismatch")
-    return result
+def verify_bundle(directory, record):
+    journal_release("bundle-verify", directory=str(directory), record=record)
 
 
 def identity(record):
     return digest(canonical(record))
 
 
-def read_record(commit, transaction_id):
+def read_record(commit, transaction_id, destination=None):
     checked(OID, commit)
     checked(SHA, transaction_id)
     raw = blob(commit, "transaction.json")
@@ -278,30 +262,10 @@ def read_record(commit, transaction_id):
     require(canonical(record) == raw and identity(record) == transaction_id,
             "journal descriptor identity mismatch")
     validate_descriptor(record)
-    require(git("rev-list", "--parents", "-n", "1", commit).split() ==
-            [commit, record["target_main"], record["target_state"]], "journal parent mismatch")
-    # Reconstitute the exact bounded bundle in an isolated directory; no code
-    # from the journal or state branch is executed.
-    with TemporaryDirectory(prefix="promotion-journal-read-") as tmp:
-        directory = Path(tmp)
-        (directory / SEAL).write_bytes(blob(commit, "bundle/" + SEAL))
-        entries = manifest(directory / SEAL, record["bundle_sha256"])
-        paths = {"transaction.json"} | {"bundle/" + n for n in set(entries) | {SEAL}}
-        tree = git("ls-tree", "-r", commit).splitlines()
-        seen = set()
-        for row in tree:
-            meta, path = row.split("\t", 1)
-            require(re.fullmatch(r"100644 blob [0-9a-f]{40}", meta)
-                    and path in paths and path not in seen, "unexpected journal tree")
-            seen.add(path)
-        require(seen == paths, "incomplete journal tree")
-        total = (directory / SEAL).stat().st_size
-        for name in entries:
-            raw_asset = blob(commit, "bundle/" + name)
-            total += len(raw_asset)
-            require(total <= MAX_BUNDLE, "journal exceeds bundle budget")
-            (directory / name).write_bytes(raw_asset)
-        bundle_bytes(directory, record)
+    # Native object handling cannot authorize a transition: the authoritative
+    # target/receipt checks above and exact remote ref checks remain independent.
+    journal_release("object-read", timeout=300, record=record, commit=commit,
+                    tx=transaction_id, destination=str(destination) if destination is not None else "")
     return record
 
 
@@ -329,7 +293,7 @@ def fetch_record(transaction_id):
 def persist_prepared(record, bundle, *, activate=False):
     """Store and confirm an immutable PREPARED journal before any ref writes.
 
-    Intended for the future guarded orchestrator. No automatic recovery.
+    Activation is create-only and separately guarded by exact remote refs.
     """
     require(os.environ.get("GITHUB_REF") == MAIN and
             record["event"] in ("schedule", "workflow_dispatch") and
@@ -338,7 +302,7 @@ def persist_prepared(record, bundle, *, activate=False):
                 ("run_id", "GITHUB_RUN_ID"), ("run_attempt", "GITHUB_RUN_ATTEMPT"))),
             "journal write requires trusted current main invocation")
     validate_descriptor(record)
-    assets = bundle_bytes(bundle, record)
+    verify_bundle(bundle, record)
     tx = identity(record)
     ref = PREFIX + tx
     existing = remote_sha(ref)
@@ -352,21 +316,8 @@ def persist_prepared(record, bundle, *, activate=False):
     if activate:
         require_idle()
     require(observe(record) == "PREPARED", "source refs moved before journaling")
-    with TemporaryDirectory(prefix="promotion-journal-index-") as tmp:
-        root = Path(tmp)
-        env = dict(os.environ, GIT_INDEX_FILE=str(root / "index"),
-                   GIT_AUTHOR_NAME="github-actions[bot]", GIT_AUTHOR_EMAIL=BOT,
-                   GIT_COMMITTER_NAME="github-actions[bot]", GIT_COMMITTER_EMAIL=BOT)
-        git("read-tree", "--empty", env=env)
-        for name, raw in [("transaction.json", canonical(record))] + [
-                ("bundle/" + n, data) for n, data in sorted(assets.items())]:
-            file = root / "blob"
-            file.write_bytes(raw)
-            oid = git("hash-object", "-w", "--no-filters", str(file), env=env)
-            git("update-index", "--add", "--cacheinfo", "100644," + oid + "," + name, env=env)
-        tree = git("write-tree", env=env)
-        commit = git("commit-tree", tree, "-p", record["target_main"],
-                     "-p", record["target_state"], "-m", "prepare promotion " + tx, env=env)
+    commit = journal_release("object-prepare", timeout=300, record=record, tx=tx,
+                             directory=str(bundle))
     require(read_record(commit, tx) == record, "local journal verification failed")
     require(observe(record) == "PREPARED", "source refs moved before journal push")
     if record["schema_version"] == 2:
@@ -491,7 +442,7 @@ def authorize_publication(bundle, env=None):
             ("GITHUB_RUN_ATTEMPT", "run_attempt"))), "publication identity mismatch")
     require(observe(record) == "BOTH_COMMITTED_UNVERIFIED",
             "publication requires both exact target refs")
-    bundle_bytes(bundle, record)
+    verify_bundle(bundle, record)
     require(remote_sha(ACTIVE) == commit, "active journal changed")
     return tx, commit, record
 
@@ -509,16 +460,7 @@ def delivery_snapshot(record, bundle, repo):
     journal_release("snapshot", record=record, candidate=entries, metadata=latest)
     git("fetch", "--no-tags", "origin", RELEASE, remote=True)
     require(remote_sha(RELEASE) == raw_commit, "release branch moved")
-    raw_entries = {name: sha for name, sha in entries.items() if CDN.fullmatch(name)}
-    tree = git("ls-tree", "-r", raw_commit).splitlines()
-    seen = set()
-    for row in tree:
-        meta, name = row.split("\t", 1)
-        require(re.fullmatch(r"100644 blob [0-9a-f]{40}", meta)
-                and name in raw_entries and name not in seen, "unexpected release tree")
-        require(digest(blob(raw_commit, name)) == raw_entries[name], "raw asset hash mismatch")
-        seen.add(name)
-    require(seen == set(raw_entries), "incomplete release tree")
+    journal_release("raw-tree", timeout=300, commit=raw_commit, entries=entries, delivery=True)
     return {"release_id": latest["id"], "release_commit": raw_commit,
             "tag_commit": record["target_main"]}
 
@@ -566,15 +508,8 @@ def complete_active(transaction_id, bundle):
     raw = canonical(completion)
     ref = COMPLETED + tx
     require(remote_sha(ref) is None, "completion marker already exists")
-    with TemporaryDirectory(prefix="promotion-completion-index-") as tmp:
-        index_env = dict(os.environ, GIT_INDEX_FILE=str(Path(tmp) / "index"),
-                         GIT_AUTHOR_NAME="github-actions[bot]", GIT_AUTHOR_EMAIL=BOT,
-                         GIT_COMMITTER_NAME="github-actions[bot]", GIT_COMMITTER_EMAIL=BOT)
-        git("read-tree", "--empty", env=index_env)
-        oid = git("hash-object", "-w", "--stdin", input_text=raw.decode("ascii"), env=index_env)
-        git("update-index", "--add", "--cacheinfo", "100644," + oid + ",delivery.json", env=index_env)
-        tree = git("write-tree", env=index_env)
-        done = git("commit-tree", tree, "-p", commit, "-m", "verify promotion " + tx, env=index_env)
+    done = journal_release("completion-write", timeout=300, record=record, tx=tx,
+                           commit=commit, proof=completion)
     require(blob(done, "delivery.json") == raw, "completion bytes changed")
     require(observe(record) == "BOTH_COMMITTED_UNVERIFIED"
             and remote_sha(ACTIVE) == commit and remote_sha(RELEASE) == before["release_commit"]
@@ -603,15 +538,7 @@ def asset_map(metadata):
     return journal_release("assets", metadata=metadata)
 
 def raw_tree_matches(commit, entries):
-    expected = {n: h for n, h in entries.items() if CDN.fullmatch(n)}
-    seen = set()
-    for row in git("ls-tree", "-r", commit).splitlines():
-        meta, name = row.split("\t", 1)
-        require(re.fullmatch(r"100644 blob [0-9a-f]{40}", meta)
-                and name in expected and name not in seen, "unexpected raw tree")
-        require(digest(blob(commit, name)) == expected[name], "raw asset differs from expected bundle")
-        seen.add(name)
-    require(seen == set(expected), "incomplete raw tree")
+    journal_release("raw-tree", timeout=300, commit=commit, entries=entries)
 
 
 def capture_baseline(rolling_sha, repo=None):
@@ -635,24 +562,7 @@ def capture_baseline(rolling_sha, repo=None):
 
 def restore_bundle(commit, transaction_id, destination):
     """Restore exact journal bytes without checking out or executing its tree."""
-    record = read_record(commit, transaction_id)
-    require(not destination.exists() and not destination.is_symlink(),
-            "recovery destination already exists")
-    # Temporary sibling directory ensures a failed restore never leaves a
-    # partially restored destination. Destination belongs to this invocation.
-    from tempfile import TemporaryDirectory
-    with TemporaryDirectory(prefix="recovery-bundle-", dir=destination.parent) as tmp:
-        stage = Path(tmp) / "bundle"
-        stage.mkdir()
-        (stage / SEAL).write_bytes(blob(commit, "bundle/" + SEAL))
-        entries = manifest(stage / SEAL, record["bundle_sha256"])
-        for name in entries:
-            (stage / name).write_bytes(blob(commit, "bundle/" + name))
-        bundle_bytes(stage, record)
-        require(not destination.exists() and not destination.is_symlink(),
-                "recovery destination changed")
-        stage.rename(destination)
-    return record
+    return read_record(commit, transaction_id, destination)
 
 
 def classify_release(record, candidate, metadata, tag, raw):
@@ -745,34 +655,8 @@ def completed_record(transaction_id):
     checked(OID, done)
     git("fetch", "--no-tags", "origin", ref, remote=True)
     require(remote_sha(ref) == done, "completion ref moved")
-    parent_is(done, commit)
-    require(git("ls-tree", "-r", done) ==
-            "100644 blob " + git("rev-parse", done + ":delivery.json") + "\tdelivery.json",
-            "invalid completion tree")
-    raw = blob(done, "delivery.json")
-    proof = json.loads(raw)
-    require(isinstance(proof, dict) and canonical(proof) == raw, "invalid completion bytes")
-    expected = dict(schema_version=1, phase="VERIFIED", transaction_id=tx,
-                    journal_commit=commit, target_main=record["target_main"],
-                    target_state=record["target_state"], bundle_sha256=record["bundle_sha256"],
-                    dat_sha256=record["dat_sha256"], run_id=record["run_id"],
-                    run_attempt=record["run_attempt"], downloads={"release":43,"cdn":38},
-                    tag_commit=record["target_main"])
-    optional = {"recovery_run_id", "recovery_run_attempt"}
-    required = set(expected) | {"release_id", "release_commit"}
-    require(set(proof) in (required, required | optional), "invalid completion fields")
-    require(all(type(proof[k]) is type(v) and proof[k] == v for k,v in expected.items())
-            and all(type(v) is int for v in proof["downloads"].values()),
-            "completion identity mismatch")
-    require(type(proof["release_id"]) is int and proof["release_id"] > 0,
-            "invalid completion release ID")
-    checked(OID, proof["release_commit"])
-    if record["schema_version"] == 2:
-        require(proof["release_id"] == record["release_baseline"]["release_id"],
-                "completion release ID mismatch")
-    if optional <= set(proof):
-        for key in optional:
-            checked(re.compile(r"[1-9][0-9]*"), proof[key])
+    proof = journal_release("completion-read", timeout=300, record=record, tx=tx,
+                            commit=commit, done=done)
     require(remote_sha(ref) == done and remote_sha(PREFIX + tx) == commit
             and remote_sha(ACTIVE) is None, "completion refs changed")
     return done, record, proof
