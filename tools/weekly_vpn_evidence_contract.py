@@ -7,9 +7,7 @@ import hashlib
 import json
 import os
 import re
-from ipaddress import ip_address
 from pathlib import Path
-from datetime import datetime
 
 VERSION = 2
 IDENTITY = (("source_run", "GITHUB_RUN_ID"), ("source_sha", "GITHUB_SHA"),
@@ -57,25 +55,62 @@ def producer_binding(batch_path, env=None):
     return binding(plan, index)
 
 
-def validate_record(record, target, expected_binding):
-    if any(type(record.get(k)) is not type(v) or record.get(k) != v
-           for k, v in expected_binding.items()):
-        raise ValueError("VPN evidence plan/batch binding mismatch")
-    if record.get("engine") != "utls-chrome" or record.get("rule") != target["rule"]:
-        raise ValueError("unexpected evidence engine or exact rule")
-    asn = record.get("vpn_asn")
-    if type(asn) is not int or not 0 < asn <= 4294967295:
-        raise ValueError("invalid canonical ASN")
-    address = ip_address(record["vpn_exit_ip"])
-    if address.version != 4 or not address.is_global or address.is_multicast or str(address) != record["vpn_exit_ip"]:
-        raise ValueError("invalid canonical public IPv4 exit")
-    if type(record.get("verified_by_sources")) is not int or record["verified_by_sources"] < 2:
-        raise ValueError("invalid exit verification count")
-    stamp = record.get("observed_at")
-    if not isinstance(stamp, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z", stamp):
-        raise ValueError("invalid observation timestamp")
-    datetime.fromisoformat(stamp.replace("Z", "+00:00"))
-    return asn, str(address)
+def read_collector_plan(plan, *, require_current=False):
+    """One native read verifies all manifest/TSV bytes and their bindings."""
+    from discovery_cursor_artifact import native
+    args = ("--current",) if require_current else ()
+    return json.loads(native("vpn-evidence", "plan", plan, *args))
+
+
+_RECORD_FIELDS = ("host", "rule", "type", "url", "vpn_country", "asn_conflict",
+                  "vpn_asn", "vpn_exit_ip", "verified_by_sources", "engine",
+                  "observed_at", "source_run", "source_sha", "source_attempt",
+                  "evidence_contract", "batch_index", "plan_sha256", "batch_sha256",
+                  "exit_receipt_sha256", "canary")
+
+
+def validate_records(records, targets, expected_binding, manifest, receipts):
+    """Validate one shard in bulk; do not transfer response bodies to Go."""
+    from discovery_cursor_artifact import native
+    # All admissible envelope values are strings, booleans or integers.
+    # Invalid containers and floats cannot become valid by coercion.
+    def scalar(value):
+        return value if type(value) in (str, int, bool) else None
+
+    def fields(value, keys):
+        return {k: scalar(value[k]) for k in keys if k in value} if isinstance(value, dict) else None
+
+    def receipt_metadata(value):
+        if not isinstance(value, dict):
+            return None
+        out = fields(value, value)
+        for phase in ("pre", "post"):
+            if isinstance(value.get(phase), dict):
+                row = value[phase]
+                out[phase] = fields(row, row)
+                if isinstance(row.get("raw"), dict):
+                    out[phase]["raw"] = {h: fields(obs, ("host", "observed_at"))
+                                         for h, obs in row["raw"].items()}
+        return out
+
+    request = dict(binding=expected_binding, targets=targets,
+                   records=[fields(r, _RECORD_FIELDS) for r in records],
+                   receipts={digest: receipt_metadata(r) for digest, r in receipts.items()},
+                   identity={k: manifest[k] for k in ("source_run", "source_sha", "source_attempt", "event")})
+    errors = json.loads(native("vpn-evidence", "envelopes", raw=json.dumps(request).encode()))
+    if not isinstance(errors, list) or len(errors) != len(records) or any(type(e) is not str for e in errors):
+        raise ValueError("invalid native VPN envelope result")
+    return errors
+
+
+def collector_omitted_targets(report):
+    """Native partial-report accounting; State retains an independent reader."""
+    from discovery_cursor_artifact import native
+    keys = ("evidence_contract", "plan_sha256", "status", "errors", "skipped",
+            "targets", "batch_count", "complete", "utls_complete", "incomplete_shards")
+    request = {k: report[k] for k in keys if k in report}
+    request["rows"] = [{"host": r["host"]} for r in report["rows"]]
+    return json.loads(native("vpn-evidence", "omitted", raw=json.dumps(request).encode()))
 
 
 def omitted_targets(report):

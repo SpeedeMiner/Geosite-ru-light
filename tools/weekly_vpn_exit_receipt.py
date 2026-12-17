@@ -9,8 +9,6 @@ from pathlib import Path
 from weekly_vpn_canary import CONTROLS, evaluate, valid_receipt
 
 MAX_BYTES = 4 * 1024 * 1024
-MAX_SECONDS = 120
-IDENTITY = ("source_run", "source_sha", "source_attempt", "event")
 
 
 def stamp(value):
@@ -64,44 +62,15 @@ def read_receipt(path):
     return digest, receipt
 
 
-def verify_receipt(receipt, binding, manifest, record):
-    expected = dict(binding, **{k: manifest[k] for k in IDENTITY},
-                    vpn_asn=record["vpn_asn"], vpn_exit_ip=record["vpn_exit_ip"],
-                    verified_by_sources=record["verified_by_sources"])
-    if set(receipt) != set(expected) | {"pre", "post"} or any(
-            type(receipt.get(k)) is not type(v) or receipt.get(k) != v for k, v in expected.items()):
-        raise ValueError("exit receipt identity mismatch")
-    bounds = []
+def verify_receipt_canary(receipt):
+    """Recompute the raw controls after native receipt identity/window admission."""
     summaries = {}
     for phase in ("pre", "post"):
         row = receipt[phase]
-        if not isinstance(row, dict) or set(row) != {
-                "status", "passed", "controls", "raw", "started", "finished"}:
-            raise ValueError("invalid canary phase schema")
-        start, end = row["started"], row["finished"]
-        if type(start) is not int or type(end) is not int or start <= 0 or not start <= end:
-            raise ValueError("invalid canary phase bounds")
-        raw = row["raw"]
-        if not isinstance(raw, dict) or set(raw) != set(CONTROLS):
-            raise ValueError("incomplete raw canary partition")
-        for host, observation in raw.items():
-            if not isinstance(observation, dict) or observation.get("host") != host or not (
-                    start <= stamp(observation.get("observed_at")) <= end):
-                raise ValueError("canary observation outside phase")
-        computed = evaluate(raw)
+        computed = evaluate(row["raw"])
         supplied = {k: row[k] for k in ("status", "passed", "controls")}
         if canonical(computed) != canonical(supplied):
             raise ValueError("canary summary differs from raw evidence")
         summaries[phase] = computed
-        bounds.append((start, end))
     if not valid_receipt(summaries):
         raise ValueError("VPN_EXIT_DEGRADED")
-    pre, post = bounds
-    if not pre[1] <= post[0] or post[1] - pre[0] > MAX_SECONDS:
-        raise ValueError("invalid exit observation window")
-    return pre[1], post[0]
-
-
-def verify_target_window(record, bounds):
-    if not bounds[0] <= stamp(record["observed_at"]) <= bounds[1]:
-        raise ValueError("target observation outside canary window")

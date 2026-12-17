@@ -184,7 +184,7 @@ class CurrentEvidenceTests(unittest.TestCase):
 
     def test_three_valid_one_missing_and_integrity(self):
         import shutil
-        from weekly_vpn_evidence_contract import omitted_targets
+        from weekly_vpn_evidence_contract import omitted_targets, collector_omitted_targets
         self.make_shards(61)
         shutil.rmtree(self.results/"weekly-vpn-shard-3")
         with patch.dict("os.environ",self.env):
@@ -193,6 +193,7 @@ class CurrentEvidenceTests(unittest.TestCase):
             self.assertEqual(result["status"],"warning")
             self.assertEqual(result["utls_complete"],46)
             self.assertEqual(len(omitted_targets(result)),15)
+            self.assertEqual(collector_omitted_targets(result), omitted_targets(result))
             self.assertEqual(result["incomplete_shards"][0]["batch_index"],3)
             self.assertTrue(collect(self.plan,self.results,require_current=True,strict_all_shards=True)["errors"])
             path=self.results/"weekly-vpn-shard-0"/"vpnobratno-observations.jsonl"
@@ -202,6 +203,22 @@ class CurrentEvidenceTests(unittest.TestCase):
             self.assertTrue(collect(self.plan,self.results,require_current=True)["errors"])
             shutil.rmtree(self.results)
             self.assertTrue(collect(self.plan,self.results,require_current=True)["errors"])
+
+    def test_native_plan_binds_redirect_snapshot(self):
+        import hashlib
+        from weekly_vpn_evidence_contract import read_collector_plan
+        path = self.plan / "redirect-rules.txt"
+        raw = b"full:one.example.com\ndomain:example.net\n"
+        path.write_bytes(raw)
+        self.manifest["redirect_rules_sha256"] = hashlib.sha256(raw).hexdigest()
+        (self.plan / "manifest.json").write_text(json.dumps(self.manifest))
+        verified = read_collector_plan(self.plan)
+        self.assertEqual(verified["redirect_rules"], {"domain": ["one.example.com"],
+                                                     "domain_suffix": ["example.net"]})
+        self.assertEqual(verified["batches"][0]["binding"], binding(self.plan, 0))
+        path.write_bytes(raw + b"domain:com\n")
+        with self.assertRaisesRegex(ValueError, "redirect rule snapshot digest mismatch"):
+            read_collector_plan(self.plan)
 
     def test_wrong_engine_rule_binding_and_exit_metadata(self):
         for change in (dict(engine="legacy"), dict(rule="other.example.com"),

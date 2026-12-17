@@ -4,11 +4,10 @@ import argparse
 import csv
 import json
 import hashlib
-import os
-from weekly_vpn_evidence_contract import VERSION, FIELDS, binding, validate_identity, validate_record
-from weekly_vpn_plan import BATCH_SIZE
+from weekly_vpn_evidence_contract import (VERSION, FIELDS, read_collector_plan,
+                                          validate_records, collector_omitted_targets)
 from weekly_vpn_partition import planned_batches
-from weekly_vpn_exit_receipt import read_receipt, verify_receipt, verify_target_window
+from weekly_vpn_exit_receipt import read_receipt, verify_receipt_canary
 from weekly_vpn_classify import SUCCESS, PROHIBITED, DEGRADED
 from ipaddress import ip_address
 from weekly_vpn_classify import classify, valid_tls_trust, TLS_TRUST_STORES, reason_code
@@ -62,15 +61,12 @@ def inconsistent_infra(records):
         any(reason=="corporate_https_redirect" and not target for reason,_,target in signatures))
 
 def collect(plan, results, *, require_current=False, strict_all_shards=False):
-    manifest = json.loads((plan / "manifest.json").read_text())
+    manifest_raw = (plan / "manifest.json").read_bytes()
+    manifest = json.loads(manifest_raw)
     strict = require_current or "evidence_contract" in manifest
-    if strict:
-        validate_identity(manifest, os.environ if require_current else None)
-        if type(manifest["batch_count"]) is not int or not 0 <= manifest["batch_count"] <= 256:
-            raise ValueError("invalid batch count")
-        if not isinstance(manifest["targets"], list) or manifest["batch_count"] != (
-                len(manifest["targets"]) + BATCH_SIZE - 1) // BATCH_SIZE:
-            raise ValueError("invalid effective plan size")
+    verified_plan = read_collector_plan(plan, require_current=require_current) if strict else None
+    if strict and verified_plan["plan_sha256"] != hashlib.sha256(manifest_raw).hexdigest():
+        raise ValueError("effective manifest changed during verification")
     expected = {r["host"]: r for r in manifest["targets"]}
     if len(expected) != len(manifest["targets"]):
         raise ValueError("duplicate target")
@@ -78,8 +74,8 @@ def collect(plan, results, *, require_current=False, strict_all_shards=False):
     errors, partition = [], set()
     incomplete_shards = []
     omitted = set()
-    redirect_rules={}
-    if manifest.get("redirect_rules_sha256"):
+    redirect_rules=verified_plan["redirect_rules"] if strict else {}
+    if not strict and manifest.get("redirect_rules_sha256"):
         raw=(plan/"redirect-rules.txt").read_bytes()
         if hashlib.sha256(raw).hexdigest()!=manifest["redirect_rules_sha256"]:
             raise ValueError("redirect rule snapshot digest mismatch")
@@ -92,18 +88,21 @@ def collect(plan, results, *, require_current=False, strict_all_shards=False):
         allowed = {f"weekly-vpn-shard-{i}" for i in range(manifest["batch_count"])}
         if any(p.name not in allowed or not p.is_dir() for p in results.iterdir()):
             errors.append("unexpected VPN shard artifact")
-    batches=planned_batches(manifest) if strict or "batch_policy" in manifest else None
+    batches=planned_batches(manifest) if not strict and "batch_policy" in manifest else None
     for i in range(manifest["batch_count"]):
-        with (plan / f"batch-{i:03d}.tsv").open(newline="") as f:
-            reader = csv.DictReader(f, delimiter="\t")
-            batch_rows = list(reader)
-            names = [r["host"] for r in batch_rows]
-            if batches is not None:
-                planned = batches[i]
-                if tuple(reader.fieldnames or ()) != FIELDS or batch_rows != [
-                        {key: row[key] for key in FIELDS} for row in planned]:
+        if strict:
+            checked_batch = verified_plan["batches"][i]
+            batch_rows = checked_batch["rows"]
+            batch_binding = checked_batch["binding"]
+        else:
+            with (plan / f"batch-{i:03d}.tsv").open(newline="") as f:
+                reader = csv.DictReader(f, delimiter="\t")
+                batch_rows = list(reader)
+                if batches is not None and (tuple(reader.fieldnames or ()) != FIELDS or batch_rows != [
+                        {key: row[key] for key in FIELDS} for row in batches[i]]):
                     raise ValueError("batch TSV differs from effective manifest")
-        batch_binding = binding(plan, i) if strict else None
+            batch_binding = None
+        names = [r["host"] for r in batch_rows]
         exits = {}
         canaries = {}
         error_start = len(errors)
@@ -113,7 +112,7 @@ def collect(plan, results, *, require_current=False, strict_all_shards=False):
         partition |= batch
         shard = results / f"weekly-vpn-shard-{i}"
         files = list(shard.rglob("vpnobratno-observations.jsonl"))
-        receipts, checked_receipts = {}, {}
+        receipts, checked_receipts = {}, set()
         if strict:
             receipt_paths = list(shard.rglob("vpn-exit-*.json"))
             # A missing shard or a single fully validated exit is a transport
@@ -145,18 +144,32 @@ def collect(plan, results, *, require_current=False, strict_all_shards=False):
             if path.is_symlink() or not path.is_file():
                 errors.append(f"batch {i}: invalid observation file")
                 continue
+            parsed = []
             for line in jsonl_lines(path.read_bytes().decode('utf-8')):
                 try:
-                    r = json.loads(line)
-                    host, asn = r["host"], str(r["vpn_asn"])
-                    if (host not in batch or host not in expected or not asn.isdecimal() or int(asn) <= 0
-                        or r.get("vpn_country") != "RU" or r.get("asn_conflict") is not False
-                        or r.get("verified_by_sources", 0) < 2 or not r.get("vpn_exit_ip")
-                        or any(r.get(k) != manifest.get(k) for k in ("source_run","source_sha","source_attempt"))
-                        or r.get("url") != expected[host]["url"] or r.get("type") != expected[host]["type"]):
-                        raise ValueError("unverified/off-plan observation")
+                    parsed.append((json.loads(line), None))
+                except ValueError as exc:
+                    parsed.append((None, exc))
+            envelope_errors = (validate_records([r for r, _ in parsed], batch_rows, batch_binding, manifest, receipts)
+                               if strict and parsed else [None] * len(parsed))
+            for (r, parse_error), envelope_error in zip(parsed, envelope_errors):
+                try:
+                    if parse_error is not None:
+                        raise parse_error
                     if strict:
-                        exit_asn, address = validate_record(r, expected[host], batch_binding)
+                        if envelope_error:
+                            raise ValueError(envelope_error)
+                        host, exit_asn, address = r["host"], r["vpn_asn"], r["vpn_exit_ip"]
+                        asn = str(exit_asn)
+                    else:
+                        host, asn = r["host"], str(r["vpn_asn"])
+                        if (host not in batch or host not in expected or not asn.isdecimal() or int(asn) <= 0
+                            or r.get("vpn_country") != "RU" or r.get("asn_conflict") is not False
+                            or r.get("verified_by_sources", 0) < 2 or not r.get("vpn_exit_ip")
+                            or any(r.get(k) != manifest.get(k) for k in ("source_run","source_sha","source_attempt"))
+                            or r.get("url") != expected[host]["url"] or r.get("type") != expected[host]["type"]):
+                            raise ValueError("unverified/off-plan observation")
+                    if strict:
                         if exit_asn in exits and exits[exit_asn] != address:
                             raise ValueError("ASN maps to different exit IPs within batch")
                         if any(a != exit_asn and ip == address for a, ip in exits.items()):
@@ -164,18 +177,11 @@ def collect(plan, results, *, require_current=False, strict_all_shards=False):
                         if exit_asn not in exits and len(exits) >= 2:
                             raise ValueError("more than two exits in batch")
                         digest = r.get("exit_receipt_sha256")
-                        if "canary" in r or not isinstance(digest, str) or digest not in receipts:
-                            raise ValueError("missing or invalid exit receipt reference")
                         if exit_asn in canaries and canaries[exit_asn] != digest:
                             raise ValueError("inconsistent canary receipt within exit")
-                        identity = (exit_asn, address, r["verified_by_sources"])
                         if digest not in checked_receipts:
-                            bounds = verify_receipt(receipts[digest], batch_binding, manifest, r)
-                            checked_receipts[digest] = (identity, bounds)
-                        previous_identity, bounds = checked_receipts[digest]
-                        if identity != previous_identity:
-                            raise ValueError("exit receipt reused with different identity")
-                        verify_target_window(r, bounds)
+                            verify_receipt_canary(receipts[digest])
+                            checked_receipts.add(digest)
                     if asn in evidence[host]:
                         raise ValueError("duplicate host/ASN observation")
                     if r.get("engine") == "utls-chrome":
@@ -328,7 +334,7 @@ def collect(plan, results, *, require_current=False, strict_all_shards=False):
                          last_checked_at=max((r.get('observed_at','') for r in new.values()), default='')))
         if expected[host]["cohort"]=="retired_recovery":
             rows[-1]["retirement_operation_id"]=expected[host]["retirement_operation_id"]
-    contract = dict(evidence_contract=VERSION, plan_sha256=hashlib.sha256((plan / "manifest.json").read_bytes()).hexdigest()) if strict else {}
+    contract = dict(evidence_contract=VERSION, plan_sha256=verified_plan["plan_sha256"]) if strict else {}
     if "scheduler_seen" in manifest:
         contract["scheduler_seen"]=manifest["scheduler_seen"]
     if "scheduler_first_observation" in manifest:
@@ -377,9 +383,8 @@ def main():
               asns=sorted({a for r in rows for a in r["distinct_asns"]})),sort_keys=True))
     if report["incomplete_shards"]:
         print("::warning::Incomplete VPN shards: "+",".join(str(s["batch_index"]) for s in report["incomplete_shards"]))
-    from weekly_vpn_evidence_contract import omitted_targets
     try:
-        missing=omitted_targets(report)
+        missing=collector_omitted_targets(report)
     except ValueError:
         raise SystemExit(1)
     if (report["complete"] != report["targets"]-len(missing) or
