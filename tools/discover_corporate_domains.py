@@ -10,7 +10,6 @@ import argparse
 import csv
 from concurrent.futures import ThreadPoolExecutor
 import hashlib
-import http.client
 from html.parser import HTMLParser
 import ipaddress
 import json
@@ -18,16 +17,13 @@ import os
 from pathlib import Path
 import re
 import socket
-import ssl
 import subprocess
-import time
 from datetime import datetime, timezone, date
 from urllib.parse import urlsplit, urljoin
-from verify_service_tls import pinned, RU_ROOT_SHA256, RU_SUB_SHA256
 from weekly_vpn_plan import COMPACT_ROOTS
-from research_exclusions import BANNED, excluded_target
+from research_exclusions import BANNED, excluded_target, canonical_exclusions
 from discovery_graph import DiscoveryGraph, rotate_inventory, atomic_json, load_denylist, matches_suffix
-from discovery_sources import dns_dependencies, document_hosts, valid_etag, MAX_DOCUMENT
+from discovery_sources import dns_dependencies
 from corporate_core import read_policy, read_core_prefixes, core_matches, core_matches_many
 from corporate_ct import schedule_ct, MAX_QUERIES, CTUnavailable, daily_seeds, CT_WALL_BUDGET, oversized_certificate
 
@@ -37,7 +33,6 @@ ALLOWED_CSP = {"img-src", "script-src", "style-src", "connect-src",
                "media-src", "font-src", "worker-src"}
 FIELDS = ["domain", "signals", "seeds", "evidence", "public_dns_ips",
           "matched_core_asns", "matched_core_groups", "dns_checked"]
-USER_AGENT = "GeoSiteCorporateAudit/1.0 (review-only; no automatic routing)"
 
 
 def sha256(path: Path) -> str:
@@ -199,23 +194,6 @@ def parse_csp(headers: dict[str, str]) -> list[tuple[str, str, str]]:
     return signals
 
 
-CA_DIR = Path(__file__).resolve().parent / "utls-probe" / "certs"
-UNKNOWN_AUTHORITY = {2, 18, 19, 20, 21}
-MAX_REDIRECTS = 2
-
-
-def russian_context():
-    # Isolated trust store; require a chain to the pinned self-signed root,
-    # never allow the intermediate alone to terminate verification.
-    root = pinned(CA_DIR / "russian_trusted_root_ca.pem", RU_ROOT_SHA256)
-    sub = pinned(CA_DIR / "russian_trusted_sub_ca.pem", RU_SUB_SHA256)
-    context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
-    context.verify_flags &= ~getattr(ssl, "VERIFY_X509_PARTIAL_CHAIN", 0)
-    context.hostname_checks_common_name = False
-    context.load_verify_locations(cadata=(root + sub).decode("ascii"))
-    return context
-
-
 def checked_url(url):
     if len(url) > 2048 or any(ord(c) <= 32 or ord(c) >= 127 or c == chr(92) for c in url):
         raise ValueError("unsafe redirect URL")
@@ -226,183 +204,40 @@ def checked_url(url):
     return u
 
 
-def _probe_hop(url, deadline, context, *, document=False, etag=None):
-    u = checked_url(url)
-    host = u.hostname
-    resolved = public_dns_ips(host)
-    if not resolved or any(not safe_public_ip(ipaddress.ip_address(ip)) for ip in resolved):
-        raise OSError("seed does not resolve to public IP")
-    errors = []
-    for ip in resolved[:3]:
-        trust = context
-        for attempt in range(2):
-            remaining = deadline - time.monotonic()
-            if remaining <= 0:
-                raise TimeoutError("seed budget exhausted")
-            try:
-                # Dial the validated numeric IP; never resolve again. Verify
-                # the URL hostname, not the IP, for both trust stores.
-                COUNTERS.add("tcp")
-                with socket.create_connection((ip, 443), timeout=min(remaining, 3)) as tcp:
-                    tcp.settimeout(max(0.001, min(3, deadline - time.monotonic())))
-                    COUNTERS.add("tls")
-                    with trust.wrap_socket(tcp, server_hostname=host) as conn:
-                        conn.settimeout(max(0.001, min(3, deadline - time.monotonic())))
-                        cert = conn.getpeercert()
-                        sans = [name for typ, name in cert.get("subjectAltName", []) if typ == "DNS"]
-                        if not sans:
-                            raise ssl.SSLError("missing DNS SAN")
-                        path = u.path or "/"
-                        if u.query:
-                            path += "?" + u.query
-                        if etag is not None and not valid_etag(etag):
-                            raise ValueError("invalid cached ETag")
-                        conditional = f"If-None-Match: {etag}\r\n" if etag else ""
-                        accept = "application/json, application/manifest+json" if document else "text/html"
-                        request = (f"GET {path} HTTP/1.1\r\nHost: {host}\r\n"
-                                   f"User-Agent: {USER_AGENT}\r\n"
-                                   f"Accept: {accept}\r\n{conditional}Connection: close\r\n\r\n")
-                        COUNTERS.add("http")
-                        conn.sendall(request.encode("ascii"))
-                        response = http.client.HTTPResponse(conn)
-                        response.begin()
-                        if response.status in (301, 302, 303, 307, 308):
-                            location = response.getheader("Location")
-                            if not location:
-                                raise ValueError("redirect without Location")
-                            return sans, {"x-geosite-connected-ip": ip}, b"", location
-                        headers = {"x-geosite-connected-ip": ip}
-                        if document:
-                            headers["status"] = str(response.status)
-                            tag = response.getheader("ETag")
-                            if valid_etag(tag):
-                                headers["etag"] = tag
-                            ctype = response.getheader("Content-Type", "").split(";", 1)[0].strip().lower()
-                            if response.status == 304:
-                                return sans, headers, b"", None
-                            if response.status != 200 or ctype not in ("application/json", "application/manifest+json"):
-                                return sans, headers, b"", None
-                            body = response.read(MAX_DOCUMENT + 1)
-                            if len(body) > MAX_DOCUMENT:
-                                raise ValueError("official document exceeds byte budget")
-                            return sans, headers, body, None
-                        for key, value in response.getheaders():
-                            k = key.lower()
-                            if k in ("content-security-policy", "content-security-policy-report-only"):
-                                headers[k] = headers.get(k, "") + "\n" + value[:16000]
-                        content_type = response.getheader("Content-Type", "")
-                        body = response.read(96000) if "html" in content_type.lower() else b""
-                        return sans, headers, body, None
-            except ssl.SSLCertVerificationError as exc:
-                errors.append(f"TLS verify {exc.verify_code}")
-                if attempt == 0 and exc.verify_code in UNKNOWN_AUTHORITY:
-                    trust = russian_context()
-                    continue
-                break
-            except (OSError, http.client.HTTPException) as exc:
-                errors.append(type(exc).__name__)
-                break
-    raise OSError("all HTTPS seed endpoints failed: " + ",".join(errors))
+def native_source(operation, host, timeout, **fields):
+    from discovery_cursor_artifact import native
+    request = dict(host=host, timeout=timeout,
+                   ca_dir=str(Path(__file__).resolve().parent / "utls-probe" / "certs"), **fields)
+    try:
+        response = json.loads(native("corporate-source", operation,
+                                     raw=json.dumps(request).encode()))
+    except (OSError, ValueError, subprocess.SubprocessError):
+        COUNTERS.incomplete(("dns", "tcp", "tls", "http"))
+        raise
+    for key in ("dns", "tcp", "tls", "http"):
+        COUNTERS.add(key, response["counts"][key])
+    if response.get("error"):
+        raise OSError(response["error"])
+    return response["result"]
 
 
-def probe_seed(host: str, timeout: float) -> tuple[list[str], dict[str, str], bytes]:
-    """Keep independently verified seed metadata even if a later hop fails."""
-    url = "https://" + host + "/"
-    deadline = time.monotonic() + 3 * timeout
-    context = ssl.create_default_context()
-    context.hostname_checks_common_name = False
-    original_sans = []
-    original_ip = None
-    redirects = []
-    denylist = load_denylist()
+def probe_seed(host, timeout):
+    """Verified first-party metadata; native transport owns all redirect hops."""
+    import base64
+    result = native_source("seed", host, timeout, denylist=sorted(load_denylist()),
+                           excluded=sorted(canonical_exclusions()))
+    return result["sans"], result["headers"], base64.b64decode(result["body"], validate=True)
 
-    def result(headers, body, warning=None):
-        if original_ip:
-            headers["x-geosite-seed-ip"] = original_ip
-        headers["x-geosite-verified-redirect"] = ",".join(redirects)
-        headers["x-geosite-final-url"] = url
-        if warning:
-            headers["x-geosite-probe-warning"] = warning
-        return original_sans, headers, body
-
-    for hop in range(MAX_REDIRECTS + 1):
-        try:
-            sans, headers, body, location = _probe_hop(url, deadline, context)
-        except (OSError, ValueError, http.client.HTTPException) as exc:
-            if not hop:
-                raise
-            # A failed subsequent hop cannot invalidate an earlier verified
-            # certificate, and must not contribute its own evidence.
-            return result({}, b"", f"redirect hop {hop}: {type(exc).__name__}")
-        if hop == 0:
-            original_sans = sans
-            original_ip = headers.get("x-geosite-connected-ip")
-        else:
-            redirects.append(checked_url(url).hostname)
-        if location is None:
-            return result(headers, body)
-        if hop == MAX_REDIRECTS:
-            return result({}, b"", "HTTPS redirect limit exceeded")
-        try:
-            if any(ord(c) <= 32 or ord(c) >= 127 or c == chr(92) for c in location):
-                raise ValueError("unsafe redirect Location")
-            current_host = checked_url(url).hostname
-            url = urljoin(url, location)
-            next_host = checked_url(url).hostname
-            # Never follow a third-party compact target or a shared CDN/parking
-            # pivot. Same-host path navigation is not a discovery hop.
-            if next_host != current_host and (any(matches_suffix(current_host, suffix) for suffix in denylist)
-                    or next_host.rsplit(".", 1)[-1] in COMPACT_ROOTS
-                    or any(matches_suffix(next_host, suffix) for suffix in denylist)
-                    or excluded_target(next_host)):
-                return result({}, b"", "redirect target excluded from traversal")
-        except ValueError:
-            return result({}, b"", "unsafe HTTPS redirect")
-    raise AssertionError("unreachable")
 
 def official_metadata(seed, timeout, cache):
-    """Only fixed paths on the checked-in seed; no document redirects or
-    arbitrary candidate requests. ETag entries store normalized hosts only."""
     evidence, warnings = dns_dependencies(seed, normalize_domain)
     result = [(target, kind, f"{kind} TargetName of {seed}") for target, kind in evidence]
-    updates = {}
-    context = ssl.create_default_context()
-    context.hostname_checks_common_name = False
-    for path, kind in (("/.well-known/assetlinks.json", "ASSETLINKS"),
-                       ("/manifest.json", "MANIFEST")):
-        key = seed + path
-        previous = cache.get(key, {})
-        if not isinstance(previous, dict):
-            previous = {}
-        tag = previous.get("etag")
-        if not valid_etag(tag):
-            tag = None
-        try:
-            url = "https://" + seed + path
-            _, headers, body, location = _probe_hop(url, time.monotonic()+timeout, context,
-                                                   document=True, etag=tag)
-            if location:
-                continue
-            if headers.get("status") == "304" and tag:
-                names = previous.get("hosts", [])
-                if (not isinstance(names, list) or len(names)>100
-                        or any(not isinstance(name, str) or not is_valid_seed(name) for name in names)):
-                    raise ValueError("invalid cached official document")
-            elif headers.get("status") in ("404", "410"):
-                updates[key] = None
-                continue
-            elif body:
-                names = document_hosts(body, kind, url, checked_url)
-                if valid_etag(headers.get("etag")):
-                    updates[key] = {"etag":headers["etag"], "hosts":names}
-                else:
-                    updates[key] = None
-            else:
-                continue
-            result.extend((name, kind, f"{kind} document of {seed}") for name in names)
-        except (OSError, ValueError, http.client.HTTPException):
-            warnings.append(kind + " unavailable")
-    return sorted(set(result)), warnings, updates
+    # Only these two fixed seed keys are needed; never pass the full cursor.
+    keys = (seed + "/.well-known/assetlinks.json", seed + "/manifest.json")
+    docs = native_source("documents", seed, timeout,
+                         cache={key: cache[key] for key in keys if key in cache})
+    result.extend(tuple(item) for item in docs["items"])
+    return sorted(set(result)), warnings + docs["warnings"], docs["updates"]
 
 
 def discover(seeds, prefixes, policy, timeout: float, max_candidates: int,

@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import patch
-from discovery_sources import parse_dns_answers, document_hosts, valid_etag
-from discover_corporate_domains import normalize_domain, checked_url, official_metadata, discover
+from discovery_sources import parse_dns_answers
+from discover_corporate_domains import normalize_domain, official_metadata, discover
 
 class DiscoverySourceTests(unittest.TestCase):
     def test_exact_owner_and_svcb_target(self):
@@ -17,22 +17,20 @@ class DiscoverySourceTests(unittest.TestCase):
                                            "seed.ru", "SVCB", normalize_domain),
                          ["svc.example.net"])
 
-    def test_documents_and_etag(self):
-        body = b'[{"target":{"namespace":"web","site":"https://api.example.net"}},' \
-               b'{"target":{"namespace":"web","site":"https://127.0.0.1/"}},' \
-               b'{"target":{"namespace":"web","site":"https://user@host.example.net/"}}]'
-        self.assertEqual(document_hosts(body, "ASSETLINKS", "https://seed.ru/", checked_url),
-                         ["api.example.net"])
-        self.assertFalse(valid_etag('"bad\r\nInjected: value"'))
-        cache = {"seed.ru/.well-known/assetlinks.json": {"etag":'"v1"', "hosts":["api.example.net"]}}
-        with patch("discover_corporate_domains.dns_dependencies", return_value=([], [])), \
-             patch("discover_corporate_domains._probe_hop", side_effect=[
-                 ([], {"status":"304"}, b"", None),
-                 ([], {"status":"404"}, b"", None)]) as probe:
+    def test_native_documents_merge_dns_and_exact_cache_keys(self):
+        cache = {"seed.ru/.well-known/assetlinks.json": {"etag":'"v1"', "hosts":["api.example.net"]},
+                 "other.ru/manifest.json": {"etag":'"other"', "hosts":["other.net"]}}
+        docs = {"items": [["api.example.net", "ASSETLINKS", "ASSETLINKS document of seed.ru"]],
+                "warnings": ["MANIFEST unavailable"], "updates": {"seed.ru/manifest.json": None}}
+        with patch("discover_corporate_domains.dns_dependencies", return_value=(
+                [("edge.example.net", "DNS_CNAME")], ["DNS_HTTPS unavailable"])), \
+             patch("discover_corporate_domains.native_source", return_value=docs) as native:
             rows, warnings, updates = official_metadata("seed.ru", 1, cache)
-        self.assertEqual(rows[0][:2], ("api.example.net", "ASSETLINKS"))
-        self.assertEqual(probe.call_args_list[0].kwargs["etag"], '"v1"')
-        self.assertFalse(warnings)
+        self.assertEqual(rows, [("api.example.net", "ASSETLINKS", "ASSETLINKS document of seed.ru"),
+                                ("edge.example.net", "DNS_CNAME", "DNS_CNAME TargetName of seed.ru")])
+        self.assertEqual(native.call_args.args, ("documents", "seed.ru", 1))
+        self.assertEqual(native.call_args.kwargs["cache"], {"seed.ru/.well-known/assetlinks.json": cache["seed.ru/.well-known/assetlinks.json"]})
+        self.assertEqual(warnings, ["DNS_HTTPS unavailable", "MANIFEST unavailable"])
         self.assertIsNone(updates["seed.ru/manifest.json"])
 
     def test_rotation_even_if_inventory_overlaps_discovery(self):

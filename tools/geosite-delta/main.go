@@ -246,6 +246,10 @@ func main(){
     if err:=discoveryCursorCommand(os.Args[2:]);err!=nil{fmt.Fprintln(os.Stderr,"ERROR:",err);os.Exit(1)}
     return
   }
+  if len(os.Args)>1 && os.Args[1]=="corporate-source" {
+    if err:=corporateSourceCommand(os.Args[2:]);err!=nil{fmt.Fprintln(os.Stderr,"ERROR:",err);os.Exit(1)}
+    return
+  }
   if len(os.Args)>1 && os.Args[1]=="corporate-ct" {
     if err:=corporateCTCommand(os.Args[2:]);err!=nil{fmt.Fprintln(os.Stderr,"ERROR:",err);os.Exit(1)}
     return

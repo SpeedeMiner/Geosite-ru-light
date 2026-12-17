@@ -244,50 +244,20 @@ class P01Tests(unittest.TestCase):
             resolver=lambda _: ["8.8.8.8"])
         self.assertEqual([r["domain"] for r in rows if r["dns_checked"] == "yes"], ["san.example.net"])
 
-    def test_redirect_guard_and_pinned_context(self):
+    def test_native_seed_metadata_and_partial_status(self):
+        # Native Go tests exercise the actual pinned TLS and redirect chain;
+        # here assert its consumer retains only the original verified SAN.
         from unittest.mock import patch
-        for url in ("http://seed.ru/", "https://127.0.0.1/", "https://169.254.169.254/",
-                    "https://user@seed.ru/", "https://seed.ru:8443/"):
-            with self.assertRaises(ValueError):
-                mod.checked_url(url)
-        for ip in ("127.0.0.1", "10.0.0.1", "169.254.169.254", "168.63.129.16", "::1", "::ffff:127.0.0.1"):
-            self.assertFalse(mod.safe_public_ip(mod.ipaddress.ip_address(ip)))
-        with patch.object(mod, "public_dns_ips", return_value=["169.254.169.254"]), patch.object(mod.socket, "create_connection") as dial:
-            with self.assertRaises(OSError):
-                mod._probe_hop("https://metadata.example.net/", mod.time.monotonic()+1, mod.ssl.create_default_context())
-            dial.assert_not_called()
-        ctx = mod.russian_context()
-        self.assertEqual(ctx.verify_mode, mod.ssl.CERT_REQUIRED)
-        self.assertTrue(ctx.check_hostname)
-        self.assertFalse(ctx.verify_flags & getattr(mod.ssl, "VERIFY_X509_PARTIAL_CHAIN", 0))
-        with patch.object(mod, "pinned", side_effect=ValueError("wrong pin")):
-            with self.assertRaises(ValueError):
-                mod.russian_context()
-
-    def test_redirect_downgrade_and_budget(self):
-        from unittest.mock import patch
-        with patch.object(mod, "_probe_hop", return_value=(["seed.ru", "san.example.net"], {}, b"", "http://seed.ru/")) as hop:
-            sans, headers, _ = mod.probe_seed("seed.ru", 1)
-            self.assertEqual(sans, ["seed.ru", "san.example.net"])
-            self.assertEqual(headers["x-geosite-probe-warning"], "unsafe HTTPS redirect")
-            self.assertEqual(hop.call_count, 1)
-        with patch.object(mod, "_probe_hop", return_value=(["seed.ru"], {}, b"", "/again")) as hop:
-            sans, headers, _ = mod.probe_seed("seed.ru", 1)
-            self.assertEqual(headers["x-geosite-probe-warning"], "HTTPS redirect limit exceeded")
-            self.assertEqual(hop.call_count, 3)
-        with patch.object(mod, "_probe_hop", side_effect=[
-                (["seed.ru", "san.example.net"], {}, b"", "https://canonical.example.net/"),
-                (["shared.example.net"], {}, b"", None)]):
-            sans, headers, _ = mod.probe_seed("seed.ru", 1)
-            self.assertEqual(sans, ["seed.ru", "san.example.net"])
-            self.assertEqual(headers["x-geosite-verified-redirect"], "canonical.example.net")
-
-    def test_later_failed_hop_preserves_verified_san_and_partial_status(self):
-        from unittest.mock import patch
-        with patch.object(mod, "_probe_hop", side_effect=[
-                (["seed.ru", "san.example.net"], {}, b"", "https://other.example.net/"),
-                OSError("fixture failed TLS")]):
+        result = dict(sans=["seed.ru", "san.example.net"], headers={
+            "x-geosite-seed-ip": "8.8.8.8",
+            "x-geosite-probe-warning": "redirect hop 1: OSError",
+            "x-geosite-verified-redirect": "",
+            "x-geosite-final-url": "https://other.example.net/"}, body="")
+        with patch.object(mod, "native_source", return_value=result) as native:
             rows, errors, successes, _ = mod.discover([("X", "seed.ru")], [], {}, 1, 10, 0)
+        self.assertEqual(native.call_args.args, ("seed", "seed.ru", 1))
+        self.assertIn("denylist", native.call_args.kwargs)
+        self.assertIn("icq.com", native.call_args.kwargs["excluded"])
         self.assertEqual(successes, 1)
         self.assertEqual([r["domain"] for r in rows], ["san.example.net"])
         self.assertEqual(mod.collection_status(successes, 1, errors), "partial")
@@ -346,64 +316,6 @@ class P01Tests(unittest.TestCase):
         self.assertEqual([r["domain"] for r in rows], calls)
         self.assertEqual(counts["reviewed_policy_skipped"], len(blocked))
 
-    def test_actual_chain_and_hostname_validation(self):
-        # Real local TLS handshakes using fixture CA pins, no external network.
-        import ssl
-        import subprocess
-        from unittest.mock import patch
-        from verify_service_tls import certs
-        with tempfile.TemporaryDirectory() as d:
-            d = pathlib.Path(d)
-            def run(*args):
-                subprocess.run(["openssl", *map(str, args)], cwd=d,
-                               check=True, capture_output=True, timeout=15)
-            root = d/"russian_trusted_root_ca.pem"
-            sub = d/"russian_trusted_sub_ca.pem"
-            run("req","-x509","-newkey","rsa:2048","-nodes","-keyout","root.key",
-                "-out",root,"-days","2","-subj","/CN=Fixture Root",
-                "-addext","basicConstraints=critical,CA:TRUE",
-                "-addext","keyUsage=critical,keyCertSign,cRLSign")
-            run("req","-new","-newkey","rsa:2048","-nodes","-keyout","sub.key",
-                "-out","sub.csr","-subj","/CN=Fixture Intermediate")
-            (d/"sub.ext").write_text("basicConstraints=critical,CA:TRUE,pathlen:0\nkeyUsage=critical,keyCertSign,cRLSign\n")
-            run("x509","-req","-in","sub.csr","-CA",root,"-CAkey","root.key",
-                "-CAcreateserial","-days","2","-out",sub,"-extfile","sub.ext")
-            run("req","-new","-newkey","rsa:2048","-nodes","-keyout","leaf.key",
-                "-out","leaf.csr","-subj","/CN=seed.ru")
-            (d/"leaf.ext").write_text("basicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature,keyEncipherment\nextendedKeyUsage=serverAuth\nsubjectAltName=DNS:seed.ru\n")
-            run("x509","-req","-in","leaf.csr","-CA",sub,"-CAkey","sub.key",
-                "-CAcreateserial","-days","2","-out","leaf.pem","-extfile","leaf.ext")
-            with patch.object(mod,"CA_DIR",d), patch.object(mod,"RU_ROOT_SHA256",certs(root)[0][1]), patch.object(mod,"RU_SUB_SHA256",certs(sub)[0][1]):
-                trusted = mod.russian_context()
-            server = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-            # Deliberately omit the intermediate from the server chain.
-            server.load_cert_chain(str(d/"leaf.pem"),str(d/"leaf.key"))
-            def handshake(context, host):
-                ci,co,si,so = [ssl.MemoryBIO() for _ in range(4)]
-                client=context.wrap_bio(ci,co,server_hostname=host)
-                peer=server.wrap_bio(si,so,server_side=True)
-                done=[False,False]
-                for _ in range(20):
-                    for i,(obj,src,dst) in enumerate(((client,co,si),(peer,so,ci))):
-                        if not done[i]:
-                            try:
-                                obj.do_handshake()
-                                done[i]=True
-                            except ssl.SSLWantReadError:
-                                pass
-                        if src.pending:
-                            dst.write(src.read())
-                    if all(done):
-                        return
-                self.fail("handshake did not finish")
-            handshake(trusted,"seed.ru")
-            with self.assertRaises(ssl.SSLCertVerificationError):
-                handshake(trusted,"wrong.ru")
-            intermediate_only = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
-            intermediate_only.verify_flags &= ~getattr(ssl,"VERIFY_X509_PARTIAL_CHAIN",0)
-            intermediate_only.load_verify_locations(cafile=str(sub))
-            with self.assertRaises(ssl.SSLCertVerificationError):
-                handshake(intermediate_only,"seed.ru")
 
 
 if __name__ == "__main__":
