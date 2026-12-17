@@ -6,6 +6,40 @@ from audit_domain_parking import (alias_candidate, allowed_url, page_signals, pu
                                   source_candidate, source_rule_host, deprecated_icq_section, dns, probe)
 
 class ParkingAuditTest(unittest.TestCase):
+    def test_go_published_inventory_matches_legacy(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from audit_domain_parking import inventory, main
+        from locked_geosite_inputs import locked_cli
+        from test_build_geosite_srs import site
+
+        decoder = locked_cli()[1]
+        # Nonalphabetic wire order, mixed match types, shared hosts, IDN and compact roots.
+        fixture = (site("RU", [(2, "ru", b""), (2, "example.org", b""),
+                               (3, "example.org", b""), (3, "bücher.example", b"")])
+                   + site("BLOCK", [(3, "example.org", b"")])
+                   + b"".join(site(f"TEST-{i}", [(3, "example.org", b"")])
+                              for i in range(16)))
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            dat = root / "rolling.dat"
+            dat.write_bytes(fixture)
+            self.assertEqual(inventory(dat), inventory(dat, dat_decoder=decoder))
+            targets, skipped, cats = inventory(dat, dat_decoder=decoder)
+            self.assertEqual(len(cats), 18)
+            self.assertIn("xn--bcher-kva.example", targets)
+            self.assertTrue(any(row["domain"] == "ru" for row in skipped))
+            self.assertEqual(sum(r["source"] == "release" for r in targets["example.org"]), 19)
+            for bad, binary in ((fixture[:-1], decoder), (fixture, root / "missing")):
+                dat.write_bytes(bad)
+                output = root / "no-output"
+                with patch("sys.argv", ["audit", str(dat), str(output), "--dat-decoder", str(binary)]), \
+                     patch("audit_domain_parking.probe") as probe:
+                    with self.assertRaises((ValueError, OSError)):
+                        main()
+                    probe.assert_not_called()
+                    self.assertFalse(output.exists())
+
     def test_unicode_and_aliases(self):
         self.assertEqual(unicode_host("xn--80aqcf7a6do.com"), "айсикью.com")
         self.assertTrue(alias_candidate("api.icq.com"))

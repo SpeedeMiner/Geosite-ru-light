@@ -27,7 +27,11 @@ jobs:
           cache-dependency-path: go.sum
       - name: Read lock revision
         id: lock
-        run: echo "ref=$(python3 tools/locked_geosite_inputs.py ref)" >> "$GITHUB_OUTPUT"
+        run: |
+          set -euo pipefail
+          go build -mod=readonly -o "$RUNNER_TEMP/parking-delta" ./tools/geosite-delta
+          ref="$(GEOSITE_INPUT_DELTA="$RUNNER_TEMP/parking-delta" python3 tools/locked_geosite_inputs.py ref)"
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: v2fly/domain-list-community
@@ -37,8 +41,8 @@ jobs:
       - name: Materialize and verify locked sources
         run: |
           set -euo pipefail
-          PYTHONPATH=tools python3 -c 'from locked_geosite_inputs import read_lock,verify_tree,materialize,offline_sources; from geosite_input_archive import verify_data_tree; from pathlib import Path; lock=read_lock(); verify_tree(lock); verify_data_tree(lock,Path("domain-list-community")); materialize(lock,offline_sources(lock))'
-          CATEGORY_FILE=audit-selected.txt HYDRA_APPEND_FILE=audit-hydra.txt python3 tools/build_ru_category_manifest.py
+          GEOSITE_INPUT_DELTA="$RUNNER_TEMP/parking-delta" PYTHONPATH=tools python3 -c 'from locked_geosite_inputs import read_lock,verify_tree,materialize,offline_sources; from geosite_input_archive import verify_data_tree; from pathlib import Path; lock=read_lock(); verify_tree(lock); verify_data_tree(lock,Path("domain-list-community")); materialize(lock,offline_sources(lock))'
+          GEOSITE_CATEGORY_DELTA="$RUNNER_TEMP/parking-delta" CATEGORY_FILE=audit-selected.txt HYDRA_APPEND_FILE=audit-hydra.txt python3 tools/build_ru_category_manifest.py
       - name: Fetch rolling DAT and immutable quarantine snapshot
         run: |
           set -euo pipefail
@@ -53,8 +57,8 @@ jobs:
       - name: Test and audit all explicit published hosts and state
         run: |
           set -euo pipefail
-          python3 -m unittest discover -s tools -p test_audit_domain_parking.py
-          python3 tools/audit_domain_parking.py audit-release.dat parking-evidence --state audit-state.json --locked-sources
+          GEOSITE_INPUT_DELTA="$RUNNER_TEMP/parking-delta" python3 -m unittest discover -s tools -p test_audit_domain_parking.py
+          python3 tools/audit_domain_parking.py audit-release.dat parking-evidence --state audit-state.json --locked-sources --dat-decoder "$RUNNER_TEMP/parking-delta"
           cat parking-evidence/report.md >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         if: always()

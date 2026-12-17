@@ -358,13 +358,15 @@ def add_rule(targets, skipped, name, category, kind, source):
         targets[host].append(ref)
 
 
-def inventory(dat, state=None):
-    cats = parse_dat(dat)
+def inventory(dat, state=None, *, dat_decoder=None):
+    cats = parse_dat(dat, go_binary=dat_decoder)
     if len(cats) != 18 or {"KZ", "BY", "RU-BLOCKED"} & cats.keys():
         raise ValueError("published category invariant violated")
     targets, skipped = defaultdict(list), []
-    for cat, rules in cats.items():
-        for field, hosts in rules.items():
+    # Decoder JSON maps have no wire order. Keep evidence ordering stable
+    # across both readers without changing any typed rule references.
+    for cat, rules in sorted(cats.items()):
+        for field, hosts in sorted(rules.items()):
             for host in hosts:
                 add_rule(targets, skipped, host, cat,
                          "domain" if field == "domain_suffix" else "full", "release")
@@ -485,10 +487,13 @@ def main():
     p.add_argument("dat", type=Path)
     p.add_argument("output", type=Path)
     p.add_argument("--state", type=Path)
+    p.add_argument("--dat-decoder", type=Path)
     p.add_argument("--workers", type=int, default=48, choices=range(1, 65))
     p.add_argument("--locked-sources", action="store_true")
     args = p.parse_args()
-    targets, skipped, cats = inventory(args.dat, args.state)
+    targets, skipped, cats = inventory(
+        args.dat, args.state,
+        dat_decoder=args.dat_decoder.resolve() if args.dat_decoder is not None else None)
     args.output.mkdir(parents=True, exist_ok=True)
     hits = []
     if args.locked_sources:
@@ -551,7 +556,7 @@ def main():
                 stream.flush()
                 print("AUDITED", sum(counts.values()), "/", len(names), flush=True)
     summary = {"published_sha256": sha256(args.dat.read_bytes()).hexdigest(),
-               "categories": {cat: sum(map(len, rules.values())) for cat, rules in cats.items()},
+               "categories": {cat: sum(map(len, rules.values())) for cat, rules in sorted(cats.items())},
                "targets": len(names), "probed": sum(counts.values()), "statuses": dict(counts),
                "skipped": skipped, "source_matches": len(hits),
                "state_included": bool(args.state), "automatic_removals": 0,
