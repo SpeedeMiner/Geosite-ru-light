@@ -319,6 +319,14 @@ cp "$5" "$4"
         bundle = output / "validated-bundle"
         self.assertEqual({p.name: p.read_bytes() for p in bundle.iterdir()},
                          dict(original, **{"release-bundle.sha256sum": seal}))
+        # Ordinary build and promotion must share the exact ordered seal.
+        result = subprocess.check_output([self.delta, "delivery", "seal", root], text=True)
+        self.assertEqual(result, f"candidate_sha={expected}\nmanifest_sha={sha256(seal).hexdigest()}\n")
+        self.assertEqual((root / "release-bundle.sha256sum").read_bytes(), seal)
+        with self.assertRaises(subprocess.CalledProcessError):
+            seal_bundle(root, output, expected)
+        self.assertEqual({p.name: p.read_bytes() for p in bundle.iterdir()},
+                         dict(original, **{"release-bundle.sha256sum": seal}))
         for fmt in ("srs", "mrs"):
             with self.subTest(format=fmt):
                 name = f"geosite_RU.{fmt}"
@@ -329,6 +337,14 @@ cp "$5" "$4"
                     seal_bundle(root, rejected, expected)
                 self.assertFalse((rejected / "validated-bundle").exists())
                 (root / name).write_bytes(original[name])
+        invalid = self.root / "rejected-core"
+        invalid.mkdir()
+        core = root / "geosite_RU_categories.txt"
+        core.unlink()
+        core.symlink_to(bundle / core.name)
+        with self.assertRaises(subprocess.CalledProcessError):
+            seal_bundle(root, invalid, expected)
+        self.assertFalse((invalid / "validated-bundle").exists())
 
     def test_roundtrip_checksum_and_unexpected_assets(self):
         self.build_fixture()

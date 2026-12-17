@@ -20,8 +20,10 @@ func datAssertions(dat, assertions string) error {
 	return checkFormatAssertions(assertions, categories["RU"], "DAT")
 }
 
+var publishedCategoryNames = strings.Fields("RU BLOCK APPLE EPICGAMES ESCAPEFROMTARKOV FACEIT GITHUB GOOGLE-DEEPMIND GOOGLE-PLAY MICROSOFT PINTEREST RIOT STEAM TELEGRAM TWITCH TWITCH-ADS WIN-SPY YOUTUBE")
+
 func checkPublishedCategories(categories map[string]rules) error {
-	expected := strings.Fields("RU BLOCK APPLE EPICGAMES ESCAPEFROMTARKOV FACEIT GITHUB GOOGLE-DEEPMIND GOOGLE-PLAY MICROSOFT PINTEREST RIOT STEAM TELEGRAM TWITCH TWITCH-ADS WIN-SPY YOUTUBE")
+	expected := publishedCategoryNames
 	if len(categories) != len(expected) {
 		return fmt.Errorf("published category contract changed")
 	}

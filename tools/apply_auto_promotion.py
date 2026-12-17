@@ -12,7 +12,6 @@ import os
 from pathlib import Path
 import re
 import subprocess
-import shutil
 import tempfile
 
 from augment_weekly_vpn_plan import snapshot, excluded_names, read_reviews, forbidden, traffic_candidates
@@ -406,31 +405,11 @@ def validate_build(root,rolling,floor,manifest,*,require_durable=False):
     return sha256((root/"geosite_RU.dat").read_bytes()).hexdigest()
 
 def seal_bundle(root,output,expected):
-    """Preserve exact validated bytes, with the same order as normal publish."""
-    from verify_geosite_distribution import manifest
-    dat=root/"geosite_RU.dat"
-    if sha256(dat.read_bytes()).hexdigest()!=expected:
-        raise ValueError("validated DAT changed before sealing")
-    (root/"geosite_RU.dat.sha256sum").write_text(expected+"  geosite_RU.dat\n")
-    names=["geosite_RU.dat","geosite_RU.dat.sha256sum","geosite_RU_categories.txt",
-           "geosite_RU_hydra_appended_categories.txt","geosite_RU_new_sources.txt"]
-    for fmt in ("srs","mrs"):
-        names+=subprocess.check_output(["./.promotion-delta","format-verify-assets","--format",fmt,
-                                        "--dat","geosite_RU.dat"],cwd=root,text=True,timeout=30).splitlines()
-    bundle=output/"validated-bundle"
-    bundle.mkdir()
-    for name in names:
-        if not re.fullmatch(r"geosite_[A-Za-z0-9_.-]+",name):
-            raise ValueError("unexpected bundle asset")
-        src=root/name
-        if not src.is_file() or src.is_symlink() or not src.stat().st_size:
-            raise ValueError("missing or invalid bundle asset "+name)
-        shutil.copyfile(src,bundle/name)
-    seal=bundle/"release-bundle.sha256sum"
-    seal.write_text("".join(sha256((bundle/name).read_bytes()).hexdigest()+"  "+name+"\n" for name in names))
-    checksum=sha256(seal.read_bytes()).hexdigest()
-    manifest(seal,checksum)
-    return checksum
+    """Seal exact validated bytes using the trusted worktree's compiled delta."""
+    return subprocess.check_output(["./.promotion-delta", "delivery", "stage",
+                                    ".", str(output.resolve()), expected],
+                                   cwd=root, text=True, timeout=60).strip()
+
 
 def publish_validated(work,output,receipt,commit):
     """GITHUB_TOKEN pushes do not trigger push workflows. Publish here."""
