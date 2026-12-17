@@ -237,6 +237,8 @@ func journalReleaseRequest(mode string, q map[string]any) (any, error) {
 	switch mode {
 	case "remote-ref", "remote-fetch", "remote-phase", "remote-observe", "remote-prepare", "remote-apply", "remote-complete":
 		return journalRemoteRequest(mode, q, journalGitCommand)
+	case "evidence-plan", "evidence-cycle", "evidence-streak", "evidence-reasons", "evidence-eligibility", "evidence-legacy":
+		return journalAdmissionRequest(mode, q), nil
 	case "receipt-history":
 		return journalReceiptHistory(q)
 	case "receipt-target":

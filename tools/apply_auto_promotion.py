@@ -6,7 +6,6 @@ Default is dry-run. The state branch is data, never executable code.
 import argparse
 from datetime import date, datetime, timedelta, timezone
 from hashlib import sha256
-from ipaddress import ip_address
 import json
 import os
 from pathlib import Path
@@ -17,10 +16,9 @@ import tempfile
 from augment_weekly_vpn_plan import snapshot, excluded_names, read_reviews, forbidden, traffic_candidates
 from build_geosite_srs import parse_dat
 from check_domain_registration import registrable
-from domain_verification_state import validate, published, public, verified_cycle, streak, reason_set
+from domain_verification_state import validate, public, _row_ips
 from persist_domain_verification import git,remote_sha,REF,STATE,BOT,load_state,write_state_commit
 from routing_assertions import matches,load,CATEGORIES
-from weekly_vpn_classify import SUCCESS,FAILURE,PROHIBITED,DEGRADED
 import promotion_transaction_journal as journal
 from retired_domains import (read as read_retirement_registry, PATH as RETIREMENT_PATH,
     validate as validate_retirement_registry, unique_pairs, restored as restore_registry_entry, retired_again)
@@ -47,20 +45,18 @@ def canonical(data):
 def digest(data):
     return sha256(canonical(data)).hexdigest()
 
-def registration_proof(host,row,week,*,daily=False):
-    reg=row.get("registration") or {}
-    if (row.get("registration_pending") or row.get("registration_checked_cycle" if daily else "registration_checked_week")!=week or
-            reg.get("status")!="unregistered" or reg.get("registrable_domain")!=host):
-        return False
-    dns=reg.get("dns") or {}
-    answers=[x for x in dns.get("answers",[]) if x.get("aa") is True and x.get("parent_soa") is True
-             and x.get("rcode")=="NXDOMAIN" and public(x.get("ip")) and x.get("ns")]
-    if dns.get("status")!="absent" or len({a["ip"] for a in answers})<2 or len({a["ns"] for a in answers})<2:
-        return False
-    rdap=reg.get("rdap") or {}
-    whois=reg.get("whois") or {}
-    return ((rdap.get("status")=="absent" and rdap.get("http")==404 and str(rdap.get("url","")).startswith("https://"))
-            or (rdap.get("status")=="no_bootstrap" and whois.get("status")=="absent" and bool(whois.get("server"))))
+def evidence_plan(row, week, seeds, traffic, *, daily=False):
+    key = "success_receipts" if row["quarantine_status"] == "ready_for_promotion" else "failure_receipts"
+    try:
+        ips = set(_row_ips(row, key))
+        if key == "failure_receipts":
+            dns = (row.get("registration") or {}).get("dns") or {}
+            ips.update(a["ip"] for a in dns.get("answers", []) if isinstance(a, dict)
+                       and isinstance(a.get("ip"), str) and public(a["ip"]))
+    except (TypeError, AttributeError):
+        ips = set()
+    return journal.journal_release("evidence-plan", row=row, week=week, daily=daily,
+                                   seeds=sorted(seeds), traffic=sorted(traffic), public_ips=sorted(ips))
 
 def overlaps(root,categories,reviews,banned):
     for cat,rules in categories.items():
@@ -98,25 +94,19 @@ def plan(state,categories,reviews,banned,seeds,traffic,week,*,root_for=registrab
             holds.append({"host":host,"reason":"stale_cycle"});continue
         if forbidden(host,categories,reviews,banned):
             holds.append({"host":host,"reason":"policy_or_protected_conflict"});continue
+        evidence=evidence_plan(row,week,seeds,traffic,daily=daily)
+        if evidence["hold"]:
+            holds.append({"host":host,"reason":evidence["hold"]});continue
         if status=="ready_for_promotion":
-            if row.get("last_status") in PROHIBITED or row.get("last_status")==DEGRADED:
-                holds.append({"host":host,"reason":"prohibited_or_degraded_evidence"});continue
-            cycles=streak(row,"success_receipts",2,1 if daily else 7,SUCCESS,True,daily=daily)
-            if row["consecutive_success_cycles"]<2 or row["last_status"] not in SUCCESS or published(row) or not cycles:
-                holds.append({"host":host,"reason":"missing_two_verified_success_receipts"});continue
-            reasons=reason_set(host,cycles[0],row["source"],seeds,traffic)&reason_set(host,cycles[1],row["source"],seeds,traffic)
-            if not reasons:
-                holds.append({"host":host,"reason":"no_consistent_DIRECT_reason"});continue
             if matches(host,categories["RU"]):
                 holds.append({"host":host,"reason":"already_covered_or_pending_reconciliation"});continue
-            adds.append({"host":host,"rule":"full:"+host,"reasons":sorted(reasons),
-                         "state_row_sha256":digest(row),"cycles":cycles})
+            adds.append({"host":host,"rule":"full:"+host,"reasons":evidence["reasons"],
+                         "state_row_sha256":digest(row),"cycles":row["success_receipts"]})
         else:
-            cycles=streak(row,"failure_receipts",4 if daily else 3,9 if daily else 63,FAILURE,False,daily=daily)
             kind=row["rule_type"]
-            if (not published(row) or row["consecutive_failure_cycles"]<3 or
-                    row["last_status"]!="UNREGISTERED" or not cycles or root_for(host)!=host or not registration_proof(host,row,week,daily=daily)):
+            if root_for(host)!=host:
                 holds.append({"host":host,"reason":"missing_three_cycles_or_registry_proof"});continue
+            cycles=row["failure_receipts"]
             if ((kind=="full:" and host not in full) or (kind=="domain:" and host not in roots) or
                     any(x!=host and x.endswith("."+host) for x in full|roots) or
                     any(host==x or (kind=="domain:" and x.endswith("."+host)) for x in golden)):

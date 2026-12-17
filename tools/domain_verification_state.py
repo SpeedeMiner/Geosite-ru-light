@@ -51,70 +51,47 @@ def public(value):
     except (ValueError,TypeError):
         return False
 
+def _receipt_ips(cycles):
+    # Keep the interpreter's public-address policy independent of State claims.
+    return {ip for cycle in cycles if isinstance(cycle, dict)
+            for a in (cycle.get("asns") or {}).values() if isinstance(a, dict)
+            for ip in (a.get("exit_ip"), a.get("ip")) if isinstance(ip, str) and public(ip)}
+
+
+def _admission(mode, **request):
+    from promotion_transaction_journal import journal_release
+    return journal_release("evidence-" + mode, **request)
+
+
+def _row_ips(row, key="success_receipts"):
+    cycles = row.get(key)
+    return sorted(_receipt_ips(cycles)) if isinstance(cycles, list) else []
+
+
 def verified_cycle(cycle, allowed, positive):
-    if (not isinstance(cycle,dict) or cycle.get("early_rehearsal") is True or cycle.get("verdict") not in allowed
-            or not str(cycle.get("run_id","")).isdecimal()
-            or not OID.fullmatch(str(cycle.get("source_sha","")))):
+    if not isinstance(cycle, dict):
         return False
-    asns=cycle.get("asns")
-    if not isinstance(asns,dict) or len(asns)<2:
-        return False
-    if any(not str(a).isdecimal() or int(a)<=0 or not isinstance(x,dict) for a,x in asns.items()):
-        return False
-    if len({int(a) for a in asns})!=len(asns):
-        return False
-    if len({x.get("exit_ip") for x in asns.values()})<2:
-        return False
-    return all(x.get("verdict")==cycle["verdict"] and public(x.get("exit_ip"))
-               and SHA.fullmatch(str(x.get("sha256",""))) and
-               (not positive or (x.get("dns") is True and x.get("tls") is True and public(x.get("ip"))))
-               for x in asns.values())
-
-def streak(row,key,count,interval,allowed,positive,*,daily=False):
-    cycles=row.get(key,[])
-    if not isinstance(cycles,list) or len(cycles)!=count or not all(verified_cycle(x,allowed,positive) for x in cycles):
-        return None
     try:
-        field="cycle_key" if daily else "week_key"
-        weeks=[date.fromisoformat(x[field]) for x in cycles]
-        if daily:
-            times=[utc_time(x["checked_at"]) for x in cycles]
-            if any(t.date()!=d for t,d in zip(times,weeks)) or any(b-a<timedelta(hours=20) for a,b in zip(times,times[1:])):
-                return None
-            if interval==9 and times[-1]-times[0]<timedelta(days=27):
-                return None
-    except (KeyError,ValueError,TypeError,AttributeError):
-        return None
-    if ((not daily and any(w.weekday()!=0 for w in weeks)) or
-            any(b-a!=timedelta(days=interval) for a,b in zip(weeks,weeks[1:])) or
-            len({x["run_id"] for x in cycles})!=count or
-            cycles[-1][field]!=row.get("cycle_key" if daily else "last_week_key") or
-            str(cycles[-1]["run_id"])!=str(row["last_run_id"]) or
-            set(map(str,row["last_asns"]))!=set(cycles[-1]["asns"])):
-        return None
-    return cycles
+        ips = sorted(_receipt_ips([cycle]))
+    except (TypeError, AttributeError):
+        return False
+    return _admission("cycle", cycle=cycle, allowed=sorted(allowed), positive=positive, public_ips=ips)
 
-def reason_set(host,cycle,source,seeds,traffic):
-    reasons=set(cycle.get("reasons",[]))
-    allowed=set()
-    core=cycle.get("core_snapshot")
-    if ("ru_asn_ip" in reasons and isinstance(core,dict) and
-            core.get("repository")=="SpeedeMiner/Geoip-ru-server" and
-            all(a.get("ru_core") is True for a in cycle["asns"].values())):
-        asset=core.get("assets",{}).get("geoip_RU_company_asn_core_bgp_prefixes.txt",{})
-        if SHA.fullmatch(str(asset.get("sha256",""))):
-            allowed.add("ru_asn_ip")
-    research=cycle.get("research") or {}
-    if ("corporate_san_or_seed" in reasons and source=="corporate_audit" and
-            set(research.get("seeds",[]))&seeds and
-            set(research.get("signals",[]))&{"TLS_SAN","CT_SAN"}):
-        allowed.add("corporate_san_or_seed")
-    if "trusted_external_ru_feed" in reasons and source=="external_candidate":
-        allowed.add("trusted_external_ru_feed")
-    if "direct_traffic_candidate" in reasons and host in traffic:
-        allowed.add("direct_traffic_candidate")
-    return allowed
 
+def streak(row, key, count, interval, allowed, positive, *, daily=False):
+    try:
+        ips = _row_ips(row, key)
+    except (TypeError, AttributeError):
+        return None
+    if _admission("streak", row=row, key=key, count=count, interval=interval,
+                  allowed=sorted(allowed), positive=positive, daily=daily, public_ips=ips):
+        return row[key]
+    return None
+
+
+def reason_set(host, cycle, source, seeds, traffic):
+    return set(_admission("reasons", host=host, cycle=cycle, source=source,
+                          seeds=sorted(seeds), traffic=sorted(traffic)) or [])
 
 
 def published(row):
@@ -124,56 +101,37 @@ def registration_key(row):
     return "registration_pending" if published(row) else "candidate_registration_pending"
 
 def promotion_eligibility(row, *, seeds=None, traffic=None):
-    """State and auto-promotion share exact receipt and reason predicates."""
-    receipts=row.get("success_receipts",[])
-    if published(row) or row.get("consecutive_success_cycles",0)<2 or not row.get("cycle_key"):
-        return "missing_verified_success_receipts"
-    if not isinstance(receipts,list) or len(receipts)!=2:
-        return "missing_verified_success_receipts"
+    """State and auto-promotion share native receipt and reason predicates."""
     try:
-        if not set(receipts[0].get("reasons",[])) & set(receipts[1].get("reasons",[])) & ALLOWED_DIRECT_REASONS:
-            return "verified_no_direct_reason"
-        cycles=streak(row,"success_receipts",2,1,SUCCESS,True,daily=True)
-        if not cycles:
-            return "missing_verified_success_receipts"
-        host=row["domain"]
-        allowed=[]
-        for c in cycles:
-            # In production persist supplies the current checked-in policy.
-            # Injected unit callbacks may rely on the trusted plan receipt.
-            known_seeds=set((c.get("research") or {}).get("seeds",[])) if seeds is None else seeds
-            known_traffic={host} if traffic is None else traffic
-            allowed.append(reason_set(host,c,row["source"],known_seeds,known_traffic))
-        if not allowed[0]&allowed[1]:
-            return "verified_no_direct_reason"
-    except (KeyError,TypeError,ValueError,AttributeError,IndexError):
+        ips = _row_ips(row)
+    except (TypeError, AttributeError):
         return "missing_verified_success_receipts"
-    return None
+    return _admission("eligibility", row=row, public_ips=ips,
+                      seeds=None if seeds is None else sorted(seeds),
+                      traffic=None if traffic is None else sorted(traffic)) or None
+
 
 def reclassify_legacy(row, *, seeds=None, traffic=None):
-    # validate() intentionally accepts historic schema 1/2 rows. Only a
-    # trusted subsequent update changes their status, never a read/dry-run.
-    if row["quarantine_status"] in ("promoted","excluded","evicted"):
+    # Only a trusted subsequent update calls this, never a read/dry-run.
+    # Avoid spawning a native process for rows with no migration work.
+    status = row["quarantine_status"]
+    if status in ("promoted", "excluded", "evicted") or not (
+            (status == "ready_for_promotion" and row.get("cycle_key")) or
+            (not published(row) and (row.get("registration_pending") is True or
+                                     status == "ready_for_unregistered_exclusion"))):
         return False
-    before=dict(row)
-    if row["quarantine_status"]=="ready_for_promotion" and row.get("cycle_key"):
-        reason=promotion_eligibility(row,seeds=seeds,traffic=traffic)
-        if reason:
-            row.update(quarantine_status="active",eligibility_reason=reason)
-    if not published(row):
-        # Keep historical false flags byte-for-byte: only a queued legacy
-        # candidate needs migration. False never authorizes registration.
-        if row.get("registration_pending") is True:
-            row.pop("registration_pending")
-            row["candidate_registration_pending"]=True
-        if row["quarantine_status"]=="ready_for_unregistered_exclusion":
-            if row.get("last_status")=="UNREGISTERED" and (row.get("registration") or {}).get("status")=="unregistered":
-                row.update(quarantine_status="evicted",eligibility_reason="unregistered_candidate",
-                           candidate_registration_pending=False)
-            else:
-                row.update(quarantine_status="quarantined",candidate_registration_pending=row["consecutive_failure_cycles"]>=3)
-            row.pop("registration_retry",None)
-    return before!=row
+    try:
+        ips = _row_ips(row)
+    except (TypeError, AttributeError):
+        ips = []
+    updated = _admission("legacy", row=row, public_ips=ips,
+                         seeds=None if seeds is None else sorted(seeds),
+                         traffic=None if traffic is None else sorted(traffic))
+    if updated == row:
+        return False
+    row.clear()
+    row.update(updated)
+    return True
 
 def empty():
     return {"schema_version":1,"domains":{}}

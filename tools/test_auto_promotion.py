@@ -85,6 +85,33 @@ class PromotionTest(unittest.TestCase):
         s=state(*(f"host{i}.example.net" for i in range(51)))
         self.assertTrue(proposal(s)["blocked_by_cap"])
         self.assertEqual(proposal(s)["suffix_proposals"][0]["rule"],"domain:example.net")
+    def test_native_admission_uses_current_policy_and_independent_ip_classification(self):
+        from copy import deepcopy
+        from domain_verification_state import promotion_eligibility, verified_cycle
+        host = "api.example.net"
+        saved = daily_state(host)
+        row = saved["domains"][host]
+        for c in row["success_receipts"]:
+            c["reasons"] = ["corporate_san_or_seed"]
+            c["research"] = {"seeds": ["seed.example.net"], "signals": ["CT_SAN"]}
+        row["source"] = "corporate_audit"
+        def propose(s, seeds):
+            return plan(s, categories(), {}, set(), seeds, {}, WEEK.isoformat(), daily=True,
+                        root_for=lambda h: h)
+        self.assertEqual(promotion_eligibility(row, seeds=set(), traffic={}), "verified_no_direct_reason")
+        self.assertFalse(propose(saved, set())["promotions"])
+        self.assertEqual(len(propose(saved, {"seed.example.net"})["promotions"]), 1)
+        for ip in ("10.0.0.1", "100.64.0.1", "ff02::1", "2001:db8::1"):
+            bad = deepcopy(saved)
+            receipt = bad["domains"][host]["success_receipts"][-1]
+            receipt["asns"]["2"]["ip"] = ip
+            receipt["public_ips"] = [ip]  # Stored evidence cannot supply trusted address policy.
+            self.assertFalse(verified_cycle(receipt, {"ALIVE_RU"}, True))
+            self.assertFalse(propose(bad, {"seed.example.net"})["promotions"])
+        good = deepcopy(saved)
+        good["domains"][host]["success_receipts"][-1]["asns"]["2"]["ip"] = "2606:4700:4700::1111"
+        self.assertEqual(len(propose(good, {"seed.example.net"})["promotions"]), 1)
+
     def test_registry_exclusion_needs_all_proof(self):
         h="expired-example.net";s=state(h);r=s["domains"][h];c=categories();c["RU"]["domain"]=[h]
         cycles=[cycle(i,False,63) for i in range(3)]
