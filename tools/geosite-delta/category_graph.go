@@ -1,11 +1,13 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -179,7 +181,88 @@ func categoryDynamicRoots(data string) ([]string, error) {
 	return roots, nil
 }
 
+// ASCII names need only the legacy strip/lower, label-size and final
+// grammar checks. Non-ASCII names still use Python's IDNA 2003 codec:
+// IDNA 2008/UTS #46 is not an equivalent replacement (e.g. sharp s).
+func normalizeCategorySuffixes(tokens []string, python string) ([]string, error) {
+	var normalized, unicodeTokens []string
+	for _, token := range tokens {
+		ascii := true
+		for i := 0; i < len(token); i++ {
+			if token[i] >= utf8.RuneSelf {
+				ascii = false
+				break
+			}
+		}
+		if !ascii {
+			unicodeTokens = append(unicodeTokens, token)
+			continue
+		}
+		token = strings.ToLower(strings.Trim(token, "."))
+		if !manifestDomain.MatchString(token) {
+			continue
+		}
+		valid := true
+		for _, label := range strings.Split(token, ".") {
+			if len(label) > 63 {
+				valid = false
+				break
+			}
+		}
+		if valid {
+			normalized = append(normalized, token)
+		}
+	}
+	if len(unicodeTokens) == 0 {
+		return normalized, nil
+	}
+	// Preserve the exact legacy Unicode mapping, including rejection of
+	// invalid tokens. A failed interpreter is fatal, not a partial manifest.
+	const codec = `import json, sys
+normalized = []
+for token in json.load(sys.stdin):
+    try:
+        normalized.append(token.strip(".").lower().encode("idna").decode("ascii"))
+    except UnicodeError:
+        continue
+json.dump(normalized, sys.stdout)
+`
+	raw, err := json.Marshal(unicodeTokens)
+	if err != nil {
+		return nil, err
+	}
+	cmd := exec.Command(python, "-c", codec)
+	cmd.Stdin = bytes.NewReader(raw)
+	out, err := cmd.Output()
+	if err != nil {
+		return nil, fmt.Errorf("IDNA 2003 normalization: %w", err)
+	}
+	var extra []string
+	if err := json.Unmarshal(out, &extra); err != nil {
+		return nil, fmt.Errorf("IDNA 2003 normalization: %w", err)
+	}
+	return append(normalized, extra...), nil
+}
+
 func categoryGraphCommand(args []string) error {
+	if len(args) == 5 && args[0] == "generate" {
+		roots, err := categoryDynamicRoots(args[1])
+		if err != nil {
+			return err
+		}
+		graph, err := categoryManifest(args[1], roots)
+		if err != nil {
+			return err
+		}
+		if len(graph.Missing) == 0 {
+			graph.Suffixes, err = normalizeCategorySuffixes(graph.Suffixes, args[4])
+			if err != nil {
+				return err
+			}
+		}
+		return writeCategoryManifest(graph, args[2], args[3], "v2fly-corporate-extra-domains.txt", os.Stdout)
+	}
+
 	if len(args) == 2 && args[0] == "manifest-auto" {
 		roots, err := categoryDynamicRoots(args[1])
 		if err != nil {
