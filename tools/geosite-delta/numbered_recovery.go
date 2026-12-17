@@ -397,6 +397,10 @@ func numberedRecoveryCommand(args []string) error {
 	if len(args) > 0 {
 		a := args[1:]
 		switch args[0] {
+		case "rehearse-current-cas":
+			if len(a) == 3 {
+				return rehearseCurrentCAS(".", a[0], a[1], a[2], os.Environ(), promotionRun, os.Stdout)
+			}
 		case "replay-current":
 			if len(a) == 0 {
 				return numberedReplayCurrent(".", os.Stdout)
@@ -460,5 +464,5 @@ func numberedRecoveryCommand(args []string) error {
 			}
 		}
 	}
-	return fmt.Errorf("usage: geosite-delta numbered-recovery registry|read|stage|pins|selection|replay-current|replay-work|check|verify-receipt ...")
+	return fmt.Errorf("usage: geosite-delta numbered-recovery registry|read|stage|pins|selection|rehearse-current-cas|replay-current|replay-work|check|verify-receipt ...")
 }

@@ -354,55 +354,15 @@ def mark_applied(state,receipt,commit):
 def command(args,cwd,env,timeout=300):
     subprocess.run(args,cwd=cwd,env=env,check=True,timeout=timeout)
 
-def validation_test_env(env):
-    """Keep fixture tests independent of the production build/publication context."""
-    test_env = env.copy()
-    production_keys = {
-        "INPUT_FILE", "OUTPUT_FILE", "OUTPUT_SHA_FILE", "CATEGORY_FILE",
-        "HYDRA_APPEND_FILE", "NEW_SOURCES_REPORT_FILE", "RU_APPROVED_MANIFEST",
-        "RU_REVIEW_DECISIONS", "RU_SUPPRESSED_ROOTS_REPORT", "MIN_RU_RULES",
-        "W1ZARDZ_RU_DIRECT_URL", "KYORESUAS_RU_STANDARD_URL", "DAVOYAN_LEGACY_URL",
-        "FULL_WEEKLY_RUN", "WEEKLY_CYCLE_DATE", "PROMOTION_EVIDENCE_READY",
-        "AUTOPROMOTION_MODE", "AUTOPARKING_MODE", "LIVE_SOURCES_FRESH",
-        "CANDIDATE_SHA", "ROLLING_SHA", "BUNDLE_SHA", "RECOVERY_SHA",
-    }
-    for key in tuple(test_env):
-        if (key in production_keys or
-                key.startswith(("GEOSITE_", "NUMBERED_", "RELEASE_FLOOR_")) or
-                key.endswith(("_INPUT_FILE", "_GEOSITE_URL", "_GEOSITE_SHA_URL"))):
-            test_env.pop(key)
-    return test_env
-
-
 def validate_build(root,rolling,floor,manifest,*,require_durable=False):
-    env=dict(os.environ, GOWORK="off", GOTOOLCHAIN="local",
-             RU_APPROVED_MANIFEST=str(root/APPROVED),RU_SUPPRESSED_ROOTS_REPORT="geosite_RU_suppressed_roots.tsv",
-             GEOSITE_ROUTING_ASSERTIONS=str(root/"tests/routing_assertions.yaml"))
-    # Relative output paths belong to the isolated worktree, never the runner's
-    # production artifacts. Lock materialization uses the configured sources.
-    env["OUTPUT_FILE"]="geosite_RU.dat"
-    env["CATEGORY_FILE"]="geosite_RU_categories.txt"
-    env["HYDRA_APPEND_FILE"]="geosite_RU_hydra_appended_categories.txt"
-    env["NEW_SOURCES_REPORT_FILE"]="geosite_RU_new_sources.txt"
-    args=["./.promotion-delta","reviewed-tree","prepare-configured"]
+    # Compile from the exact candidate worktree, not the caller's checkout.
+    env=dict(os.environ, GOWORK="off", GOTOOLCHAIN="local")
+    command(["go","build","-o",".promotion-delta","./tools/geosite-delta"],root,env)
+    args=["./.promotion-delta","promotion-validation",str(rolling),str(floor),str(manifest)]
     if require_durable:
         args.append("--require-durable")
-    command(["go","build","-o",".promotion-delta","./tools/geosite-delta"],root,env)
-    command(args,root,env,600)
-    test_env = validation_test_env(env)
-    command(["python3","-m","unittest","discover","-s","tools","-p","test_*.py"],root,test_env)
-    command(["go","test","./..."],root,test_env)
-    command(["go","test","-mod=readonly","./..."],root/"tools/utls-probe",test_env)
-    command(["go","build","-o",".promotion-filter","./tools/ru-geosite-filter"],root,env)
-    command(["bash","tools/build_geosite_dat.sh","./.promotion-filter"],root,
-            dict(env, GEOSITE_CATEGORY_DELTA=str((root/".promotion-delta").resolve())))
-    command(["./.promotion-delta","release-check",str(rolling),str(floor),"geosite_RU.dat",
-             "promotion-semantic.md",APPROVED,"data/v11-external-domain-review.tsv"],root,env)
-    command(["./.promotion-delta","promotion-check",str(rolling),"geosite_RU.dat",str(manifest)],root,env)
-    command(["./.promotion-delta","dat-assertions","--dat","geosite_RU.dat"],root,env)
-    command(["bash","tools/build_geosite_srs.sh","--delta","./.promotion-delta","--dat","geosite_RU.dat"],root,env)
-    command(["bash","tools/build_geosite_mrs.sh","--delta","./.promotion-delta","--dat","geosite_RU.dat"],root,env)
-    return sha256((root/"geosite_RU.dat").read_bytes()).hexdigest()
+    return subprocess.check_output(args,cwd=root,env=env,text=True,timeout=3700).strip()
+
 
 def seal_bundle(root,output,expected):
     """Seal exact validated bytes using the trusted worktree's compiled delta."""

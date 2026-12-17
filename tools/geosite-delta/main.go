@@ -325,6 +325,13 @@ func reportExternalCandidates(input, path, reviewPath string, categories map[str
 	return nil
 }
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "promotion-validation" {
+		if err := promotionValidationCommand(os.Args[2:]); err != nil {
+			fmt.Fprintln(os.Stderr, "ERROR:", err)
+			os.Exit(1)
+		}
+		return
+	}
 	if len(os.Args) > 1 && os.Args[1] == "discovery-graph" {
 		if err := discoveryProducerCommand(os.Args[2:]); err != nil {
 			fmt.Fprintln(os.Stderr, "ERROR:", err)
