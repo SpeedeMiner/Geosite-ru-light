@@ -308,7 +308,7 @@ def workflow_identity(env=os.environ):
     return base,run,attempt,rolling_sha
 
 
-def load_bound_dossier(args,*,base,run,attempt,official_rolling_sha,event):
+def load_bound_dossier(args,*,base,run,attempt,official_rolling_sha,event,dat_decoder=None):
     """Shared read-only loader; production entrypoint checks actual main schedule."""
     from publicsuffix2 import PublicSuffixList
     from persist_domain_verification import bounded_batch
@@ -333,7 +333,7 @@ def load_bound_dossier(args,*,base,run,attempt,official_rolling_sha,event):
             or promotion["rolling_sha256"]!=sha256(rolling.read_bytes()).hexdigest()):
         raise ValueError("unbound maintenance input")
     validate_official_input(official,base,run,attempt,event,official_rolling_sha)
-    categories=parse_dat(rolling)
+    categories=parse_dat(rolling,go_binary=dat_decoder)
     if set(categories)!=CATEGORIES:
         raise ValueError("unexpected DAT category inventory")
     approved=approved_rules(Path("data/v11-approved-effective-ru.txt"))
@@ -362,12 +362,12 @@ def load_bound_dossier(args,*,base,run,attempt,official_rolling_sha,event):
     return out
 
 
-def load_dossier(args):
+def load_dossier(args,*,dat_decoder=None):
     if os.environ.get("GITHUB_EVENT_NAME")!="schedule" or os.environ.get("GITHUB_REF")!="refs/heads/main":
         raise ValueError("maintenance generation requires main schedule")
     base,run,attempt,rolling_sha=workflow_identity()
     return load_bound_dossier(args,base=base,run=run,attempt=attempt,
-                              official_rolling_sha=rolling_sha,event="schedule")
+                              official_rolling_sha=rolling_sha,event="schedule",dat_decoder=dat_decoder)
 
 
 @contextmanager
@@ -453,11 +453,12 @@ def main():
     generate=sub.add_parser("generate")
     for name in ("quarantine","promotion","official","output"):
         generate.add_argument(name,type=Path)
+    generate.add_argument("--dat-decoder",type=Path)
     send=sub.add_parser("publish")
     send.add_argument("report",type=Path)
     args=p.parse_args()
     if args.mode=="generate":
-        result=load_dossier(args)
+        result=load_dossier(args,dat_decoder=args.dat_decoder.resolve() if args.dat_decoder is not None else None)
         args.output.mkdir(parents=True,exist_ok=True)
         (args.output/"maintenance.json").write_text(json.dumps(result,sort_keys=True,indent=2)+"\n")
         (args.output/"maintenance.md").write_text(markdown(result))

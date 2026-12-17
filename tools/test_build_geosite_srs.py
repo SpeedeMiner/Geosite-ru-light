@@ -3,9 +3,45 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from build_geosite_srs import parse_dat
+import re
+from build_geosite_srs import fields, parse_dat
 
 CHECKSUM = "geosite_srs.sha256sum"
+CATEGORY = re.compile(r"[A-Z0-9]+(?:-[A-Z0-9]+)*")
+DOMAIN_FIELDS = {2: "domain_suffix", 3: "domain"}
+
+
+def legacy_parse_dat(dat):
+    """Independent pre-Go strict reader, retained only as a parity oracle."""
+    categories = {}
+    for _, site in fields(dat.read_bytes(), {1: 2}):
+        category = None
+        rules = {field: set() for field in DOMAIN_FIELDS.values()}
+        for number, value in fields(site, {1: 2, 2: 2}):
+            if number == 1:
+                if category is not None:
+                    raise ValueError("duplicate category name field")
+                category = value.decode("ascii")
+                continue
+            # Domain attributes and any fields that the DAT writer does not emit
+            # are rejected. In proto3 an omitted type is Plain (0), unsupported here.
+            row = list(fields(value, {1: 0, 2: 2}))
+            domain = dict(row)
+            field = DOMAIN_FIELDS.get(domain.get(1, 0))
+            host = domain.get(2, b"").decode("utf-8")
+            if len(domain) != len(row) or field is None or not host:
+                raise ValueError(f"invalid or unsupported GeoSite rule in {category}: {host!r}")
+            if host in rules[field]:
+                raise ValueError(f"duplicate {field} rule in {category}: {host!r}")
+            rules[field].add(host)
+        if category is None or not CATEGORY.fullmatch(category) or category in categories:
+            raise ValueError(f"invalid or duplicate GeoSite category: {category!r}")
+        if not any(rules.values()):
+            raise ValueError(f"empty GeoSite category: {category}")
+        categories[category] = {field: sorted(hosts) for field, hosts in rules.items() if hosts}
+    if not {"RU", "BLOCK"} <= categories.keys():
+        raise ValueError("GeoSite Light DAT must contain RU and BLOCK")
+    return categories
 
 
 def legacy_verify_assets(folder, names, fmt):
@@ -32,7 +68,7 @@ def legacy_verify_assets(folder, names, fmt):
 
 
 def legacy_verify(dat, folder, fmt):
-    names = [f"geosite_{category}.{fmt}" for category in sorted(parse_dat(dat))]
+    names = [f"geosite_{category}.{fmt}" for category in sorted(legacy_parse_dat(dat))]
     legacy_verify_assets(folder, names, fmt)
     return names + [f"geosite_{fmt}.sha256sum"]
 
@@ -139,7 +175,8 @@ cp "$5" "$4"
         for raw in (FIXTURE, IDN_FIXTURE, typed):
             with self.subTest(raw=raw):
                 self.dat.write_bytes(raw)
-                self.assertEqual(parse_dat(self.dat, go_binary=self.delta), parse_dat(self.dat))
+                self.assertEqual(parse_dat(self.dat, go_binary=self.delta), legacy_parse_dat(self.dat))
+                self.assertEqual(parse_dat(self.dat), legacy_parse_dat(self.dat))
         invalid = (
             b"", FIXTURE[:-1], FIXTURE + site("RU", [(3, "dup.example", b"")]),
             FIXTURE + site("OTHER", [(2, "dup.example", b""), (2, "dup.example", b"")]),
@@ -158,6 +195,8 @@ cp "$5" "$4"
         for raw in invalid:
             with self.subTest(raw=raw):
                 self.dat.write_bytes(raw)
+                with self.assertRaises(ValueError):
+                    legacy_parse_dat(self.dat)
                 for binary in (None, self.delta):
                     with self.assertRaises(ValueError):
                         parse_dat(self.dat, go_binary=binary)

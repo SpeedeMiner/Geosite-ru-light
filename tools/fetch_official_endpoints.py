@@ -428,9 +428,10 @@ def main():
     p.add_argument("rolling",type=Path)
     p.add_argument("cache",type=Path)
     p.add_argument("output",type=Path)
+    p.add_argument("--dat-decoder",type=Path)
     args=p.parse_args()
     sources=validate_registry(json.loads(Path("data/official-endpoint-sources.json").read_text()))
-    cats=parse_dat(args.rolling)
+    cats=parse_dat(args.rolling,go_binary=args.dat_decoder.resolve() if args.dat_decoder is not None else None)
     if set(cats)!=CATEGORIES:
         raise ValueError("unexpected rolling category inventory")
     banned=maintenance_exclusions()

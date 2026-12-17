@@ -1,17 +1,14 @@
 #!/usr/bin/env python3
-"""Compatibility format CLI and strict DAT reader for remaining Python consumers."""
+"""Compatibility format CLI, Go DAT inventory adapter and upstream wire helpers."""
 
 import argparse
 import json
 from pathlib import Path
-import re
 import subprocess
 import tempfile
 
 MAX_WORKERS = 4
 CHECKSUM = "geosite_srs.sha256sum"
-CATEGORY = re.compile(r"[A-Z0-9]+(?:-[A-Z0-9]+)*")
-DOMAIN_FIELDS = {2: "domain_suffix", 3: "domain"}  # RootDomain and Full
 
 
 def varint(data, offset):
@@ -47,41 +44,14 @@ def fields(data, schema):
 
 
 def parse_dat(dat, *, go_binary=None):
-    if go_binary is not None:
-        result = subprocess.run([go_binary, "dat-inventory", dat],
-                                text=True, capture_output=True, encoding="utf-8")
-        if result.returncode:
-            raise ValueError(result.stderr.strip())
-        return json.loads(result.stdout)
-    categories = {}
-    for _, site in fields(dat.read_bytes(), {1: 2}):
-        category = None
-        rules = {field: set() for field in DOMAIN_FIELDS.values()}
-        for number, value in fields(site, {1: 2, 2: 2}):
-            if number == 1:
-                if category is not None:
-                    raise ValueError("duplicate category name field")
-                category = value.decode("ascii")
-                continue
-            # Domain attributes and any fields that the DAT writer does not emit
-            # are rejected. In proto3 an omitted type is Plain (0), unsupported here.
-            row = list(fields(value, {1: 0, 2: 2}))
-            domain = dict(row)
-            field = DOMAIN_FIELDS.get(domain.get(1, 0))
-            host = domain.get(2, b"").decode("utf-8")
-            if len(domain) != len(row) or field is None or not host:
-                raise ValueError(f"invalid or unsupported GeoSite rule in {category}: {host!r}")
-            if host in rules[field]:
-                raise ValueError(f"duplicate {field} rule in {category}: {host!r}")
-            rules[field].add(host)
-        if category is None or not CATEGORY.fullmatch(category) or category in categories:
-            raise ValueError(f"invalid or duplicate GeoSite category: {category!r}")
-        if not any(rules.values()):
-            raise ValueError(f"empty GeoSite category: {category}")
-        categories[category] = {field: sorted(hosts) for field, hosts in rules.items() if hosts}
-    if not {"RU", "BLOCK"} <= categories.keys():
-        raise ValueError("GeoSite Light DAT must contain RU and BLOCK")
-    return categories
+    if go_binary is None:
+        from locked_geosite_inputs import locked_cli
+        go_binary = locked_cli()[1]
+    result = subprocess.run([go_binary, "dat-inventory", dat],
+                            text=True, capture_output=True, encoding="utf-8")
+    if result.returncode:
+        raise ValueError(result.stderr.strip())
+    return json.loads(result.stdout)
 
 
 def run_with_go(args, fmt):

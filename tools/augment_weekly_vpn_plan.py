@@ -389,6 +389,7 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("base",type=Path);p.add_argument("dat",type=Path);p.add_argument("output",type=Path)
     p.add_argument("--corporate",type=Path);p.add_argument("--official",type=Path)
+    p.add_argument("--dat-decoder",type=Path)
     p.add_argument("--fresh",action="store_true")
     p.add_argument("--pilot",action="store_true")
     p.add_argument("--calibration-pilot",action="store_true")
@@ -398,7 +399,7 @@ def main():
     for key,var in (("source_run","GITHUB_RUN_ID"),("source_sha","GITHUB_SHA"),("source_attempt","GITHUB_RUN_ATTEMPT")):
         if str(manifest.get(key))!=os.environ.get(var):
             raise ValueError("base plan provenance mismatch")
-    categories=parse_dat(a.dat)
+    categories=parse_dat(a.dat,go_binary=a.dat_decoder.resolve() if a.dat_decoder is not None else None)
     reviews=read_reviews(Path("data/v11-external-domain-review.tsv"))
     excluded=excluded_names()
     if manifest.get("event")!=os.environ.get("GITHUB_EVENT_NAME") or bool(manifest.get("full_weekly_run"))!=manual_full():

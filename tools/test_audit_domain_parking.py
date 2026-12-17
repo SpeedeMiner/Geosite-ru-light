@@ -11,7 +11,7 @@ class ParkingAuditTest(unittest.TestCase):
         from tempfile import TemporaryDirectory
         from audit_domain_parking import inventory, main
         from locked_geosite_inputs import locked_cli
-        from test_build_geosite_srs import site
+        from test_build_geosite_srs import site, legacy_parse_dat
 
         decoder = locked_cli()[1]
         # Nonalphabetic wire order, mixed match types, shared hosts, IDN and compact roots.
@@ -24,7 +24,9 @@ class ParkingAuditTest(unittest.TestCase):
             root = Path(tmp)
             dat = root / "rolling.dat"
             dat.write_bytes(fixture)
-            self.assertEqual(inventory(dat), inventory(dat, dat_decoder=decoder))
+            with patch("audit_domain_parking.parse_dat", side_effect=lambda path, **_: legacy_parse_dat(path)):
+                expected = inventory(dat)
+            self.assertEqual(expected, inventory(dat, dat_decoder=decoder))
             targets, skipped, cats = inventory(dat, dat_decoder=decoder)
             self.assertEqual(len(cats), 18)
             self.assertIn("xn--bcher-kva.example", targets)

@@ -5,7 +5,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 
-from build_geosite_srs import parse_dat
+from test_build_geosite_srs import legacy_parse_dat as parse_dat
 from routing_assertions import CATEGORIES
 from test_build_geosite_srs import site
 

@@ -257,7 +257,7 @@ class PromotionTest(unittest.TestCase):
         from apply_auto_promotion import execute
         from build_geosite_srs import parse_dat
         from locked_geosite_inputs import compiled_locked_cli
-        from test_build_geosite_srs import site
+        from test_build_geosite_srs import site, legacy_parse_dat
         fixture=b"".join(site(c, [(2 if c=="RU" else 3, "ru" if c=="RU" else "blocked.example", b"")])
                          for c in sorted(CATEGORIES))
         decoder=compiled_locked_cli()[1]
@@ -267,7 +267,7 @@ class PromotionTest(unittest.TestCase):
             rolling.write_bytes(fixture)
             registry=root/"registry.json"
             registry.touch()
-            expected=parse_dat(rolling)
+            expected=legacy_parse_dat(rolling)
             with patch.dict(os.environ,{"GITHUB_EVENT_NAME":"pull_request", "GITHUB_REF":"refs/heads/topic",
                                        "WEEKLY_CYCLE_DATE":WEEK.isoformat(), "AUTOPARKING_MODE":"shadow"}, clear=True), \
                  patch("apply_auto_promotion.snapshot",return_value=(state(),TIP)), \
@@ -285,8 +285,10 @@ class PromotionTest(unittest.TestCase):
                  patch("apply_auto_promotion.recovery_shadow_plan",return_value={"proposals":[],"holds":[],"authorization":False}) as recovery, \
                  patch("apply_auto_promotion.shadow_plan",return_value={"proposals":[],"holds":[],"authorization":False}) as retirement, \
                  patch("apply_auto_promotion.validate_build") as build:
+                reader.side_effect=lambda path, **_: legacy_parse_dat(path)
                 execute(rolling,rolling,root/"legacy")
                 reader.assert_called_once_with(rolling,go_binary=None)
+                reader.side_effect=None
                 reader.reset_mock()
                 execute(rolling,rolling,root/"go",dat_decoder=decoder)
                 reader.assert_called_once_with(rolling,go_binary=decoder)

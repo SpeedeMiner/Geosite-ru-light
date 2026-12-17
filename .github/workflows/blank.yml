@@ -1035,6 +1035,13 @@ jobs:
         with:
           persist-credentials: false
           ref: ${{ github.sha }}
+      - name: Setup Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+      - name: Compile strict DAT decoder
+        run: go build -mod=readonly -o "$RUNNER_TEMP/geosite-delta" ./tools/geosite-delta
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: geosite-maintenance-rolling-${{ github.run_attempt }}
@@ -1055,7 +1062,7 @@ jobs:
           set -euo pipefail
           [[ "$ROLLING_SHA" =~ ^[0-9a-f]{64}$ ]]
           printf '%s  %s\n' "$ROLLING_SHA" anchors/geosite-ru-released.dat | sha256sum -c --strict
-          python3 tools/fetch_official_endpoints.py anchors/geosite-ru-released.dat .official-endpoint-cache/state.json official-endpoints.json
+          python3 tools/fetch_official_endpoints.py anchors/geosite-ru-released.dat .official-endpoint-cache/state.json official-endpoints.json --dat-decoder "$RUNNER_TEMP/geosite-delta"
       - name: Upload endpoint research (not authorization)
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
@@ -1088,6 +1095,13 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
+      - name: Setup Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+      - name: Compile strict DAT decoder
+        run: go build -mod=readonly -o "$RUNNER_TEMP/geosite-delta" ./tools/geosite-delta
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: weekly-vpn-plan
@@ -1126,7 +1140,7 @@ jobs:
           if [[ ( "$GITHUB_EVENT_NAME" == schedule || "$FULL_WEEKLY_RUN" == true ) && "$LIVE_FRESH" == true ]]; then args+=(--fresh); fi
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then args+=(--pilot); fi
           echo "### VPN research plan" >> "$GITHUB_STEP_SUMMARY"
-          python3 tools/augment_weekly_vpn_plan.py base-plan candidate/geosite_RU.dat effective-plan --corporate corporate "${args[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
+          python3 tools/augment_weekly_vpn_plan.py base-plan candidate/geosite_RU.dat effective-plan --corporate corporate --dat-decoder "$RUNNER_TEMP/geosite-delta" "${args[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
           jq -r '"Planned targets: \(.targets|length); deferred: \(.deferred_candidates|length); pending research: \(.research_queue|length).", (if (.targets|length)==0 then "Measured: 0. No eligible targets in the effective plan; VPN shards and collector are skipped." else "Measurements pending; verified counts are reported by the collector." end)' effective-plan/manifest.json >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
@@ -1880,6 +1894,13 @@ jobs:
         with:
           persist-credentials: false
           ref: ${{ github.sha }}
+      - name: Setup Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+      - name: Compile strict DAT decoder
+        run: go build -mod=readonly -o "$RUNNER_TEMP/geosite-delta" ./tools/geosite-delta
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: geosite-maintenance-rolling-${{ github.run_attempt }}
@@ -1901,7 +1922,7 @@ jobs:
           python3 tools/weekly_vpn_toolkit.py verify-wheelhouse "$RUNNER_TEMP/vpn-kit"
           python3 -m venv "$RUNNER_TEMP/maintenance"
           "$RUNNER_TEMP/maintenance/bin/pip" --isolated install --no-index --find-links "$RUNNER_TEMP/vpn-kit/wheelhouse" --only-binary=:all: 'dnspython==2.7.0' 'publicsuffix2==2.20191221'
-          "$RUNNER_TEMP/maintenance/bin/python" tools/rehearse_maintenance_dossier.py anchors/geosite-ru-released.dat official/official-endpoints.json maintenance-rehearsal
+          "$RUNNER_TEMP/maintenance/bin/python" tools/rehearse_maintenance_dossier.py anchors/geosite-ru-released.dat official/official-endpoints.json maintenance-rehearsal --dat-decoder "$RUNNER_TEMP/geosite-delta"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: geosite-maintenance-rehearsal-${{ github.run_attempt }}
@@ -1923,6 +1944,13 @@ jobs:
         with:
           persist-credentials: false
           ref: ${{ github.sha }}
+      - name: Setup Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+      - name: Compile strict DAT decoder
+        run: go build -mod=readonly -o "$RUNNER_TEMP/geosite-delta" ./tools/geosite-delta
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: weekly-quarantine-report
@@ -1948,7 +1976,7 @@ jobs:
           python3 tools/weekly_vpn_toolkit.py verify-wheelhouse "$RUNNER_TEMP/vpn-kit"
           python3 -m venv "$RUNNER_TEMP/maintenance"
           "$RUNNER_TEMP/maintenance/bin/pip" --isolated install --no-index --find-links "$RUNNER_TEMP/vpn-kit/wheelhouse" --only-binary=:all: 'dnspython==2.7.0' 'publicsuffix2==2.20191221'
-          "$RUNNER_TEMP/maintenance/bin/python" tools/publish_maintenance_prs.py generate quarantine promotion official/official-endpoints.json maintenance-dossier
+          "$RUNNER_TEMP/maintenance/bin/python" tools/publish_maintenance_prs.py generate quarantine promotion official/official-endpoints.json maintenance-dossier --dat-decoder "$RUNNER_TEMP/geosite-delta"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: geosite-maintenance-dossier-${{ github.run_attempt }}
