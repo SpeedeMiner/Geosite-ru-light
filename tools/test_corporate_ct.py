@@ -28,18 +28,21 @@ class CTTest(unittest.TestCase):
     def test_http_errors_and_timeouts_retain_verified_san(self):
         import subprocess
         from unittest.mock import patch
-        from corporate_ct import query_ct
+        from corporate_ct import query_ct, CTUnavailable
         def probe(host,timeout):
             return [host,"san.example.net"],{},b""
         for failure in (429,502,503,"timeout","network"):
             with self.subTest(failure=failure):
-                if failure=="timeout":
-                    mock=patch("corporate_ct.subprocess.run",side_effect=subprocess.TimeoutExpired("curl",10))
-                elif failure=="network":
-                    mock=patch("corporate_ct.subprocess.run",return_value=subprocess.CompletedProcess([],28,b"\n000",b"timeout"))
-                else:
-                    mock=patch("corporate_ct.subprocess.run",return_value=subprocess.CompletedProcess([],22,("\n"+str(failure)).encode(),b"error"))
-                with mock:
+                from corporate_ct import _native
+                def call(operation, **request):
+                    if operation != "query":
+                        return _native(operation, **request)
+                    if failure == "timeout":
+                        raise subprocess.TimeoutExpired("corporate-ct", 10)
+                    if failure == "network":
+                        raise CTUnavailable("CT network failure")
+                    raise CTUnavailable("HTTP " + str(failure))
+                with patch("corporate_ct._native", side_effect=call):
                     rows,errors,success,total=discover([("X","seed.example.com")],[],{},1,10,0,
                                                       probe=probe,ct_query=query_ct,max_ct=6)
                 self.assertEqual(success,1)

@@ -19,6 +19,7 @@ go build -o "$tmp/fetch-geoip-corporate" ./tools/fetch-geoip-corporate
 cp "$tmp"/{core.txt,policy.tsv,company-asns.txt,company-manifest.tsv,company-prefixes.txt} .
 
 go build -o "$tmp/geosite-delta" ./tools/geosite-delta
+export GEOSITE_INPUT_DELTA="$tmp/geosite-delta"
 inventory=()
 inventory_complete=1
 : > "$tmp/research-inventory.txt"
