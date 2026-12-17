@@ -13,7 +13,7 @@ import subprocess
 from tempfile import TemporaryDirectory
 
 from persist_domain_verification import BOT, REF, STATE, git, remote_sha
-from verify_geosite_distribution import CDN, NAME, manifest, verify_distribution
+from verify_geosite_distribution import CDN, manifest, verify_distribution
 
 MAIN = "refs/heads/main"
 PREFIX = "refs/heads/automation/promotion-transactions/"
@@ -235,24 +235,17 @@ def validate_exact_transition(record,receipt,path):
                     "target main differs from receipted edits: "+name)
 
 
-def validate_descriptor(record):
-    fields = {"schema_version", "phase", "base_main", "base_state", "target_main", "target_state",
-              "bundle_sha256", "dat_sha256", "rolling_sha256", "floor_sha256", "receipt_sha256",
-              "cycle", "run_id", "run_attempt", "event"}
-    require(isinstance(record, dict) and type(record.get("schema_version")) is int
-            and record["schema_version"] in (1, 2), "invalid journal descriptor")
-    if record["schema_version"] == 2:
-        fields.add("release_baseline")
-    require(set(record) == fields and record["phase"] == "PREPARED", "invalid journal descriptor")
-    if record["schema_version"] == 2:
-        validate_baseline(record["release_baseline"], record["rolling_sha256"])
-    from datetime import date
-    require(date.fromisoformat(record["cycle"]).isoformat() == record["cycle"], "invalid cycle")
-    for key in ("run_id", "run_attempt"):
-        checked(re.compile(r"[1-9][0-9]*"), record[key])
-    require(record["event"] in ("schedule", "workflow_dispatch"), "invalid journal event")
-    validate_targets(record)
+def journal_release(mode, **request):
+    from locked_geosite_inputs import locked_cli
+    result = subprocess.run([locked_cli()[1], "journal-release", mode],
+                            input=canonical(request), capture_output=True, timeout=30)
+    require(result.returncode == 0, result.stderr.decode().strip())
+    return json.loads(result.stdout)
 
+
+def validate_descriptor(record):
+    journal_release("descriptor", record=record)
+    validate_targets(record)
 
 def bundle_bytes(directory, record):
     seal = bounded_file(directory / SEAL)
@@ -513,16 +506,7 @@ def delivery_snapshot(record, bundle, repo):
     entries = manifest(bundle / SEAL, record["bundle_sha256"])
     latest = json.loads(subprocess.check_output(
         ["gh", "api", "repos/" + repo + "/releases/latest"], text=True, timeout=30))
-    require(latest.get("tag_name") == "latest-optimized" and latest.get("draft") is False
-            and latest.get("prerelease") is False and type(latest.get("id")) is int
-            and latest["id"] > 0 and
-            "- Source commit: [" + chr(96) + record["target_main"] + chr(96) + "]" in latest.get("body", "")
-            and "- DAT SHA-256: " + chr(96) + record["dat_sha256"] + chr(96) in latest.get("body", ""),
-            "rolling metadata mismatch")
-    assets = latest["assets"]
-    require(isinstance(assets, list) and len(assets) == len(entries), "rolling asset set mismatch")
-    require({item["name"]: item["digest"] for item in assets} ==
-            {name: "sha256:" + sha for name, sha in entries.items()}, "rolling asset digest mismatch")
+    journal_release("snapshot", record=record, candidate=entries, metadata=latest)
     git("fetch", "--no-tags", "origin", RELEASE, remote=True)
     require(remote_sha(RELEASE) == raw_commit, "release branch moved")
     raw_entries = {name: sha for name, sha in entries.items() if CDN.fullmatch(name)}
@@ -604,47 +588,19 @@ def complete_active(transaction_id, bundle):
 
 
 def validate_baseline(baseline, rolling_sha):
-    require(isinstance(baseline, dict) and set(baseline) ==
-            {"release_id", "tag_commit", "release_commit", "assets"},
-            "invalid release baseline")
-    require(type(baseline["release_id"]) is int and baseline["release_id"] > 0,
-            "invalid release identity")
-    checked(OID, baseline["tag_commit"])
-    checked(OID, baseline["release_commit"])
-    assets = baseline["assets"]
-    require(isinstance(assets, dict) and 5 <= len(assets) <= 128 and all(
-        isinstance(n, str) and NAME.fullmatch(n) and isinstance(h, str) and SHA.fullmatch(h)
-        for n, h in assets.items()), "invalid baseline assets")
-    require(assets.get("geosite_RU.dat") == rolling_sha, "baseline DAT differs from rolling anchor")
-    require({"geosite_RU.dat.sha256sum", "geosite_RU_categories.txt",
-             "geosite_RU_hydra_appended_categories.txt", "geosite_RU_new_sources.txt"} <= set(assets),
-            "baseline core assets missing")
-
+    journal_release("baseline", baseline=baseline, rolling=rolling_sha)
 
 def release_metadata(repo):
     require(isinstance(repo, str) and re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo),
             "invalid repository")
     data = json.loads(subprocess.check_output(
         ["gh", "api", "repos/" + repo + "/releases/tags/latest-optimized"], text=True, timeout=30))
-    require(data.get("tag_name") == "latest-optimized" and data.get("draft") is False
-            and data.get("prerelease") is False and type(data.get("id")) is int
-            and data["id"] > 0, "invalid rolling release metadata")
+    journal_release("metadata", metadata=data)
     return data
 
 
 def asset_map(metadata):
-    rows = metadata["assets"]
-    require(isinstance(rows, list) and len(rows) <= 128, "invalid rolling asset list")
-    result = {}
-    for row in rows:
-        name, value = row["name"], row["digest"]
-        require(isinstance(name, str) and NAME.fullmatch(name) and name not in result,
-                "unknown or duplicate rolling asset")
-        require(isinstance(value, str) and re.fullmatch(r"sha256:[0-9a-f]{64}", value),
-                "unverified rolling asset digest")
-        result[name] = value[7:]
-    return result
-
+    return journal_release("assets", metadata=metadata)
 
 def raw_tree_matches(commit, entries):
     expected = {n: h for n, h in entries.items() if CDN.fullmatch(n)}
@@ -700,42 +656,16 @@ def restore_bundle(commit, transaction_id, destination):
 
 
 def classify_release(record, candidate, metadata, tag, raw):
-    """Read-only admission for old/new/missing assets; refuse third versions.
-
-    Missing names can be repaired later only in an authenticated recovery lane.
-    Assets with null digests (e.g. interrupted starter uploads) are NOT treated
-    as missing. A trusted operator must reconcile those separately.
-    """
-    require(record.get("schema_version") == 2, "recovery requires pinned release baseline")
+    """Native old/new/missing classification; independently verify exact raw Git tree."""
+    result = journal_release("classify", record=record, candidate=candidate,
+                             metadata=metadata, tag=tag, raw=raw)
     baseline = record["release_baseline"]
-    validate_baseline(baseline, record["rolling_sha256"])
-    require(metadata.get("id") == baseline["release_id"] and type(metadata.get("id")) is int,
-            "rolling release ID changed")
-    require(tag in (baseline["tag_commit"], record["target_main"]), "rolling tag conflict")
-    checked(OID, raw)
-    actual = asset_map(metadata)
-    old = baseline["assets"]
-    require(candidate.get("geosite_RU.dat") == record["dat_sha256"], "candidate DAT mismatch")
-    for name, sha in actual.items():
-        require(sha == old.get(name) or sha == candidate.get(name),
-                "third-version or unexpected rolling asset: " + name)
-    # Current publisher updates the release branch once before uploading any
-    # assets. A changed raw ref must be the direct descendant containing the
-    # complete exact candidate runtime files, not an arbitrary descendant.
     if raw != baseline["release_commit"]:
         parent_is(raw, baseline["release_commit"])
         raw_tree_matches(raw, candidate)
     else:
-        raw_tree_matches(raw, old)
-    missing = sorted(set(candidate) - set(actual))
-    replace = sorted(n for n, sha in candidate.items() if n in actual and actual[n] != sha)
-    obsolete = sorted(set(actual) - set(candidate))
-    require(all(CDN.fullmatch(n) and n.endswith((".srs", ".mrs")) for n in obsolete),
-            "unexpected obsolete non-ruleset asset")
-    return dict(missing=missing, replace=replace, obsolete=obsolete,
-                dat_missing="geosite_RU.dat" in missing,
-                release_id=baseline["release_id"], tag_commit=tag, release_commit=raw)
-
+        raw_tree_matches(raw, baseline["assets"])
+    return result
 
 def recovery_preflight(transaction_id, destination):
     """Read-only restoration/diagnosis of a committed active transaction."""
@@ -761,21 +691,9 @@ def recovery_preflight(transaction_id, destination):
 
 
 def origin_ready(record, candidate, metadata, snapshot):
-    """True only for an already delivered exact origin, not CDN convergence."""
-    if any(snapshot[key] for key in ("missing", "replace", "obsolete")):
-        return False
-    if snapshot["tag_commit"] != record["target_main"]:
-        return False
-    baseline = record["release_baseline"]
-    if snapshot["release_commit"] == baseline["release_commit"]:
-        # classify_release verified the old tree in this case, not the new one.
-        runtime = lambda entries: {n: h for n, h in entries.items() if CDN.fullmatch(n)}
-        if runtime(baseline["assets"]) != runtime(candidate):
-            return False
-    body = metadata.get("body") or ""
-    return ("- Source commit: [" + chr(96) + record["target_main"] + chr(96) + "]" in body
-            and "- DAT SHA-256: " + chr(96) + record["dat_sha256"] + chr(96) in body)
-
+    """Exact origin only, never CDN convergence or authority to publish."""
+    return journal_release("origin", record=record, candidate=candidate,
+                           metadata=metadata, snapshot=snapshot)
 
 def recovery_check(bundle, metadata_path=None, env=None):
     """Recheck the actual release snapshot used by the publisher."""
