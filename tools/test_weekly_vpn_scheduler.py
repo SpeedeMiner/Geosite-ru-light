@@ -1,6 +1,6 @@
 import unittest
 from datetime import date,timedelta
-from weekly_vpn_scheduler import backoff,validate_backoff,select_candidates,revived
+from weekly_vpn_scheduler import backoff,validate_backoff,select_candidates
 
 class SchedulerTests(unittest.TestCase):
     def test_backoff_and_suspension(self):
@@ -21,7 +21,25 @@ class SchedulerTests(unittest.TestCase):
             self.assertEqual(row["next_check_after"],(day+timedelta(days=days)).isoformat())
             self.assertNotIn("vpn_suspended",row)
             previous=row
-        self.assertTrue(revived({"last_status":"HTTPS_INVALID"},{"tls":True}))
+
+
+    def test_native_prescreen_counters_and_unknown(self):
+        import json
+        from unittest.mock import patch
+        from pipeline_telemetry import Counters,FIELDS,NOT
+        from weekly_vpn_scheduler import prescreen
+        counts=dict.fromkeys(FIELDS,0)
+        counts.update(dns=1,tcp=1,tls=1,http=1)
+        rows=[dict(host="good.vendor.net",health=dict(dns=True,tls=True,http=302),operation_counts=counts),
+              dict(host="slow.vendor.net",health=None,operation_counts=None)]
+        c=Counters()
+        with patch("discovery_cursor_artifact.native",return_value=json.dumps(rows).encode()) as native:
+            out=prescreen(["slow.vendor.net"],["good.vendor.net"],date(2026,12,17),counters=c,go_binary="/trusted/delta")
+        self.assertEqual(out,{"good.vendor.net":dict(dns=True,tls=True,http=302),"slow.vendor.net":{}})
+        self.assertEqual(c.snapshot(),dict.fromkeys(FIELDS,NOT))
+        self.assertEqual(native.call_args.args,("vpn-effective-plan","prescreen"))
+        self.assertEqual(native.call_args.kwargs["go_binary"],"/trusted/delta")
+        self.assertEqual(json.loads(native.call_args.kwargs["raw"]),dict(suspended=["slow.vendor.net"],published=["good.vendor.net"],day="2026-12-17"))
 
     def test_lanes_and_tail_age(self):
         day=date(2026,12,10)

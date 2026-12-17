@@ -8,9 +8,9 @@ import json
 import os
 from pathlib import Path
 import re
-from datetime import date,timedelta,datetime,timezone
+from datetime import date,timedelta
 
-from weekly_vpn_classify import SUCCESS, FAILURE, PROHIBITED
+from weekly_vpn_classify import SUCCESS
 from corporate_core import core_snapshot, core_inventory
 
 from build_geosite_srs import parse_dat
@@ -20,11 +20,10 @@ from weekly_run import weekly_report, manual_full
 from weekly_vpn_partition import POLICY
 from persist_domain_verification import REF, remote_sha, git, load_state, BOT, MESSAGE
 
-from weekly_vpn_scheduler import (SEEN_CAP,HEALTH_LIMIT,PUBLISHED_LIMIT,oldest_dates,schedule_candidates,
-                                  revived,degradation,rotating_slice,cheap_health)
+from weekly_vpn_scheduler import (SEEN_CAP,PUBLISHED_LIMIT,oldest_dates,schedule_candidates,
+                                  prescreen)
 
 MAX_QUEUE=2000
-MAX_NEW=40
 ALLOWED_REASONS={"corporate_san_or_seed","trusted_external_ru_feed","direct_traffic_candidate","ru_asn_ip"}
 
 # Read the authoritative Go arrays; fail closed on unexpected syntax rather
@@ -34,36 +33,37 @@ from research_exclusions import GO_EXCLUSION_ARRAYS, MANDATORY_BANS, reviewed_ex
 def excluded_names(root=Path(".")):
     return set(reviewed_exclusions(root.resolve()))
 
-def credited_measurement(prior):
-    # State.update records a row only after trusted complete multi-ASN
-    # evidence; degraded exits never advance it. Check the persisted fields
-    # rather than treating a lock, attempted run, or a bare cycle key as credit.
-    try:
-        checked=datetime.fromisoformat(prior["last_checked_at"].replace("Z","+00:00"))
-        asns=prior["last_asns"]
-        cycle=prior.get("cycle_key")
-        return (checked.tzinfo is not None
-                and (not cycle or checked.astimezone(timezone.utc).date().isoformat()==cycle)
-                and isinstance(asns,list) and len({int(a) for a in asns})>=2
-                and all(str(a).isdecimal() and int(a)>0 for a in asns)
-                and prior["last_status"] in (SUCCESS|FAILURE|PROHIBITED|{"INFRASTRUCTURE","UNREGISTERED"})
-                and re.fullmatch(r"[0-9]+",str(prior["last_run_id"])) is not None)
-    except (KeyError,TypeError,ValueError,AttributeError):
-        return False
+def admission_domains(domains):
+    # Only scheduling metadata and the latest receipt's relevant fields.
+    # Keep State's complete receipt history local to its independent validator.
+    keys = ("last_checked_at", "last_asns", "cycle_key", "last_week_key", "last_status",
+            "last_run_id", "quarantine_status", "vpn_suspended", "source", "rule_type",
+            "next_check_after", "consecutive_success_cycles")
+    def receipt(row):
+        if not isinstance(row,dict):
+            return {}
+        out = {k: row[k] for k in ("run_id", "cycle_key", "week_key", "reasons") if k in row}
+        asns=row.get("asns")
+        if isinstance(asns,dict) and all(isinstance(x,dict) for x in asns.values()):
+            out["asns"] = {a: {k: x[k] for k in ("dns", "tls") if k in x} for a, x in asns.items()}
+        return out
+    result = {}
+    for host, prior in domains.items():
+        row = {k: prior[k] for k in keys if k in prior}
+        for key in ("failure_receipts", "prohibited_receipts", "success_receipts"):
+            if isinstance(prior.get(key),list) and prior[key]:
+                row[key] = [receipt(prior[key][-1])]
+        if prior.get("last_cycle_evidence"):
+            row["last_cycle_evidence"] = receipt(prior["last_cycle_evidence"])
+        result[host] = row
+    return result
 
-def prior_direct_reasons(prior):
-    # Geo-DNS/CORE is discovered during the first diagnostic pass. The
-    # collector must prove it again; do not copy it into direct_reasons.
-    if not credited_measurement(prior) or prior.get("last_status") not in SUCCESS:
-        return set()
-    receipts=prior.get("success_receipts",[])
-    if not receipts:
-        return set()
-    last=receipts[-1]
-    if (str(last.get("run_id"))!=str(prior.get("last_run_id"))
-            or last.get("cycle_key",last.get("week_key"))!=prior.get("cycle_key",prior.get("last_week_key"))):
-        return set()
-    return set(last.get("reasons",[])) & ALLOWED_REASONS
+
+def prior_facts(domains, health=None, *, go_binary=None):
+    from discovery_cursor_artifact import native
+    request = dict(domains=admission_domains(domains), health=health or {})
+    return json.loads(native("vpn-effective-plan", "prior-facts", raw=json.dumps(request).encode(), go_binary=go_binary))
+
 
 def traffic_candidates(root=Path(".")):
     path=root/"data/auto-direct-traffic-candidates.tsv"
@@ -138,126 +138,36 @@ def augment(manifest,categories,reviews,excluded,state,new,*,fresh=False,pilot=F
         return terminal(host) or forbidden(host,categories,reviews,excluded)
     def covered(host):
         return matches(host,ru)
-    # Rebuild the backlog in stable order, even when a host appears in
-    # base_candidates or was reintroduced by the current discovery feed.
-    # Reapply the current official Level0 policy to retained reasonless
-    # documentation records too, including newly retired names and HOLDs.
-    from fetch_official_endpoints import level0_many
-    official_bans=excluded | {h for h,row in (retirement_registry or {}).get("domains",{}).items()
-                               if row["status"]=="retired"}
-    queue={h:queue[h] for h in sorted(queue)
-           if h not in archive and not blocked(h) and not covered(h)}
-    diagnostics=level0_many((h for h,m in queue.items() if not m["reasons"]),
-        categories,reviews,official_bans,manual_holds,go_binary=go_binary)
-    queue={h:m for h,m in queue.items() if m["reasons"] or diagnostics[h] is None}
-    if len(queue)>MAX_QUEUE:
-        raise ValueError("research backlog cap; review before expanding")
     exact=set(ru.get("domain",[]))
     suffix=set(ru.get("domain_suffix",[]))
-    if daily:
-        for h,meta in pending.items():
-            if meta["cohort"] in {"weekly_delta","weekly_hold","corporate_audit"} and h not in archive:
-                targets.setdefault(h,dict(host=h,cohort=meta["cohort"],type=meta["type"],rule=h,
-                    url="https://"+h+"/",markers="",source="retry omitted VPN shard"))
-        for h,prior in domains.items():
-            if h not in archive and prior.get("vpn_suspended") and revived(prior,health.get(h,{})):
-                cohort={"external_candidate":"weekly_hold","corporate_audit":"corporate_audit"}.get(prior.get("source"))
-                if cohort:
-                    targets.setdefault(h,dict(host=h,cohort=cohort,type=prior["rule_type"].rstrip(":"),rule=h,
-                        url="https://"+h+"/",markers="",source="U1/U2 revival"))
     manual_holds=set(manual_holds)
     manual_context=daily and (manifest.get("event")=="schedule" or
                               (manifest.get("event")=="workflow_dispatch" and manifest.get("full_weekly_run") is True))
+    # The independent State streak validator still verifies full receipts;
+    # only the resulting cooldown membership crosses the scheduling boundary.
+    hold_cooldown=[]
     if manual_context:
-        # The Go list is the authoritative cohort. A same-name delta must not
-        # silently replace a checked-in non-import decision with DIRECT evidence.
-        for h in manual_holds & set(targets) - archive:
-            if targets[h]["cohort"]!="weekly_unknown":
-                targets[h].update(cohort="weekly_hold",type="domain",rule=h)
-    def explicit_hold(host,row):
-        # Only current reviewed HOLD entries in a trusted scheduled plan.
-        # Reject, protected categories, compact roots and retired names remain blocked.
-        if not (manual_context and row["cohort"]=="weekly_hold"
-                and (host in manual_holds or reviews.get(host)=="hold")
-                and reviews.get(host)!="reject" and host not in archive and not terminal(host)):
-            return False
-        if retirement_registry and host in retirement_registry["domains"]:
-            return False
-        if any(status=="reject" and (host==name or host.endswith("."+name)) for name,status in reviews.items()):
-            return False
-        return not forbidden(host,categories,{h:s for h,s in reviews.items() if h!=host},excluded)
-    def admissible(host,row):
-        if manual_context and host in manual_holds and row["cohort"]!="weekly_unknown" and not explicit_hold(host,row):
-            return False
-        if blocked(host) and not explicit_hold(host,row):
-            if not (row["cohort"]=="weekly_unknown" and domains.get(host,{}).get("quarantine_status")=="evicted"
-                    and not forbidden(host,categories,reviews,excluded)):
-                return False
-        prior=domains.get(host,{})
-        if cycle_key and prior.get("cycle_key")==cycle_key and credited_measurement(prior):
-            return False
-        if row["cohort"]=="weekly_unknown":
-            # This cohort audits existing published rules, not promotion.
-            # Preserve live explicit typed rules; a covered candidate is
-            # redundant, but a covered UNKNOWN is the point of the audit.
-            return host in (exact if row["type"]=="full" else suffix)
-        if daily:
-            if explicit_hold(host,row) and host not in pending and prior.get("last_status") in SUCCESS:
-                from domain_verification_state import streak
-                receipts=streak(prior,"success_receipts",2,1,SUCCESS,True,daily=True)
-                if (receipts and all(c.get("manual_hold") is True and c.get("reasons")==[] for c in receipts)
-                        and 0<=(date.fromisoformat(cycle_key)-date.fromisoformat(prior["cycle_key"])).days<7):
-                    return False
-            if prior.get("vpn_suspended") and not revived(prior,health.get(host,{})):
-                return False
-            if (host not in pending and not prior.get("vpn_suspended") and prior.get("next_check_after")
-                    and cycle_key<prior["next_check_after"]):
-                return False
-        return not covered(host)
-    targets={h:row for h,row in targets.items() if admissible(h,row)}
-    def rank(host):
-        prior=domains.get(host,{})
-        # Give a successful first observation its next consecutive week;
-        # otherwise oldest/unmeasured candidate first.
-        return (0 if prior.get("consecutive_success_cycles")==1 else 1,
-                prior.get("cycle_key") or prior.get("last_week_key",""),host)
-    selected=[h for h in sorted(queue,key=rank)
-              if not (manual_context and h in manual_holds)
-              and admissible(h,{"cohort":"corporate_audit"})
-              and (queue[h]["reasons"] or not credited_measurement(domains.get(h,{}))
-                   or "ru_asn_ip" in prior_direct_reasons(domains.get(h,{})))]
-    if not daily:
-        selected=selected[:(2 if pilot else MAX_NEW)]
-    if pilot and selected:
-        targets=dict(list(sorted(targets.items()))[:max(0,4-len(selected))])
-    for host in selected:
-        if targets.get(host,{}).get("cohort")=="weekly_unknown":
-            continue
-        metadata=queue[host]
-        if not metadata["reasons"] and host in targets:
-            targets[host]["research"]=metadata
-            continue
-        targets[host]=dict(cohort="corporate_audit",type="full",rule=host,host=host,
-                           url="https://"+host+"/",markers="",source="corporate research queue",
-                           direct_reasons=metadata["reasons"],research=metadata)
-    for host,row in targets.items():
-        row["published_rule"]=(row["cohort"]=="weekly_unknown" and host in (exact if row["type"]=="full" else suffix))
-        if explicit_hold(host,row):
-            row["source"]="manual hold review only"
-            row["direct_reasons"]=[]
-            if host in queue:
-                row["research"]=queue[host]
-        elif row["cohort"]=="weekly_delta" and fresh and row.get("source")!="retry omitted VPN shard":
-            row["direct_reasons"]=["trusted_external_ru_feed"]
-        else:
-            row.setdefault("direct_reasons",[])
-    # One reasonless diagnostic observation is enough unless its receipt
-    # actually discovered a DIRECT reason. Do not confuse UNKNOWN liveness
-    # rotation (which never requires promotion reasons) with diagnostics.
-    targets={h:row for h,row in targets.items()
-             if row["cohort"]=="weekly_unknown" or h in pending or row.get("source") in {"U1/U2 revival","manual hold review only"} or row["direct_reasons"]
-             or not credited_measurement(domains.get(h,{}))
-             or "ru_asn_ip" in prior_direct_reasons(domains.get(h,{}))}
+        from domain_verification_state import streak
+        for h in manual_holds | {h for h,status in reviews.items() if status=="hold"}:
+            prior=domains.get(h,{})
+            if h in pending or prior.get("last_status") not in SUCCESS:
+                continue
+            receipts=streak(prior,"success_receipts",2,1,SUCCESS,True,daily=True)
+            if (receipts and all(c.get("manual_hold") is True and c.get("reasons")==[] for c in receipts)
+                    and 0<=(date.fromisoformat(cycle_key)-date.fromisoformat(prior["cycle_key"])).days<7):
+                hold_cooldown.append(h)
+    from discovery_cursor_artifact import native
+    retired=(retirement_registry or {}).get("domains",{})
+    request=dict(categories=categories,reviews=reviews,excluded=sorted(excluded),manual_holds=sorted(manual_holds),
+        retired=sorted(h for h,row in retired.items() if row["status"]=="retired"),retirement_names=sorted(retired),
+        archive=sorted(archive),targets=targets,queue=queue,domains=admission_domains(domains),pending=pending,health=health,
+        hold_cooldown=sorted(hold_cooldown),cycle=cycle_key or "",daily=daily,manual_context=manual_context,pilot=pilot,fresh=fresh)
+    admission=json.loads(native("vpn-effective-plan","admit",raw=json.dumps(request).encode(),go_binary=go_binary))
+    targets,queue,facts,holds=(admission[k] for k in ("targets","queue","facts","holds"))
+    def credited(host):
+        return facts.get(host,{}).get("credited",False)
+    def direct_reasons(host):
+        return set(facts.get(host,{}).get("reasons",[]))
     # Recovery consumes the existing candidate budget, not extra probes.
     recovery=[]
     if daily and manifest.get("event")=="schedule" and retirement_registry is not None:
@@ -283,14 +193,14 @@ def augment(manifest,categories,reviews,excluded,state,new,*,fresh=False,pilot=F
                              allowed=lambda h:not forbidden(h,categories,reviews,excluded))
         # U1/U2/U3 failures are only scheduling hints. Do not disturb a
         # generation-bound nine-day parking streak or archive rotation.
-        triggered=sorted(h for h,signal in health.items() if degradation(signal)
+        triggered=sorted(h for h in health if facts.get(h,{}).get("degraded",False)
             and h in exact and h not in archive and h not in restored and h not in retirement_registry["domains"]
             and not forbidden(h,categories,reviews,excluded)
             and not any(matches(h,{"domain_suffix":[root]}) for root in suffix)
             and (not domains.get(h) or
                  (domains[h].get("source")==MONITOR_COHORT and not domains[h].get("parking_receipts")))
             and (h in pending or domains.get(h,{}).get("next_check_after",cycle_key)<=cycle_key)
-            and not (domains.get(h,{}).get("cycle_key")==cycle_key and credited_measurement(domains[h])))
+            and not (domains.get(h,{}).get("cycle_key")==cycle_key and credited(h)))
         critical=[h for h in due if domains.get(h,{}).get("parking_receipts") or h in restored
                   or domains.get(h,{}).get("quarantine_status")=="promoted"]
         for h in list(dict.fromkeys(critical+triggered+due))[:PUBLISHED_LIMIT]:
@@ -312,10 +222,10 @@ def augment(manifest,categories,reviews,excluded,state,new,*,fresh=False,pilot=F
         confirm={h for h in candidates-set(monitor)-set(recovery) if domains.get(h,{}).get("cycle_key")==yesterday
                        and domains[h].get("consecutive_success_cycles")==1
                        and (targets[h].get("source")=="manual hold review only" or
-                            prior_direct_reasons(domains[h]) & (set(targets[h]["direct_reasons"])|{"ru_asn_ip"}))}
+                            direct_reasons(h) & (set(targets[h]["direct_reasons"])|{"ru_asn_ip"}))}
         # Store first-seen dates even for deferred base candidates; no
         # promotion authority or liveness data is attached to this map.
-        seen={h:v for h,v in seen.items() if (not blocked(h) or (h in candidates and explicit_hold(h,targets[h]))) and not covered(h) and (h in queue or h in domains or h in pending or h in candidates)} | oldest_dates(
+        seen={h:v for h,v in seen.items() if (not blocked(h) or (h in candidates and holds.get(h,False))) and not covered(h) and (h in queue or h in domains or h in pending or h in candidates)} | oldest_dates(
                   {h: targets[h] for h in candidates}, domains, seen, day, go_binary=go_binary)
         # Keep only pending first-observation metadata, not a second history.
         # Legacy day-only scheduler entries are not fabricated into timestamps.
@@ -437,7 +347,8 @@ def main():
                    and (not state["domains"].get(h) or
                         (state["domains"][h].get("source")=="published_parking"
                          and not state["domains"][h].get("parking_receipts")))]
-        health=cheap_health(rotating_slice(suspended,day,HEALTH_LIMIT)+rotating_slice(published,day,PUBLISHED_LIMIT),counters=prescreen_counts)
+        health=prescreen(suspended,published,day,counters=prescreen_counts,
+                         go_binary=a.dat_decoder.resolve() if a.dat_decoder else None)
     out=augment(manifest,categories,reviews,excluded,state,new,fresh=a.fresh,pilot=a.pilot,retirement_registry=registry,health=health,manual_holds=reviewed_weekly_holds(),
                 go_binary=a.dat_decoder.resolve() if a.dat_decoder else None)
     if a.calibration_pilot or a.russian_ca_pilot:
@@ -455,9 +366,10 @@ def main():
         out["batch_count"]=1
     from weekly_vpn_evidence_contract import VERSION
     out["operation_counts"]=prescreen_counts.snapshot()
-    out["previously_credited_this_cycle"]=[r["host"] for r in out["targets"]
-        if out.get("cycle_key") and state["domains"].get(r["host"],{}).get("cycle_key")==out["cycle_key"]
-        and credited_measurement(state["domains"][r["host"]])]
+    same_day={r["host"]:state["domains"][r["host"]] for r in out["targets"]
+        if out.get("cycle_key") and state["domains"].get(r["host"],{}).get("cycle_key")==out["cycle_key"]}
+    facts=prior_facts(same_day,go_binary=a.dat_decoder.resolve() if a.dat_decoder else None) if same_day else {}
+    out["previously_credited_this_cycle"]=[r["host"] for r in out["targets"] if facts.get(r["host"],{}).get("credited")]
     out["evidence_contract"]=VERSION
     out["canary_required"]=True
     out["tls_trust_store_required"]=True

@@ -1,17 +1,11 @@
 """Deterministic VPN scheduling hints, never evidence or routing authority."""
 from datetime import date,timedelta
 import json
-import subprocess
-import sys
-from pathlib import Path
-from concurrent.futures import ThreadPoolExecutor
-from weekly_vpn_plan import valid_host,compacted
 
 STABLE={"UNKNOWN","DEAD","HTTPS_INVALID","GEO_OR_WAF_BLOCKED"}
 STABLE_DAYS=(3,7,14,30,60)
 TEMP_DAYS=(2,4)
 SEEN_CAP=4000
-HEALTH_LIMIT=12
 PUBLISHED_LIMIT=10
 
 
@@ -90,86 +84,17 @@ def select_candidates(*args, **kwargs):
     return set(result["keep"]), {int(k): v for k, v in result["lanes"].items()}
 
 
-def prior_proof(prior):
-    for key in ("failure_receipts","prohibited_receipts","success_receipts"):
-        receipts=prior.get(key,[])
-        if receipts and str(receipts[-1].get("run_id"))==str(prior.get("last_run_id")):
-            return receipts[-1].get("asns",{})
-    return (prior.get("last_cycle_evidence") or {}).get("asns",{})
-
-
-def revived(prior,health):
-    """U1 DNS recovered or U2 independently verified TLS recovered."""
-    proof=prior_proof(prior)
-    return bool((health.get("dns") is True and proof and not any(p.get("dns") for p in proof.values()))
-                or (health.get("tls") is True and
-                    (prior.get("last_status") in {"DEAD","HTTPS_INVALID"}
-                     or (proof and not any(p.get("tls") for p in proof.values())))))
-
-
-def degradation(health):
-    code=health.get("http")
-    return (health.get("dns") is False or health.get("tls") is False
-            or (type(code) is int and (code in {403,451} or 500<=code<=599)))
-
-
-def rotating_slice(names,day,limit):
-    names=sorted(set(names))
-    if len(names)<=limit:
-        return names
-    start=(day.toordinal()*limit)%len(names)
-    return (names+names)[start:start+limit]
-
-
-def probe(host):
-    """Bounded, exact public DNS/TLS/HEAD; no redirects, credentials or body."""
-    import socket,ssl,http.client
-    from pipeline_telemetry import COUNTERS
-    from discover_corporate_domains import public_dns_ips
-    if not valid_host(host) or compacted(host):
-        raise ValueError("invalid cheap-probe host")
-    ips=public_dns_ips(host)
-    result={"dns":bool(ips),"tls":False,"http":None}
-    if not ips:
-        result["operation_counts"]=COUNTERS.snapshot()
-        return result
-    try:
-        context=ssl.create_default_context()
-        context.hostname_checks_common_name=False
-        COUNTERS.add("tcp")
-        with socket.create_connection((ips[0],443),timeout=2) as tcp:
-            COUNTERS.add("tls")
-            with context.wrap_socket(tcp,server_hostname=host) as conn:
-                result["tls"]=True
-                conn.settimeout(2)
-                COUNTERS.add("http")
-                conn.sendall(("HEAD / HTTP/1.1\r\nHost: "+host+"\r\nConnection: close\r\n\r\n").encode("ascii"))
-                response=http.client.HTTPResponse(conn)
-                response.begin()
-                result["http"]=response.status
-    except (OSError,http.client.HTTPException):
-        pass
-    result["operation_counts"]=COUNTERS.snapshot()
-    return result
-
-
-def cheap_health(hosts, *, counters=None):
-    def one(host):
-        try:
-            run=subprocess.run([sys.executable,"-B",str(Path(__file__).resolve()),host],
-                               capture_output=True,text=True,timeout=5,check=True)
-            value=json.loads(run.stdout)
-            if counters is not None:
-                counters.merge(value.pop("operation_counts",None))
-            return host,value
-        except (OSError,ValueError,subprocess.SubprocessError):
-            # A killed/failed probe is unknown, not negative DNS/TLS evidence.
-            if counters is not None:
+def prescreen(suspended,published,day,*,counters=None,go_binary=None):
+    from discovery_cursor_artifact import native
+    request=dict(suspended=list(suspended),published=list(published),day=day.isoformat())
+    rows=json.loads(native("vpn-effective-plan","prescreen",raw=json.dumps(request).encode(),go_binary=go_binary))
+    result={}
+    for row in rows:
+        health=row["health"]
+        if counters is not None:
+            if health is None:
                 counters.incomplete()
-            return host,{}
-    with ThreadPoolExecutor(max_workers=4) as pool:
-        return dict(pool.map(one,hosts))
-
-
-if __name__=="__main__":
-    print(json.dumps(probe(sys.argv[1]),sort_keys=True))
+            else:
+                counters.merge(row["operation_counts"])
+        result[row["host"]]=health or {}
+    return result

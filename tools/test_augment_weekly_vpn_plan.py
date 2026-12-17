@@ -171,6 +171,26 @@ class ResearchQueueTest(unittest.TestCase):
         self.assertEqual(full["targets"][0]["direct_reasons"],[])
         self.assertEqual(full["targets"][0]["source"],"manual hold review only")
 
+    def test_verified_hold_cooldown_and_pending_retry(self):
+        from datetime import date,timedelta
+        from test_auto_promotion import daily_state,WEEK
+        host="hold.vendor.net"
+        state=daily_state(host)
+        row=state["domains"][host]
+        row["quarantine_status"]="active"
+        for c in row["success_receipts"]:
+            c.update(manual_hold=True,reasons=[])
+        def plan(offset, saved=state):
+            manifest=dict(cycle_key=(WEEK+timedelta(days=offset)).isoformat(),event="schedule",targets=[target(host)])
+            return augment(manifest,{"RU":{}},{host:"hold"},set(),saved,{})["targets"]
+        self.assertEqual(plan(1),[])
+        self.assertEqual(plan(6),[])
+        self.assertEqual([r["host"] for r in plan(7)],[host])
+        pending=dict(state,vpn_pending={host:dict(cohort="weekly_hold",type="full",since=WEEK.isoformat())})
+        self.assertEqual([r["host"] for r in plan(1,pending)],[host])
+        row["success_receipts"][0].pop("manual_hold")
+        self.assertEqual([r["host"] for r in plan(1)],[host])
+
     def test_evicted_candidate_cannot_reenter_research_queue(self):
         host="gone.example.net"
         metadata={"reasons":["direct_traffic_candidate"]}

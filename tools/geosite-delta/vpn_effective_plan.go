@@ -423,7 +423,7 @@ func vpnWriteEffective(out, corporate string, r vpnEffectiveRequest) (string, er
 }
 func vpnEffectiveCommand(args []string) error {
 	if len(args) == 0 {
-		return fmt.Errorf("usage: geosite-delta vpn-effective-plan oldest|select|write OUTPUT [CORPORATE]")
+		return fmt.Errorf("usage: geosite-delta vpn-effective-plan oldest|select|admit|prior-facts|prescreen|write OUTPUT [CORPORATE]")
 	}
 	raw, err := io.ReadAll(io.LimitReader(os.Stdin, (64<<20)+1))
 	if err != nil {
@@ -433,6 +433,37 @@ func vpnEffectiveCommand(args []string) error {
 		return fmt.Errorf("VPN effective plan request too large")
 	}
 	switch args[0] {
+	case "prescreen":
+		if len(args) != 1 {
+			return fmt.Errorf("invalid VPN prescreen arguments")
+		}
+		var request vpnPrescreenRequest
+		if err = json.Unmarshal(raw, &request); err != nil {
+			return err
+		}
+		result, err := vpnPrescreen(request)
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(os.Stdout).Encode(result)
+	case "admit", "prior-facts":
+		if len(args) != 1 {
+			return fmt.Errorf("invalid VPN admission arguments")
+		}
+		var request vpnAdmissionRequest
+		decoder := json.NewDecoder(bytes.NewReader(raw))
+		decoder.UseNumber()
+		if err := decoder.Decode(&request); err != nil {
+			return err
+		}
+		if args[0] == "prior-facts" {
+			return json.NewEncoder(os.Stdout).Encode(vpnAdmissionFacts(request.Domains, request.Health))
+		}
+		result, err := vpnAdmitEffective(request)
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(os.Stdout).Encode(result)
 	case "oldest", "select":
 		if len(args) != 1 {
 			return fmt.Errorf("invalid VPN scheduler arguments")
