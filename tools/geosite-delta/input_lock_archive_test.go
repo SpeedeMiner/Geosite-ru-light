@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -117,5 +118,78 @@ func TestReviewedArchive(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestArchivePackPlans(t *testing.T) {
+	root := t.TempDir()
+	tree := filepath.Join(root, "domain-list-community")
+	inputs := filepath.Join(root, "inputs")
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	must(os.MkdirAll(filepath.Join(tree, "data"), 0755))
+	must(os.Mkdir(inputs, 0755))
+	must(os.WriteFile(filepath.Join(tree, "LICENSE"), []byte("license"), 0644))
+	data := filepath.Join(tree, "data", "example")
+	must(os.WriteFile(data, []byte("example.test"), 0644))
+	payload := filepath.Join(inputs, "input.txt")
+	must(os.WriteFile(payload, []byte("abc"), 0644))
+	rev := strings.Repeat("a", 40)
+	lockPath := filepath.Join(root, "geosite-inputs.lock.json")
+	makeLock := func(extra bool) []byte {
+		t.Helper()
+		digest, err := fingerprintDataTree(tree)
+		must(err)
+		lock := map[string]any{"schema": 1, "sources": []any{map[string]any{"name": "fixture", "repository": "test/fixture", "revision": rev, "url": "https://raw.githubusercontent.com/test/fixture/" + rev + "/input.txt", "asset": nil, "output": "input.txt", "size": 3, "sha256": fingerprintSHA([]byte("abc"))}}, "domain_list_community": map[string]any{"repository": "v2fly/domain-list-community", "revision": rev, "archive_tree_sha256": digest}}
+		if extra {
+			lock["extra"] = true
+		}
+		raw, err := json.Marshal(lock)
+		must(err)
+		must(os.WriteFile(lockPath, raw, 0644))
+		return raw
+	}
+	raw := makeLock(false)
+	want := map[string]string{storeTreePrefix + "LICENSE": filepath.Join(tree, "LICENSE"), storeTreePrefix + "data/example": data}
+	got, err := releaseArchivePaths(root, raw)
+	must(err)
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("release plan: %v", got)
+	}
+	want["inputs/input.txt"] = payload
+	want["geosite-inputs.lock.json"] = lockPath
+	got, err = privateArchivePaths(inputs, tree, lockPath, raw)
+	must(err)
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("private plan: %v", got)
+	}
+	must(os.WriteFile(payload, []byte("abcd"), 0644))
+	if _, err := privateArchivePaths(inputs, tree, lockPath, raw); err == nil || !strings.Contains(err.Error(), "input size mismatch") {
+		t.Fatalf("wrong size: %v", err)
+	}
+	if _, err := releaseArchivePaths(root, raw); err == nil {
+		t.Fatal("invalid snapshot accepted")
+	}
+	must(os.WriteFile(payload, []byte("abc"), 0644))
+	must(os.WriteFile(data, []byte("different"), 0644))
+	if _, err := privateArchivePaths(inputs, tree, lockPath, raw); err == nil || !strings.Contains(err.Error(), "fingerprint mismatch") {
+		t.Fatalf("wrong tree: %v", err)
+	}
+	if _, err := releaseArchivePaths(root, raw); err == nil {
+		t.Fatal("invalid tree accepted")
+	}
+	raw = makeLock(true)
+	if _, err := releaseArchivePaths(root, raw); err == nil || !strings.Contains(err.Error(), "unexpected lock fields") {
+		t.Fatalf("extra fields: %v", err)
+	}
+	// A synthetic signature exercises screening, including across a read boundary.
+	must(os.WriteFile(data, []byte(strings.Repeat(" ", 1024*1024-5)+"-----BEGIN PRIVATE KEY-----"), 0644))
+	raw = makeLock(false)
+	if _, err := releaseArchivePaths(root, raw); err == nil || !strings.Contains(err.Error(), "credential signature found") {
+		t.Fatalf("credential screening: %v", err)
 	}
 }

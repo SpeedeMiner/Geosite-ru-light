@@ -4,7 +4,6 @@ import hashlib
 import json
 import os
 from pathlib import Path
-import re
 import shutil
 import stat
 import subprocess
@@ -15,13 +14,8 @@ from locked_geosite_inputs import (LOCK, read_lock, require, verify_tree, v2fly_
                                    SnapshotMissing, SnapshotIntegrityError, check_snapshot, reviewed_tree_cli, locked_cli)
 
 DATA = "domain-list-community/"
-PAYLOAD = "inputs/"
 LOCK_ENTRY = LOCK.name
 MAX_DATA_BYTES = 16 * 1024 * 1024
-
-
-def expected_inputs(lock):
-    return {PAYLOAD + r["output"]: r for r in lock["sources"]}
 
 
 def data_paths(tree):
@@ -64,15 +58,7 @@ def verify_archive(archive, stage, lock_path):
 
 def create(inputs, tree, output, lock_path=LOCK):
     require(not os.path.lexists(output), "archive destination already exists")
-    lock = read_lock(lock_path)
-    if (tree / ".git").exists():
-        verify_tree(lock, tree)
-    verify_data_tree(lock, tree)
-    paths = {LOCK_ENTRY: lock_path, **data_paths(tree)}
-    for name, row in expected_inputs(lock).items():
-        p = inputs / row["output"]
-        require(p.stat().st_size == row["size"], f"input size mismatch: {name}")
-        paths[name] = p
+    paths = pack_paths("archive-pack-plan", lock_path, inputs, tree, lock_path)
     with tempfile.TemporaryDirectory(prefix=".geosite-archive-", dir=output.parent) as tmp:
         stage = Path(tmp)
         archive = stage / "archive.zip"
@@ -127,37 +113,12 @@ def file_sha(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def validate_store_lock(lock):
-    # Do not serialize arbitrary metadata (including embedded credentials).
-    require(set(lock) == {"schema", "sources", "domain_list_community"}, "unexpected lock fields")
-    require(0 < len(lock["sources"]) <= 64 and
-            sum(row["size"] for row in lock["sources"]) <= 256 * 1024 * 1024,
-            "durable lock inventory exceeds limits")
-    require(set(lock["domain_list_community"]) == {"repository", "revision", "archive_tree_sha256"},
-            "unexpected tree lock fields")
-    for row in lock["sources"]:
-        require(set(row) == {"name", "output", "size", "sha256", "repository", "revision", "url", "asset"},
-                "unexpected source lock fields")
-        require(row["asset"] is None or set(row["asset"]) == {"id", "size", "digest", "tag"},
-                "unexpected asset lock fields")
-
-
-# Bounded, conservative screening, not a claim that arbitrary payloads
-# cannot contain an unknown credential format. Never print a match.
-CREDENTIAL_SIGNATURE = re.compile(
-    rb"-----BEGIN (?:[A-Z0-9 ]{0,32} )?PRIVATE KEY-----"
-    rb"|(?<![A-Za-z0-9_])(?:gh[pousr]_[A-Za-z0-9]{30,255}"
-    rb"|github_pat_[A-Za-z0-9_]{30,255}|AKIA[A-Z0-9]{16})(?![A-Za-z0-9_])")
-
-
-def screen_credentials(path, row):
-    tail = b""
-    with path.open("rb") as stream:
-        while chunk := stream.read(1024 * 1024):
-            block = tail + chunk
-            check_snapshot(row, not CREDENTIAL_SIGNATURE.search(block), "archive_invalid",
-                           "credential signature found in reviewed archive; refusing storage")
-            tail = block[-512:]
+def pack_paths(mode, lock_path, *args):
+    raw = lock_path.read_bytes()
+    result = subprocess.run([locked_cli()[1], "reviewed-tree", mode, *args],
+                            input=raw, capture_output=True)
+    checked_snapshot_result(result, raw)
+    return {name: Path(path) for name, path in json.loads(result.stdout).items()}
 
 
 def store_manifest_path(store, lock_path):

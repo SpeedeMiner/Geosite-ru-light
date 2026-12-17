@@ -6,7 +6,7 @@ import subprocess
 import tempfile
 import zipfile
 
-from locked_geosite_inputs import (LOCK, require, v2fly_row, locked_cli)
+from locked_geosite_inputs import (LOCK, require, locked_cli)
 import geosite_input_archive as archive
 
 REPO = "SpeedeMiner/Geosite-ru-light"
@@ -34,15 +34,12 @@ def require_writer(env=None):
 
 def upload_snapshot(snapshot, lock_path=LOCK):
     require_writer()
-    lock = archive.verify_restored(snapshot, lock_path)
-    archive.validate_store_lock(lock)
+    paths = archive.pack_paths("release-pack-plan", lock_path, snapshot)
     with tempfile.TemporaryDirectory(prefix="release-cas-write-") as tmp:
         work = Path(tmp)
         tree = work / "tree.zip"
-        paths = archive.data_paths(snapshot / "domain-list-community")
         with zipfile.ZipFile(tree, "w") as z:
             for name, path in sorted(paths.items()):
-                archive.screen_credentials(path, v2fly_row(lock))
                 archive.write_entry(z, name, path)
         require(0 < tree.stat().st_size <= MAX_PACK, "invalid Release CAS object identity")
         raw = lock_path.read_bytes()
