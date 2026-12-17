@@ -717,7 +717,7 @@ def discover(seeds, prefixes, policy, timeout: float, max_candidates: int,
 def append_asn_observations(rows, graph, state, seed_ips, args, categories):
     """Bridge the Go ASN sampler into the existing review-only graph/queue."""
     from augment_weekly_vpn_plan import read_reviews
-    from fetch_official_endpoints import level0
+    from fetch_official_endpoints import level0_many
     reviews = read_reviews(args.asn_reviews)
     observed = dict(seed_ips)
     for row in rows:
@@ -731,9 +731,12 @@ def append_asn_observations(rows, graph, state, seed_ips, args, categories):
     evidence = json.loads(result.stdout)
     COUNTERS.add("dns", evidence["dns"])
     admitted = 0
-    for item in evidence.pop("candidates"):
+    candidates = evidence.pop("candidates")
+    reasons = level0_many((item["domain"] for item in candidates), categories, reviews, BANNED,
+                          go_binary=args.asn_discovery)
+    for item in candidates:
         host = item["domain"]
-        if host in observed or not is_target(host) or graph.shared(host) or level0(host, categories, reviews, BANNED):
+        if host in observed or not is_target(host) or graph.shared(host) or reasons[host]:
             continue
         graph.inventory(host)
         graph.infrastructure(host, [item["ip"]], [item["asn"]])
@@ -796,32 +799,10 @@ def main() -> int:
         covered = lambda host: any(matches(host, categories[cat]) for cat in ("RU", "BLOCK"))
     discovery_state = {}
     if args.discovery_state and args.discovery_state.is_file():
-        from discovery_cursor_artifact import decode, MAX_BYTES
+        from discovery_cursor_artifact import prune, MAX_BYTES
         if args.discovery_state.stat().st_size > MAX_BYTES:
             raise ValueError("discovery cursor exceeds size limit")
-        discovery_state = decode(args.discovery_state.read_bytes())
-        if not isinstance(discovery_state, dict) or discovery_state.get("schema_version") != 1:
-            raise ValueError("invalid discovery cursor version")
-        cursor = discovery_state.get("inventory_cursor", "")
-        if not isinstance(cursor, str) or (cursor and not is_valid_seed(cursor)):
-            raise ValueError("invalid inventory cursor")
-        for key in ("ct_cursors", "documents", "ct_schedule"):
-            if not isinstance(discovery_state.get(key, {}), dict):
-                raise ValueError("invalid discovery cursor map")
-        if any(key not in {"0","1","2","3","4","5","6","all"} or not isinstance(value, str)
-               or not is_valid_seed(value) for key,value in discovery_state.get("ct_schedule", {}).items()):
-            raise ValueError("invalid CT scheduling cursor")
-        for cursor in discovery_state.get("ct_cursors", {}).values():
-            if (not isinstance(cursor, dict) or
-                    type(cursor.get("entry_id", 0)) is not int or cursor.get("entry_id", 0)<0):
-                raise ValueError("invalid CT watermark")
-        # Drop state for removed seeds; bounded even after years of edits.
-        known = {host for _, host in seeds}
-        discovery_state["ct_cursors"] = {key:value for key,value in discovery_state.get("ct_cursors", {}).items()
-                                          if key in known}
-        keys = {host+path for host in known for path in ("/.well-known/assetlinks.json", "/manifest.json")}
-        discovery_state["documents"] = {key:value for key,value in discovery_state.get("documents", {}).items()
-                                        if key in keys}
+        discovery_state = prune(args.discovery_state.read_bytes(), args.seeds)
     discovery_state["schema_version"] = 1
     graph = DiscoveryGraph(seeds)
     exclusion_counts = {}; discovery_counts = {}
@@ -876,7 +857,8 @@ def main() -> int:
     if args.graph:
         atomic_json(args.graph, graph.artifact())
     if args.discovery_state:
-        atomic_json(args.discovery_state, discovery_state)
+        from discovery_cursor_artifact import write
+        write(args.discovery_state, discovery_state)
     print(f"CORPORATE_DISCOVERY seeds={successes}/{len(seeds)} found={total} "
           f"rows={len(rows)} dns_checked={status['dns_checked']} "
           f"core_prefixes={len(prefixes)} mode=audit-only")

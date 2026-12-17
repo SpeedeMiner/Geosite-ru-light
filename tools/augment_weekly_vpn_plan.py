@@ -128,7 +128,7 @@ def core_snapshot(folder):
         raise ValueError("corporate prefix count mismatch")
     return proof
 
-def augment(manifest,categories,reviews,excluded,state,new,*,fresh=False,pilot=False,retirement_registry=None,health=None,manual_holds=()):
+def augment(manifest,categories,reviews,excluded,state,new,*,fresh=False,pilot=False,retirement_registry=None,health=None,manual_holds=(),go_binary=None):
     queue=dict(state.get("research_queue",{}))
     if not isinstance(queue,dict) or len(queue)>MAX_QUEUE:
         raise ValueError("invalid research backlog")
@@ -164,12 +164,14 @@ def augment(manifest,categories,reviews,excluded,state,new,*,fresh=False,pilot=F
     # base_candidates or was reintroduced by the current discovery feed.
     # Reapply the current official Level0 policy to retained reasonless
     # documentation records too, including newly retired names and HOLDs.
-    from fetch_official_endpoints import level0
+    from fetch_official_endpoints import level0_many
     official_bans=excluded | {h for h,row in (retirement_registry or {}).get("domains",{}).items()
                                if row["status"]=="retired"}
     queue={h:queue[h] for h in sorted(queue)
-           if h not in archive and not blocked(h) and not covered(h)
-           and (queue[h]["reasons"] or level0(h,categories,reviews,official_bans,manual_holds) is None)}
+           if h not in archive and not blocked(h) and not covered(h)}
+    diagnostics=level0_many((h for h,m in queue.items() if not m["reasons"]),
+        categories,reviews,official_bans,manual_holds,go_binary=go_binary)
+    queue={h:m for h,m in queue.items() if m["reasons"] or diagnostics[h] is None}
     if len(queue)>MAX_QUEUE:
         raise ValueError("research backlog cap; review before expanding")
     exact=set(ru.get("domain",[]))
@@ -416,7 +418,8 @@ def main():
         if proof is not None:
             from discover_corporate_domains import read_policy
             new=corporate_candidates(a.corporate/"geosite_RU_discovery_review_queue.tsv",
-                                     core_snapshot=proof, policy=read_policy(a.corporate/"policy.tsv"))
+                                     core_snapshot=proof, policy=read_policy(a.corporate/"policy.tsv"),
+                                     go_binary=a.dat_decoder.resolve() if a.dat_decoder else None)
     if a.official is not None:
         from build_domain_research_queue import official_candidates, merge_provenance
         from fetch_official_endpoints import maintenance_exclusions
@@ -424,7 +427,8 @@ def main():
             run=manifest["source_run"],attempt=manifest["source_attempt"],
             event=manifest["event"],rolling_sha=os.environ["OFFICIAL_ROLLING_SHA"],
             categories=categories,reviews=reviews,banned=maintenance_exclusions(),
-            weekly_holds=reviewed_weekly_holds())
+            weekly_holds=reviewed_weekly_holds(),
+            go_binary=a.dat_decoder.resolve() if a.dat_decoder else None)
         for host,meta in official.items():
             new[host]=merge_provenance(new.get(host,{}),meta)
         print(f"OFFICIAL_ENDPOINT_INTAKE admitted={len(official)} authorization=false")
@@ -456,7 +460,8 @@ def main():
                         (state["domains"][h].get("source")=="published_parking"
                          and not state["domains"][h].get("parking_receipts")))]
         health=cheap_health(rotating_slice(suspended,day,HEALTH_LIMIT)+rotating_slice(published,day,PUBLISHED_LIMIT),counters=prescreen_counts)
-    out=augment(manifest,categories,reviews,excluded,state,new,fresh=a.fresh,pilot=a.pilot,retirement_registry=registry,health=health,manual_holds=reviewed_weekly_holds())
+    out=augment(manifest,categories,reviews,excluded,state,new,fresh=a.fresh,pilot=a.pilot,retirement_registry=registry,health=health,manual_holds=reviewed_weekly_holds(),
+                go_binary=a.dat_decoder.resolve() if a.dat_decoder else None)
     if a.calibration_pilot or a.russian_ca_pilot:
         if not a.pilot or os.environ.get("GITHUB_EVENT_NAME")!="pull_request":
             raise ValueError("calibration targets restricted to read-only PR pilot")

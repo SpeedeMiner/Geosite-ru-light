@@ -18,13 +18,16 @@ go build -o "$tmp/fetch-geoip-corporate" ./tools/fetch-geoip-corporate
 "$tmp/fetch-geoip-corporate" "$tmp" geosite_RU_geoip_upstream.json
 cp "$tmp"/{core.txt,policy.tsv,company-asns.txt,company-manifest.tsv,company-prefixes.txt} .
 
-go build -o "$tmp/geosite-delta" ./tools/geosite-delta
-export GEOSITE_INPUT_DELTA="$tmp/geosite-delta"
+if [[ ! -v GEOSITE_INPUT_DELTA ]]; then
+  go build -o "$tmp/geosite-delta" ./tools/geosite-delta
+  export GEOSITE_INPUT_DELTA="$tmp/geosite-delta"
+fi
+[[ "$GEOSITE_INPUT_DELTA" = /* && -f "$GEOSITE_INPUT_DELTA" && -x "$GEOSITE_INPUT_DELTA" ]]
 inventory=()
 inventory_complete=1
 : > "$tmp/research-inventory.txt"
 if fetch https://raw.githubusercontent.com/w1zardz/amnezia-vpn-russia-split-tunneling/master/data/external-candidates.json "$tmp/inventory.json" &&
-  "$tmp/geosite-delta" discovery-inventory "$tmp/inventory.json" "$input/geosite_RU.dat" \
+  "$GEOSITE_INPUT_DELTA" discovery-inventory "$tmp/inventory.json" "$input/geosite_RU.dat" \
     data/v11-external-domain-review.tsv "$tmp/unreviewed.txt"; then
   cat "$tmp/unreviewed.txt" >> "$tmp/research-inventory.txt"
 else
@@ -35,7 +38,7 @@ fi
 # DigneZzZ is now advisory. Its failure cannot reduce production coverage.
 if curl -fsSL --connect-timeout 4 --max-time 15 --max-filesize 16777216 \
   https://raw.githubusercontent.com/DigneZzZ/routing/main/v2ray/geosite.dat -o "$tmp/digne.dat" &&
-  "$tmp/geosite-delta" research-feed "$tmp/digne.dat" "$tmp/digne.txt"; then
+  "$GEOSITE_INPUT_DELTA" research-feed "$tmp/digne.dat" "$tmp/digne.txt"; then
   cat "$tmp/digne.txt" >> "$tmp/research-inventory.txt"
 else
   inventory_complete=0
@@ -46,7 +49,7 @@ inventory=(--inventory "$tmp/research-inventory.txt")
 if [[ "$inventory_complete" != 1 ]]; then inventory+=(--no-advance-inventory); fi
 timeout 265s python3 tools/discover_corporate_domains.py \
   --seeds data/corporate_discovery_seeds.tsv --core-prefixes "$tmp/core.txt" \
-  --asn-discovery "$tmp/geosite-delta" --asn-prefixes "$tmp/company-prefixes.txt" \
+  --asn-discovery "$GEOSITE_INPUT_DELTA" --asn-prefixes "$tmp/company-prefixes.txt" \
   --asn-reviews data/v11-external-domain-review.tsv \
   --asn-policy "$tmp/policy.tsv" --timeout 3 --max-candidates 200 --max-dns 60 \
   --max-inventory-dns 25 --workers 4 --max-ct 6 --ct-day "${CT_CYCLE_DATE:-$(date -u +%F)}" "${inventory[@]}" \
@@ -54,7 +57,7 @@ timeout 265s python3 tools/discover_corporate_domains.py \
   --output geosite_RU_discovery_raw.tsv --status geosite_RU_discovery_status.json \
   --graph geosite_RU_discovery_graph.json --discovery-state "${DISCOVERY_STATE_PATH:-geosite_RU_discovery_state.json}"
 
-"$tmp/geosite-delta" discovery-review geosite_RU_discovery_raw.tsv "$input/geosite_RU.dat" \
+"$GEOSITE_INPUT_DELTA" discovery-review geosite_RU_discovery_raw.tsv "$input/geosite_RU.dat" \
   data/v11-external-domain-review.tsv geosite_RU_discovered_candidates.md \
   geosite_RU_discovery_review_queue.tsv
 

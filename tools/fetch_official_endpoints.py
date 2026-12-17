@@ -19,10 +19,7 @@ MAX_REDIRECTS = 3
 TIMEOUT = 8
 SOURCE_DEADLINE = 30
 HOST = re.compile(r"(?<![a-zA-Z0-9_.@*-])(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z][a-zA-Z0-9-]{0,62}(?![a-zA-Z0-9_.-])")
-SANDBOX = {"sandbox","staging","stage","test","testing","demo","dev","qa","uat","preprod","nonprod","mock","example"}
-RESERVED = {"example.com","example.net","example.org","localhost","invalid","test","local","internal","arpa"}
 SHA = re.compile(r"[0-9a-f]{64}")
-PARSERS = {"html","markdown","json_endpoints","openapi_json"}
 
 
 class SourceFailure(ValueError):
@@ -221,25 +218,9 @@ def parse_hosts(raw, parser, suffixes, required):
     return sorted(hosts)
 
 
-def validate_registry(doc):
-    if doc.get("schema_version")!=1 or not isinstance(doc.get("sources"),list) or not 1<=len(doc["sources"])<=20:
-        raise ValueError("invalid registry")
-    seen = set()
-    for row in doc["sources"]:
-        if (not re.fullmatch(r"[a-z0-9-]{1,80}",row["id"]) or row["id"] in seen
-                or not isinstance(row["owner"],str) or not row["owner"]
-                or not isinstance(row["license_note"],str) or not row["license_note"]
-                or type(row["enabled"]) is not bool or row["parser_type"] not in PARSERS
-                or type(row["max_bytes"]) is not int or not 1<=row["max_bytes"]<=CAP):
-            raise ValueError("invalid source")
-        checked_url(row["url"],{urlsplit(row["url"]).hostname})
-        for key in ("host_suffixes","required_hosts"):
-            values=row[key]
-            if not isinstance(values,list) or not values or len(values)>100 or any(canonical(x)!=x for x in values):
-                raise ValueError("invalid parser anchors")
-        if any(not any(within(h,s) for s in row["host_suffixes"]) for h in row["required_hosts"]):
-            raise ValueError("anchor outside source scope")
-        seen.add(row["id"])
+def validate_registry(doc, *, go_binary=None):
+    from discovery_cursor_artifact import native
+    native("official-intake", "registry", raw=json.dumps(doc).encode(), go_binary=go_binary)
     return doc["sources"]
 
 
@@ -247,58 +228,13 @@ def source_key(source):
     return sha256(json.dumps(source,sort_keys=True,separators=(",",":")).encode()).hexdigest()
 
 
-def validate_official_input(official,base,run,attempt,event,rolling_sha):
+def validate_official_input(official,base,run,attempt,event,rolling_sha, *, go_binary=None):
     """Bind exact current-run candidates to the checked-in source inventory."""
-    if (official.get("schema_version")!=1 or official.get("production_authorization") is not False
-            or official.get("rolling_sha256")!=rolling_sha or official.get("source_sha")!=base
-            or official.get("source_run")!=run or official.get("source_attempt")!=attempt
-            or official.get("event")!=event):
-        raise ValueError("unbound official endpoint research")
-    registry={s["id"]:s for s in validate_registry(json.loads(Path("data/official-endpoint-sources.json").read_text()))}
-    sources=official["sources"]
-    if not isinstance(sources,list) or len(sources)!=len(registry) or {s["id"] for s in sources}!=set(registry):
-        raise ValueError("official source inventory mismatch")
-    healthy={}
-    for row in sources:
-        source=registry[row["id"]]
-        if (row["owner"]!=source["owner"] or row["url"]!=source["url"]
-                or row["source_health"] not in {"healthy","degraded","disabled"}):
-            raise ValueError("invalid source identity")
-        if row["source_health"]=="healthy":
-            if not source["enabled"] or not re.fullmatch(r"[0-9a-f]{64}",row.get("content_sha256","")):
-                raise ValueError("invalid healthy source")
-            healthy[row["id"]]=row
-    observed=official["observed_hosts"]
-    if (not isinstance(observed,list) or len(observed)>len(registry)*5000
-            or observed!=sorted(set(observed)) or any(canonical(h)!=h for h in observed)):
-        raise ValueError("invalid observed host inventory")
-    observed=set(observed)
-    candidates=official["candidates"]
-    if not isinstance(candidates,list) or len(candidates)>len(observed):
-        raise ValueError("invalid official candidates")
-    counts={sid:0 for sid in healthy}
-    seen=set()
-    for row in candidates:
-        h=row["host"]
-        if h in seen or h not in observed or row["rule"]!="full:"+h:
-            raise ValueError("invalid exact endpoint candidate")
-        seen.add(h)
-        provenance=row["provenance"]
-        if not isinstance(provenance,list) or not provenance or len(provenance)>len(healthy):
-            raise ValueError("missing endpoint provenance")
-        ids=set()
-        for proof in provenance:
-            sid=proof["source_id"]
-            source=registry.get(sid)
-            if (sid in ids or sid not in healthy or not source
-                    or proof["owner"]!=source["owner"] or proof["documentation_url"]!=source["url"]
-                    or proof["content_sha256"]!=healthy[sid]["content_sha256"]
-                    or not any(within(h,s) for s in source["host_suffixes"])):
-                raise ValueError("unbound endpoint candidate provenance")
-            ids.add(sid)
-            counts[sid]+=1
-    if any(healthy[sid]["candidates"]!=n for sid,n in counts.items()):
-        raise ValueError("official candidate count mismatch")
+    from discovery_cursor_artifact import native
+    request = dict(registry="data/official-endpoint-sources.json", report=official,
+                   source_sha=base, source_run=run, source_attempt=attempt,
+                   event=event, rolling_sha256=rolling_sha)
+    native("official-intake", "validate", raw=json.dumps(request).encode(), go_binary=go_binary)
 
 
 def prior_entry(source,entry):
@@ -315,17 +251,19 @@ def prior_entry(source,entry):
         return {}
 
 
+def level0_many(hosts,categories,reviews,banned,weekly_holds=(), *, go_binary=None):
+    from discovery_cursor_artifact import native
+    hosts = list(hosts)
+    if not hosts:
+        return {}
+    request = dict(hosts=hosts, categories=categories, reviews=reviews,
+                   banned=sorted(banned), weekly_holds=sorted(weekly_holds))
+    result = json.loads(native("official-intake", "level0", raw=json.dumps(request).encode(), go_binary=go_binary))
+    return {host:reason or None for host,reason in result.items()}
+
+
 def level0(host,categories,reviews,banned,weekly_holds=()):
-    from augment_weekly_vpn_plan import forbidden
-    from routing_assertions import matches
-    from research_exclusions import excluded_target
-    if any(within(host,s) for s in RESERVED) or SANDBOX.intersection(re.split(r"[.-]",host)):
-        return "reserved_or_sandbox"
-    if host in weekly_holds or excluded_target(host,banned) or forbidden(host,categories,reviews,banned):
-        return "forbidden_or_compact"
-    if matches(host,categories["RU"]):
-        return "already_covered"
-    return None
+    return level0_many([host],categories,reviews,banned,weekly_holds)[host]
 
 
 class SourceTimeout(Exception):
@@ -346,7 +284,7 @@ def timed_fetch(source, previous, transport):
         signal.signal(signal.SIGALRM,old)
 
 
-def collect(sources, cache, filter_host, *, transport=fetch):
+def collect(sources, cache, filter_host, *, transport=fetch, filter_many=None):
     next_cache = {}
     reports = []
     candidates = {}
@@ -379,8 +317,9 @@ def collect(sources, cache, filter_host, *, transport=fetch):
             # partial set, and 304 always re-evaluates the CURRENT policy.
             admitted=[]
             filtered={}
+            reasons = filter_many(entry["hosts"]) if filter_many is not None else None
             for host in entry["hosts"]:
-                reason=filter_host(host)
+                reason=reasons[host] if reasons is not None else filter_host(host)
                 if reason:
                     filtered[reason]=filtered.get(reason,0)+1
                 else:
@@ -430,7 +369,8 @@ def main():
     p.add_argument("output",type=Path)
     p.add_argument("--dat-decoder",type=Path)
     args=p.parse_args()
-    sources=validate_registry(json.loads(Path("data/official-endpoint-sources.json").read_text()))
+    sources=validate_registry(json.loads(Path("data/official-endpoint-sources.json").read_text()),
+                              go_binary=args.dat_decoder.resolve() if args.dat_decoder else None)
     cats=parse_dat(args.rolling,go_binary=args.dat_decoder.resolve() if args.dat_decoder is not None else None)
     if set(cats)!=CATEGORIES:
         raise ValueError("unexpected rolling category inventory")
@@ -447,7 +387,8 @@ def main():
     except (OSError,ValueError):
         pass
     weekly_holds=reviewed_weekly_holds()
-    report,updated=collect(sources,cache,lambda h:level0(h,cats,reviews,banned,weekly_holds))
+    report,updated=collect(sources,cache,None,filter_many=lambda hosts:level0_many(
+        hosts,cats,reviews,banned,weekly_holds,go_binary=args.dat_decoder.resolve() if args.dat_decoder else None))
     report["rolling_sha256"]=sha256(args.rolling.read_bytes()).hexdigest()
     report.update(source_run=os.getenv("GITHUB_RUN_ID"),source_attempt=os.getenv("GITHUB_RUN_ATTEMPT"),
                   source_sha=os.getenv("GITHUB_SHA"),event=os.getenv("GITHUB_EVENT_NAME"))

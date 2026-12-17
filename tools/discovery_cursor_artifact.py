@@ -1,14 +1,14 @@
-"""Strict, advisory discovery cursor artifact reader; never promotion State."""
+"""Compatibility boundary for native advisory discovery cursor validation."""
 import json
 from pathlib import Path
-import stat
-import zipfile
-from discovery_graph import atomic_json
+import subprocess
 
 NAME = "geosite_RU_discovery_state.json"
 MAX_BYTES = 2 * 1024 * 1024
 
+
 def unique(pairs):
+    # Also used by the legacy research backlog reader until State migration.
     result = {}
     for key, value in pairs:
         if key in result:
@@ -16,46 +16,37 @@ def unique(pairs):
         result[key] = value
     return result
 
+
+def native(command, *args, raw=None, go_binary=None):
+    from locked_geosite_inputs import locked_cli
+    binary = go_binary if go_binary is not None else locked_cli()[1]
+    result = subprocess.run([binary, command, *map(str, args)], input=raw, capture_output=True)
+    if result.returncode:
+        raise ValueError(result.stderr.decode().strip())
+    return result.stdout
+
+
 def decode(raw):
-    if not 0 < len(raw) <= MAX_BYTES:
-        raise ValueError("invalid discovery cursor size")
-    value = json.loads(raw, object_pairs_hook=unique,
-                       parse_constant=lambda _: (_ for _ in ()).throw(ValueError("nonfinite cursor")))
-    if not isinstance(value, dict) or type(value.get("schema_version")) is not int or value["schema_version"] != 1:
-        raise ValueError("invalid discovery cursor schema")
-    for key in ("ct_cursors", "documents", "ct_schedule"):
-        if not isinstance(value.get(key, {}), dict):
-            raise ValueError("invalid discovery cursor map")
-    return value
+    return json.loads(native("discovery-cursor", "decode", raw=raw))
+
+
+def prune(raw, seeds):
+    return json.loads(native("discovery-cursor", "prune", seeds, raw=raw))
+
+
+def write(path, state):
+    native("discovery-cursor", "write", path, raw=json.dumps(state).encode())
+
 
 def committed_cursor(run, jobs, created_at):
-    """A cursor may advance only after same-attempt research persistence."""
-    try:
-        matching=[j for j in jobs if j.get("run_id")==run["id"]
-                  and j.get("run_attempt")==run["run_attempt"]
-                  and j.get("head_sha")==run["head_sha"]]
-        audit=[j for j in matching if j["name"]=="corporate-audit"]
-        reserve=[j for j in matching if j["name"]=="weekly-vpn-reserve"]
-        # Legacy runs can advance only when their existing State writer
-        # succeeded. Never substitute quarantine if a new reserve was skipped.
-        writer=reserve or [j for j in matching if j["name"]=="weekly-vpn-quarantine"]
-        return (len(audit)==len(writer)==1 and audit[0]["conclusion"]=="success"
-                and writer[0]["conclusion"]=="success"
-                and audit[0]["started_at"]<=created_at<=audit[0]["completed_at"])
-    except (KeyError,TypeError):
-        return False
+    return json.loads(native("discovery-cursor", "committed",
+        raw=json.dumps(dict(run=run, jobs=jobs, created=created_at)).encode()))
+
 
 def restore(archive_path, destination):
-    """Read a single exact filename, never extract arbitrary ZIP paths."""
-    with zipfile.ZipFile(archive_path) as archive:
-        files = archive.infolist()
-        if (len(files) != 1 or files[0].filename != NAME
-                or not 0 < files[0].file_size <= MAX_BYTES
-                or stat.S_ISLNK(files[0].external_attr >> 16)):
-            raise ValueError("invalid discovery cursor artifact")
-        state = decode(archive.read(files[0]))
-    atomic_json(Path(destination), state)
-    return state
+    native("discovery-cursor", "restore", archive_path, destination)
+    return json.loads(Path(destination).read_bytes())
+
 
 if __name__ == "__main__":
     import argparse

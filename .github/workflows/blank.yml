@@ -1599,6 +1599,11 @@ jobs:
         with:
           name: geosite-corporate-audit-input
           path: .corporate-audit-input
+      - name: Build corporate audit CLI
+        if: steps.audit_input.outcome == 'success'
+        run: |
+          go build -o "$RUNNER_TEMP/geosite-corporate-delta" ./tools/geosite-delta
+          echo "GEOSITE_INPUT_DELTA=$RUNNER_TEMP/geosite-corporate-delta" >> "$GITHUB_ENV"
       - name: Restore last trusted discovery cursor
         id: discovery_restore
         if: steps.audit_input.outcome == 'success' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
@@ -1626,7 +1631,7 @@ jobs:
               # A completed audit alone cannot advance past candidates that
               # were never durably saved. Replay the earlier cursor instead.
               if gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/attempts/$attempt/jobs?per_page=100" > "$RUNNER_TEMP/discovery-jobs.json" &&
-                 PYTHONPATH=tools python3 -c 'import json,sys; from discovery_cursor_artifact import committed_cursor; sys.exit(not committed_cursor(json.load(open(sys.argv[1])),json.load(open(sys.argv[2]))["jobs"],sys.argv[3]))' "$RUNNER_TEMP/discovery-origin.json" "$RUNNER_TEMP/discovery-jobs.json" "$created"; then
+                 "$GEOSITE_INPUT_DELTA" discovery-cursor committed "$RUNNER_TEMP/discovery-origin.json" "$RUNNER_TEMP/discovery-jobs.json" "$created"; then
                 artifact="$candidate"
                 break
               fi
@@ -1634,7 +1639,7 @@ jobs:
           done < <(jq -r '[.[].artifacts[] | select(.expired == false and .workflow_run.head_branch == "main")] | sort_by(.created_at,.id) | reverse | .[:20][] | [.id,.workflow_run.id,.created_at] | @tsv' "$RUNNER_TEMP/discovery-artifacts.json")
           if [[ -n "$artifact" ]]; then
             gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact/zip" > "$RUNNER_TEMP/discovery-state.zip"
-            python3 tools/discovery_cursor_artifact.py "$RUNNER_TEMP/discovery-state.zip" geosite_RU_discovery_state.json
+            "$GEOSITE_INPUT_DELTA" discovery-cursor restore "$RUNNER_TEMP/discovery-state.zip" geosite_RU_discovery_state.json
           fi
       - name: Generate review-only corporate report
         id: audit_report
@@ -1667,7 +1672,9 @@ jobs:
 
       - name: Verify discovery artifact invariants
         if: steps.audit_report.outcome == 'success'
-        run: python3 tools/validate_discovery_artifact.py
+        run: |
+          "$GEOSITE_INPUT_DELTA" discovery-artifact geosite_RU_discovery_graph.json geosite_RU_discovery_raw.tsv \
+            data/corporate_discovery_seeds.tsv data/shared-infra-denylist.txt geosite_RU_discovery_state.json
       - name: Preserve trusted discovery cursor
         if: steps.audit_report.outcome == 'success' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0

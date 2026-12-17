@@ -24,7 +24,8 @@ class CorporateDiscoveryTests(unittest.TestCase):
             path = pathlib.Path(root)
             reviews = path / "reviews.tsv"
             reviews.write_text("hold.corporate-fixture.net\thold\tmanual\n")
-            args = SimpleNamespace(asn_discovery=path / "geosite-delta", asn_policy=path / "policy.tsv",
+            from locked_geosite_inputs import locked_cli
+            args = SimpleNamespace(asn_discovery=locked_cli()[1], asn_policy=path / "policy.tsv",
                 asn_prefixes=path / "prefixes.txt", covered_dat=path / "candidate.dat", asn_reviews=reviews,
                 ct_day=mod.date(2026, 12, 16))
             graph = mod.DiscoveryGraph([("X", "seed.ru")], {"shared-fixture.net"})
@@ -36,9 +37,14 @@ class CorporateDiscoveryTests(unittest.TestCase):
             response = dict(candidates=candidates, cursor="AS400", dns=8, errors=0)
             cats = {"RU": {"domain_suffix": ["ru"], "domain": ["covered.corporate-fixture.net"]}, "BLOCK": {}}
             rows = []
-            with patch.object(mod.subprocess, "run", return_value=SimpleNamespace(stdout=json.dumps(response))) as run:
+            actual_run = mod.subprocess.run
+            def fixture(command, **kwargs):
+                if command[1] == "asn-discovery":
+                    return SimpleNamespace(stdout=json.dumps(response))
+                return actual_run(command, **kwargs)
+            with patch.object(mod.subprocess, "run", side_effect=fixture) as run:
                 status = mod.append_asn_observations(rows, graph, state, {"seed.ru": ["8.8.8.8"]}, args, cats)
-            self.assertEqual(json.loads(run.call_args.kwargs["input"])["cursor"], "AS100")
+            self.assertEqual(json.loads(run.call_args_list[0].kwargs["input"])["cursor"], "AS100")
             self.assertEqual(state["asn_cursor"], "AS400")
             self.assertEqual(status["admitted"], 1)
             self.assertEqual([r["domain"] for r in rows], [good])

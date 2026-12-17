@@ -2,8 +2,7 @@
 import argparse
 import json
 from pathlib import Path
-from discovery_graph import atomic_json
-from discovery_cursor_artifact import decode
+from discovery_cursor_artifact import decode, write
 from discover_corporate_domains import discover
 
 SEED = "seed.ru"
@@ -34,7 +33,7 @@ def main():
         assert ct == set(HOSTS[:2]) and inventory == {INVENTORY[0]}
         assert state["ct_cursors"][SEED]["pending_id"] == 11
         assert state["ct_cursors"][SEED].get("entry_id", 0) == 0
-        atomic_json(args.state, state)
+        write(args.state, state)
     else:
         state = decode(args.state.read_bytes())
         assert state["inventory_cursor"] == INVENTORY[0]

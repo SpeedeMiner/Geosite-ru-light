@@ -15,7 +15,7 @@ from build_geosite_srs import parse_dat
 from check_domain_registration import registrable
 from domain_verification_codec import read_state
 from domain_verification_state import published, streak, validate, verified_cycle
-from fetch_official_endpoints import level0, maintenance_exclusions, validate_official_input
+from fetch_official_endpoints import level0_many, maintenance_exclusions, validate_official_input
 from parking_lifecycle import current_receipts, valid_scope, valid_receipt
 from maintenance_closure import current_streak as closure_streak, valid_receipt as valid_closure
 from routing_assertions import CATEGORIES, matches, load as load_assertions
@@ -254,12 +254,14 @@ def hold_dossier(state,reviews,cycle,weekly_holds=()):
     return confirmed,unconfirmed
 
 
-def make_dossier(state,categories,approved,reviews,banned,promotion,official,cycle,*,root_for,shared_zone,scope_checker,child_checker,golden=(),weekly_holds=(),golden_forbidden=()):
+def make_dossier(state,categories,approved,reviews,banned,promotion,official,cycle,*,root_for,shared_zone,scope_checker,child_checker,golden=(),weekly_holds=(),golden_forbidden=(),go_binary=None):
     names=known_names(state,categories,approved,reviews,official)|set(weekly_holds)
     parked,parking_holds=parking_dossier(state,categories,approved,reviews,banned,names,cycle,
         root_for=root_for,scope_checker=scope_checker,child_checker=child_checker,golden=set(golden)|set(weekly_holds))
     confirmed,holds=hold_dossier(state,reviews,cycle,weekly_holds)
-    endpoints=[row for row in official["candidates"] if level0(row["host"],categories,reviews,banned,weekly_holds) is None]
+    reasons=level0_many((row["host"] for row in official["candidates"]),
+        categories,reviews,banned,weekly_holds,go_binary=go_binary)
+    endpoints=[row for row in official["candidates"] if reasons[row["host"]] is None]
     return {"schema_version":1,"production_authorization":False,
             "parking_candidates":[x for x in parked if x["evidence_kind"]=="PARKED"],"parking_holds":parking_holds,
             "service_closed":{"candidates":[x for x in parked if x["evidence_kind"]=="SERVICE_CLOSED"],
@@ -332,7 +334,7 @@ def load_bound_dossier(args,*,base,run,attempt,official_rolling_sha,event,dat_de
             or promotion["state_sha256"]!=digest(state)
             or promotion["rolling_sha256"]!=sha256(rolling.read_bytes()).hexdigest()):
         raise ValueError("unbound maintenance input")
-    validate_official_input(official,base,run,attempt,event,official_rolling_sha)
+    validate_official_input(official,base,run,attempt,event,official_rolling_sha,go_binary=dat_decoder)
     categories=parse_dat(rolling,go_binary=dat_decoder)
     if set(categories)!=CATEGORIES:
         raise ValueError("unexpected DAT category inventory")
@@ -354,7 +356,7 @@ def load_bound_dossier(args,*,base,run,attempt,official_rolling_sha,event,dat_de
         root_for=registrable,shared_zone=lambda root:psl.get_tld(root,strict=True)==root,
         scope_checker=scope,
         child_checker=children,golden=golden,weekly_holds=reviewed_weekly_holds(),
-        golden_forbidden=assertions["must_not_match_ru"])
+        golden_forbidden=assertions["must_not_match_ru"],go_binary=dat_decoder)
     out["input_provenance"]={"base_main":base,"state_sha256":promotion["state_sha256"],
         "state_tip":promotion["state_tip"],"rolling_sha256":promotion["rolling_sha256"],
         "official_rolling_sha256":official["rolling_sha256"],"cycle":receipt["cycle"],
