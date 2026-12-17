@@ -27,8 +27,8 @@ from retired_domains import (read as read_retirement_registry, PATH as RETIREMEN
 from parking_retirement_plan import shadow_plan, sources_for
 from parking_recovery import shadow_plan as recovery_shadow_plan
 from parking_recovery_transaction import (KIND as RECOVERY_KIND, split_promotions, materialize as recovery_materialize,
-    validate_operation as validate_recovery_operation, mark_recovered)
-from parking_transaction import split_operations, prepare_registry, write_registry, mark_retired, materialize, validate_operation, KIND as PARKING_KIND
+    validate_operation as validate_recovery_operation)
+from parking_transaction import split_operations, prepare_registry, write_registry, materialize, validate_operation, KIND as PARKING_KIND
 
 PROMOTE_CAP=50
 EXCLUDE_CAP=20
@@ -280,20 +280,9 @@ def state_commit(tip,state):
 
 
 def mark_applied(state,receipt,commit):
-    updated=json.loads(json.dumps(state))
-    for key,status in (("promotions","promoted"),("exclusions","excluded")):
-        for item in receipt[key]:
-            row=updated["domains"][item["host"]]
-            if key=="promotions" and item.get("kind")==RECOVERY_KIND:
-                mark_recovered(updated,item,receipt.get("cycle_key"),commit,datetime.now(timezone.utc).isoformat(),base_main=receipt.get("base_main"))
-                continue
-            if digest(row)!=item["state_row_sha256"]:
-                raise ValueError("state evidence changed before marking")
-            if key=="exclusions" and item.get("kind")==PARKING_KIND:
-                mark_retired(row,item,receipt.get("cycle_key"),base_main=receipt.get("base_main"))
-            row.update(quarantine_status=status,applied_commit=commit,
-                       applied_at=datetime.now(timezone.utc).isoformat())
-    return validate(updated)
+    stamps={item["host"]:datetime.now(timezone.utc).isoformat()
+            for key in ("promotions","exclusions") for item in receipt[key]}
+    return validate(journal.transition_state(state,receipt,commit,stamps))
 
 def command(args,cwd,env,timeout=300):
     subprocess.run(args,cwd=cwd,env=env,check=True,timeout=timeout)

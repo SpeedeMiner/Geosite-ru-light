@@ -74,7 +74,3 @@ def write_registry(root,reg):
     if reg is not None:
         (root/PATH).write_text(json.dumps(reg,sort_keys=True,indent=2,ensure_ascii=True)+"\n",encoding="utf-8")
 
-def mark_retired(row,op,cycle,*,base_main=None):
-    entry=validate_operation(op,row,cycle,base_main=base_main)
-    row["parking_shadow_only"]=False
-    row["retirement_operation_id"]=entry["operation_id"]

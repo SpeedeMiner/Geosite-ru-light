@@ -160,6 +160,77 @@ class JournalReleaseTests(unittest.TestCase):
             exact.assert_not_called()
 
 
+    def test_exact_transition_replays_real_retirement_and_recovery(self):
+        from apply_auto_promotion import apply_files, mark_applied, mutation_paths, digest
+        from test_parking_transaction import ParkingTransactionTest
+        from test_parking_recovery_transaction import RecoveryTransactionTest
+        from retired_domains import read, PATH
+        f=ParkingTransactionTest();state,host,retire=f.fixture()
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory);f.files(root,host)
+            for recovery in (False,True):
+                if recovery:
+                    op=RecoveryTransactionTest().ready(state,read(root/PATH),host)
+                    receipt=dict(cycle_key='2027-01-03',base_main='c'*40,
+                                 blocked_by_cap=False,promotions=[op],exclusions=[])
+                else:
+                    receipt=copy.deepcopy(retire)
+                receipt.update(state_sha256=digest(state),previous_cycle_usage={'promotions':0,'exclusions':0})
+                record=dict(base_main=receipt['base_main'],target_main=('d' if recovery else 'b')*40,
+                            base_state='1'*40,target_state='2'*40,cycle=receipt['cycle_key'],event='schedule')
+                path=journal.RECEIPT_DIR+'/'+record['base_state']+'.json'
+                paths=mutation_paths(receipt)
+                files={(record['base_main'],name):(root/name).read_bytes() for name in paths}
+                files[record['base_main'],'data/auto-direct-traffic-candidates.tsv']=(host+'\tdocumented current DIRECT\n').encode()
+                files[record['base_state'],journal.STATE]=journal.canonical(state)
+                target=mark_applied(state,receipt,record['target_main'])
+                files[record['target_state'],journal.STATE]=journal.canonical(target)
+                apply_files(root,receipt)
+                files.update({(record['target_main'],name):(root/name).read_bytes() for name in paths})
+                files[record['target_main'],path]=journal.canonical(receipt)
+                def git(*args):
+                    if args[0]=='ls-tree':return ''
+                    if args[0]=='diff':return '\n'.join(sorted(paths|{path}))
+                    raise AssertionError(args)
+                with self.subTest(recovery=recovery),patch.object(journal,'git',side_effect=git), \
+                        patch.object(journal,'regular_blob',side_effect=lambda sha,name:files[sha,name]), \
+                        patch('apply_auto_promotion.reconcile_receipts',return_value={}):
+                    journal.validate_exact_transition(record,receipt,path)
+                    bad=copy.deepcopy(target);bad['unreceipted_field']=True
+                    files[record['target_state'],journal.STATE]=journal.canonical(bad)
+                    with self.assertRaisesRegex(ValueError,'unreceipted changes'):
+                        journal.validate_exact_transition(record,receipt,path)
+                    files[record['target_state'],journal.STATE]=journal.canonical(target)
+                    with self.assertRaisesRegex(ValueError,'previous cycle usage mismatch'):
+                        journal.validate_exact_transition(record,dict(receipt,previous_cycle_usage={'promotions':1,'exclusions':0}),path)
+                    if recovery:
+                        files[record['base_main'],'data/auto-direct-traffic-candidates.tsv']=b'# removed policy\n'
+                        with self.assertRaisesRegex(ValueError,'recovery relevance changed'):
+                            journal.validate_exact_transition(record,receipt,path)
+                        files[record['base_main'],'data/auto-direct-traffic-candidates.tsv']=(host+'\tdocumented current DIRECT\n').encode()
+                    name='local/ru.txt';old=files[record['target_main'],name]
+                    files[record['target_main'],name]=old+b'full:unauthorized.example\n'
+                    with self.assertRaisesRegex(ValueError,'target main differs from receipted edits'):
+                        journal.validate_exact_transition(record,receipt,path)
+                    files[record['target_main'],name]=old
+                state=target
+
+    def test_transition_native_result_does_not_replace_evidence_authority(self):
+        from test_parking_transaction import ParkingTransactionTest
+        from apply_auto_promotion import mark_applied
+        state,host,receipt=ParkingTransactionTest().fixture()
+        original=copy.deepcopy(state)
+        bad=copy.deepcopy(receipt)
+        bad['exclusions'][0]['registry_entry']['evidence_sha256']='f'*64
+        with self.assertRaisesRegex(ValueError,'registry entry mismatch'):
+            mark_applied(state,bad,'b'*40)
+        self.assertEqual(state,original)
+        with patch.object(journal,'journal_release',return_value=state), \
+                patch.object(journal,'validate_transition_evidence',side_effect=ValueError('independent proof failed')):
+            with self.assertRaisesRegex(ValueError,'independent proof failed'):
+                mark_applied(state,receipt,'b'*40)
+
+
 class JournalRemoteTests(unittest.TestCase):
     def test_guard_keeps_lightweight_independent_check(self):
         with patch.object(journal, 'journal_release') as native:

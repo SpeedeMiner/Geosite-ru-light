@@ -3,7 +3,6 @@ from hashlib import sha256
 from retired_domains import canonical, recovery_event, restored, conflicts
 from parking_recovery import consecutive, current_reasons
 from weekly_vpn_plan import valid_host,compacted
-from copy import deepcopy
 
 KIND="parking_recovery"
 
@@ -76,13 +75,6 @@ def apply_registry(reg,ops,cycle,root):
                     raise ValueError("recovery source already present")
         out=restored(out,h,op["recovery_event"])
     return out
-
-def mark_recovered(state,op,cycle,commit,stamp,*,base_main=None):
-    obs=validate_operation(op,state,cycle,base_main=base_main)
-    state.setdefault("recovery_applied",{})[op["operation_id"]]=dict(
-        host=op["host"],rule=op["rule"],operation_id=op["operation_id"],recovery_event=deepcopy(op["recovery_event"]),
-        observation=deepcopy(obs),reasons=deepcopy(op["reasons"]),applied_commit=commit,applied_at=stamp)
-    del state["recovery_observations"][op["host"]]
 
 def applied_matches(state,op,commit):
     result=state.get("recovery_applied",{}).get(op.get("operation_id"),{})

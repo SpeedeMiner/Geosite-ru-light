@@ -241,6 +241,8 @@ func journalReleaseRequest(mode string, q map[string]any) (any, error) {
 		return journalReceiptHistory(q)
 	case "receipt-target":
 		return journalReceiptTarget(q)
+	case "receipt-transition":
+		return journalReceiptTransition(q)
 	case "descriptor":
 		return true, journalDescriptor(r)
 	case "baseline":
