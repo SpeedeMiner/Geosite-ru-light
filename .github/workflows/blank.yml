@@ -1844,7 +1844,8 @@ jobs:
           args=()
           if [[ "$FULL_WEEKLY_RUN" == true ]]; then args+=(--dry-run); fi
           python3 tools/promotion_transaction_journal.py guard
-          "$RUNNER_TEMP/promotion/bin/python" tools/apply_auto_promotion.py "$RUNNER_TEMP/latest-optimized.dat" "$RUNNER_TEMP/$RELEASE_FLOOR_TAG.dat" promotion-report "${args[@]}"
+          go build -mod=readonly -o "$RUNNER_TEMP/promotion-delta" ./tools/geosite-delta
+          "$RUNNER_TEMP/promotion/bin/python" tools/apply_auto_promotion.py "$RUNNER_TEMP/latest-optimized.dat" "$RUNNER_TEMP/$RELEASE_FLOOR_TAG.dat" promotion-report --dat-decoder "$RUNNER_TEMP/promotion-delta" "${args[@]}"
           cat promotion-report/auto-promotion.md >> "$GITHUB_STEP_SUMMARY"
       - name: Retain exact promotion rolling anchor for read-only maintenance
         if: github.event_name == 'schedule' && github.ref == 'refs/heads/main' && success()

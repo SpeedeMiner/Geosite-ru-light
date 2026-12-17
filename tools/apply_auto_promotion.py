@@ -468,7 +468,7 @@ def validate_saved_state(state, tip, cycle):
         raise ValueError("invalid saved daily state") from exc
 
 
-def execute(rolling,floor,output,apply=False):
+def execute(rolling,floor,output,apply=False,*,dat_decoder=None):
     from weekly_run import manual_full
     selected_parking_mode=parking_mode(os.getenv("AUTOPARKING_MODE"))
     if apply and selected_parking_mode=="validate":
@@ -493,16 +493,17 @@ def execute(rolling,floor,output,apply=False):
     root=Path.cwd()
     from discover_corporate_domains import load_seeds
     seeds={h for _,h in load_seeds(root/"data/corporate_discovery_seeds.tsv")}
-    receipt=plan(state,parse_dat(rolling),read_reviews(root/"data/v11-external-domain-review.tsv"),
+    categories=parse_dat(rolling,go_binary=dat_decoder)
+    receipt=plan(state,categories,read_reviews(root/"data/v11-external-domain-review.tsv"),
                  excluded_names(root),seeds,traffic_candidates(root),week,
                  golden=load(root/"tests/routing_assertions.yaml")["must_match_ru"],daily=True)
     # Shadow report only: these proposals never enter receipt["exclusions"].
     if (root/RETIREMENT_PATH).is_file():
         registry=read_retirement_registry(root/RETIREMENT_PATH)
-        receipt["parking_recovery_shadow"]=recovery_shadow_plan(registry,state,parse_dat(rolling),
+        receipt["parking_recovery_shadow"]=recovery_shadow_plan(registry,state,categories,
             read_reviews(root/"data/v11-external-domain-review.tsv"),excluded_names(root),week,
             seeds=seeds,traffic=traffic_candidates(root))
-        receipt["parking_retirement_shadow"]=shadow_plan(state,parse_dat(rolling),
+        receipt["parking_retirement_shadow"]=shadow_plan(state,categories,
             read_reviews(root/"data/v11-external-domain-review.tsv"),excluded_names(root),
             registry,week,
             golden=load(root/"tests/routing_assertions.yaml")["must_match_ru"],
@@ -629,6 +630,7 @@ def execute(rolling,floor,output,apply=False):
 if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("rolling",type=Path);p.add_argument("floor",type=Path);p.add_argument("output",type=Path)
+    p.add_argument("--dat-decoder",type=Path)
     modes=p.add_mutually_exclusive_group()
     modes.add_argument("--dry-run",action="store_true");modes.add_argument("--apply",action="store_true")
     a=p.parse_args()
@@ -638,4 +640,5 @@ if __name__=="__main__":
     if a.apply and mode!="apply":
         raise ValueError("explicit apply denied by repository variable, event, ref or evidence gate")
     print("AUTO_PROMOTION mode="+("dry-run" if a.dry_run else mode))
-    execute(a.rolling.resolve(),a.floor.resolve(),a.output.resolve(),not a.dry_run and mode=="apply")
+    execute(a.rolling.resolve(),a.floor.resolve(),a.output.resolve(),not a.dry_run and mode=="apply",
+            dat_decoder=a.dat_decoder.resolve() if a.dat_decoder is not None else None)

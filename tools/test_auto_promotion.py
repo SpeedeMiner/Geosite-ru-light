@@ -252,6 +252,62 @@ class PromotionTest(unittest.TestCase):
             finally:
                 os.chdir(old)
 
+    def test_shared_go_dat_inventory_for_promotion_and_shadows(self):
+        import json
+        from apply_auto_promotion import execute
+        from build_geosite_srs import parse_dat
+        from locked_geosite_inputs import compiled_locked_cli
+        from test_build_geosite_srs import site
+        fixture=b"".join(site(c, [(2 if c=="RU" else 3, "ru" if c=="RU" else "blocked.example", b"")])
+                         for c in sorted(CATEGORIES))
+        decoder=compiled_locked_cli()[1]
+        with TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            rolling=root/"rolling.dat"
+            rolling.write_bytes(fixture)
+            registry=root/"registry.json"
+            registry.touch()
+            expected=parse_dat(rolling)
+            with patch.dict(os.environ,{"GITHUB_EVENT_NAME":"pull_request", "GITHUB_REF":"refs/heads/topic",
+                                       "WEEKLY_CYCLE_DATE":WEEK.isoformat(), "AUTOPARKING_MODE":"shadow"}, clear=True), \
+                 patch("apply_auto_promotion.snapshot",return_value=(state(),TIP)), \
+                 patch("apply_auto_promotion.remote_sha",return_value=BASE), \
+                 patch("apply_auto_promotion.reconcile_receipts",return_value={}), \
+                 patch("discover_corporate_domains.load_seeds",return_value=[]), \
+                 patch("apply_auto_promotion.read_reviews",return_value={}), \
+                 patch("apply_auto_promotion.excluded_names",return_value=set()), \
+                 patch("apply_auto_promotion.traffic_candidates",return_value={}), \
+                 patch("apply_auto_promotion.load",return_value={"must_match_ru":[]}), \
+                 patch("apply_auto_promotion.RETIREMENT_PATH",registry), \
+                 patch("apply_auto_promotion.read_retirement_registry",return_value={}), \
+                 patch("apply_auto_promotion.parse_dat",wraps=parse_dat) as reader, \
+                 patch("apply_auto_promotion.plan",wraps=plan) as planner, \
+                 patch("apply_auto_promotion.recovery_shadow_plan",return_value={"proposals":[],"holds":[],"authorization":False}) as recovery, \
+                 patch("apply_auto_promotion.shadow_plan",return_value={"proposals":[],"holds":[],"authorization":False}) as retirement, \
+                 patch("apply_auto_promotion.validate_build") as build:
+                execute(rolling,rolling,root/"legacy")
+                reader.assert_called_once_with(rolling,go_binary=None)
+                reader.reset_mock()
+                execute(rolling,rolling,root/"go",dat_decoder=decoder)
+                reader.assert_called_once_with(rolling,go_binary=decoder)
+                observed=planner.call_args.args[1]
+                self.assertEqual(observed,expected)
+                self.assertIs(recovery.call_args.args[2],observed)
+                self.assertIs(retirement.call_args.args[1],observed)
+                self.assertEqual(json.loads((root/"legacy/auto-promotion.json").read_text()),
+                                 json.loads((root/"go/auto-promotion.json").read_text()))
+                planner.reset_mock()
+                rolling.write_bytes(fixture[:-1])
+                with self.assertRaises(ValueError):
+                    execute(rolling,rolling,root/"bad",dat_decoder=decoder)
+                self.assertFalse((root/"bad").exists())
+                rolling.write_bytes(fixture)
+                with self.assertRaises(OSError):
+                    execute(rolling,rolling,root/"missing",dat_decoder=root/"missing-decoder")
+                self.assertFalse((root/"missing").exists())
+                planner.assert_not_called()
+                build.assert_not_called()
+
     def test_manual_saved_state_fails_closed_before_planning_or_writes(self):
         from apply_auto_promotion import execute, validate_saved_state
         import copy
