@@ -385,11 +385,11 @@ def validate_build(root,rolling,floor,manifest,*,require_durable=False):
     env["CATEGORY_FILE"]="geosite_RU_categories.txt"
     env["HYDRA_APPEND_FILE"]="geosite_RU_hydra_appended_categories.txt"
     env["NEW_SOURCES_REPORT_FILE"]="geosite_RU_new_sources.txt"
-    args=["python3","tools/locked_geosite_inputs.py","prepare-reviewed"]
+    args=["./.promotion-delta","reviewed-tree","prepare-configured"]
     if require_durable:
         args.append("--require-durable")
     command(["go","build","-o",".promotion-delta","./tools/geosite-delta"],root,env)
-    command(args,root,dict(env, GEOSITE_INPUT_DELTA=str((root/".promotion-delta").resolve())),600)
+    command(args,root,env,600)
     test_env = validation_test_env(env)
     command(["python3","-m","unittest","discover","-s","tools","-p","test_*.py"],root,test_env)
     command(["go","test","./..."],root,test_env)

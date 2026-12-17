@@ -30,7 +30,7 @@ jobs:
         run: |
           set -euo pipefail
           go build -mod=readonly -o "$RUNNER_TEMP/parking-delta" ./tools/geosite-delta
-          ref="$(GEOSITE_INPUT_DELTA="$RUNNER_TEMP/parking-delta" python3 tools/locked_geosite_inputs.py ref)"
+          ref="$("$RUNNER_TEMP/parking-delta" reviewed-tree ref)"
           echo "ref=$ref" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:

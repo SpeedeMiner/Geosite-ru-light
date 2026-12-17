@@ -493,7 +493,7 @@ class PromotionValidationEnvironmentTest(unittest.TestCase):
                 self.assertEqual(env["GOTOOLCHAIN"], "local")
             production = [call for call in calls if call not in test_calls]
             self.assertEqual([call[0][:2] for call in production], [
-                ["go", "build"], ["python3", "tools/locked_geosite_inputs.py"],
+                ["go", "build"], ["./.promotion-delta", "reviewed-tree"],
                 ["go", "build"],
                 ["bash", "tools/build_geosite_dat.sh"],
                 ["./.promotion-delta", "release-check"],
@@ -504,7 +504,7 @@ class PromotionValidationEnvironmentTest(unittest.TestCase):
             ])
             delta = str(root / ".promotion-delta")
             self.assertEqual(production[0][0], ["go", "build", "-o", ".promotion-delta", "./tools/geosite-delta"])
-            self.assertEqual(production[1][2]["GEOSITE_INPUT_DELTA"], delta)
+            self.assertEqual(production[1][0], ["./.promotion-delta", "reviewed-tree", "prepare-configured"])
             self.assertEqual(production[3][2]["GEOSITE_CATEGORY_DELTA"], delta)
             for args, *_ in production[-2:]:
                 self.assertEqual(args[2:], ["--delta", "./.promotion-delta", "--dat", "geosite_RU.dat"])

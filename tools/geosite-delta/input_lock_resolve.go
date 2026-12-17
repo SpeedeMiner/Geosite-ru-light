@@ -216,3 +216,68 @@ func reviewedResolveCommand(args []string) error {
 	}
 	return err
 }
+
+// Read the exact lock once; only the provenance report is reindented.
+// The original bytes remain the CAS key and snapshot verification input.
+func configuredReviewedResolve(raw []byte, lookup func(string) (string, bool), requireDurable bool) (reviewedResolveConfig, error) {
+	if err := validateInputLock(bytes.NewReader(raw)); err != nil {
+		return reviewedResolveConfig{}, err
+	}
+	lock, err := storeJSON(raw)
+	if err != nil {
+		return reviewedResolveConfig{}, err
+	}
+	sources, err := configuredSources(lookup)
+	if err != nil {
+		return reviewedResolveConfig{}, err
+	}
+	rows := map[string]string{}
+	for _, value := range lock["sources"].([]any) {
+		row := value.(map[string]any)
+		rows[lockString(row, "name")] = lockString(row, "output")
+	}
+	if len(sources) != len(rows) {
+		return reviewedResolveConfig{}, fmt.Errorf("lock does not match configured build inputs")
+	}
+	for _, source := range sources {
+		if rows[source.Name] != liveOutputPath(source.Output) {
+			return reviewedResolveConfig{}, fmt.Errorf("lock does not match configured build inputs")
+		}
+	}
+	var report bytes.Buffer
+	if err := json.Indent(&report, bytes.TrimSpace(raw), "", "  "); err != nil {
+		return reviewedResolveConfig{}, err
+	}
+	report.WriteByte('\n')
+	snapshot, _ := lookup("GEOSITE_LOCKED_SNAPSHOT_DIR")
+	store, _ := lookup("GEOSITE_DURABLE_INPUT_DIR")
+	release, _ := lookup("GEOSITE_RELEASE_CAS")
+	return reviewedResolveConfig{Lock: string(raw), Snapshot: snapshot, Store: store,
+		ReportJSON: report.String(), Release: release == "true", RequireDurable: requireDurable}, nil
+}
+
+func configuredReviewedCommand(mode string, args []string) error {
+	if len(args) > 1 || (len(args) == 1 && (mode != "prepare-configured" || args[0] != "--require-durable")) {
+		return fmt.Errorf("usage: geosite-delta reviewed-tree ref|prepare-configured [--require-durable]")
+	}
+	raw, err := os.ReadFile("data/geosite-inputs.lock.json")
+	if err != nil {
+		return err
+	}
+	if mode == "ref" {
+		if err := validateInputLock(bytes.NewReader(raw)); err != nil {
+			return err
+		}
+		lock, err := storeJSON(raw)
+		if err != nil {
+			return err
+		}
+		fmt.Println(lockString(lock["domain_list_community"].(map[string]any), "revision"))
+		return nil
+	}
+	config, err := configuredReviewedResolve(raw, os.LookupEnv, len(args) == 1)
+	if err != nil {
+		return err
+	}
+	return resolveReviewed(config)
+}

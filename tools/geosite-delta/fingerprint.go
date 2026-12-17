@@ -203,6 +203,9 @@ func reviewedTreeCommand(args []string) error {
 	if len(args) > 0 && args[0] == "release-inventory" {
 		return releaseInventoryCommand(args[1:])
 	}
+	if len(args) > 0 && (args[0] == "ref" || args[0] == "prepare-configured") {
+		return configuredReviewedCommand(args[0], args[1:])
+	}
 	if len(args) > 0 && args[0] == "resolve" {
 		return reviewedResolveCommand(args[1:])
 	}
