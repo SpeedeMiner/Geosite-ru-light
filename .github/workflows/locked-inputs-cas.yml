@@ -39,7 +39,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          python3 tools/github_release_cas.py --candidate "$CANDIDATE"
+          go run -mod=readonly ./tools/geosite-delta reviewed-tree release-seed data/geosite-inputs.lock.json "$CANDIDATE" python3
 
   verify:
     needs: seed

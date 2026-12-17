@@ -1,6 +1,7 @@
 package main
 
 import (
+	"crypto/sha256"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -9,7 +10,7 @@ import (
 // Resolve in the caller's private temporary directory. The private ZIP used
 // by the old seed path never left that directory: stage the same exact
 // snapshot directly, retaining the independently verified Release tree pack
-// encoding in the caller. The resolver permits fallback only on a CAS miss.
+// encoding. The resolver permits fallback only on a CAS miss.
 func prepareReleaseSeed(raw []byte) error {
 	if _, err := os.Lstat("snapshot"); !os.IsNotExist(err) {
 		return fmt.Errorf("seed snapshot destination must not exist")
@@ -87,4 +88,52 @@ func releaseSeedPrepareCommand(args []string) error {
 		return err
 	}
 	return prepareReleaseSeed(raw)
+}
+
+// The seed CLI owns its private workspace. Only the resolver needs a working
+// directory; restore the caller's cwd before invoking the existing publisher.
+func releaseSeedCommand(args []string) error {
+	if len(args) != 3 {
+		return fmt.Errorf("usage: geosite-delta reviewed-tree release-seed REVIEWED_LOCK CANDIDATE_OR_EMPTY PYTHON")
+	}
+	if err := requireReleaseCASWriter(os.Getenv); err != nil {
+		return err
+	}
+	reviewed, err := os.ReadFile(args[0])
+	if err != nil {
+		return err
+	}
+	raw, err := releaseSeedLock(reviewed, args[1], releaseCASGH)
+	if err != nil {
+		return err
+	}
+	work, err := os.MkdirTemp("", "release-cas-seed-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(work)
+	absolute, err := filepath.Abs(work)
+	if err != nil {
+		return err
+	}
+	cwd, err := os.Open(".")
+	if err != nil {
+		return err
+	}
+	defer cwd.Close()
+	if err := os.Chdir(absolute); err != nil {
+		return err
+	}
+	prepareErr := prepareReleaseSeed(raw)
+	if err := cwd.Chdir(); err != nil {
+		return err
+	}
+	if prepareErr != nil {
+		return prepareErr
+	}
+	if err := packAndPublishRelease(filepath.Join(absolute, "snapshot"), args[2], raw); err != nil {
+		return err
+	}
+	fmt.Printf("RELEASE_CAS verified lock_sha256=%x\n", sha256.Sum256(raw))
+	return nil
 }

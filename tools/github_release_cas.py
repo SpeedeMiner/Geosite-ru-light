@@ -1,9 +1,7 @@
 """Public, lock-verified Release CAS transport; writes only from trusted main."""
 import argparse
 import os
-from pathlib import Path
 import subprocess
-import tempfile
 import sys
 
 from locked_geosite_inputs import (LOCK, require, locked_cli)
@@ -48,16 +46,10 @@ def verify_public(candidate=None):
 
 def seed(candidate=None):
     require_writer()
-    with tempfile.TemporaryDirectory(prefix="release-cas-seed-") as tmp:
-        work = Path(tmp)
-        result = subprocess.run([locked_cli()[1], "reviewed-tree", "release-seed-prepare",
-                                 LOCK.resolve(), candidate or ""], cwd=work,
-                                stderr=subprocess.PIPE)
-        require(result.returncode == 0, result.stderr.decode().strip())
-        snapshot = work / "snapshot"
-        lock_path = snapshot / archive.LOCK_ENTRY
-        upload_snapshot(snapshot, lock_path)
-        print("RELEASE_CAS verified lock_sha256=" + archive.file_sha(lock_path))
+    result = subprocess.run([locked_cli()[1], "reviewed-tree", "release-seed",
+                             LOCK.resolve(), candidate or "", sys.executable],
+                            stderr=subprocess.PIPE)
+    require(result.returncode == 0, result.stderr.decode().strip())
 
 
 if __name__ == "__main__":

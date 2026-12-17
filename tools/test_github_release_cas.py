@@ -408,28 +408,71 @@ if sys.argv[1] == "api":
         self.restore()
         expected = {p.relative_to(self.dest): p.read_bytes()
                     for p in self.dest.rglob("*") if p.is_file()}
-        def publish(snapshot, lock_path):
-            self.assertEqual(lock_path.read_bytes(), self.lock.read_bytes())
+        # Verify the retained preparation command and the complete seed path.
+        # The public snapshot already exists: only read-only GH calls are allowed.
+        work = self.root / "seed-work"
+        work.mkdir(mode=0o700)
+        tmp = self.root / "seed-temp"
+        tmp.mkdir()
+        gh = self.root / "bin" / "gh"
+        gh.write_text('''#!/usr/bin/env python3
+import json
+import os
+from pathlib import Path
+import sys
+args = sys.argv[1:]
+root = Path(os.environ["FIXTURE_CAS_ASSETS"]).parent
+with (root / "seed-gh.jsonl").open("a") as stream:
+    print(json.dumps(args), file=stream)
+api = "repos/SpeedeMiner/Geosite-ru-light/releases"
+if args == ["api", api + "/tags/locked-inputs-cas"]:
+    print(json.dumps(dict(tag_name="locked-inputs-cas", draft=False, prerelease=True, id=123)))
+elif args == ["api", "--paginate", "--slurp", api + "/123/assets?per_page=100"]:
+    print((root / "seed-inventory.json").read_text())
+else:
+    sys.exit(1)
+''')
+        (self.root / "seed-inventory.json").write_text(json.dumps([[
+            dict(name=n, id=i, size=len(data), state="uploaded",
+                 digest="sha256:" + hashlib.sha256(data).hexdigest(),
+                 updated_at="2999-01-01T00:00:00Z")
+            for i, (n, data) in enumerate(self.assets.items(), 1)]]))
+        binary = locked_cli()[1]
+        seed_args = [binary, "reviewed-tree", "release-seed", self.lock, ""]
+        with self.writer_env(), patch.dict(os.environ, GIT_ALLOW_PROTOCOL="", TMPDIR=str(tmp)), \
+             patch.object(cas, "LOCK", self.lock):
+            result = subprocess.run([binary, "reviewed-tree", "release-seed-prepare",
+                                     self.lock, ""], cwd=work, capture_output=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            snapshot = work / "snapshot"
             actual = {p.relative_to(snapshot): p.read_bytes()
                       for p in snapshot.rglob("*") if p.is_file()}
             self.assertEqual(actual, expected)
-            self.assertFalse((snapshot.parent / "inputs.zip").exists())
-        with self.writer_env(), patch.dict(os.environ, GIT_ALLOW_PROTOCOL=""), \
-             patch.object(cas, "LOCK", self.lock), patch.object(cas, "upload_snapshot", side_effect=publish) as upload:
+            self.assertFalse((work / "inputs.zip").exists())
             cas.seed()
-            upload.assert_called_once()
-            upload.reset_mock()
+            log = self.root / "seed-gh.jsonl"
+            before = log.read_bytes()
+            self.assertEqual(len(before.splitlines()), 2)
+            result = subprocess.run(seed_args + [self.root / "missing-python"], capture_output=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(b"ZIP encoding", result.stderr)
+            self.assertEqual(log.read_bytes(), before)
             for name in (self.name, object_name(self.row)):
                 path = self.public_assets / name
                 path.write_bytes(b"bad")
                 with self.assertRaises(ValueError):
                     cas.seed()
-                upload.assert_not_called()
+                self.assertEqual(log.read_bytes(), before)
                 path.write_bytes(self.assets[name])
             with patch.dict(os.environ, GITHUB_EVENT_NAME="pull_request"):
                 with self.assertRaises(ValueError):
                     cas.seed()
-                upload.assert_not_called()
+                result = subprocess.run(seed_args + ["python3"], capture_output=True)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(b"trusted main", result.stderr)
+                self.assertEqual(log.read_bytes(), before)
+            self.assertEqual(list(tmp.iterdir()), [])
+        self.assertEqual({p.name: p.read_bytes() for p in self.public_assets.iterdir()}, self.assets)
 
     def test_seed_missing_manifest_uses_exact_pinned_upstream(self):
         tree = self.root / "domain-list-community"

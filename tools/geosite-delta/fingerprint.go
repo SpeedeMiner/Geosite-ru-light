@@ -191,6 +191,9 @@ func reviewedTreeCommand(args []string) error {
 	if len(args) > 0 && args[0] == "release-ensure" {
 		return releaseEnsureCommand(args[1:])
 	}
+	if len(args) > 0 && args[0] == "release-seed" {
+		return releaseSeedCommand(args[1:])
+	}
 	if len(args) > 0 && args[0] == "release-seed-prepare" {
 		return releaseSeedPrepareCommand(args[1:])
 	}
