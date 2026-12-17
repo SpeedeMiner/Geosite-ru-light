@@ -18,7 +18,7 @@ from augment_weekly_vpn_plan import snapshot, excluded_names, read_reviews, forb
 from build_geosite_srs import parse_dat
 from check_domain_registration import registrable
 from domain_verification_state import validate, published, public, verified_cycle, streak, reason_set
-from persist_domain_verification import git,remote_sha,REF,STATE,BOT,MESSAGE,load_state
+from persist_domain_verification import git,remote_sha,REF,STATE,BOT,load_state,write_state_commit
 from routing_assertions import matches,load,CATEGORIES
 from weekly_vpn_classify import SUCCESS,FAILURE,PROHIBITED,DEGRADED
 import promotion_transaction_journal as journal
@@ -322,18 +322,8 @@ def reconcile_receipts(base,state):
 def state_commit(tip,state):
     load_state(tip,existing_branch=True)
     from domain_verification_codec import serialize_configured
-    with tempfile.TemporaryDirectory(prefix="geosite-promotion-index-") as d:
-        env=dict(os.environ,GIT_INDEX_FILE=str(Path(d)/"index"),
-                 GIT_AUTHOR_NAME="github-actions[bot]",GIT_AUTHOR_EMAIL=BOT,
-                 GIT_COMMITTER_NAME="github-actions[bot]",GIT_COMMITTER_EMAIL=BOT)
-        git("read-tree",tip,env=env)
-        blob=git("hash-object","-w","--stdin",input_text=serialize_configured(state).decode("utf-8"),env=env)
-        git("update-index","--add","--cacheinfo",f"100644,{blob},{STATE}",env=env)
-        tree=git("write-tree",env=env)
-        commit=git("commit-tree",tree,"-p",tip,"-m",MESSAGE,env=env)
-    if git("diff","--name-only",tip,commit)!=STATE:
-        raise ValueError("state update changed unexpected files")
-    return commit
+    return write_state_commit(tip,serialize_configured(state))
+
 
 def mark_applied(state,receipt,commit):
     updated=json.loads(json.dumps(state))

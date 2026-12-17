@@ -18,7 +18,7 @@ from routing_assertions import matches
 from weekly_vpn_plan import valid_host, compacted, BATCH_SIZE, RUN_TARGET_CAP, reviewed_weekly_holds
 from weekly_run import weekly_report, manual_full
 from weekly_vpn_partition import POLICY
-from persist_domain_verification import REF, remote_sha, git, load_state, BOT, MESSAGE
+from persist_domain_verification import REF, remote_sha, load_state, verify_state_tip
 
 from weekly_vpn_scheduler import finalize_request,lifecycle_request,prescreen
 
@@ -96,13 +96,7 @@ def snapshot():
     tip=remote_sha(REF)
     if not tip:
         return {"schema_version":1,"domains":{}},None
-    git("fetch","--no-tags","origin",REF,remote=True)
-    if git("rev-parse","FETCH_HEAD")!=tip:
-        raise ValueError("state branch moved")
-    if git("show","-s","--format=%ae%n%s",tip)!=BOT+"\n"+MESSAGE:
-        raise ValueError("untrusted state tip")
-    if git("diff","--name-only",tip+"^",tip)!="data/domain-verification-state.json":
-        raise ValueError("unexpected state branch diff")
+    verify_state_tip(tip)
     return load_state(tip,existing_branch=True),tip
 
 def augment(manifest,categories,reviews,excluded,state,new,*,fresh=False,pilot=False,retirement_registry=None,health=None,manual_holds=(),go_binary=None):

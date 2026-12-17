@@ -235,6 +235,8 @@ func journalOrigin(r, m, s map[string]any, candidate map[string]string) (bool, e
 func journalReleaseRequest(mode string, q map[string]any) (any, error) {
 	r, m := journalObject(q["record"]), journalObject(q["metadata"])
 	switch mode {
+	case "remote-ref", "remote-fetch", "remote-phase", "remote-observe", "remote-prepare", "remote-apply", "remote-complete":
+		return journalRemoteRequest(mode, q, journalGitCommand)
 	case "descriptor":
 		return true, journalDescriptor(r)
 	case "baseline":
@@ -275,6 +277,9 @@ func journalReleaseRequest(mode string, q map[string]any) (any, error) {
 	return journalObjectRequest(mode, q, journalGitCommand)
 }
 func journalReleaseCommand(args []string) error {
+	if len(args) > 0 && strings.HasPrefix(args[0], "state-") {
+		return journalStateCommand(args, os.Stdin, os.Stdout, journalGitCommand)
+	}
 	if len(args) != 1 {
 		return fmt.Errorf("usage: journal-release MODE")
 	}

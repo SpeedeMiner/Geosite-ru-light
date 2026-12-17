@@ -1,8 +1,10 @@
 """Offline release-boundary regression; no repository Git commands or network."""
 import copy
+import os
+import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import patch, call
 
 import promotion_transaction_journal as journal
 
@@ -85,3 +87,75 @@ class JournalReleaseTests(unittest.TestCase):
             validate.assert_called_once_with(record)
             native.assert_called_once_with('object-read',timeout=300,record=record,
                                            commit=commit,tx=tx,destination='unused')
+
+
+class JournalRemoteTests(unittest.TestCase):
+    def test_guard_keeps_lightweight_independent_check(self):
+        with patch.object(journal, 'journal_release') as native:
+            journal.require_idle(lambda _: None)
+            with self.assertRaisesRegex(ValueError, 'unfinished promotion'):
+                journal.require_idle(lambda _: 'bad-pointer')
+            native.assert_not_called()
+
+    def test_native_apply_retains_independent_pre_and_post_observations(self):
+        r, _, _ = fixture()
+        commit = 'e'*40
+        tx = journal.identity(r)
+        for phases, refs, message, pushes in (
+                (['REF_CONFLICT'], [], 'no longer match', 0),
+                (['PREPARED'], ['f'*40], 'active journal changed', 0),
+                (['PREPARED','REF_CONFLICT'], [commit], 'not confirmed', 1),
+                (['PREPARED','BOTH_COMMITTED_UNVERIFIED'], [commit,'f'*40], 'not confirmed', 1),
+                (['PREPARED','BOTH_COMMITTED_UNVERIFIED'], [commit,commit], None, 1)):
+            with self.subTest(phases=phases, refs=refs), \
+                    patch.object(journal, 'observe', side_effect=phases), \
+                    patch.object(journal, 'remote_sha', side_effect=refs), \
+                    patch.object(journal, 'journal_remote') as native:
+                if message:
+                    with self.assertRaisesRegex(ValueError, message):
+                        journal.commit_prepared(commit, r)
+                else:
+                    self.assertEqual(journal.commit_prepared(commit, r), (r['target_main'],r['target_state']))
+                self.assertEqual(native.call_args_list, [call('remote-apply',record=r,tx=tx,commit=commit)]*pushes)
+
+    def test_journal_fetch_requires_stable_ref_and_local_readback(self):
+        r, _, _ = fixture()
+        tx, commit = journal.identity(r), 'e'*40
+        ref = journal.PREFIX+tx
+        for refs, message, fetches in (([None], 'journal missing', 0),
+                                        ([commit,'f'*40], 'ref moved', 1),
+                                        ([commit,commit], None, 1)):
+            with self.subTest(refs=refs), patch.object(journal,'remote_sha',side_effect=refs), \
+                    patch.object(journal,'journal_remote') as native, \
+                    patch.object(journal,'read_record',return_value=r) as read:
+                if message:
+                    with self.assertRaisesRegex(ValueError,message):
+                        journal.fetch_record(tx)
+                    read.assert_not_called()
+                else:
+                    self.assertEqual(journal.fetch_record(tx),(commit,r))
+                    read.assert_called_once_with(commit,tx)
+                self.assertEqual(native.call_args_list,[call('remote-fetch',ref=ref)]*fetches)
+
+    def test_transport_failure_does_not_retry_or_change_exception_contract(self):
+        for message, cls in (('ERROR: git push failed (1)',RuntimeError),
+                             ('ERROR: git fetch failed',RuntimeError),
+                             ('ERROR: invalid remote ref',ValueError)):
+            with patch.object(journal,'journal_release',side_effect=ValueError(message)) as native:
+                with self.assertRaises(cls):
+                    journal.journal_remote('remote-fetch',ref=journal.RELEASE)
+                native.assert_called_once_with('remote-fetch',timeout=90,ref=journal.RELEASE)
+
+    def test_real_native_cli_with_fake_git_and_error_codes(self):
+        # A fake executable, never a local repository or network connection.
+        with tempfile.TemporaryDirectory() as d:
+            script = Path(d)/'git'
+            with patch.dict(os.environ,{'PATH':d+os.pathsep+os.environ['PATH']}):
+                for code in (0,2,128):
+                    script.write_text('#!/bin/sh\nexit '+str(code)+'\n')
+                    script.chmod(0o700)
+                    if code==2:
+                        self.assertIsNone(journal.remote_sha(journal.ACTIVE))
+                    else:
+                        with self.assertRaises(ValueError if code==0 else RuntimeError):
+                            journal.remote_sha(journal.ACTIVE)

@@ -7,13 +7,12 @@ import os
 from pathlib import Path
 import re
 import subprocess
-import tempfile
 import sys
 from datetime import date, datetime, timezone
 from weekly_vpn_evidence_contract import VERSION as EVIDENCE_VERSION, omitted_targets, validate_identity
 from domain_verification_state import update, validate, report_text, empty, REGISTRATION_DOMAIN_TIMEOUT, REGISTRATION_BUDGET
 from weekly_run import weekly_context, manual_full
-from domain_verification_codec import read_state, parse, MAX_BYTES, serialize_configured, configured_storage
+from domain_verification_codec import read_state, parse, serialize_configured, configured_storage
 
 REF="refs/heads/automation/domain-verification-state"
 STATE="data/domain-verification-state.json"
@@ -26,14 +25,14 @@ def git(*args,env=None,input_text=None,remote=False,missing=False):
         command+=["-c","credential.helper=","-c","credential.helper=!gh auth git-credential"]
     result=subprocess.run(command+list(args),env=env,input=input_text,text=True,capture_output=True,timeout=30)
     if missing and result.returncode==2:
-        return ""
+        return None
     if result.returncode:
         raise RuntimeError("git "+args[0]+" failed ("+str(result.returncode)+")")
     return result.stdout.strip()
 
 def remote_sha(ref):
     value=git("ls-remote","--exit-code","--refs","origin",ref,remote=True,missing=True)
-    if not value:
+    if value is None:
         return None
     sha,actual=value.split("\t")
     if actual!=ref or not re.fullmatch("[a-f0-9]{40}",sha):
@@ -106,25 +105,40 @@ def bounded_batch(hosts, *, budget=REGISTRATION_BUDGET, parking_scope=False,coun
         if counters is not None:counters.incomplete()
         return {h:{"status":"inconclusive","reason":"registration_batch_deadline_or_error"} for h in hosts}
 
+def state_git(mode,*args,raw=None):
+    from locked_geosite_inputs import locked_cli
+    result=subprocess.run([locked_cli()[1],"journal-release",mode,*args],
+                          input=raw,capture_output=True,timeout=300)
+    if result.returncode:
+        message=result.stderr.decode().strip()
+        if re.fullmatch(r"ERROR: git (?:fetch|push) failed(?: \(-?\d+\))?",message):
+            raise RuntimeError(message.removeprefix("ERROR: "))
+        failed=re.fullmatch(r"ERROR: git ([a-z-]+) failed: exit status (-?\d+)",message)
+        if failed:
+            raise RuntimeError(f"git {failed[1]} failed ({failed[2]})")
+        raise ValueError(message)
+    return result.stdout
+
+
 def load_state(revision, *, existing_branch=False, allow_compact=True):
-    # Distinguish a missing blob from a broken Git read or malformed JSON.
-    # A new branch may start from a main without the seed file. Never erase
-    # historical state if a previously initialized branch lost its file.
-    entry=git("ls-tree",revision,"--",STATE)
-    if not entry:
-        if existing_branch and git("log","-1","--format=%H",revision,"--",STATE):
-            raise ValueError("existing state branch lost historical state")
+    # Native Git distinguishes a missing seed from a deleted or damaged State.
+    # Independently validate the original stored bytes and logical evidence.
+    raw=state_git("state-read",revision,"existing" if existing_branch else "new")
+    if not raw:
         return empty()
-    if not re.fullmatch(r"100644 blob [0-9a-f]{40}\t"+re.escape(STATE),entry):
-        raise ValueError("unexpected state file type")
-    size=git("cat-file","-s",revision+":"+STATE)
-    if not size.isdecimal() or not 0<int(size)<=MAX_BYTES:
-        raise ValueError("state blob exceeds size limit")
-    raw=git("show",revision+":"+STATE).encode()
     state=read_state(raw)
     if not allow_compact and parse(raw)["schema_version"]==3:
         raise ValueError("compact State writes disabled until migration integration")
     return state
+
+
+def write_state_commit(parent,raw):
+    return state_git("state-write",parent,digest(raw),raw=raw).decode("ascii").strip()
+
+
+def verify_state_tip(tip):
+    state_git("state-tip",tip)
+
 
 def digest(raw):
     return hashlib.sha256(raw).hexdigest()
@@ -279,13 +293,7 @@ def prepare(report_path,out,summary,receipt,*,require_current=False,research_onl
     if "state_tip" in report and expected_plan_tip(report,reserved_evidence)!=tip:
         raise ValueError("state changed after effective VPN planning")
     if tip:
-        git("fetch","--no-tags","origin",REF,remote=True)
-        if git("rev-parse","FETCH_HEAD")!=tip:
-            raise ValueError("state ref changed")
-        if git("show","-s","--format=%ae%n%s",tip)!=BOT+"\n"+MESSAGE:
-            raise ValueError("state branch has a non-bot commit")
-        if git("diff","--name-only",tip+"^",tip)!=STATE:
-            raise ValueError("state branch changed other files")
+        verify_state_tip(tip)
     prior=tip or base
     previous=load_state(prior,existing_branch=bool(tip))
     if reserved_evidence:
@@ -328,7 +336,6 @@ def push(report_path,out,receipt,*,require_current=False,research_only=False,res
         raise ValueError("prepared state receipt digest mismatch")
     proof=json.loads(raw_proof)
     raw_data=out.read_bytes()
-    data=raw_data.decode("utf-8")
     candidate=read_state(raw_data)
     if parse(raw_data)["schema_version"] != configured_storage(candidate):
         raise ValueError("prepared State storage configuration changed")
@@ -353,19 +360,10 @@ def push(report_path,out,receipt,*,require_current=False,research_only=False,res
         raise ValueError("state receipt change flag mismatch")
     if not proof["changed"]:
         return tip
-    with tempfile.TemporaryDirectory(prefix="geosite-state-index-") as tmp:
-        env=dict(os.environ,GIT_INDEX_FILE=str(Path(tmp)/"index"),GIT_AUTHOR_NAME="github-actions[bot]",
-                 GIT_AUTHOR_EMAIL=BOT,GIT_COMMITTER_NAME="github-actions[bot]",GIT_COMMITTER_EMAIL=BOT)
-        git("read-tree",parent,env=env)
-        blob=git("hash-object","-w","--stdin",input_text=data,env=env)
-        git("update-index","--add","--cacheinfo",f"100644,{blob},{STATE}",env=env)
-        tree=git("write-tree",env=env)
-        commit=git("commit-tree",tree,"-p",parent,"-m",MESSAGE,env=env)
-    if git("diff","--name-only",parent,commit)!=STATE:
-        raise ValueError("refusing to change files other than quarantine state")
+    commit=write_state_commit(parent,raw_data)
     if remote_sha("refs/heads/main")!=base or remote_sha(REF)!=tip:
         raise ValueError("ref moved before push")
-    git("push","origin",f"{commit}:{REF}",remote=True)
+    state_git("state-push",commit)
     if remote_sha(REF)!=commit:
         raise ValueError("state push not visible")
     print("Persisted quarantine commit "+commit)

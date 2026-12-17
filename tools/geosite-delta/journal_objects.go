@@ -20,8 +20,8 @@ import (
 const journalMaxFile = 16 * 1024 * 1024
 const journalMaxBundle = 64 * 1024 * 1024
 
-// Only local Git objects are accessed here. The authority boundary still owns
-// every remote fetch, ref observation, lease, atomic push and delivery decision.
+// Bounded Git command boundary shared by local journal object handling and
+// the fixed-shape remote transport. Authority and delivery stay independent.
 type journalGit func(env []string, input []byte, limit int, args ...string) ([]byte, error)
 
 func journalGitCommand(env []string, input []byte, limit int, args ...string) ([]byte, error) {
@@ -276,6 +276,12 @@ func journalRawObjects(git journalGit, commit string, entries map[string]string,
 // Construct only local immutable objects with a private index. Publication
 // continues to require independent readback and exact remote CAS in Python.
 func journalWriteObjects(git journalGit, files map[string][]byte, parents []string, message string) (string, error) {
+	return journalWriteObjectsFrom(git, files, parents, message, "")
+}
+
+// State commits seed their private index from the exact parent; journal and
+// completion commits retain the empty-tree construction.
+func journalWriteObjectsFrom(git journalGit, files map[string][]byte, parents []string, message, seed string) (string, error) {
 	root, err := os.MkdirTemp("", "promotion-journal-index-")
 	if err != nil {
 		return "", err
@@ -286,7 +292,12 @@ func journalWriteObjects(git journalGit, files map[string][]byte, parents []stri
 		raw, err := git(env, input, 256, args...)
 		return strings.TrimSpace(string(raw)), err
 	}
-	if _, err = run(nil, "read-tree", "--empty"); err != nil {
+	if seed == "" {
+		seed = "--empty"
+	} else if !officialOID.MatchString(seed) {
+		return "", fmt.Errorf("invalid index parent OID")
+	}
+	if _, err = run(nil, "read-tree", seed); err != nil {
 		return "", err
 	}
 	names := make([]string, 0, len(files))

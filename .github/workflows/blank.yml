@@ -1114,6 +1114,7 @@ jobs:
       - name: Merge validated candidate queue into VPN plan
         id: plan
         env:
+          GEOSITE_INPUT_DELTA: ${{ runner.temp }}/geosite-delta
           GH_TOKEN: ${{ github.token }}
           LIVE_FRESH: ${{ needs.build.outputs.live_fresh }}
           OFFICIAL_ROLLING_SHA: ${{ needs.build.outputs.rolling_sha }}

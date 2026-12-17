@@ -12,7 +12,7 @@ import re
 import subprocess
 from tempfile import TemporaryDirectory
 
-from persist_domain_verification import REF, STATE, git, remote_sha
+from persist_domain_verification import REF, STATE, git, remote_sha as guard_remote_sha
 from verify_geosite_distribution import manifest, verify_distribution
 
 MAIN = "refs/heads/main"
@@ -269,23 +269,33 @@ def read_record(commit, transaction_id, destination=None):
     return record
 
 
-def observe(record, get_ref=remote_sha):
+def journal_remote(mode, **request):
+    # Keep transport failures distinct from malformed ref/descriptor errors.
+    try:
+        return journal_release(mode, timeout=90, **request)
+    except ValueError as error:
+        if re.fullmatch(r"ERROR: git (?:ls-remote|fetch|push) failed(?: \(-?\d+\))?", str(error)):
+            raise RuntimeError(str(error).removeprefix("ERROR: ")) from error
+        raise
+
+
+def remote_sha(ref):
+    return journal_remote("remote-ref", ref=ref)
+
+
+def observe(record, get_ref=None):
     """Classify exact refs; delivery is never inferred from refs alone."""
-    pair = (get_ref(MAIN), get_ref(REF))
-    if pair == (record["base_main"], record["base_state"]):
-        return "PREPARED"
-    if pair == (record["target_main"], record["base_state"]):
-        return "MAIN_COMMITTED"
-    if pair == (record["target_main"], record["target_state"]):
-        return "BOTH_COMMITTED_UNVERIFIED"
-    return "REF_CONFLICT"
+    if get_ref is not None:
+        return journal_remote("remote-phase", record=record,
+                              main=get_ref(MAIN), state=get_ref(REF))
+    return journal_remote("remote-observe", record=record)
 
 
 def fetch_record(transaction_id):
     ref = PREFIX + checked(SHA, transaction_id)
     commit = remote_sha(ref)
     require(commit is not None, "transaction journal missing")
-    git("fetch", "--no-tags", "origin", ref, remote=True)
+    journal_remote("remote-fetch", ref=ref)
     require(remote_sha(ref) == commit, "journal ref moved during fetch")
     return commit, read_record(commit, transaction_id)
 
@@ -323,15 +333,8 @@ def persist_prepared(record, bundle, *, activate=False):
     if record["schema_version"] == 2:
         require(capture_baseline(record["rolling_sha256"]) == record["release_baseline"],
                 "release changed before journal push")
-    # Create-only CAS. Never replace a pre-existing transaction branch.
-    if activate:
-        # Atomic create-only pair: no active ref without a journal, and no
-        # new activated journal without the singleton active ref.
-        git("push", "--atomic", "--force-with-lease=" + ref + ":",
-            "--force-with-lease=" + ACTIVE + ":", "origin",
-            commit + ":" + ref, commit + ":" + ACTIVE, remote=True)
-    else:
-        git("push", "--force-with-lease=" + ref + ":", "origin", commit + ":" + ref, remote=True)
+    # The native transport constructs the create-only journal/ACTIVE leases.
+    journal_remote("remote-prepare", record=record, tx=tx, commit=commit, activate=activate)
     confirmed, saved = fetch_record(tx)
     require(confirmed == commit and saved == record, "journal push not confirmed")
     if activate:
@@ -339,8 +342,11 @@ def persist_prepared(record, bundle, *, activate=False):
     return tx, commit
 
 
-def require_idle(get_ref=remote_sha):
-    """Fail closed on any active journal, including a malformed one."""
+def require_idle(get_ref=guard_remote_sha):
+    """Fail closed on any active journal, including a malformed one.
+
+    The early workflow guard intentionally runs before Go setup.
+    """
     require(get_ref(ACTIVE) is None,
             "unfinished promotion transaction; production writes blocked")
 
@@ -349,7 +355,7 @@ def read_active():
     """Read the singleton active pointer, verifying immutable journal identity."""
     commit = remote_sha(ACTIVE)
     require(commit is not None, "no active promotion transaction")
-    git("fetch", "--no-tags", "origin", ACTIVE, remote=True)
+    journal_remote("remote-fetch", ref=ACTIVE)
     require(remote_sha(ACTIVE) == commit, "active journal moved during fetch")
     record = json.loads(blob(commit, "transaction.json"))
     tx = identity(record)
@@ -380,12 +386,9 @@ def commit_prepared(commit, record):
     """Internal exact-ref CAS; caller must authorize and validate the journal."""
     require(observe(record) == "PREPARED", "production refs no longer match prepared transaction")
     require(remote_sha(ACTIVE) == commit, "active journal changed before apply")
-    # Targets have already been proven direct descendants. Leases prevent
-    # updating from a changed base; atomic support is mandatory.
-    git("push", "--atomic", "--force-with-lease=" + MAIN + ":" + record["base_main"],
-        "--force-with-lease=" + REF + ":" + record["base_state"], "origin",
-        record["target_main"] + ":" + MAIN, record["target_state"] + ":" + REF,
-        remote=True)
+    # Targets have already been proven direct descendants. The native
+    # transport requires both leases and atomic support, without fallback.
+    journal_remote("remote-apply", record=record, tx=identity(record), commit=commit)
     require(observe(record) == "BOTH_COMMITTED_UNVERIFIED"
             and remote_sha(ACTIVE) == commit, "atomic promotion not confirmed")
     return record["target_main"], record["target_state"]
@@ -458,7 +461,7 @@ def delivery_snapshot(record, bundle, repo):
     latest = json.loads(subprocess.check_output(
         ["gh", "api", "repos/" + repo + "/releases/latest"], text=True, timeout=30))
     journal_release("snapshot", record=record, candidate=entries, metadata=latest)
-    git("fetch", "--no-tags", "origin", RELEASE, remote=True)
+    journal_remote("remote-fetch", ref=RELEASE)
     require(remote_sha(RELEASE) == raw_commit, "release branch moved")
     journal_release("raw-tree", timeout=300, commit=raw_commit, entries=entries, delivery=True)
     return {"release_id": latest["id"], "release_commit": raw_commit,
@@ -514,9 +517,7 @@ def complete_active(transaction_id, bundle):
     require(observe(record) == "BOTH_COMMITTED_UNVERIFIED"
             and remote_sha(ACTIVE) == commit and remote_sha(RELEASE) == before["release_commit"]
             and remote_sha(ROLLING_TAG) == before["tag_commit"], "refs changed before completion")
-    git("push", "--atomic", "--force-with-lease=" + ref + ":",
-        "--force-with-lease=" + ACTIVE + ":" + commit, "origin",
-        done + ":" + ref, ":" + ACTIVE, remote=True)
+    journal_remote("remote-complete", record=record, tx=tx, commit=commit, done=done)
     require(remote_sha(ref) == done and remote_sha(ACTIVE) is None, "completion not confirmed")
     return done
 
@@ -551,7 +552,7 @@ def capture_baseline(rolling_sha, repo=None):
     baseline = dict(release_id=metadata["id"], tag_commit=tag, release_commit=raw,
                     assets=asset_map(metadata))
     validate_baseline(baseline, rolling_sha)
-    git("fetch", "--no-tags", "origin", RELEASE, remote=True)
+    journal_remote("remote-fetch", ref=RELEASE)
     raw_tree_matches(raw, baseline["assets"])
     latest = release_metadata(repo)
     require(remote_sha(ROLLING_TAG) == tag and remote_sha(RELEASE) == raw
@@ -588,7 +589,7 @@ def recovery_preflight(transaction_id, destination):
     repo = os.environ["GITHUB_REPOSITORY"]
     tag, raw = remote_sha(ROLLING_TAG), remote_sha(RELEASE)
     checked(OID, raw)
-    git("fetch", "--no-tags", "origin", RELEASE, remote=True)
+    journal_remote("remote-fetch", ref=RELEASE)
     metadata = release_metadata(repo)
     result = classify_release(record, candidate, metadata, tag, raw)
     current = release_metadata(repo)
@@ -621,7 +622,7 @@ def recovery_check(bundle, metadata_path=None, env=None):
                 "publisher release snapshot changed")
     tag, raw = remote_sha(ROLLING_TAG), remote_sha(RELEASE)
     checked(OID, raw)
-    git("fetch", "--no-tags", "origin", RELEASE, remote=True)
+    journal_remote("remote-fetch", ref=RELEASE)
     result = classify_release(record, candidate, metadata, tag, raw)
     current = release_metadata(repo)
     require(remote_sha(ACTIVE) == commit and observe(record) == "BOTH_COMMITTED_UNVERIFIED"
@@ -653,7 +654,7 @@ def completed_record(transaction_id):
     ref = COMPLETED + tx
     done = remote_sha(ref)
     checked(OID, done)
-    git("fetch", "--no-tags", "origin", ref, remote=True)
+    journal_remote("remote-fetch", ref=ref)
     require(remote_sha(ref) == done, "completion ref moved")
     proof = journal_release("completion-read", timeout=300, record=record, tx=tx,
                             commit=commit, done=done)
@@ -754,11 +755,12 @@ def recover_scheduled():
             and bool(event["schedule"]) and not event.get("inputs"),"invalid schedule event")
     base=checked(OID,env.get("GITHUB_SHA"))
     root=Path(__file__).resolve().parent.parent
-    require(Path.cwd()==root and git("rev-parse","HEAD")==base and remote_sha(MAIN)==base,
+    require(Path.cwd()==root and git("rev-parse","HEAD")==base and guard_remote_sha(MAIN)==base,
             "scheduled recovery requires exact current main checkout")
-    if remote_sha(ACTIVE) is None:
+    # Idle schedules keep the lightweight guard before any Go compilation.
+    if guard_remote_sha(ACTIVE) is None:
         require_idle()
-        require(remote_sha(MAIN)==base,"main changed before idle confirmation")
+        require(guard_remote_sha(MAIN)==base,"main changed before idle confirmation")
         return "idle"
     tx,commit,record=read_active()
     phase=observe(record)
