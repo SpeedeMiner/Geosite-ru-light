@@ -1439,6 +1439,15 @@ jobs:
         with:
           pattern: weekly-vpn-shard-*
           path: weekly-vpn-results
+      - name: Setup Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+      - name: Compile native CORE verifier
+        run: |
+          go build -mod=readonly -o "$RUNNER_TEMP/geosite-delta" ./tools/geosite-delta
+          echo "GEOSITE_INPUT_DELTA=$RUNNER_TEMP/geosite-delta" >> "$GITHUB_ENV"
       - name: Verify complete per-host evidence
         id: collect
         env:

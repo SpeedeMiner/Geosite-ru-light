@@ -238,16 +238,26 @@ def collect(plan, results, *, require_current=False, strict_all_shards=False):
     protocols=Counter()
     trust_stores=Counter()
     core=None
+    core_ips=set()
     if manifest.get("core_snapshot"):
-        from augment_weekly_vpn_plan import core_snapshot
-        core=core_snapshot(plan)
-        if core!=manifest["core_snapshot"]:
+        from corporate_core import core_inventory, core_matches_many
+        inventory=core_inventory(plan)
+        if inventory is None or inventory[0]!=manifest["core_snapshot"]:
             raise ValueError("plan core receipt mismatch")
-    if core:
-        from discover_corporate_domains import read_policy,read_core_prefixes
-        prefixes=read_core_prefixes(plan/"core.txt",read_policy(plan/"policy.tsv"))
-    else:
-        prefixes=[]
+        core, policy, prefixes=inventory
+        # Match all eligible first-hop addresses in a single native request.
+        addresses=set()
+        for host, by_asn in evidence.items():
+            new=[r for r in by_asn.values() if r.get("engine")=="utls-chrome"]
+            if host in omitted or len(new)<2 or len({r["vpn_exit_ip"] for r in new})<2:
+                continue
+            for record in new:
+                obs=record["evidence"]
+                first=obs["hops"][0] if obs.get("hops") else {}
+                ip=first.get("ip")
+                if ip and first.get("tls_verified") is True and ip in (first.get("ipv4") or [])+(first.get("ipv6") or []):
+                    addresses.add(ip)
+        core_ips={ip for ip,(asns,_) in core_matches_many({ip:[ip] for ip in addresses},prefixes,policy).items() if asns}
     for host, by_asn in sorted(evidence.items()):
         if host in omitted:
             continue
@@ -277,7 +287,7 @@ def collect(plan, results, *, require_current=False, strict_all_shards=False):
                 ip=first.get("ip")
                 dns=bool(ip and ip in (first.get("ipv4") or [])+(first.get("ipv6") or []))
                 tls=first.get("tls_verified") is True
-                core_ip=bool(dns and tls and prefixes and any(ip_address(ip) in net for net,_ in prefixes))
+                core_ip=bool(dns and tls and ip in core_ips)
                 proof[asn]={**diagnostic(obs),"verdict":verdicts[asn],"dns":dns,"tls":tls,"ip":ip,"ru_core":core_ip,
                             "exit_ip":record["vpn_exit_ip"],"sha256":hashlib.sha256(json.dumps(record,sort_keys=True).encode()).hexdigest()}
                 # Report-only marker for the original target, never inferred

@@ -11,6 +11,7 @@ import re
 from datetime import date,timedelta,datetime,timezone
 
 from weekly_vpn_classify import SUCCESS, FAILURE, PROHIBITED
+from corporate_core import core_snapshot, core_inventory
 
 from build_geosite_srs import parse_dat
 from routing_assertions import matches
@@ -104,28 +105,6 @@ def snapshot():
     if git("diff","--name-only",tip+"^",tip)!="data/domain-verification-state.json":
         raise ValueError("unexpected state branch diff")
     return load_state(tip,existing_branch=True),tip
-
-def core_snapshot(folder):
-    if not folder:
-        return None
-    names={"geoip_RU_company_asn_core_bgp_prefixes.txt":"core.txt",
-           "geoip_RU_company_asn_policy.tsv":"policy.tsv"}
-    receipt=folder/"geosite_RU_geoip_upstream.json"
-    if not receipt.is_file():
-        return None
-    proof=json.loads(receipt.read_text())
-    if proof.get("repository")!="SpeedeMiner/Geoip-ru-server" or not re.fullmatch(r"latest-geoip-client-v[0-9]+",proof.get("tag","")):
-        raise ValueError("invalid GeoIP receipt")
-    from discover_corporate_domains import read_policy,read_core_prefixes
-    for name,file in names.items():
-        data=(folder/file).read_bytes()
-        asset=proof["assets"][name]
-        if len(data)!=asset["size"] or hashlib.sha256(data).hexdigest()!=asset["sha256"]:
-            raise ValueError("corporate prefix digest mismatch")
-    prefixes=read_core_prefixes(folder/"core.txt",read_policy(folder/"policy.tsv"))
-    if len(prefixes)!=proof["validated_core_prefixes"]:
-        raise ValueError("corporate prefix count mismatch")
-    return proof
 
 def augment(manifest,categories,reviews,excluded,state,new,*,fresh=False,pilot=False,retirement_registry=None,health=None,manual_holds=(),go_binary=None):
     queue=dict(state.get("research_queue",{}))
@@ -413,11 +392,11 @@ def main():
     new={}
     proof=None
     if a.corporate and (a.corporate/"geosite_RU_discovery_review_queue.tsv").is_file():
-        proof=core_snapshot(a.corporate)
-        if proof is not None:
-            from discover_corporate_domains import read_policy
+        inventory=core_inventory(a.corporate, go_binary=a.dat_decoder.resolve() if a.dat_decoder else None)
+        if inventory is not None:
+            proof, policy, _ = inventory
             new=corporate_candidates(a.corporate/"geosite_RU_discovery_review_queue.tsv",
-                                     core_snapshot=proof, policy=read_policy(a.corporate/"policy.tsv"),
+                                     core_snapshot=proof, policy=policy,
                                      go_binary=a.dat_decoder.resolve() if a.dat_decoder else None)
     if a.official is not None:
         from build_domain_research_queue import official_candidates, merge_provenance

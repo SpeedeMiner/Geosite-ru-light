@@ -63,9 +63,8 @@ timeout 265s python3 tools/discover_corporate_domains.py \
 
 PYTHONPATH=tools python3 - <<'PYCODE'
 import json
-from augment_weekly_vpn_plan import core_snapshot
+from corporate_core import core_inventory
 from build_domain_research_queue import corporate_candidates, corporate_admission_summary
-from discover_corporate_domains import read_policy
 from pathlib import Path
 
 status = json.loads(Path("geosite_RU_discovery_status.json").read_text())
@@ -74,11 +73,12 @@ asn = status["asn_discovery"]
 print("ASN_DISCOVERY " + json.dumps({"observed_asns_before_sampling":len(asn["observed_before_sampling"]),
     "unobserved_asns_before_sampling":len(asn["unobserved"]), "selected_asns":len(asn["selected_asns"]),
     "admitted":asn["admitted"], "dns":asn["dns"], "errors":asn["errors"]}, sort_keys=True))
-proof = core_snapshot(Path("."))
-if proof is None:
+inventory = core_inventory(Path("."))
+if inventory is None:
     raise ValueError("missing corporate CORE proof")
+proof, policy, _ = inventory
 queue = corporate_candidates(Path("geosite_RU_discovery_review_queue.tsv"),
-                             core_snapshot=proof, policy=read_policy(Path("policy.tsv")))
+                             core_snapshot=proof, policy=policy)
 print("CORPORATE_RESEARCH_ADMISSION " + json.dumps(corporate_admission_summary(queue), sort_keys=True))
 print("CORPORATE_COLLECTION_STATUS " + json.dumps({"state":state,
     "covered_dns_skipped":status["covered_dns_skipped"],

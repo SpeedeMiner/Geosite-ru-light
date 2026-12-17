@@ -12,7 +12,7 @@ from pathlib import Path
 import re
 import subprocess
 import tempfile
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import urlencode, urljoin, urlsplit
 
 from build_geosite_srs import fields, parse_dat
 from weekly_vpn_plan import COMPACT_ROOTS, valid_host
@@ -87,6 +87,92 @@ def allowed_url(url, *, scheme="https"):
     return host
 
 
+# Same public resolvers as the TCP fallback, reached via authenticated HTTPS
+# when both the runner's stub and port 53 are unavailable. No resolver IP or
+# guessed parking address is ever treated as a DNS answer.
+DOH_RESOLVERS = (("cloudflare-dns.com", "1.1.1.1", "/dns-query"),
+                 ("dns.google", "8.8.8.8", "/resolve"))
+DOH_TYPES = {"A": 1, "AAAA": 28, "NS": 2, "CNAME": 5}
+DNS_NAME = re.compile(r"(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.?\Z", re.I)
+
+
+def doh_answer(raw, host, kind):
+    """Accept only a matching complete DNS answer, preserve owner and TTL."""
+    data = json.loads(raw)
+    question = data.get("Question")
+    if (not isinstance(question, list) or len(question) != 1
+            or not isinstance(question[0], dict)
+            or question[0].get("name", "").lower().rstrip(".") != host
+            or type(question[0].get("type")) is not int or question[0]["type"] != DOH_TYPES[kind]
+            or type(data.get("Status")) is not int or data["Status"] not in (0, 3)
+            or data.get("TC") is not False):
+        raise ValueError("unconfirmed DoH answer")
+    if data["Status"] == 3:
+        if data.get("Answer"):
+            raise ValueError("conflicting DoH answer")
+        return ";; status: NXDOMAIN\n"
+    records = data.get("Answer", [])
+    if not isinstance(records, list) or len(records) > 128:
+        raise ValueError("invalid DoH answer inventory")
+    rows = []
+    owners = {host}
+    for record in records:
+        if not isinstance(record, dict):
+            raise ValueError("invalid DoH record")
+        owner, value, ttl, typ = (record.get(k) for k in ("name", "data", "TTL", "type"))
+        if type(typ) is not int or typ not in (DOH_TYPES[kind], DOH_TYPES["CNAME"]):
+            continue
+        if (not isinstance(owner, str) or not DNS_NAME.fullmatch(owner)
+                or not isinstance(value, str) or type(ttl) is not int or not 0 <= ttl <= 2147483647):
+            raise ValueError("invalid DoH record")
+        owner = owner.lower().rstrip(".")
+        if typ in (1, 28):
+            address = ip_address(value)
+            if address.version != (4 if typ == 1 else 6) or not public(value):
+                raise ValueError("non-public DoH address")
+            value = str(address)
+        else:
+            if not DNS_NAME.fullmatch(value):
+                raise ValueError("invalid DoH name")
+            value = value.lower().rstrip(".") + "."
+        rows.append((owner, ttl, typ, value))
+    # Only records at the question or a reachable CNAME owner may contribute.
+    # NS evidence must still have the exact original owner in expiry_review.
+    for _ in range(len(rows)):
+        expanded = owners | {value.rstrip(".") for owner, _, typ, value in rows
+                             if owner in owners and typ == DOH_TYPES["CNAME"]}
+        if expanded == owners:
+            break
+        owners = expanded
+    return ";; status: NOERROR\n" + "".join(
+        f"{owner}. {ttl} IN {kind} {value}\n"
+        for owner, ttl, typ, value in rows if typ == DOH_TYPES[kind] and owner in owners)
+
+
+def doh_retry(host, kind):
+    for server, address, path in DOH_RESOLVERS:
+        row = dict(type=kind, resolver=address, transport="https", doh_server=server)
+        try:
+            url = f"https://{server}{path}?" + urlencode({"name": host, "type": kind})
+            p = subprocess.run(["curl", "--disable", "--noproxy", "*", "--proto", "=https",
+                                "--resolve", f"{server}:443:{address}", "--connect-timeout", "3",
+                                "--max-time", "5", "--max-filesize", "65536", "-fsS",
+                                "-H", "Accept: application/dns-json", "-w", "\n%{http_code}", "--", url],
+                               capture_output=True, text=True, timeout=7, check=False)
+            if p.returncode != 0:
+                row.update(exit=p.returncode, error="doh_transport")
+            else:
+                body, _, code = p.stdout.rpartition("\n")
+                if code != "200" or len(body.encode("utf-8")) > 65536:
+                    raise ValueError("invalid DoH HTTP response")
+                row.update(exit=0, output=doh_answer(body, host, kind))
+        except (subprocess.TimeoutExpired, OSError, ValueError, AttributeError, TypeError, UnicodeError):
+            row.update(exit=9, error="doh_unconfirmed")
+        yield row
+        if row.get("exit") == 0:
+            break
+
+
 def dns(host, *, retry_ipv4=False):
     result = []
     for kind in ("A", "AAAA", "NS", "CNAME"):
@@ -139,6 +225,17 @@ def dns(host, *, retry_ipv4=False):
                     break
             except subprocess.TimeoutExpired:
                 result.append(dict(type="NS",resolver=resolver,transport="tcp",error="dns_timeout"))
+    if retry_ipv4 and (host in EXPIRY_CANDIDATES or
+                       host.startswith("www.") and host[4:] in EXPIRY_CANDIDATES):
+        for kind in ("A", "NS"):
+            if kind == "A" and any(":" not in ip for ip in ips):
+                continue
+            previous = [row for row in result if row["type"] == kind]
+            if not any(row.get("exit") == 0 and
+                       any("status: " + code in row.get("output", "") for code in ("NOERROR", "NXDOMAIN"))
+                       for row in previous):
+                result.extend(doh_retry(host, kind))
+        ips = addresses(result)
     return sorted(ips, key=lambda ip: ":" in ip), result
 
 

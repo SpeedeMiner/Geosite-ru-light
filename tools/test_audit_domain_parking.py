@@ -93,6 +93,64 @@ class ParkingAuditTest(unittest.TestCase):
         self.assertIn("registrar_parking_dns",{m["id"] for m in dns_parking_signals(ips,evidence,host=host)})
         self.assertEqual(dns_parking_signals(ips,evidence,host="other.example.net"),[])
 
+    @patch("audit_domain_parking.subprocess.run")
+    def test_reviewed_expiry_dns_https_fallback(self, run):
+        import json
+        host="xn--90aifd0az.shop"
+        failure=SimpleNamespace(stdout="",returncode=9)
+        def response(kind, records):
+            return SimpleNamespace(returncode=0,stdout=json.dumps({"Status":0,"TC":False,
+                "Question":[{"name":host+".","type":kind}],"Answer":records})+"\n200")
+        def record(owner,kind,value):
+            return {"name":owner,"type":kind,"data":value,"TTL":120}
+        run.side_effect=[failure]*8+[
+            SimpleNamespace(stdout="{}\n302",returncode=0),
+            response(1,[record(host+".",1,"8.8.8.8"),record("unrelated.example.net.",1,"1.1.1.1")]),
+            response(2,[record(host+".",2,"ns1.expired.reg.ru."),record(host+".",2,"ns2.expired.reg.ru.")])]
+        ips,rows=dns(host,retry_ipv4=True)
+        self.assertEqual(ips,["8.8.8.8"])
+        self.assertEqual([r["transport"] for r in rows[-3:]],["https"]*3)
+        self.assertEqual(rows[-3]["exit"],9)
+        self.assertIn("registrar_parking_dns",{m["id"] for m in dns_parking_signals(ips,rows,host=host)})
+        for call in run.call_args_list[-3:]:
+            args=call.args[0]
+            self.assertIn("--resolve",args)
+            self.assertIn("--noproxy",args)
+            self.assertNotIn("-k",args)
+            self.assertNotIn("--location",args)
+
+    def test_doh_requires_exact_question_public_and_untruncated(self):
+        from audit_domain_parking import doh_answer
+        import copy,json
+        host="xn--90aifd0az.shop"
+        base={"Status":0,"TC":False,"Question":[{"name":host+".","type":1}],
+              "Answer":[{"name":host+".","type":1,"data":"8.8.8.8","TTL":120}]}
+        def parse(row):
+            return doh_answer(json.dumps(row),host,"A")
+        self.assertIn(host+". 120 IN A 8.8.8.8",parse(base))
+        for change in ({"Status":2},{"TC":True},{"Question":[{"name":"other.example.net.","type":1}]},
+                       {"Answer":[dict(base["Answer"][0],data="127.0.0.1")]},
+                       {"Answer":[dict(base["Answer"][0],TTL=-1)]}):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                parse(dict(base,**change))
+        self.assertEqual(parse(dict(base,Status=3,Answer=[])),";; status: NXDOMAIN\n")
+        self.assertEqual(parse(dict(base,Answer=[dict(base["Answer"][0],name="other.example.net.")])),";; status: NOERROR\n")
+        alias=copy.deepcopy(base)
+        alias["Answer"]=[dict(base["Answer"][0],name="alias.example.net."),
+                         dict(base["Answer"][0],type=5,data="alias.example.net.")]
+        self.assertIn("alias.example.net. 120 IN A 8.8.8.8",parse(alias))
+
+    @patch("audit_domain_parking.subprocess.run")
+    def test_doh_does_not_override_negative_or_expand_scope(self,run):
+        failure=SimpleNamespace(stdout="",returncode=9)
+        negative=SimpleNamespace(stdout=";; status: NXDOMAIN\n",returncode=0)
+        run.side_effect=[negative]*4+[negative]*2
+        self.assertEqual(dns("xn--90aifd0az.shop",retry_ipv4=True)[0],[])
+        self.assertEqual(run.call_count,6)
+        run.reset_mock();run.side_effect=[failure]*8
+        self.assertEqual(dns("not-reviewed.example.net",retry_ipv4=True)[0],[])
+        self.assertEqual(run.call_count,8)
+
     @patch("audit_domain_parking.get_one")
     @patch("audit_domain_parking.dns")
     def test_http_evidence_separate_and_no_redirect(self, resolve, fetch):

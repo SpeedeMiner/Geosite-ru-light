@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"reflect"
 	"sort"
 	"strings"
 	"time"
@@ -352,10 +353,11 @@ func vpnBatchBytes(rows []vpnTarget) []byte {
 }
 func vpnWriteEffective(out, corporate string, r vpnEffectiveRequest) (string, error) {
 	var m struct {
-		Targets     []vpnTarget `json:"targets"`
-		BatchCount  *int        `json:"batch_count"`
-		BatchPolicy string      `json:"batch_policy"`
-		RedirectSHA string      `json:"redirect_rules_sha256"`
+		Targets      []vpnTarget     `json:"targets"`
+		BatchCount   *int            `json:"batch_count"`
+		BatchPolicy  string          `json:"batch_policy"`
+		RedirectSHA  string          `json:"redirect_rules_sha256"`
+		CoreSnapshot json.RawMessage `json:"core_snapshot"`
 	}
 	if err := json.Unmarshal([]byte(r.Manifest), &m); err != nil {
 		return "", err
@@ -372,30 +374,26 @@ func vpnWriteEffective(out, corporate string, r vpnEffectiveRequest) (string, er
 	}
 	payloads := map[string][]byte{"manifest.json": []byte(r.Manifest), "redirect-rules.txt": []byte(r.Redirect)}
 	if r.CoreProof != "" {
-		var proof struct {
-			Assets map[string]struct {
-				Size int64  `json:"size"`
-				SHA  string `json:"sha256"`
-			} `json:"assets"`
-		}
 		if corporate == "" {
 			return "", fmt.Errorf("missing corporate snapshot")
 		}
-		if err = json.Unmarshal([]byte(r.CoreProof), &proof); err != nil {
-			return "", err
+		var planned, supplied any
+		if ctDecode(bytes.NewReader(m.CoreSnapshot), &planned) != nil || ctDecode(strings.NewReader(r.CoreProof), &supplied) != nil || !reflect.DeepEqual(planned, supplied) {
+			return "", fmt.Errorf("plan core receipt mismatch")
 		}
-		for name, file := range map[string]string{"geoip_RU_company_asn_core_bgp_prefixes.txt": "core.txt", "geoip_RU_company_asn_policy.tsv": "policy.tsv"} {
+		for _, file := range []string{"core.txt", "policy.tsv"} {
 			raw, e := os.ReadFile(filepath.Join(corporate, file))
 			if e != nil {
 				return "", e
 			}
-			asset, ok := proof.Assets[name]
-			if !ok || int64(len(raw)) != asset.Size || fmt.Sprintf("%x", sha256.Sum256(raw)) != asset.SHA {
-				return "", fmt.Errorf("corporate prefix digest mismatch")
-			}
 			payloads[file] = raw
 		}
+		if _, e := verifyCorporateCoreReceipt([]byte(r.CoreProof), payloads["policy.tsv"], payloads["core.txt"]); e != nil {
+			return "", e
+		}
 		payloads["geosite_RU_geoip_upstream.json"] = []byte(r.CoreProof)
+	} else if len(m.CoreSnapshot) > 0 && string(m.CoreSnapshot) != "null" {
+		return "", fmt.Errorf("missing corporate snapshot")
 	}
 	for i, rows := range batches {
 		payloads[fmt.Sprintf("batch-%03d.tsv", i)] = vpnBatchBytes(rows)

@@ -89,15 +89,12 @@ func TestVPNEffectiveWriter(t *testing.T) {
 	if err := os.Mkdir(corporate, 0755); err != nil {
 		t.Fatal(err)
 	}
-	assets := map[string]any{}
-	for name, file := range map[string]string{"geoip_RU_company_asn_core_bgp_prefixes.txt": "core.txt", "geoip_RU_company_asn_policy.tsv": "policy.tsv"} {
-		raw := []byte(file + "\n")
+	policy, prefix, proof := corporateCoreFixture()
+	for file, raw := range map[string][]byte{"core.txt": prefix, "policy.tsv": policy} {
 		if err := os.WriteFile(filepath.Join(corporate, file), raw, 0644); err != nil {
 			t.Fatal(err)
 		}
-		assets[name] = map[string]any{"size": len(raw), "sha256": fmt.Sprintf("%x", sha256.Sum256(raw))}
 	}
-	proof, _ := json.Marshal(map[string]any{"assets": assets})
 	manifest, _ := json.MarshalIndent(map[string]any{"targets": []vpnTarget{row}, "batch_count": 1, "batch_policy": vpnBalancedPolicy, "redirect_rules_sha256": fmt.Sprintf("%x", sha256.Sum256([]byte(redirect))), "core_snapshot": json.RawMessage(proof)}, "", "  ")
 	req := vpnEffectiveRequest{string(manifest) + "\n", redirect, string(proof)}
 	out := filepath.Join(root, "plan")
@@ -105,7 +102,7 @@ func TestVPNEffectiveWriter(t *testing.T) {
 	if err != nil || outputs != fmt.Sprintf("batches=[0]\nhas_targets=true\nplan_sha256=%x\n", sha256.Sum256([]byte(req.Manifest))) {
 		t.Fatalf("%q %v", outputs, err)
 	}
-	for file, expected := range map[string]string{"manifest.json": req.Manifest, "redirect-rules.txt": redirect, "batch-000.tsv": string(vpnBatchBytes([]vpnTarget{row})), "core.txt": "core.txt\n", "policy.tsv": "policy.tsv\n", "geosite_RU_geoip_upstream.json": string(proof)} {
+	for file, expected := range map[string]string{"manifest.json": req.Manifest, "redirect-rules.txt": redirect, "batch-000.tsv": string(vpnBatchBytes([]vpnTarget{row})), "core.txt": string(prefix), "policy.tsv": string(policy), "geosite_RU_geoip_upstream.json": string(proof)} {
 		got, err := os.ReadFile(filepath.Join(out, file))
 		if err != nil || string(got) != expected {
 			t.Fatalf("%s mismatch: %v", file, err)
@@ -118,6 +115,15 @@ func TestVPNEffectiveWriter(t *testing.T) {
 	bad.Redirect += "domain:com\n"
 	if _, err = vpnWriteEffective(filepath.Join(root, "bad"), corporate, bad); err == nil {
 		t.Fatal("redirect tamper accepted")
+	}
+	bad = req
+	bad.CoreProof = strings.Replace(req.CoreProof, `"release_id":1234567890123456789`, `"release_id":2`, 1)
+	if _, err = vpnWriteEffective(filepath.Join(root, "bad"), corporate, bad); err == nil {
+		t.Fatal("unbound receipt accepted")
+	}
+	bad.CoreProof = ""
+	if _, err = vpnWriteEffective(filepath.Join(root, "bad"), corporate, bad); err == nil {
+		t.Fatal("missing receipt accepted")
 	}
 	if err = os.WriteFile(filepath.Join(corporate, "core.txt"), []byte("modified"), 0644); err != nil {
 		t.Fatal(err)

@@ -141,6 +141,34 @@ class CurrentEvidenceTests(unittest.TestCase):
                     records.append(record)
             (shard/"vpnobratno-observations.jsonl").write_text(
                 "\n".join(json.dumps(r) for r in records)+"\n")
+    def test_bound_core_receipt_in_actual_collector(self):
+        import hashlib
+        policy=("ASN\tEXCEPTION_CLASS\tCOMPANY_GROUP\tPOLICY_NOTE\n"+
+                "".join(f"AS{i}\tCORE_CORPORATE\tGroup\tNote\n" for i in range(100,110))+
+                "AS201\tSHARED_INFRA\tShared\tNote\n").encode()
+        core=b"9.9.9.0/24 # AS100,AS201\n"
+        assets={}
+        for name,file,raw in (("geoip_RU_company_asn_core_bgp_prefixes.txt","core.txt",core),
+                              ("geoip_RU_company_asn_policy.tsv","policy.tsv",policy)):
+            (self.plan/file).write_bytes(raw)
+            assets[name]={"size":len(raw),"sha256":hashlib.sha256(raw).hexdigest()}
+        receipt=dict(repository="SpeedeMiner/Geoip-ru-server",tag="latest-geoip-client-v41",
+                     assets=assets,validated_core_prefixes=1,release_id=123)
+        (self.plan/"geosite_RU_geoip_upstream.json").write_text(json.dumps(receipt))
+        self.manifest["core_snapshot"]=receipt
+        self.make_shards(2)  # rebind real evidence and both canary receipts to the plan
+        with patch.dict("os.environ",self.env):
+            report=collect(self.plan,self.results,require_current=True)
+            self.assertEqual(report["errors"],[])
+            self.assertEqual(report["utls_complete"],2)
+            for row in report["rows"]:
+                self.assertEqual(row["core_snapshot"],receipt)
+                self.assertIn("ru_asn_ip",row["direct_reasons"])
+                self.assertTrue(all(p["ru_core"] for p in row["cycle_evidence"].values()))
+            (self.plan/"core.txt").write_bytes(core+b"# tamper\n")
+            with self.assertRaisesRegex(ValueError,"digest mismatch"):
+                collect(self.plan,self.results,require_current=True)
+
     def test_balanced_multi_shard_receipts_and_exact_partition(self):
         self.make_shards(21)
         with patch.dict("os.environ",self.env):

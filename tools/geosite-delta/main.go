@@ -234,6 +234,10 @@ func main(){
     if err:=discoveryArtifactCommand(os.Args[2:]);err!=nil{fmt.Fprintln(os.Stderr,"ERROR:",err);os.Exit(1)}
     return
   }
+  if len(os.Args)>1 && os.Args[1]=="corporate-core" {
+    if err:=corporateCoreCommand(os.Args[2:]);err!=nil{fmt.Fprintln(os.Stderr,"ERROR:",err);os.Exit(1)}
+    return
+  }
   if len(os.Args)>1 && os.Args[1]=="corporate-intake" {
     if err:=corporateIntakeCommand(os.Args[2:]);err!=nil{fmt.Fprintln(os.Stderr,"ERROR:",err);os.Exit(1)}
     return

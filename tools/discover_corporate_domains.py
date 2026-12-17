@@ -28,10 +28,10 @@ from weekly_vpn_plan import COMPACT_ROOTS
 from research_exclusions import BANNED, excluded_target
 from discovery_graph import DiscoveryGraph, rotate_inventory, atomic_json, load_denylist, matches_suffix
 from discovery_sources import dns_dependencies, document_hosts, valid_etag, MAX_DOCUMENT
+from corporate_core import read_policy, read_core_prefixes, core_matches, core_matches_many
 from corporate_ct import schedule_ct, MAX_QUERIES, CTUnavailable, daily_seeds, CT_WALL_BUDGET, oversized_certificate
 
 CORE_CLASS = "CORE_CORPORATE"
-IP_ORIGINS = re.compile(r"\bAS(\d+)\b", re.IGNORECASE)
 DOMAIN_RE = re.compile(r"(?=.{1,253}$)[a-z0-9-]+(?:\.[a-z0-9-]+)+$")
 ALLOWED_CSP = {"img-src", "script-src", "style-src", "connect-src",
                "media-src", "font-src", "worker-src"}
@@ -112,53 +112,6 @@ def collection_status(successes, total, errors):
     if not successes:
         return "no_seed_data"
     return "complete" if successes == total and not errors else "partial"
-
-
-def read_policy(path: Path) -> dict[int, tuple[str, str]]:
-    with path.open(encoding="utf-8-sig", newline="") as stream:
-        rows = list(csv.reader(stream, delimiter="\t"))
-    if not rows or rows[0][:3] != ["ASN", "EXCEPTION_CLASS", "COMPANY_GROUP"]:
-        raise ValueError("invalid GeoIP corporate ASN policy header")
-    policy: dict[int, tuple[str, str]] = {}
-    for row in rows[1:]:
-        if not row or not row[0].strip():
-            continue
-        if len(row) != 4 or not re.fullmatch(r"AS\d+", row[0]):
-            raise ValueError(f"invalid ASN policy row: {row!r}")
-        asn = int(row[0][2:])
-        if row[1] not in ("CORE_CORPORATE", "SHARED_INFRA") or asn in policy:
-            raise ValueError(f"invalid/duplicate ASN classification AS{asn}")
-        policy[asn] = (row[1], row[2])
-    if len([x for x in policy.values() if x[0] == CORE_CLASS]) < 10:
-        raise ValueError("CORE_CORPORATE policy unexpectedly small")
-    return policy
-
-
-def read_core_prefixes(path: Path, policy: dict[int, tuple[str, str]]):
-    """Exact ipverse origin prefixes: 1.2.3.0/24 # AS123,AS456."""
-    out = []
-    seen = set()
-    for line_no, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
-        line = line.strip()
-        if not line or line.startswith("#"):
-            continue
-        prefix, marker, origins_text = line.partition("#")
-        if not marker:
-            raise ValueError(f"missing origin evidence on prefix line {line_no}")
-        network = ipaddress.ip_network(prefix.strip(), strict=True)
-        if network.prefixlen == 0 or network in seen:
-            raise ValueError(f"invalid/duplicate exact prefix on line {line_no}")
-        seen.add(network)
-        origins = {int(x) for x in IP_ORIGINS.findall(origins_text)}
-        if not origins or not origins.issubset(policy):
-            raise ValueError(f"unknown/missing origin on prefix line {line_no}")
-        core = {x for x in origins if policy[x][0] == CORE_CLASS}
-        if not core:
-            raise ValueError(f"shared-only prefix in CORE snapshot at line {line_no}")
-        out.append((network, core))
-    if not out:
-        raise ValueError("empty CORE prefix snapshot")
-    return out
 
 
 def load_seeds(path: Path):
@@ -452,19 +405,6 @@ def official_metadata(seed, timeout, cache):
     return sorted(set(result)), warnings, updates
 
 
-def core_matches(ips: list[str], prefixes, policy) -> tuple[list[str], list[str]]:
-    matched = set()
-    for raw in ips:
-        address = ipaddress.ip_address(raw)
-        for network, asns in prefixes:
-            if address in network:
-                # Defence in depth: reject SHARED_INFRA even if an unsafe
-                # caller supplied mixed or unvalidated origin evidence.
-                matched.update(a for a in asns if policy[a][0] == CORE_CLASS)
-    return ([f"AS{a}" for a in sorted(matched)],
-            sorted({policy[a][1] for a in matched}))
-
-
 def discover(seeds, prefixes, policy, timeout: float, max_candidates: int,
              max_dns: int, probe=probe_seed, resolver=public_dns_ips,
              inventory=(), max_inventory_dns=0, workers=1, ct_scheduler=None, max_ct=0, ct_day=None, ct_budget=CT_WALL_BUDGET, covered=None, exclusion_counts=None, discovery_counts=None, graph=None, discovery_state=None, metadata=None, advance_inventory=True, seed_ips=None):
@@ -668,10 +608,11 @@ def discover(seeds, prefixes, policy, timeout: float, max_candidates: int,
     if advance_inventory:
         discovery_state["inventory_cursor"] = cursor
     rows = []
+    core_by_name = core_matches_many(ips_by_name, prefixes, policy)
     for domain, data in ordered:
         checked = domain in ips_by_name
         ips = ips_by_name.get(domain, [])
-        asns, groups = core_matches(ips, prefixes, policy)
+        asns, groups = core_by_name.get(domain, ([], []))
         if domain in selected_set:
             graph.inventory(domain)
         graph.infrastructure(domain, ips, asns)
