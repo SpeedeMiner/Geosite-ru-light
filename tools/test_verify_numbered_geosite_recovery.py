@@ -110,7 +110,7 @@ class ReplayIntegrationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             base = Path(directory)
             root, snapshot, work = base / "source", base / "snapshot", base / "replay"
-            for part in ("data", "local", "tools/ru-geosite-filter",
+            for part in ("data", "local", "tools/ru-geosite-filter", "tools/geosite-delta",
                          "internal/ruretired", "internal/ruunregistered"):
                 (root / part).mkdir(parents=True)
             (snapshot / "domain-list-community/data").mkdir(parents=True)
@@ -127,21 +127,31 @@ class ReplayIntegrationTests(unittest.TestCase):
                 f'"{module}/internal/ruretired"; '
                 f'"{module}/internal/ruunregistered")\n'
                 'func main() { fmt.Print(ruretired.Value + ":" + ruunregistered.Value) }\n')
+            (root / "tools/geosite-delta/main.go").write_text(
+                'package main\nimport "fmt"\nfunc main() { fmt.Print("isolated delta") }\n')
             (root / "tools/locked_geosite_inputs.py").write_text(
-                'from pathlib import Path\nimport os, sys\n'
+                'from pathlib import Path\nimport os, sys, subprocess\n'
                 'assert sys.argv[1] == "materialize-archive"\n'
                 'assert os.environ["GOPROXY"] == os.environ["GOSUMDB"] == "off"\n'
                 'assert os.environ["GOTOOLCHAIN"] == "local"\n'
                 'assert os.environ["GOWORK"] == "off"\n'
                 'assert "OUTPUT_FILE" not in os.environ\n'
+                'assert Path(os.environ["GEOSITE_INPUT_DELTA"]) == Path.cwd()/"recovery-delta"\n'
+                'assert "GEOSITE_CATEGORY_DELTA" not in os.environ\n'
+                'assert subprocess.check_output([os.environ["GEOSITE_INPUT_DELTA"]]) == b"isolated delta"\n'
                 'assert "RU_APPROVED_MANIFEST" not in os.environ\n'
                 'assert Path("domain-list-community/data/fixture").read_text() == "locked tree"\n'
                 'Path("materialized").write_text((Path(sys.argv[2]) / "input").read_text())\n')
             (root / "tools/build_geosite_dat.sh").write_text(
-                'set -eu\n"$1" > geosite_RU.dat\ncat materialized >> geosite_RU.dat\n')
+                'set -eu\n[[ "$GEOSITE_CATEGORY_DELTA" == "$PWD/recovery-delta" ]]\n'
+                '[[ $("$GEOSITE_CATEGORY_DELTA") == "isolated delta" ]]\n'
+                '[[ ! -v GEOSITE_INPUT_DELTA ]]\n'
+                '"$1" > geosite_RU.dat\ncat materialized >> geosite_RU.dat\n')
             sentinel = base / "must-not-write"
             with patch.dict(os.environ, {"OUTPUT_FILE": str(sentinel),
-                                         "RU_APPROVED_MANIFEST": str(sentinel)}):
+                                         "RU_APPROVED_MANIFEST": str(sentinel),
+                                         "GEOSITE_INPUT_DELTA": str(sentinel),
+                                         "GEOSITE_CATEGORY_DELTA": str(sentinel)}):
                 recovery.replay(root, snapshot, work)
             self.assertEqual((work / recovery.DAT).read_text(),
                              "ruretired:ruunregisteredlocked input")

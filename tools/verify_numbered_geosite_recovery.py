@@ -27,6 +27,7 @@ BUILD_ENV = {
     "MVR_INPUT_FILE", "YULARZHI_INPUT_FILE", "VPNYASHA_INPUT_FILE", "KIRILL_INPUT_FILE",
     "DIGNE_INPUT_FILE", "DAVOYAN_LEGACY_INPUT_FILE", "LOCAL_RU_INPUT_FILE", "LOCAL_BLOCK_INPUT_FILE",
     "W1ZARDZ_RU_DIRECT_INPUT_FILE", "KYORESUAS_RU_STANDARD_INPUT_FILE", "MIN_RU_RULES",
+    "GEOSITE_INPUT_DELTA", "GEOSITE_CATEGORY_DELTA",
 }
 
 
@@ -66,12 +67,15 @@ def replay(root, snapshot, work):
     env.update(GOPROXY="off", GOSUMDB="off", GOTOOLCHAIN="local", GOWORK="off",
                PYTHONDONTWRITEBYTECODE="1")
 
-    def run(*args):
-        subprocess.run(args, cwd=work, env=env, check=True)
+    def run(*args, **overrides):
+        subprocess.run(args, cwd=work, env=dict(env, **overrides), check=True)
 
-    run("python3", "tools/locked_geosite_inputs.py", "materialize-archive", str(snapshot))
+    delta = str((work / "recovery-delta").resolve())
+    run("go", "build", "-mod=readonly", "-o", delta, "./tools/geosite-delta")
+    run("python3", "tools/locked_geosite_inputs.py", "materialize-archive", str(snapshot),
+        GEOSITE_INPUT_DELTA=delta)
     run("go", "build", "-mod=readonly", "-o", "./recovery-filter", "./tools/ru-geosite-filter")
-    run("bash", "tools/build_geosite_dat.sh", "./recovery-filter")
+    run("bash", "tools/build_geosite_dat.sh", "./recovery-filter", GEOSITE_CATEGORY_DELTA=delta)
     (work / CHECK).write_text(f'{digest(work / DAT)}  {DAT}\n', encoding="ascii")
 
 

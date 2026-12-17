@@ -368,6 +368,8 @@ class PromotionValidationEnvironmentTest(unittest.TestCase):
         "GEOSITE_EXPECTED_RU_ADDITIONS": "full:production.example",
         "GEOSITE_ROLLING_ONLY": "true",
         "GEOSITE_REPLAY_DIR": "/production/replay",
+        "GEOSITE_INPUT_DELTA": "/production/foreign-delta",
+        "GEOSITE_CATEGORY_DELTA": "/production/foreign-delta",
         "GEOSITE_REPLAY_FLOOR": "/production/floor.dat",
         "GEOSITE_WEEKLY_GATE_TEST": "1",
         "GEOSITE_URL": "https://production.example/geosite.dat",
@@ -433,8 +435,8 @@ class PromotionValidationEnvironmentTest(unittest.TestCase):
                 self.assertEqual(env["GOTOOLCHAIN"], "local")
             production = [call for call in calls if call not in test_calls]
             self.assertEqual([call[0][:2] for call in production], [
-                ["python3", "tools/locked_geosite_inputs.py"],
-                ["go", "build"], ["go", "build"],
+                ["go", "build"], ["python3", "tools/locked_geosite_inputs.py"],
+                ["go", "build"],
                 ["bash", "tools/build_geosite_dat.sh"],
                 ["./.promotion-delta", "release-check"],
                 ["./.promotion-delta", "promotion-check"],
@@ -442,6 +444,10 @@ class PromotionValidationEnvironmentTest(unittest.TestCase):
                 ["bash", "tools/build_geosite_srs.sh"],
                 ["bash", "tools/build_geosite_mrs.sh"],
             ])
+            delta = str(root / ".promotion-delta")
+            self.assertEqual(production[0][0], ["go", "build", "-o", ".promotion-delta", "./tools/geosite-delta"])
+            self.assertEqual(production[1][2]["GEOSITE_INPUT_DELTA"], delta)
+            self.assertEqual(production[3][2]["GEOSITE_CATEGORY_DELTA"], delta)
             for args, *_ in production[-2:]:
                 self.assertEqual(args[2:], ["--delta", "./.promotion-delta", "--dat", "geosite_RU.dat"])
             for args, cwd, env, *rest in production:

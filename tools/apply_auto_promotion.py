@@ -388,14 +388,15 @@ def validate_build(root,rolling,floor,manifest,*,require_durable=False):
     args=["python3","tools/locked_geosite_inputs.py","prepare-reviewed"]
     if require_durable:
         args.append("--require-durable")
-    command(args,root,env,600)
+    command(["go","build","-o",".promotion-delta","./tools/geosite-delta"],root,env)
+    command(args,root,dict(env, GEOSITE_INPUT_DELTA=str((root/".promotion-delta").resolve())),600)
     test_env = validation_test_env(env)
     command(["python3","-m","unittest","discover","-s","tools","-p","test_*.py"],root,test_env)
     command(["go","test","./..."],root,test_env)
     command(["go","test","-mod=readonly","./..."],root/"tools/utls-probe",test_env)
     command(["go","build","-o",".promotion-filter","./tools/ru-geosite-filter"],root,env)
-    command(["go","build","-o",".promotion-delta","./tools/geosite-delta"],root,env)
-    command(["bash","tools/build_geosite_dat.sh","./.promotion-filter"],root,env)
+    command(["bash","tools/build_geosite_dat.sh","./.promotion-filter"],root,
+            dict(env, GEOSITE_CATEGORY_DELTA=str((root/".promotion-delta").resolve())))
     command(["./.promotion-delta","release-check",str(rolling),str(floor),"geosite_RU.dat",
              "promotion-semantic.md",APPROVED,"data/v11-external-domain-review.tsv"],root,env)
     command(["./.promotion-delta","promotion-check",str(rolling),"geosite_RU.dat",str(manifest)],root,env)
