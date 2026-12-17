@@ -1,6 +1,6 @@
 """Bounded positive HTTPS controls; failures are exit diagnostics, not domain evidence."""
 import json
-from weekly_vpn_classify import classify, valid_tls_trust
+from weekly_vpn_classify import prepare, native
 
 # Fixed controls validated in run 47548223169. Rambler and Lenta share
 # AS24638: their joint failure leaves three other controls, and their
@@ -9,18 +9,8 @@ CONTROLS={"www.cbr.ru":200,"www.rambler.ru":200,"lenta.ru":200,"www.interfax.ru"
 MIN_PASS=3
 
 def evaluate(observations):
-    rows={}
-    for host,expected in CONTROLS.items():
-        obs=observations.get(host,{})
-        hops=obs.get("hops") or []
-        last=hops[-1] if hops else {}
-        ok=(not obs.get("error") and bool(hops) and
-            all(h.get("tls_verified") is True and h.get("tcp") is True and h.get("tls") is True and valid_tls_trust(h,required=True) for h in hops)
-            and last.get("http")==expected and classify(obs)[0]=="ALIVE_RU")
-        verdict,reason=classify(obs)
-        rows[host]={"ok":bool(ok),"http":last.get("http"),"error":obs.get("error") or last.get("error"),"verdict":verdict,"reason":reason}
-    passed=sum(r["ok"] for r in rows.values())
-    return {"status":"HEALTHY" if passed>=MIN_PASS else "VPN_EXIT_DEGRADED","passed":passed,"controls":rows}
+    return native("canary", json.dumps({host: prepare(observations.get(host, {}))
+                                      for host in CONTROLS}, ensure_ascii=True, allow_nan=False).encode())
 
 def check(probe,asn,phase):
     report=evaluate(probe(list(CONTROLS)))

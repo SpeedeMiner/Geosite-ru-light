@@ -11,7 +11,8 @@ import subprocess
 import sys
 import sysconfig
 
-FILES=("utls-probe","vpn-inventory","inventory.tsv")
+BINARIES=("utls-probe","vpn-inventory","geosite-delta")
+FILES=BINARIES+("inventory.tsv",)
 WHEEL=re.compile(r"[A-Za-z0-9_.+-]+[.]whl")
 REQUIREMENTS=Path("tools/weekly_vpn_requirements.txt")
 MAX_WHEELS=64
@@ -115,17 +116,16 @@ def verify(directory,expected):
     require(record["context"]==context(),"toolkit run, platform or source mismatch")
     require(record["files"]==inventory(directory,sealed=True),"toolkit bytes mismatch")
     # Do not change executable permissions until every input has passed.
-    for name in FILES[:2]:
+    for name in BINARIES:
         (directory/name).chmod(0o700)
     print("VPN toolkit verified: same run, attempt, pinned inputs, binaries and Python wheels")
 
 
-def verify_wheelhouse(directory,expected):
-    """A non-executing consumer of the independently sealed same-run kit.
+def verify_wheelhouse(directory,expected, *, execute_delta=False):
+    """Verify the sealed same-run kit without upstream checkouts.
 
-    Quarantine/promotion need no upstream checkout or executable permissions.
-    The builder already validated those pins; verify every sealed byte and the
-    current repository, run/attempt, requirements and interpreter locally.
+    Wheelhouse-only consumers remain non-executing. Quarantine explicitly
+    admits only the exact native delta after all sealed bytes and context pass.
     """
     require(isinstance(expected,str) and SHA.fullmatch(expected),"missing independent toolkit manifest digest")
     require(directory.is_dir() and not directory.is_symlink(),"invalid toolkit directory")
@@ -145,14 +145,25 @@ def verify_wheelhouse(directory,expected):
                        abi=sys.implementation.cache_tag,platform=sysconfig.get_platform()),
             "toolkit Python or requirements mismatch")
     require(record["files"]==inventory(directory,sealed=True),"toolkit bytes mismatch")
-    print("VPN wheelhouse verified without executing toolkit binaries")
+    if execute_delta:
+        require(platform.system()=="Linux" and platform.machine()=="x86_64"
+                and ctx["platform"]=="linux-amd64" and ctx["go"]=="1.26.10"
+                and ctx["parking_registry"]==identity(Path("data/parking-fingerprints.json"))
+                and ctx["parking_matcher"]==identity(Path("tools/parking_fingerprints.py")),
+                "toolkit native classifier context mismatch")
+        (directory/"geosite-delta").chmod(0o700)
+    print("VPN wheelhouse verified; native delta admitted" if execute_delta else
+          "VPN wheelhouse verified without executing toolkit binaries")
 
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("mode",choices=("create","verify","verify-wheelhouse"))
     p.add_argument("directory",type=Path)
+    p.add_argument("--execute-delta", action="store_true")
     a=p.parse_args()
+    if a.execute_delta and a.mode!="verify-wheelhouse":
+        p.error("--execute-delta requires verify-wheelhouse")
     if a.mode=="create":
         digest=create(a.directory)
         with open(os.environ["GITHUB_OUTPUT"],"a") as out:
@@ -161,7 +172,7 @@ def main():
     elif a.mode=="verify":
         verify(a.directory,os.environ.get("VPN_KIT_SHA256"))
     else:
-        verify_wheelhouse(a.directory,os.environ.get("VPN_KIT_SHA256"))
+        verify_wheelhouse(a.directory,os.environ.get("VPN_KIT_SHA256"),execute_delta=a.execute_delta)
 
 
 if __name__=="__main__":

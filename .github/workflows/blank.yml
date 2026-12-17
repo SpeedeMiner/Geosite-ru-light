@@ -216,7 +216,7 @@ jobs:
         if: github.event_name == 'pull_request'
         run: |
           set -euo pipefail
-          if git diff --quiet HEAD^1 HEAD -- tools/weekly_vpn_toolkit.py tools/test_weekly_vpn_toolkit.py tools/weekly_vpn_requirements.txt tools/weekly_vpn_transport_guards.py tools/test_weekly_vpn_transport_guards.py tools/weekly_vpn_utls.py tools/weekly_vpn_classify.py tools/parking_fingerprints.py tools/parking_lifecycle.py tools/test_parking_lifecycle.py tools/parking_monitor.py tools/parking_recovery.py tools/retired_domains.py data/retired-domains.json data/parking-fingerprints.json tools/utls-probe .github/workflows/blank.yml; then
+          if git diff --quiet HEAD^1 HEAD -- tools/weekly_vpn_toolkit.py tools/test_weekly_vpn_toolkit.py tools/weekly_vpn_requirements.txt tools/weekly_vpn_transport_guards.py tools/test_weekly_vpn_transport_guards.py tools/weekly_vpn_utls.py tools/weekly_vpn_classify.py tools/weekly_vpn_canary.py tools/geosite-delta/vpn_classify*.go tools/parking_fingerprints.py tools/parking_lifecycle.py tools/test_parking_lifecycle.py tools/parking_monitor.py tools/parking_recovery.py tools/retired_domains.py data/retired-domains.json data/parking-fingerprints.json tools/utls-probe .github/workflows/blank.yml; then
             echo "required=false" >> "$GITHUB_OUTPUT"
           else
             rc=$?
@@ -332,7 +332,7 @@ jobs:
         run: |
           set -euo pipefail
 
-          env -u FULL_WEEKLY_RUN -u GEOSITE_ROLLING_ONLY -u WEEKLY_CYCLE_DATE python3 -m unittest discover -s tools -p 'test_*.py'
+          env -u FULL_WEEKLY_RUN -u GEOSITE_ROLLING_ONLY -u WEEKLY_CYCLE_DATE GEOSITE_INPUT_DELTA=/tmp/geosite-delta python3 -m unittest discover -s tools -p 'test_*.py'
           go test ./...
           (cd tools/utls-probe && go test -mod=readonly ./...)
           go build -o /tmp/ru-geosite-filter ./tools/ru-geosite-filter
@@ -1229,6 +1229,7 @@ jobs:
           (cd .vpn-pilot/upstream/.github/reachability/inventory && GOTOOLCHAIN=local go build -mod=mod -o "$RUNNER_TEMP/vpn-kit/vpn-inventory" .)
           "$RUNNER_TEMP/vpn-kit/vpn-inventory" .vpn-pilot/geoip-release/geoip_RU.dat "$RUNNER_TEMP/vpn-kit/inventory.tsv"
           (cd tools/utls-probe && GOTOOLCHAIN=local go build -mod=readonly -o "$RUNNER_TEMP/vpn-kit/utls-probe" .)
+          GOTOOLCHAIN=local go build -mod=readonly -o "$RUNNER_TEMP/vpn-kit/geosite-delta" ./tools/geosite-delta
       - name: Resolve Python wheels once without VPN sessions
         run: |
           set -euo pipefail
@@ -1298,6 +1299,7 @@ jobs:
           set -euo pipefail
           python3 tools/weekly_vpn_toolkit.py verify "$RUNNER_TEMP/vpn-kit-roundtrip"
           cmp "$RUNNER_TEMP/vpn-kit/inventory.tsv" "$RUNNER_TEMP/vpn-kit-roundtrip/inventory.tsv"
+          printf '{}\n' | "$RUNNER_TEMP/vpn-kit-roundtrip/geosite-delta" vpn-evidence canary | jq -e ' .status == "VPN_EXIT_DEGRADED" and .passed == 0 '
           python3 -m venv "$RUNNER_TEMP/vpn-roundtrip-venv"
           "$RUNNER_TEMP/vpn-roundtrip-venv/bin/python" -m pip --isolated install \
             --disable-pip-version-check --no-cache-dir --no-index --only-binary=:all: \
@@ -1397,7 +1399,7 @@ jobs:
           if [[ -s weekly-vpn-plan/core.txt ]]; then prefixes="$PWD/weekly-vpn-plan/core.txt"; fi
           mkdir -p .vpn-pilot/metrics
           sudo env VPN_PLAN_SHA256="$VPN_PLAN_SHA256" VPN_RESERVED_STATE_TIP="$VPN_RESERVED_STATE_TIP" VPN_OPERATION_METRICS="$PWD/.vpn-pilot/metrics/pipeline-operation-counts.jsonl" GITHUB_SHA="$GITHUB_SHA" GITHUB_RUN_ID="$GITHUB_RUN_ID" GITHUB_RUN_ATTEMPT="$GITHUB_RUN_ATTEMPT" GITHUB_EVENT_NAME="$GITHUB_EVENT_NAME" PYTHONDONTWRITEBYTECODE=1 \
-            UTLS_PROBE="$RUNNER_TEMP/vpn-kit/utls-probe" UTLS_RU_PREFIXES="$prefixes" UTLS_REDIRECT_RULES="$PWD/weekly-vpn-plan/redirect-rules.txt" \
+            GEOSITE_INPUT_DELTA="$RUNNER_TEMP/vpn-kit/geosite-delta" UTLS_PROBE="$RUNNER_TEMP/vpn-kit/utls-probe" UTLS_RU_PREFIXES="$prefixes" UTLS_REDIRECT_RULES="$PWD/weekly-vpn-plan/redirect-rules.txt" \
             bash "$upstream/vpn_netns_exec.sh" -- timeout --signal=TERM --kill-after=6s 8m \
               "$RUNNER_TEMP/vpn-venv/bin/python" -B tools/weekly_vpn_utls.py "$AUDIT/vpnobratno_get.py" "$plan" .vpn-pilot/inventory.tsv \
                 "$upstream" .vpn-pilot/reports/main --exits 2 --attempts 6 --connect-timeout 16
@@ -1502,7 +1504,8 @@ jobs:
           VPN_KIT_SHA256: ${{ needs.weekly-vpn-kit.outputs.manifest_sha256 }}
         run: |
           set -euo pipefail
-          python3 tools/weekly_vpn_toolkit.py verify-wheelhouse "$RUNNER_TEMP/vpn-kit"
+          python3 tools/weekly_vpn_toolkit.py verify-wheelhouse "$RUNNER_TEMP/vpn-kit" --execute-delta
+          echo "GEOSITE_INPUT_DELTA=$RUNNER_TEMP/vpn-kit/geosite-delta" >> "$GITHUB_ENV"
           python3 -m venv "$RUNNER_TEMP/registration"
           "$RUNNER_TEMP/registration/bin/pip" --isolated install --no-index --find-links "$RUNNER_TEMP/vpn-kit/wheelhouse" --only-binary=:all: 'dnspython==2.7.0' 'publicsuffix2==2.20191221'
       - name: Prepare quarantine state and registration evidence
@@ -1872,7 +1875,7 @@ jobs:
           if [[ "$FULL_WEEKLY_RUN" == true ]]; then args+=(--dry-run); fi
           python3 tools/promotion_transaction_journal.py guard
           go build -mod=readonly -o "$RUNNER_TEMP/promotion-delta" ./tools/geosite-delta
-          "$RUNNER_TEMP/promotion/bin/python" tools/apply_auto_promotion.py "$RUNNER_TEMP/latest-optimized.dat" "$RUNNER_TEMP/$RELEASE_FLOOR_TAG.dat" promotion-report --dat-decoder "$RUNNER_TEMP/promotion-delta" "${args[@]}"
+          GEOSITE_INPUT_DELTA="$RUNNER_TEMP/promotion-delta" "$RUNNER_TEMP/promotion/bin/python" tools/apply_auto_promotion.py "$RUNNER_TEMP/latest-optimized.dat" "$RUNNER_TEMP/$RELEASE_FLOOR_TAG.dat" promotion-report --dat-decoder "$RUNNER_TEMP/promotion-delta" "${args[@]}"
           cat promotion-report/auto-promotion.md >> "$GITHUB_STEP_SUMMARY"
       - name: Retain exact promotion rolling anchor for read-only maintenance
         if: github.event_name == 'schedule' && github.ref == 'refs/heads/main' && success()
@@ -1935,7 +1938,7 @@ jobs:
           python3 tools/weekly_vpn_toolkit.py verify-wheelhouse "$RUNNER_TEMP/vpn-kit"
           python3 -m venv "$RUNNER_TEMP/maintenance"
           "$RUNNER_TEMP/maintenance/bin/pip" --isolated install --no-index --find-links "$RUNNER_TEMP/vpn-kit/wheelhouse" --only-binary=:all: 'dnspython==2.7.0' 'publicsuffix2==2.20191221'
-          "$RUNNER_TEMP/maintenance/bin/python" tools/rehearse_maintenance_dossier.py anchors/geosite-ru-released.dat official/official-endpoints.json maintenance-rehearsal --dat-decoder "$RUNNER_TEMP/geosite-delta"
+          GEOSITE_INPUT_DELTA="$RUNNER_TEMP/geosite-delta" "$RUNNER_TEMP/maintenance/bin/python" tools/rehearse_maintenance_dossier.py anchors/geosite-ru-released.dat official/official-endpoints.json maintenance-rehearsal --dat-decoder "$RUNNER_TEMP/geosite-delta"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: geosite-maintenance-rehearsal-${{ github.run_attempt }}
@@ -1989,7 +1992,7 @@ jobs:
           python3 tools/weekly_vpn_toolkit.py verify-wheelhouse "$RUNNER_TEMP/vpn-kit"
           python3 -m venv "$RUNNER_TEMP/maintenance"
           "$RUNNER_TEMP/maintenance/bin/pip" --isolated install --no-index --find-links "$RUNNER_TEMP/vpn-kit/wheelhouse" --only-binary=:all: 'dnspython==2.7.0' 'publicsuffix2==2.20191221'
-          "$RUNNER_TEMP/maintenance/bin/python" tools/publish_maintenance_prs.py generate quarantine promotion official/official-endpoints.json maintenance-dossier --dat-decoder "$RUNNER_TEMP/geosite-delta"
+          GEOSITE_INPUT_DELTA="$RUNNER_TEMP/geosite-delta" "$RUNNER_TEMP/maintenance/bin/python" tools/publish_maintenance_prs.py generate quarantine promotion official/official-endpoints.json maintenance-dossier --dat-decoder "$RUNNER_TEMP/geosite-delta"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: geosite-maintenance-dossier-${{ github.run_attempt }}
@@ -2045,6 +2048,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: geosite-ru-corporate-domain-discovery

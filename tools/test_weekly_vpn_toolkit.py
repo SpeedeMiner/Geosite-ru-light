@@ -94,3 +94,27 @@ class ToolkitTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"source mismatch"):
             kit.verify(self.root,self.sha)
         self.assertEqual((self.root/"utls-probe").stat().st_mode & 0o111,0)
+
+    def test_native_delta_is_bound_and_only_explicitly_executable(self):
+        import os, sys, sysconfig
+        self.context.update(go="1.26.10",requirements=kit.identity(kit.REQUIREMENTS),
+            python=dict(implementation=sys.implementation.name,version=list(sys.version_info[:3]),
+                        abi=sys.implementation.cache_tag,platform=sysconfig.get_platform()),
+            parking_registry=kit.identity(Path("data/parking-fingerprints.json")),
+            parking_matcher=kit.identity(Path("tools/parking_fingerprints.py")))
+        (self.root/"manifest.json").unlink()
+        digest=kit.create(self.root)
+        env={k:self.context[k] for k in ("GITHUB_SHA","GITHUB_RUN_ID","GITHUB_RUN_ATTEMPT","GITHUB_EVENT_NAME")}
+        with patch.dict(os.environ,env),patch.object(kit,"revision",return_value=env["GITHUB_SHA"]), \
+                patch.object(kit.platform,"system",return_value="Linux"),patch.object(kit.platform,"machine",return_value="x86_64"):
+            delta=self.root/"geosite-delta"
+            kit.verify_wheelhouse(self.root,digest)
+            self.assertEqual(delta.stat().st_mode & 0o111,0)
+            delta.write_bytes(b"tamper")
+            with self.assertRaisesRegex(ValueError,"bytes mismatch"):
+                kit.verify_wheelhouse(self.root,digest,execute_delta=True)
+            self.assertEqual(delta.stat().st_mode & 0o111,0)
+            delta.write_bytes(b"geosite-delta")
+            kit.verify_wheelhouse(self.root,digest,execute_delta=True)
+            self.assertEqual(delta.stat().st_mode & 0o777,0o700)
+            self.assertEqual((self.root/"utls-probe").stat().st_mode & 0o111,0)

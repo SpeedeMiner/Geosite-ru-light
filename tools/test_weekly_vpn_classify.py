@@ -233,3 +233,13 @@ class ClassifierTest(unittest.TestCase):
         self.assertEqual(classify(ev)[0],"ALIVE_RU")
         ev["hops"][0]["body_encoding"]="deflate"
         self.assertEqual(classify(ev)[0],"UNKNOWN")
+
+    def test_native_parking_annotations_derived_not_supplied(self):
+        ev=evidence(200,"this domain is parked")
+        ev["parking"]=[{"confirmed":True}]
+        ev["hops"][0]["parking"]={"confirmed":True}
+        self.assertEqual(classify(ev),("UNKNOWN","parking_or_default"))
+        ev["hops"][0]["dns_ns"]=["ns.expired.reg.ru"]
+        self.assertEqual(classify(ev),("PARKED","parking_or_default"))
+        ev["hops"][0]["body_sample"]="<html><body>&#x1c;</body></html>"
+        self.assertEqual(classify(ev),("UNKNOWN","ambiguous_http"))

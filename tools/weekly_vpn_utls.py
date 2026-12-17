@@ -9,7 +9,7 @@ from threading import Lock
 from pipeline_telemetry import combine
 import sys
 from ipaddress import ip_address
-from weekly_vpn_classify import classify, reason_code
+from weekly_vpn_classify import classify_many
 from weekly_vpn_exit_receipt import capture as check, make_receipt, write_receipt
 from weekly_vpn_admission import install_admission_gate, ExitAdmission
 from weekly_vpn_plan import valid_host, compacted, BATCH_SIZE
@@ -155,11 +155,12 @@ def main():
             receipt = make_receipt(provenance, identity, asn, str(address),
                                    exit_info["verified_by_sources"], pre, post)
             receipt_sha = write_receipt(observations_path.parent, receipt)
+            classifications=classify_many([observations[row["host"]] for row in rows])
             answered=0
             with observations_path.open("a",encoding="utf-8") as stream:
-                for row in rows:
+                for row,classification in zip(rows,classifications,strict=True):
                     obs=observations[row["host"]]
-                    verdict,reason=classify(obs)
+                    verdict,reason=classification["verdict"],classification["reason"]
                     hop=obs["hops"][-1] if obs.get("hops") else {}
                     status=hop.get("http")
                     tls=0 if hop.get("tls_verified") is True else None
@@ -170,7 +171,7 @@ def main():
                         verified_by_sources=exit_info["verified_by_sources"],engine="utls-chrome",
                         state="available" if verdict=="ALIVE_RU" else verdict,http=status,tls_verify_result=tls,
                         curl_exit=0 if ok else -1,observed_at=obs["observed_at"],http_method="GET",
-                        verdict=verdict,reason=reason,reason_code=reason_code(obs),tls_trust_store=hop.get("tls_trust_store"),evidence=obs,exit_receipt_sha256=receipt_sha,source_run=os.environ.get("GITHUB_RUN_ID"),
+                        verdict=verdict,reason=reason,reason_code=classification["reason_code"],tls_trust_store=hop.get("tls_trust_store"),evidence=obs,exit_receipt_sha256=receipt_sha,source_run=os.environ.get("GITHUB_RUN_ID"),
                         source_sha=os.environ.get("GITHUB_SHA"),source_attempt=os.environ.get("GITHUB_RUN_ATTEMPT"))
                     record.update(provenance)
                     stream.write(jsonl_encode(record))

@@ -504,6 +504,11 @@ func vpnEvidenceCommand(args []string) error {
 		return fmt.Errorf("usage: vpn-evidence plan DIR [--current] | envelopes | omitted")
 	}
 	switch args[0] {
+	case "classify", "canary":
+		if len(args) != 1 {
+			return fmt.Errorf("unexpected classification arguments")
+		}
+		return vpnClassifyCommand(args[0])
 	case "plan":
 		if len(args) != 2 && (len(args) != 3 || args[2] != "--current") {
 			return fmt.Errorf("usage: vpn-evidence plan DIR [--current]")
