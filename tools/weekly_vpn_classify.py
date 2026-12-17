@@ -1,7 +1,7 @@
 """Compatibility API for native bounded evidence classification; no rule authorization."""
 import json
 from functools import lru_cache
-from parking_fingerprints import hop_signals, confirmed_parked, registry_signals
+from parking_fingerprints import REGISTRY_PATH
 
 TLS_TRUST_STORES = frozenset(("system", "russian_trusted_ca"))
 SUCCESS = frozenset(("ALIVE_RU", "INFRA_EXPECTED"))
@@ -23,32 +23,14 @@ def valid_tls_trust(hop, *, required=False):
 
 
 def prepare(evidence, *, registration=None, reviewed_state=None):
-    # Keep a single shared versioned parking matcher until parking migration.
-    # These annotations are derived here, not taken from untrusted observations.
-    annotations = []
-    if isinstance(evidence, dict) and isinstance(evidence.get("hops"), list) and len(evidence["hops"]) <= 6:
-        for hop in evidence["hops"]:
-            try:
-                signals = hop_signals(hop) if isinstance(hop, dict) else []
-                ids = {s["id"] for s in signals}
-                annotations.append(dict(confirmed=confirmed_parked(signals),
-                    suspect=any(s["category"] in {"html_content", "http_redirect"} for s in signals),
-                    expired_page=bool(ids & {"expired_ru", "expired_en"}),
-                    expired_delegation=any(s["category"] == "dns_ns" and
-                        s["excerpt"].lower().rstrip(".").endswith(".expired.reg.ru") for s in signals),
-                    shutdown=bool(ids & {"icq_shutdown", "shutdown_ru"})))
-            except (ValueError, TypeError, AttributeError, KeyError):
-                annotations.append(dict(invalid=True))
-    return dict(evidence=evidence, parking=annotations,
+    return dict(evidence=evidence,
                 registration=registration if isinstance(registration, dict) else None,
-                registry_expired=any(s["id"] == "registry_expired" for s in
-                    registry_signals(registration, evidence.get("host") if isinstance(evidence, dict) else None)),
                 reviewed_state=reviewed_state if isinstance(reviewed_state, str) else "")
 
 
 def native(mode, payload, *, binary=None):
     from discovery_cursor_artifact import native as execute
-    return json.loads(execute("vpn-evidence", mode, raw=payload, go_binary=binary))
+    return json.loads(execute("vpn-evidence", mode, REGISTRY_PATH, raw=payload, go_binary=binary))
 
 
 @lru_cache(maxsize=32)

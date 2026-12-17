@@ -504,11 +504,17 @@ func vpnEvidenceCommand(args []string) error {
 		return fmt.Errorf("usage: vpn-evidence plan DIR [--current] | envelopes | omitted")
 	}
 	switch args[0] {
+	case "parking":
+		return parkingFingerprintCommand(args[1:])
 	case "classify", "canary":
-		if len(args) != 1 {
+		if len(args) > 2 {
 			return fmt.Errorf("unexpected classification arguments")
 		}
-		return vpnClassifyCommand(args[0])
+		path := "data/parking-fingerprints.json"
+		if len(args) == 2 {
+			path = args[1]
+		}
+		return vpnClassifyCommand(args[0], path)
 	case "plan":
 		if len(args) != 2 && (len(args) != 3 || args[2] != "--current") {
 			return fmt.Errorf("usage: vpn-evidence plan DIR [--current]")

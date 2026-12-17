@@ -12,9 +12,17 @@ func vpnClassifyFixture(t *testing.T, raw string) vpnClassificationInput {
 	if err := ctDecode(strings.NewReader(raw), &in); err != nil {
 		t.Fatal(err)
 	}
-	return in
+	r, err := readParkingRegistry("../../data/parking-fingerprints.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r.annotate(in)
 }
 func TestVPNClassifyRawSafety(t *testing.T) {
+	r, err := readParkingRegistry("../../data/parking-fingerprints.json")
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, tc := range []struct{ body, want string }{
 		{"<html><body>&#x1c;</body></html>", "UNKNOWN"},
 		{"<html><body>&#1;</body></html>", "UNKNOWN"},
@@ -26,16 +34,14 @@ func TestVPNClassifyRawSafety(t *testing.T) {
 		{"verıfy that you are human", "GEO_OR_WAF_BLOCKED"},
 	} {
 		t.Run(tc.body, func(t *testing.T) {
-			in := vpnClassificationInput{Evidence: map[string]any{"host": "example.com", "hops": []any{map[string]any{"tcp": true, "tls": true, "tls_verified": true, "tls_trust_store": "system", "http": json.Number("200"), "body_sample": tc.body, "headers": map[string]any{"content-type": "text/html"}}}}, Parking: []vpnParkingAnnotation{{}}}
-			if got := vpnClassify(in); got.Verdict != tc.want {
+			in := vpnClassificationInput{Evidence: map[string]any{"host": "example.com", "hops": []any{map[string]any{"tcp": true, "tls": true, "tls_verified": true, "tls_trust_store": "system", "http": json.Number("200"), "body_sample": tc.body, "headers": map[string]any{"content-type": "text/html"}}}}}
+			if got := vpnClassify(r.annotate(in)); got.Verdict != tc.want {
 				t.Fatalf("got %+v want %s", got, tc.want)
 			}
 		})
 	}
 	for _, raw := range []string{
 		`{"evidence":{"hops":[{"tcp":true,"tls":true,"tls_verified":true,"tls_trust_store":[],"http":200,"body_sample":"ok"}]},"parking":[{}]}`,
-		`{"evidence":{"hops":[{"tcp":true,"tls":true,"tls_verified":true,"http":200,"body_sample":"ok"}]},"parking":[]}`,
-		`{"evidence":{"hops":[{"tcp":true,"tls":true,"tls_verified":true,"http":200,"body_sample":"ok"}]},"parking":[{"invalid":true}]}`,
 		`{"evidence":{"hops":[{"tcp":true,"tls":true,"tls_verified":true,"http":200,"body_sample":"ok","headers":{"location":[]}}]},"parking":[{}]}`,
 	} {
 		if got := vpnClassify(vpnClassifyFixture(t, raw)); got.Verdict != "UNKNOWN" {
@@ -60,5 +66,16 @@ func TestVPNClassifyExactURLAndCanary(t *testing.T) {
 	rows[vpnCanaryHosts[0]] = vpnClassifyFixture(t, `{"evidence":{"hops":[{"tcp":true,"tls":true,"tls_verified":true,"http":200,"body_sample":"ok"}]},"parking":[{}]}`)
 	if got := vpnCanaryEvaluate(rows); got["status"] != "VPN_EXIT_DEGRADED" || got["passed"] != 2 {
 		t.Fatal(got)
+	}
+}
+
+func TestVPNClassifyParkingSuppliedAnnotationsIgnored(t *testing.T) {
+	for _, tc := range []struct{ raw, want string }{
+		{`{"evidence":{"hops":[{"tcp":true,"tls":true,"tls_verified":true,"http":200,"body_sample":"actual service"}]},"parking":[{"confirmed":true}],"registry_expired":true}`, "ALIVE_RU"},
+		{`{"evidence":{"hops":[{"tcp":true,"tls":true,"tls_verified":true,"http":200,"body_sample":"this domain is parked","dns_ns":["ns.parkingcrew.net"]}]},"parking":[{}]}`, "PARKED"},
+	} {
+		if got := vpnClassify(vpnClassifyFixture(t, tc.raw)); got.Verdict != tc.want {
+			t.Fatalf("got %+v want %s", got, tc.want)
+		}
 	}
 }

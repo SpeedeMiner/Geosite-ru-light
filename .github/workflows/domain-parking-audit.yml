@@ -58,7 +58,7 @@ jobs:
         run: |
           set -euo pipefail
           GEOSITE_INPUT_DELTA="$RUNNER_TEMP/parking-delta" python3 -m unittest discover -s tools -p test_audit_domain_parking.py
-          python3 tools/audit_domain_parking.py audit-release.dat parking-evidence --state audit-state.json --locked-sources --dat-decoder "$RUNNER_TEMP/parking-delta"
+          GEOSITE_INPUT_DELTA="$RUNNER_TEMP/parking-delta" python3 tools/audit_domain_parking.py audit-release.dat parking-evidence --state audit-state.json --locked-sources --dat-decoder "$RUNNER_TEMP/parking-delta"
           cat parking-evidence/report.md >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         if: always()

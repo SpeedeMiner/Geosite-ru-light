@@ -16,14 +16,12 @@ import (
 	"golang.org/x/text/unicode/norm"
 )
 
-// Parking annotations are recomputed by the existing versioned parking matcher
-// at the Python boundary, never accepted from the observation or receipt. This
-// keeps one registry matcher until parking audit itself is migrated.
+// Parking annotations are derived from raw evidence in Go, never decoded from callers.
 type vpnClassificationInput struct {
 	Evidence        any                    `json:"evidence"`
-	Parking         []vpnParkingAnnotation `json:"parking"`
+	Parking         []vpnParkingAnnotation `json:"-"`
 	Registration    vpnAdmissionRow        `json:"registration"`
-	RegistryExpired bool                   `json:"registry_expired"`
+	RegistryExpired bool                   `json:"-"`
 	Reviewed        string                 `json:"reviewed_state"`
 }
 type vpnParkingAnnotation struct {
@@ -493,7 +491,11 @@ func vpnCanaryEvaluate(rows map[string]vpnClassificationInput) map[string]any {
 	}
 	return map[string]any{"status": status, "passed": passed, "controls": controls}
 }
-func vpnClassifyCommand(mode string) error {
+func vpnClassifyCommand(mode, registryPath string) error {
+	registry, err := readParkingRegistry(registryPath)
+	if err != nil {
+		return err
+	}
 	const max = 16 * 1024 * 1024
 	raw, err := io.ReadAll(io.LimitReader(os.Stdin, max+1))
 	if err != nil || len(raw) > max {
@@ -509,13 +511,16 @@ func vpnClassifyCommand(mode string) error {
 		}
 		out := make([]vpnClassification, 0, len(rows))
 		for _, row := range rows {
-			out = append(out, vpnClassify(row))
+			out = append(out, vpnClassify(registry.annotate(row)))
 		}
 		return json.NewEncoder(os.Stdout).Encode(out)
 	}
 	var rows map[string]vpnClassificationInput
 	if err := ctDecode(strings.NewReader(string(raw)), &rows); err != nil {
 		return err
+	}
+	for host, row := range rows {
+		rows[host] = registry.annotate(row)
 	}
 	return json.NewEncoder(os.Stdout).Encode(vpnCanaryEvaluate(rows))
 }

@@ -1,4 +1,5 @@
 import unittest
+import subprocess
 from unittest.mock import patch
 from types import SimpleNamespace
 from audit_domain_parking import (alias_candidate, allowed_url, page_signals, public,
@@ -67,8 +68,10 @@ class ParkingAuditTest(unittest.TestCase):
                                     "https://xn--90aifd0az.shop/", 200)
         self.assertEqual(status, "EXPIRED_SIGNAL")
 
-    @patch("audit_domain_parking.subprocess.run")
-    def test_followup_ipv4_resolver_fallback(self, run):
+    @patch("audit_domain_parking.subprocess", wraps=subprocess)
+    def test_followup_ipv4_resolver_fallback(self, mocked):
+        mocked.TimeoutExpired = subprocess.TimeoutExpired
+        run = mocked.run
         run.side_effect = [SimpleNamespace(stdout="", returncode=0),
                            SimpleNamespace(stdout="example.com. 60 IN AAAA 2606:4700::1", returncode=0),
                            SimpleNamespace(stdout="", returncode=0),
@@ -79,8 +82,10 @@ class ParkingAuditTest(unittest.TestCase):
         self.assertEqual(evidence[-1]["resolver"], "1.1.1.1")
         self.assertIn("+tcp", run.call_args.args[0])
 
-    @patch("audit_domain_parking.subprocess.run")
-    def test_failed_ns_retries_exact_type(self,run):
+    @patch("audit_domain_parking.subprocess", wraps=subprocess)
+    def test_failed_ns_retries_exact_type(self,mocked):
+        mocked.TimeoutExpired = subprocess.TimeoutExpired
+        run = mocked.run
         host="xn--90aifd0az.shop"
         run.side_effect=[
             SimpleNamespace(stdout="",returncode=9),SimpleNamespace(stdout="",returncode=9),
@@ -93,8 +98,10 @@ class ParkingAuditTest(unittest.TestCase):
         self.assertIn("registrar_parking_dns",{m["id"] for m in dns_parking_signals(ips,evidence,host=host)})
         self.assertEqual(dns_parking_signals(ips,evidence,host="other.example.net"),[])
 
-    @patch("audit_domain_parking.subprocess.run")
-    def test_reviewed_expiry_dns_https_fallback(self, run):
+    @patch("audit_domain_parking.subprocess", wraps=subprocess)
+    def test_reviewed_expiry_dns_https_fallback(self, mocked):
+        mocked.TimeoutExpired = subprocess.TimeoutExpired
+        run = mocked.run
         import json
         host="xn--90aifd0az.shop"
         failure=SimpleNamespace(stdout="",returncode=9)
@@ -140,8 +147,10 @@ class ParkingAuditTest(unittest.TestCase):
                          dict(base["Answer"][0],type=5,data="alias.example.net.")]
         self.assertIn("alias.example.net. 120 IN A 8.8.8.8",parse(alias))
 
-    @patch("audit_domain_parking.subprocess.run")
-    def test_doh_does_not_override_negative_or_expand_scope(self,run):
+    @patch("audit_domain_parking.subprocess", wraps=subprocess)
+    def test_doh_does_not_override_negative_or_expand_scope(self,mocked):
+        mocked.TimeoutExpired = subprocess.TimeoutExpired
+        run = mocked.run
         failure=SimpleNamespace(stdout="",returncode=9)
         negative=SimpleNamespace(stdout=";; status: NXDOMAIN\n",returncode=0)
         run.side_effect=[negative]*4+[negative]*2
