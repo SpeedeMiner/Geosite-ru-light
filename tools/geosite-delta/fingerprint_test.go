@@ -233,3 +233,57 @@ func TestReviewedTreeInventory(t *testing.T) {
 		t.Fatal("accepted oversized tree")
 	}
 }
+
+func TestConfiguredFingerprint(t *testing.T) {
+	lockPath := "../../data/geosite-inputs.lock.json"
+	raw, err := os.ReadFile(lockPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lock, err := storeJSON(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	row := lock["domain_list_community"].(map[string]any)
+	keys, _ := configuredSources(func(key string) (string, bool) { return key, true })
+	env := map[string]string{}
+	for _, key := range keys {
+		env[key.URL] = "https://live.invalid/" + key.Name
+		env[key.Output] = "./out//../" + key.Name + ".dat"
+	}
+	lookup := func(key string) (string, bool) { v, ok := env[key]; return v, ok }
+	tree := t.TempDir()
+	check := func(mode, path, rev, digest string) {
+		t.Helper()
+		got, err := configuredFingerprint(mode, "python fixture\nversion", path, tree, lookup)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.Python != "python fixture\nversion" || got.ArchivedRevision != rev || got.ArchivedDigest != digest || len(got.Sources) != 9 {
+			t.Fatalf("unexpected fingerprint config: %+v", got)
+		}
+		for i, s := range got.Sources {
+			key := keys[i]
+			if s.Name != key.Name || s.Tier != key.Tier || s.URL != env[key.URL] || s.Output != "out/../"+key.Name+".dat" || s.SHA256 != "" {
+				t.Fatalf("unexpected source: %+v", s)
+			}
+		}
+	}
+	check("locked", lockPath, lockString(row, "revision"), lockString(row, "archive_tree_sha256"))
+	bad := filepath.Join(tree, "bad.json")
+	if err := os.WriteFile(bad, []byte("{}"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := configuredFingerprint("locked", "python", bad, tree, lookup); err == nil {
+		t.Fatal("accepted invalid archive lock")
+	}
+	check("live", bad, "", "")
+	if err := os.WriteFile(filepath.Join(tree, ".git"), []byte("gitdir: fixture"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	check("locked", bad, "", "")
+	delete(env, keys[0].URL)
+	if _, err := configuredFingerprint("live", "python", bad, tree, lookup); err == nil || !strings.Contains(err.Error(), keys[0].URL) {
+		t.Fatalf("missing environment variable: %v", err)
+	}
+}

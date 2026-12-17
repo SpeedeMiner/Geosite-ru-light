@@ -386,7 +386,10 @@ jobs:
         continue-on-error: true
         env:
           FINGERPRINT_MODE: ${{ (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && github.ref == 'refs/heads/main')) && 'live' || 'locked' }}
-        run: python3 tools/geosite_build_fingerprint.py observe /tmp/ru-geosite-filter /tmp/geosite-delta "$FINGERPRINT_MODE" geosite_RU_build_fingerprint.json
+        run: |
+          set -euo pipefail
+          python_version="$(python3 -c 'import sys; print(sys.version)')"
+          /tmp/geosite-delta fingerprint configured /tmp/ru-geosite-filter /tmp/geosite-delta "$FINGERPRINT_MODE" geosite_RU_build_fingerprint.json "$python_version"
 
       - name: Compare original and shared v2fly graph
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository

@@ -344,13 +344,60 @@ func fingerprintObserve(config fingerprintConfig, filter, delta, mode string) (m
 	return map[string]any{"schema": 1, "commit": head, "fingerprint": fingerprintSHA(raw), "inputs": inputs, "authorization": false}, nil
 }
 
-func fingerprintCommand(args []string) error {
-	if len(args) != 4 {
-		return fmt.Errorf("usage: geosite-delta fingerprint FILTER DELTA MODE OUTPUT < config.json")
+// Build the observation config from the same inventory and reviewed lock as
+// source preparation. Python's version remains an explicit observed input.
+func configuredFingerprint(mode, python, lockPath, tree string, lookup func(string) (string, bool)) (fingerprintConfig, error) {
+	if mode != "locked" && mode != "live" {
+		return fingerprintConfig{}, fmt.Errorf("invalid input mode")
 	}
+	sources, err := configuredSources(lookup)
+	if err != nil {
+		return fingerprintConfig{}, err
+	}
+	for i := range sources {
+		sources[i].Output = liveOutputPath(sources[i].Output)
+	}
+	config := fingerprintConfig{Sources: sources, Python: python}
+	if mode == "locked" {
+		_, err := os.Stat(filepath.Join(tree, ".git"))
+		if os.IsNotExist(err) {
+			raw, err := os.ReadFile(lockPath)
+			if err != nil {
+				return fingerprintConfig{}, err
+			}
+			if err := validateInputLock(bytes.NewReader(raw)); err != nil {
+				return fingerprintConfig{}, err
+			}
+			lock, err := storeJSON(raw)
+			if err != nil {
+				return fingerprintConfig{}, err
+			}
+			row := lock["domain_list_community"].(map[string]any)
+			config.ArchivedRevision = lockString(row, "revision")
+			config.ArchivedDigest = lockString(row, "archive_tree_sha256")
+		} else if err != nil {
+			return fingerprintConfig{}, err
+		}
+	}
+	return config, nil
+}
+
+func fingerprintCommand(args []string) error {
 	var config fingerprintConfig
-	if err := json.NewDecoder(os.Stdin).Decode(&config); err != nil {
-		return err
+	if len(args) == 6 && args[0] == "configured" {
+		var err error
+		config, err = configuredFingerprint(args[3], args[5], "data/geosite-inputs.lock.json", "domain-list-community", os.LookupEnv)
+		if err != nil {
+			return err
+		}
+		args = args[1:5]
+	} else {
+		if len(args) != 4 {
+			return fmt.Errorf("usage: geosite-delta fingerprint FILTER DELTA MODE OUTPUT < config.json, or fingerprint configured FILTER DELTA MODE OUTPUT PYTHON_VERSION")
+		}
+		if err := json.NewDecoder(os.Stdin).Decode(&config); err != nil {
+			return err
+		}
 	}
 	result, err := fingerprintObserve(config, args[0], args[1], args[2])
 	if err != nil {
