@@ -6,7 +6,6 @@ STABLE={"UNKNOWN","DEAD","HTTPS_INVALID","GEO_OR_WAF_BLOCKED"}
 STABLE_DAYS=(3,7,14,30,60)
 TEMP_DAYS=(2,4)
 SEEN_CAP=4000
-PUBLISHED_LIMIT=10
 
 
 def failure_kind(verdict,proof):
@@ -50,6 +49,70 @@ def validate_backoff(row):
     if "vpn_suspended" in row and (row["vpn_suspended"] is not True or kind!="stable" or count<3
                                   or row.get("published_rule") or row.get("source")=="unknown_rotation"):
         raise ValueError("invalid VPN suspension")
+
+
+def scheduling_stamp(value):
+    from datetime import datetime, timezone
+    try:
+        dt = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        if dt.tzinfo is not None:
+            return dt.astimezone(timezone.utc).isoformat()
+    except (TypeError, ValueError, AttributeError):
+        pass
+    return ""
+
+
+def finalize_request(targets, queue, state, manifest, categories, reviews, excluded, facts, holds,
+                     recovery, monitor, *, go_binary=None):
+    from discovery_cursor_artifact import native
+    keys = ("cycle_key", "last_week_key", "last_checked_at", "next_check_after",
+            "consecutive_success_cycles", "quarantine_status")
+    domains = {h: {**{k: p[k] for k in keys if k in p}, "parking_receipts": bool(p.get("parking_receipts"))}
+               for h, p in state["domains"].items()}
+    def origins(rows):
+        return {h: dict(meta=m, stamp=scheduling_stamp(m.get("first_seen_at"))) for h, m in rows.items()}
+    queue_keys = ("first_seen_at", "first_source", "first_seen_quality")
+    request = dict(day=manifest["cycle_key"], planned=scheduling_stamp(manifest.get("planned_at")),
+        targets=targets, domains=domains, categories=categories, reviews=reviews, excluded=sorted(excluded),
+        queue=origins({h: {k: m[k] for k in queue_keys if k in m} for h, m in queue.items()}),
+        prior_meta=origins(state.get("scheduler_first_observation", {})), prior_queue=sorted(state.get("research_queue", {})),
+        seen=state.get("scheduler_seen", {}), pending={h: {"since": p.get("since")} for h,p in state.get("vpn_pending", {}).items()},
+        facts=facts, holds=holds, recovery=recovery, monitor=monitor)
+    return json.loads(native("vpn-effective-plan", "finalize", raw=json.dumps(request).encode(), go_binary=go_binary))
+
+
+def lifecycle_request(command, registry, state, day, *, limit=10, go_binary=None, **extra):
+    from discovery_cursor_artifact import native
+    from retired_domains import validate
+    validate(registry)
+    if type(limit) is not int or not 0 <= limit <= 10:
+        raise ValueError("invalid lifecycle scheduling cap")
+    # Project only generation identities, dates and scheduling flags. State
+    # receipt validation and registry identity remain independent of this CLI.
+    entries = {h: dict(status=e["status"], rule=e["rule"], operation_id=e["operation_id"],
+                       next_review_on=e["next_review_on"],
+                       restored_on=e["history"][0]["restored_on"] if e["history"] else "")
+               for h, e in registry["domains"].items()}
+    keys = ("source", "quarantine_status", "retirement_operation_id", "parking_shadow_only",
+            "rule_type", "applied_commit", "cycle_key", "next_check_after")
+    domains = {}
+    for h, prior in state["domains"].items():
+        row = {k: prior[k] for k in keys if k in prior}
+        if prior:
+            row["present"] = True
+        if prior.get("parking_receipts"):
+            row["parking_receipts"] = True
+        # Preserve the legacy reader's accepted ISO timestamp syntax and UTC
+        # day, without passing the State receipt history to the scheduler.
+        at = scheduling_stamp(prior.get("applied_at"))
+        if at:
+            row["applied_at"] = at
+        domains[h] = row
+    observations = {h: {k: r[k] for k in ("operation_id", "status", "next_check_on") if k in r}
+                    for h, r in state.get("recovery_observations", {}).items() if r}
+    request = dict(day=day, limit=limit, entries=entries, domains=domains, observations=observations,
+                   applied=sorted(state.get("recovery_applied", {})), **extra)
+    return json.loads(native("vpn-effective-plan", command, raw=json.dumps(request).encode(), go_binary=go_binary))
 
 
 def scheduler_request(command, targets, domains, seen, day, *, go_binary=None, **extra):

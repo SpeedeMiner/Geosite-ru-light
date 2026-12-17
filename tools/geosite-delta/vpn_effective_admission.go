@@ -201,13 +201,11 @@ func vpnAdmissionFacts(domains, health map[string]vpnAdmissionRow) map[string]vp
 	return out
 }
 
-func vpnAdmitEffective(r vpnAdmissionRequest) (vpnAdmissionResult, error) {
-	if _, ok := r.Categories["RU"]; !ok {
-		return vpnAdmissionResult{}, fmt.Errorf("missing RU category")
-	}
+// Build the same typed RU, protected and exclusion coverage for all planner phases.
+func vpnPlanningCoverage(categories map[string]officialCategory, excluded []string) (ru, protected, banned rules) {
 	makeRules := func() rules { return rules{full: map[string]bool{}, roots: map[string]bool{}} }
-	ru, protected, banned, rejected := makeRules(), makeRules(), makeRules(), makeRules()
-	for cat, c := range r.Categories {
+	ru, protected, banned = makeRules(), makeRules(), makeRules()
+	for cat, c := range categories {
 		dst := protected
 		if cat == "RU" {
 			dst = ru
@@ -219,9 +217,21 @@ func vpnAdmitEffective(r vpnAdmissionRequest) (vpnAdmissionResult, error) {
 			dst.roots[h] = true
 		}
 	}
-	for _, h := range r.Excluded {
+	for _, h := range excluded {
 		banned.roots[h] = true
 	}
+	return
+}
+func vpnPlanningAllowed(h string, protected, banned rules, reviews map[string]string) bool {
+	return vpnValidHost(h) && !compactDiscoveryTarget(h) && !covered(protected, h, false) && !covered(banned, h, false) && reviews[h] != "hold" && reviews[h] != "reject"
+}
+
+func vpnAdmitEffective(r vpnAdmissionRequest) (vpnAdmissionResult, error) {
+	if _, ok := r.Categories["RU"]; !ok {
+		return vpnAdmissionResult{}, fmt.Errorf("missing RU category")
+	}
+	ru, protected, banned := vpnPlanningCoverage(r.Categories, r.Excluded)
+	rejected := rules{roots: map[string]bool{}}
 	for h, s := range r.Reviews {
 		if s == "reject" {
 			rejected.roots[h] = true

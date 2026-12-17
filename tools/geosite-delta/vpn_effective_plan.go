@@ -423,7 +423,7 @@ func vpnWriteEffective(out, corporate string, r vpnEffectiveRequest) (string, er
 }
 func vpnEffectiveCommand(args []string) error {
 	if len(args) == 0 {
-		return fmt.Errorf("usage: geosite-delta vpn-effective-plan oldest|select|admit|prior-facts|prescreen|write OUTPUT [CORPORATE]")
+		return fmt.Errorf("usage: geosite-delta vpn-effective-plan oldest|select|admit|prior-facts|prescreen|lifecycle|recovery-due|monitor-due|finalize|write OUTPUT [CORPORATE]")
 	}
 	raw, err := io.ReadAll(io.LimitReader(os.Stdin, (64<<20)+1))
 	if err != nil {
@@ -433,6 +433,45 @@ func vpnEffectiveCommand(args []string) error {
 		return fmt.Errorf("VPN effective plan request too large")
 	}
 	switch args[0] {
+	case "finalize":
+		if len(args) != 1 {
+			return fmt.Errorf("invalid VPN finalizer arguments")
+		}
+		var request vpnFinalizeRequest
+		decoder := json.NewDecoder(bytes.NewReader(raw))
+		decoder.UseNumber()
+		if err := decoder.Decode(&request); err != nil {
+			return err
+		}
+		result, err := vpnFinalizeDaily(request)
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(os.Stdout).Encode(result)
+	case "lifecycle", "recovery-due", "monitor-due":
+		if len(args) != 1 {
+			return fmt.Errorf("invalid lifecycle scheduler arguments")
+		}
+		var request vpnLifecycleRequest
+		decoder := json.NewDecoder(bytes.NewReader(raw))
+		decoder.UseNumber()
+		if err := decoder.Decode(&request); err != nil {
+			return err
+		}
+		var result any
+		switch args[0] {
+		case "recovery-due":
+			result, err = vpnRecoveryDue(request)
+		case "monitor-due":
+			allowed := vpnAdmissionSet(request.Allowed)
+			result, err = vpnMonitorDue(request, func(h string) bool { return allowed[h] })
+		default:
+			result, err = vpnLifecycleTargets(request)
+		}
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(os.Stdout).Encode(result)
 	case "prescreen":
 		if len(args) != 1 {
 			return fmt.Errorf("invalid VPN prescreen arguments")

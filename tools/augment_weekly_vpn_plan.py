@@ -8,7 +8,7 @@ import json
 import os
 from pathlib import Path
 import re
-from datetime import date,timedelta
+from datetime import date
 
 from weekly_vpn_classify import SUCCESS
 from corporate_core import core_snapshot, core_inventory
@@ -20,8 +20,7 @@ from weekly_run import weekly_report, manual_full
 from weekly_vpn_partition import POLICY
 from persist_domain_verification import REF, remote_sha, git, load_state, BOT, MESSAGE
 
-from weekly_vpn_scheduler import (SEEN_CAP,PUBLISHED_LIMIT,oldest_dates,schedule_candidates,
-                                  prescreen)
+from weekly_vpn_scheduler import finalize_request,lifecycle_request,prescreen
 
 MAX_QUEUE=2000
 ALLOWED_REASONS={"corporate_san_or_seed","trusted_external_ru_feed","direct_traffic_candidate","ru_asn_ip"}
@@ -129,17 +128,7 @@ def augment(manifest,categories,reviews,excluded,state,new,*,fresh=False,pilot=F
     domains=state["domains"]
     health=health or {}
     pending=state.get("vpn_pending",{}) if daily else {}
-    seen=state.get("scheduler_seen",{}) if daily else {}
-    ru=categories["RU"]
     cycle_key=manifest.get("cycle_key")
-    def terminal(host):
-        return domains.get(host,{}).get("quarantine_status") in {"promoted","excluded","evicted"}
-    def blocked(host):
-        return terminal(host) or forbidden(host,categories,reviews,excluded)
-    def covered(host):
-        return matches(host,ru)
-    exact=set(ru.get("domain",[]))
-    suffix=set(ru.get("domain_suffix",[]))
     manual_holds=set(manual_holds)
     manual_context=daily and (manifest.get("event")=="schedule" or
                               (manifest.get("event")=="workflow_dispatch" and manifest.get("full_weekly_run") is True))
@@ -164,112 +153,27 @@ def augment(manifest,categories,reviews,excluded,state,new,*,fresh=False,pilot=F
         hold_cooldown=sorted(hold_cooldown),cycle=cycle_key or "",daily=daily,manual_context=manual_context,pilot=pilot,fresh=fresh)
     admission=json.loads(native("vpn-effective-plan","admit",raw=json.dumps(request).encode(),go_binary=go_binary))
     targets,queue,facts,holds=(admission[k] for k in ("targets","queue","facts","holds"))
-    def credited(host):
-        return facts.get(host,{}).get("credited",False)
-    def direct_reasons(host):
-        return set(facts.get(host,{}).get("reasons",[]))
-    # Recovery consumes the existing candidate budget, not extra probes.
-    recovery=[]
+    # Both generation-bound lanes consume the common per-run scheduler cap.
+    recovery,monitor=[],[]
     if daily and manifest.get("event")=="schedule" and retirement_registry is not None:
-        from parking_recovery import due_hosts,COHORT
-        for h in due_hosts(retirement_registry,state,cycle_key):
-            if forbidden(h,categories,reviews,excluded) or covered(h) or h in targets:
-                continue
-            entry=retirement_registry["domains"][h]
-            metadata=new.get(h,{})
-            targets[h]=dict(cohort=COHORT,type="full",rule=h,host=h,url="https://"+h+"/",markers="",
-                           source="retired operation "+entry["operation_id"],published_rule=False,
-                           retirement_operation_id=entry["operation_id"],direct_reasons=metadata.get("reasons",[]),research=metadata)
-            recovery.append(h)
-    monitor=[]
-    if daily and manifest.get("event")=="schedule" and retirement_registry is not None:
-        from parking_monitor import due_hosts as monitor_due, COHORT as MONITOR_COHORT
-        # Never let the historical UNKNOWN rotation reopen a restored name
-        # independently of its generation-bound monitoring cadence.
-        restored={h for h,e in retirement_registry["domains"].items() if e["status"]=="restored"}
-        for h in restored|{h for h,r in domains.items() if r.get("source")==MONITOR_COHORT}:
-            targets.pop(h,None)
-        due=monitor_due(retirement_registry,state,exact,suffix,archive,cycle_key,
-                             allowed=lambda h:not forbidden(h,categories,reviews,excluded))
-        # U1/U2/U3 failures are only scheduling hints. Do not disturb a
-        # generation-bound nine-day parking streak or archive rotation.
-        triggered=sorted(h for h in health if facts.get(h,{}).get("degraded",False)
-            and h in exact and h not in archive and h not in restored and h not in retirement_registry["domains"]
-            and not forbidden(h,categories,reviews,excluded)
-            and not any(matches(h,{"domain_suffix":[root]}) for root in suffix)
-            and (not domains.get(h) or
-                 (domains[h].get("source")==MONITOR_COHORT and not domains[h].get("parking_receipts")))
-            and (h in pending or domains.get(h,{}).get("next_check_after",cycle_key)<=cycle_key)
-            and not (domains.get(h,{}).get("cycle_key")==cycle_key and credited(h)))
-        critical=[h for h in due if domains.get(h,{}).get("parking_receipts") or h in restored
-                  or domains.get(h,{}).get("quarantine_status")=="promoted"]
-        for h in list(dict.fromkeys(critical+triggered+due))[:PUBLISHED_LIMIT]:
-            if h in targets: continue
-            targets[h]=dict(cohort=MONITOR_COHORT,type="full",rule=h,host=h,url="https://"+h+"/",markers="",
-                            source="published exact parking monitor",published_rule=True,direct_reasons=[],
-                            scheduler_degradation=h in triggered)
-            monitor.append(h)
+        lifecycle=lifecycle_request("lifecycle",retirement_registry,state,cycle_key,go_binary=go_binary,
+            targets=targets,new=new,health=health,facts=facts,pending=sorted(pending),
+            categories=categories,reviews=reviews,excluded=sorted(excluded),archive=sorted(archive))
+        targets,recovery,monitor=(lifecycle[k] for k in ("targets","recovery","monitor"))
     deferred=[]
-    first_pending={}
-    discovery_cohort=[]
     if daily:
-        archived={h for h,row in targets.items() if row["cohort"]=="weekly_unknown"}
-        day=date.fromisoformat(manifest["cycle_key"])
-        yesterday=(day-timedelta(days=1)).isoformat()
-        candidates=set(targets)-archived
-        # Reserve at most half of the common budget for day-2
-        # confirmation; the rest advances oldest/unmeasured candidates.
-        confirm={h for h in candidates-set(monitor)-set(recovery) if domains.get(h,{}).get("cycle_key")==yesterday
-                       and domains[h].get("consecutive_success_cycles")==1
-                       and (targets[h].get("source")=="manual hold review only" or
-                            direct_reasons(h) & (set(targets[h]["direct_reasons"])|{"ru_asn_ip"}))}
-        # Store first-seen dates even for deferred base candidates; no
-        # promotion authority or liveness data is attached to this map.
-        seen={h:v for h,v in seen.items() if (not blocked(h) or (h in candidates and holds.get(h,False))) and not covered(h) and (h in queue or h in domains or h in pending or h in candidates)} | oldest_dates(
-                  {h: targets[h] for h in candidates}, domains, seen, day, go_binary=go_binary)
-        # Keep only pending first-observation metadata, not a second history.
-        # Legacy day-only scheduler entries are not fabricated into timestamps.
-        from domain_verification_state import first_observation, SOURCE
-        prior_meta=state.get("scheduler_first_observation",{})
-        # A retained backlog entry may be temporarily ineligible (backoff or
-        # pending retry). Do not reset its inception when it becomes due again.
-        first_pending={h:m for h,m in prior_meta.items() if h in seen and h not in domains}
-        for h in sorted(candidates):
-            if h in domains:
-                continue
-            research=queue.get(h)
-            legacy_day=state.get("scheduler_seen",{}).get(h)
-            if legacy_day and h not in prior_meta and research and research.get("first_seen_at","")[:10]>legacy_day:
-                research=dict(research,first_seen_quality="retained_only")
-            observed=manifest.get("planned_at") if not legacy_day else None
-            meta=first_observation(prior_meta.get(h,{}),research=research,
-                                   checked_at=observed,source=SOURCE.get(targets[h]["cohort"],targets[h]["cohort"]))
-            if not meta:
-                continue
-            if h in prior_meta or h not in queue:
-                first_pending[h]=meta
-            if targets[h].get("published_rule") or h in recovery or h in monitor:
-                continue  # existing/retired rules are not newly discovered domains
-            if h not in prior_meta and h not in state.get("research_queue",{}) and h not in state.get("scheduler_seen",{}) and meta.get("first_seen_quality")=="observed":
-                discovery_cohort.append(dict(host=h,**meta))
-        if len(seen)>SEEN_CAP:
-            raise ValueError("VPN scheduler backlog exceeds cap")
-        # Resource bound for this run, not a quota accumulated across UTC days.
-        # Keep archive priority and the existing priority lanes; prior credited
-        # observations were already removed by admissible().
-        if len(archived)>RUN_TARGET_CAP:
-            raise ValueError("archive rotation exceeds per-run shard limit")
-        cap=RUN_TARGET_CAP-len(archived)
-        schedule=schedule_candidates(targets,archived,domains,seen,day,pending,confirm,recovery,monitor,cap,go_binary=go_binary)
+        finalized=finalize_request(targets,queue,state,manifest,categories,reviews,excluded,
+                                   facts,holds,recovery,monitor,go_binary=go_binary)
+        targets=finalized["targets"]
+        schedule=finalized["schedule"]
         deferred=schedule["deferred"]
-        targets={h:targets[h] for h in schedule["keep"]}
     out=dict(manifest,targets=[targets[h] for h in sorted(targets)],research_queue=queue,
              deferred_candidates=deferred,
              batch_count=(len(targets)+BATCH_SIZE-1)//BATCH_SIZE)
     if daily:
-        out["scheduler_seen"]=seen
-        out["scheduler_first_observation"]=first_pending
-        out["discovery_cohort"]=discovery_cohort
+        out["scheduler_seen"]=finalized["seen"]
+        out["scheduler_first_observation"]=finalized["first_pending"]
+        out["discovery_cohort"]=finalized["discovery_cohort"]
         out["scheduler_lanes"]={k:len(v) for k,v in schedule["lanes"].items()}
         out["deferred_queue_age_days"]=schedule["deferred_age_days"]
         out["deferred_queue_age_missing"]=schedule["deferred_age_missing"]

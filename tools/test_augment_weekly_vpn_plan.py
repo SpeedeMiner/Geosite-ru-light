@@ -215,6 +215,36 @@ class ResearchQueueTest(unittest.TestCase):
         # All eligible rows fit in the resource-bounded run.
         self.assertEqual(len(names),41)
 
+    def test_generation_bound_recovery_survives_monitor_suppression(self):
+        from retired_domains import proposal, recovery_event
+        day="2027-02-01"
+        retired="retired.vendor.net"
+        restored="restored.vendor.net"
+        stale="stale.vendor.net"
+        entries={h:proposal(h,"full:"+h,"2027-01-01","a"*64,["local/ru.txt"])
+                 for h in (retired,restored,stale)}
+        event=recovery_event(entries[restored],"2027-01-31","b"*64)
+        entries[restored].update(status="restored",history=[event])
+        registry=dict(schema_version=1,domains=entries)
+        domains={h:dict(source="published_parking",quarantine_status="excluded",parking_shadow_only=False,
+                        retirement_operation_id=e["operation_id"]) for h,e in entries.items()}
+        domains[stale]["retirement_operation_id"]="c"*64
+        state=dict(domains=domains,recovery_applied={entries[restored]["operation_id"]:{}})
+        manifest=dict(event="schedule",cycle_key=day,planned_at=day+"T00:00:00Z",
+                      targets=[target(restored,"weekly_unknown")],archive_hosts=[restored])
+        result=augment(manifest,{"RU":{"domain":[restored]}},{},set(),state,{},retirement_registry=registry)
+        rows={r["host"]:r for r in result["targets"]}
+        self.assertEqual(set(rows),{retired,restored})
+        self.assertEqual(rows[retired]["cohort"],"retired_recovery")
+        self.assertEqual(rows[retired]["retirement_operation_id"],entries[retired]["operation_id"])
+        self.assertFalse(rows[retired]["published_rule"])
+        self.assertEqual(rows[restored]["cohort"],"published_parking")
+        self.assertTrue(rows[restored]["published_rule"])
+        self.assertEqual(result["scheduler_lanes"]["3"],2)
+        self.assertEqual(result["discovery_cohort"],[])
+        self.assertEqual(augment(dict(manifest,event="pull_request"),{"RU":{"domain":[restored]}},
+                                 {},set(),state,{},retirement_registry=registry)["targets"],[])
+
     def test_retired_research_backlog_removed(self):
         from augment_weekly_vpn_plan import excluded_names
         names = excluded_names()

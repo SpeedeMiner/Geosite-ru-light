@@ -16,22 +16,9 @@ def eligible_entry(host,entry,state):
             and row.get("retirement_operation_id")==entry.get("operation_id")
             and entry.get("operation_id") not in state.get("recovery_applied",{}))
 
-def due_hosts(registry,state,cycle,*,limit=RECOVERY_CAP):
-    validate_registry(registry)
-    if type(limit) is not int or not 0<=limit<=RECOVERY_CAP:
-        raise ValueError("invalid recovery cap")
-    day=date.fromisoformat(cycle)
-    candidates=[]
-    for h,e in registry["domains"].items():
-        if not eligible_entry(h,e,state):
-            continue
-        prior=state.get("recovery_observations",{}).get(h,{})
-        if prior and prior.get("operation_id")!=e["operation_id"]:
-            raise ValueError("recovery operation changed")
-        next_day=date.fromisoformat(prior["next_check_on"] if prior else e["next_review_on"])
-        if day>=next_day:
-            candidates.append((0 if prior.get("status")=="recovery_quarantine" else 1,next_day,h))
-    return [h for _,__,h in sorted(candidates)[:limit]]
+def due_hosts(registry,state,cycle,*,limit=RECOVERY_CAP,go_binary=None):
+    from weekly_vpn_scheduler import lifecycle_request
+    return lifecycle_request("recovery-due",registry,state,cycle,limit=limit,go_binary=go_binary)
 
 def valid_receipt(host,receipt):
     from domain_verification_state import verified_cycle,utc_time,ALLOWED_DIRECT_REASONS
