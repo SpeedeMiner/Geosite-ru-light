@@ -13,7 +13,6 @@ from pathlib import Path
 from statistics import median
 
 from domain_verification_codec import read_state
-from domain_verification_state import first_observation
 from pipeline_telemetry import FIELDS, REQUESTS, NOT, combine
 
 NAMES=("Unique discovery yield","Useful discovery yield","Discovery-to-promotion conversion",

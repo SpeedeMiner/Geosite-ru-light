@@ -12,7 +12,8 @@ from weekly_vpn_classify import SUCCESS, FAILURE, PROHIBITED, DEGRADED
 from weekly_run import weekly_report, ANCHOR
 from parking_lifecycle import update_parking, validate_parking, valid_scope
 from weekly_vpn_evidence_contract import VERSION as EVIDENCE_VERSION, omitted_targets
-from weekly_vpn_scheduler import backoff, validate_backoff, SEEN_CAP
+from weekly_vpn_scheduler import (first_observation, history_request, history_batch, backoff_request,
+                                  registration_schedule, validate_backoff, SEEN_CAP)
 from parking_recovery import COHORT as RECOVERY_COHORT, RECOVERY_CAP, validate_state as validate_recovery, record as record_recovery
 from parking_monitor import COHORT as MONITOR_COHORT,CAP as MONITOR_CAP,archive_restored,archive_promoted
 
@@ -37,16 +38,6 @@ def retry_date(hint):
             or due!=checked+timedelta(days=REGISTRATION_RETRY_DAYS[status])):
         raise ValueError("invalid registration retry interval")
     return due
-
-
-def registration_due(row,cycle):
-    hint=row.get("registration_retry")
-    if hint is None:
-        return True
-    due=retry_date(hint)
-    if date.fromisoformat(hint["checked_cycle"])>cycle:
-        raise ValueError("registration retry hint from future cycle")
-    return cycle>=due
 
 
 ALLOWED_DIRECT_REASONS={"corporate_san_or_seed","trusted_external_ru_feed","direct_traffic_candidate","ru_asn_ip"}
@@ -279,58 +270,6 @@ def utc_time(value):
         raise ValueError("timezone required")
     return dt.astimezone(timezone.utc)
 
-def first_observation(row, *, research=None, checked_at=None, source=None):
-    """Earliest independently retained timestamp; legacy history is left-censored.
-
-    Only inspect known receipt fields, never dates inside arbitrary evidence.
-    An old source label is taken from its containing historical row, not a
-    later discovery feed. An exact first observation survives streak resets.
-    """
-    candidates=[]
-    fallback=(row or {}).get("first_source") or (row or {}).get("source") or source
-    def add(stamp, label, quality):
-        if not isinstance(stamp,str):
-            return
-        try:
-            dt=utc_time(stamp)
-        except (ValueError,TypeError,AttributeError):
-            return
-        candidates.append((dt,quality,label or fallback))
-    def history(item):
-        if not isinstance(item,dict):
-            return
-        label=item.get("source")
-        add(item.get("first_seen_at"),item.get("first_source"),item.get("first_seen_quality","retained_only"))
-        add(item.get("last_checked_at"),label,"retained_only")
-        for key in ("success_receipts","failure_receipts","prohibited_receipts","parking_receipts","last_cycle_evidence"):
-            records=item.get(key,[])
-            if isinstance(records,dict):
-                records=[records]
-            for receipt in records if isinstance(records,list) else []:
-                if isinstance(receipt,dict):
-                    add(receipt.get("checked_at"),label,"retained_only")
-        for key in ("legacy_weekly","previous_daily_cycle"):
-            child=item.get(key)
-            if isinstance(child,dict):
-                # These are bounded snapshots, not arbitrary recursive evidence.
-                label=child.get("source")
-                add(child.get("first_seen_at"),child.get("first_source"),child.get("first_seen_quality","retained_only"))
-                add(child.get("last_checked_at"),label,"retained_only")
-                for receipts in ("success_receipts","failure_receipts","prohibited_receipts","parking_receipts"):
-                    for receipt in child.get(receipts,[]) or []:
-                        if isinstance(receipt,dict):
-                            add(receipt.get("checked_at"),label,"retained_only")
-    history(row)
-    if isinstance(research,dict):
-        add(research.get("first_seen_at"),research.get("first_source"),research.get("first_seen_quality","retained_only"))
-    if checked_at is not None:
-        add(checked_at,source,"observed" if not row else "retained_only")
-    if not candidates:
-        return {}
-    dt,quality,label=min(candidates,key=lambda x:(x[0],x[1]!="observed",x[2] is None,str(x[2])))
-    return dict(first_seen_at=dt.isoformat(),first_source=label,first_seen_quality=quality)
-
-
 def baseline(row):
     # Do not award daily credit from old weekly receipts; retain them as
     # historical data. Snapshot only one previous credited cycle.
@@ -399,6 +338,7 @@ def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,cloc
     # observation actually earns credit (including the 20-hour gate).
     pending=out.get("vpn_pending",{}) if daily else {}
     changed=[]
+    histories=[]
     credited=False
     if sum(r.get("cohort")==RECOVERY_COHORT for r in rows+missing)>RECOVERY_CAP:
         raise ValueError("recovery target cap exceeded")
@@ -516,10 +456,9 @@ def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,cloc
                  last_asns=asns,last_checked_at=checked.isoformat(),quarantine_status=status)
         # Queue provenance must not hide an earlier scheduler observation.
         research=(report.get("research_queue",{}).get(host) or state.get("research_queue",{}).get(host) or r.get("research"))
-        meta=first_observation(origin,research=research,checked_at=checked.isoformat(),source=source)
-        for pending_origin in (state.get("scheduler_first_observation",{}).get(host),out.get("scheduler_first_observation",{}).get(host)):
-            meta=first_observation(meta,research=pending_origin,source=source)
-        row.update(meta)
+        history_request_row=history_request(origin,research=research,checked_at=checked.isoformat(),source=source,
+            pending=(state.get("scheduler_first_observation",{}).get(host),out.get("scheduler_first_observation",{}).get(host)))
+        histories.append((row,history_request_row))
         if r.get("published_rule") is True:
             row["published_rule"]=True
         # New stage-3 receipts preserve bounded evidence across cycles.
@@ -538,7 +477,7 @@ def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,cloc
             row["manual_removal_review"]=True
         proof=r.get("cycle_evidence") or {}
         if daily and not r.get("contradictory") and len(values)==1:
-            backoff(row,previous,week,proof,published=is_published)
+            history_request_row.update(backoff_request(row,previous,week,proof,published=is_published))
         cycle=dict(run_id=run,source_sha=report.get("source_sha"),
                    verdict=verdict,asns=proof,reasons=r.get("direct_reasons",[]),
                    early_rehearsal=early,
@@ -598,6 +537,8 @@ def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,cloc
                         and prior.get("last_status")==verdict
                         and (continuous or prior.get("cycle_key")==week.isoformat())):
                     row["registration_retry"]=prior["registration_retry"]
+    for (row,_),meta in zip(histories,history_batch([request for _,request in histories])):
+        row.update(meta)
     if credited:
         for host,row in out["domains"].items():
             if host not in missing_hosts and host not in pending and reclassify_legacy(row,seeds=seeds,traffic=traffic) and host not in changed:
@@ -605,12 +546,14 @@ def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,cloc
     # One real weekly update can drain at most 40 due registrations. Never
     # process backlog on a same-week rerun. Archived published UNKNOWN has
     # priority; additional candidate checks remain durable until next week.
-    due=sorted((h for h,r in out["domains"].items()
+    # State retains negative-evidence authorization; native scheduling owns
+    # only the retry calendar, deterministic priority and batch cap.
+    registry_queue={h:dict(published=published(r),cycle=r.get("cycle_key") or r.get("last_week_key"),
+                           retry=r.get("registration_retry")) for h,r in out["domains"].items()
                 if h not in missing_hosts and h not in pending and (not daily or r.get("cycle_key")) and r.get(registration_key(r)) is True and
-                r["consecutive_failure_cycles"]>=3 and r["quarantine_status"]=="quarantined"
-                and (not daily or registration_due(r,week))),
-               key=lambda h:(not published(out["domains"][h]),
-                             (out["domains"][h].get("cycle_key") or out["domains"][h].get("last_week_key")),h))[:40] if credited and (not daily or out.get("last_registration_cycle")!=week.isoformat()) else []
+                r["consecutive_failure_cycles"]>=3 and r["quarantine_status"]=="quarantined"} if credited and (not daily or out.get("last_registration_cycle")!=week.isoformat()) else {}
+    registry_schedule=registration_schedule(registry_queue,week,daily=daily)
+    due=registry_schedule["due"]
     def record_registration(host,result):
         row=out["domains"][host]
         # Unsubmitted roots remain queued; budget exhaustion is not evidence.
@@ -620,10 +563,8 @@ def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,cloc
         row["registration_checked_cycle" if daily else "registration_checked_week"]=week.isoformat()
         row[registration_key(row)]=False
         row.pop("registration_retry",None)
-        if daily and result.get("status") in REGISTRATION_RETRY_DAYS:
-            status=result["status"]
-            row["registration_retry"]=dict(status=status,checked_cycle=week.isoformat(),
-                next_cycle=(week+timedelta(days=REGISTRATION_RETRY_DAYS[status])).isoformat())
+        if daily and result.get("status") in registry_schedule["retry"]:
+            row["registration_retry"]=registry_schedule["retry"][result["status"]].copy()
         if result.get("status")=="unregistered":
             row["last_status"]="UNREGISTERED"
             if published(row):
@@ -684,9 +625,10 @@ def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,cloc
             raise ValueError("invalid durable research queue")
         out["research_queue"]={h:m for h,m in queue.items() if out["domains"].get(h,{}).get("quarantine_status")!="evicted"}
     if credited:
-        for host,row in out["domains"].items():
-            if "first_seen_at" not in row:
-                row.update(first_observation(row,research=out.get("research_queue",{}).get(host)))
+        legacy=[(host,row) for host,row in out["domains"].items() if "first_seen_at" not in row]
+        requests=[history_request(row,research=out.get("research_queue",{}).get(host)) for host,row in legacy]
+        for (_,row),meta in zip(legacy,history_batch(requests)):
+            row.update(meta)
     if "scheduler_first_observation" in out:
         out["scheduler_first_observation"]={h:m for h,m in out["scheduler_first_observation"].items() if h not in out["domains"]}
     if daily and changed:

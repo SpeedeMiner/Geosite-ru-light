@@ -23,6 +23,45 @@ class SchedulerTests(unittest.TestCase):
             previous=row
 
 
+    def test_native_history_batch_retains_legacy_and_pending_origins(self):
+        from weekly_vpn_scheduler import history_batch, history_request, backoff_request
+        from unittest.mock import patch
+        import json
+        row=dict(source="external_candidate",last_checked_at="2026-12-16T00:00:00Z",
+                 legacy_weekly=dict(source="unknown_rotation",failure_receipts=[dict(checked_at="2026-12-12T05:00:00+05:00")]),
+                 previous_daily_cycle=dict(source="corporate_audit",last_checked_at="2026-12-13T00:00:00Z"),
+                 success_receipts=[dict(checked_at="2026-12-14T00:00:00Z",secret="never transfer")],
+                 arbitrary_evidence=dict(checked_at="2020-01-01T00:00:00Z"))
+        research=dict(first_seen_at="2026-12-12T00:00:00Z",first_source="external_candidate",first_seen_quality="observed")
+        pending=dict(first_seen_at="2026-12-11T00:00:00Z",first_source="corporate_audit")
+        request=history_request(row,research=research,checked_at="2026-12-17T00:00:00Z",source="external_candidate",pending=[pending])
+        request.update(backoff_request(dict(last_status="UNKNOWN",source="external_candidate",rule_type="full:"),{},date(2026,12,17),{"1":{"http":503}},published=False))
+        self.assertNotIn("never transfer",json.dumps(request))
+        self.assertNotIn("2020-01-01",json.dumps(request))
+        result=history_batch([request])[0]
+        self.assertEqual(result,dict(first_seen_at="2026-12-11T00:00:00+00:00",first_source="corporate_audit",first_seen_quality="retained_only",vpn_failure_kind="temporary",vpn_stability=1,next_check_after="2026-12-19"))
+        # Chunk large State backfills rather than launching one process per host.
+        with patch("discovery_cursor_artifact.native",side_effect=lambda *args,**kw: json.dumps([{}]*len(json.loads(kw["raw"]))).encode()) as native:
+            self.assertEqual(history_batch([request]*1025),[{}]*1025)
+        self.assertEqual(native.call_count,3)
+        with patch("discovery_cursor_artifact.native",return_value=b'[{"quarantine_status":"promoted"}]'):
+            with self.assertRaises(ValueError): history_batch([request])
+
+    def test_native_registration_schedule_retries_and_cap(self):
+        from weekly_vpn_scheduler import registration_schedule
+        rows={f"h{i:02}.example.net":dict(published=False,cycle="2026-12-10",retry=None) for i in range(45)}
+        rows["archive.example.net"]=dict(published=True,cycle="2026-12-16",retry=None)
+        rows["waiting.example.net"]=dict(published=True,cycle="2026-12-15",retry=dict(status="registered",checked_cycle="2026-12-15",next_cycle="2026-12-22"))
+        result=registration_schedule(rows,date(2026,12,17),daily=True)
+        self.assertEqual(result["due"],["archive.example.net"]+[f"h{i:02}.example.net" for i in range(39)])
+        self.assertEqual(result["retry"]["inconclusive"]["next_cycle"],"2026-12-20")
+        self.assertEqual(result["retry"]["registered"]["next_cycle"],"2026-12-24")
+        rows["waiting.example.net"]["retry"]["next_cycle"]="2027-01-01"
+        with self.assertRaises(ValueError): registration_schedule(rows,date(2026,12,17),daily=True)
+        from unittest.mock import patch
+        with patch("discovery_cursor_artifact.native",return_value=b'{"due":["off-plan.example.net"],"retry":{}}'):
+            with self.assertRaises(ValueError): registration_schedule(rows,date(2026,12,17),daily=False)
+
     def test_native_prescreen_counters_and_unknown(self):
         import json
         from unittest.mock import patch

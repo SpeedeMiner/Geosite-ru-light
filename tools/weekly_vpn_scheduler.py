@@ -2,40 +2,103 @@
 from datetime import date,timedelta
 import json
 
-STABLE={"UNKNOWN","DEAD","HTTPS_INVALID","GEO_OR_WAF_BLOCKED"}
 STABLE_DAYS=(3,7,14,30,60)
 TEMP_DAYS=(2,4)
 SEEN_CAP=4000
 
 
-def failure_kind(verdict,proof):
-    if verdict not in STABLE:
-        return None
-    if any((type(p.get("http")) is int and 500<=p["http"]<=599)
-           or "timeout" in str(p.get("error") or p.get("reason") or "")
-           for p in proof.values()):
-        return "temporary"
-    return "stable"
+def history_batch(requests, *, go_binary=None):
+    from discovery_cursor_artifact import native
+    output = []
+    for i in range(0, len(requests), 512):
+        batch = requests[i:i+512]
+        result = json.loads(native("vpn-effective-plan", "state-history",
+                                   raw=json.dumps(batch, allow_nan=False).encode(), go_binary=go_binary))
+        fields = {"first_seen_at", "first_source", "first_seen_quality", "vpn_failure_kind",
+                  "vpn_stability", "next_check_after", "vpn_suspended"}
+        if (not isinstance(result, list) or len(result) != len(batch)
+                or any(not isinstance(m, dict) or not set(m) <= fields for m in result)):
+            raise ValueError("invalid VPN history result")
+        output.extend(result)
+    return output
 
 
-def backoff(row,previous,day,proof,*,published):
-    kind=failure_kind(row["last_status"],proof)
-    if not kind:
-        return
-    old=previous or {}
-    count=1
-    if (old.get("last_status")==row["last_status"] and old.get("vpn_failure_kind")==kind
-            and old.get("source")==row["source"] and old.get("rule_type")==row["rule_type"]):
-        count=min(5,old.get("vpn_stability",0)+1)
-    delays=TEMP_DAYS if kind=="temporary" else STABLE_DAYS
-    row.update(vpn_failure_kind=kind,vpn_stability=count,
-               next_check_after=(day+timedelta(days=delays[min(count-1,len(delays)-1)])).isoformat())
-    # This is a scheduling suspension, not the terminal registry eviction.
-    if kind=="stable" and count>=3 and not published:
-        row["vpn_suspended"]=True
+_HISTORY_RECEIPTS = ("success_receipts", "failure_receipts", "prohibited_receipts", "parking_receipts", "last_cycle_evidence")
+
+
+def _history_projection(row, *, nested=False):
+    # Normalize the historic Python ISO grammar, but never transfer raw
+    # receipt bodies, arbitrary evidence dates or recursively nested history.
+    if not isinstance(row, dict) or not row:
+        return {}
+    result = {"source": row.get("source"), "first_source": row.get("first_source")}
+    if "first_seen_quality" in row:
+        result["first_seen_quality"] = row["first_seen_quality"]
+    for key in ("first_seen_at", "last_checked_at"):
+        if key in row:
+            result[key] = scheduling_stamp(row[key])
+    for key in _HISTORY_RECEIPTS:
+        if nested and key == "last_cycle_evidence":
+            continue
+        receipts = row.get(key)
+        if isinstance(receipts, dict) and not nested:
+            receipts = [receipts]
+        if isinstance(receipts, list):
+            result[key] = [{"checked_at": scheduling_stamp(r.get("checked_at"))}
+                           for r in receipts if isinstance(r, dict)]
+    if not nested:
+        for key in ("legacy_weekly", "previous_daily_cycle"):
+            if isinstance(row.get(key), dict):
+                result[key] = _history_projection(row[key], nested=True)
+    return result
+
+
+def history_request(row, *, research=None, checked_at=None, source=None, pending=()):
+    def origin(meta):
+        if not isinstance(meta, dict):
+            return {}
+        return {**{k: meta[k] for k in ("first_source", "first_seen_quality") if k in meta},
+                "first_seen_at": scheduling_stamp(meta.get("first_seen_at"))}
+    return dict(row=_history_projection(row), research=[origin(research), *(origin(m) for m in pending)],
+                checked=scheduling_stamp(checked_at), source=source)
+
+
+def first_observation(row, *, research=None, checked_at=None, source=None):
+    return history_batch([history_request(row, research=research, checked_at=checked_at, source=source)])[0]
+
+
+def backoff_request(row, previous, day, proof, *, published):
+    keys = ("last_status", "source", "rule_type", "vpn_failure_kind", "vpn_stability")
+    def project(r):
+        return {k: r[k] for k in keys if k in r}
+    # Preserve Python's exact int vs float and text conversion at the input
+    # boundary; the native worker owns classification, count and suspension.
+    return dict(backoff=True, current=project(row), previous=project(previous or {}), day=day.isoformat(),
+                proof={str(a): {"http": p.get("http"), "error": str(p.get("error") or p.get("reason") or "")}
+                       for a,p in proof.items()}, published=published)
+
+
+def backoff(row, previous, day, proof, *, published):
+    row.update(history_batch([backoff_request(row, previous, day, proof, published=published)])[0])
+
+
+def registration_schedule(rows, day, *, daily, go_binary=None):
+    from discovery_cursor_artifact import native
+    if not rows:
+        return {"due": [], "retry": {}}
+    result = json.loads(native("vpn-effective-plan", "state-registration",
+                               raw=json.dumps(dict(rows=rows, day=day.isoformat(), daily=daily)).encode(),
+                               go_binary=go_binary))
+    due = result.get("due") if isinstance(result, dict) else None
+    if (not isinstance(due, list) or len(due) > 40 or any(not isinstance(h, str) or h not in rows for h in due)
+            or len(set(due)) != len(due) or not isinstance(result.get("retry"), dict)
+            or set(result["retry"]) != ({"registered", "inconclusive"} if daily else set())):
+        raise ValueError("invalid registration schedule result")
+    return result
 
 
 def validate_backoff(row):
+    # Independent read-side State validation; no Go setup is needed by reserve.
     if not any(k in row for k in ("next_check_after","vpn_stability","vpn_failure_kind","vpn_suspended")):
         return
     kind=row.get("vpn_failure_kind")

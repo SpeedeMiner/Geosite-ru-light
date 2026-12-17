@@ -423,7 +423,7 @@ func vpnWriteEffective(out, corporate string, r vpnEffectiveRequest) (string, er
 }
 func vpnEffectiveCommand(args []string) error {
 	if len(args) == 0 {
-		return fmt.Errorf("usage: geosite-delta vpn-effective-plan oldest|select|admit|prior-facts|prescreen|lifecycle|recovery-due|monitor-due|finalize|write OUTPUT [CORPORATE]")
+		return fmt.Errorf("usage: geosite-delta vpn-effective-plan oldest|select|admit|prior-facts|prescreen|lifecycle|recovery-due|monitor-due|finalize|state-history|state-registration|write OUTPUT [CORPORATE]")
 	}
 	raw, err := io.ReadAll(io.LimitReader(os.Stdin, (64<<20)+1))
 	if err != nil {
@@ -433,6 +433,16 @@ func vpnEffectiveCommand(args []string) error {
 		return fmt.Errorf("VPN effective plan request too large")
 	}
 	switch args[0] {
+	case "state-registration":
+		if len(args) != 1 {
+			return fmt.Errorf("invalid registration schedule arguments")
+		}
+		return vpnRegistrationScheduleCommand(raw)
+	case "state-history":
+		if len(args) != 1 {
+			return fmt.Errorf("invalid VPN history arguments")
+		}
+		return vpnHistoryCommand(raw)
 	case "finalize":
 		if len(args) != 1 {
 			return fmt.Errorf("invalid VPN finalizer arguments")

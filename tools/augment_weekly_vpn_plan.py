@@ -201,7 +201,7 @@ def main():
     state,tip=snapshot() if weekly_report(manifest) else ({"domains":{}},None)
     if weekly_report(manifest) and manifest.get("cycle_key") and not a.pilot:
         from research_backlog_recovery import recover
-        state=recover(state,tip,manifest["cycle_key"])
+        state=recover(state,tip,manifest["cycle_key"],go_binary=a.dat_decoder.resolve() if a.dat_decoder else None)
     from build_domain_research_queue import corporate_candidates
     new={}
     proof=None

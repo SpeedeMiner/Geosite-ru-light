@@ -71,6 +71,17 @@ class ResearchRecoveryTest(unittest.TestCase):
         self.assertTrue(all(not r["direct_reasons"] for r in result["targets"]))
         self.assertEqual(out["domains"],{})
 
+    def test_recovered_origin_merges_earliest_without_evidence_credit(self):
+        host="new.example.net"
+        self.state["scheduler_seen"]={host:"2026-12-12"}
+        self.state["scheduler_first_observation"]={host:dict(first_seen_at="2026-12-12T00:00:00Z",first_source="external_candidate",first_seen_quality="retained_only")}
+        self.plan["scheduler_first_observation"]={host:dict(first_seen_at="2026-12-14T01:01:00Z",first_source="corporate_audit",first_seen_quality="observed")}
+        out=self.apply()
+        self.assertEqual(out["scheduler_first_observation"][host],dict(first_seen_at="2026-12-12T00:00:00+00:00",first_source="external_candidate",first_seen_quality="retained_only"))
+        self.assertEqual(out["scheduler_seen"][host],"2026-12-12")
+        self.assertEqual(out["domains"],{})
+        self.assertEqual(out["daily_plan"],self.state["daily_plan"])
+
     def test_reject_stale_tip_attempt_and_untrusted_origin(self):
         with self.assertRaises(ValueError):self.apply(tip="c"*40)
         with self.assertRaises(ValueError):self.apply(ancestor=lambda _:False)
