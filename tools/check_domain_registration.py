@@ -6,14 +6,10 @@ import sys
 import time
 from contextlib import contextmanager
 from functools import lru_cache
-from ipaddress import ip_address
 import json
 import re
-import socket
 from pathlib import Path
-from urllib.error import HTTPError
 from urllib.parse import urlsplit, quote
-from urllib.request import build_opener, ProxyHandler, HTTPRedirectHandler, Request
 
 from weekly_vpn_plan import valid_host, compacted
 
@@ -65,42 +61,30 @@ def rate_limit(tld,server):
     for k in keys:
         _next_request[k]=now+1
 
-class NoRedirect(HTTPRedirectHandler):
-    def redirect_request(self, *args, **kwargs):
-        return None
-
-def public_address(value):
-    addr=ip_address(value)
-    return addr.is_global and not addr.is_multicast and not addr.is_reserved
-
 from pipeline_telemetry import COUNTERS
+
+
+def registry_transport(mode, *args):
+    from discovery_cursor_artifact import native
+    fields = {"parent": ("dns",), "expiry": ("dns",), "children": ("dns",),
+              "rdap": ("rdap",), "whois": ("dns", "tcp", "whois")}[mode]
+    try:
+        report = json.loads(native("vpn-evidence", "registration", mode, *args))
+    except BaseException:
+        # A killed worker cannot provide reliable partial counters. The outer
+        # deadline still propagates; telemetry never changes authorization.
+        COUNTERS.incomplete(fields)
+        raise
+    for key, count in report["counts"].items():
+        COUNTERS.add(key, count)
+    if report.get("error"):
+        raise ValueError(report["error"])
+    return report["value"]
 
 
 @request_deadline
 def read_https(url, limit=1048576):
-    u=urlsplit(url)
-    if u.scheme!="https" or not u.hostname or u.username or u.password or u.port not in (None,443):
-        raise ValueError("invalid registry URL")
-    # Fixed IANA bootstrap origin or a registry URL supplied by IANA.
-    opener=build_opener(ProxyHandler({}),NoRedirect())
-    req=Request(url,headers={"Accept":"application/rdap+json, application/json","User-Agent":"Geosite-registration-audit/1"})
-    try:
-        COUNTERS.add("rdap")
-        with opener.open(req,timeout=REQUEST_TIMEOUT) as reply:
-            data=reply.read(limit+1)
-            if len(data)>limit:
-                raise ValueError("registry response too large")
-            return reply.status,json.loads(data)
-    except HTTPError as error:
-        with error:
-            data=error.read(limit+1)
-            if len(data)>limit:
-                raise ValueError("registry response too large")
-            try:
-                payload=json.loads(data)
-            except (ValueError,UnicodeError):
-                payload={}
-            return error.code,payload
+    return tuple(registry_transport("rdap", url, limit))
 
 @lru_cache(maxsize=1)
 def bootstrap():
@@ -134,62 +118,7 @@ def registrable(host, *, psl=None):
     return root
 
 def parent_dns(root):
-    import dns.flags
-    import dns.message
-    import dns.query
-    import dns.rcode
-    import dns.rdatatype
-    import dns.resolver
-    import dns.name
-    parent=root.split(".",1)[1]
-    resolver=dns.resolver.Resolver()
-    resolver.timeout=2
-    resolver.lifetime=4
-    try:
-        COUNTERS.add("dns")
-        answer=resolver.resolve(parent,"NS",search=False)
-        ns_names=sorted({str(r.target).lower().rstrip(".") for r in answer})
-    except Exception as exc:
-        return {"status":"inconclusive","answers":[{"error":type(exc).__name__}]}
-    absent=[]; addresses=set(); evidence=[]
-    conflicting=False
-    # At most six independent nameserver names, one address per server.
-    for server in ns_names[:6]:
-        try:
-            COUNTERS.add("dns")
-            ips=resolver.resolve(server,"A",search=False)
-            addr=next(str(x) for x in ips if public_address(str(x)) and str(x) not in addresses)
-            addresses.add(addr)
-            query=dns.message.make_query(root,"NS")
-            query.flags &= ~dns.flags.RD
-            COUNTERS.add("dns")
-            reply=dns.query.udp(query,addr,timeout=3)
-            if reply.flags & dns.flags.TC:
-                COUNTERS.add("dns")
-                reply=dns.query.tcp(query,addr,timeout=3)
-            if reply.flags & dns.flags.TC:
-                evidence.append({"ns":server,"ip":addr,"error":"truncated_dns_reply"})
-                continue
-            aa=bool(reply.flags & dns.flags.AA)
-            soa=any(rr.rdtype==dns.rdatatype.SOA and rr.name==dns.name.from_text(parent) for rr in reply.authority)
-            code=dns.rcode.to_text(reply.rcode())
-            owner=dns.name.from_text(root)
-            referral=any(rr.rdtype==dns.rdatatype.NS and rr.name==owner and len(rr)>0 for rr in reply.authority)
-            authoritative_ns=aa and any(rr.rdtype==dns.rdatatype.NS and rr.name==owner and len(rr)>0 for rr in reply.answer)
-            evidence.append({"ns":server,"ip":addr,"rcode":code,"aa":aa,"parent_soa":soa,"ns_referral":referral})
-            if aa and reply.rcode()==dns.rcode.NXDOMAIN and soa and not reply.answer and not referral:
-                absent.append(server)
-            elif reply.rcode()==dns.rcode.NOERROR and (referral or authoritative_ns):
-                return {"status":"delegated","answers":evidence}
-            elif reply.rcode() in (dns.rcode.NOERROR,dns.rcode.NXDOMAIN):
-                # NODATA, lame responses or conflicting authority cannot
-                # prove registry absence. Never count them as NXDOMAIN proof.
-                conflicting=True
-        except Exception as exc:
-            evidence.append({"ns":server,"error":type(exc).__name__})
-        if len(absent)>=2 and not conflicting:
-            return {"status":"absent","answers":evidence}
-    return {"status":"inconclusive","answers":evidence}
+    return registry_transport("parent", root)
 
 def rdap(root, services):
     tld=root.rsplit(".",1)[1]
@@ -218,30 +147,7 @@ def rdap(root, services):
 
 @request_deadline
 def whois_query(server,name):
-    # Fixed IANA bootstrap or its delegated registry. No proxy and no private destinations.
-    if not re.fullmatch(r"[a-z0-9.-]{1,253}",server):
-        raise ValueError("invalid WHOIS server")
-    COUNTERS.add("dns")
-    for item in socket.getaddrinfo(server,43,type=socket.SOCK_STREAM):
-        addr=item[4][0]
-        if not public_address(addr):
-            continue
-        sock=socket.socket(item[0],item[1],item[2])
-        try:
-            sock.settimeout(REQUEST_TIMEOUT)
-            COUNTERS.add("tcp")
-            sock.connect(item[4])
-            COUNTERS.add("whois")
-            sock.sendall((name+"\r\n").encode("ascii"))
-            data=bytearray()
-            while len(data)<=65536:
-                chunk=sock.recv(4096)
-                if not chunk:
-                    return bytes(data).decode("utf-8","replace")
-                data.extend(chunk)
-        finally:
-            sock.close()
-    raise ValueError("no complete public WHOIS response")
+    return registry_transport("whois", server, name)
 
 @lru_cache(maxsize=256)
 def whois_server(tld):

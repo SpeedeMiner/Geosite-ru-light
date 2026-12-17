@@ -9,6 +9,8 @@ on:
       - 'tools/audit_domain_parking.py'
       - 'tools/test_audit_domain_parking.py'
       - 'tools/audit_parking_followup.py'
+      - 'tools/check_domain_registration.py'
+      - 'tools/geosite-delta/registration_transport*.go'
       - 'internal/ruretired/**'
 permissions:
   contents: read
@@ -75,11 +77,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
       - name: Install registration tools
         run: |
           command -v dig || (sudo apt-get update && sudo apt-get install -y dnsutils)
           python3 -m venv "$RUNNER_TEMP/parking-registry"
-          "$RUNNER_TEMP/parking-registry/bin/pip" install 'dnspython==2.7.0' 'publicsuffix2==2.20191221'
+          "$RUNNER_TEMP/parking-registry/bin/pip" install 'publicsuffix2==2.20191221'
+          go build -mod=readonly -o "$RUNNER_TEMP/parking-delta" ./tools/geosite-delta
+          echo "GEOSITE_INPUT_DELTA=$RUNNER_TEMP/parking-delta" >> "$GITHUB_ENV"
       - name: Confirm expiry candidates independently
         run: |
           "$RUNNER_TEMP/parking-registry/bin/python" tools/audit_parking_followup.py

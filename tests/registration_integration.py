@@ -1,4 +1,4 @@
-"""Read-only integration with the production-pinned DNS and ICANN PSL libraries."""
+"""Read-only integration with the production-pinned ICANN PSL and native registry adapter."""
 import contextlib
 import io
 import json
@@ -9,11 +9,6 @@ from unittest.mock import patch, MagicMock
 import sys
 import time
 
-import dns.flags
-import dns.message
-import dns.name
-import dns.rcode
-import dns.rrset
 import check_domain_registration as reg
 
 
@@ -24,37 +19,6 @@ class RealRegistrationLibraries(unittest.TestCase):
         self.assertEqual(reg.registrable("a.www.ck"),"www.ck")
         self.assertIsNone(reg.registrable("co.uk"))
         self.assertIsNone(reg.registrable("name.ru"))
-
-    def test_real_dns_wire_format(self):
-        for kind in ("absent","delegated","inconclusive","wrong_soa","wrong_referral","truncated"):
-            with self.subTest(kind=kind):
-                resolver=MagicMock()
-                resolver.resolve.side_effect=[
-                    [dns.rrset.from_text("com.",60,"IN","NS","ns1.example.net.")[0],
-                     dns.rrset.from_text("com.",60,"IN","NS","ns2.example.net.")[0]],
-                    ["1.1.1.1"],["8.8.8.8"]]
-                def reply(query,addr,timeout):
-                    self.assertFalse(query.flags & dns.flags.RD)
-                    msg=dns.message.make_response(query)
-                    if kind in ("absent","wrong_soa"):
-                        msg.flags|=dns.flags.AA
-                        msg.set_rcode(dns.rcode.NXDOMAIN)
-                        msg.authority.append(dns.rrset.from_text(
-                            "com." if kind=="absent" else "example.com.",60,"IN","SOA",
-                            "ns1.example.net. admin.example.net. 1 2 3 4 5"))
-                    elif kind in ("delegated","wrong_referral"):
-                        msg.authority.append(dns.rrset.from_text(
-                            "example.com." if kind=="delegated" else "other.com.",60,"IN","NS","ns.example.com."))
-                    elif kind=="truncated":
-                        msg.flags|=dns.flags.TC
-                    else:
-                        msg.set_rcode(dns.rcode.SERVFAIL)
-                    return dns.message.from_wire(msg.to_wire())
-                with patch("dns.resolver.Resolver",return_value=resolver), \
-                     patch("dns.query.udp",side_effect=reply),patch("dns.query.tcp",side_effect=reply):
-                    out=reg.parent_dns("example.com")
-                expected=kind if kind in ("absent","delegated") else "inconclusive"
-                self.assertEqual(out["status"],expected)
 
     def test_real_psl_and_cli_dedup_benchmark(self):
         hosts=[f"sub{i}.example.co.uk" for i in range(5)]

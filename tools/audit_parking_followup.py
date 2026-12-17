@@ -8,7 +8,7 @@ from pathlib import Path
 
 from audit_domain_parking import probe, dns as probe_dns, EXPIRY_CANDIDATES
 from parking_fingerprints import entries
-from check_domain_registration import check, registrable, bootstrap, rdap, public_address
+from check_domain_registration import check, registrable, bootstrap, rdap, registry_transport
 
 CANDIDATES = tuple(EXPIRY_CANDIDATES)
 
@@ -73,51 +73,9 @@ def parent_expiry_delegation(root):
     Not RDAP, not proof of expiry date or non-registration. Only for the two
     already-reviewed parking candidates. Never used by the retirement engine.
     """
-    import dns.flags
-    import dns.message
-    import dns.name
-    import dns.query
-    import dns.rcode
-    import dns.rdatatype
-    import dns.resolver
     if root not in REVIEWED_IDNS:
         raise ValueError("not a reviewed expiry candidate")
-    resolver = dns.resolver.Resolver()
-    resolver.timeout, resolver.lifetime = 2, 4
-    parent = root.split(".", 1)[1]
-    target = dns.name.from_text(root)
-    evidence, ips = [], set()
-    matches = 0
-    try:
-        servers = sorted({str(rr.target).lower() for rr in resolver.resolve(parent, "NS", search=False)})
-    except Exception as exc:
-        return {"status": "inconclusive", "error": type(exc).__name__, "answers": evidence}
-    for server in servers[:6]:
-        try:
-            address = next(str(rr) for rr in resolver.resolve(server, "A", search=False)
-                           if public_address(str(rr)) and str(rr) not in ips)
-            ips.add(address)
-            request = dns.message.make_query(target, "NS")
-            request.flags &= ~dns.flags.RD
-            reply = dns.query.udp(request, address, timeout=3)
-            if reply.flags & dns.flags.TC:
-                reply = dns.query.tcp(request, address, timeout=3)
-            code = reply.rcode()
-            referral = {str(rr.target).lower()
-                        for rrset in reply.authority
-                        if rrset.name == target and rrset.rdtype == dns.rdatatype.NS
-                        for rr in rrset}
-            evidence.append({"server": server, "ip": address, "rcode": dns.rcode.to_text(code),
-                             "referral": sorted(referral), "answer_count": len(reply.answer)})
-            if (code == dns.rcode.NOERROR and not reply.answer and referral == EXPIRED_NS
-                    and not (reply.flags & dns.flags.AA)):
-                matches += 1
-            elif code == dns.rcode.NXDOMAIN or (code == dns.rcode.NOERROR and referral):
-                return {"status": "conflict", "answers": evidence}
-        except Exception as exc:
-            evidence.append({"server": server, "error": type(exc).__name__})
-    return {"status": "expired_delegation" if matches >= 2 else "inconclusive",
-            "matches": matches, "answers": evidence}
+    return registry_transport("expiry", root)
 
 
 def expiry_review(row):

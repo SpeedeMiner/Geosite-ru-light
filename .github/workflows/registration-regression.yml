@@ -5,6 +5,8 @@ on:
     paths:
       - '.github/workflows/registration-regression.yml'
       - 'tools/check_domain_registration.py'
+      - 'tools/geosite-delta/registration_transport*.go'
+      - 'tools/geosite-delta/vpn_evidence.go'
       - 'tools/persist_domain_verification.py'
       - 'tools/domain_verification_state.py'
       - 'tools/test_check_domain_registration.py'
@@ -21,12 +23,19 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - name: Install production-pinned registry libraries
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+      - name: Install production-pinned registry libraries and build native transport
         run: |
           python3 -m venv "$RUNNER_TEMP/registration"
-          "$RUNNER_TEMP/registration/bin/pip" install 'dnspython==2.7.0' 'publicsuffix2==2.20191221'
+          "$RUNNER_TEMP/registration/bin/pip" install 'publicsuffix2==2.20191221'
+          go build -mod=readonly -o "$RUNNER_TEMP/registration-delta" ./tools/geosite-delta
+          echo "GEOSITE_INPUT_DELTA=$RUNNER_TEMP/registration-delta" >> "$GITHUB_ENV"
       - name: Verify DNS wire replies, actual ICANN PSL and batch CLI
         run: |
+          go test -mod=readonly ./tools/geosite-delta -run '^TestRegistration'
           PYTHONPATH=tools "$RUNNER_TEMP/registration/bin/python" tests/registration_integration.py
           "$RUNNER_TEMP/registration/bin/python" -m unittest discover -s tools -p 'test_check_domain_registration.py' -v
       - name: Replay pinned complete production State in isolated Git mirror

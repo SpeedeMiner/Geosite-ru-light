@@ -12,7 +12,7 @@ import publish_weekly_review as writer
 from apply_auto_promotion import digest, overlaps, proposals
 from augment_weekly_vpn_plan import read_reviews
 from build_geosite_srs import parse_dat
-from check_domain_registration import registrable
+from check_domain_registration import registrable, registry_transport
 from domain_verification_codec import read_state
 from domain_verification_state import published, streak, validate, verified_cycle
 from fetch_official_endpoints import level0_many, maintenance_exclusions, validate_official_input
@@ -96,32 +96,7 @@ def dns_children(host):
     resolvers. NODATA, timeouts, wildcard answers and live DNS fail closed.
     No HTTP requests, no arbitrary IP destinations.
     """
-    import dns.resolver
-    import dns.rcode
-    import dns.rdatatype
-    rows=[]
-    for server in DNS_RESOLVERS:
-        resolver=dns.resolver.Resolver(configure=False)
-        resolver.nameservers=[server]
-        resolver.timeout=1.5
-        resolver.lifetime=2
-        for label in CHILD_LABELS:
-            child=label+"."+host
-            status="inconclusive"
-            try:
-                resolver.resolve(child+".","A",search=False)
-                status="dns_exists"
-            except dns.resolver.NXDOMAIN as error:
-                responses=list(error.responses().values())
-                if responses and all(r.rcode()==dns.rcode.NXDOMAIN and
-                                     not r.answer and len(r.question)==1 and str(r.question[0].name).lower()==child+"." and
-                                     any(rr.rdtype==dns.rdatatype.SOA and r.question[0].name.is_subdomain(rr.name) for rr in r.authority)
-                                     for r in responses):
-                    status="nxdomain_soa"
-            except (dns.exception.DNSException,OSError):
-                pass
-            rows.append({"host":child,"resolver":server,"status":status})
-    return rows
+    return registry_transport("children", host)
 
 
 def absent_children(host,rows):

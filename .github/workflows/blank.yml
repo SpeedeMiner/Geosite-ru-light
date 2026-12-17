@@ -216,7 +216,7 @@ jobs:
         if: github.event_name == 'pull_request'
         run: |
           set -euo pipefail
-          if git diff --quiet HEAD^1 HEAD -- tools/weekly_vpn_toolkit.py tools/test_weekly_vpn_toolkit.py tools/weekly_vpn_requirements.txt tools/weekly_vpn_transport_guards.py tools/test_weekly_vpn_transport_guards.py tools/weekly_vpn_utls.py tools/weekly_vpn_classify.py tools/weekly_vpn_canary.py tools/geosite-delta/vpn_classify*.go tools/geosite-delta/parking_fingerprints*.go tools/parking_fingerprints.py tools/parking_lifecycle.py tools/test_parking_lifecycle.py tools/parking_monitor.py tools/parking_recovery.py tools/retired_domains.py data/retired-domains.json data/parking-fingerprints.json tools/utls-probe .github/workflows/blank.yml; then
+          if git diff --quiet HEAD^1 HEAD -- tools/weekly_vpn_toolkit.py tools/test_weekly_vpn_toolkit.py tools/weekly_vpn_requirements.txt tools/weekly_vpn_transport_guards.py tools/test_weekly_vpn_transport_guards.py tools/weekly_vpn_utls.py tools/weekly_vpn_classify.py tools/weekly_vpn_canary.py tools/geosite-delta/vpn_classify*.go tools/geosite-delta/parking_fingerprints*.go tools/geosite-delta/registration_transport*.go tools/check_domain_registration.py tools/parking_fingerprints.py tools/parking_lifecycle.py tools/test_parking_lifecycle.py tools/parking_monitor.py tools/parking_recovery.py tools/retired_domains.py data/retired-domains.json data/parking-fingerprints.json tools/utls-probe .github/workflows/blank.yml; then
             echo "required=false" >> "$GITHUB_OUTPUT"
           else
             rc=$?
@@ -1507,7 +1507,7 @@ jobs:
           python3 tools/weekly_vpn_toolkit.py verify-wheelhouse "$RUNNER_TEMP/vpn-kit" --execute-delta
           echo "GEOSITE_INPUT_DELTA=$RUNNER_TEMP/vpn-kit/geosite-delta" >> "$GITHUB_ENV"
           python3 -m venv "$RUNNER_TEMP/registration"
-          "$RUNNER_TEMP/registration/bin/pip" --isolated install --no-index --find-links "$RUNNER_TEMP/vpn-kit/wheelhouse" --only-binary=:all: 'dnspython==2.7.0' 'publicsuffix2==2.20191221'
+          "$RUNNER_TEMP/registration/bin/pip" --isolated install --no-index --find-links "$RUNNER_TEMP/vpn-kit/wheelhouse" --only-binary=:all: 'publicsuffix2==2.20191221'
       - name: Prepare quarantine state and registration evidence
         id: prepare_state
         timeout-minutes: 10
@@ -1843,9 +1843,9 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/promotion"
           if [[ "$VPN_KIT_RESULT" == success ]]; then
             python3 tools/weekly_vpn_toolkit.py verify-wheelhouse "$RUNNER_TEMP/vpn-kit"
-            "$RUNNER_TEMP/promotion/bin/pip" --isolated install --no-index --find-links "$RUNNER_TEMP/vpn-kit/wheelhouse" --only-binary=:all: 'dnspython==2.7.0' 'publicsuffix2==2.20191221'
+            "$RUNNER_TEMP/promotion/bin/pip" --isolated install --no-index --find-links "$RUNNER_TEMP/vpn-kit/wheelhouse" --only-binary=:all: 'publicsuffix2==2.20191221'
           elif [[ "$VPN_KIT_RESULT" == skipped ]]; then
-            "$RUNNER_TEMP/promotion/bin/pip" install 'dnspython==2.7.0' 'publicsuffix2==2.20191221'
+            "$RUNNER_TEMP/promotion/bin/pip" install 'publicsuffix2==2.20191221'
           else
             exit 1
           fi
@@ -1937,7 +1937,7 @@ jobs:
           set -euo pipefail
           python3 tools/weekly_vpn_toolkit.py verify-wheelhouse "$RUNNER_TEMP/vpn-kit"
           python3 -m venv "$RUNNER_TEMP/maintenance"
-          "$RUNNER_TEMP/maintenance/bin/pip" --isolated install --no-index --find-links "$RUNNER_TEMP/vpn-kit/wheelhouse" --only-binary=:all: 'dnspython==2.7.0' 'publicsuffix2==2.20191221'
+          "$RUNNER_TEMP/maintenance/bin/pip" --isolated install --no-index --find-links "$RUNNER_TEMP/vpn-kit/wheelhouse" --only-binary=:all: 'publicsuffix2==2.20191221'
           GEOSITE_INPUT_DELTA="$RUNNER_TEMP/geosite-delta" "$RUNNER_TEMP/maintenance/bin/python" tools/rehearse_maintenance_dossier.py anchors/geosite-ru-released.dat official/official-endpoints.json maintenance-rehearsal --dat-decoder "$RUNNER_TEMP/geosite-delta"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
@@ -1991,7 +1991,7 @@ jobs:
           set -euo pipefail
           python3 tools/weekly_vpn_toolkit.py verify-wheelhouse "$RUNNER_TEMP/vpn-kit"
           python3 -m venv "$RUNNER_TEMP/maintenance"
-          "$RUNNER_TEMP/maintenance/bin/pip" --isolated install --no-index --find-links "$RUNNER_TEMP/vpn-kit/wheelhouse" --only-binary=:all: 'dnspython==2.7.0' 'publicsuffix2==2.20191221'
+          "$RUNNER_TEMP/maintenance/bin/pip" --isolated install --no-index --find-links "$RUNNER_TEMP/vpn-kit/wheelhouse" --only-binary=:all: 'publicsuffix2==2.20191221'
           GEOSITE_INPUT_DELTA="$RUNNER_TEMP/geosite-delta" "$RUNNER_TEMP/maintenance/bin/python" tools/publish_maintenance_prs.py generate quarantine promotion official/official-endpoints.json maintenance-dossier --dat-decoder "$RUNNER_TEMP/geosite-delta"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:

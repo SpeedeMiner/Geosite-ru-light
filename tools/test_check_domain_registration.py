@@ -1,60 +1,32 @@
 import unittest
 from unittest.mock import patch,MagicMock
-import sys
-from types import ModuleType,SimpleNamespace
+import json
 import check_domain_registration as reg
 
-class ParentDNSTest(unittest.TestCase):
-    def exercise(self,kind):
-        dns=ModuleType("dns")
-        dns.__path__=[]
-        for name in ("flags","message","query","rcode","rdatatype","resolver","name"):
-            setattr(dns,name,ModuleType("dns."+name))
-        dns.flags.RD=256
-        dns.flags.AA=1024
-        dns.flags.TC=512
-        dns.rcode.NOERROR=0
-        dns.rcode.NXDOMAIN=3
-        dns.rcode.SERVFAIL=2
-        dns.rcode.to_text=lambda code:{0:"NOERROR",3:"NXDOMAIN",2:"SERVFAIL"}[code]
-        dns.rdatatype.NS=2
-        dns.rdatatype.SOA=6
-        dns.name.from_text=lambda name:name.rstrip(".")+"."
-        dns.message.make_query=lambda *a:SimpleNamespace(flags=dns.flags.RD)
-        resolver=MagicMock()
-        resolver.resolve.side_effect=[
-            [SimpleNamespace(target="ns1.example.net."),SimpleNamespace(target="ns2.example.net.")],
-            ["1.1.1.1"],["8.8.8.8"]]
-        dns.resolver.Resolver=MagicMock(return_value=resolver)
-        class RR(list):
-            def __init__(self,name,rdtype):
-                super().__init__(["record"])
-                self.name=name
-                self.rdtype=rdtype
-        def reply(query,addr,timeout):
-            result=SimpleNamespace(flags=0,authority=[],answer=[],rcode=lambda:0)
-            if kind=="absent":
-                result.flags|=dns.flags.AA
-                result.rcode=lambda:3
-                result.authority.append(RR("com.",dns.rdatatype.SOA))
-            elif kind=="delegated":
-                result.authority.append(RR("example.com.",dns.rdatatype.NS))
-            else:
-                result.rcode=lambda:2
-            return result
-        dns.query.udp=MagicMock(side_effect=reply)
-        modules={"dns":dns,**{"dns."+name:getattr(dns,name) for name in ("flags","message","query","rcode","rdatatype","resolver","name")}}
-        with patch.dict(sys.modules,modules):
-            result=reg.parent_dns("example.com")
-        self.assertEqual(result["status"],kind)
-        self.assertEqual(dns.query.udp.call_count,1 if kind=="delegated" else 2)
-        return result
-    def test_absent(self):
-        self.assertEqual(len(self.exercise("absent")["answers"]),2)
-    def test_delegated(self):
-        self.assertTrue(self.exercise("delegated")["answers"][0]["ns_referral"])
-    def test_inconclusive(self):
-        self.exercise("inconclusive")
+class NativeTransportTest(unittest.TestCase):
+    def test_native_adapter_and_metrics(self):
+        from pipeline_telemetry import COUNTERS
+        from audit_parking_followup import parent_expiry_delegation
+        with patch("discovery_cursor_artifact.native", return_value=json.dumps({
+                "value":{"status":"absent","answers":[]},"counts":{"dns":5}}).encode()) as native:
+            with patch.object(COUNTERS,"add") as add:
+                self.assertEqual(reg.parent_dns("example.com")["status"],"absent")
+                native.assert_called_once_with("vpn-evidence","registration","parent","example.com")
+                add.assert_called_once_with("dns",5)
+        with patch("discovery_cursor_artifact.native", return_value=b'{"value":{"status":"expired_delegation","matches":2},"counts":{}}') as native:
+            self.assertEqual(parent_expiry_delegation("xn--h1ao.site")["matches"],2)
+            native.assert_called_once_with("vpn-evidence","registration","expiry","xn--h1ao.site")
+            with self.assertRaises(ValueError):
+                parent_expiry_delegation("example.com")
+        from publish_maintenance_prs import dns_children, absent_children, CHILD_LABELS, DNS_RESOLVERS
+        rows = [{"host": label+".example.com", "resolver": server, "status":"nxdomain_soa"}
+                for server in DNS_RESOLVERS for label in CHILD_LABELS]
+        with patch("discovery_cursor_artifact.native", return_value=json.dumps({"value": rows, "counts": {}}).encode()) as native:
+            self.assertTrue(absent_children("example.com", dns_children("example.com")))
+            native.assert_called_once_with("vpn-evidence", "registration", "children", "example.com")
+        with patch("discovery_cursor_artifact.native", return_value=b'{"value":null,"counts":{"rdap":1},"error":"timeout"}'):
+            with self.assertRaises(ValueError):
+                reg.read_https("https://example.com")
 
 class BatchTest(unittest.TestCase):
     def test_deduplicates_icann_registrable_domain_and_bootstrap(self):
