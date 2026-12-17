@@ -1,22 +1,8 @@
 import unittest
 from unittest.mock import patch
-from discovery_sources import parse_dns_answers
-from discover_corporate_domains import normalize_domain, official_metadata, discover
+from discover_corporate_domains import official_metadata, discover
 
 class DiscoverySourceTests(unittest.TestCase):
-    def test_exact_owner_and_svcb_target(self):
-        answers = "seed.ru. 60 IN HTTPS 1 api.example.net. alpn=h2\n" \
-                  "other.ru. 60 IN HTTPS 1 bad.example.net.\n" \
-                  "seed.ru. 60 IN HTTPS 1 . alpn=h2\n"
-        self.assertEqual(parse_dns_answers(answers, "seed.ru", "HTTPS", normalize_domain),
-                         ["api.example.net"])
-        self.assertEqual(parse_dns_answers("seed.ru. 30 IN CNAME edge.example.net.",
-                                           "seed.ru", "CNAME", normalize_domain),
-                         ["edge.example.net"])
-        self.assertEqual(parse_dns_answers("seed.ru. 30 IN SVCB 0 svc.example.net.",
-                                           "seed.ru", "SVCB", normalize_domain),
-                         ["svc.example.net"])
-
     def test_native_documents_merge_dns_and_exact_cache_keys(self):
         cache = {"seed.ru/.well-known/assetlinks.json": {"etag":'"v1"', "hosts":["api.example.net"]},
                  "other.ru/manifest.json": {"etag":'"other"', "hosts":["other.net"]}}

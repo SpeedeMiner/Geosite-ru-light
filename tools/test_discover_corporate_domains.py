@@ -67,38 +67,15 @@ class CorporateDiscoveryTests(unittest.TestCase):
             plan = augment({"targets": []}, cats, {}, set(), {"domains": {}}, new)
             self.assertEqual([(r["host"], r["type"]) for r in plan["targets"]], [(good, "full")])
 
-    def test_exact_sources_not_wildcards(self):
-        self.assertEqual(mod.candidate_domain("https://img.example.net/pic.png"), "img.example.net")
-        self.assertEqual(mod.candidate_domain("wss://stream.example.net/ws"), "stream.example.net")
-        self.assertIsNone(mod.candidate_domain("https://*.example.net/"))
-        self.assertIsNone(mod.candidate_domain("*.example.net"))
-        self.assertIsNone(mod.candidate_domain("'self'"))
-        self.assertIsNone(mod.candidate_domain("data:"))
-        self.assertIsNone(mod.candidate_domain("http://192.168.1.1"))
-        self.assertFalse(mod.is_target("api.example.ru"))
-        self.assertFalse(mod.is_target("api.example.xn--90ais"))
-        self.assertTrue(mod.is_target("img.example.net"))
-
-    def test_csp_uses_only_explicit_dependent_origins(self):
-        headers = {
-            "content-security-policy":
-                "default-src 'self'; script-src 'self' https://static.example.com "
-                "https://*.wild.example.net data:; connect-src wss://events.example.net "
-                "https://foreign.example.org:443; img-src https://pic.example.com/photo.png",
-            "content-security-policy-report-only": "font-src https://fonts.example.net",
-        }
-        hosts = {(name, kind) for name, kind, directive in mod.parse_csp(headers)}
-        self.assertIn(("static.example.com", "CSP"), hosts)
-        self.assertIn(("events.example.net", "CSP"), hosts)
-        self.assertIn(("fonts.example.net", "CSP_REPORT_ONLY"), hosts)
-        self.assertIn(("pic.example.com", "CSP"), hosts)
-        self.assertNotIn(("wild.example.net", "CSP"), hosts)
-
-    def test_preconnect_is_not_suffixed_or_widened(self):
-        parser = mod.Preconnects()
-        parser.feed('<link rel="preconnect" href="https://cdn.example.net" />'
-                    '<link rel="stylesheet preconnect" href="https://*.foreign.example.com" />')
-        self.assertEqual(parser.hosts, {"cdn.example.net"})
+    def test_native_page_observation_contract(self):
+        result = mod.page_observations("seed.ru", "other.example.net",
+            ["san.example.net", "*.wild.example.net"],
+            {"content-security-policy": "script-src https://static.example.com"},
+            b'<link rel="preconnect" href="https://cdn.example.net">')
+        self.assertEqual(result["seed"], [["san.example.net", "TLS_SAN", "TLS SAN of seed.ru"]])
+        self.assertEqual(result["page"], [
+            ["static.example.com", "CSP", "script-src header of other.example.net"],
+            ["cdn.example.net", "HTML_PRECONNECT", "preconnect from other.example.net"]])
 
     def test_policy_and_prefixes_validate_core_only(self):
         with tempfile.TemporaryDirectory() as root:

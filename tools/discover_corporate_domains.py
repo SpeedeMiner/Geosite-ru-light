@@ -10,27 +10,21 @@ import argparse
 import csv
 from concurrent.futures import ThreadPoolExecutor
 import hashlib
-from html.parser import HTMLParser
 import ipaddress
 import json
 import os
 from pathlib import Path
 import re
-import socket
 import subprocess
 from datetime import datetime, timezone, date
-from urllib.parse import urlsplit, urljoin
 from weekly_vpn_plan import COMPACT_ROOTS
 from research_exclusions import BANNED, excluded_target, canonical_exclusions
 from discovery_graph import DiscoveryGraph, rotate_inventory, atomic_json, load_denylist, matches_suffix
-from discovery_sources import dns_dependencies
 from corporate_core import read_policy, read_core_prefixes, core_matches, core_matches_many
-from corporate_ct import schedule_ct, MAX_QUERIES, CTUnavailable, daily_seeds, CT_WALL_BUDGET, oversized_certificate
+from corporate_ct import schedule_ct, MAX_QUERIES, CTUnavailable, daily_seeds, CT_WALL_BUDGET
 
 CORE_CLASS = "CORE_CORPORATE"
 DOMAIN_RE = re.compile(r"(?=.{1,253}$)[a-z0-9-]+(?:\.[a-z0-9-]+)+$")
-ALLOWED_CSP = {"img-src", "script-src", "style-src", "connect-src",
-               "media-src", "font-src", "worker-src"}
 FIELDS = ["domain", "signals", "seeds", "evidence", "public_dns_ips",
           "matched_core_asns", "matched_core_groups", "dns_checked"]
 
@@ -59,26 +53,6 @@ def normalize_domain(name: str) -> str | None:
            for x in name.split(".")):
         return None
     return name
-
-
-def candidate_domain(raw: str) -> str | None:
-    """Extract exact public host tokens. A wildcard is never widened to apex."""
-    raw = raw.strip().strip("'\"")
-    if not raw or raw.startswith(("'", "*.", "data:", "blob:", "about:")):
-        return None
-    if "://" in raw:
-        try:
-            u = urlsplit(raw)
-            if u.scheme not in ("https", "http", "wss", "ws") or not u.hostname:
-                return None
-            host = u.hostname
-        except ValueError:
-            return None
-    else:
-        if "/" in raw:
-            return None
-        host = raw.split(":", 1)[0]
-    return normalize_domain(host)
 
 
 NONPUBLIC_TLDS = {"local", "localhost", "internal", "invalid", "test", "example", "onion", "arpa"}
@@ -128,97 +102,41 @@ def load_seeds(path: Path):
     return result
 
 
-def safe_public_ip(ip):
-    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped:
-        ip = ip.ipv4_mapped
-    return (ip.is_global and not ip.is_multicast and not ip.is_reserved
-            and not ip.is_loopback and not ip.is_link_local and not ip.is_private
-            and ip != ipaddress.ip_address("168.63.129.16")
-            and not (isinstance(ip, ipaddress.IPv6Address) and (ip.sixtofour or ip.teredo)))
-
-
 from pipeline_telemetry import COUNTERS
 
 
-def public_dns_ips(host: str) -> list[str]:
-    COUNTERS.add("dns")
-    try:
-        found = {addr[4][0] for addr in socket.getaddrinfo(host, 443,
-                 type=socket.SOCK_STREAM)}
-    except (socket.gaierror, OSError):
-        return []
-    result = []
-    for text in found:
-        try:
-            ip = ipaddress.ip_address(text.split("%", 1)[0])
-        except ValueError:
-            continue
-        if safe_public_ip(ip):
-            result.append(str(ip))
-    return sorted(set(result), key=lambda x: (ipaddress.ip_address(x).version, x))
-
-
-class Preconnects(HTMLParser):
-    def __init__(self):
-        super().__init__()
-        self.hosts: set[str] = set()
-        self.canonicals: set[str] = set()
-
-    def handle_starttag(self, tag, attrs):
-        if tag != "link":
-            return
-        attributes = dict(attrs)
-        rel = (attributes.get("rel") or "").lower().split()
-        if "canonical" in rel and attributes.get("href"):
-            self.canonicals.add(attributes["href"])
-        if "preconnect" not in rel:
-            return
-        host = candidate_domain(attributes.get("href") or "")
-        if host:
-            self.hosts.add(host)
-
-
-def parse_csp(headers: dict[str, str]) -> list[tuple[str, str, str]]:
-    signals = []
-    for key, kind in (("content-security-policy", "CSP"),
-                      ("content-security-policy-report-only", "CSP_REPORT_ONLY")):
-        for policy in headers.get(key, "").split("\n"):
-            for directive in policy.split(";"):
-                parts = directive.strip().split()
-                if not parts or parts[0].lower() not in ALLOWED_CSP:
-                    continue
-                for token in parts[1:]:
-                    domain = candidate_domain(token)
-                    if domain:
-                        signals.append((domain, kind, parts[0].lower()))
-    return signals
-
-
-def checked_url(url):
-    if len(url) > 2048 or any(ord(c) <= 32 or ord(c) >= 127 or c == chr(92) for c in url):
-        raise ValueError("unsafe redirect URL")
-    u = urlsplit(url)
-    if (u.scheme != "https" or u.username is not None or u.password is not None
-            or u.port not in (None, 443) or not u.hostname or not is_valid_seed(u.hostname)):
-        raise ValueError("unsafe HTTPS redirect")
-    return u
-
-
-def native_source(operation, host, timeout, **fields):
+def native_corporate(operation, **request):
     from discovery_cursor_artifact import native
-    request = dict(host=host, timeout=timeout,
-                   ca_dir=str(Path(__file__).resolve().parent / "utls-probe" / "certs"), **fields)
     try:
         response = json.loads(native("corporate-source", operation,
                                      raw=json.dumps(request).encode()))
     except (OSError, ValueError, subprocess.SubprocessError):
-        COUNTERS.incomplete(("dns", "tcp", "tls", "http"))
+        if operation in ("dependencies", "resolve"):
+            COUNTERS.incomplete(("dns",))
+        elif operation in ("seed", "documents"):
+            COUNTERS.incomplete(("dns", "tcp", "tls", "http"))
         raise
     for key in ("dns", "tcp", "tls", "http"):
         COUNTERS.add(key, response["counts"][key])
     if response.get("error"):
         raise OSError(response["error"])
     return response["result"]
+
+
+def native_source(operation, host, timeout, **fields):
+    return native_corporate(operation, host=host, timeout=timeout,
+                            ca_dir=str(Path(__file__).resolve().parent / "utls-probe" / "certs"), **fields)
+
+
+def page_observations(seed, origin, sans, headers, body):
+    import base64
+    return native_corporate("observe", host=seed, origin=origin, sans=list(sans),
+                            headers=headers, body=base64.b64encode(body).decode("ascii"))
+
+
+def dns_dependencies(seed):
+    result = native_corporate("dependencies", host=seed)
+    return result["items"], result["warnings"]
 
 
 def probe_seed(host, timeout):
@@ -230,7 +148,7 @@ def probe_seed(host, timeout):
 
 
 def official_metadata(seed, timeout, cache):
-    evidence, warnings = dns_dependencies(seed, normalize_domain)
+    evidence, warnings = dns_dependencies(seed)
     result = [(target, kind, f"{kind} TargetName of {seed}") for target, kind in evidence]
     # Only these two fixed seed keys are needed; never pass the full cursor.
     keys = (seed + "/.well-known/assetlinks.json", seed + "/manifest.json")
@@ -241,7 +159,7 @@ def official_metadata(seed, timeout, cache):
 
 
 def discover(seeds, prefixes, policy, timeout: float, max_candidates: int,
-             max_dns: int, probe=probe_seed, resolver=public_dns_ips,
+             max_dns: int, probe=probe_seed, resolver=None,
              inventory=(), max_inventory_dns=0, workers=1, ct_scheduler=None, max_ct=0, ct_day=None, ct_budget=CT_WALL_BUDGET, covered=None, exclusion_counts=None, discovery_counts=None, graph=None, discovery_state=None, metadata=None, advance_inventory=True, seed_ips=None):
     graph = graph if graph is not None else DiscoveryGraph([(group, host) for group, host in seeds if is_valid_seed(host)])
     incremental = discovery_state is not None
@@ -328,15 +246,6 @@ def discover(seeds, prefixes, policy, timeout: float, max_candidates: int,
             if not graph.shared(seed):
                 ct_seeds.append((group,seed))
         evidence = []
-        try:
-            shared = oversized_certificate(sans, normalize_domain)
-        except (OSError, ValueError) as exc:
-            errors.append({"seed": seed, "error": "SAN: " + str(exc)})
-            shared = True
-        for domain in ([] if shared else sans[:100]):
-            name = candidate_domain(domain)
-            if name:
-                evidence.append((name, "TLS_SAN", f"TLS SAN of {seed}"))
         # Verified redirect edges retain their actual source, not a flattened
         # seed-to-final-host shortcut which could bypass the depth guard.
         previous_host = seed
@@ -346,24 +255,9 @@ def discover(seeds, prefixes, policy, timeout: float, max_candidates: int,
                 live_observations.append((previous_host, name, "HTTPS_REDIRECT", eligible,
                     f"verified HTTPS redirect from {previous_host}", seed, group))
                 previous_host = name
-        page_evidence = []
-        for name, source, directive in parse_csp(headers):
-            page_evidence.append((name, source, f"{directive} header of {previous_host}"))
-        if body:
-            parser = Preconnects()
-            try:
-                parser.feed(body.decode("utf-8", errors="ignore"))
-                page_evidence.extend((n, "HTML_PRECONNECT", f"preconnect from {previous_host}")
-                                     for n in parser.hosts)
-                origin = headers.get("x-geosite-final-url", "https://" + previous_host + "/")
-                for href in sorted(parser.canonicals)[:32]:
-                    try:
-                        canonical = checked_url(urljoin(origin, href)).hostname
-                    except ValueError:
-                        continue
-                    page_evidence.append((canonical, "HTML_CANONICAL", f"canonical from {previous_host}"))
-            except ValueError:
-                pass
+        observations = page_observations(seed, previous_host, sans, headers, body)
+        evidence.extend(observations["seed"])
+        page_evidence = observations["page"]
         if seed in meta_results:
             evidence.extend(meta_results[seed][0])
         for origin, observations in ((seed, evidence), (previous_host, page_evidence)):
@@ -438,8 +332,11 @@ def discover(seeds, prefixes, policy, timeout: float, max_candidates: int,
         emitted = {name for name, _ in ordered}
         if any(name not in emitted and "CT_SAN" in data["signals"] for name, data in discovered.items()):
             raise ValueError("incremental CT page exceeds reserved report quota")
-    with ThreadPoolExecutor(max_workers=workers) as pool:
-        ips_by_name = dict(zip(lookups, pool.map(resolver, lookups)))
+    if resolver is None:
+        ips_by_name = native_corporate("resolve", hosts=lookups, workers=workers, timeout=timeout) if lookups else {}
+    else:
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            ips_by_name = dict(zip(lookups, pool.map(resolver, lookups)))
     if advance_inventory:
         discovery_state["inventory_cursor"] = cursor
     rows = []

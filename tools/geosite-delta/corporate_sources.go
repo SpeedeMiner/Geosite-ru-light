@@ -607,7 +607,11 @@ func corporateDocuments(ctx context.Context, seed string, timeout time.Duration,
 
 func corporateSourceCommand(args []string) error {
 	if len(args) != 1 {
-		return fmt.Errorf("usage: corporate-source seed|documents")
+		return fmt.Errorf("usage: corporate-source seed|documents|observe|dependencies|resolve")
+	}
+	switch args[0] {
+	case "observe", "dependencies", "resolve":
+		return corporateObservationCommand(args[0])
 	}
 	var in struct {
 		Host     string         `json:"host"`
