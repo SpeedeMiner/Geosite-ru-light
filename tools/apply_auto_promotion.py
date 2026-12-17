@@ -28,7 +28,7 @@ from parking_retirement_plan import shadow_plan, sources_for
 from parking_recovery import shadow_plan as recovery_shadow_plan
 from parking_recovery_transaction import (KIND as RECOVERY_KIND, split_promotions, materialize as recovery_materialize,
     validate_operation as validate_recovery_operation)
-from parking_transaction import split_operations, prepare_registry, write_registry, materialize, validate_operation, KIND as PARKING_KIND
+from parking_transaction import split_operations, materialize, validate_operation, KIND as PARKING_KIND
 
 PROMOTE_CAP=50
 EXCLUDE_CAP=20
@@ -169,20 +169,6 @@ def report_text(receipt):
             lines.append(f"- Held {row['host']}: {row['reason']}")
     return "\n".join(lines)+"\n"
 
-def edit_list(path,adds,removes):
-    names={x["host"] for x in adds+removes}
-    def host(line):
-        value=line.split("#",1)[0].strip().lower()
-        for prefix in ("domain:","full:","domain-suffix,","domain-full,"):
-            if value.startswith(prefix):
-                value=value[len(prefix):].strip();break
-        return value
-    old=path.read_text()
-    lines=[l for l in old.splitlines() if host(l) not in names]
-    if adds:
-        lines+=["","# Verified automatic exact additions"]+[x["rule"] for x in adds]
-    path.write_text("\n".join(lines).rstrip()+"\n")
-
 def mutation_paths(receipt):
     parking,unregistered=split_operations(receipt["exclusions"])
     paths={LOCAL,APPROVED}
@@ -192,33 +178,18 @@ def mutation_paths(receipt):
     return paths
 
 def apply_files(root,receipt):
-    if receipt["blocked_by_cap"]:
-        raise ValueError("safety cap exceeded")
-    adds,removes=receipt["promotions"],receipt["exclusions"]
-    parking,unregistered=split_operations(removes)
-    names=[op["host"] for op in adds+removes]
-    if len(set(names))!=len(names):
-        raise ValueError("duplicate transaction operations")
-    recoveries,_=split_promotions(adds)
-    reg=prepare_registry(root,parking,receipt.get("cycle_key"),recoveries)
-    edit_list(root/LOCAL,adds,removes)
-    edit_list(root/APPROVED,adds,removes)
-    write_registry(root,reg)
-    if unregistered:
-        path=root/UNREGISTERED
-        def append_names(text,anchor,names):
-            before,body=text.split(anchor,1)
-            entries,after=body.split("}\n",1)
-            old=re.findall(r'^\s*"([^"]+)",\s*$',entries,re.M)
-            if len(old)!=len([l for l in entries.splitlines() if l.strip()]):
-                raise ValueError("unexpected exclusion registry format")
-            values=sorted(set(old)|set(names))
-            return before+anchor+"".join('\t"'+h+'",\n' for h in values)+"}\n"+after
-        text=append_names(path.read_text(),"var domains = [...]string{\n",[x["host"] for x in unregistered])
-        path.write_text(text)
-        typed=root/FULL_LOSSES
-        typed.write_text(append_names(typed.read_text(),"var autoVerifiedFullLosses = [...]string{\n",
-                         [x["host"] for x in unregistered if x["rule"].startswith("full:")]))
+    # The isolated worktree/replay caller retains authorization and exact
+    # changed-path checks. Compute every replacement before writing any file.
+    paths=mutation_paths(receipt)
+    files={name:(root/name).read_text(encoding="utf-8") for name in sorted(paths)}
+    registry=read_retirement_registry(root/RETIREMENT_PATH) if str(RETIREMENT_PATH) in paths else None
+    updated=journal.journal_release("receipt-mutation",receipt=receipt,files=files,registry=registry)
+    if not isinstance(updated,dict) or set(updated)!=paths or any(not isinstance(v,str) for v in updated.values()):
+        raise ValueError("invalid native mutation file inventory")
+    if registry is not None:
+        validate_retirement_registry(json.loads(updated[str(RETIREMENT_PATH)],object_pairs_hook=unique_pairs))
+    for name in sorted(paths):
+        (root/name).write_text(updated[name],encoding="utf-8")
 
 def trusted():
     return (os.environ.get("GITHUB_REF")=="refs/heads/main" and

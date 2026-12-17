@@ -1,6 +1,6 @@
 """Recovery of an exact previously retired rule. Pure transaction helpers."""
 from hashlib import sha256
-from retired_domains import canonical, recovery_event, restored, conflicts
+from retired_domains import canonical, recovery_event
 from parking_recovery import consecutive, current_reasons
 from weekly_vpn_plan import valid_host,compacted
 
@@ -58,23 +58,6 @@ def validate_operation(op,state,cycle,*,base_main=None,seeds=None,traffic=None):
     if event!=dict(expected,recovery_id=digest(expected)):
         raise ValueError("recovery event identity mismatch")
     return obs
-
-def apply_registry(reg,ops,cycle,root):
-    out=reg
-    for op in ops:
-        h=op["host"]; entry=out["domains"].get(h,{})
-        if (entry.get("status")!="retired" or entry.get("rule")!="full:"+h
-                or entry.get("operation_id")!=op["operation_id"] or digest(entry)!=op["registry_entry_sha256"]
-                or op["rule"]!=entry["rule"] or op["recovery_event"]!=recovery_event(entry,cycle,digest(dict(cycles=op["cycles"],reasons=op["reasons"])))
-                or set(conflicts(out,op["rule"]))!={h}):
-            raise ValueError("recovery registry identity or scope mismatch")
-        for p in ("local/ru.txt","data/v11-approved-effective-ru.txt"):
-            for raw in (root/p).read_text(encoding="utf-8").splitlines():
-                value=raw.split("#",1)[0].strip().lower()
-                if value in {h,"full:"+h,"domain:"+h,"domain-full,"+h,"domain-suffix,"+h}:
-                    raise ValueError("recovery source already present")
-        out=restored(out,h,op["recovery_event"])
-    return out
 
 def applied_matches(state,op,commit):
     result=state.get("recovery_applied",{}).get(op.get("operation_id"),{})

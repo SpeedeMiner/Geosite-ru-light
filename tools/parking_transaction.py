@@ -2,11 +2,9 @@
 No network or ref writes. Production activation remains a separate gate.
 """
 from hashlib import sha256
-import json
 from parking_lifecycle import current_receipts, retirement_reason, valid_scope
 from domain_verification_state import verified_cycle, published
-from retired_domains import PATH, canonical, proposal, read, conflicts, validate, retired_again
-from parking_retirement_plan import sources_for
+from retired_domains import canonical, proposal
 
 KIND="parking_retirement"
 
@@ -48,29 +46,3 @@ def validate_operation(op,row,cycle,*,base_main=None):
     if entry!=expected:
         raise ValueError("parking operation registry entry mismatch")
     return entry
-
-def prepare_registry(root,ops,cycle,recoveries=()):
-    if not ops and not recoveries:
-        return None
-    reg=read(root/PATH)
-    for op in ops:
-        h=op["host"]
-        entry=op["registry_entry"]
-        provenance=sources_for(root,h)
-        expected=proposal(h,"full:"+h,cycle,evidence_digest(op["cycles"],op["scope"]),provenance,reason=retirement_reason(op["cycles"]))
-        if op.get("rule")!=expected["rule"] or entry!=expected or conflicts(reg,op["rule"]):
-            raise ValueError("retirement registry or original source conflict")
-        prior=reg["domains"].get(h,{})
-        if prior.get("status")=="restored" and op["cycles"][0]["cycle_key"]<=prior["history"][0]["restored_on"]:
-            raise ValueError("pre-recovery evidence cannot retire restored host")
-        reg=retired_again(reg,h,expected)
-    validate(reg)
-    if recoveries:
-        from parking_recovery_transaction import apply_registry
-        reg=apply_registry(reg,recoveries,cycle,root)
-    return reg
-
-def write_registry(root,reg):
-    if reg is not None:
-        (root/PATH).write_text(json.dumps(reg,sort_keys=True,indent=2,ensure_ascii=True)+"\n",encoding="utf-8")
-

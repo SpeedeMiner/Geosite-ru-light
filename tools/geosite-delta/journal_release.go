@@ -243,6 +243,8 @@ func journalReleaseRequest(mode string, q map[string]any) (any, error) {
 		return journalReceiptTarget(q)
 	case "receipt-transition":
 		return journalReceiptTransition(q)
+	case "receipt-mutation":
+		return journalReceiptMutation(q)
 	case "descriptor":
 		return true, journalDescriptor(r)
 	case "baseline":

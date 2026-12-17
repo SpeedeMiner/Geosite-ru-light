@@ -2,6 +2,7 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from copy import deepcopy
+from unittest.mock import patch
 from test_parking_retirement_plan import ParkingPlanTest as PlanFixture
 from parking_transaction import materialize,validate_operation
 from apply_auto_promotion import apply_files,mark_applied,mutation_paths
@@ -71,6 +72,25 @@ class ParkingTransactionTest(unittest.TestCase):
                 with self.assertRaises(ValueError): validate_parking(invalid,verified_cycle)
                 stale=deepcopy(r);stale["last_run_id"]="4"
                 self.assertFalse(f.plan(dict(s,domains={h:stale}),c,sources=lambda _:sources)["proposals"])
+
+    def test_native_mutation_preflights_all_paths_and_registry_before_writes(self):
+        from apply_auto_promotion import UNREGISTERED, FULL_LOSSES
+        _,h,receipt=self.fixture()
+        receipt["exclusions"].append(dict(host="gone.example.net",rule="full:gone.example.net"))
+        with TemporaryDirectory() as d:
+            root=Path(d);self.files(root,h)
+            for name,content in ((UNREGISTERED,'var domains = [...]string{\n}\n'),
+                                 (FULL_LOSSES,'var autoVerifiedFullLosses = [...]string{\ninvalid\n}\n')):
+                path=root/name;path.parent.mkdir(parents=True,exist_ok=True);path.write_text(content)
+            before={name:(root/name).read_bytes() for name in mutation_paths(receipt)}
+            with self.assertRaises(ValueError):
+                apply_files(root,receipt)
+            self.assertEqual(before,{name:(root/name).read_bytes() for name in before})
+            for bad in ({"README.md":"unexpected"},dict.fromkeys(before,"invalid registry")):
+                with patch("apply_auto_promotion.journal.journal_release",return_value=bad):
+                    with self.assertRaises(ValueError):
+                        apply_files(root,receipt)
+                self.assertEqual(before,{name:(root/name).read_bytes() for name in before})
 
     def test_tampering_and_source_scope(self):
         s,h,p=self.fixture()
