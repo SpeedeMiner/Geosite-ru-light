@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -137,4 +138,70 @@ func lockedMaterializeCommand(args []string) error {
 		return err
 	}
 	return lockedMaterialize(c, liveCurlLimit, livePublicStatus)
+}
+
+// Use the validated lock inventory, not live environment overrides, for
+// parking audit and offline replay. Both share the resolver's payload path.
+func reviewedMaterializeConfig(lock map[string]any, report string) lockedMaterializeConfig {
+	c := lockedMaterializeConfig{Report: "geosite_RU_inputs.json", ReportJSON: report}
+	for _, v := range lock["sources"].([]any) {
+		row := v.(map[string]any)
+		c.Sources = append(c.Sources, lockedPayload{Name: lockString(row, "name"), Output: lockString(row, "output"), URL: lockString(row, "url"), Repository: lockString(row, "repository"), Revision: lockString(row, "revision"), SHA256: lockString(row, "sha256"), Size: lockInt(row, "size")})
+	}
+	return c
+}
+
+// Materialize into a workspace whose compiler tree is already present.
+// Checkout admission and archive replay intentionally do not fall back to
+// another backend, even when a snapshot is missing or corrupt.
+func materializeReviewedExisting(raw []byte, snapshot string) error {
+	if err := validateInputLock(bytes.NewReader(raw)); err != nil {
+		return err
+	}
+	lock, err := storeJSON(raw)
+	if err != nil {
+		return err
+	}
+	tree := lock["domain_list_community"].(map[string]any)
+	const localTree = "domain-list-community"
+	if snapshot == "" {
+		if err := verifyReviewedCheckout(localTree, lockString(tree, "revision")); err != nil {
+			return err
+		}
+	} else if err := verifyReviewedSnapshot(snapshot, raw); err != nil {
+		return err
+	}
+	digest, err := fingerprintDataTree(localTree)
+	if err != nil {
+		return snapshotError("", "archive_invalid", "invalid v2fly archive tree")
+	}
+	if digest != lockString(tree, "archive_tree_sha256") {
+		return snapshotError("", "checksum_mismatch", "v2fly data archive fingerprint mismatch")
+	}
+	var report bytes.Buffer
+	if err := json.Indent(&report, bytes.TrimSpace(raw), "", "  "); err != nil {
+		return err
+	}
+	report.WriteByte('\n')
+	c := reviewedMaterializeConfig(lock, report.String())
+	if snapshot != "" {
+		c.Snapshot = filepath.Join(snapshot, "inputs")
+	}
+	return lockedMaterialize(c, liveCurlLimit, livePublicStatus)
+}
+
+func materializeReviewedCommand(mode string, args []string) error {
+	if (mode == "materialize-checkout" && len(args) != 0) ||
+		(mode == "materialize-archive" && (len(args) != 1 || args[0] == "")) {
+		return fmt.Errorf("usage: geosite-delta reviewed-tree materialize-checkout | materialize-archive SNAPSHOT")
+	}
+	raw, err := os.ReadFile("data/geosite-inputs.lock.json")
+	if err != nil {
+		return err
+	}
+	var snapshot string
+	if len(args) == 1 {
+		snapshot = args[0]
+	}
+	return materializeReviewedExisting(raw, snapshot)
 }

@@ -72,8 +72,7 @@ def replay(root, snapshot, work):
 
     delta = str((work / "recovery-delta").resolve())
     run("go", "build", "-mod=readonly", "-o", delta, "./tools/geosite-delta")
-    run("python3", "tools/locked_geosite_inputs.py", "materialize-archive", str(snapshot),
-        GEOSITE_INPUT_DELTA=delta)
+    run(delta, "reviewed-tree", "materialize-archive", str(snapshot))
     run("go", "build", "-mod=readonly", "-o", "./recovery-filter", "./tools/ru-geosite-filter")
     run("bash", "tools/build_geosite_dat.sh", "./recovery-filter", GEOSITE_CATEGORY_DELTA=delta)
     (work / CHECK).write_text(f'{digest(work / DAT)}  {DAT}\n', encoding="ascii")

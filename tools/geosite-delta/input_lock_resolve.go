@@ -28,13 +28,11 @@ func resolveReviewed(c reviewedResolveConfig) error {
 	}
 	treeRow := lock["domain_list_community"].(map[string]any)
 	rows := map[string]map[string]any{}
-	material := lockedMaterializeConfig{Report: "geosite_RU_inputs.json", ReportJSON: c.ReportJSON}
 	for _, v := range lock["sources"].([]any) {
 		row := v.(map[string]any)
-		name := lockString(row, "name")
-		rows[name] = row
-		material.Sources = append(material.Sources, lockedPayload{Name: name, Output: lockString(row, "output"), URL: lockString(row, "url"), Repository: lockString(row, "repository"), Revision: lockString(row, "revision"), SHA256: lockString(row, "sha256"), Size: lockInt(row, "size")})
+		rows[lockString(row, "name")] = row
 	}
+	material := reviewedMaterializeConfig(lock, c.ReportJSON)
 	// Keep the original Python provenance bytes, but ensure they describe this lock.
 	report, err := storeJSON([]byte(c.ReportJSON))
 	if err != nil {

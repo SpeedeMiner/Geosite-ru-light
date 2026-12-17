@@ -112,6 +112,11 @@ def one(work,env,filter_bin,delta_bin,rolling,floor,sing,mihomo):
     if (work / "tools/geosite-delta/mrs.go").is_file():
         commands["mrs"] = [str(delta_bin), "mrs-build", "--dat", dat,
                            "--mihomo", str(mihomo), "--output-dir", "mrs"]
+    if (work / "tools/geosite-delta/attribution_cli.go").is_file() and 'attribution audit FILTER' in (work / "tools/geosite-delta/attribution_cli.go").read_text():
+        commands["attribution"] = [str(delta_bin), "attribution", "audit", str(filter_bin),
+                                   str(delta_bin), dat, "locked", "attribution.json"]
+    if (work / "tools/geosite-delta/category_graph.go").is_file():
+        env = dict(env, GEOSITE_CATEGORY_DELTA=str(delta_bin))
     times={stage:run(commands[stage],work,env,timeout=120 if stage=="attribution" else 60)
            for stage in STAGES}
     return times,manifest(work)

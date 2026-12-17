@@ -128,20 +128,15 @@ class ReplayIntegrationTests(unittest.TestCase):
                 f'"{module}/internal/ruunregistered")\n'
                 'func main() { fmt.Print(ruretired.Value + ":" + ruunregistered.Value) }\n')
             (root / "tools/geosite-delta/main.go").write_text(
-                'package main\nimport "fmt"\nfunc main() { fmt.Print("isolated delta") }\n')
-            (root / "tools/locked_geosite_inputs.py").write_text(
-                'from pathlib import Path\nimport os, sys, subprocess\n'
-                'assert sys.argv[1] == "materialize-archive"\n'
-                'assert os.environ["GOPROXY"] == os.environ["GOSUMDB"] == "off"\n'
-                'assert os.environ["GOTOOLCHAIN"] == "local"\n'
-                'assert os.environ["GOWORK"] == "off"\n'
-                'assert "OUTPUT_FILE" not in os.environ\n'
-                'assert Path(os.environ["GEOSITE_INPUT_DELTA"]) == Path.cwd()/"recovery-delta"\n'
-                'assert "GEOSITE_CATEGORY_DELTA" not in os.environ\n'
-                'assert subprocess.check_output([os.environ["GEOSITE_INPUT_DELTA"]]) == b"isolated delta"\n'
-                'assert "RU_APPROVED_MANIFEST" not in os.environ\n'
-                'assert Path("domain-list-community/data/fixture").read_text() == "locked tree"\n'
-                'Path("materialized").write_text((Path(sys.argv[2]) / "input").read_text())\n')
+                'package main\nimport ("fmt"; "os"; "path/filepath")\n'
+                'func main() { if len(os.Args)==1 { fmt.Print("isolated delta"); return }; '
+                'if len(os.Args)!=4 || os.Args[1]!="reviewed-tree" || os.Args[2]!="materialize-archive" { panic("wrong command") }; '
+                'for _, k := range []string{"OUTPUT_FILE", "RU_APPROVED_MANIFEST", "GEOSITE_INPUT_DELTA", "GEOSITE_CATEGORY_DELTA"} { if _, ok := os.LookupEnv(k); ok { panic(k) } }; '
+                'for _, k := range []string{"GOPROXY", "GOSUMDB", "GOWORK"} { if os.Getenv(k)!="off" { panic(k) } }; '
+                'if os.Getenv("GOTOOLCHAIN")!="local" { panic("toolchain") }; '
+                'tree, err := os.ReadFile("domain-list-community/data/fixture"); if err!=nil || string(tree)!="locked tree" { panic("tree") }; '
+                'b, err := os.ReadFile(filepath.Join(os.Args[3], "input")); if err!=nil { panic(err) }; '
+                'if err=os.WriteFile("materialized", b, 0644); err!=nil { panic(err) } }\n')
             (root / "tools/build_geosite_dat.sh").write_text(
                 'set -eu\n[[ "$GEOSITE_CATEGORY_DELTA" == "$PWD/recovery-delta" ]]\n'
                 '[[ $("$GEOSITE_CATEGORY_DELTA") == "isolated delta" ]]\n'

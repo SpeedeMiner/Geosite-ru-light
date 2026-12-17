@@ -41,8 +41,8 @@ jobs:
       - name: Materialize and verify locked sources
         run: |
           set -euo pipefail
-          GEOSITE_INPUT_DELTA="$RUNNER_TEMP/parking-delta" PYTHONPATH=tools python3 -c 'from locked_geosite_inputs import read_lock,verify_tree,materialize,offline_sources; from geosite_input_archive import verify_data_tree; from pathlib import Path; lock=read_lock(); verify_tree(lock); verify_data_tree(lock,Path("domain-list-community")); materialize(lock,offline_sources(lock))'
-          GEOSITE_CATEGORY_DELTA="$RUNNER_TEMP/parking-delta" CATEGORY_FILE=audit-selected.txt HYDRA_APPEND_FILE=audit-hydra.txt python3 tools/build_ru_category_manifest.py
+          "$RUNNER_TEMP/parking-delta" reviewed-tree materialize-checkout
+          "$RUNNER_TEMP/parking-delta" category-graph generate domain-list-community/data audit-selected.txt audit-hydra.txt
       - name: Fetch rolling DAT and immutable quarantine snapshot
         run: |
           set -euo pipefail
