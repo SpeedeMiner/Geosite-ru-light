@@ -11,6 +11,7 @@ on:
       - 'tools/audit_parking_followup.py'
       - 'tools/check_domain_registration.py'
       - 'tools/geosite-delta/registration_transport*.go'
+      - 'tools/geosite-delta/parking_audit*.go'
       - 'internal/ruretired/**'
 permissions:
   contents: read

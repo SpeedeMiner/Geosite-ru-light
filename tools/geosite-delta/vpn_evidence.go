@@ -506,6 +506,8 @@ func vpnEvidenceCommand(args []string) error {
 	switch args[0] {
 	case "parking":
 		return parkingFingerprintCommand(args[1:])
+	case "parking-audit":
+		return parkingAuditCommand(args[1:])
 	case "registration":
 		return registrationTransportCommand(args[1:])
 	case "classify", "canary":

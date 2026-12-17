@@ -72,6 +72,7 @@ class WorkflowConcurrencyTest(unittest.TestCase):
             "tools/audit_domain_parking.py", "tools/test_audit_domain_parking.py",
             "tools/audit_parking_followup.py", "internal/ruretired/**",
             "tools/check_domain_registration.py", "tools/geosite-delta/registration_transport*.go",
+            "tools/geosite-delta/parking_audit*.go",
         })
         self.assertIn("\n  workflow_dispatch:\n", parking)
         guard = ("if: (github.event_name == 'pull_request' && "

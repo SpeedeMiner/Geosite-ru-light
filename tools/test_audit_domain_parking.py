@@ -1,8 +1,6 @@
 import unittest
-import subprocess
 from unittest.mock import patch
-from types import SimpleNamespace
-from audit_domain_parking import (alias_candidate, allowed_url, page_signals, public,
+from audit_domain_parking import (alias_candidate, page_signals,
                                   recommendation, unicode_host, dns_parking_signals,
                                   source_candidate, source_rule_host, deprecated_icq_section, dns, probe)
 
@@ -68,117 +66,24 @@ class ParkingAuditTest(unittest.TestCase):
                                     "https://xn--90aifd0az.shop/", 200)
         self.assertEqual(status, "EXPIRED_SIGNAL")
 
-    @patch("audit_domain_parking.subprocess", wraps=subprocess)
-    def test_followup_ipv4_resolver_fallback(self, mocked):
-        mocked.TimeoutExpired = subprocess.TimeoutExpired
-        run = mocked.run
-        run.side_effect = [SimpleNamespace(stdout="", returncode=0),
-                           SimpleNamespace(stdout="example.com. 60 IN AAAA 2606:4700::1", returncode=0),
-                           SimpleNamespace(stdout="", returncode=0),
-                           SimpleNamespace(stdout="", returncode=0),
-                           SimpleNamespace(stdout="example.com. 60 IN A 1.1.1.1", returncode=0)]
-        ips, evidence = dns("example.com", retry_ipv4=True)
-        self.assertEqual(ips, ["1.1.1.1", "2606:4700::1"])
-        self.assertEqual(evidence[-1]["resolver"], "1.1.1.1")
-        self.assertIn("+tcp", run.call_args.args[0])
+    @patch("audit_domain_parking.audit_native")
+    def test_native_dns_adapter(self, native):
+        evidence = [{"type":"A", "exit":0, "output":"example.com. 60 IN A 1.1.1.1"}]
+        native.return_value = {"ips":["1.1.1.1"], "evidence":evidence}
+        self.assertEqual(dns("example.com", retry_ipv4=True), (["1.1.1.1"], evidence))
+        native.assert_called_once_with("dns", host="example.com", retry=True)
 
-    @patch("audit_domain_parking.subprocess", wraps=subprocess)
-    def test_failed_ns_retries_exact_type(self,mocked):
-        mocked.TimeoutExpired = subprocess.TimeoutExpired
-        run = mocked.run
-        host="xn--90aifd0az.shop"
-        run.side_effect=[
-            SimpleNamespace(stdout="",returncode=9),SimpleNamespace(stdout="",returncode=9),
-            SimpleNamespace(stdout="",returncode=9),SimpleNamespace(stdout="",returncode=9),
-            SimpleNamespace(stdout=host+". 60 IN A 1.1.1.1",returncode=0),
-            SimpleNamespace(stdout=";; status: NOERROR\n"+host+". 60 IN NS ns1.expired.reg.ru.\n"+host+". 60 IN NS ns2.expired.reg.ru.",returncode=0)]
-        ips,evidence=dns(host,retry_ipv4=True)
-        self.assertEqual(ips,["1.1.1.1"])
-        self.assertEqual(run.call_args.args[0][-1],"NS")
-        self.assertIn("registrar_parking_dns",{m["id"] for m in dns_parking_signals(ips,evidence,host=host)})
-        self.assertEqual(dns_parking_signals(ips,evidence,host="other.example.net"),[])
-
-    @patch("audit_domain_parking.subprocess", wraps=subprocess)
-    def test_reviewed_expiry_dns_https_fallback(self, mocked):
-        mocked.TimeoutExpired = subprocess.TimeoutExpired
-        run = mocked.run
-        import json
-        host="xn--90aifd0az.shop"
-        failure=SimpleNamespace(stdout="",returncode=9)
-        def response(kind, records):
-            return SimpleNamespace(returncode=0,stdout=json.dumps({"Status":0,"TC":False,
-                "Question":[{"name":host+".","type":kind}],"Answer":records})+"\n200")
-        def record(owner,kind,value):
-            return {"name":owner,"type":kind,"data":value,"TTL":120}
-        run.side_effect=[failure]*8+[
-            SimpleNamespace(stdout="{}\n302",returncode=0),
-            response(1,[record(host+".",1,"8.8.8.8"),record("unrelated.example.net.",1,"1.1.1.1")]),
-            response(2,[record(host+".",2,"ns1.expired.reg.ru."),record(host+".",2,"ns2.expired.reg.ru.")])]
-        ips,rows=dns(host,retry_ipv4=True)
-        self.assertEqual(ips,["8.8.8.8"])
-        self.assertEqual([r["transport"] for r in rows[-3:]],["https"]*3)
-        self.assertEqual(rows[-3]["exit"],9)
-        self.assertIn("registrar_parking_dns",{m["id"] for m in dns_parking_signals(ips,rows,host=host)})
-        for call in run.call_args_list[-3:]:
-            args=call.args[0]
-            self.assertIn("--resolve",args)
-            self.assertIn("--noproxy",args)
-            self.assertNotIn("-k",args)
-            self.assertNotIn("--location",args)
-
-    def test_doh_requires_exact_question_public_and_untruncated(self):
-        from audit_domain_parking import doh_answer
-        import copy,json
-        host="xn--90aifd0az.shop"
-        base={"Status":0,"TC":False,"Question":[{"name":host+".","type":1}],
-              "Answer":[{"name":host+".","type":1,"data":"8.8.8.8","TTL":120}]}
-        def parse(row):
-            return doh_answer(json.dumps(row),host,"A")
-        self.assertIn(host+". 120 IN A 8.8.8.8",parse(base))
-        for change in ({"Status":2},{"TC":True},{"Question":[{"name":"other.example.net.","type":1}]},
-                       {"Answer":[dict(base["Answer"][0],data="127.0.0.1")]},
-                       {"Answer":[dict(base["Answer"][0],TTL=-1)]}):
-            with self.subTest(change=change), self.assertRaises(ValueError):
-                parse(dict(base,**change))
-        self.assertEqual(parse(dict(base,Status=3,Answer=[])),";; status: NXDOMAIN\n")
-        self.assertEqual(parse(dict(base,Answer=[dict(base["Answer"][0],name="other.example.net.")])),";; status: NOERROR\n")
-        alias=copy.deepcopy(base)
-        alias["Answer"]=[dict(base["Answer"][0],name="alias.example.net."),
-                         dict(base["Answer"][0],type=5,data="alias.example.net.")]
-        self.assertIn("alias.example.net. 120 IN A 8.8.8.8",parse(alias))
-
-    @patch("audit_domain_parking.subprocess", wraps=subprocess)
-    def test_doh_does_not_override_negative_or_expand_scope(self,mocked):
-        mocked.TimeoutExpired = subprocess.TimeoutExpired
-        run = mocked.run
-        failure=SimpleNamespace(stdout="",returncode=9)
-        negative=SimpleNamespace(stdout=";; status: NXDOMAIN\n",returncode=0)
-        run.side_effect=[negative]*4+[negative]*2
-        self.assertEqual(dns("xn--90aifd0az.shop",retry_ipv4=True)[0],[])
-        self.assertEqual(run.call_count,6)
-        run.reset_mock();run.side_effect=[failure]*8
-        self.assertEqual(dns("not-reviewed.example.net",retry_ipv4=True)[0],[])
-        self.assertEqual(run.call_count,8)
-
-    @patch("audit_domain_parking.get_one")
-    @patch("audit_domain_parking.dns")
-    def test_http_evidence_separate_and_no_redirect(self, resolve, fetch):
-        resolve.return_value = (["1.1.1.1"], [])
-        fetch.return_value = ({"url": "http://example.com/", "http": 200, "curl_exit": 0,
-                               "headers": {}}, "Срок регистрации домена истёк".encode())
-        row = probe("example.com", diagnostic_http=True, retry_ipv4=True)
-        self.assertEqual(row["status"], "EXPIRED_SIGNAL")
-        self.assertTrue(row["diagnostic_only"])
-        self.assertFalse(row["authenticated_transport"])
-        fetch.return_value = ({"url": "http://example.com/", "http": 302, "curl_exit": 0,
-                               "headers": {"location": "http://other.example/"}}, b"")
-        fetch.reset_mock()
-        row = probe("example.com", diagnostic_http=True)
-        self.assertEqual(row["status"], "HTTP_REDIRECT")
-        fetch.assert_called_once()
-        self.assertEqual(allowed_url("http://example.com/", scheme="http"), "example.com")
-        with self.assertRaises(ValueError):
-            allowed_url("http://example.com/")
+    @patch("audit_domain_parking.audit_native")
+    def test_native_probe_and_followup_adapters(self, native):
+        from audit_parking_followup import examine
+        host = "xn--90aifd0az.shop"
+        native.return_value = {"domain":host, "status":"EXPIRED_SIGNAL", "confirmed_parked":False}
+        previous = {"domain":host, "status":"TLS_ERROR"}
+        self.assertEqual(probe(host, retry_ipv4=True, diagnostic_http=True, previous_https=previous), native.return_value)
+        native.assert_called_once_with("probe", host=host, retry=True, diagnostic=True, previous=previous)
+        with patch("audit_parking_followup.audit_native", return_value=native.return_value) as followup:
+            self.assertEqual(examine(host), native.return_value)
+            followup.assert_called_once_with("examine", host=host)
 
     def test_same_pass_dns_reuse_is_bounded_and_diagnostic_only(self):
         from audit_domain_parking import diagnostic_dns_reuse
@@ -198,17 +103,6 @@ class ParkingAuditTest(unittest.TestCase):
             self.assertEqual(diagnostic_dns_reuse(host,old,failure,now=now)[0],[])
         old=deepcopy(previous);old["hops"][0]["dns"][0]["output"]=old["hops"][0]["dns"][0]["output"].replace("1.1.1.1","127.0.0.1")
         self.assertEqual(diagnostic_dns_reuse(host,old,failure,now=now)[0],[])
-        with patch("audit_domain_parking.dns",return_value=([],failure)),patch("audit_domain_parking.get_one") as fetch:
-            fetch.return_value=(dict(url="http://"+host+"/",http=200,curl_exit=0,headers={}),"Срок регистрации домена истёк".encode())
-            result=probe(host,retry_ipv4=True,diagnostic_http=True,previous_https=previous)
-            self.assertEqual(result["status"],"EXPIRED_SIGNAL")
-            self.assertFalse(result["confirmed_parked"])
-            self.assertIn("reused_same_pass_dns",result)
-            fetch.reset_mock()
-            result=probe(host,retry_ipv4=True,previous_https=previous)
-            self.assertEqual(result["status"],"DNS_UNCONFIRMED")
-            fetch.assert_not_called()
-
     def test_authoritative_expiry_fallback_is_narrow_and_fail_closed(self):
         from audit_parking_followup import expiry_review
         import copy
@@ -277,16 +171,6 @@ class ParkingAuditTest(unittest.TestCase):
             {"output": "foo.site. 900 IN NS ns1.expired.reg.ru."}])
         self.assertEqual({m["id"] for m in signals}, {"known_parking_ip", "registrar_parking_dns"})
         self.assertEqual(dns_parking_signals(["1.1.1.1"], []), [])
-
-    def test_network_boundary(self):
-        for url in ("http://example.com", "https://localhost", "https://test.ru",
-                    "https://user@example.com", "https://example.com:8443"):
-            with self.assertRaises(ValueError):
-                allowed_url(url)
-        self.assertFalse(public("127.0.0.1"))
-        self.assertFalse(public("169.254.169.254"))
-        self.assertFalse(public("::ffff:127.0.0.1"))
-        self.assertTrue(public("1.1.1.1"))
 
     def test_default_hosting_never_confirmed(self):
         from parking_fingerprints import confirmed_parked
