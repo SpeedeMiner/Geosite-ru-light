@@ -231,16 +231,6 @@ jobs:
           if [[ "$AUTOPROMOTION_MODE" == apply ]]; then echo "AUTOPROMOTION configured=apply"; else echo "AUTOPROMOTION configured=dry-run"; fi
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then echo "AUTOPROMOTION effective=dry-run (PR has no write lane)"; fi
 
-      - name: Verify additions to numbered recovery registry
-        if: github.event_name == 'pull_request'
-        run: |
-          set -euo pipefail
-          git rev-parse --verify HEAD^2 >/dev/null
-          base="$(mktemp)"
-          trap 'rm -f "$base"' EXIT
-          git show HEAD^1:data/geosite-recovery-releases.json > "$base"
-          python3 tools/verify_recovery_registry_update.py "$base"
-
       # ------------------------------------------------------------
       # 3. Setup Go according to current domain-list-community
       # ------------------------------------------------------------
@@ -252,6 +242,16 @@ jobs:
 
       - name: Compile shared GeoSite delta tool
         run: go build -mod=readonly -o /tmp/geosite-delta ./tools/geosite-delta
+
+      - name: Verify additions to numbered recovery registry
+        if: github.event_name == 'pull_request'
+        run: |
+          set -euo pipefail
+          git rev-parse --verify HEAD^2 >/dev/null
+          base="$(mktemp)"
+          trap 'rm -f "$base"' EXIT
+          git show HEAD^1:data/geosite-recovery-releases.json > "$base"
+          /tmp/geosite-delta numbered-recovery registry "$base" data/geosite-recovery-releases.json
 
       - name: Read reviewed source revisions
         id: input_lock
@@ -494,13 +494,13 @@ jobs:
             tools/ru-geosite-filter/ tools/build_geosite_dat.sh \
             tools/build_ru_category_manifest.py tools/geosite-delta/category_graph.go tools/fetch_geosite_sources.py tools/geosite-delta/source_fetch*.go tools/geosite-delta/source_inventory.go \
             tools/locked_geosite_inputs.py tools/geosite_input_archive.py tools/geosite-delta/locked_materialize*.go tools/geosite-delta/input_lock*.go tools/geosite-delta/fingerprint*.go \
-            tools/stage_geosite_rollback.py tools/verify_numbered_geosite_recovery.py \
+            tools/stage_geosite_rollback.py tools/verify_numbered_geosite_recovery.py tools/geosite-delta/numbered_recovery*.go \
             tools/test_verify_numbered_geosite_recovery.py tools/test_geosite_recovery.py; then
             echo "No recovery-relevant changes; offline replay not needed."
           else
             result=$?
             test "$result" -eq 1
-            python3 tools/verify_numbered_geosite_recovery.py replay-current
+            GEOSITE_INPUT_DELTA=/tmp/geosite-delta python3 tools/verify_numbered_geosite_recovery.py replay-current
           fi
 
       # ------------------------------------------------------------
@@ -724,7 +724,7 @@ jobs:
         run: |
           set -euo pipefail
           receipt=geosite_numbered_recovery.json
-          python3 tools/verify_numbered_geosite_recovery.py check \
+          GEOSITE_INPUT_DELTA=/tmp/geosite-delta python3 tools/verify_numbered_geosite_recovery.py check \
             "$NUMBERED_RELEASE" "$NUMBERED_DAT_SHA" "$NUMBERED_RECOVERY_BASELINE" "$receipt"
           if [ -f "$receipt" ]; then
             echo "receipt_sha=$(sha256sum "$receipt" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"

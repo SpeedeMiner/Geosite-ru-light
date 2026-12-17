@@ -3,7 +3,6 @@ import argparse
 import json
 import os
 from pathlib import Path
-import re
 import shutil
 import subprocess
 import tempfile
@@ -12,10 +11,8 @@ import zipfile
 from fetch_geosite_sources import digest
 from geosite_input_archive import create, restore
 from locked_geosite_inputs import LOCK, require
-from stage_geosite_rollback import CHECK, DAT, NAMES, read_release, stage_release
+from stage_geosite_rollback import CHECK, DAT, NAMES, REGISTRY, numbered_cli, stage_release
 
-TAG = r"v[0-9]+\.[0-9]+(?:\.[0-9]+)?"
-SHA = r"[0-9a-f]{64}"
 RECEIPT = "geosite_numbered_recovery.json"
 # Use the same checked-in defaults as a normal local build. CI's build job
 # sets absolute paths and filenames referring to the *original* workspace.
@@ -32,26 +29,11 @@ BUILD_ENV = {
 
 
 def selection(tag, sha, previous):
-    require(re.fullmatch(TAG, tag) and re.fullmatch(TAG, previous) and tag != previous,
-            "select distinct numbered release and recovery baseline tags")
-    # Treat vX.Y as vX.Y.0 for version ordering.
-    def version(text):
-        parts = [int(p) for p in text[1:].split(".")]
-        return tuple(parts + [0] * (3 - len(parts)))
-    require(version(previous) < version(tag), "recovery baseline must precede candidate tag")
-    require(re.fullmatch(SHA, sha), "invalid approved numbered DAT SHA-256")
+    numbered_cli("selection", tag, sha, previous)
 
 
 def asset_pins(folder):
-    pins = {}
-    for name in NAMES:
-        path = folder / name
-        require(path.is_file() and not path.is_symlink() and path.stat().st_size > 0,
-                f"missing or invalid recovery asset: {name}")
-        pins[name] = {"size": path.stat().st_size, "sha256": digest(path)}
-    expected = f'{pins[DAT]["sha256"]}  {DAT}\n'.encode("ascii")
-    require((folder / CHECK).read_bytes() == expected, "recovery DAT checksum is not canonical")
-    return pins
+    return json.loads(numbered_cli("pins", folder))
 
 
 def replay(root, snapshot, work):
@@ -199,18 +181,8 @@ def check(tag, sha, previous, report, previous_files=None):
 
 
 def verify_receipt(tag, sha, previous, bundle, expected_receipt_sha, receipt_path):
-    selection(tag, sha, previous)
-    require(re.fullmatch(SHA, expected_receipt_sha) and digest(receipt_path) == expected_receipt_sha,
-            "numbered recovery receipt missing or digest mismatch")
-    row = json.loads(receipt_path.read_text())
-    pins = asset_pins(bundle)
-    require(row["schema"] == 1 and row["tag"] == tag and row["baseline_tag"] == previous and
-            row["candidate_assets"] == pins and pins[DAT]["sha256"] == sha,
-            "numbered recovery receipt does not match approved bundle")
-    baseline = read_release(previous)
-    require(row["baseline_commit"] == baseline["commit"] and row["baseline_assets"] == baseline["assets"]
-            and row["inputs_lock_sha256"] == digest(LOCK) and re.fullmatch(SHA, row["input_archive_sha256"]),
-            "numbered recovery receipt does not match reviewed inputs or rollback baseline")
+    numbered_cli("verify-receipt", tag, sha, previous, bundle, expected_receipt_sha,
+                 receipt_path, REGISTRY, LOCK)
 
 
 def main():

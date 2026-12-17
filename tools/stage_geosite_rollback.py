@@ -1,15 +1,10 @@
-"""Stage a reviewed numbered GeoSite Light release without rebuilding or publishing."""
+"""Compatibility API and CLI for native numbered release staging."""
 import argparse
 import json
-import os
 from pathlib import Path
-import re
-import shutil
 import subprocess
-import tempfile
 
-from fetch_geosite_sources import curl, digest
-from locked_geosite_inputs import require
+from locked_geosite_inputs import locked_cli, require
 
 REGISTRY = Path("data/geosite-recovery-releases.json")
 REPO = "SpeedeMiner/Geosite-ru-light"
@@ -19,44 +14,20 @@ NAMES = (DAT, CHECK, "geosite_RU_categories.txt",
          "geosite_RU_hydra_appended_categories.txt", "geosite_RU_new_sources.txt")
 
 
+def numbered_cli(*args):
+    result = subprocess.run([locked_cli()[1], "numbered-recovery", *args],
+                            text=True, capture_output=True)
+    require(result.returncode == 0, result.stderr.strip())
+    return result.stdout
+
+
 def read_release(tag, registry=REGISTRY):
-    require(re.fullmatch(r"v[0-9]+\.[0-9]+(?:\.[0-9]+)?", tag), "numbered release tag required")
-    spec = json.loads(registry.read_text())
-    require(spec["schema"] == 1 and spec["repository"] == REPO, "invalid recovery registry")
-    require(tag in spec["releases"], f"{tag} is not in the reviewed recovery registry")
-    row = spec["releases"][tag]
-    require(re.fullmatch(r"[0-9a-f]{40}", row["commit"]), "invalid source commit")
-    require(set(row["assets"]) == set(NAMES), "incomplete recovery asset set")
-    for name, asset in row["assets"].items():
-        require(type(asset["size"]) is int and 0 < asset["size"] <= 16 * 1024 * 1024
-                and re.fullmatch(r"[0-9a-f]{64}", asset["sha256"]), f"invalid asset pin: {name}")
-    return row
+    return json.loads(numbered_cli("read", tag, registry))
 
 
-def stage_release(tag, destination, source=None, registry=REGISTRY, download=curl):
-    require(not os.path.lexists(destination), "destination already exists")
-    row = read_release(tag, registry)
-    with tempfile.TemporaryDirectory(prefix=".geosite-rollback-", dir=destination.parent) as tmp:
-        stage = Path(tmp) / "verified"
-        stage.mkdir()
-        for name in NAMES:
-            pin = row["assets"][name]
-            output = stage / name
-            if source is None:
-                download(f"https://github.com/{REPO}/releases/download/{tag}/{name}",
-                         output, max_size=pin["size"])
-            else:
-                item = source / name
-                require(item.is_file() and not item.is_symlink() and
-                        item.stat().st_size == pin["size"], f"local asset size or type mismatch: {name}")
-                shutil.copyfile(item, output)
-            require(output.stat().st_size == pin["size"] and digest(output) == pin["sha256"],
-                    f"asset size or SHA-256 mismatch: {name}")
-        require((stage / CHECK).read_bytes() == f'{row["assets"][DAT]["sha256"]}  {DAT}\n'.encode(),
-                "DAT checksum file is inconsistent")
-        require(not os.path.lexists(destination), "destination already exists")
-        stage.rename(destination)
-    return row
+def stage_release(tag, destination, source=None, registry=REGISTRY):
+    return json.loads(numbered_cli("stage", tag, destination,
+                                   source if source is not None else "", registry))
 
 
 def main():
@@ -70,7 +41,7 @@ def main():
         row = stage_release(args.tag, args.destination, args.from_directory)
         print(f'{args.tag} ({row["commit"]}) staged at {args.destination}; '
               f'{DAT} SHA-256 {row["assets"][DAT]["sha256"]}')
-    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
         parser.exit(1, f"GeoSite rollback staging: {error}\n")
 
 

@@ -27,11 +27,12 @@ class NumberedRecoveryTests(unittest.TestCase):
             Path(name).write_bytes(content)
         recovery.LOCK.parent.mkdir()
         recovery.LOCK.write_text("reviewed lock fixture\n")
-        self.baseline = {"commit": "a" * 40, "assets": {"asset": {"size": 1, "sha256": "b" * 64}}}
+        self.baseline = {"commit": "a" * 40, "assets": recovery.asset_pins(self.root)}
+        recovery.REGISTRY.write_text(json.dumps({"schema": 1, "repository": "SpeedeMiner/Geosite-ru-light",
+                                                 "releases": {"v11.6": self.baseline}}))
         self.archive = self.patch("create", side_effect=lambda inputs, tree, archive: archive.write_bytes(b"ZIP"))
         self.restore = self.patch("restore")
         self.stage = self.patch("stage_release", return_value=self.baseline)
-        self.patch("read_release", return_value=self.baseline)
         self.replay = self.patch("replay", side_effect=self.fixture_replay)
 
     def patch(self, name, **kwargs):

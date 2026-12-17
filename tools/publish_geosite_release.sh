@@ -44,7 +44,7 @@ if [[ "$GITHUB_EVENT_NAME" != schedule && "${GEOSITE_ROLLING_ONLY:-false}" != tr
   if [[ "$CANDIDATE_SHA" == "$NUMBERED_DAT_SHA" ]]; then
     (
       cd "$root"
-      python3 tools/verify_numbered_geosite_recovery.py verify-receipt \
+      "$tmp/geosite-delta" numbered-recovery verify-receipt \
         "$NUMBERED_RELEASE" "$NUMBERED_DAT_SHA" "${NUMBERED_RECOVERY_BASELINE:-}" "$bundle" "${RECOVERY_SHA:-}"
     )
   fi

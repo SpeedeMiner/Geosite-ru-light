@@ -12,7 +12,6 @@ import warnings
 import zipfile
 
 import geosite_input_archive as archive
-import stage_geosite_rollback as rollback
 
 
 def empty_store(store):
@@ -477,73 +476,6 @@ class ArchiveTests(unittest.TestCase):
         self.assertEqual(source.output.read_bytes(), b"old live bytes")
         self.assertIn("fixture\t2\tfallback\t" + checksum, Path("geosite_RU_source_fetch.tsv").read_text())
         self.assertIn("all_tier2_fresh=false", Path("output").read_text())
-
-
-class RollbackTests(unittest.TestCase):
-    def setUp(self):
-        temp = TemporaryDirectory()
-        self.addCleanup(temp.cleanup)
-        self.root = Path(temp.name)
-        self.src = self.root / "files"
-        self.src.mkdir()
-        self.dest = self.root / "restored"
-        self.dat = b"GeoSite fixture"
-        check = f'{pin(self.dat)["sha256"]}  {rollback.DAT}\n'.encode()
-        self.content = {n: b"text fixture" for n in rollback.NAMES}
-        self.content.update({rollback.DAT: self.dat, rollback.CHECK: check})
-        for name, content in self.content.items():
-            (self.src / name).write_bytes(content)
-        self.registry = self.root / "registry.json"
-        self.release = {"commit": "a" * 40, "assets": {n: pin(c) for n, c in self.content.items()}}
-        self.write_registry()
-
-    def write_registry(self):
-        self.registry.write_text(json.dumps({"schema": 1, "repository": rollback.REPO,
-                                             "releases": {"v1.2": self.release}}))
-
-    def stage(self, tag="v1.2", source=True, download=None):
-        def no_network(*args, **kwargs):
-            self.fail("offline stage attempted network access")
-        return rollback.stage_release(tag, self.dest, self.src if source else None, self.registry,
-                                      download or no_network)
-
-    def test_stages_offline_and_preserves_existing_output(self):
-        self.assertEqual(self.stage(), self.release)
-        self.assertEqual({p.name: p.read_bytes() for p in self.dest.iterdir()}, self.content)
-        with self.assertRaisesRegex(ValueError, "already exists"):
-            self.stage()
-
-    def test_accepts_only_registered_numbered_urls_and_caps_download(self):
-        def download(url, dest, *, max_size):
-            self.assertEqual(url, f"https://github.com/{rollback.REPO}/releases/download/v1.2/{dest.name}")
-            self.assertEqual(max_size, len(self.content[dest.name]))
-            dest.write_bytes(self.content[dest.name])
-        self.stage(source=False, download=download)
-
-    def test_rejects_rolling_tag_and_unknown_numbered_tag(self):
-        for tag, reason in [("latest-optimized", "numbered"), ("v0.1", "not in")]:
-            with self.assertRaisesRegex(ValueError, reason):
-                self.stage(tag)
-        self.assertFalse(self.dest.exists())
-
-    def test_rejects_tamper_or_partial_assets_without_publishing_output(self):
-        (self.src / rollback.NAMES[-1]).unlink()
-        with self.assertRaisesRegex(ValueError, "local asset"):
-            self.stage()
-        self.assertFalse(self.dest.exists())
-        (self.src / rollback.DAT).write_bytes(b"x" * len(self.dat))
-        with self.assertRaisesRegex(ValueError, "SHA-256"):
-            self.stage()
-        self.assertFalse(self.dest.exists())
-
-    def test_rejects_inconsistent_sidecar_even_if_it_matches_its_pin(self):
-        bogus = b"0" * 64 + b"  geosite_RU.dat\n"
-        (self.src / rollback.CHECK).write_bytes(bogus)
-        self.release["assets"][rollback.CHECK] = pin(bogus)
-        self.write_registry()
-        with self.assertRaisesRegex(ValueError, "inconsistent"):
-            self.stage()
-        self.assertFalse(self.dest.exists())
 
 
 if __name__ == "__main__":
