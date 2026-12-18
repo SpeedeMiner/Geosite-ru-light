@@ -1,6 +1,7 @@
 """P1.1.2 parking evidence and shadow readiness, never rule authorization."""
 from hashlib import sha256
 from functools import lru_cache
+from urllib.parse import urlsplit
 import json
 import re
 from parking_fingerprints import REGISTRY_PATH, confirmed_parked, hop_signals
