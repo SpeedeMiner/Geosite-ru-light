@@ -1,13 +1,5 @@
 package main
 
-import (
-	"bytes"
-	"encoding/json"
-	"fmt"
-	"io"
-	"os"
-)
-
 // Receipt retention is diagnostic. Promotion and retirement still require
 // independent proof validation in the caller.
 type vpnReceiptRequest struct {
@@ -78,22 +70,4 @@ func vpnReceiptPatch(r vpnReceiptRequest) vpnAdmissionRow {
 		out["failure_receipts"] = appendReceipt(old, limit)
 	}
 	return out
-}
-
-func vpnReceiptsCommand(raw []byte) error {
-	var requests []vpnReceiptRequest
-	d := json.NewDecoder(bytes.NewReader(raw))
-	d.UseNumber()
-	d.DisallowUnknownFields()
-	if err := d.Decode(&requests); err != nil || d.Decode(new(any)) != io.EOF || requests == nil || len(requests) > 512 {
-		return fmt.Errorf("invalid VPN receipt batch")
-	}
-	result := make([]vpnAdmissionRow, 0, len(requests))
-	for _, r := range requests {
-		if r.Cycle == nil || r.Good < 0 || r.Bad < 0 {
-			return fmt.Errorf("invalid VPN receipt")
-		}
-		result = append(result, vpnReceiptPatch(r))
-	}
-	return json.NewEncoder(os.Stdout).Encode(result)
 }

@@ -1,5 +1,4 @@
 """Bounded monitoring of published exact rules, including restored names."""
-from datetime import date,timedelta
 from weekly_vpn_plan import valid_host,compacted
 
 COHORT="published_parking"
@@ -11,41 +10,31 @@ def historical_row(state,host,oid):
         return row
     return state.get("retirement_archive",{}).get(oid,{})
 
-def archive_restored(state,host,registry,day):
+def archive_monitor_generation(state,host,registry,day):
+    """Archive a completed generation before admitting a new monitor row."""
+    import json
+    from discovery_cursor_artifact import native
     row=state["domains"].get(host,{})
     oid=row.get("retirement_operation_id")
-    if not oid or row.get("quarantine_status")!="excluded":
+    status=row.get("quarantine_status")
+    archive_key="retirement_archive" if status=="excluded" else "promotion_archive"
+    key=oid if status=="excluded" else host
+    request=dict(host=host,row=row,entry=registry["domains"].get(host,{}),
+                 applied=state.get("recovery_applied",{}).get(oid,{}),day=day,
+                 exists=key in state.get(archive_key,{}))
+    if status=="promoted":
+        from domain_verification_state import utc_time
+        try:
+            request["row"]={**row,"applied_at":utc_time(row["applied_at"]).isoformat()}
+        except (KeyError,TypeError,ValueError,AttributeError):
+            pass
+    action=json.loads(native("vpn-effective-plan","state-monitor-archive",
+                            raw=json.dumps(request,allow_nan=False).encode()))
+    if not action:
         return False
-    entry=registry["domains"].get(host,{})
-    applied=state.get("recovery_applied",{}).get(oid,{})
-    if (entry.get("status")!="restored" or entry.get("operation_id")!=oid
-            or applied.get("host")!=host or applied.get("recovery_event")!=entry["history"][0]
-            or date.fromisoformat(day)<=date.fromisoformat(entry["history"][0]["restored_on"])):
-        return False
-    archive=state.setdefault("retirement_archive",{})
-    if oid in archive:
-        raise ValueError("duplicate archived retirement")
-    archive[oid]=row
-    del state["domains"][host]
-    return True
-
-def promotion_due(row,day):
-    from domain_verification_state import OID,utc_time
-    try:
-        return (row.get("quarantine_status")=="promoted" and row.get("rule_type")=="full:"
-                and OID.fullmatch(row["applied_commit"]) is not None
-                and date.fromisoformat(day)>=utc_time(row["applied_at"]).date()+timedelta(days=1))
-    except (KeyError,TypeError,ValueError,AttributeError):
-        return False
-
-def archive_promoted(state,host,day):
-    row=state["domains"].get(host,{})
-    if not promotion_due(row,day):
-        return False
-    archive=state.setdefault("promotion_archive",{})
-    if host in archive:
-        raise ValueError("duplicate archived promotion")
-    archive[host]=row
+    if action not in ("retirement","promotion") or (action=="retirement") != (status=="excluded"):
+        raise ValueError("invalid monitor archive result")
+    state.setdefault(archive_key,{})[key]=row
     del state["domains"][host]
     return True
 

@@ -76,45 +76,36 @@ def validate_state(state):
             raise ValueError("applied recovery event mismatch")
 
 def record(state,registry,report,r,*,seeds,traffic):
-    from domain_verification_state import utc_time,SHA,OID
-    from weekly_vpn_evidence_contract import VERSION
-    h=r["host"];day=report.get("cycle_key")
-    entry=registry["domains"].get(h,{})
-    if (report.get("event")!="schedule" or not day or report.get("evidence_contract")!=VERSION
-            or not SHA.fullmatch(str(report.get("plan_sha256",""))) or not OID.fullmatch(str(report.get("source_sha","")))
-            or not eligible_entry(h,entry,state) or r.get("retirement_operation_id")!=entry.get("operation_id")
-            or r.get("rule_type")!="full" or r.get("published_rule") is not False or r.get("utls_complete") is not True):
-        raise ValueError("unbound recovery target")
-    prior=state.get("recovery_observations",{}).get(h,{})
-    if prior and prior.get("last_cycle")==day:
-        # The effective plan must not select a previously credited recovery
-        # row on the same UTC day; do not count replays or reruns.
-        return False
-    due=prior.get("next_check_on") or entry["next_review_on"]
-    checked=utc_time(r["last_checked_at"])
-    if date.fromisoformat(day)<date.fromisoformat(due) or checked.date()!=date.fromisoformat(day):
-        raise ValueError("recovery observation outside due cycle")
-    values=set(r.get("asn_verdicts",{}).values())
-    if DEGRADED in values:
-        return False
-    run=str(report["source_run"])
-    c=dict(cycle_key=day,checked_at=checked.isoformat(),run_id=run,source_sha=report["source_sha"],
-           verdict=r.get("verdict"),asns=r.get("cycle_evidence",{}),reasons=r.get("direct_reasons",[]),
-           research=r.get("research"),core_snapshot=r.get("core_snapshot"))
-    from domain_verification_state import _receipt_ips
+    # The caller supplies the validated registry and independently classified
+    # public addresses. Native code checks binding, due date and proof.
+    from domain_verification_state import _receipt_ips,utc_time
     from discovery_cursor_artifact import native
     import json
-    eligible=(len(values)==1 and values<=RECOVERY_SUCCESS and not r.get("contradictory")
-              and set(c["asns"])==set(r.get("asn_verdicts",{})))
-    old=prior.get("receipts",[])
-    request=dict(host=h,day=day,run=run,operation_id=entry["operation_id"],
-                 cycle=c,previous={"receipts":old},eligible=eligible,
-                 public_ips=sorted(_receipt_ips(old+[c])),
+    h=r["host"]
+    entry=registry["domains"].get(h,{})
+    old=state["domains"].get(h,{})
+    prior=state.get("recovery_observations",{}).get(h,{})
+    request=dict(host=h,report={k:report.get(k) for k in
+                 ("event","cycle_key","evidence_contract","plan_sha256","source_sha")},
+                 row={k:r.get(k) for k in ("retirement_operation_id","rule_type","published_rule",
+                      "utls_complete","last_checked_at","asn_verdicts","cycle_evidence","verdict",
+                      "direct_reasons","research","core_snapshot","contradictory")},
+                 entry={k:entry.get(k) for k in ("status","rule","operation_id","next_review_on")},
+                 domain={k:old.get(k) for k in ("quarantine_status","parking_shadow_only","retirement_operation_id")},
+                 prior=prior,applied=entry.get("operation_id") in state.get("recovery_applied",{}),
+                 public_ips=sorted(_receipt_ips(prior.get("receipts",[])+[{"asns":r.get("cycle_evidence",{})}])),
                  seeds=sorted(seeds or set()),traffic=sorted(traffic or {}))
-    patch=json.loads(native("vpn-effective-plan","state-recovery",
+    request["report"]["source_run"]=str(report.get("source_run"))
+    try:
+        request["row"]["last_checked_at"]=utc_time(r["last_checked_at"]).isoformat()
+    except (KeyError,TypeError,ValueError,AttributeError):
+        pass  # The native due check rejects invalid timestamps when needed.
+    patch=json.loads(native("vpn-effective-plan","state-recovery-record",
                             raw=json.dumps(request,allow_nan=False).encode()))
+    if patch is None:
+        return False
     fields={"operation_id","status","last_cycle","last_run_id","next_check_on","receipts"}
-    if not isinstance(patch,dict) or set(patch)!=fields or patch["operation_id"]!=entry["operation_id"]:
+    if not isinstance(patch,dict) or set(patch)!=fields or patch["operation_id"]!=entry.get("operation_id"):
         raise ValueError("invalid native recovery patch")
     state.setdefault("recovery_observations",{})[h]=patch
     return True
