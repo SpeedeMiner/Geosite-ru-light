@@ -1,19 +1,14 @@
 """P1.1.2 parking evidence and shadow readiness, never rule authorization."""
-from datetime import date, datetime, timedelta, timezone
 from hashlib import sha256
 from urllib.parse import urlsplit
 from ipaddress import ip_address
 import re
-from parking_fingerprints import REGISTRY_PATH, confirmed_parked, hop_signals, entries
+from parking_fingerprints import REGISTRY_PATH, confirmed_parked, hop_signals
 from weekly_vpn_classify import classify, valid_tls_trust
 
 REGISTRY_SHA=sha256(REGISTRY_PATH.read_bytes()).hexdigest()
 CATEGORIES={"dns_ns","dns_cname","tls_cert","html_content"}
 WEAK={"default_hosting","lander_script","shutdown_ru","icq_shutdown","lander_path"}
-FINGERPRINTS={item["id"]:(category,strength) for category in CATEGORIES
-              for strength in ("strong","supporting") for item in entries(category,strength)
-              if item["id"] not in WEAK}
-SHA=re.compile(r"[0-9a-f]{64}")
 STATES={"parking_quarantine","ready_for_parked_exclusion"}
 
 def observation(obs):
@@ -44,69 +39,22 @@ def observation(obs):
                 strong_page=any(s["category"]=="html_content" and s["strength"]=="strong" for s in signals),
                 fingerprints=sorted({s["id"] for s in signals}))
 
-def utc(s):
-    t=datetime.fromisoformat(s.replace("Z","+00:00"))
-    if t.tzinfo is None:
-        raise ValueError("missing timezone")
-    return t.astimezone(timezone.utc)
+def _proof(rs, verify, *, current=True, row=None):
+    from domain_verification_state import typed_receipts
+    return typed_receipts("parking", rs, verify=verify, registry=str(REGISTRY_PATH),
+                          current=current, row=row)
 
 def valid_receipt(c,verify,*,current=True):
-    if isinstance(c,dict) and c.get("verdict")=="UNKNOWN":
-        # SERVICE_CLOSED stays UNKNOWN in the classifier; only the typed
-        # exact HTTPS/DNS proof can qualify for retirement review.
-        from maintenance_closure import valid_receipt as valid_closure
-        return valid_closure(c,verify,current=current)
-    if not verify(c,{"PARKED"},True):
-        return False
-    try:
-        if utc(c["checked_at"]).date()!=date.fromisoformat(c["cycle_key"]):
-            return False
-        hashes=set()
-        for a in c["asns"].values():
-            p=a["parking"]; cats=p["categories"]; ids=p["fingerprints"]
-            if (not SHA.fullmatch(p["registry_sha256"]) or (current and p["registry_sha256"]!=REGISTRY_SHA)
-                    or not isinstance(cats,list) or len(cats)!=len(set(cats)) or not set(cats)<=CATEGORIES
-                    or len(cats)<2 or "html_content" not in cats or p["strong_page"] is not True
-                    or not isinstance(ids,list) or not 1<=len(ids)<=64 or any(not isinstance(x,str) or len(x)>100 for x in ids)):
-                return False
-            if len(ids)!=len(set(ids)):
-                return False
-            if current or p["registry_sha256"]==REGISTRY_SHA:
-                if (any(i not in FINGERPRINTS for i in ids) or
-                        {FINGERPRINTS[i][0] for i in ids}!=set(cats) or
-                        not any(FINGERPRINTS[i]==("html_content","strong") for i in ids)):
-                    return False
-            hashes.add(p["registry_sha256"])
-        return len(hashes)==1
-    except (KeyError,TypeError,ValueError,AttributeError):
-        return False
+    return _proof([c],verify,current=current)
 
 def consecutive(rs,verify,*,current=True):
-    if not isinstance(rs,list) or not 1<=len(rs)<=3 or not all(valid_receipt(c,verify,current=current) for c in rs):
-        return False
-    try:
-        dates=[date.fromisoformat(c["cycle_key"]) for c in rs]
-        times=[utc(c["checked_at"]) for c in rs]
-        kinds={c["verdict"] for c in rs}
-        if len(kinds)!=1:
-            return False
-        key="parking" if kinds=={"PARKED"} else "service_closed"
-        hashes={a[key]["registry_sha256"] for c in rs for a in c["asns"].values()}
-        return (len(hashes)==1 and len({str(c["run_id"]) for c in rs})==len(rs)
-                and all(b-a==timedelta(days=9) for a,b in zip(dates,dates[1:]))
-                and all(b-a>=timedelta(hours=20) for a,b in zip(times,times[1:])))
-    except (KeyError,TypeError,ValueError,AttributeError):
-        return False
+    return _proof(rs,verify,current=current)
 
 def retirement_reason(receipts):
     return "confirmed_service_closed" if receipts[-1]["verdict"]=="UNKNOWN" else "confirmed_parked"
 
 def current_receipts(row,cycle,verify):
-    rs=row.get("parking_receipts",[])
-    return (consecutive(rs,verify) and row.get("cycle_key")==cycle==rs[-1]["cycle_key"]
-            and row.get("last_status")==rs[-1]["verdict"]
-            and str(row.get("last_run_id"))==str(rs[-1]["run_id"])
-            and set(map(str,row.get("last_asns",[])))==set(rs[-1]["asns"]))
+    return row.get("cycle_key")==cycle and _proof(row.get("parking_receipts",[]),verify,row=row)
 
 def update_parking(row,previous,cycle,*,eligible,continuous,verify):
     if not eligible or not valid_receipt(cycle,verify):
@@ -133,12 +81,10 @@ def validate_parking(row,verify):
                 row["domain"],row["rule_type"]+row["domain"],row["cycle_key"],evidence)
                 or not re.fullmatch(r"[0-9a-f]{40}",str(row.get("applied_commit",""))) or not valid_scope(row)):
             raise ValueError("invalid applied retirement State")
-    if (not consecutive(rs,verify,current=False) or type(row.get("consecutive_parking_cycles")) is not int
+    if (not _proof(rs,verify,current=False,row=row) or type(row.get("consecutive_parking_cycles")) is not int
             or row["consecutive_parking_cycles"]!=len(rs) or (not retired and row.get("parking_shadow_only") is not True)
-            or (not retired and status not in STATES) or row.get("last_status")!=rs[-1]["verdict"]
-            or row.get("parking_first_seen_at")!=rs[0]["checked_at"] or row.get("parking_last_seen_at")!=rs[-1]["checked_at"]
-            or row.get("cycle_key")!=rs[-1]["cycle_key"] or str(row.get("last_run_id"))!=str(rs[-1]["run_id"])
-            or set(map(str,row.get("last_asns",[])))!=set(rs[-1]["asns"])):
+            or (not retired and status not in STATES)
+            or row.get("parking_first_seen_at")!=rs[0]["checked_at"] or row.get("parking_last_seen_at")!=rs[-1]["checked_at"]):
         raise ValueError("invalid parking shadow state")
     if "parking_scope" in row and ((status!="ready_for_parked_exclusion" and not retired) or not valid_scope(row)):
         raise ValueError("invalid or stale parking scope")

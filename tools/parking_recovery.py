@@ -1,7 +1,7 @@
 """P1.1.2 recovery observations, deliberately separate from applied history."""
 from datetime import date,timedelta
 from retired_domains import validate as validate_registry
-from weekly_vpn_classify import DEGRADED, TLS_TRUST_STORES
+from weekly_vpn_classify import DEGRADED
 RECOVERY_SUCCESS={"ALIVE_RU"}
 from routing_assertions import matches
 
@@ -21,33 +21,16 @@ def due_hosts(registry,state,cycle,*,limit=RECOVERY_CAP,go_binary=None):
     return lifecycle_request("recovery-due",registry,state,cycle,limit=limit,go_binary=go_binary)
 
 def valid_receipt(host,receipt):
-    from domain_verification_state import verified_cycle,utc_time,ALLOWED_DIRECT_REASONS
-    try:
-        return (verified_cycle(receipt,RECOVERY_SUCCESS,True)
-                and utc_time(receipt["checked_at"]).date()==date.fromisoformat(receipt["cycle_key"])
-                and all(a.get("final_host")==host and type(a.get("http")) is int and 200<=a["http"]<300
-                        and a.get("tls_trust_store") in TLS_TRUST_STORES and a.get("error") is None
-                        for a in receipt["asns"].values())
-                and isinstance(receipt["reasons"],list) and bool(receipt["reasons"])
-                and set(receipt["reasons"])<=ALLOWED_DIRECT_REASONS)
-    except (KeyError,TypeError,ValueError,AttributeError):
-        return False
+    from domain_verification_state import typed_receipts
+    return typed_receipts("recovery", [receipt], host=host)
 
 def current_reasons(host,receipt,seeds,traffic):
     from domain_verification_state import reason_set
     return reason_set(host,receipt,"corporate_audit",seeds or set(),traffic or {})
 
 def consecutive(host,receipts):
-    from domain_verification_state import utc_time
-    if not isinstance(receipts,list) or not 1<=len(receipts)<=2 or not all(valid_receipt(host,x) for x in receipts):
-        return False
-    if len(receipts)==1:
-        return True
-    a,b=receipts
-    return (a["run_id"]!=b["run_id"] and a["verdict"]==b["verdict"]
-            and date.fromisoformat(b["cycle_key"])-date.fromisoformat(a["cycle_key"])==timedelta(days=1)
-            and utc_time(b["checked_at"])-utc_time(a["checked_at"])>=timedelta(hours=20)
-            and bool(set(a["reasons"])&set(b["reasons"])))
+    from domain_verification_state import typed_receipts
+    return typed_receipts("recovery", receipts, host=host)
 
 def validate_state(state):
     rows=state.get("recovery_observations",{})

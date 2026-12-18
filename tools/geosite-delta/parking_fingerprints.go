@@ -1,6 +1,7 @@
 package main
 
 import (
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -28,6 +29,7 @@ type parkingSignal struct {
 	Excerpt  string `json:"excerpt"`
 }
 type parkingRegistry struct {
+	digest     string
 	Schema     int                                        `json:"schema_version"`
 	Categories map[string]map[string][]parkingFingerprint `json:"categories"`
 }
@@ -92,6 +94,7 @@ func readParkingRegistry(path string) (*parkingRegistry, error) {
 			}
 		}
 	}
+	r.digest = fmt.Sprintf("%x", sha256.Sum256(b))
 	return &r, nil
 }
 func (r *parkingRegistry) matches(category string, values []any) []parkingSignal {

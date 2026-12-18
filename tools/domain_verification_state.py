@@ -78,6 +78,22 @@ def verified_cycle(cycle, allowed, positive):
     return _admission("cycle", cycle=cycle, allowed=sorted(allowed), positive=positive, public_ips=ips)
 
 
+def typed_receipts(mode, cycles, *, verify=None, **request):
+    # Keep the same trusted public-IP boundary as ordinary receipts. The
+    # optional compatibility callback may narrow, never relax, native proof.
+    if not isinstance(cycles, list) or not 1 <= len(cycles) <= 3:
+        return False
+    try:
+        ips = sorted(_receipt_ips(cycles))
+        if verify is not None and verify is not verified_cycle:
+            if not all(isinstance(c, dict) and verify(c, {c.get("verdict")}, True)
+                       for c in cycles):
+                return False
+    except (TypeError, AttributeError, ValueError):
+        return False
+    return _admission(mode, cycles=cycles, public_ips=ips, **request)
+
+
 def streak(row, key, count, interval, allowed, positive, *, daily=False):
     try:
         ips = _row_ips(row, key)
