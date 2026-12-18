@@ -28,7 +28,7 @@ The manual lane also suppresses DIRECT reasons during a trusted full manual rehe
 
 Run 48537844112: 526 tests (one skipped), build, registry and publication guards successful. Eight of ten sources healthy, Payselection SDK contributed three Level 0 candidates. Bind endpoint research to exact SHA, run, attempt and event; verify all candidate provenance against the current source registry. A separate PR-only rehearsal uses the actual rolling DAT and actual endpoint artifact plus explicitly synthetic empty schema-3 State. It checks tamper rejection and cannot create a production Draft or live registration claims. Scheduled acceptance remains distinct.
 
-The new `maintenance-rehearsal` PR job uses the sealed wheelhouse, explicitly runs the four required regression suites, and uploads the separate `geosite-maintenance-rehearsal` artifact. No GitHub write permissions or token passed to the rehearsal; production draft job remains schedule-only.
+The `maintenance-rehearsal` PR job verifies the same-run native VPN toolkit manifest with the trusted Go binary, then runs maintenance adapters in an isolated `venv --without-pip`; it explicitly runs the four required regression suites and uploads the separate `geosite-maintenance-rehearsal` artifact. No GitHub write permissions or token passed to the rehearsal; production draft job remains schedule-only.
 
 ## Expanded CI acceptance and historical benchmark baseline
 

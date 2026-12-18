@@ -216,7 +216,7 @@ jobs:
         if: github.event_name == 'pull_request'
         run: |
           set -euo pipefail
-          if git diff --quiet HEAD^1 HEAD -- tools/weekly_vpn_toolkit.py tools/test_weekly_vpn_toolkit.py tools/weekly_vpn_requirements.txt tools/weekly_vpn_transport_guards.py tools/test_weekly_vpn_transport_guards.py tools/weekly_vpn_netns_exec.sh tools/test_weekly_vpn_netns_exec.py tools/weekly_vpn_utls.py tools/weekly_vpn_classify.py tools/weekly_vpn_canary.py tools/geosite-delta/vpn_classify*.go tools/geosite-delta/parking_fingerprints*.go tools/geosite-delta/registration_transport*.go tools/check_domain_registration.py tools/parking_fingerprints.py tools/parking_lifecycle.py tools/test_parking_lifecycle.py tools/parking_monitor.py tools/parking_recovery.py tools/retired_domains.py data/retired-domains.json data/parking-fingerprints.json tools/utls-probe .github/workflows/blank.yml; then
+          if git diff --quiet HEAD^1 HEAD -- tools/weekly_vpn_transport_guards.py tools/test_weekly_vpn_transport_guards.py tools/weekly_vpn_netns_exec.sh tools/test_weekly_vpn_netns_exec.py tools/weekly_vpn_utls.py tools/weekly_vpn_classify.py tools/weekly_vpn_canary.py tools/geosite-delta/vpn_classify*.go tools/geosite-delta/vpn_toolkit*.go tools/geosite-delta/parking_fingerprints*.go tools/geosite-delta/registration_transport*.go tools/check_domain_registration.py tools/parking_fingerprints.py tools/parking_lifecycle.py tools/test_parking_lifecycle.py tools/parking_monitor.py tools/parking_recovery.py tools/retired_domains.py data/retired-domains.json data/parking-fingerprints.json tools/utls-probe .github/workflows/blank.yml; then
             echo "required=false" >> "$GITHUB_OUTPUT"
           else
             rc=$?
@@ -1269,18 +1269,12 @@ jobs:
           (cd .vpn-pilot/upstream/.github/reachability/inventory && GOTOOLCHAIN=local go build -mod=mod -o "$RUNNER_TEMP/vpn-kit/vpn-inventory" .)
           "$RUNNER_TEMP/vpn-kit/vpn-inventory" .vpn-pilot/geoip-release/geoip_RU.dat "$RUNNER_TEMP/vpn-kit/inventory.tsv"
           (cd tools/utls-probe && GOTOOLCHAIN=local go build -mod=readonly -o "$RUNNER_TEMP/vpn-kit/utls-probe" .)
-          GOTOOLCHAIN=local go build -mod=readonly -o "$RUNNER_TEMP/vpn-kit/geosite-delta" ./tools/geosite-delta
-      - name: Resolve Python wheels once without VPN sessions
-        run: |
-          set -euo pipefail
-          python3 -m venv "$RUNNER_TEMP/vpn-wheel-builder"
-          mkdir "$RUNNER_TEMP/vpn-kit/wheelhouse"
-          "$RUNNER_TEMP/vpn-wheel-builder/bin/python" -m pip --isolated download \
-            --disable-pip-version-check --no-cache-dir --only-binary=:all: \
-            --dest "$RUNNER_TEMP/vpn-kit/wheelhouse" -r tools/weekly_vpn_requirements.txt
-      - name: Seal exact toolkit
+          GOTOOLCHAIN=local go build -mod=readonly -o "$RUNNER_TEMP/geosite-delta" ./tools/geosite-delta
+          cp "$RUNNER_TEMP/geosite-delta" "$RUNNER_TEMP/vpn-kit/geosite-delta"
+      - name: Seal exact toolkit with native verifier
         id: seal
-        run: python3 tools/weekly_vpn_toolkit.py create "$RUNNER_TEMP/vpn-kit"
+        run: |
+          "$RUNNER_TEMP/geosite-delta" vpn-toolkit create "$RUNNER_TEMP/vpn-kit"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         id: toolkit_upload
         with:
@@ -1337,20 +1331,16 @@ jobs:
           VPN_KIT_SHA256: ${{ steps.seal.outputs.manifest_sha256 }}
         run: |
           set -euo pipefail
-          python3 tools/weekly_vpn_toolkit.py verify "$RUNNER_TEMP/vpn-kit-roundtrip"
+          "$RUNNER_TEMP/geosite-delta" vpn-toolkit verify "$RUNNER_TEMP/vpn-kit-roundtrip" "$VPN_KIT_SHA256"
           cmp "$RUNNER_TEMP/vpn-kit/inventory.tsv" "$RUNNER_TEMP/vpn-kit-roundtrip/inventory.tsv"
           printf '{}\n' | "$RUNNER_TEMP/vpn-kit-roundtrip/geosite-delta" vpn-evidence canary | jq -e ' .status == "VPN_EXIT_DEGRADED" and .passed == 0 '
-          python3 -m venv "$RUNNER_TEMP/vpn-roundtrip-venv"
-          "$RUNNER_TEMP/vpn-roundtrip-venv/bin/python" -m pip --isolated install \
-            --disable-pip-version-check --no-cache-dir --no-index --only-binary=:all: \
-            --no-deps "$RUNNER_TEMP/vpn-kit-roundtrip/wheelhouse/"*.whl -r tools/weekly_vpn_requirements.txt
-          "$RUNNER_TEMP/vpn-roundtrip-venv/bin/python" -m pip check
+          python3 -m venv --without-pip "$RUNNER_TEMP/vpn-roundtrip-venv"
           "$RUNNER_TEMP/vpn-roundtrip-venv/bin/python" -m unittest discover \
             -s .vpn-pilot/research/docs/research/2026-11-14-wide-post-v11-18/get-audit \
             -p test_vpnobratno_get.py -q
           "$RUNNER_TEMP/vpn-roundtrip-venv/bin/python" tools/test_weekly_vpn_transport_guards.py \
             "$PWD/.vpn-pilot/upstream/.github/reachability"
-          echo "VPN toolkit and offline Python installation verified without VPN sessions"
+          echo "VPN toolkit and standard-library Python adapters verified without VPN sessions"
 
   weekly-vpn-measure:
     # Review-only: read-only token, no release privileges, pinned existing VPN tools.
@@ -1390,6 +1380,13 @@ jobs:
           ref: 7eef1efcaafbdbe259f3aa4e56a07c38979afbfb
           path: .vpn-pilot/geoip-release
           persist-credentials: false
+      - name: Setup Go for trusted toolkit verification
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+      - name: Build trusted toolkit verifier
+        run: go build -mod=readonly -o "$RUNNER_TEMP/geosite-delta-verifier" ./tools/geosite-delta
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: weekly-vpn-effective-plan
@@ -1401,7 +1398,8 @@ jobs:
       - name: Verify same-run toolkit before any privileged execution
         env:
           VPN_KIT_SHA256: ${{ needs.weekly-vpn-kit.outputs.manifest_sha256 }}
-        run: python3 tools/weekly_vpn_toolkit.py verify "$RUNNER_TEMP/vpn-kit"
+        run: |
+          "$RUNNER_TEMP/geosite-delta-verifier" vpn-toolkit verify "$RUNNER_TEMP/vpn-kit" "$VPN_KIT_SHA256"
       - name: Prepare existing verified VPN tools and inventory
         timeout-minutes: 8
         env:
@@ -1411,13 +1409,9 @@ jobs:
           test -c /dev/net/tun
           sudo timeout 120s apt-get -o Acquire::Retries=1 update
           sudo timeout 90s apt-get -o Acquire::Retries=1 install -y --no-install-recommends openvpn iptables python3-venv
-          # Recheck interpreter ABI and wheel bytes after apt, before install.
-          python3 tools/weekly_vpn_toolkit.py verify "$RUNNER_TEMP/vpn-kit"
-          python3 -m venv "$RUNNER_TEMP/vpn-venv"
-          "$RUNNER_TEMP/vpn-venv/bin/python" -m pip --isolated install \
-            --disable-pip-version-check --no-cache-dir --no-index --only-binary=:all: \
-            --no-deps "$RUNNER_TEMP/vpn-kit/wheelhouse/"*.whl -r tools/weekly_vpn_requirements.txt
-          "$RUNNER_TEMP/vpn-venv/bin/python" -m pip check
+          # Recheck exact source/runtime identity after apt, before any VPN setup.
+          "$RUNNER_TEMP/geosite-delta-verifier" vpn-toolkit verify "$RUNNER_TEMP/vpn-kit" "$VPN_KIT_SHA256"
+          python3 -m venv --without-pip "$RUNNER_TEMP/vpn-venv"
           "$RUNNER_TEMP/vpn-venv/bin/python" -m unittest discover -s "$AUDIT" -p test_vpnobratno_get.py -q
           (cd .vpn-pilot/geoip-release && sha256sum -c geoip_RU.dat.sha256sum)
           cp "$RUNNER_TEMP/vpn-kit/inventory.tsv" .vpn-pilot/inventory.tsv
@@ -1530,6 +1524,13 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
           ref: ${{ github.sha }}
+      - name: Setup Go for trusted toolkit verification
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+      - name: Build trusted toolkit verifier
+        run: go build -mod=readonly -o "$RUNNER_TEMP/geosite-delta-verifier" ./tools/geosite-delta
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: weekly-vpn-report
@@ -1538,15 +1539,15 @@ jobs:
         with:
           name: weekly-vpn-toolkit-${{ github.run_attempt }}
           path: ${{ runner.temp }}/vpn-kit
-      - name: Install bounded registration dependencies
+      - name: Verify toolkit and admit only the native delta
         timeout-minutes: 2
         env:
           VPN_KIT_SHA256: ${{ needs.weekly-vpn-kit.outputs.manifest_sha256 }}
         run: |
           set -euo pipefail
-          python3 tools/weekly_vpn_toolkit.py verify-wheelhouse "$RUNNER_TEMP/vpn-kit" --execute-delta
+          "$RUNNER_TEMP/geosite-delta-verifier" vpn-toolkit verify-runtime "$RUNNER_TEMP/vpn-kit" "$VPN_KIT_SHA256" --execute-delta
           echo "GEOSITE_INPUT_DELTA=$RUNNER_TEMP/vpn-kit/geosite-delta" >> "$GITHUB_ENV"
-          python3 -m venv "$RUNNER_TEMP/registration"
+          python3 -m venv --without-pip "$RUNNER_TEMP/registration"
       - name: Prepare quarantine state and registration evidence
         id: prepare_state
         timeout-minutes: 10
@@ -1576,7 +1577,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 tools/promotion_transaction_journal.py guard
-          python3 tools/persist_domain_verification.py push .quarantine/weekly-vpn-report.json .quarantine/state.json .quarantine/receipt.json --reserved-evidence
+          "$RUNNER_TEMP/registration/bin/python" tools/persist_domain_verification.py push .quarantine/weekly-vpn-report.json .quarantine/state.json .quarantine/receipt.json --reserved-evidence
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         if: always()
         with:
@@ -1886,9 +1887,10 @@ jobs:
           VPN_KIT_SHA256: ${{ needs.weekly-vpn-kit.outputs.manifest_sha256 }}
         run: |
           set -euo pipefail
-          python3 -m venv "$RUNNER_TEMP/promotion"
+          python3 -m venv --without-pip "$RUNNER_TEMP/promotion"
+          go build -mod=readonly -o "$RUNNER_TEMP/geosite-delta" ./tools/geosite-delta
           if [[ "$VPN_KIT_RESULT" == success ]]; then
-            python3 tools/weekly_vpn_toolkit.py verify-wheelhouse "$RUNNER_TEMP/vpn-kit"
+            "$RUNNER_TEMP/geosite-delta" vpn-toolkit verify-runtime "$RUNNER_TEMP/vpn-kit" "$VPN_KIT_SHA256"
           elif [[ "$VPN_KIT_RESULT" != skipped ]]; then
             exit 1
           fi
@@ -1917,8 +1919,7 @@ jobs:
           args=()
           if [[ "$FULL_WEEKLY_RUN" == true ]]; then args+=(--dry-run); fi
           python3 tools/promotion_transaction_journal.py guard
-          go build -mod=readonly -o "$RUNNER_TEMP/promotion-delta" ./tools/geosite-delta
-          GEOSITE_INPUT_DELTA="$RUNNER_TEMP/promotion-delta" "$RUNNER_TEMP/promotion/bin/python" tools/apply_auto_promotion.py "$RUNNER_TEMP/latest-optimized.dat" "$RUNNER_TEMP/$RELEASE_FLOOR_TAG.dat" promotion-report --dat-decoder "$RUNNER_TEMP/promotion-delta" "${args[@]}"
+          GEOSITE_INPUT_DELTA="$RUNNER_TEMP/geosite-delta" "$RUNNER_TEMP/promotion/bin/python" tools/apply_auto_promotion.py "$RUNNER_TEMP/latest-optimized.dat" "$RUNNER_TEMP/$RELEASE_FLOOR_TAG.dat" promotion-report --dat-decoder "$RUNNER_TEMP/geosite-delta" "${args[@]}"
           cat promotion-report/auto-promotion.md >> "$GITHUB_STEP_SUMMARY"
       - name: Retain exact promotion rolling anchor for read-only maintenance
         if: github.event_name == 'schedule' && github.ref == 'refs/heads/main' && success()
@@ -1978,8 +1979,8 @@ jobs:
           OFFICIAL_ROLLING_SHA: ${{ needs.build.outputs.rolling_sha }}
         run: |
           set -euo pipefail
-          python3 tools/weekly_vpn_toolkit.py verify-wheelhouse "$RUNNER_TEMP/vpn-kit"
-          python3 -m venv "$RUNNER_TEMP/maintenance"
+          "$RUNNER_TEMP/geosite-delta" vpn-toolkit verify-runtime "$RUNNER_TEMP/vpn-kit" "$VPN_KIT_SHA256"
+          python3 -m venv --without-pip "$RUNNER_TEMP/maintenance"
           GEOSITE_INPUT_DELTA="$RUNNER_TEMP/geosite-delta" "$RUNNER_TEMP/maintenance/bin/python" tools/rehearse_maintenance_dossier.py anchors/geosite-ru-released.dat official/official-endpoints.json maintenance-rehearsal --dat-decoder "$RUNNER_TEMP/geosite-delta"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
@@ -2031,8 +2032,8 @@ jobs:
           OFFICIAL_ROLLING_SHA: ${{ needs.build.outputs.rolling_sha }}
         run: |
           set -euo pipefail
-          python3 tools/weekly_vpn_toolkit.py verify-wheelhouse "$RUNNER_TEMP/vpn-kit"
-          python3 -m venv "$RUNNER_TEMP/maintenance"
+          "$RUNNER_TEMP/geosite-delta" vpn-toolkit verify-runtime "$RUNNER_TEMP/vpn-kit" "$VPN_KIT_SHA256"
+          python3 -m venv --without-pip "$RUNNER_TEMP/maintenance"
           GEOSITE_INPUT_DELTA="$RUNNER_TEMP/geosite-delta" "$RUNNER_TEMP/maintenance/bin/python" tools/publish_maintenance_prs.py generate quarantine promotion official/official-endpoints.json maintenance-dossier --dat-decoder "$RUNNER_TEMP/geosite-delta"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
