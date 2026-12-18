@@ -21,7 +21,6 @@ from weekly_vpn_plan import COMPACT_ROOTS
 from research_exclusions import BANNED, excluded_target, canonical_exclusions
 from discovery_graph import DiscoveryGraph, rotate_inventory, atomic_json, load_denylist, matches_suffix
 from corporate_core import read_policy, read_core_prefixes, core_matches, core_matches_many
-from corporate_ct import schedule_ct, MAX_QUERIES, CTUnavailable, daily_seeds, CT_WALL_BUDGET
 
 CORE_CLASS = "CORE_CORPORATE"
 DOMAIN_RE = re.compile(r"(?=.{1,253}$)[a-z0-9-]+(?:\.[a-z0-9-]+)+$")
@@ -103,6 +102,49 @@ def load_seeds(path: Path):
 
 
 from pipeline_telemetry import COUNTERS
+
+# CT parsing, transport, PSL/co-tenancy and scheduling live in geosite-delta.
+# Keep only the discovery-facing CLI boundary beside its sole active consumer.
+MAX_QUERIES = 6
+CT_WALL_BUDGET = 22
+CT_QUERY_DEADLINE = 10
+
+
+class CTUnavailable(ValueError):
+    """Safe diagnostic for native CT failures; responses never include bodies."""
+
+
+def _native_ct(operation, *, timeout=CT_QUERY_DEADLINE, **request):
+    from locked_geosite_inputs import locked_cli
+    try:
+        result = subprocess.run(
+            [locked_cli()[1], "corporate-ct", operation],
+            input=json.dumps(request), text=True, capture_output=True, timeout=timeout)
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise CTUnavailable("native CT command failed") from exc
+    if result.returncode:
+        raise CTUnavailable(result.stderr.strip().removeprefix("ERROR: "))
+    return json.loads(result.stdout)
+
+
+def daily_seeds(seeds, day):
+    return set(_native_ct("shard", names=list(seeds), day=day.isoformat()))
+
+
+def schedule_ct(seeds, cursor, cursors, incremental, limit, page_quota, budget, *, fixtures=None):
+    request = dict(seeds=list(seeds), cursor=cursor, cursors=cursors, incremental=incremental,
+                   limit=limit, page_quota=page_quota, budget_seconds=budget)
+    operation = "schedule"
+    if fixtures is not None:
+        operation = "schedule-replay"
+        request["fixtures"] = fixtures
+    try:
+        result = _native_ct(operation, timeout=budget + CT_QUERY_DEADLINE + 1, **request)
+    except CTUnavailable:
+        COUNTERS.incomplete(("ct",))
+        raise
+    COUNTERS.add("ct", len(result["attempted"]))
+    return result
 
 
 def native_corporate(operation, **request):

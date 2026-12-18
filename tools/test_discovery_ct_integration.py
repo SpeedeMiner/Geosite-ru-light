@@ -1,6 +1,5 @@
 import unittest
-from corporate_ct import parse_ct, schedule_ct, CTUnavailable
-from discover_corporate_domains import normalize_domain,is_target,discover
+from discover_corporate_domains import CTUnavailable, daily_seeds, discover, schedule_ct
 
 def fixture_scheduler(query, calls=None):
     def schedule(seeds, *args):
@@ -17,14 +16,7 @@ def fixture_scheduler(query, calls=None):
     return schedule
 
 class CTTest(unittest.TestCase):
-    def test_exact_seed_and_wildcards(self):
-        rows=[{"name_value":"seed.example.com\napi.example.net\n*.wild.example.net\nbad.local"},
-              {"name_value":"unrelated.example.com\nother.example.net"},
-              {"name_value":"*.seed.example.com\nnot-proven.example.net"}]
-        self.assertEqual(parse_ct(rows,"seed.example.com",normalize_domain),["api.example.net","bad.local"])
-        self.assertFalse(is_target("bad.local"))
-        self.assertFalse(is_target("test.moscow"))
-        self.assertFalse(is_target("forum.4pda.to"))
+
     def test_only_verified_seed_and_bounded(self):
         calls=[]
         def probe(host,timeout):
@@ -52,7 +44,6 @@ class CTTest(unittest.TestCase):
                 self.assertEqual(errors,[{"seed":"seed.example.com","error":"CT: "+failure}])
 
     def test_daily_shards_and_budget(self):
-        from corporate_ct import daily_seeds
         from datetime import date,timedelta
         seeds=[f"s{i}.example.net" for i in range(27)]
         day=date(2026,12,7)
@@ -80,17 +71,10 @@ class CTTest(unittest.TestCase):
         self.assertEqual([r["domain"] for r in rows], ["api.example.net"])
         self.assertEqual(successes, 1)
 
-    def test_multitenant_psl_and_wildcards(self):
-        seed = "seed.example.co.uk"
-        same = [f"s{i}.example.co.uk" for i in range(60)]
-        self.assertIn(same[0], parse_ct([{"name_value":"\n".join([seed]+same)}],seed,normalize_domain))
-        distinct = [f"*.tenant{i}.co.uk" for i in range(50)]
-        self.assertEqual(parse_ct([{"name_value":"\n".join([seed,"candidate.example.net"]+distinct)}],seed,normalize_domain), [])
-        self.assertIn("candidate.example.net", parse_ct([{"name_value":"\n".join([seed,"candidate.example.net"]+distinct[:48])}],seed,normalize_domain))
 
     def test_ct_error_degrades_collection(self):
         from discover_corporate_domains import collection_status
-        from corporate_ct import CTUnavailable
+        from discover_corporate_domains import CTUnavailable
         def fail(seed):
             raise CTUnavailable("HTTP 429")
         _, errors, successes, _ = discover([("X","seed.ru")],[],{},1,10,0,
@@ -99,39 +83,10 @@ class CTTest(unittest.TestCase):
 
 
 class IncrementalCTTests(unittest.TestCase):
-    def test_partial_failure_retains_cursor(self):
-        from corporate_ct import incremental_ct, CTUnavailable
-        from discover_corporate_domains import normalize_domain
-        previous = {"entry_id": 10, "not_before": "2026-12-01T00:00:00"}
-        row = {"id": 11, "not_before": "2026-12-02T00:00:00",
-               "name_value": "seed.ru\napi.example.net"}
-        with self.assertRaises(CTUnavailable):
-            incremental_ct([row, {"id": 12}], "seed.ru", normalize_domain, previous)
-        self.assertEqual(previous["entry_id"], 10)
-        names, next_cursor = incremental_ct([row], "seed.ru", normalize_domain, previous)
-        self.assertEqual(names, ["api.example.net"])
-        self.assertEqual(next_cursor["entry_id"], 11)
-        self.assertEqual(incremental_ct([row], "seed.ru", normalize_domain, next_cursor),
-                         ([], next_cursor))
 
-    def test_bounded_pages_resume_inside_one_certificate(self):
-        from corporate_ct import incremental_ct
-        from discover_corporate_domains import normalize_domain
-        hosts = [f"s{i:03d}.example.net" for i in range(125)]
-        row = {"id": 11, "not_before": "2026-12-02T00:00:00",
-               "name_value": "\n".join(["seed.ru"] + hosts)}
-        first, cursor = incremental_ct([row], "seed.ru", normalize_domain)
-        self.assertEqual(len(first), 100)
-        self.assertEqual(cursor.get("entry_id", 0), 0)
-        self.assertEqual(cursor["pending_id"], 11)
-        second, cursor = incremental_ct([row], "seed.ru", normalize_domain, cursor)
-        self.assertEqual(len(second), 25)
-        self.assertEqual(set(first+second), set(hosts))
-        self.assertEqual(cursor["entry_id"], 11)
-        self.assertNotIn("pending_id", cursor)
 
     def test_breaker_does_not_starve_shard_tail(self):
-        from corporate_ct import CTUnavailable
+        from discover_corporate_domains import CTUnavailable
         from discover_corporate_domains import discover
         seeds = [("A", f"s{i}.ru") for i in range(6)]
         state = {"ct_cursors": {host: {"entry_id": 10} for _, host in seeds}}
@@ -166,7 +121,7 @@ class IncrementalCTTests(unittest.TestCase):
         self.assertEqual(state["ct_cursors"]["seed.ru"]["entry_id"],11)
 
     def test_breaker_and_fallback_leave_failed_seed_cursors(self):
-        from corporate_ct import CTUnavailable
+        from discover_corporate_domains import CTUnavailable
         from discover_corporate_domains import discover
         seeds = [("A", f"s{i}.ru") for i in range(6)]
         calls = []

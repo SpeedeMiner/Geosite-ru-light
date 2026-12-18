@@ -3,8 +3,7 @@ import argparse
 import json
 from pathlib import Path
 from discovery_cursor_artifact import decode, write
-from discover_corporate_domains import discover
-from corporate_ct import schedule_ct
+from discover_corporate_domains import discover, schedule_ct
 from functools import partial
 
 SEED = "seed.ru"

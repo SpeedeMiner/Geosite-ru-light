@@ -65,7 +65,7 @@ GitHub API вернул 71 ветку до создания рабочей ве�
 | Фильтр | tools/ru-geosite-filter/{build,common,validate,weekly_review,main}.go; internal/ruretired, internal/ruunregistered | 2: источники, нормализация, дедупликация, исключения ICQ/parking/unregistered |
 | Gate | tools/geosite-delta/{release_policy,project_release,promotion,discovery,main}.go | 3: семантический diff, floor, projection, promotion-check |
 | Атрибуция | tools/audit_source_attribution.py, audit_live_source_attribution.sh | 2: locked/fresh и методика потерь |
-| Исследование | tools/discover_corporate_domains.py, corporate_ct.py, fetch_geoip_corporate.py, build_domain_research_queue.py, run_corporate_audit.sh, data/corporate_discovery_seeds.tsv | 2/3: corporate evidence, GeoIP, CT/SAN, исследовательская очередь |
+| Исследование | tools/discover_corporate_domains.py, tools/geosite-delta/corporate_ct*.go, fetch_geoip_corporate.py, build_domain_research_queue.py, run_corporate_audit.sh, data/corporate_discovery_seeds.tsv | 3: Go CT transport/parser/scheduler, corporate evidence, GeoIP и исследовательская очередь |
 | VPN | tools/weekly_run.py, weekly_vpn_plan.py, augment_weekly_vpn_plan.py, weekly_vpn_utls.py, weekly_vpn_budget.py, weekly_vpn_admission.py, weekly_vpn_canary.py, weekly_vpn_classify.py, weekly_vpn_collect.py, tools/utls-probe/ | 3: daily budget, uTLS, independent ASN, collector, fail-closed |
 | Quarantine | tools/domain_verification_state.py, persist_domain_verification.py, check_domain_registration.py | 3: schema, UTC, streak, registry, terminal statuses |
 | Auto-Promotion | tools/apply_auto_promotion.py, data/auto-promotion-receipts/, tests/routing_assertions.yaml | 3: trust, current state, receipts, cap, transaction |

@@ -4,7 +4,7 @@ import importlib.util
 import pathlib
 import tempfile
 import unittest
-from test_corporate_ct import fixture_scheduler
+from test_discovery_ct_integration import fixture_scheduler
 
 ROOT = pathlib.Path(__file__).resolve().parent
 spec = importlib.util.spec_from_file_location("discover_corporate_domains", ROOT / "discover_corporate_domains.py")

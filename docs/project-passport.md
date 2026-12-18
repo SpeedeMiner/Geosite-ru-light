@@ -66,7 +66,7 @@ Ready не означает approval. Положительные кандида�
 | Источники | [lock](../data/geosite-inputs.lock.json), [fetch](../tools/fetch_geosite_sources.py), [locked](../tools/locked_geosite_inputs.py) |
 | Правила | [local](../local/ru.txt), [manifest](../data/v11-approved-effective-ru.txt), [review](../data/v11-external-domain-review.tsv) |
 | Сборка и gate | [ru-geosite-filter](../tools/ru-geosite-filter/), [geosite-delta](../tools/geosite-delta/) |
-| Research | [corporate](../tools/discover_corporate_domains.py), [CT](../tools/corporate_ct.py), [plan](../tools/augment_weekly_vpn_plan.py) |
+| Research | [corporate discovery](../tools/discover_corporate_domains.py), [native CT parser/transport](../tools/geosite-delta/corporate_ct.go), [CT scheduler](../tools/geosite-delta/corporate_ct_schedule.go), [plan](../tools/augment_weekly_vpn_plan.py) |
 | VPN | [budget](../tools/weekly_vpn_budget.py), [uTLS](../tools/utls-probe/), [collector](../tools/weekly_vpn_collect.py) |
 | State и promotion | [state](../tools/domain_verification_state.py), [apply](../tools/apply_auto_promotion.py) |
 | Release | [publisher](../tools/publish_geosite_release.sh), [delivery](../tools/verify_geosite_distribution.py), [recovery](release-recovery.md) |
