@@ -3,9 +3,8 @@ from copy import deepcopy
 from datetime import date,timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from test_parking_recovery import RecoveryTest as RecoveryFixture
-from test_parking_recovery_transaction import RecoveryTransactionTest as TxFixture
-from test_parking_transaction import ParkingTransactionTest as RetirementFixture
+import test_parking_recovery_transaction as _tx_mod
+import test_parking_transaction as _retire_mod
 from test_parking_lifecycle import cycle
 from parking_monitor import due_hosts,COHORT
 from domain_verification_state import update,validate
@@ -32,12 +31,12 @@ class RepeatParkingTest(unittest.TestCase):
                       parking_scope_batch=lambda hosts,**kw:{host:registration for host in hosts})[0]
 
     def test_two_generations_and_fresh_receipts(self):
-        f=RetirementFixture();s,h,first=f.fixture()
+        f=_retire_mod.ParkingTransactionTest();s,h,first=f.fixture()
         with TemporaryDirectory() as d:
             root=Path(d);f.files(root,h)
             apply_files(root,first);s=mark_applied(s,first,"b"*40)
             reg=read(root/PATH)
-            op=TxFixture().ready(s,reg,h)
+            op=_tx_mod.RecoveryTransactionTest().ready(s,reg,h)
             recovery=dict(cycle_key="2027-01-03",base_main="c"*40,blocked_by_cap=False,promotions=[op],exclusions=[])
             apply_files(root,recovery);s=mark_applied(s,recovery,"d"*40)
             reg=read(root/PATH);old=deepcopy(s["domains"][h]);oid=old["retirement_operation_id"]

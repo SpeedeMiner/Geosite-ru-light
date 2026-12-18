@@ -436,7 +436,7 @@ def execute(rolling,floor,output,apply=False,*,dat_decoder=None):
             receipt["applied_commit"]=commit
             save()
             state_sha=state_commit(tip,mark_applied(state,receipt,commit))
-            release_baseline=journal.capture_baseline(receipt["rolling_sha256"])
+            release_baseline=journal.orchestrator_capture_baseline(receipt["rolling_sha256"])
             descriptor=dict(schema_version=2,phase="PREPARED",base_main=base,base_state=tip,
                             release_baseline=release_baseline,
                             target_main=commit,target_state=state_sha,
@@ -450,13 +450,13 @@ def execute(rolling,floor,output,apply=False,*,dat_decoder=None):
                             run_attempt=os.environ["GITHUB_RUN_ATTEMPT"],
                             event=os.environ["GITHUB_EVENT_NAME"])
             bundle=output/"validated-bundle"
-            tx,journal_commit=journal.persist_prepared(descriptor,bundle,activate=True)
+            tx,journal_commit=journal.orchestrator_persist_prepared(descriptor,bundle,activate=True)
             receipt.update(transaction_id=tx,journal_commit=journal_commit,publication="pending")
             save()
-            receipt["applied_commit"],receipt["applied_state_commit"]=journal.apply_active(tx)
+            receipt["applied_commit"],receipt["applied_state_commit"]=journal.orchestrator_apply_active(tx)
             save()
             publish_validated(work,output,receipt,commit)
-            receipt["completion_commit"]=journal.complete_active(tx,bundle)
+            receipt["completion_commit"]=journal.orchestrator_complete_active(tx,bundle)
             receipt["publication"]="verified"
             save()
             print("AUTO_PROMOTION applied and delivered "+commit)

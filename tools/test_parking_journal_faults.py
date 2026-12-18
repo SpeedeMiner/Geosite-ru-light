@@ -10,9 +10,9 @@ from pathlib import Path
 from unittest import TestCase
 from unittest.mock import patch
 import promotion_transaction_journal as journal
-from test_promotion_transaction_journal import JournalTest as BaseFixture
-from test_parking_retirement_plan import ParkingPlanTest as PlanFixture
-from test_parking_recovery_transaction import RecoveryTransactionTest as RecoveryFixture
+from test_promotion_transaction_journal import JournalFixture as BaseFixture
+import test_parking_retirement_plan as _plan_mod
+import test_parking_recovery_transaction as _recovery_mod
 from parking_transaction import materialize
 from apply_auto_promotion import apply_files,mark_applied,state_commit,mutation_paths,digest,reconcile_receipts
 from retired_domains import PATH,read
@@ -59,7 +59,7 @@ class ParkingJournalFaultTest(TestCase):
     def test_retire_and_restore_with_atomic_failure_and_delivery_retry(self):
         _,metadata,_,_=self.recovery_fixture()
         self.git("reset","--hard",self.record["base_main"])
-        source,cats,h=PlanFixture().fixture()
+        source,cats,h=_plan_mod.ParkingPlanTest().fixture()
         for p in ("local/ru.txt","data/v11-approved-effective-ru.txt"):
             Path(p).write_text("full:"+h+"\nfull:api."+h+"\n")
         PATH.write_text('{"schema_version":1,"domains":{}}\n')
@@ -70,7 +70,7 @@ class ParkingJournalFaultTest(TestCase):
         source["domains"][h]["parking_receipts"][-1]["source_sha"]=base
         tip=state_commit(self.record["base_state"],source)
         self.git("push","origin",tip+":"+journal.REF)
-        candidate=PlanFixture().plan(source,cats,sources=lambda _:["data/v11-approved-effective-ru.txt","local/ru.txt"])["proposals"][0]
+        candidate=_plan_mod.ParkingPlanTest().plan(source,cats,sources=lambda _:["data/v11-approved-effective-ru.txt","local/ru.txt"])["proposals"][0]
         target=self.build_target(source,tip,base,"2026-12-19",[],[materialize(candidate)],metadata)
         tx,commit=self.activate(metadata)
         with self.assertRaisesRegex(ValueError,"both exact target refs"):
@@ -95,7 +95,7 @@ class ParkingJournalFaultTest(TestCase):
         retired_tip=self.record["target_state"]
         self.git("checkout","--detach",retired_main)
         recovery_source=copy.deepcopy(target)
-        op=RecoveryFixture().ready(recovery_source,read(PATH),h,retired_main)
+        op=_recovery_mod.RecoveryTransactionTest().ready(recovery_source,read(PATH),h,retired_main)
         recovery_tip=state_commit(retired_tip,recovery_source)
         self.git("push","origin",recovery_tip+":"+journal.REF)
         delivered=copy.deepcopy(self.delivered_metadata)

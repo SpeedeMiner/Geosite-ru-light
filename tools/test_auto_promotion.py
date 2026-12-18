@@ -3,7 +3,7 @@ from contextlib import redirect_stdout
 from io import StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 import unittest
 from datetime import date,datetime,timedelta,timezone
 from apply_auto_promotion import plan,digest,MAIN,REF,mark_applied,apply_files
@@ -195,13 +195,22 @@ class PromotionTest(unittest.TestCase):
                      patch("apply_auto_promotion.validate_build",return_value=dat), \
                      patch("apply_auto_promotion.seal_bundle",side_effect=seal_fixture), \
                      patch("apply_auto_promotion.publish_validated",side_effect=publish_fixture) as publish, \
-                     patch.object(journal,"capture_baseline",return_value={
-                         "release_id":1,"tag_commit":base,"release_commit":base,
-                         "assets":dict.fromkeys(("geosite_RU.dat","geosite_RU.dat.sha256sum",
-                            "geosite_RU_categories.txt","geosite_RU_hydra_appended_categories.txt",
-                            "geosite_RU_new_sources.txt"),journal.digest(b"rolling"))}), \
-                     patch.object(journal,"delivery_snapshot",side_effect=snapshot_delivery), \
-                     patch.object(journal,"verify_distribution",return_value={"release":43,"cdn":38}):
+                     patch.multiple(journal,
+                         orchestrator_capture_baseline=Mock(return_value={
+                             "release_id":1,"tag_commit":base,"release_commit":base,
+                             "assets":dict.fromkeys(("geosite_RU.dat","geosite_RU.dat.sha256sum",
+                                "geosite_RU_categories.txt","geosite_RU_hydra_appended_categories.txt",
+                                "geosite_RU_new_sources.txt"),journal.digest(b"rolling"))}),
+                         capture_baseline=Mock(return_value={
+                             "release_id":1,"tag_commit":base,"release_commit":base,
+                             "assets":dict.fromkeys(("geosite_RU.dat","geosite_RU.dat.sha256sum",
+                                "geosite_RU_categories.txt","geosite_RU_hydra_appended_categories.txt",
+                                "geosite_RU_new_sources.txt"),journal.digest(b"rolling"))}),
+                         orchestrator_persist_prepared=Mock(side_effect=lambda record,bundle,activate=False: journal.persist_prepared(record,bundle,activate=activate)),
+                         orchestrator_apply_active=Mock(side_effect=journal.apply_active),
+                         orchestrator_complete_active=Mock(side_effect=journal.complete_active),
+                         delivery_snapshot=Mock(side_effect=snapshot_delivery),
+                         verify_distribution=Mock(return_value={"release":43,"cdn":38})):
                     captured = StringIO()
                     # Isolated real bare Git refs: an eligible validation
                     # failure must propagate and never reach atomic apply.
@@ -369,7 +378,7 @@ class PromotionTest(unittest.TestCase):
                  patch("apply_auto_promotion.snapshot",return_value=(saved,tip)), \
                  patch("apply_auto_promotion.remote_sha") as refs, \
                  patch("apply_auto_promotion.plan") as planner, \
-                 patch("apply_auto_promotion.journal.apply_active") as push, \
+                 patch("apply_auto_promotion.journal.orchestrator_apply_active") as push, \
                  patch("apply_auto_promotion.publish_validated") as publish:
                 clock.now.return_value=datetime.combine(WEEK,datetime.min.time(),tzinfo=timezone.utc)
                 with self.assertRaises(ValueError):

@@ -1,13 +1,13 @@
 import unittest
 from copy import deepcopy
-from test_parking_transaction import ParkingTransactionTest as TransactionFixture
+import test_parking_transaction as _tx_mod
 from apply_auto_promotion import mark_applied
 from parking_recovery import due_hosts,record,validate_state,shadow_plan
 from routing_assertions import CATEGORIES
 
 class RecoveryTest(unittest.TestCase):
     def fixture(self):
-        s,h,p=TransactionFixture().fixture()
+        s,h,p=_tx_mod.ParkingTransactionTest().fixture()
         s=mark_applied(s,p,"b"*40)
         entry=p["exclusions"][0]["registry_entry"]
         reg=dict(schema_version=1,domains={h:entry})

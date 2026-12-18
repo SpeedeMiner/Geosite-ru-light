@@ -289,8 +289,14 @@ func journalReleaseRequest(mode string, q map[string]any) (any, error) {
 	return journalObjectRequest(mode, q, journalGitCommand)
 }
 func journalReleaseCommand(args []string) error {
-	if len(args) > 0 && strings.HasPrefix(args[0], "state-") {
-		return journalStateCommand(args, os.Stdin, os.Stdout, journalGitCommand)
+	if len(args) > 0 {
+		switch args[0] {
+		case "guard", "capture-baseline", "prepare", "apply-active", "complete-active", "authorize-publication", "recovery-preflight", "recovery-check", "recover", "recover-scheduled":
+			return journalOrchestratorCLI(args)
+		}
+		if strings.HasPrefix(args[0], "state-") {
+			return journalStateCommand(args, os.Stdin, os.Stdout, journalGitCommand)
+		}
 	}
 	if len(args) != 1 {
 		return fmt.Errorf("usage: journal-release MODE")

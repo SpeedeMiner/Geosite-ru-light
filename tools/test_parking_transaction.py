@@ -3,14 +3,14 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from copy import deepcopy
 from unittest.mock import patch
-from test_parking_retirement_plan import ParkingPlanTest as PlanFixture
+import test_parking_retirement_plan as _plan_mod
 from parking_transaction import materialize,validate_operation
 from apply_auto_promotion import apply_files,mark_applied,mutation_paths
 from retired_domains import read,PATH
 
 class ParkingTransactionTest(unittest.TestCase):
     def fixture(self):
-        f=PlanFixture()
+        f=_plan_mod.ParkingPlanTest()
         s,c,h=f.fixture()
         sources=["data/v11-approved-effective-ru.txt","local/ru.txt"]
         candidate=f.plan(s,c,sources=lambda _:sources)["proposals"][0]
@@ -47,7 +47,7 @@ class ParkingTransactionTest(unittest.TestCase):
         from domain_verification_state import verified_cycle
         for evidence,reason in ((parking_receipt,"confirmed_parked"),(closure_receipt,"confirmed_service_closed")):
             with self.subTest(reason=reason):
-                f=PlanFixture();s,c,h=f.fixture()
+                f=_plan_mod.ParkingPlanTest();s,c,h=f.fixture()
                 proof=evidence("2026-12-19",3);r=s["domains"][h]
                 for key in ("parking_receipts","consecutive_parking_cycles","parking_first_seen_at","parking_last_seen_at"):
                     r.pop(key)

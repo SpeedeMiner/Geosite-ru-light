@@ -193,6 +193,44 @@ def journal_release(mode, *, timeout=30, **request):
     return json.loads(result.stdout)
 
 
+def _orchestrator_cli(*args, input_bytes=None, timeout=900):
+    """Run the native promotion orchestrator; retain typed transport failures."""
+    from locked_geosite_inputs import locked_cli
+    result = subprocess.run([str(locked_cli()[1]), "journal-release", *map(str, args)],
+                            input=input_bytes, capture_output=True, timeout=timeout)
+    if result.returncode:
+        message = result.stderr.decode("utf-8", "replace").strip()
+        if message.startswith("ERROR: "):
+            message = message.removeprefix("ERROR: ")
+        if re.search(r"\bgit (?:ls-remote|fetch|push) failed\b", message):
+            raise RuntimeError(message)
+        raise ValueError(message or "native promotion orchestrator failed")
+    return result.stdout
+
+
+def orchestrator_capture_baseline(rolling_sha, repo=None):
+    if repo is not None and repo != os.environ.get("GITHUB_REPOSITORY"):
+        raise ValueError("native baseline capture uses the current repository")
+    return json.loads(_orchestrator_cli("capture-baseline", checked(SHA, rolling_sha), timeout=180))
+
+
+def orchestrator_persist_prepared(record, bundle, *, activate=False):
+    raw = canonical(record)
+    result = json.loads(_orchestrator_cli("prepare", "--activate=" + str(bool(activate)).lower(),
+                                         str(bundle), input_bytes=raw, timeout=900))
+    return result["transaction_id"], result["journal_commit"]
+
+
+def orchestrator_apply_active(transaction_id):
+    result = json.loads(_orchestrator_cli("apply-active", checked(SHA, transaction_id), timeout=300))
+    return result["target_main"], result["target_state"]
+
+
+def orchestrator_complete_active(transaction_id, bundle):
+    return _orchestrator_cli("complete-active", checked(SHA, transaction_id),
+                             str(bundle), timeout=900).decode("ascii").strip()
+
+
 def validate_descriptor(record):
     journal_release("descriptor", record=record)
     validate_targets(record)
@@ -735,33 +773,12 @@ def recover_scheduled():
 
 
 if __name__ == "__main__":
-    import argparse
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=("guard", "authorize-publication", "recovery-preflight", "recovery-check", "recover", "recover-scheduled"))
-    parser.add_argument("--transaction-id")
-    parser.add_argument("--metadata", type=Path)
-    parser.add_argument("bundle", type=Path, nargs="?")
-    args = parser.parse_args()
-    if args.mode == "guard":
+    import sys
+    if len(sys.argv) >= 2 and sys.argv[1] == "guard" and len(sys.argv) == 2:
+        # Keep the early workflow guard lightweight before Go setup.
         require_idle()
         print("Promotion journal: no active transaction")
-    elif args.mode == "recover":
-        recover_active(checked(SHA, args.transaction_id))
-    elif args.mode == "recover-scheduled":
-        disposition=recover_scheduled()
-        with Path(os.environ["GITHUB_OUTPUT"]).open("a",encoding="utf-8") as out:
-            print("disposition="+disposition,file=out)
-        print("SCHEDULED_RECOVERY "+disposition)
-    elif args.mode == "recovery-check":
-        if args.bundle is None:
-            parser.error("recovery-check requires bundle")
-        print(recovery_check(args.bundle, args.metadata)["release_commit"])
-    elif args.mode == "recovery-preflight":
-        if args.bundle is None or args.transaction_id is None:
-            parser.error("recovery-preflight requires a new bundle directory and --transaction-id")
-        print(json.dumps(recovery_preflight(checked(SHA, args.transaction_id), args.bundle), sort_keys=True))
     else:
-        if args.bundle is None:
-            parser.error("authorize-publication requires bundle")
-        authorize_publication(args.bundle)
-        print("Promotion journal: publication authorized")
+        from locked_geosite_inputs import locked_cli
+        res = subprocess.run([str(locked_cli()[1]), "journal-release", *sys.argv[1:]])
+        sys.exit(res.returncode)
