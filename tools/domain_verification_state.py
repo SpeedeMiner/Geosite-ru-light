@@ -219,6 +219,50 @@ def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,cloc
         for host,row in out["domains"].items():
             if host not in missing_hosts and host not in pending and reclassify_legacy(row,seeds=seeds,traffic=traffic):
                 changed.append(host)
+    # Batch the temporal credit decisions before applying individual rows.
+    # The monitor's terminal history is reset only after the archive checks below.
+    from discovery_cursor_artifact import native
+    credit_requests=[]
+    def credit_projection(row):
+        if not row:
+            return None
+        keys=("cycle_key","last_week_key","source","rule_type","published_rule","last_run_id",
+              "early_rehearsal","consecutive_success_cycles","consecutive_failure_cycles")
+        result={k:row[k] for k in keys if k in row}
+        if row.get("last_checked_at"):
+            result["last_checked_at"]=utc_time(row["last_checked_at"]).isoformat()
+        if row.get("previous_daily_cycle"):
+            result["previous_daily_cycle"]=credit_projection(row["previous_daily_cycle"])
+        return result
+    for r in rows:
+        values=set(r.get("asn_verdicts",{}).values())
+        if r.get("cohort")==RECOVERY_COHORT or DEGRADED in values:
+            continue
+        host=r["host"]
+        prior=out["domains"].get(host)
+        published_rule=SOURCE.get(r.get("cohort"))=="unknown_rotation" or r.get("published_rule") is True
+        if r.get("cohort")==MONITOR_COHORT and prior and prior.get("quarantine_status") in ("excluded","promoted"):
+            prior=None
+        elif prior and (prior.get("quarantine_status") in ("promoted","excluded")
+                        or (prior.get("quarantine_status")=="evicted" and not published_rule)):
+            continue
+        checked=utc_time(r["last_checked_at"]) if daily else datetime.fromisoformat(r["last_checked_at"].replace("Z","+00:00"))
+        if checked.tzinfo is None:
+            raise ValueError("timezone required")
+        credit_requests.append(dict(host=host,source=SOURCE.get(r.get("cohort")),rule=r.get("rule_type"),
+            published=SOURCE.get(r.get("cohort"))=="unknown_rotation" or r.get("published_rule") is True,
+            checked=checked.isoformat(),day=week.isoformat(),run=run,daily=daily,
+            scheduled=report.get("event")=="schedule",
+            early_allowed=report.get("event")=="workflow_dispatch" and report.get("full_weekly_run") is True,
+            prior=credit_projection(prior),values=sorted(values),contradictory=r.get("contradictory") is True))
+    credits={}
+    for i in range(0,len(credit_requests),512):
+        batch=credit_requests[i:i+512]
+        result=json.loads(native("vpn-effective-plan","state-credit",raw=json.dumps(batch,allow_nan=False).encode()))
+        fields={"skip","same_day","continuous","early","good","bad","status","verdict"}
+        if not isinstance(result,list) or len(result)!=len(batch) or any(not isinstance(x,dict) or set(x)!=fields for x in result):
+            raise ValueError("invalid VPN credit result")
+        credits.update((r["host"],x) for r,x in zip(batch,result))
     for r in rows:
         host=r["host"]
         if r.get("cohort")==RECOVERY_COHORT:
@@ -259,60 +303,20 @@ def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,cloc
         if prior and (prior["quarantine_status"] in ("promoted","excluded")
                       or (prior["quarantine_status"]=="evicted" and not is_published)):
             continue
+        decision=credits[host]
+        if decision["skip"]:
+            continue
+        early=decision["early"]
+        continuous=decision["continuous"]
+        good,bad=decision["good"],decision["bad"]
+        status,verdict=decision["status"],decision["verdict"]
         if daily:
-            early=False
-            if checked.date()!=week:
-                raise ValueError("observation outside UTC cycle")
             previous=baseline(prior)
-            if previous:
-                last=utc_time(previous["last_checked_at"])
-                prior_day=date.fromisoformat(previous["cycle_key"])
-                if checked<=last or week<prior_day:
-                    continue
-                if week==prior_day:
-                    previous=prior.get("previous_daily_cycle",{})
-                elif checked-last<timedelta(hours=20):
-                    continue
-            interval=9 if is_published else 1
-            continuous=bool(previous and previous["source"]==source and published(previous)==is_published and previous["rule_type"]==r["rule_type"]+":"
-                            and week-date.fromisoformat(previous["cycle_key"])==timedelta(days=interval)
-                            and checked-utc_time(previous["last_checked_at"])>=timedelta(hours=20))
-            good=previous["consecutive_success_cycles"] if continuous else 0
-            bad=previous["consecutive_failure_cycles"] if continuous else 0
+            if decision["same_day"]:
+                previous=prior.get("previous_daily_cycle",{})
         else:
             checked=datetime.fromisoformat(r["last_checked_at"].replace("Z","+00:00"))
-            early=(report.get("event")=="workflow_dispatch" and report.get("full_weekly_run") is True
-                   and week==ANCHOR and ANCHOR-timedelta(days=2)<=checked.date()<ANCHOR)
-            if checked.tzinfo is None or not (early or week<=checked.date()<week+timedelta(days=7)):
-                raise ValueError("observation outside scheduled week")
-            prior=out["domains"].get(host)
-            replace_early=bool(prior and prior.get("early_rehearsal") is True and not early
-                               and report.get("event")=="schedule" and prior["last_week_key"]==week.isoformat())
-            if prior and (prior["last_run_id"]==run or (date.fromisoformat(prior["last_week_key"])>=week and not replace_early)):
-                continue
-            if prior and prior["quarantine_status"] in ("promoted","excluded"):
-                continue
-            source=SOURCE[r["cohort"]]
-            # A missed expected cycle or a changed rule/cohort invalidates a streak.
-            interval=63 if is_published else 7
-            continuous=bool(prior and prior["source"]==source and published(prior)==is_published and prior["rule_type"]==r["rule_type"]+":"
-                            and week-date.fromisoformat(prior["last_week_key"])==timedelta(days=interval))
-            good=prior["consecutive_success_cycles"] if continuous else 0
-            bad=prior["consecutive_failure_cycles"] if continuous else 0
-        if not daily:
             previous=prior
-        if len(values)>1 or values & PROHIBITED or r.get("contradictory") is True:
-            good=bad=0
-            status="quarantined"
-            verdict=next((v for v in ("PARKED","HTTPS_INVALID","HTTP_ONLY","HTTPS_DOWNGRADE","GEO_OR_WAF_BLOCKED") if v in values),"UNKNOWN")
-        elif values<=SUCCESS and len(values)==1:
-            good+=1;bad=0
-            status="active"
-            verdict=next(iter(values))
-        elif values<=FAILURE and len(values)==1:
-            good=0;bad+=1;status="quarantined";verdict=next(iter(values))
-        else:
-            good=bad=0;status="quarantined";verdict="UNKNOWN"
         row=dict(domain=host,rule_type=r["rule_type"]+":",source=source,
                  consecutive_success_cycles=good,consecutive_failure_cycles=bad,
                  last_run_id=run,last_status=verdict,

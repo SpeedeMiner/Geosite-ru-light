@@ -433,6 +433,11 @@ func vpnEffectiveCommand(args []string) error {
 		return fmt.Errorf("VPN effective plan request too large")
 	}
 	switch args[0] {
+	case "state-credit":
+		if len(args) != 1 {
+			return fmt.Errorf("invalid VPN credit arguments")
+		}
+		return creditCommand(raw)
 	case "state-begin":
 		if len(args) != 1 {
 			return fmt.Errorf("invalid VPN State begin arguments")
