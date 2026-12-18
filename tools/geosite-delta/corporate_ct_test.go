@@ -81,6 +81,73 @@ type ctRoundTrip func(*http.Request) (*http.Response, error)
 
 func (f ctRoundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
+func TestCorporateCTScheduleResumesPendingCursorAfterTransientFailure(t *testing.T) {
+	rows := ctFixture(t, `[{"id":11,"not_before":"2026-12-02T00:00:00","name_value":"seed.ru\none.example.net\ntwo.example.net\nthree.example.net"}]`)
+	serialize := func(t *testing.T, cursors map[string]map[string]any) map[string]map[string]any {
+		t.Helper()
+		raw, err := json.Marshal(cursors)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var restored map[string]map[string]any
+		if err := ctDecode(strings.NewReader(string(raw)), &restored); err != nil {
+			t.Fatal(err)
+		}
+		return restored
+	}
+	input := ctScheduleInput{
+		Seeds:       []string{"seed.ru"},
+		Cursors:     map[string]map[string]any{"seed.ru": {"entry_id": json.Number("10")}},
+		Incremental: true,
+		Limit:       1,
+		PageQuota:   2,
+	}
+	query := func(seed string) ([]any, error) {
+		if seed != "seed.ru" {
+			t.Fatalf("unexpected CT seed %q", seed)
+		}
+		return rows, nil
+	}
+	now := func() time.Time { return time.Unix(0, 0) }
+
+	first, err := runCTSchedule(input, time.Minute, now, query)
+	if err != nil || len(first.Pages) != 1 || !reflect.DeepEqual(first.Pages[0].Names, []string{"one.example.net", "three.example.net"}) {
+		t.Fatalf("first page %v, err %v", first, err)
+	}
+	pending := serialize(t, first.Cursors)
+	seedCursor := pending["seed.ru"]
+	if seedCursor["entry_id"] != json.Number("10") || seedCursor["pending_id"] != json.Number("11") || seedCursor["pending_offset"] != json.Number("2") {
+		t.Fatalf("incomplete pending cursor was not durably represented: %#v", seedCursor)
+	}
+
+	input.Cursors = pending
+	failed, err := runCTSchedule(input, time.Minute, now, func(string) ([]any, error) {
+		return nil, fmt.Errorf("HTTP 502")
+	})
+	if err != nil || len(failed.Pages) != 0 || len(failed.Warnings) != 1 || failed.Warnings[0].Error != "CT: HTTP 502" {
+		t.Fatalf("transient failure %v, err %v", failed, err)
+	}
+	afterFailure := serialize(t, failed.Cursors)
+	if !reflect.DeepEqual(afterFailure, pending) {
+		t.Fatalf("transient failure changed durable pending cursor: before %#v after %#v", pending, afterFailure)
+	}
+
+	input.Cursors = afterFailure
+	resumed, err := runCTSchedule(input, time.Minute, now, query)
+	if err != nil || len(resumed.Warnings) != 0 || len(resumed.Pages) != 1 || !reflect.DeepEqual(resumed.Pages[0].Names, []string{"two.example.net"}) {
+		t.Fatalf("resumed page %v, err %v", resumed, err)
+	}
+	completed := resumed.Cursors["seed.ru"]
+	if completed["entry_id"] != int64(11) || completed["not_before"] != "2026-12-02T00:00:00" {
+		t.Fatalf("completed cursor not committed: %#v", completed)
+	}
+	for _, key := range []string{"pending_id", "pending_offset", "pending_sha256"} {
+		if _, exists := completed[key]; exists {
+			t.Fatalf("completed cursor retained %s: %#v", key, completed)
+		}
+	}
+}
+
 func TestCorporateCTTransport(t *testing.T) {
 	for _, tc := range []struct {
 		code int
