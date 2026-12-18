@@ -44,25 +44,22 @@ class WeeklyVPNTest(unittest.TestCase):
             self.assertEqual(result["complete"], 0)
             self.assertTrue(result["errors"])
 
-    def test_infra_signature_conflict(self):
-        from weekly_vpn_collect import inconsistent_infra
-        from test_weekly_vpn_classify import evidence
-        a=evidence(404,'{"error":"missing"}',ru=True)
-        b=evidence(405,'{"error":"method"}',ru=True)
-        self.assertTrue(inconsistent_infra([{"evidence":a},{"evidence":b}]))
-        self.assertFalse(inconsistent_infra([{"evidence":a},{"evidence":a}]))
-
-class CycleDiagnosticTest(unittest.TestCase):
-    def test_bounded_diagnostics_without_urls_bodies_or_tokens(self):
-        from weekly_vpn_collect import diagnostic
-        obs={"host":"example.com","final_url":"https://example.com/private?token=secret",
-             "hops":[{"http":403,"tls_verified":True,"tcp":True,"tls":True,
-                      "tls_trust_store":"system","headers":{},"body_sample":"private body"}]}
-        d=diagnostic(obs)
-        self.assertEqual(d,{"reason":"ambiguous_http","http":403,"error":None,
-                            "tls_trust_store":"system","final_host":"example.com"})
-        obs["error"]="token=secret"
-        d=diagnostic(obs)
-        self.assertEqual(d["reason"],"other")
-        self.assertEqual(d["error"],"other")
-        self.assertNotIn("secret",str(d))
+    def test_native_aggregation_preserves_evidence(self):
+        from weekly_vpn_collect import aggregate_rows
+        obs = dict(host="example.com", final_url="https://example.com/private?token=secret",
+                   hops=[dict(tcp=True,tls=True,tls_verified=True,tls_trust_store="system",
+                              http=200,body_sample="content",headers={},ip="8.8.8.8",ipv4=["8.8.8.8"])])
+        records = {str(i):dict(engine="utls-chrome",vpn_exit_ip=ip,http=200,tls_verify_result=0,
+                              state="available",evidence=obs)
+                   for i,ip in enumerate(("1.1.1.1","9.9.9.9"),1)}
+        target = dict(host="example.com",cohort="weekly_delta",type="full",published_rule=True,
+                      direct_reasons=["corporate_domain"])
+        rows, protocols, stores = aggregate_rows({"example.com":records},{"example.com":target},
+                                                 set(),None,{"8.8.8.8"},False,"schedule")
+        row=rows[0]
+        self.assertEqual(row["verdict"],"ALIVE_RU")
+        self.assertEqual(row["direct_reasons"],["corporate_domain","ru_asn_ip"])
+        self.assertEqual(row["cycle_evidence"]["1"]["sha256"],
+                         __import__("hashlib").sha256(json.dumps(records["1"],sort_keys=True).encode()).hexdigest())
+        self.assertNotIn("secret",str(row["cycle_evidence"]))
+        self.assertEqual(stores["system"],2)

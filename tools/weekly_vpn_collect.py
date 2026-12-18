@@ -8,57 +8,68 @@ from weekly_vpn_evidence_contract import (VERSION, FIELDS, read_collector_plan,
                                           validate_records, collector_omitted_targets)
 from weekly_vpn_partition import planned_batches
 from weekly_vpn_exit_receipt import read_receipt
-from weekly_vpn_classify import SUCCESS, PROHIBITED, DEGRADED
 from ipaddress import ip_address
-from weekly_vpn_classify import classify, valid_tls_trust, TLS_TRUST_STORES, reason_code
-from weekly_vpn_plan import valid_host
-from urllib.parse import urlsplit
+from weekly_vpn_classify import classify, valid_tls_trust, reason_code
 from pathlib import Path
 from parking_lifecycle import observation
 from maintenance_closure import observation as closure_observation
 from weekly_vpn_jsonl import lines as jsonl_lines
 
-# Only known machine codes, not arbitrary remote error text, URLs or bodies.
-ERROR_CODES=set("""dns_timeout dns_nxdomain dns_no_answer dns_error dns_no_public_address
-tls_timeout tls_not_tls tls_cert_invalid tls_handshake_failed tls_error
-tcp_timeout tcp_reset tcp_refused tcp_error http_timeout http_error unsupported_alpn
-invalid_target redirect_limit redirect_loop redirect_invalid redirect_unverified
-https_to_http_downgrade""".split())
-REASON_CODES=ERROR_CODES|set("""missing_evidence missing_hops malformed_hop invalid_tls_trust_store
-malformed_headers invalid_redirect_location explicit_block_or_challenge parking_or_default
-redirect_target_tls_cert_invalid http_upgrade_without_working_https plaintext_http_without_https
-tls_not_verified missing_http_status uninspected_encoded_body corporate_https_redirect
-protocol_service_identity verified_nonempty_content ambiguous_http""".split())
+def aggregate_rows(evidence, expected, omitted, core, core_ips, strict, event):
+    """Aggregate validated observations in bounded native batches."""
+    from discovery_cursor_artifact import native
+    from parking_fingerprints import REGISTRY_PATH
+    from collections import Counter
+    rows, protocols, stores = [], Counter(), Counter()
+    header = json.dumps(dict(core=core, core_ips=sorted(core_ips), strict=strict, event=event),
+                        ensure_ascii=True, allow_nan=False).encode()
+    prefix = header[:-1] + b', "rows":['
+    pending, size = [], len(prefix) + 2
 
-def diagnostic(obs):
-    last=(obs.get("hops") or [{}])[-1]
-    reason=classify(obs)[1]
-    error=obs.get("error") or last.get("error")
-    http=last.get("http")
-    store=last.get("tls_trust_store")
-    try:
-        host=urlsplit(obs.get("final_url") or last.get("url") or "").hostname
-    except (ValueError,TypeError):
-        host=None
-    return dict(reason=reason if isinstance(reason,str) and reason in REASON_CODES else "other",
-                http=http if type(http) is int and 100<=http<=599 else None,
-                error=error if isinstance(error,str) and error in ERROR_CODES else ("other" if error else None),
-                tls_trust_store=store if isinstance(store,str) and store in TLS_TRUST_STORES else None,
-                final_host=host if host and len(host)<=253 and valid_host(host) else None)
+    def flush():
+        nonlocal pending, size
+        if not pending:
+            return
+        result = json.loads(native("vpn-evidence", "collect", REGISTRY_PATH,
+                                   raw=prefix + b','.join(pending) + b']}'))
+        rows.extend(result["rows"])
+        protocols.update(result["protocols"])
+        stores.update(result["stores"])
+        pending, size = [], len(prefix) + 2
 
-def inconsistent_infra(records):
-    """A matching label is insufficient if protocol or redirect targets differ."""
-    from urllib.parse import urlsplit
-    signatures=[]
-    for record in records:
-        obs=record["evidence"]
-        verdict,reason=classify(obs)
-        if verdict!="INFRA_EXPECTED":
-            return False
-        target=urlsplit(obs.get("final_url","")).hostname if reason=="corporate_https_redirect" else None
-        signatures.append((reason,obs["hops"][-1].get("http"),target))
-    return bool(signatures) and (len(set(signatures))>1 or
-        any(reason=="corporate_https_redirect" and not target for reason,_,target in signatures))
+    for host, by_asn in sorted(evidence.items()):
+        if host in omitted:
+            continue
+        records = [dict(asn=a, record=r, sha256=hashlib.sha256(
+                   json.dumps(r, sort_keys=True).encode()).hexdigest()) for a, r in by_asn.items()]
+        item = json.dumps(dict(target=expected[host], records=records), ensure_ascii=True,
+                          allow_nan=False, separators=(',', ':')).encode()
+        if pending and (len(pending) == 32 or size + len(item) + 1 > 16 * 1024 * 1024):
+            flush()
+        if size + len(item) + 1 > 16 * 1024 * 1024:
+            raise ValueError("collector row exceeds native input limit")
+        pending.append(item)
+        size += len(item) + 1
+    flush()
+    # Parking and closure evidence remain independently bound to the strict
+    # plan and scheduled event. They never grant routing authority here.
+    for row in rows:
+        host = row["host"]
+        if not strict or not row["utls_complete"]:
+            continue
+        verdicts = set(row["asn_verdicts"].values())
+        for asn, proof in row["cycle_evidence"].items():
+            obs = evidence[host][asn]["evidence"]
+            if not row["contradictory"] and verdicts == {"PARKED"}:
+                parking = observation(obs)
+                if parking is not None:
+                    proof["parking"] = parking
+            if (event == "schedule" and not row["contradictory"] and verdicts == {"UNKNOWN"}
+                    and expected[host].get("published_rule") is True):
+                closure = closure_observation(obs)
+                if closure is not None:
+                    proof["service_closed"] = closure
+    return rows, protocols, stores
 
 def collect(plan, results, *, require_current=False, strict_all_shards=False):
     manifest_raw = (plan / "manifest.json").read_bytes()
@@ -261,76 +272,8 @@ def collect(plan, results, *, require_current=False, strict_all_shards=False):
                 if ip and first.get("tls_verified") is True and ip in (first.get("ipv4") or [])+(first.get("ipv6") or []):
                     addresses.add(ip)
         core_ips={ip for ip,(asns,_) in core_matches_many({ip:[ip] for ip in addresses},prefixes,policy).items() if asns}
-    for host, by_asn in sorted(evidence.items()):
-        if host in omitted:
-            continue
-        replies = [a for a,r in by_asn.items() if r.get("tls_verify_result") == 0 and isinstance(r.get("http"), int) and 100 <= r["http"] <= 599]
-        available = [a for a,r in by_asn.items() if a in replies and r.get("state") == "available" and 200 <= r["http"] < 300]
-        status = ("INCOMPLETE" if len(by_asn) < 2 else "TWO_RU_2XX" if len(available) >= 2 else
-                  "TWO_RU_HTTP_RESPONSES" if len(replies) >= 2 else "REVIEW_NETWORK_OR_TLS")
-        new = {a:r for a,r in by_asn.items() if r.get("engine") == "utls-chrome"}
-        for record in new.values():
-            for hop in record["evidence"].get("hops",[]):
-                if hop.get("tls_verified") is True:
-                    protocols[hop.get("alpn") or "not_negotiated"]+=1
-                    if hop.get("tls_trust_store"):
-                        trust_stores[hop["tls_trust_store"]]+=1
-        verdicts = {a:classify(r["evidence"])[0] for a,r in new.items()}
-        complete = len(new)>=2 and len({r["vpn_exit_ip"] for r in new.values()})>=2
-        values = set(verdicts.values())
-        inconsistent=complete and inconsistent_infra(new.values())
-        if inconsistent:
-            values.add("UNKNOWN")
-        verdict = next(iter(values)) if complete and len(values)==1 else next((v for v in ("PARKED","HTTPS_INVALID","HTTP_ONLY","HTTPS_DOWNGRADE","GEO_OR_WAF_BLOCKED") if complete and v in values),"UNKNOWN")
-        proof={}
-        if complete:
-            for asn,record in new.items():
-                obs=record["evidence"]
-                first=obs["hops"][0] if obs.get("hops") else {}
-                ip=first.get("ip")
-                dns=bool(ip and ip in (first.get("ipv4") or [])+(first.get("ipv6") or []))
-                tls=first.get("tls_verified") is True
-                core_ip=bool(dns and tls and ip in core_ips)
-                proof[asn]={**diagnostic(obs),"verdict":verdicts[asn],"dns":dns,"tls":tls,"ip":ip,"ru_core":core_ip,
-                            "exit_ip":record["vpn_exit_ip"],"sha256":hashlib.sha256(json.dumps(record,sort_keys=True).encode()).hexdigest()}
-                # Report-only marker for the original target, never inferred
-                # from a redirected host or from the trust label alone.
-                if (strict and manifest.get("tls_trust_store_required") is True
-                        and tls and valid_tls_trust(first, required=True)):
-                    proof[asn]["first_tls_trust_store"] = first["tls_trust_store"]
-                if strict and not inconsistent and values=={"PARKED"}:
-                    parking=observation(obs)
-                    if parking is not None:
-                        proof[asn]["parking"]=parking
-                if (strict and manifest.get("event")=="schedule" and not inconsistent
-                        and values=={"UNKNOWN"} and expected[host].get("published_rule") is True):
-                    closure=closure_observation(obs)
-                    if closure is not None:
-                        proof[asn]["service_closed"]=closure
-        reasons=list(expected[host].get("direct_reasons",[]))
-        if expected[host].get("source")=="manual hold review only":
-            # Manual liveness observations cannot become DIRECT evidence.
-            reasons=[]
-        elif proof and all(x["ru_core"] for x in proof.values()):
-            reasons.append("ru_asn_ip")
-        if not (complete and len(values)==1 and values<=SUCCESS and all(x["dns"] and x["tls"] for x in proof.values())):
-            reasons=[]
-        manual_hold=(strict and manifest.get("event")=="schedule" and expected[host]["cohort"]=="weekly_hold"
-                     and expected[host].get("source")=="manual hold review only")
-        rows.append(dict(host=host, cohort=expected[host]["cohort"], status=status,
-                         **({"manual_hold":True} if manual_hold else {}),
-                         cycle_evidence=proof,direct_reasons=sorted(set(reasons)),
-                         published_rule=expected[host].get("published_rule") is True,
-                         research=expected[host].get("research"),core_snapshot=core,
-                         distinct_asns=sorted(by_asn), valid_http_asns=replies, available_asns=available,
-                         tls_trust_store={a:[{"url":h.get("url"),"tls_trust_store":h.get("tls_trust_store"),"tls_verified":h.get("tls_verified"),"error":h.get("error")} for h in r["evidence"].get("hops",[])] for a,r in new.items()},
-                         rule_type=expected[host]["type"], verdict=verdict,
-                         asn_reason_codes={a:reason_code(record["evidence"]) for a,record in new.items()},
-                         legacy_verdict="UNKNOWN" if verdict in PROHIBITED else {"INFRA_EXPECTED":"INFRASTRUCTURE"}.get(verdict,verdict), asn_verdicts=verdicts,
-                         utls_complete=complete, contradictory=complete and (len(values)>1 or inconsistent),
-                         last_checked_at=max((r.get('observed_at','') for r in new.values()), default='')))
-        if expected[host]["cohort"]=="retired_recovery":
-            rows[-1]["retirement_operation_id"]=expected[host]["retirement_operation_id"]
+    rows, protocols, trust_stores = aggregate_rows(
+        evidence, expected, omitted, core, core_ips, strict, manifest.get("event"))
     contract = dict(evidence_contract=VERSION, plan_sha256=verified_plan["plan_sha256"]) if strict else {}
     if "scheduler_seen" in manifest:
         contract["scheduler_seen"]=manifest["scheduler_seen"]
