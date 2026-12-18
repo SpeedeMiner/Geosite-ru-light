@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"reflect"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -126,12 +128,53 @@ func TestCorporateCTSchedule(t *testing.T) {
 	}
 	// Elapsed time leaves insufficient reserved wall time for the next request.
 	in.Cursor = ""
-	slow := func(seed string) ([]any, error) { now = now.Add(12 * time.Second); return []any{}, nil }
+	var slowMu sync.Mutex
+	slow := func(seed string) ([]any, error) {
+		slowMu.Lock()
+		now = time.Unix(0, 0).Add(12 * time.Second)
+		slowMu.Unlock()
+		return []any{}, nil
+	}
 	result, err := runCTSchedule(in, 22*time.Second, clock, slow)
-	if err != nil || len(result.Attempted) != 1 || result.Cursor != "s0.ru" || len(result.Warnings) != 1 || result.Warnings[0].Error != "CT: budget exhausted" {
+	if err != nil || !reflect.DeepEqual(result.Attempted, []string{"s0.ru", "s1.ru"}) || result.Cursor != "s1.ru" || len(result.Warnings) != 1 || result.Warnings[0].Error != "CT: budget exhausted" {
 		t.Fatal(result, err)
 	}
+	// The scheduler starts at most two queries in one wave and waits for both.
+	in.Seeds = []string{"s1.ru", "s2.ru"}
+	in.Limit = 2
+	in.Cursor = ""
+	started := make(chan string, 2)
+	release := make(chan struct{})
+	var active, maximum int32
+	parallel := func(seed string) ([]any, error) {
+		n := atomic.AddInt32(&active, 1)
+		for old := atomic.LoadInt32(&maximum); n > old && !atomic.CompareAndSwapInt32(&maximum, old, n); old = atomic.LoadInt32(&maximum) {
+		}
+		started <- seed
+		<-release
+		atomic.AddInt32(&active, -1)
+		return []any{}, nil
+	}
+	type scheduleOutcome struct {
+		result ctScheduleResult
+		err    error
+	}
+	done := make(chan scheduleOutcome, 1)
+	go func() {
+		got, err := runCTSchedule(in, 22*time.Second, clock, parallel)
+		done <- scheduleOutcome{got, err}
+	}()
+	startedOne, startedTwo := <-started, <-started
+	close(release)
+	outcome := <-done
+	if outcome.err != nil || maximum != 2 || !reflect.DeepEqual(outcome.result.Attempted, []string{"s1.ru", "s2.ru"}) || startedOne == startedTwo {
+		t.Fatal(outcome, startedOne, startedTwo, maximum)
+	}
+
 	// A successful query resets the breaker; a malformed page counts as failure.
+	in.Seeds = seeds
+	in.Limit = 6
+	in.Cursor = ""
 	in.Incremental = true
 	in.Cursors = map[string]map[string]any{}
 	mixed := func(seed string) ([]any, error) {

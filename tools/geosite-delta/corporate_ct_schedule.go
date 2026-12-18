@@ -6,12 +6,14 @@ import (
 	"io"
 	"os"
 	"sort"
+	"sync"
 	"time"
 )
 
 const ctScheduleQueries = 6
 const ctScheduleBudget = 22 * time.Second
 const ctScheduleReserve = 11 * time.Second
+const ctScheduleParallelism = 2
 
 type ctScheduleInput struct {
 	Seeds         []string                  `json:"seeds"`
@@ -73,39 +75,68 @@ func runCTSchedule(in ctScheduleInput, budget time.Duration, now func() time.Tim
 	chosen, _ := rotateDiscoveryInventory(in.Seeds, in.Limit, in.Cursor)
 	deadline := now().Add(budget)
 	failures := 0
-	for _, seed := range chosen {
+	for offset := 0; offset < len(chosen); {
 		if failures >= 3 {
-			result.Warnings = append(result.Warnings, ctScheduleWarning{seed, "CT: circuit open; live SAN fallback"})
-			continue
+			for _, seed := range chosen[offset:] {
+				result.Warnings = append(result.Warnings, ctScheduleWarning{seed, "CT: circuit open; live SAN fallback"})
+			}
+			break
 		}
 		if deadline.Sub(now()) < ctScheduleReserve {
 			result.Warnings = append(result.Warnings, ctScheduleWarning{"daily-shard", "CT: budget exhausted"})
 			break
 		}
-		result.Cursor = seed
-		result.Attempted = append(result.Attempted, seed)
-		rows, err := query(seed)
-		var names []string
-		var cursor map[string]any
-		if err == nil {
-			if rows == nil {
-				err = fmt.Errorf("invalid CT response")
-			} else if in.Incremental {
-				names, cursor, err = ctIncremental(rows, seed, result.Cursors[seed], in.PageQuota)
-			} else {
-				names = ctParse(rows, seed)
+
+		// Run a small wave concurrently. Process every response in keyset order
+		// below so warnings, cursor commits and circuit-breaker decisions remain
+		// deterministic. If the breaker opens during a wave, only the already
+		// in-flight peer can still complete; no further wave is started.
+		batchSize := min(ctScheduleParallelism, len(chosen)-offset, 3-failures)
+		seeds := chosen[offset : offset+batchSize]
+		for _, seed := range seeds {
+			result.Cursor = seed
+			result.Attempted = append(result.Attempted, seed)
+		}
+		type response struct {
+			rows []any
+			err  error
+		}
+		responses := make([]response, batchSize)
+		var workers sync.WaitGroup
+		workers.Add(batchSize)
+		for i, seed := range seeds {
+			go func(i int, seed string) {
+				defer workers.Done()
+				responses[i].rows, responses[i].err = query(seed)
+			}(i, seed)
+		}
+		workers.Wait()
+
+		for i, seed := range seeds {
+			rows, err := responses[i].rows, responses[i].err
+			var names []string
+			var cursor map[string]any
+			if err == nil {
+				if rows == nil {
+					err = fmt.Errorf("invalid CT response")
+				} else if in.Incremental {
+					names, cursor, err = ctIncremental(rows, seed, result.Cursors[seed], in.PageQuota)
+				} else {
+					names = ctParse(rows, seed)
+				}
 			}
+			if err != nil {
+				failures++
+				result.Warnings = append(result.Warnings, ctScheduleWarning{seed, "CT: " + err.Error()})
+				continue
+			}
+			failures = 0
+			if cursor != nil {
+				result.Cursors[seed] = cursor
+			}
+			result.Pages = append(result.Pages, ctSchedulePage{seed, names})
 		}
-		if err != nil {
-			failures++
-			result.Warnings = append(result.Warnings, ctScheduleWarning{seed, "CT: " + err.Error()})
-			continue
-		}
-		failures = 0
-		if cursor != nil {
-			result.Cursors[seed] = cursor
-		}
-		result.Pages = append(result.Pages, ctSchedulePage{seed, names})
+		offset += batchSize
 	}
 	return result, nil
 }
