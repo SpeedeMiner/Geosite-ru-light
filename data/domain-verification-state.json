@@ -275,7 +275,7 @@
     }
   },
   "encoding": "core-snapshot-sha256-v1",
-  "logical_sha256": "b55ffb66056e248f3d19a71d9f6eb57c5d5939206eb7f64b74dad2830fa1fae3",
+  "logical_sha256": "19c24ec2d6575311bf673d19ad442450c753416e514b58950e059d6ef88121a5",
   "schema_version": 3,
   "state": {
     "daily_plan": {
@@ -46916,6 +46916,8 @@
         "vpn_stability": 1
       },
       "volna.top": {
+        "applied_at": "2026-12-18T03:54:42.889624+00:00",
+        "applied_commit": "d8da6c22796e7753ae0d1c77dcda6c53f8b8d47d",
         "consecutive_failure_cycles": 0,
         "consecutive_prohibited_cycles": 0,
         "consecutive_success_cycles": 2,
@@ -46991,7 +46993,7 @@
             }
           ]
         },
-        "quarantine_status": "ready_for_promotion",
+        "quarantine_status": "promoted",
         "rule_type": "domain:",
         "source": "external_candidate",
         "success_receipts": [
