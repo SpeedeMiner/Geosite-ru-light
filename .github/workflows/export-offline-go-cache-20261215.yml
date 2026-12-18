@@ -1,0 +1,73 @@
+name: Export offline Go development files (one-time)
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened]
+    paths:
+      - '.github/workflows/export-offline-go-cache-20261215.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  export:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'chore/export-offline-go-cache-20261215'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      GOTOOLCHAIN: local
+      TARGET_SHA: '57253a2dde93bcbf298b92057ab58a5ad0fb86e6'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: '57253a2dde93bcbf298b92057ab58a5ad0fb86e6'
+          persist-credentials: false
+          fetch-depth: 1
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Download and verify both Go module graphs
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$TARGET_SHA"
+          go version
+          export GOMODCACHE="$RUNNER_TEMP/geosite-go-modcache"
+          go mod download all
+          go mod verify
+          (cd tools/utls-probe && go mod download all && go mod verify)
+          # Downloading the full graph adds unused transitive checksums to go.sum.
+          # Restore exact reviewed sums before proving offline buildability.
+          git diff --exit-code -- go.mod tools/utls-probe/go.mod
+          git restore --source="$TARGET_SHA" -- go.sum tools/utls-probe/go.sum
+          export GOPROXY=off GOSUMDB=off
+          go test -mod=readonly -run '^$' ./...
+          (cd tools/utls-probe && go test -mod=readonly -run '^$' ./...)
+          go build -mod=readonly -o "$RUNNER_TEMP/ru-geosite-filter" ./tools/ru-geosite-filter
+          go build -mod=readonly -o "$RUNNER_TEMP/geosite-delta" ./tools/geosite-delta
+          (cd tools/utls-probe && go build -mod=readonly -o "$RUNNER_TEMP/utls-probe" .)
+          git diff --exit-code -- go.mod go.sum tools/utls-probe/go.mod tools/utls-probe/go.sum
+      - name: Pack clean sources and module cache
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/export"
+          git archive --format=tar.gz --prefix=Geosite-ru-light/ -o "$RUNNER_TEMP/export/geosite-source.tar.gz" "$TARGET_SHA"
+          tar -czf "$RUNNER_TEMP/export/geosite-go-modcache.tar.gz" -C "$RUNNER_TEMP" geosite-go-modcache
+          cd "$RUNNER_TEMP/export"
+          ls -lh *.tar.gz
+          sha256sum *.tar.gz | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: geosite-go-modcache
+          path: ${{ runner.temp }}/export/geosite-go-modcache.tar.gz
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: geosite-source
+          path: ${{ runner.temp }}/export/geosite-source.tar.gz
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7
