@@ -438,42 +438,31 @@ def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,cloc
                 r["consecutive_failure_cycles"]>=3 and r["quarantine_status"]=="quarantined"} if credited and (not daily or out.get("last_registration_cycle")!=week.isoformat()) else {}
     registry_schedule=registration_schedule(registry_queue,week,daily=daily)
     due=registry_schedule["due"]
-    def record_registration(host,result):
-        row=out["domains"][host]
-        # Unsubmitted roots remain queued; budget exhaustion is not evidence.
-        if result.get("reason")=="batch_budget_exhausted":
+    def apply_registration(results, *, scope=False):
+        if not results:
             return
-        row["registration"]=result
-        row["registration_checked_cycle" if daily else "registration_checked_week"]=week.isoformat()
-        row[registration_key(row)]=False
-        row.pop("registration_retry",None)
-        if daily and result.get("status") in registry_schedule["retry"]:
-            row["registration_retry"]=registry_schedule["retry"][result["status"]].copy()
-        if result.get("status")=="unregistered":
-            row["last_status"]="UNREGISTERED"
-            if published(row):
-                # A registry result for an eTLD+1 is not authorization to
-                # remove a published child rule. A delayed check also
-                # cannot turn an old VPN cycle into a fresh exclusion.
-                if result.get("registrable_domain")!=host:
-                    row.update(eligibility_reason="unregistered_parent_scope",manual_removal_review=True)
-                elif row.get("cycle_key" if daily else "last_week_key")!=week.isoformat():
-                    row["eligibility_reason"]="registration_requires_fresh_cycle"
-                else:
-                    row["quarantine_status"]="ready_for_unregistered_exclusion"
-            else:
-                row.update(quarantine_status="evicted",eligibility_reason="unregistered_candidate")
-        if host not in changed:
-            changed.append(host)
+        from discovery_cursor_artifact import native
+        request=dict(day=week.isoformat(),run=run,daily=daily,scope=scope,
+                     rows={h:out["domains"][h] for h in results},results=results,
+                     retry=registry_schedule["retry"] if daily else {})
+        patches=json.loads(native("vpn-effective-plan","state-registration-apply",
+                                  raw=json.dumps(request,allow_nan=False).encode()))
+        if not isinstance(patches,dict) or not set(patches)<=set(results):
+            raise ValueError("invalid registration patches")
+        for host,patch in patches.items():
+            row=out["domains"][host]
+            if not scope:
+                row.pop("registration_retry",None)
+            row.update(patch)
+            if host not in changed:
+                changed.append(host)
     deadline=clock()+budget
     if registration_batch is not None:
         if due and deadline-clock()>=REGISTRATION_DOMAIN_TIMEOUT+2:
             if daily:
                 out["last_registration_cycle"]=week.isoformat()
             results=registration_batch(due,budget=max(0,deadline-clock()))
-            for host in due:
-                if host in results:
-                    record_registration(host,results[host])
+            apply_registration({host:results[host] for host in due if host in results})
     else:
         # Compatibility for injected per-host callbacks and historical tests.
         with ThreadPoolExecutor(max_workers=workers) as pool:
@@ -483,23 +472,14 @@ def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,cloc
                 if daily:
                     out["last_registration_cycle"]=week.isoformat()
                 wave=due[start:start+workers]
-                for host,result in zip(wave,pool.map(registration,wave)):
-                    record_registration(host,result)
+                apply_registration(dict(zip(wave,pool.map(registration,wave))))
     # Spend only unused registration budget, never starve unregistered checks.
     # Scope is current-day only and only exact Full rules can qualify.
     if daily and parking_scope_batch is not None and report.get("event")=="schedule" and deadline-clock()>=REGISTRATION_DOMAIN_TIMEOUT+2:
         scope_hosts=parking_scope_hosts(out["domains"],missing_hosts,pending,week.isoformat(),run)
         if scope_hosts:
             results=parking_scope_batch(scope_hosts,budget=max(0,deadline-clock()))
-            for h in scope_hosts:
-                if h not in results:
-                    continue
-                row=out["domains"][h]
-                row["parking_scope"]=dict(cycle_key=week.isoformat(),run_id=run,registration=results[h])
-                if not valid_scope(row):
-                    row.pop("parking_scope")
-                elif h not in changed:
-                    changed.append(h)
+            apply_registration({h:results[h] for h in scope_hosts if h in results},scope=True)
     if (changed or (daily and out.get("daily_plan")!=state.get("daily_plan"))) and ("research_queue" in report or "research_queue" in out):
         queue=report.get("research_queue",out.get("research_queue",{}))
         if not isinstance(queue,dict) or len(queue)>2000 or any(not valid_host(h) or compacted(h) for h in queue):

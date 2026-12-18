@@ -433,6 +433,21 @@ func vpnEffectiveCommand(args []string) error {
 		return fmt.Errorf("VPN effective plan request too large")
 	}
 	switch args[0] {
+	case "state-registration-apply":
+		if len(args) != 1 {
+			return fmt.Errorf("invalid registration apply arguments")
+		}
+		var request vpnRegistrationApplyRequest
+		decoder := json.NewDecoder(bytes.NewReader(raw))
+		decoder.UseNumber()
+		if err := decoder.Decode(&request); err != nil {
+			return err
+		}
+		result, err := vpnRegistrationApply(request)
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(os.Stdout).Encode(result)
 	case "state-registration":
 		if len(args) != 1 {
 			return fmt.Errorf("invalid registration schedule arguments")
