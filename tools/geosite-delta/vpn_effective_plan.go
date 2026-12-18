@@ -423,7 +423,7 @@ func vpnWriteEffective(out, corporate string, r vpnEffectiveRequest) (string, er
 }
 func vpnEffectiveCommand(args []string) error {
 	if len(args) == 0 {
-		return fmt.Errorf("usage: geosite-delta vpn-effective-plan oldest|select|admit|prior-facts|prescreen|lifecycle|recovery-due|monitor-due|finalize|state-history|state-history-validate|state-registration|write OUTPUT [CORPORATE]")
+		return fmt.Errorf("usage: geosite-delta vpn-effective-plan oldest|select|admit|prior-facts|prescreen|lifecycle|recovery-due|monitor-due|finalize|state-history|state-history-validate|state-validate|state-registration|write OUTPUT [CORPORATE]")
 	}
 	raw, err := io.ReadAll(io.LimitReader(os.Stdin, (64<<20)+1))
 	if err != nil {
@@ -448,6 +448,11 @@ func vpnEffectiveCommand(args []string) error {
 			return fmt.Errorf("invalid VPN State validation arguments")
 		}
 		return vpnHistoryValidateCommand(raw)
+	case "state-validate":
+		if len(args) != 1 {
+			return fmt.Errorf("invalid logical State validation arguments")
+		}
+		return vpnLogicalStateValidateCommand(raw)
 	case "finalize":
 		if len(args) != 1 {
 			return fmt.Errorf("invalid VPN finalizer arguments")

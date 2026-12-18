@@ -117,6 +117,64 @@ def validate_history_state(state):
     native("vpn-effective-plan", "state-history-validate", raw=raw)
 
 
+def validate_logical_state(state):
+    """Validate bounded logical State structure natively without receipt bodies."""
+    from discovery_cursor_artifact import native
+    fields = (
+        "domain", "rule_type", "source", "quarantine_status", "last_status",
+        "last_run_id", "last_asns", "consecutive_success_cycles",
+        "consecutive_failure_cycles", "consecutive_prohibited_cycles",
+        "prohibited_receipts", "cycle_key", "last_week_key", "last_checked_at",
+        "next_check_after", "vpn_stability", "vpn_failure_kind", "vpn_suspended",
+        "published_rule", "registration_retry",
+    )
+    domains = state.get("domains", {})
+    def project_domain(row):
+        if not isinstance(row, dict):
+            return row
+        projected = {key: row[key] for key in fields if key in row and key != "prohibited_receipts"}
+        if "prohibited_receipts" in row:
+            receipts = row["prohibited_receipts"]
+            # The Go boundary only checks list shape and its <=3 cap. Preserve
+            # those facts without sending any receipt content across the boundary.
+            if isinstance(receipts, list):
+                projected["prohibited_receipts"] = [None] * min(len(receipts), 4)
+            else:
+                projected["prohibited_receipts"] = "invalid-prohibited-receipts"
+        return projected
+
+    projected_domains = (
+        {host: project_domain(row) for host, row in domains.items()}
+        if isinstance(domains, dict) else domains
+    )
+
+    def project_rows(key, fields):
+        rows = state.get(key, {})
+        if not isinstance(rows, dict):
+            return rows
+        return {name: {field: row[field] for field in fields if field in row}
+                if isinstance(row, dict) else row for name, row in rows.items()}
+
+    archive_fields = ("retirement_operation_id", "quarantine_status", "parking_shadow_only", "domain")
+    promotion_fields = ("domain", "quarantine_status", "rule_type", "applied_commit", "applied_at")
+    applied = state.get("recovery_applied", {})
+    applied_ids = {operation_id: True for operation_id in applied} if isinstance(applied, dict) else applied
+    request = {
+        "schema_version": state.get("schema_version"),
+        "domains": projected_domains,
+        "scheduler_seen": state.get("scheduler_seen", {}),
+        "vpn_pending": state.get("vpn_pending", {}),
+        "scheduler_first_observation": state.get("scheduler_first_observation", {}),
+        "retirement_archive": project_rows("retirement_archive", archive_fields),
+        "promotion_archive": project_rows("promotion_archive", promotion_fields),
+        "recovery_applied": applied_ids,
+    }
+    if "daily_plan" in state:
+        request["daily_plan"] = state["daily_plan"]
+    raw = json.dumps(request, ensure_ascii=True, allow_nan=False, separators=(",", ":")).encode("utf-8")
+    native("vpn-effective-plan", "state-validate", raw=raw)
+
+
 def validate_backoff(row):
     # Compatibility entry point for callers that validate one historical row.
     validate_history_state({"domains": {"validation.example.net": row}})

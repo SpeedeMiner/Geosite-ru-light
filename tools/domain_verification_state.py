@@ -13,7 +13,7 @@ from weekly_run import weekly_report, ANCHOR
 from parking_lifecycle import update_parking, validate_parking, valid_scope
 from weekly_vpn_evidence_contract import VERSION as EVIDENCE_VERSION, omitted_targets
 from weekly_vpn_scheduler import (first_observation, history_request, history_batch, backoff_request,
-                                  registration_schedule, validate_history_state)
+                                  registration_schedule, validate_logical_state)
 from parking_recovery import COHORT as RECOVERY_COHORT, RECOVERY_CAP, validate_state as validate_recovery, record as record_recovery
 from parking_monitor import COHORT as MONITOR_COHORT,CAP as MONITOR_CAP,archive_restored,archive_promoted
 
@@ -137,61 +137,14 @@ def empty():
 def validate(state):
     from weekly_vpn_daily_budget import validate as validate_plan_binding
     validate_plan_binding(state)
-    if state.get("schema_version") not in (1,2) or not isinstance(state.get("domains"),dict):
-        raise ValueError("invalid quarantine schema")
-    if len(state["domains"])>20000:
-        raise ValueError("quarantine state size limit")
-    # First-observation provenance, retry hints and VPN backoff are one
-    # read-only native validation batch; this never grants evidence or write authority.
-    validate_history_state(state)
-    lock=state.get("daily_plan")
-    if lock is not None:
-        if not isinstance(lock,dict) or not isinstance(lock.get("candidates"),list):
-            raise ValueError("invalid daily plan marker")
-        date.fromisoformat(lock["cycle_key"])
-        names=lock["candidates"]
-        if (len(names)>RUN_TARGET_CAP or len(names)!=len(set(names))
-                or any(not valid_host(h) or compacted(h) for h in names)):
-            raise ValueError("invalid daily candidate membership")
-    for host,row in state["domains"].items():
-        if (not valid_host(host) or compacted(host) or row.get("domain")!=host
-                or row.get("rule_type") not in ("full:","domain:")
-                or row.get("source") not in SOURCE.values()
-                or row.get("quarantine_status") not in STATES
-                or row.get("last_status") not in VERDICTS
-                or not re.fullmatch(r"[0-9]+",str(row.get("last_run_id","")))
-                or not isinstance(row.get("last_asns"),list)
-                or any(not str(a).isdecimal() or int(a)<=0 for a in row["last_asns"])
-                or len(set(row["last_asns"]))<2
-                or any(type(row.get(key)) is not int or not 0<=row[key]<=10000
-                       for key in ("consecutive_success_cycles","consecutive_failure_cycles"))):
-            raise ValueError("invalid quarantine row: "+host)
-        if "consecutive_prohibited_cycles" in row and (type(row["consecutive_prohibited_cycles"]) is not int or not 0<=row["consecutive_prohibited_cycles"]<=10000):
-            raise ValueError("invalid prohibited streak")
-        if "prohibited_receipts" in row and (not isinstance(row["prohibited_receipts"],list) or len(row["prohibited_receipts"])>3):
-            raise ValueError("invalid prohibited history")
+    # Structural State and scheduler metadata are one bounded native read-only
+    # validation. Receipt bodies stay outside this projection; independent
+    # parking/recovery proof validators remain the authority for those records.
+    validate_logical_state(state)
+    for row in state["domains"].values():
         validate_parking(row, verified_cycle)
-        date.fromisoformat(row.get("cycle_key") or row["last_week_key"])
-        datetime.fromisoformat(row["last_checked_at"].replace("Z","+00:00"))
-    archive=state.get("retirement_archive",{})
-    promotions=state.get("promotion_archive",{})
-    if (not isinstance(archive,dict) or not isinstance(promotions,dict)
-            or len(archive)+len(promotions)+len(state["domains"])>20000):
-        raise ValueError("invalid retirement archive")
-    for oid,row in archive.items():
-        if (not isinstance(row,dict) or row.get("retirement_operation_id")!=oid or not SHA.fullmatch(oid)
-                or row.get("quarantine_status")!="excluded" or row.get("parking_shadow_only") is not False
-                or row.get("domain") not in state["domains"] or state["domains"][row["domain"]].get("retirement_operation_id")==oid
-                or oid not in state.get("recovery_applied",{})):
-            raise ValueError("invalid archived retirement")
-        validate_parking(row,verified_cycle)
-    for h,row in promotions.items():
-        if (not isinstance(row,dict) or row.get("domain")!=h or h not in state["domains"]
-                or not valid_host(h) or compacted(h) or row.get("quarantine_status")!="promoted"
-                or row.get("rule_type")!="full:" or not OID.fullmatch(str(row.get("applied_commit","")))
-                or state["domains"][h].get("quarantine_status")=="promoted"):
-            raise ValueError("invalid archived ordinary promotion")
-        utc_time(row["applied_at"])
+    for row in state.get("retirement_archive", {}).values():
+        validate_parking(row, verified_cycle)
     validate_recovery(state)
     return state
 

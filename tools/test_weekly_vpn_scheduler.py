@@ -23,6 +23,48 @@ class SchedulerTests(unittest.TestCase):
             previous=row
 
 
+    def test_logical_state_validation_is_batched_and_excludes_receipt_bodies(self):
+        from weekly_vpn_scheduler import validate_logical_state
+        from unittest.mock import patch
+        import json
+        state = {
+            "schema_version": 2,
+            "domains": {"api.example.net": {
+                "domain": "api.example.net", "rule_type": "full:",
+                "source": "external_candidate", "quarantine_status": "active",
+                "last_status": "ALIVE_RU", "last_run_id": "123",
+                "last_asns": ["12389", "12714"],
+                "consecutive_success_cycles": 1, "consecutive_failure_cycles": 0,
+                "cycle_key": "2026-12-17", "last_checked_at": "2026-12-17T10:00:00Z",
+                "success_receipts": [{"private": "receipt body must not cross"}],
+                "failure_receipts": [{"private": "also excluded"}],
+                "prohibited_receipts": [{"private": "prohibited receipt body must not cross"}],
+            }},
+            "daily_plan": {"cycle_key": "2026-12-17", "candidates": ["api.example.net"]},
+            "retirement_archive": {}, "promotion_archive": {}, "recovery_applied": {},
+            "scheduler_seen": {"api.example.net": "2026-12-17"},
+            "vpn_pending": {}, "scheduler_first_observation": {},
+        }
+        with patch("discovery_cursor_artifact.native", return_value=b"{}\n") as native:
+            validate_logical_state(state)
+        self.assertEqual(native.call_args.args, ("vpn-effective-plan", "state-validate"))
+        request = json.loads(native.call_args.kwargs["raw"])
+        row = request["domains"]["api.example.net"]
+        self.assertEqual(row["last_asns"], state["domains"]["api.example.net"]["last_asns"])
+        self.assertNotIn("success_receipts", row)
+        self.assertNotIn("failure_receipts", row)
+        self.assertEqual(row["prohibited_receipts"], [None])
+        self.assertNotIn("private", native.call_args.kwargs["raw"].decode())
+        self.assertEqual(request["daily_plan"], state["daily_plan"])
+        self.assertEqual(request["recovery_applied"], {})
+
+        state["domains"]["api.example.net"]["prohibited_receipts"] = {"private": "invalid receipt body"}
+        with patch("discovery_cursor_artifact.native", return_value=b"{}\n") as native:
+            validate_logical_state(state)
+        projected = json.loads(native.call_args.kwargs["raw"])["domains"]["api.example.net"]
+        self.assertEqual(projected["prohibited_receipts"], "invalid-prohibited-receipts")
+        self.assertNotIn("private", native.call_args.kwargs["raw"].decode())
+
     def test_state_history_validation_is_batched_and_minimal(self):
         from weekly_vpn_scheduler import validate_history_state
         from unittest.mock import patch
