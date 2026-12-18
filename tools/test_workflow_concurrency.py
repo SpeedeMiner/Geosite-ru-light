@@ -72,6 +72,9 @@ class WorkflowConcurrencyTest(unittest.TestCase):
             "tools/audit_domain_parking.py", "tools/test_audit_domain_parking.py",
             "tools/audit_parking_followup.py", "internal/ruretired/**",
             "tools/check_domain_registration.py", "tools/geosite-delta/registration_transport*.go",
+            "tools/geosite-delta/registration_psl*.go",
+            "tools/geosite-delta/public_suffix_list_idna2003.dat.gz.b64.*",
+            "tools/geosite-delta/PUBLIC_SUFFIX_LIST_MPL-2.0.txt",
             "tools/geosite-delta/parking_audit*.go",
         })
         self.assertIn("\n  workflow_dispatch:\n", parking)
@@ -82,6 +85,19 @@ class WorkflowConcurrencyTest(unittest.TestCase):
         self.assertNotIn("continue-on-error:", parking)
         self.assertIn('"$RUNNER_TEMP/parking-registry/bin/python" tools/audit_parking_followup.py', parking)
 
+    def test_source_attribution_artifact_is_skipped_only_when_scope_is_optional(self):
+        workflow = (ROOT / ".github/workflows/blank.yml").read_text(encoding="utf-8")
+        self.assertRegex(
+            workflow,
+            r"(?m)^      - name: Upload source attribution receipts\n"
+            r"        if: .*steps\.attribution_scope\.outcome != 'success'.*"
+            r"steps\.attribution_scope\.outputs\.required != 'false'.*\n"
+            r"        uses: actions/upload-artifact@",
+        )
+        self.assertRegex(
+            workflow,
+            r"(?s)- name: Upload source attribution receipts.*?if-no-files-found: error",
+        )
     def test_release_cas_writer_is_manual_main_only_and_separate(self):
         workflow = (ROOT / ".github/workflows/locked-inputs-cas.yml").read_text()
         self.assertRegex(workflow,r"(?m)^on:\n  workflow_dispatch:$")

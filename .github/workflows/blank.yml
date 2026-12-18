@@ -906,7 +906,7 @@ jobs:
           retention-days: 30
 
       - name: Upload source attribution receipts
-        if: github.event_name == 'pull_request' && !cancelled()
+        if: github.event_name == 'pull_request' && !cancelled() && (steps.attribution_scope.outcome != 'success' || steps.attribution_scope.outputs.required != 'false')
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: geosite-source-attribution

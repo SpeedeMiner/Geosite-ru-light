@@ -256,7 +256,7 @@ class PromotionTest(unittest.TestCase):
                                                "FULL_WEEKLY_RUN":"false","WEEKLY_CYCLE_DATE":WEEK.isoformat()}), \
                          patch("apply_auto_promotion.datetime") as clock, \
                          patch("apply_auto_promotion.snapshot",wraps=snapshot), \
-                         patch("apply_auto_promotion.plan",side_effect=lambda *a,**kw: plan(*a,**kw,root_for=lambda _: "example.net")), \
+                         patch("apply_auto_promotion.plan",side_effect=lambda *a,**kw: plan(*a,**{**kw,"root_for":lambda _: "example.net"})), \
                          patch("apply_auto_promotion.validate_build") as rebuild, \
                          redirect_stdout(captured):
                         clock.now.return_value=datetime.combine(WEEK,datetime.min.time(),tzinfo=timezone.utc)
