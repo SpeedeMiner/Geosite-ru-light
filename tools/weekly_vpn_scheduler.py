@@ -23,6 +23,54 @@ def history_batch(requests, *, go_binary=None):
     return output
 
 
+def finish_state(state, report, *, daily, changed, update_queue, go_binary=None):
+    """Apply only scheduler-owned fields returned by the native finalizer."""
+    from discovery_cursor_artifact import native
+    queue = report.get("research_queue", state.get("research_queue", {})) if update_queue else None
+    first = state.get("scheduler_first_observation")
+    names = set(queue) if isinstance(queue, dict) else set()
+    if isinstance(first, dict):
+        names.update(first)
+    domains = {h: {"quarantine_status": state["domains"][h].get("quarantine_status")}
+               for h in names if h in state["domains"]}
+    request = dict(queue=queue, has_queue=update_queue, domains=domains,
+                   first=first, has_first="scheduler_first_observation" in state,
+                   daily=daily, changed=changed, update_queue=update_queue)
+    patch = json.loads(native("vpn-effective-plan", "state-finish",
+                              raw=json.dumps(request, allow_nan=False).encode(), go_binary=go_binary))
+    expected = set()
+    if update_queue:
+        expected.add("research_queue")
+    if request["has_first"]:
+        expected.add("scheduler_first_observation")
+    if daily and changed:
+        expected.add("schema_version")
+    if not isinstance(patch, dict) or set(patch) != expected:
+        raise ValueError("invalid VPN State finish result")
+    state.update(patch)
+
+
+def begin_state(state, report, missing, *, daily, go_binary=None):
+    """Stage the daily plan and pending work without granting evidence credit."""
+    from discovery_cursor_artifact import native
+    if not daily:
+        return
+    def project(rows):
+        return [{key: row[key] for key in ("host", "cohort", "type") if key in row}
+                for row in rows]
+    request = dict(day=report["cycle_key"], daily=True, rows=project(report["rows"]),
+                   missing=project(missing),
+                   state={key: state[key] for key in ("daily_plan", "vpn_pending") if key in state},
+                   report={key: report[key] for key in ("scheduler_seen", "scheduler_first_observation")
+                           if key in report})
+    patch = json.loads(native("vpn-effective-plan", "state-begin",
+                              raw=json.dumps(request, allow_nan=False).encode(), go_binary=go_binary))
+    allowed = {"daily_plan", "schema_version", "vpn_pending", "scheduler_seen", "scheduler_first_observation"}
+    if not isinstance(patch, dict) or not {"daily_plan", "schema_version"} <= set(patch) <= allowed:
+        raise ValueError("invalid VPN State begin result")
+    state.update(patch)
+
+
 _HISTORY_RECEIPTS = ("success_receipts", "failure_receipts", "prohibited_receipts", "parking_receipts", "last_cycle_evidence")
 
 

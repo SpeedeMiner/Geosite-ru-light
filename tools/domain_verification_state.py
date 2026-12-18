@@ -195,29 +195,8 @@ def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,cloc
     if len(rows)+len(missing)!=report["targets"] or len({r["host"] for r in rows})!=len(rows):
         raise ValueError("report partition mismatch")
     out=json.loads(json.dumps(state))
-    if daily:
-        candidates=sorted(r["host"] for r in rows+missing if r.get("cohort")!="weekly_unknown")
-        if len(rows)+len(missing)>RUN_TARGET_CAP:
-            raise ValueError("evidence exceeds per-run shard limit")
-        marker=out.get("daily_plan",{})
-        if marker and date.fromisoformat(marker["cycle_key"])>week:
-            raise ValueError("stale daily report")
-        # Retain the latest validated plan as the current-cycle marker for
-        # promotion. It is not a membership lock; per-host credit is separate.
-        out["daily_plan"]=dict(cycle_key=week.isoformat(),candidates=candidates)
-        out["schema_version"]=2
-        pending=out.get("vpn_pending",{})
-        for row in missing:
-            pending.setdefault(row["host"],dict(cohort=row["cohort"],type=row["type"],since=week.isoformat()))
-        if pending or "vpn_pending" in out:
-            out["vpn_pending"]=pending
-        if "scheduler_seen" in report:
-            seen=report["scheduler_seen"]
-            if not isinstance(seen,dict):
-                raise ValueError("invalid scheduler seen map")
-            out["scheduler_seen"]=seen
-        if "scheduler_first_observation" in report:
-            out["scheduler_first_observation"]=report["scheduler_first_observation"]
+    from weekly_vpn_scheduler import begin_state
+    begin_state(out, report, missing, daily=daily)
     # An outstanding omitted target remains protected until its next
     # observation actually earns credit (including the 20-hour gate).
     pending=out.get("vpn_pending",{}) if daily else {}
@@ -480,26 +459,21 @@ def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,cloc
         if scope_hosts:
             results=parking_scope_batch(scope_hosts,budget=max(0,deadline-clock()))
             apply_registration({h:results[h] for h in scope_hosts if h in results},scope=True)
-    if (changed or (daily and out.get("daily_plan")!=state.get("daily_plan"))) and ("research_queue" in report or "research_queue" in out):
-        queue=report.get("research_queue",out.get("research_queue",{}))
-        if not isinstance(queue,dict) or len(queue)>2000 or any(not valid_host(h) or compacted(h) for h in queue):
-            raise ValueError("invalid durable research queue")
-        out["research_queue"]={h:m for h,m in queue.items() if out["domains"].get(h,{}).get("quarantine_status")!="evicted"}
+    update_queue=((changed or (daily and out.get("daily_plan")!=state.get("daily_plan")))
+                  and ("research_queue" in report or "research_queue" in out))
     if credited:
         legacy=[(host,row) for host,row in out["domains"].items() if "first_seen_at" not in row]
         requests=[history_request(row,research=out.get("research_queue",{}).get(host)) for host,row in legacy]
         for (_,row),meta in zip(legacy,history_batch(requests)):
             row.update(meta)
-    if "scheduler_first_observation" in out:
-        out["scheduler_first_observation"]={h:m for h,m in out["scheduler_first_observation"].items() if h not in out["domains"]}
-    if daily and changed:
-        out["schema_version"]=2
+    from weekly_vpn_scheduler import finish_state
+    finish_state(out, report, daily=daily, changed=bool(changed), update_queue=bool(update_queue))
     validate(out)
     return out,changed
 
 def report_text(state,changed):
     lines=["# Daily domain verification quarantine","",
-           "Evidence only — no routing rules or exclusions have been changed.","",
+           "Evidence only вЂ” no routing rules or exclusions have been changed.","",
            "| Domain | Source | Status | Success cycles | Failure cycles | Decision |",
            "|---|---|---|---:|---:|---|"]
     for host in sorted(changed):
@@ -510,5 +484,5 @@ def report_text(state,changed):
     lines.extend([f"- {h}: {state['domains'][h]['last_status']} (no automatic exclusion)" for h in sorted(manual)] or ["None"])
     lines.extend(["", f"Deferred registration checks: {sum(r.get(registration_key(r)) is True for r in state['domains'].values())}"])
     if not changed:
-        lines.insert(5,"| — | — | No new cycles (idempotent) | — | — | — |")
+        lines.insert(5,"| вЂ” | вЂ” | No new cycles (idempotent) | вЂ” | вЂ” | вЂ” |")
     return "\n".join(lines)+"\n"

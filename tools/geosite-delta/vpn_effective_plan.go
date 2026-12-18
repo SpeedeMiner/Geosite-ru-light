@@ -433,6 +433,16 @@ func vpnEffectiveCommand(args []string) error {
 		return fmt.Errorf("VPN effective plan request too large")
 	}
 	switch args[0] {
+	case "state-begin":
+		if len(args) != 1 {
+			return fmt.Errorf("invalid VPN State begin arguments")
+		}
+		return vpnStateBeginCommand(raw)
+	case "state-finish":
+		if len(args) != 1 {
+			return fmt.Errorf("invalid VPN State finish arguments")
+		}
+		return vpnStateFinishCommand(raw)
 	case "state-registration-apply":
 		if len(args) != 1 {
 			return fmt.Errorf("invalid registration apply arguments")
