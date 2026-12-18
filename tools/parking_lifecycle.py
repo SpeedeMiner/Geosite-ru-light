@@ -58,15 +58,37 @@ def current_receipts(row,cycle,verify):
     return row.get("cycle_key")==cycle and _proof(row.get("parking_receipts",[]),verify,row=row)
 
 def update_parking(row,previous,cycle,*,eligible,continuous,verify):
-    if not eligible or not valid_receipt(cycle,verify):
+    # Single-row compatibility entry point for callers and test fixtures.
+    if not eligible:
         return
-    old=previous.get("parking_receipts",[]) if continuous and previous else []
-    rs=(old+[cycle])[-3:]
-    if not consecutive(rs,verify):
-        rs=[cycle]
-    row.update(parking_receipts=rs,consecutive_parking_cycles=len(rs),
-               parking_first_seen_at=rs[0]["checked_at"],parking_last_seen_at=cycle["checked_at"],
-               quarantine_status="ready_for_parked_exclusion",parking_shadow_only=True)
+    from domain_verification_state import _receipt_ips, verified_cycle
+    old=(previous or {}).get("parking_receipts",[]) if continuous else []
+    if verify is not None and verify is not verified_cycle:
+        if not verify(cycle,{cycle.get("verdict")},True):
+            return
+        if not all(verify(c,{c.get("verdict")},True) for c in (old+[cycle])[-3:]):
+            old=[]
+    job=dict(eligible=True,continuous=continuous,cycle=cycle,previous={"parking_receipts":old},
+             public_ips=sorted(_receipt_ips(old+[cycle])))
+    patch=parking_patches([job])[0]
+    if patch is not None:
+        row.update(patch)
+
+def parking_patches(requests):
+    """Apply verified shadow receipts in bounded native batches."""
+    from discovery_cursor_artifact import native
+    result=[]
+    for start in range(0,len(requests),128):
+        batch=requests[start:start+128]
+        raw=json.dumps(dict(registry=str(REGISTRY_PATH),rows=batch),allow_nan=False).encode()
+        patches=json.loads(native("vpn-effective-plan","state-parking",raw=raw))
+        fields={"parking_receipts","consecutive_parking_cycles","parking_first_seen_at",
+                "parking_last_seen_at","quarantine_status","parking_shadow_only"}
+        if (not isinstance(patches,list) or len(patches)!=len(batch)
+                or any(p is not None and (not isinstance(p,dict) or set(p)!=fields) for p in patches)):
+            raise ValueError("invalid native parking patch")
+        result.extend(patches)
+    return result
 
 def validate_parking(row,verify):
     rs=row.get("parking_receipts"); status=row["quarantine_status"]

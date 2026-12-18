@@ -10,7 +10,7 @@ from pathlib import Path
 from weekly_vpn_plan import valid_host, compacted, RUN_TARGET_CAP
 from weekly_vpn_classify import SUCCESS, FAILURE, PROHIBITED, DEGRADED
 from weekly_run import weekly_report, ANCHOR
-from parking_lifecycle import update_parking, validate_parking, valid_scope, parking_scope_hosts
+from parking_lifecycle import parking_patches, validate_parking, valid_scope, parking_scope_hosts
 from weekly_vpn_evidence_contract import VERSION as EVIDENCE_VERSION, omitted_targets
 from weekly_vpn_scheduler import (first_observation, history_request, history_batch, backoff_request,
                                   registration_schedule, validate_logical_state)
@@ -109,27 +109,37 @@ def promotion_eligibility(row, *, seeds=None, traffic=None):
                       traffic=None if traffic is None else sorted(traffic)) or None
 
 
+def reclassify_legacy_batch(items, *, seeds=None, traffic=None):
+    # Only trusted updates invoke this migration. Skip rows with no work.
+    from discovery_cursor_artifact import native
+    candidates=[]
+    for host,row in items:
+        status=row["quarantine_status"]
+        if status in ("promoted","excluded","evicted") or not (
+                (status=="ready_for_promotion" and row.get("cycle_key")) or
+                (not published(row) and (row.get("registration_pending") is True or
+                                         status=="ready_for_unregistered_exclusion"))):
+            continue
+        candidates.append((host,row))
+    changed=[]
+    for start in range(0,len(candidates),64):
+        batch=candidates[start:start+64]
+        request=dict(rows=[dict(row=row,public_ips=_row_ips(row)) for _,row in batch],
+                     seeds=None if seeds is None else sorted(seeds),
+                     traffic=None if traffic is None else sorted(traffic))
+        result=json.loads(native("vpn-effective-plan","state-legacy",
+                                 raw=json.dumps(request,allow_nan=False).encode()))
+        if not isinstance(result,list) or len(result)!=len(batch) or any(not isinstance(r,dict) for r in result):
+            raise ValueError("invalid legacy State result")
+        for (host,row),updated in zip(batch,result):
+            if updated!=row:
+                row.clear()
+                row.update(updated)
+                changed.append(host)
+    return changed
+
 def reclassify_legacy(row, *, seeds=None, traffic=None):
-    # Only a trusted subsequent update calls this, never a read/dry-run.
-    # Avoid spawning a native process for rows with no migration work.
-    status = row["quarantine_status"]
-    if status in ("promoted", "excluded", "evicted") or not (
-            (status == "ready_for_promotion" and row.get("cycle_key")) or
-            (not published(row) and (row.get("registration_pending") is True or
-                                     status == "ready_for_unregistered_exclusion"))):
-        return False
-    try:
-        ips = _row_ips(row)
-    except (TypeError, AttributeError):
-        ips = []
-    updated = _admission("legacy", row=row, public_ips=ips,
-                         seeds=None if seeds is None else sorted(seeds),
-                         traffic=None if traffic is None else sorted(traffic))
-    if updated == row:
-        return False
-    row.clear()
-    row.update(updated)
-    return True
+    return bool(reclassify_legacy_batch([(row.get("domain"),row)],seeds=seeds,traffic=traffic))
 
 def empty():
     return {"schema_version":1,"domains":{}}
@@ -202,6 +212,8 @@ def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,cloc
     pending=out.get("vpn_pending",{}) if daily else {}
     changed=[]
     histories=[]
+    parking_jobs=[]
+    registration_candidates=[]
     credited=False
     if sum(r.get("cohort")==RECOVERY_COHORT for r in rows+missing)>RECOVERY_CAP:
         raise ValueError("recovery target cap exceeded")
@@ -216,9 +228,9 @@ def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,cloc
     # confirmed unpublished absence cannot be accidentally resurrected by a
     # legacy plan. No mutation of the caller's State or read-only validation.
     if daily and state.get("daily_plan",{}).get("cycle_key")!=week.isoformat():
-        for host,row in out["domains"].items():
-            if host not in missing_hosts and host not in pending and reclassify_legacy(row,seeds=seeds,traffic=traffic):
-                changed.append(host)
+        changed.extend(reclassify_legacy_batch(((h,r) for h,r in out["domains"].items()
+                                               if h not in missing_hosts and h not in pending),
+                                              seeds=seeds,traffic=traffic))
     # Batch the temporal credit decisions before applying individual rows.
     # The monitor's terminal history is reset only after the archive checks below.
     from discovery_cursor_artifact import native
@@ -381,16 +393,25 @@ def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,cloc
         if bad:
             receipts=previous.get("failure_receipts",[]) if continuous and previous else []
             row["failure_receipts"]=(receipts+[cycle])[-(4 if daily and is_published else 3):]
-        update_parking(row, previous, cycle, eligible=(daily and report.get("event")=="schedule" and is_published and not early
+        parking_eligible=(daily and report.get("event")=="schedule" and is_published and not early
                        and values in ({"PARKED"},{"UNKNOWN"}) and not r.get("contradictory")
                        and type(report.get("evidence_contract")) is int and report["evidence_contract"]==EVIDENCE_VERSION
-                       and bool(SHA.fullmatch(str(report.get("plan_sha256",""))))),
-                       continuous=continuous, verify=verified_cycle)
+                       and bool(SHA.fullmatch(str(report.get("plan_sha256","")))))
+        if parking_eligible:
+            old_receipts=(previous or {}).get("parking_receipts",[]) if continuous else []
+            parking_jobs.append((row,dict(eligible=True,continuous=continuous,cycle=cycle,
+                previous={"parking_receipts":old_receipts},
+                public_ips=sorted(_receipt_ips(old_receipts+[cycle])))))
         out["domains"][host]=row
         pending.pop(host,None)
         credited=True
         if host not in changed:
             changed.append(host)
+        registration_candidates.append((row,prior,continuous,checked,source,verdict,is_published,bad))
+    for (row,_),patch in zip(parking_jobs,parking_patches([job for _,job in parking_jobs])):
+        if patch is not None:
+            row.update(patch)
+    for row,prior,continuous,checked,source,verdict,is_published,bad in registration_candidates:
         if bad>=3 and source!=MONITOR_COHORT and row["quarantine_status"]=="quarantined":
             # Three 9-day samples span only 18 days; require a fourth
             # confirmation at >=27 elapsed days for archive exclusions.
@@ -407,9 +428,10 @@ def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,cloc
     for (row,_),meta in zip(histories,history_batch([request for _,request in histories])):
         row.update(meta)
     if credited:
-        for host,row in out["domains"].items():
-            if host not in missing_hosts and host not in pending and reclassify_legacy(row,seeds=seeds,traffic=traffic) and host not in changed:
-                changed.append(host)
+        migrated=reclassify_legacy_batch(((h,r) for h,r in out["domains"].items()
+                                         if h not in missing_hosts and h not in pending),
+                                        seeds=seeds,traffic=traffic)
+        changed.extend(h for h in migrated if h not in changed)
     # One real weekly update can drain at most 40 due registrations. Never
     # process backlog on a same-week rerun. Archived published UNKNOWN has
     # priority; additional candidate checks remain durable until next week.
@@ -477,7 +499,7 @@ def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,cloc
 
 def report_text(state,changed):
     lines=["# Daily domain verification quarantine","",
-           "Evidence only вЂ” no routing rules or exclusions have been changed.","",
+           "Evidence only \u2014 no routing rules or exclusions have been changed.","",
            "| Domain | Source | Status | Success cycles | Failure cycles | Decision |",
            "|---|---|---|---:|---:|---|"]
     for host in sorted(changed):
@@ -488,5 +510,5 @@ def report_text(state,changed):
     lines.extend([f"- {h}: {state['domains'][h]['last_status']} (no automatic exclusion)" for h in sorted(manual)] or ["None"])
     lines.extend(["", f"Deferred registration checks: {sum(r.get(registration_key(r)) is True for r in state['domains'].values())}"])
     if not changed:
-        lines.insert(5,"| вЂ” | вЂ” | No new cycles (idempotent) | вЂ” | вЂ” | вЂ” |")
+        lines.insert(5,"| \u2014 | \u2014 | No new cycles (idempotent) | \u2014 | \u2014 | \u2014 |")
     return "\n".join(lines)+"\n"

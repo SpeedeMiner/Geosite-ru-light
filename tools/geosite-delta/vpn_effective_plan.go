@@ -433,6 +433,21 @@ func vpnEffectiveCommand(args []string) error {
 		return fmt.Errorf("VPN effective plan request too large")
 	}
 	switch args[0] {
+	case "state-legacy":
+		if len(args) != 1 {
+			return fmt.Errorf("invalid legacy update arguments")
+		}
+		return vpnLegacyBatchCommand(raw)
+	case "state-recovery":
+		if len(args) != 1 {
+			return fmt.Errorf("invalid recovery update arguments")
+		}
+		return vpnRecoveryUpdateCommand(raw)
+	case "state-parking":
+		if len(args) != 1 {
+			return fmt.Errorf("invalid parking update arguments")
+		}
+		return vpnParkingUpdateCommand(raw)
 	case "state-credit":
 		if len(args) != 1 {
 			return fmt.Errorf("invalid VPN credit arguments")

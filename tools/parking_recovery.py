@@ -101,21 +101,22 @@ def record(state,registry,report,r,*,seeds,traffic):
     c=dict(cycle_key=day,checked_at=checked.isoformat(),run_id=run,source_sha=report["source_sha"],
            verdict=r.get("verdict"),asns=r.get("cycle_evidence",{}),reasons=r.get("direct_reasons",[]),
            research=r.get("research"),core_snapshot=r.get("core_snapshot"))
-    receipts=[]
-    if (len(values)==1 and values<=RECOVERY_SUCCESS and not r.get("contradictory") and
-            set(c["asns"])==set(r.get("asn_verdicts",{})) and valid_receipt(h,c)):
-        reasons=current_reasons(h,c,seeds,traffic)
-        if reasons:
-            c["reasons"]=sorted(reasons)
-            old=prior.get("receipts",[])
-            receipts=(old+[c])[-2:]
-            if not consecutive(h,receipts) or (len(receipts)==2 and not
-                    current_reasons(h,receipts[0],seeds,traffic)&reasons):
-                receipts=[c]
-    status=("retired_waiting","recovery_quarantine","ready_for_recovery")[len(receipts)]
-    state.setdefault("recovery_observations",{})[h]=dict(operation_id=entry["operation_id"],status=status,
-          last_cycle=day,last_run_id=run,next_check_on=(date.fromisoformat(day)+timedelta(days=1 if receipts else 14)).isoformat(),
-          receipts=receipts)
+    from domain_verification_state import _receipt_ips
+    from discovery_cursor_artifact import native
+    import json
+    eligible=(len(values)==1 and values<=RECOVERY_SUCCESS and not r.get("contradictory")
+              and set(c["asns"])==set(r.get("asn_verdicts",{})))
+    old=prior.get("receipts",[])
+    request=dict(host=h,day=day,run=run,operation_id=entry["operation_id"],
+                 cycle=c,previous={"receipts":old},eligible=eligible,
+                 public_ips=sorted(_receipt_ips(old+[c])),
+                 seeds=sorted(seeds or set()),traffic=sorted(traffic or {}))
+    patch=json.loads(native("vpn-effective-plan","state-recovery",
+                            raw=json.dumps(request,allow_nan=False).encode()))
+    fields={"operation_id","status","last_cycle","last_run_id","next_check_on","receipts"}
+    if not isinstance(patch,dict) or set(patch)!=fields or patch["operation_id"]!=entry["operation_id"]:
+        raise ValueError("invalid native recovery patch")
+    state.setdefault("recovery_observations",{})[h]=patch
     return True
 
 def shadow_plan(registry,state,categories,reviews,banned,cycle,*,seeds,traffic):
