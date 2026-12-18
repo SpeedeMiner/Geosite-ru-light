@@ -108,10 +108,8 @@ class WorkflowConcurrencyTest(unittest.TestCase):
                           "latest-optimized","automation/domain-verification-state",
                           PRODUCTION,"secrets.","write-all","pull_request_target"):
             self.assertNotIn(forbidden,workflow)
-        transport = (ROOT / "tools/github_release_cas.py").read_text()
-        self.assertIn('TAG = "locked-inputs-cas"',transport)
-        self.assertIn('"reviewed-tree", "release-pack-publish"',transport)
-        self.assertIn('"reviewed-tree", "release-seed"',transport)
+        self.assertFalse((ROOT / "tools/github_release_cas.py").exists())
+        self.assertFalse((ROOT / "tools/geosite_input_archive.py").exists())
         self.assertIn('go run -mod=readonly ./tools/geosite-delta reviewed-tree release-seed data/geosite-inputs.lock.json "$CANDIDATE"',seed)
         seed_impl = (ROOT / "tools/geosite-delta/input_lock_release_seed.go").read_text()
         self.assertIn("requireReleaseCASWriter(os.Getenv)",seed_impl)
@@ -127,7 +125,7 @@ class WorkflowConcurrencyTest(unittest.TestCase):
         writer = (ROOT / "tools/geosite-delta/input_lock_release_inventory.go").read_text()
         self.assertRegex(writer, r'(?m)^\s*releaseCASTag\s*= "locked-inputs-cas"$')
         self.assertIn('"--prerelease", "--latest=false"',writer)
-        for implementation in (transport, writer, publish, seed_impl, pack):
+        for implementation in (writer, publish, seed_impl, pack):
             self.assertNotIn("latest-optimized",implementation)
             self.assertNotIn("git push",implementation)
 

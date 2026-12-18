@@ -11,7 +11,7 @@ from unittest.mock import patch
 import warnings
 import zipfile
 
-import geosite_input_archive as archive
+import geosite_test_support as archive
 
 
 def empty_store(store):

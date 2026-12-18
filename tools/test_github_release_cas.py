@@ -11,8 +11,7 @@ import unittest
 from unittest.mock import patch
 import zipfile
 
-import github_release_cas as cas
-import geosite_input_archive as archive
+import geosite_test_support as archive
 from locked_geosite_inputs import SnapshotMissing, SnapshotIntegrityError, locked_cli, reviewed_tree_cli, require
 
 
@@ -160,9 +159,9 @@ if args[3].endswith("/" + os.getenv("FIXTURE_DELETE_FAIL", "never")):
         gh.chmod(0o755)
 
     def writer_env(self, **overrides):
-        return patch.dict(os.environ, dict(GITHUB_ACTIONS="true", GITHUB_REPOSITORY=cas.REPO,
+        return patch.dict(os.environ, dict(GITHUB_ACTIONS="true", GITHUB_REPOSITORY=archive.CAS_REPO,
                           GITHUB_REF="refs/heads/main", GITHUB_EVENT_NAME="workflow_dispatch",
-                          GITHUB_WORKFLOW_REF=cas.WORKFLOW, GH_TOKEN="fixture") | overrides)
+                          GITHUB_WORKFLOW_REF=archive.CAS_WORKFLOW, GH_TOKEN="fixture") | overrides)
 
     def deletes(self):
         if not self.delete_log.exists():
@@ -177,7 +176,7 @@ if args[3].endswith("/" + os.getenv("FIXTURE_DELETE_FAIL", "never")):
 
     def restore(self):
         self.sync_assets()
-        cas.restore_release(self.dest, self.lock)
+        archive.restore_release(self.dest, self.lock)
 
     def test_manifest_validation_shared_by_writer_and_gc(self):
         import copy
@@ -189,7 +188,7 @@ if args[3].endswith("/" + os.getenv("FIXTURE_DELETE_FAIL", "never")):
                              ("lock_sha256", "c" * 64), ("sources", {}),
                              ("sources", {"../bad.txt": self.manifest["tree"]}),
                              ("tree", {"size": True, "sha256": "a" * 64}),
-                             ("tree", {"size": cas.MAX_PACK + 1, "sha256": "a" * 64})):
+                             ("tree", {"size": archive.CAS_MAX_PACK + 1, "sha256": "a" * 64})):
             with self.subTest(field=field, value=value):
                 changed = dict(self.manifest, **{field: value})
                 with self.assertRaises(ValueError):
@@ -328,18 +327,20 @@ if args[3].endswith("/" + os.getenv("FIXTURE_DELETE_FAIL", "never")):
         self.assertEqual(list(self.root.glob(".geosite-archive-*")), [])
 
     def test_writer_rejects_pr_and_non_main(self):
-        env = dict(GITHUB_ACTIONS="true", GITHUB_REPOSITORY=cas.REPO,
+        base = dict(GITHUB_ACTIONS="true", GITHUB_REPOSITORY=archive.CAS_REPO,
                    GITHUB_REF="refs/heads/main", GITHUB_EVENT_NAME="workflow_dispatch",
-                   GITHUB_WORKFLOW_REF=cas.WORKFLOW, GH_TOKEN="fixture")
-        cas.require_writer(env)
-        for key, value in (("GITHUB_EVENT_NAME","pull_request"), ("GITHUB_REF","refs/heads/feature"),
-                           ("GITHUB_WORKFLOW_REF","other"), ("GH_TOKEN","")):
-            with self.subTest(key=key), self.assertRaises(ValueError):
-                cas.require_writer(dict(env, **{key:value}))
-        with patch.dict("os.environ", dict(env, GITHUB_EVENT_NAME="pull_request"), clear=True):
-            with patch.object(cas, "locked_cli") as cli, self.assertRaises(ValueError):
-                cas.upload_snapshot(self.dest, self.lock)
-            cli.assert_not_called()
+                   GITHUB_WORKFLOW_REF=archive.CAS_WORKFLOW, GH_TOKEN="fixture")
+        for key, value in (("GITHUB_EVENT_NAME", "pull_request"),
+                           ("GITHUB_REF", "refs/heads/feature"),
+                           ("GITHUB_WORKFLOW_REF", "other"), ("GH_TOKEN", "")):
+            with self.subTest(key=key):
+                env = dict(os.environ, **base)
+                env[key] = value
+                result = subprocess.run(
+                    [locked_cli()[1], "reviewed-tree", "release-pack-publish", self.dest],
+                    input=self.lock.read_bytes(), capture_output=True, env=env)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(b"trusted main", result.stderr)
 
     def test_release_creation_and_candidate_lock_through_go_cli(self):
         gh = self.root / "bin" / "gh"
@@ -384,14 +385,14 @@ if sys.argv[1] == "api":
             self.assertEqual(calls(), [])
             with patch.dict(os.environ, FIXTURE_RELEASE_STATUS="404"):
                 self.assertEqual(run("release-ensure").returncode, 0)
-            self.assertEqual(calls(), [["release", "create", cas.TAG, "--repo", cas.REPO,
+            self.assertEqual(calls(), [["release", "create", archive.CAS_TAG, "--repo", archive.CAS_REPO,
                 "--target", "a" * 40, "--prerelease", "--latest=false", "--title", "Locked inputs CAS",
                 "--notes", "Service storage only. Not a GeoSite distribution release."]])
             result = run("release-seed-lock", self.lock, candidate)
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual(result.stdout, raw)
             self.assertEqual(calls()[-1], ["api", "-H", "Accept: application/vnd.github.raw+json",
-                f"repos/{cas.REPO}/contents/{cas.LOCK}?ref={candidate}"])
+                f"repos/{archive.CAS_REPO}/contents/data/geosite-inputs.lock.json?ref={candidate}"])
             changed = json.loads(raw)
             changed["sources"][0]["name"] = "changed"
             (self.root / "candidate.json").write_text(json.dumps(changed))
@@ -440,8 +441,7 @@ else:
             for i, (n, data) in enumerate(self.assets.items(), 1)]]))
         binary = locked_cli()[1]
         seed_args = [binary, "reviewed-tree", "release-seed", self.lock, ""]
-        with self.writer_env(), patch.dict(os.environ, GIT_ALLOW_PROTOCOL="", TMPDIR=str(tmp)), \
-             patch.object(cas, "LOCK", self.lock):
+        with self.writer_env(), patch.dict(os.environ, GIT_ALLOW_PROTOCOL="", TMPDIR=str(tmp)):
             result = subprocess.run([binary, "reviewed-tree", "release-seed-prepare",
                                      self.lock, ""], cwd=work, capture_output=True)
             self.assertEqual(result.returncode, 0, result.stderr)
@@ -450,7 +450,7 @@ else:
                       for p in snapshot.rglob("*") if p.is_file()}
             self.assertEqual(actual, expected)
             self.assertFalse((work / "inputs.zip").exists())
-            cas.seed()
+            archive.seed_release(self.lock)
             log = self.root / "seed-gh.jsonl"
             before = log.read_bytes()
             self.assertEqual(len(before.splitlines()), 2)
@@ -458,12 +458,12 @@ else:
                 path = self.public_assets / name
                 path.write_bytes(b"bad")
                 with self.assertRaises(ValueError):
-                    cas.seed()
+                    archive.seed_release(self.lock)
                 self.assertEqual(log.read_bytes(), before)
                 path.write_bytes(self.assets[name])
             with patch.dict(os.environ, GITHUB_EVENT_NAME="pull_request"):
                 with self.assertRaises(ValueError):
-                    cas.seed()
+                    archive.seed_release(self.lock)
                 result = subprocess.run(seed_args, capture_output=True)
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn(b"trusted main", result.stderr)
@@ -504,7 +504,7 @@ else:
         self.assertFalse((snapshot / "domain-list-community/.git").exists())
 
     def test_release_inventory_through_go_cli(self):
-        release = dict(tag_name=cas.TAG, draft=False, prerelease=True, id=123)
+        release = dict(tag_name=archive.CAS_TAG, draft=False, prerelease=True, id=123)
         first = dict(name="sha256-" + "a" * 64, id=1, size=0, state="uploaded",
                      extra={"x": 42})
         second = dict(name=self.name, id=2, size=10)
@@ -528,9 +528,9 @@ else:
     sys.exit(2)
 """)
         gh.chmod(0o755)
-        env = dict(GITHUB_ACTIONS="true", GITHUB_REPOSITORY=cas.REPO,
+        env = dict(GITHUB_ACTIONS="true", GITHUB_REPOSITORY=archive.CAS_REPO,
                    GITHUB_REF="refs/heads/main", GITHUB_EVENT_NAME="workflow_dispatch",
-                   GITHUB_WORKFLOW_REF=cas.WORKFLOW, GH_TOKEN="fixture")
+                   GITHUB_WORKFLOW_REF=archive.CAS_WORKFLOW, GH_TOKEN="fixture")
         with patch.dict(os.environ, env):
             self.assertEqual(list(release_inventory().items()),
                              [(first["name"], first), (second["name"], second)])
@@ -621,7 +621,7 @@ with (assets / path.name).open("xb") as target:
                 state="uploaded", digest="sha256:" + "c" * 64,
                 updated_at="2999-01-01T00:00:00Z")})
             with self.assertRaisesRegex(ValueError,"capacity"):
-                cas.upload_snapshot(self.dest,self.lock)
+                archive.upload_snapshot(self.dest, self.lock)
             self.assertEqual(calls(),[])
             # A reused object is not uploaded again, but must be read back.
             name = object_name(self.row)
@@ -630,12 +630,12 @@ with (assets / path.name).open("xb") as target:
                 digest="sha256:" + "0" * 64, updated_at="2999-01-01T00:00:00Z")}
             inventory(reused)
             with self.assertRaisesRegex(ValueError, "refusing overwrite"):
-                cas.upload_snapshot(self.dest,self.lock)
+                archive.upload_snapshot(self.dest, self.lock)
             self.assertEqual(calls(), [])
             reused[name]["digest"] = "sha256:" + hashlib.sha256(raw).hexdigest()
             inventory(reused)
             (self.public_assets / name).write_bytes(raw)
-            cas.upload_snapshot(self.dest,self.lock)
+            archive.upload_snapshot(self.dest, self.lock)
             # Fresh admission uses native Go ZIP bytes, not the legacy fixture.
             # Verify its content and canonical manifest independently before
             # using the actual admitted identities as the retry inventory.
@@ -678,7 +678,7 @@ with (assets / path.name).open("xb") as target:
             # A corrupt existing manifest cannot be replaced or repaired by upload.
             (self.public_assets / self.name).write_bytes(b"{}")
             with self.assertRaises(ValueError):
-                cas.upload_snapshot(self.dest, self.lock)
+                archive.upload_snapshot(self.dest, self.lock)
             self.assertEqual(calls(), before)
             (self.public_assets / self.name).write_bytes(admitted[self.name])
         self.assertEqual(calls()[-1],self.name)
@@ -738,7 +738,7 @@ with (assets / path.name).open("xb") as target:
         inventory[recent] = metadata(recent,b"recent",12,"2026-12-11T00:00:00Z")
         with self.writer_env():
             cleanup_orphans(inventory,self.root/"gc",now,[pending])
-        self.assertEqual(self.deletes(), [["api", "--method", "DELETE", f"{cas.API}/assets/10"]])
+        self.assertEqual(self.deletes(), [["api", "--method", "DELETE", f"{archive.CAS_API}/assets/10"]])
         self.assertNotIn(orphan,inventory)
         self.assertIn(pending,inventory)
         self.assertIn(recent,inventory)
@@ -773,7 +773,7 @@ with (assets / path.name).open("xb") as target:
                 with self.writer_env():
                     if case == "boundary":
                         cleanup_orphans(inventory, self.root / case, now)
-                        self.assertEqual(self.deletes(), [["api", "--method", "DELETE", f"{cas.API}/assets/10"]])
+                        self.assertEqual(self.deletes(), [["api", "--method", "DELETE", f"{archive.CAS_API}/assets/10"]])
                         self.assertNotIn(orphan, inventory)
                     else:
                         with self.assertRaisesRegex(ValueError, "referenced CAS asset|invalid Release CAS asset update time"):
@@ -789,7 +789,7 @@ with (assets / path.name).open("xb") as target:
         with self.writer_env(FIXTURE_DELETE_FAIL="2"), self.assertRaisesRegex(ValueError, "gh transport failure"):
             cleanup_orphans(inventory, self.root / "gc", datetime(2026, 12, 12, tzinfo=timezone.utc))
         self.assertEqual(list(inventory), names[1:])
-        self.assertEqual(self.deletes(), [["api", "--method", "DELETE", f"{cas.API}/assets/{i}"] for i in (1, 2)])
+        self.assertEqual(self.deletes(), [["api", "--method", "DELETE", f"{archive.CAS_API}/assets/{i}"] for i in (1, 2)])
 
     def test_gc_missing_manifest_and_untrusted_context_do_not_delete(self):
         from datetime import datetime, timezone

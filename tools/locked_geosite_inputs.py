@@ -76,6 +76,18 @@ def verify_tree(lock, tree=Path("domain-list-community")):
     reviewed_tree_cli("checkout", tree, lock["domain_list_community"]["revision"])
 
 
+def verify_data_tree(lock, tree):
+    """Verify the pinned v2fly data inventory without a Python archive facade."""
+    expected = lock["domain_list_community"].get("archive_tree_sha256")
+    row = v2fly_row(lock)
+    try:
+        actual = reviewed_tree_cli("digest", tree).strip()
+    except (ValueError, OSError) as exc:
+        raise SnapshotIntegrityError(row, "archive_invalid", "invalid v2fly archive tree") from exc
+    check_snapshot(row, expected and actual == expected, "checksum_mismatch",
+                   "v2fly data archive fingerprint mismatch")
+
+
 def materialize(lock, inputs, snapshot=None, report=REPORT, *, method=None):
     require({(s.name, s.output.as_posix()) for s in inputs} ==
             {(r["name"], r["output"]) for r in lock["sources"]} and
@@ -93,7 +105,6 @@ def materialize(lock, inputs, snapshot=None, report=REPORT, *, method=None):
 def reviewed_tree_revision(mode, tree=Path("domain-list-community")):
     """Report actual Git HEAD or an independently verified archived locked tree."""
     if mode == "locked" and not (tree / ".git").exists():
-        from geosite_input_archive import verify_data_tree
         lock = read_lock()
         verify_data_tree(lock, tree)
         return lock["domain_list_community"]["revision"]
@@ -148,16 +159,12 @@ if __name__ == "__main__":
                              release=os.getenv("GEOSITE_RELEASE_CAS") == "true",
                              require_durable=bool(args))
         elif mode == "materialize" and len(args) <= 1:
-            from geosite_input_archive import verify_data_tree
-
             verify_tree(lock)
             if "archive_tree_sha256" in lock["domain_list_community"]:
                 verify_data_tree(lock, Path("domain-list-community"))
             materialize(lock, sources() if not args else offline_sources(lock),
                         Path(args[0]) if args else None)
         elif mode == "materialize-archive" and len(args) == 1:
-            from geosite_input_archive import verify_data_tree
-
             snapshot = Path(args[0])
             require((snapshot / LOCK.name).read_bytes() == LOCK.read_bytes(),
                     "restored snapshot uses a different input lock")

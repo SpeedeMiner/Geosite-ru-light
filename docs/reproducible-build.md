@@ -111,7 +111,10 @@ A pinned download can disappear. After reviewing the lock and materializing
 the inputs, create a ZIP in an operator-controlled location:
 
 ```sh
-python3 tools/geosite_input_archive.py create . domain-list-community /backup/geosite-v11.6-inputs.zip
+go build -mod=readonly -o /tmp/geosite-delta ./tools/geosite-delta
+/tmp/geosite-delta reviewed-tree archive-create . domain-list-community \
+  data/geosite-inputs.lock.json /backup/geosite-v11.6-inputs.zip \
+  < data/geosite-inputs.lock.json
 sha256sum /backup/geosite-v11.6-inputs.zip
 ```
 
@@ -126,7 +129,9 @@ lock, check out that exact commit, and run the following command. Review the
 new fingerprint alongside the revision, then regenerate the archive.
 
 ```sh
-python3 tools/geosite_input_archive.py fingerprint domain-list-community
+/tmp/geosite-delta reviewed-tree checkout domain-list-community \
+  "$(python3 tools/locked_geosite_inputs.py ref)"
+/tmp/geosite-delta reviewed-tree digest domain-list-community
 ```
 
 Store its output in `domain_list_community.archive_tree_sha256`. Both the
@@ -139,7 +144,8 @@ and ensure the checkout has no existing `domain-list-community` directory.
 
 ```sh
 export GOPROXY=off GOSUMDB=off GOTOOLCHAIN=local
-python3 tools/geosite_input_archive.py restore /backup/geosite-v11.6-inputs.zip /tmp/geosite-v11.6-restored
+/tmp/geosite-delta reviewed-tree restore-archive /backup/geosite-v11.6-inputs.zip \
+  /tmp/geosite-v11.6-restored < data/geosite-inputs.lock.json
 cp -R /tmp/geosite-v11.6-restored/domain-list-community ./domain-list-community
 python3 tools/locked_geosite_inputs.py materialize-archive /tmp/geosite-v11.6-restored
 go build -o /tmp/ru-geosite-filter ./tools/ru-geosite-filter
@@ -161,7 +167,7 @@ DAT immediately rather than a source replay.
 
 The owner selected the public service prerelease `locked-inputs-cas` in this repository. It is separate from `latest-optimized`, numbered releases and the `release` branch. No external VPS, private repository or mount is required. The service release contains `sha256-<digest>` assets for exact payloads and one deterministic ZIP of the v2fly data tree plus LICENSE. A canonical `lock-<SHA256 of exact lock bytes>.json` manifest binds source sizes and SHA-256 and the tree pack identity. Restoration also recomputes the locked tree fingerprint, checks all names, sizes and SHA-256, and screens common credential signatures. Public reads require no secrets; only the trusted main manual workflow has a write token. Raw credentials, VPN material and runtime evidence are forbidden.
 
-Ordinary locked builds and Auto-Promotion resolve verified local snapshot → Release CAS → pinned upstream → fail closed. Only absence of the exact manifest allows fallback for an unchanged lock; a referenced 404, corrupt asset, invalid manifest or other transport failure is fatal. A changed lock must be read back from durable CAS even if a local snapshot is available. Live discovery/LKG freshness and semantic/promotion gates remain independent. The existing local archive and filesystem CAS remain available for explicit offline recovery and disposable tests, not as an admission substitute in PR CI.
+Ordinary locked builds and Auto-Promotion resolve verified local snapshot → Release CAS → pinned upstream → fail closed. Only absence of the exact manifest allows fallback for an unchanged lock; a referenced 404, corrupt asset, invalid manifest or other transport failure is fatal. A changed lock must be read back from durable CAS even if a local snapshot is available. Live discovery/LKG freshness and semantic/promotion gates remain independent. The native Go archive and filesystem CAS remain available for explicit offline recovery and disposable tests, not as an admission substitute in PR CI.
 
 **Initial deployment after merge:** run `gh workflow run locked-inputs-cas.yml --repo SpeedeMiner/Geosite-ru-light --ref main` (Actions → Seed locked inputs CAS → Run workflow, main, empty candidate). The isolated workflow uses the standard GITHUB_TOKEN with contents:write, checks out exact main, seeds only the exact locked inputs and publishes the manifest last, never overwriting existing assets. The writer readback and a separate read-only runner's public readback (no upstream fallback, no token passed to the reader) must both succeed before the workflow reports success. A future lock-changing PR requires a manual trusted main run with `-f candidate=<exact PR HEAD SHA>` before its passive CI can admit the lock. Only the candidate lock data is fetched; no PR code executes in the writer. The proposal remains non-authorizing; semantic review and branch protection still apply.
 

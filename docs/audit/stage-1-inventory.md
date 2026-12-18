@@ -60,7 +60,7 @@ GitHub API вернул 71 ветку до создания рабочей ве�
 | Подсистема | Файлы / область | Следующий этап |
 |---|---|---|
 | CI/CD | .github/workflows/blank.yml, domain-parking-audit.yml, launch-weekly-rehearsal-2026-12-05.yml | 3: условия jobs, права, concurrency, пути; датированный launcher — исторический механизм |
-| Входы | data/geosite-inputs.lock.json, tools/locked_geosite_inputs.py, fetch_geosite_sources.py, geosite_input_archive.py | 2: 10 записей sources в lock плюс domain_list_community, реальные роли/селекция; не смешивать конфиг live с locked |
+| Входы | data/geosite-inputs.lock.json, tools/locked_geosite_inputs.py, fetch_geosite_sources.py, tools/geosite-delta/input_lock*.go | 2: 10 записей sources в lock плюс domain_list_community, реальные роли/селекция; не смешивать конфиг live с locked |
 | Правила | local/ru.txt, local/block.txt, local/categories/epicgames.txt; data/v11-approved-effective-ru.txt, v11-external-domain-review.tsv, auto-direct-traffic-candidates.tsv | 2: positive rules, compact roots, exact/suffix, исключения и основания DIRECT |
 | Фильтр | tools/ru-geosite-filter/{build,common,validate,weekly_review,main}.go; internal/ruretired, internal/ruunregistered | 2: источники, нормализация, дедупликация, исключения ICQ/parking/unregistered |
 | Gate | tools/geosite-delta/{release_policy,project_release,promotion,discovery,main}.go | 3: семантический diff, floor, projection, promotion-check |
@@ -70,7 +70,7 @@ GitHub API вернул 71 ветку до создания рабочей ве�
 | Quarantine | tools/domain_verification_state.py, persist_domain_verification.py, check_domain_registration.py | 3: schema, UTC, streak, registry, terminal statuses |
 | Auto-Promotion | tools/apply_auto_promotion.py, data/auto-promotion-receipts/, tests/routing_assertions.yaml | 3: trust, current state, receipts, cap, transaction |
 | Публикация | tools/build_geosite_dat.sh, build_geosite_srs.{py,sh}, build_geosite_mrs.{py,sh}, publish_geosite_release.sh, verify_geosite_distribution.py, check_bundle_identity.py | 3: formats, bundle, no-op, delivery |
-| Recovery | data/geosite-recovery-releases.json, tools/verify_numbered_geosite_recovery.py, stage_geosite_rollback.py, geosite_input_archive.py | 3: immutable numbered release / recovery |
+| Recovery | data/geosite-recovery-releases.json, tools/verify_numbered_geosite_recovery.py, stage_geosite_rollback.py, tools/geosite-delta/input_lock*.go | 3: immutable numbered release / recovery |
 | Исследование парковок | tools/audit_domain_parking.py, audit_parking_followup.py, domain-parking-audit.yml | 3: отделить исследование и одобренные production-исключения |
 | Tests | tools/test_*.py, Go *_test.go, tests/routing_assertions.yaml | 3/5: contracts, CI, документационные примеры |
 
