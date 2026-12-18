@@ -1,0 +1,388 @@
+{
+  "base_main": "b9f0931533081d247d9de0e4824d6174de999290",
+  "blocked_by_cap": false,
+  "cycle_key": "2026-12-18",
+  "dry_run": false,
+  "exclusions": [],
+  "holds": [],
+  "parking_recovery_shadow": {
+    "authorization": false,
+    "holds": [],
+    "proposals": []
+  },
+  "parking_retirement_shadow": {
+    "authorization": false,
+    "holds": [],
+    "proposals": []
+  },
+  "parking_validation": {
+    "mode": "shadow",
+    "production_authorization": false,
+    "scheduled_evidence_ready": false
+  },
+  "previous_cycle_usage": {
+    "exclusions": 0,
+    "promotions": 0
+  },
+  "promotions": [
+    {
+      "cycles": [
+        {
+          "asns": {
+            "42742": {
+              "dns": true,
+              "error": null,
+              "exit_ip": "78.157.231.206",
+              "final_host": "volna.top",
+              "first_tls_trust_store": "system",
+              "http": 200,
+              "ip": "185.86.147.14",
+              "reason": "verified_nonempty_content",
+              "ru_core": true,
+              "sha256": "d6fa3584eb5ed2cf584795c7a96370e475d5c7d59ceeb3aeb0171b8c593c4f08",
+              "tls": true,
+              "tls_trust_store": "system",
+              "verdict": "ALIVE_RU"
+            },
+            "6863": {
+              "dns": true,
+              "error": null,
+              "exit_ip": "82.149.210.166",
+              "final_host": "volna.top",
+              "first_tls_trust_store": "system",
+              "http": 200,
+              "ip": "185.86.147.14",
+              "reason": "verified_nonempty_content",
+              "ru_core": true,
+              "sha256": "7a4ac3a8fa9d08a23fd752b11b470089fb1744ec74e61901b79b754f485376f8",
+              "tls": true,
+              "tls_trust_store": "system",
+              "verdict": "ALIVE_RU"
+            }
+          },
+          "checked_at": "2026-12-17T04:32:18+00:00",
+          "core_snapshot": {
+            "assets": {
+              "geoip_RU_company_asn_core_bgp_prefixes.txt": {
+                "id": 891927456,
+                "sha256": "909c374f8da08a6e52c4d4b321194ac3f37667f5e3f7cafbe05732dc3d5c3ed6",
+                "size": 16549,
+                "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asn_core_bgp_prefixes.txt"
+              },
+              "geoip_RU_company_asn_policy.tsv": {
+                "id": 891927434,
+                "sha256": "e5652c877087f84fef813554f384995d55abcefcbe54eb0c53a4eb44262e9a39",
+                "size": 25797,
+                "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asn_policy.tsv"
+              }
+            },
+            "release_id": 443012073,
+            "repository": "SpeedeMiner/Geoip-ru-server",
+            "tag": "latest-geoip-client-v41",
+            "validated_core_prefixes": 603,
+            "validated_policy_asns": 275
+          },
+          "cycle_key": "2026-12-17",
+          "early_rehearsal": false,
+          "reasons": [
+            "ru_asn_ip",
+            "trusted_external_ru_feed"
+          ],
+          "research": null,
+          "run_id": "49975508883",
+          "source_sha": "b9f0931533081d247d9de0e4824d6174de999290",
+          "verdict": "ALIVE_RU"
+        },
+        {
+          "asns": {
+            "34205": {
+              "dns": true,
+              "error": null,
+              "exit_ip": "81.89.112.212",
+              "final_host": "volna.top",
+              "first_tls_trust_store": "system",
+              "http": 200,
+              "ip": "185.86.147.14",
+              "reason": "verified_nonempty_content",
+              "ru_core": true,
+              "sha256": "befed626364052acd9b7142e6c8fa93ef2e36433b0f0cd0e475652c261cd1a29",
+              "tls": true,
+              "tls_trust_store": "system",
+              "verdict": "ALIVE_RU"
+            },
+            "42610": {
+              "dns": true,
+              "error": null,
+              "exit_ip": "46.242.8.21",
+              "final_host": "volna.top",
+              "first_tls_trust_store": "system",
+              "http": 200,
+              "ip": "185.86.147.14",
+              "reason": "verified_nonempty_content",
+              "ru_core": true,
+              "sha256": "e785f767088d394b78f2962f19759fe7d678f1e346590a058e0ca7dc3969ddba",
+              "tls": true,
+              "tls_trust_store": "system",
+              "verdict": "ALIVE_RU"
+            }
+          },
+          "checked_at": "2026-12-18T03:49:25+00:00",
+          "core_snapshot": {
+            "assets": {
+              "geoip_RU_company_asn_core_bgp_prefixes.txt": {
+                "id": 897675262,
+                "sha256": "a427b54e192c846514f2171a2135de0f79c51ef4cc581abae1abe9708dc0b5b5",
+                "size": 16519,
+                "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asn_core_bgp_prefixes.txt"
+              },
+              "geoip_RU_company_asn_policy.tsv": {
+                "id": 897675301,
+                "sha256": "e5652c877087f84fef813554f384995d55abcefcbe54eb0c53a4eb44262e9a39",
+                "size": 25797,
+                "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asn_policy.tsv"
+              }
+            },
+            "release_id": 443012073,
+            "repository": "SpeedeMiner/Geoip-ru-server",
+            "tag": "latest-geoip-client-v41",
+            "validated_core_prefixes": 602,
+            "validated_policy_asns": 275
+          },
+          "cycle_key": "2026-12-18",
+          "early_rehearsal": false,
+          "reasons": [
+            "ru_asn_ip",
+            "trusted_external_ru_feed"
+          ],
+          "research": null,
+          "run_id": "50219234949",
+          "source_sha": "b9f0931533081d247d9de0e4824d6174de999290",
+          "verdict": "ALIVE_RU"
+        }
+      ],
+      "host": "volna.top",
+      "reasons": [
+        "ru_asn_ip",
+        "trusted_external_ru_feed"
+      ],
+      "rule": "full:volna.top",
+      "state_row_sha256": "7eee2499c6c083d2b10bb75c924543a0fe64dd55ba0bff1c79d73e71fbb9e861"
+    }
+  ],
+  "rolling_sha256": "f1cfbf91464c06d426624d82223efcb497a549f1dd9575cccfdd0bd5579d951a",
+  "schema_version": 1,
+  "state_sha256": "cc558c959a1ad6fcc0a37039b8236b6949a0a8ea72f54252deb52a57eb035f53",
+  "state_tip": "3e133515ec30e90bbeecaea30124d9f28453e814",
+  "suffix_proposals": [
+    {
+      "decision": "manual_review_only",
+      "full_hosts": [
+        "bugs.altlinux.org",
+        "bugzilla.altlinux.org",
+        "docs.altlinux.org",
+        "errata.altlinux.org",
+        "forum.altlinux.org",
+        "ftp.altlinux.org",
+        "git.altlinux.org",
+        "lists.altlinux.org",
+        "mirmon.altlinux.org",
+        "packages.altlinux.org",
+        "www.altlinux.org"
+      ],
+      "rule": "domain:altlinux.org"
+    },
+    {
+      "decision": "manual_review_only",
+      "full_hosts": [
+        "account.documentolog.com",
+        "business.documentolog.com",
+        "market.documentolog.com",
+        "osihub.documentolog.com",
+        "personal.documentolog.com"
+      ],
+      "rule": "domain:documentolog.com"
+    },
+    {
+      "decision": "manual_review_only",
+      "full_hosts": [
+        "ip.hostux.net",
+        "ip4.hostux.net",
+        "ip6.hostux.net",
+        "ipv4.hostux.net",
+        "ipv6.hostux.net"
+      ],
+      "rule": "domain:hostux.net"
+    },
+    {
+      "decision": "manual_review_only",
+      "full_hosts": [
+        "86.license5.ispsystem.com",
+        "docker-registry.ispsystem.com",
+        "download.ispsystem.com",
+        "license5.ispsystem.com",
+        "license6.ispsystem.com",
+        "my.ispsystem.com"
+      ],
+      "rule": "domain:ispsystem.com"
+    },
+    {
+      "decision": "manual_review_only",
+      "full_hosts": [
+        "go.ivideon.com",
+        "my.ivideon.com",
+        "packages.ivideon.com",
+        "ru.ivideon.com",
+        "store.ivideon.com",
+        "support.ivideon.com"
+      ],
+      "rule": "domain:ivideon.com"
+    },
+    {
+      "decision": "manual_review_only",
+      "full_hosts": [
+        "app.konsol.pro",
+        "assets.konsol.pro",
+        "docs.konsol.pro",
+        "files.konsol.pro",
+        "help.konsol.pro",
+        "marketing.konsol.pro",
+        "smz.konsol.pro",
+        "static.konsol.pro",
+        "support.konsol.pro"
+      ],
+      "rule": "domain:konsol.pro"
+    },
+    {
+      "decision": "manual_review_only",
+      "full_hosts": [
+        "check.livedigital.space",
+        "docs.livedigital.space",
+        "downloads.livedigital.space",
+        "edu.livedigital.space",
+        "help.livedigital.space"
+      ],
+      "rule": "domain:livedigital.space"
+    },
+    {
+      "decision": "manual_review_only",
+      "full_hosts": [
+        "edo.mig24.online",
+        "epd.mig24.online",
+        "kodedo.mig24.online",
+        "m4d.mig24.online",
+        "orgs.mig24.online",
+        "sign.mig24.online"
+      ],
+      "rule": "domain:mig24.online"
+    },
+    {
+      "decision": "manual_review_only",
+      "full_hosts": [
+        "account.myseldon.com",
+        "basis.myseldon.com",
+        "help.myseldon.com",
+        "news.myseldon.com",
+        "price.myseldon.com",
+        "pro.myseldon.com",
+        "report.myseldon.com",
+        "tender.myseldon.com",
+        "win.myseldon.com"
+      ],
+      "rule": "domain:myseldon.com"
+    },
+    {
+      "decision": "manual_review_only",
+      "full_hosts": [
+        "help.planeta.tc",
+        "job.planeta.tc",
+        "my.planeta.tc",
+        "old.planeta.tc",
+        "wink.planeta.tc"
+      ],
+      "rule": "domain:planeta.tc"
+    },
+    {
+      "decision": "manual_review_only",
+      "full_hosts": [
+        "b.potok.digital",
+        "blog.potok.digital",
+        "business.potok.digital",
+        "i.potok.digital",
+        "investor.potok.digital",
+        "lka.potok.digital"
+      ],
+      "rule": "domain:potok.digital"
+    },
+    {
+      "decision": "manual_review_only",
+      "full_hosts": [
+        "cloud.trassir.com",
+        "confluence.trassir.com",
+        "ru.cloud.trassir.com",
+        "sigma.cloud.trassir.com",
+        "support.trassir.com"
+      ],
+      "rule": "domain:trassir.com"
+    },
+    {
+      "decision": "manual_review_only",
+      "full_hosts": [
+        "account.edge7.veeroute.cloud",
+        "account.prod7.veeroute.cloud",
+        "api.edge7.veeroute.cloud",
+        "api.prod7.veeroute.cloud",
+        "docs.edge7.veeroute.cloud",
+        "docs.prod7.veeroute.cloud",
+        "monitor.edge7.veeroute.cloud",
+        "monitor.prod7.veeroute.cloud",
+        "partner.edge7.veeroute.cloud",
+        "partner.prod7.veeroute.cloud",
+        "registry.edge7.veeroute.cloud",
+        "registry.prod7.veeroute.cloud",
+        "studio.edge7.veeroute.cloud",
+        "studio.prod7.veeroute.cloud"
+      ],
+      "rule": "domain:veeroute.cloud"
+    },
+    {
+      "decision": "manual_review_only",
+      "full_hosts": [
+        "careers.yadro.com",
+        "docs.yadro.com",
+        "edu.yadro.com",
+        "engineer.yadro.com",
+        "events.yadro.com",
+        "kvadra-service.yadro.com",
+        "meetups.yadro.com",
+        "partners.yadro.com",
+        "service.yadro.com",
+        "sp.yadro.com",
+        "www.yadro.com"
+      ],
+      "rule": "domain:yadro.com"
+    },
+    {
+      "decision": "manual_review_only",
+      "full_hosts": [
+        "belgorod.zelenaya.net",
+        "beloretsk.zelenaya.net",
+        "efremov.zelenaya.net",
+        "elets.zelenaya.net",
+        "elista.zelenaya.net",
+        "kochubeevka.zelenaya.net",
+        "lipetsk.zelenaya.net",
+        "neftekamsk.zelenaya.net",
+        "nevinka.zelenaya.net",
+        "stavropol.zelenaya.net",
+        "tambov.zelenaya.net",
+        "tomsk.zelenaya.net",
+        "ufa.zelenaya.net",
+        "vladivostok.zelenaya.net"
+      ],
+      "rule": "domain:zelenaya.net"
+    }
+  ],
+  "validated_bundle_sha256": "8acdf0b2ecd27b0e85c13af53829c145bad6d2d2ed859aa7cb241c0460e941ac",
+  "validated_dat_sha256": "4bf5919e3ab7b747ee66d427fb784563e2a69e2f627b0ff934aa246daf6e7072",
+  "validation": "full_build_and_semantic_gate_passed"
+}

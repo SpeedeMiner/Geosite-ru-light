@@ -1864,3 +1864,6 @@ full:cabinet-web-service.com
 
 # Verified automatic exact additions
 full:payzonaecom.com
+
+# Verified automatic exact additions
+full:volna.top
