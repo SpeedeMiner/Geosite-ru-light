@@ -10,7 +10,7 @@ from pathlib import Path
 from weekly_vpn_plan import valid_host, compacted, RUN_TARGET_CAP
 from weekly_vpn_classify import SUCCESS, FAILURE, PROHIBITED, DEGRADED
 from weekly_run import weekly_report, ANCHOR
-from parking_lifecycle import update_parking, validate_parking, valid_scope
+from parking_lifecycle import update_parking, validate_parking, valid_scope, parking_scope_hosts
 from weekly_vpn_evidence_contract import VERSION as EVIDENCE_VERSION, omitted_targets
 from weekly_vpn_scheduler import (first_observation, history_request, history_batch, backoff_request,
                                   registration_schedule, validate_logical_state)
@@ -488,10 +488,7 @@ def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,cloc
     # Spend only unused registration budget, never starve unregistered checks.
     # Scope is current-day only and only exact Full rules can qualify.
     if daily and parking_scope_batch is not None and report.get("event")=="schedule" and deadline-clock()>=REGISTRATION_DOMAIN_TIMEOUT+2:
-        scope_hosts=sorted(h for h,row in out["domains"].items() if
-            h not in missing_hosts and h not in pending and row.get("quarantine_status")=="ready_for_parked_exclusion" and row.get("rule_type")=="full:"
-            and row.get("cycle_key")==week.isoformat() and row.get("last_run_id")==run
-            and not row.get("parking_scope"))[:10]
+        scope_hosts=parking_scope_hosts(out["domains"],missing_hosts,pending,week.isoformat(),run)
         if scope_hosts:
             results=parking_scope_batch(scope_hosts,budget=max(0,deadline-clock()))
             for h in scope_hosts:

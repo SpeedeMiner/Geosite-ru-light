@@ -241,6 +241,9 @@ func journalReleaseRequest(mode string, q map[string]any) (any, error) {
 		return journalAdmissionRequest(mode, q), nil
 	case "evidence-parking", "evidence-closure", "evidence-recovery":
 		return journalLifecycleRequest(mode, q)
+	case "evidence-scope":
+		return journalParkingScopeEvidence(journalString(q["host"]), journalString(q["cycle_key"]),
+			vpnAdmissionText(q["run_id"]), journalObject(q["scope"])), nil
 	case "receipt-history":
 		return journalReceiptHistory(q)
 	case "receipt-target":

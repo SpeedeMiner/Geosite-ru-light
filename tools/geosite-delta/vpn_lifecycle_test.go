@@ -98,3 +98,38 @@ func TestVPNFinalizePendingOriginAndLanes(t *testing.T) {
 		t.Fatal("accepted invalid oldest date")
 	}
 }
+
+func TestVPNParkingScopeSelection(t *testing.T) {
+	r := vpnParkingScopeRequest{Day: "2026-12-19", Run: "123", Limit: 2,
+		Domains: map[string]vpnParkingScopeRow{
+			"z.example.net":           {Status: "ready_for_parked_exclusion", Rule: "full:", Cycle: "2026-12-19", Run: "123"},
+			"a.example.net":           {Status: "ready_for_parked_exclusion", Rule: "full:", Cycle: "2026-12-19", Run: "123"},
+			"b.example.net":           {Status: "ready_for_parked_exclusion", Rule: "full:", Cycle: "2026-12-19", Run: "123"},
+			"missing.example.net":     {Status: "ready_for_parked_exclusion", Rule: "full:", Cycle: "2026-12-19", Run: "123"},
+			"pending.example.net":     {Status: "ready_for_parked_exclusion", Rule: "full:", Cycle: "2026-12-19", Run: "123"},
+			"scoped.example.net":      {Status: "ready_for_parked_exclusion", Rule: "full:", Cycle: "2026-12-19", Run: "123", HasScope: true},
+			"suffix.example.net":      {Status: "ready_for_parked_exclusion", Rule: "domain:", Cycle: "2026-12-19", Run: "123"},
+			"stale.example.net":       {Status: "ready_for_parked_exclusion", Rule: "full:", Cycle: "2026-12-18", Run: "123"},
+			"wrong-run.example.net":   {Status: "ready_for_parked_exclusion", Rule: "full:", Cycle: "2026-12-19", Run: "124"},
+			"quarantined.example.net": {Status: "parking_quarantine", Rule: "full:", Cycle: "2026-12-19", Run: "123"},
+			"compact.ru":              {Status: "ready_for_parked_exclusion", Rule: "full:", Cycle: "2026-12-19", Run: "123"},
+		}, Missing: []string{"missing.example.net"}, Pending: []string{"pending.example.net"}}
+	got, err := vpnParkingScopeSelect(r)
+	if err != nil || !reflect.DeepEqual(got, []string{"a.example.net", "b.example.net"}) {
+		t.Fatalf("scope hosts=%v err=%v", got, err)
+	}
+	r.Limit = 0
+	got, err = vpnParkingScopeSelect(r)
+	if err != nil || len(got) != 0 {
+		t.Fatalf("zero cap hosts=%v err=%v", got, err)
+	}
+	r.Limit = vpnLifecycleCap + 1
+	if _, err = vpnParkingScopeSelect(r); err == nil {
+		t.Fatal("accepted excessive scope cap")
+	}
+	r.Limit = 10
+	r.Run = ""
+	if _, err = vpnParkingScopeSelect(r); err == nil {
+		t.Fatal("accepted empty run identity")
+	}
+}

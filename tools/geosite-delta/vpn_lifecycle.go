@@ -52,6 +52,46 @@ type vpnLifecycleDue struct {
 	priority int
 }
 
+type vpnParkingScopeRow struct {
+	Status   any  `json:"quarantine_status"`
+	Rule     any  `json:"rule_type"`
+	Cycle    any  `json:"cycle_key"`
+	Run      any  `json:"last_run_id"`
+	HasScope bool `json:"has_scope"`
+}
+type vpnParkingScopeRequest struct {
+	Day     string                        `json:"day"`
+	Run     string                        `json:"run_id"`
+	Limit   int                           `json:"limit"`
+	Domains map[string]vpnParkingScopeRow `json:"domains"`
+	Missing []string                      `json:"missing"`
+	Pending []string                      `json:"pending"`
+}
+
+// vpnParkingScopeSelect owns the deterministic registration-scope shortlist.
+// It is advisory only: all returned registration evidence is validated again
+// by journalParkingScopeEvidence before being retained or used by a planner.
+func vpnParkingScopeSelect(r vpnParkingScopeRequest) ([]string, error) {
+	if _, err := time.Parse(vpnDayLayout, r.Day); err != nil || r.Run == "" || r.Limit < 0 || r.Limit > vpnLifecycleCap {
+		return nil, fmt.Errorf("invalid parking scope selection request")
+	}
+	missing, pending := vpnAdmissionSet(r.Missing), vpnAdmissionSet(r.Pending)
+	hosts := make([]string, 0, len(r.Domains))
+	for host, row := range r.Domains {
+		if missing[host] || pending[host] || vpnAdmissionString(row.Status) != "ready_for_parked_exclusion" ||
+			vpnAdmissionString(row.Rule) != "full:" || vpnAdmissionString(row.Cycle) != r.Day ||
+			vpnAdmissionString(row.Run) != r.Run || row.HasScope || !vpnValidHost(host) || compactDiscoveryTarget(host) {
+			continue
+		}
+		hosts = append(hosts, host)
+	}
+	sort.Strings(hosts)
+	if len(hosts) > r.Limit {
+		hosts = hosts[:r.Limit]
+	}
+	return hosts, nil
+}
+
 func vpnLifecycleOrder(rows []vpnLifecycleDue, limit int) []string {
 	sort.Slice(rows, func(i, j int) bool {
 		a, b := rows[i], rows[j]

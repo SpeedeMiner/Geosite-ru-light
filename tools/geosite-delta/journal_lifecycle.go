@@ -1,7 +1,10 @@
 package main
 
 import (
+	"net/netip"
+	"net/url"
 	"slices"
+	"strings"
 	"time"
 	"unicode/utf8"
 )
@@ -233,6 +236,91 @@ func journalLifecycleEvidence(mode string, q map[string]any, r *parkingRegistry)
 		}
 	}
 	return true
+}
+
+// journalParkingScopeEvidence validates the independent registry identity
+// attached to a parking observation. It is deliberately separate from
+// parking receipts: RDAP registration and delegated DNS never establish that
+// a hostname is parked or authorize a routing change.
+func journalParkingScopeEvidence(host, cycle, run string, scope map[string]any) bool {
+	if !vpnValidHost(host) || compactDiscoveryTarget(host) || cycle == "" || run == "" || scope == nil ||
+		journalString(scope["cycle_key"]) != cycle || vpnAdmissionText(scope["run_id"]) != run {
+		return false
+	}
+	reg := journalObject(scope["registration"])
+	if reg == nil || reg["status"] != "registered" {
+		return false
+	}
+	root := journalString(reg["registrable_domain"])
+	if root == "" || !vpnValidHost(root) || (host != root && !strings.HasSuffix(host, "."+root)) {
+		return false
+	}
+	psl, err := registrationPSLLoad()
+	if err != nil {
+		return false
+	}
+	suffix := registrationPSLSuffix(psl.icann, host, true)
+	if suffix == "" {
+		return false
+	}
+	labels, suffixLabels := strings.Split(host, "."), strings.Count(suffix, ".")+1
+	if len(labels) <= suffixLabels || strings.Join(labels[len(labels)-suffixLabels-1:], ".") != root {
+		return false
+	}
+
+	dns := journalObject(reg["dns"])
+	answers, ok := dns["answers"].([]any)
+	if !ok || dns["status"] != "delegated" || len(answers) == 0 {
+		return false
+	}
+	delegated := false
+	for _, raw := range answers {
+		answer := journalObject(raw)
+		if answer == nil {
+			return false
+		}
+		if answer["rcode"] == "NXDOMAIN" {
+			return false
+		}
+		rawIP := journalString(answer["ip"])
+		if rawIP == "" {
+			continue
+		}
+		ip, parseErr := netip.ParseAddr(rawIP)
+		if parseErr != nil || ip.Zone() != "" {
+			return false
+		}
+		ip = ip.Unmap()
+		if !(publicASNIP(ip) || (ip == netip.MustParseAddr("192.0.0.9") || ip == netip.MustParseAddr("192.0.0.10"))) {
+			continue
+		}
+		ns := false
+		switch value := answer["ns"].(type) {
+		case string:
+			ns = value != ""
+		case []any:
+			ns = len(value) != 0
+		}
+		if answer["rcode"] == "NOERROR" && ns &&
+			(answer["ns_referral"] == true || answer["aa"] == true) {
+			delegated = true
+		}
+	}
+	if !delegated {
+		return false
+	}
+
+	rdap := journalObject(reg["rdap"])
+	if rdap == nil || rdap["status"] != "registered" || journalAdmissionInt(rdap["http"]) != 200 {
+		return false
+	}
+	rawURL := journalString(rdap["url"])
+	u, err := url.Parse(rawURL)
+	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil ||
+		(u.Port() != "" && u.Port() != "443") || u.RawQuery != "" || u.Fragment != "" {
+		return false
+	}
+	return strings.HasSuffix(strings.TrimRight(u.Path, "/"), "/domain/"+root)
 }
 
 func journalLifecycleRequest(mode string, q map[string]any) (any, error) {

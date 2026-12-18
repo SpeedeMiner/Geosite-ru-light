@@ -143,3 +143,77 @@ func TestJournalLifecycleRecoveryContinuity(t *testing.T) {
 		t.Fatal("disjoint reasons credited")
 	}
 }
+
+func lifecycleScopeFixture() (string, string, string, map[string]any) {
+	host, cycle, run := "old.example.net", "2026-12-19", "123"
+	scope := map[string]any{
+		"cycle_key": cycle, "run_id": run,
+		"registration": map[string]any{
+			"registrable_domain": "example.net", "status": "registered",
+			"dns": map[string]any{"status": "delegated", "answers": []any{
+				map[string]any{"ns": "ns1.example.net", "ip": "1.1.1.1", "rcode": "NOERROR", "ns_referral": true},
+			}},
+			"rdap": map[string]any{"status": "registered", "http": json.Number("200"),
+				"url": "https://rdap.example.net/domain/example.net"},
+		},
+	}
+	return host, cycle, run, scope
+}
+
+func TestJournalParkingScopeEvidence(t *testing.T) {
+	host, cycle, run, scope := lifecycleScopeFixture()
+	if !journalParkingScopeEvidence(host, cycle, run, scope) {
+		t.Fatal("valid pinned-PSL, delegated-DNS and RDAP scope rejected")
+	}
+	faults := map[string]func(map[string]any){
+		"cycle":        func(s map[string]any) { s["cycle_key"] = "2026-12-18" },
+		"run":          func(s map[string]any) { s["run_id"] = "124" },
+		"unregistered": func(s map[string]any) { journalObject(s["registration"])["status"] = "unknown" },
+		"wrong-root":   func(s map[string]any) { journalObject(s["registration"])["registrable_domain"] = "other.net" },
+		"nxdomain": func(s map[string]any) {
+			journalObject(journalObject(s["registration"])["dns"])["answers"] = []any{
+				map[string]any{"ns": "ns1.example.net", "ip": "1.1.1.1", "rcode": "NXDOMAIN", "ns_referral": true},
+			}
+		},
+		"private-ip": func(s map[string]any) {
+			journalObject(journalObject(s["registration"])["dns"])["answers"] = []any{
+				map[string]any{"ns": "ns1.example.net", "ip": "10.0.0.1", "rcode": "NOERROR", "ns_referral": true},
+			}
+		},
+		"no-authority": func(s map[string]any) {
+			journalObject(journalObject(s["registration"])["dns"])["answers"] = []any{
+				map[string]any{"ns": "ns1.example.net", "ip": "1.1.1.1", "rcode": "NOERROR"},
+			}
+		},
+		"rdap-http": func(s map[string]any) {
+			journalObject(journalObject(s["registration"])["rdap"])["http"] = json.Number("301")
+		},
+		"rdap-insecure": func(s map[string]any) {
+			journalObject(journalObject(s["registration"])["rdap"])["url"] = "http://rdap.example.net/domain/example.net"
+		},
+		"rdap-query": func(s map[string]any) {
+			journalObject(journalObject(s["registration"])["rdap"])["url"] = "https://rdap.example.net/domain/example.net?redirect=1"
+		},
+		"rdap-wrong-root": func(s map[string]any) {
+			journalObject(journalObject(s["registration"])["rdap"])["url"] = "https://rdap.example.net/domain/other.net"
+		},
+	}
+	for name, mutate := range faults {
+		t.Run(name, func(t *testing.T) {
+			_, _, _, candidate := lifecycleScopeFixture()
+			mutate(candidate)
+			if journalParkingScopeEvidence(host, cycle, run, candidate) {
+				t.Fatal("invalid registration scope accepted")
+			}
+		})
+	}
+	if journalParkingScopeEvidence("old.example.org", cycle, run, scope) {
+		t.Fatal("different host accepted")
+	}
+	if journalParkingScopeEvidence(host, "2026-12-18", run, scope) {
+		t.Fatal("stale scope cycle accepted")
+	}
+	if journalParkingScopeEvidence(host, cycle, "124", scope) {
+		t.Fatal("stale scope run accepted")
+	}
+}

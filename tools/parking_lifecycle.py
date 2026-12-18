@@ -1,7 +1,7 @@
 """P1.1.2 parking evidence and shadow readiness, never rule authorization."""
 from hashlib import sha256
-from urllib.parse import urlsplit
-from ipaddress import ip_address
+from functools import lru_cache
+import json
 import re
 from parking_fingerprints import REGISTRY_PATH, confirmed_parked, hop_signals
 from weekly_vpn_classify import classify, valid_tls_trust
@@ -89,32 +89,56 @@ def validate_parking(row,verify):
     if "parking_scope" in row and ((status!="ready_for_parked_exclusion" and not retired) or not valid_scope(row)):
         raise ValueError("invalid or stale parking scope")
 
+def parking_scope_hosts(domains, missing_hosts, pending_hosts, day, run):
+    """Select at most ten fresh exact-host scope checks using the Go planner."""
+    from discovery_cursor_artifact import native
+    projected={}
+    for host,row in domains.items():
+        projected[host]={
+            "quarantine_status":row.get("quarantine_status"),
+            "rule_type":row.get("rule_type"),
+            "cycle_key":row.get("cycle_key"),
+            "last_run_id":row.get("last_run_id"),
+            "has_scope":bool(row.get("parking_scope")),
+        }
+    request=dict(day=str(day),run_id=str(run),limit=10,domains=projected,
+                 missing=sorted(set(missing_hosts)),pending=sorted(set(pending_hosts)))
+    raw=json.dumps(request,ensure_ascii=True,sort_keys=True,separators=(",",":"),allow_nan=False).encode()
+    result=json.loads(native("vpn-effective-plan","parking-scope-select",raw=raw))
+    if (not isinstance(result,list) or len(result)>10
+            or any(not isinstance(host,str) or host not in projected for host in result)
+            or result!=sorted(set(result))):
+        raise ValueError("invalid native parking scope selection")
+    return result
+
+
+@lru_cache(maxsize=4096)
+def _native_scope_valid(host, cycle, run, scope_json):
+    # The JSON string is an immutable cache key. Go validates this minimal
+    # registry projection with the same pinned PSL used by registration audit.
+    from promotion_transaction_journal import journal_release
+    scope=json.loads(scope_json)
+    return journal_release("evidence-scope", host=host, cycle_key=cycle,
+                           run_id=run, scope=scope) is True
+
+
 def valid_scope(row, *, root_for=None):
-    """Check current registry identity; registration is NOT parking evidence."""
+    """Validate current DNS/RDAP registration identity through the Go boundary.
+
+    Registration is independent corroboration for the exact host only; it is
+    never parking evidence or publication authorization.
+    """
     try:
         scope=row["parking_scope"]
-        reg=scope["registration"]
         host=row["domain"]
-        root=reg["registrable_domain"]
-        if (scope["cycle_key"]!=row["cycle_key"] or str(scope["run_id"])!=str(row["last_run_id"])
-                or reg["status"]!="registered" or not isinstance(root,str)
-                or not (root==host or host.endswith("."+root))
-                or (root_for is not None and root_for(host)!=root)):
+        cycle=row["cycle_key"]
+        run=str(row["last_run_id"])
+        registration=scope["registration"]
+        root=registration["registrable_domain"]
+        if root_for is not None and root_for(host)!=root:
             return False
-        dns=reg["dns"]
-        if dns["status"]!="delegated" or not isinstance(dns["answers"],list) or not dns["answers"]:
-            return False
-        if any(a.get("rcode")=="NXDOMAIN" for a in dns["answers"]):
-            return False
-        if not any(a.get("rcode")=="NOERROR" and a.get("ns") and
-                   ip_address(a["ip"]).is_global and not ip_address(a["ip"]).is_multicast and
-                   (a.get("ns_referral") is True or a.get("aa") is True)
-                   for a in dns["answers"] if a.get("ip")):
-            return False
-        rdap=reg["rdap"]
-        u=urlsplit(rdap["url"])
-        return (rdap["status"]=="registered" and rdap["http"]==200 and u.scheme=="https" and
-                bool(u.hostname) and u.username is None and u.password is None and
-                u.port in (None,443) and u.path.rstrip("/").endswith("/domain/"+root) and not u.query and not u.fragment)
-    except (KeyError,ValueError,TypeError,AttributeError):
+        scope_json=json.dumps(scope,ensure_ascii=True,sort_keys=True,
+                              separators=(",",":"),allow_nan=False)
+        return _native_scope_valid(host,cycle,run,scope_json)
+    except (KeyError,ValueError,TypeError,AttributeError,OverflowError):
         return False
