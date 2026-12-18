@@ -18,7 +18,7 @@ func TestPromotionValidationPipeline(t *testing.T) {
 	inherited := []string{"GEOSITE_INPUT_DELTA=/wrong", "GEOSITE_ROUTING_ASSERTIONS=/wrong", "GEOSITE_EXPECTED_RU_ADDITIONS=full:production.example", "INPUT_FILE=/wrong", "HYDRA_INPUT_FILE=/wrong", "RU_APPROVED_MANIFEST=/wrong", "MIN_RU_RULES=800", "FULL_WEEKLY_RUN=true", "AUTOPROMOTION_MODE=apply", "NUMBERED_RELEASE=v11.21", "RELEASE_FLOOR_TAG=v11.5", "OUTPUT_FILE=/wrong", "GOTOOLCHAIN=auto", "GOWORK=/wrong", "SENTINEL=preserved"}
 	expected := [][]string{
 		{"./.promotion-delta", "reviewed-tree", "prepare-configured", "--require-durable"},
-		{"python3", "-m", "unittest", "discover", "-s", "tools", "-p", "test_*.py"},
+		{"./.promotion-delta", "run-py-tests"},
 		{"go", "test", "./..."},
 		{"go", "test", "-mod=readonly", "./..."},
 		{"go", "build", "-o", ".promotion-filter", "./tools/ru-geosite-filter"},

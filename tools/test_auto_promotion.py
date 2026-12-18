@@ -538,7 +538,7 @@ class PromotionValidationEnvironmentTest(unittest.TestCase):
             def stub(path, body):
                 path.write_text("#!/bin/sh\nset -eu\n" + body + "\n")
                 path.chmod(0o755)
-            stub(root / ".promotion-delta", "exit 0")
+            stub(root / ".promotion-delta", 'if [ "${1:-}" = "run-py-tests" ]; then exec python3 -m unittest; fi\nexit 0')
             stub(stubs / "bash", "exit 0")
             go = shutil.which("go")
             self.assertIsNotNone(go)

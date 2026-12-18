@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"net/netip"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -303,7 +304,17 @@ func (o *journalOrchestrator) reconcileReceipts(baseMain string, state map[strin
 	if obj == nil {
 		return nil, fmt.Errorf("invalid receipt history result")
 	}
-	return journalObject(obj["usage"]), nil
+	if u := journalObject(obj["usage"]); u != nil {
+		return u, nil
+	}
+	if um, ok := obj["usage"].(map[string]map[string]int); ok {
+		out := make(map[string]any, len(um))
+		for k, v := range um {
+			out[k] = map[string]any{"promotions": v["promotions"], "exclusions": v["exclusions"]}
+		}
+		return out, nil
+	}
+	return nil, fmt.Errorf("invalid receipt history usage")
 }
 
 func journalMutationPaths(receipt map[string]any) ([]string, error) {
@@ -410,7 +421,7 @@ func (o *journalOrchestrator) validateTransitionEvidence(state, receipt, record 
 			return fmt.Errorf("missing current recovery proof")
 		}
 		evOK, err := journalLifecycleRequest("evidence-recovery", map[string]any{
-			"host": host, "cycles": cycles, "public_ips": []any{},
+			"host": host, "cycles": cycles, "public_ips": journalCollectCyclePublicIPs(cycles),
 		})
 		if err != nil || evOK != true {
 			return fmt.Errorf("missing current recovery proof")
@@ -475,13 +486,24 @@ func (o *journalOrchestrator) validateTransitionEvidence(state, receipt, record 
 		}
 		regBytes, err := o.regularBlob(base, journalParkingReg)
 		if err != nil {
-			regBytes, err = os.ReadFile(filepath.Join(o.root, journalParkingReg))
-			if err != nil {
-				return fmt.Errorf("parking operation missing current source-bound State proof")
-			}
+			return fmt.Errorf("parking operation missing immutable registry: %w", err)
 		}
+		tmpReg, err := os.CreateTemp("", "parking-reg-*.json")
+		if err != nil {
+			return fmt.Errorf("create parking registry: %w", err)
+		}
+		regPath := tmpReg.Name()
+		defer os.Remove(regPath)
+		if _, err := tmpReg.Write(regBytes); err != nil {
+			tmpReg.Close()
+			return fmt.Errorf("write parking registry: %w", err)
+		}
+		if err := tmpReg.Close(); err != nil {
+			return fmt.Errorf("close parking registry: %w", err)
+		}
+		pubIPs := journalCollectCyclePublicIPs(cycles)
 		evOK, err := journalLifecycleRequest("evidence-parking", map[string]any{
-			"cycles": cycles, "registry": string(regBytes), "row": row, "public_ips": []any{}, "current": true,
+			"cycles": cycles, "registry": regPath, "row": row, "public_ips": pubIPs, "current": true,
 		})
 		if err != nil || evOK != true {
 			return fmt.Errorf("parking operation missing current source-bound State proof")
@@ -550,14 +572,14 @@ func (o *journalOrchestrator) validateExactTransition(record, receipt map[string
 		}
 	}
 
+	if err := o.validateTransitionEvidence(before, receipt, record); err != nil {
+		return err
+	}
 	expected, err := journalReceiptTransition(map[string]any{
 		"state": before, "receipt": receipt, "commit": mainCommit,
 		"stamps": stamps, "record": record, "usage": actualUsage,
 	})
 	if err != nil {
-		return err
-	}
-	if err := o.validateTransitionEvidence(before, receipt, record); err != nil {
 		return err
 	}
 	expectedCanon, err := journalCanonicalBytes(expected)
@@ -616,7 +638,15 @@ func (o *journalOrchestrator) validateExactTransition(record, receipt map[string
 		}
 		files[p] = string(raw)
 	}
-	mutated, err := journalReceiptMutation(map[string]any{"receipt": receipt, "files": files})
+	mutReq := map[string]any{"receipt": receipt, "files": files}
+	if regRaw, hasReg := files[journalRegistry].(string); hasReg {
+		regObj, rErr := journalParseJSON([]byte(regRaw))
+		if rErr != nil {
+			return fmt.Errorf("invalid retirement registry schema")
+		}
+		mutReq["registry"] = regObj
+	}
+	mutated, err := journalReceiptMutation(mutReq)
 	if err != nil {
 		return err
 	}
@@ -2253,4 +2283,34 @@ func journalOrchestratorCLI(args []string) error {
 	default:
 		return fmt.Errorf("unknown journal orchestrator mode: %s", mode)
 	}
+}
+
+func journalCollectCyclePublicIPs(cycles []any) []any {
+	seen := map[string]bool{}
+	for _, c := range cycles {
+		cm := journalObject(c)
+		if cm == nil {
+			continue
+		}
+		for _, av := range journalObject(cm["asns"]) {
+			am := journalObject(av)
+			if am == nil {
+				continue
+			}
+			for _, field := range []string{"ip", "exit_ip"} {
+				s := journalString(am[field])
+				if s == "" || seen[s] {
+					continue
+				}
+				if ip, err := netip.ParseAddr(s); err == nil && ip.Zone() == "" && publicASNIP(ip.Unmap()) {
+					seen[s] = true
+				}
+			}
+		}
+	}
+	out := make([]any, 0, len(seen))
+	for ip := range seen {
+		out = append(out, ip)
+	}
+	return out
 }

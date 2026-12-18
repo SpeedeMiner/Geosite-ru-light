@@ -45,7 +45,7 @@ class MaintenanceWorkflowTests(unittest.TestCase):
         self.assertNotIn("git push",body)
         for suite in ("test_publish_weekly_review.py","test_workflow_concurrency.py","test_promotion_workflow.py","test_recovery_workflow.py"):
             self.assertNotIn(suite,body)
-        self.assertIn("unittest discover -s tools -p 'test_*.py'",job("build"))
+        self.assertIn("geosite-delta run-py-tests",job("build"))
 
     def test_writer_separate_schedule_only(self):
         body=job("maintenance-draft")

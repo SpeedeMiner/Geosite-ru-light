@@ -59,7 +59,7 @@ main="$(gh api "$api/git/ref/heads/main" --jq '.object.sha')"
 # Check the singleton lock from the source checkout, never from artifact code.
 (
   cd "$root"
-  GEOSITE_INPUT_DELTA="$tmp/geosite-delta" python3 tools/promotion_transaction_journal.py authorize-publication "$bundle"
+  "$tmp/geosite-delta" journal-release authorize-publication "$bundle"
 )
 
 gh api "$api/releases/tags/$rolling" > "$tmp/release.json"
@@ -71,7 +71,7 @@ if [[ "${GEOSITE_RECOVERY_MODE:-false}" == true ]]; then
   # Read-only recovery admission verifies every old/new digest, release ID,
   # tag, raw tree and explicit dispatch identity. Missing DAT is allowed only
   # after this check, not for an ordinary publication.
-  recovery_raw="$(cd "$root" && GEOSITE_INPUT_DELTA="$tmp/geosite-delta" python3 tools/promotion_transaction_journal.py recovery-check "$bundle" --metadata "$tmp/release.json")"
+  recovery_raw="$(cd "$root" && "$tmp/geosite-delta" journal-release recovery-check "$bundle" --metadata "$tmp/release.json")"
   [[ "$recovery_raw" =~ ^[0-9a-f]{40}$ ]]
   [[ "$GEOSITE_ROLLING_ONLY" == true ]]
 else
@@ -210,7 +210,7 @@ done
 if [[ -n "$recovery_raw" ]]; then
   # Recheck before any rolling upload, using the exact snapshot that determined
   # changed assets. A third version must never be silently overwritten.
-  checked_raw="$(cd "$root" && GEOSITE_INPUT_DELTA="$tmp/geosite-delta" python3 tools/promotion_transaction_journal.py recovery-check "$bundle" --metadata "$tmp/release.json")"
+  checked_raw="$(cd "$root" && "$tmp/geosite-delta" journal-release recovery-check "$bundle" --metadata "$tmp/release.json")"
   [[ "$checked_raw" == "$raw_commit" ]]
 fi
 if (( ${#changed[@]} )); then

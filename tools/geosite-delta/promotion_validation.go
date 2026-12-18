@@ -86,18 +86,22 @@ func promotionValidate(root, rolling, floor, manifest string, durable bool, inhe
 		args    []string
 	}
 	steps := []step{
-		{root, env, 600, prepare},
-		{root, testEnv, 300, []string{"python3", "-m", "unittest", "discover", "-s", "tools", "-p", "test_*.py"}},
-		{root, testEnv, 300, []string{"go", "test", "./..."}},
-		{filepath.Join(root, "tools/utls-probe"), testEnv, 300, []string{"go", "test", "-mod=readonly", "./..."}},
-		{root, env, 300, []string{"go", "build", "-o", ".promotion-filter", "./tools/ru-geosite-filter"}},
-		{root, promotionEnv(env, "GEOSITE_CATEGORY_DELTA="+filepath.Join(root, ".promotion-delta")), 300, []string{"bash", "tools/build_geosite_dat.sh", "./.promotion-filter"}},
-		{root, env, 300, []string{delta, "release-check", rolling, floor, "geosite_RU.dat", "promotion-semantic.md", promotionApproved, "data/v11-external-domain-review.tsv"}},
-		{root, env, 300, []string{delta, "promotion-check", rolling, "geosite_RU.dat", manifest}},
-		{root, env, 300, []string{delta, "dat-assertions", "--dat", "geosite_RU.dat"}},
-		{root, env, 300, []string{"bash", "tools/build_geosite_srs.sh", "--delta", delta, "--dat", "geosite_RU.dat"}},
-		{root, env, 300, []string{"bash", "tools/build_geosite_mrs.sh", "--delta", delta, "--dat", "geosite_RU.dat"}},
+		step{root, env, 600, prepare},
 	}
+	steps = append(steps,
+		step{root, testEnv, 300, []string{delta, "run-py-tests"}},
+		step{root, testEnv, 300, []string{"go", "test", "./..."}},
+		step{filepath.Join(root, "tools/utls-probe"), testEnv, 300, []string{"go", "test", "-mod=readonly", "./..."}},
+	)
+	steps = append(steps,
+		step{root, env, 300, []string{"go", "build", "-o", ".promotion-filter", "./tools/ru-geosite-filter"}},
+		step{root, promotionEnv(env, "GEOSITE_CATEGORY_DELTA="+filepath.Join(root, ".promotion-delta")), 300, []string{"bash", "tools/build_geosite_dat.sh", "./.promotion-filter"}},
+		step{root, env, 300, []string{delta, "release-check", rolling, floor, "geosite_RU.dat", "promotion-semantic.md", promotionApproved, "data/v11-external-domain-review.tsv"}},
+		step{root, env, 300, []string{delta, "promotion-check", rolling, "geosite_RU.dat", manifest}},
+		step{root, env, 300, []string{delta, "dat-assertions", "--dat", "geosite_RU.dat"}},
+		step{root, env, 300, []string{"bash", "tools/build_geosite_srs.sh", "--delta", delta, "--dat", "geosite_RU.dat"}},
+		step{root, env, 300, []string{"bash", "tools/build_geosite_mrs.sh", "--delta", delta, "--dat", "geosite_RU.dat"}},
+	)
 	for _, s := range steps {
 		if err := run(s.dir, s.env, time.Duration(s.seconds)*time.Second, s.args...); err != nil {
 			return "", err
