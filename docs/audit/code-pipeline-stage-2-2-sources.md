@@ -1,0 +1,61 @@
+# Phase 2.2 — source ingestion, cache, reproducibility and attribution
+
+Baseline 3aeef354ea9aae7c06753e77b4c286132fc1d096; Draft [PR72](https://github.com/SpeedeMiner/Geosite-ru-light/pull/72). [Initial audit](code-pipeline-optimization-2026-12-09.md), [core phase](code-pipeline-stage-2-1-core.md). Read-only static audit; no source fetch, production write, VPN, promotion, publication, new benchmark or test execution.
+
+## Review ledger
+
+Full text reviewed: tools/fetch_geosite_sources.py (157 lines), locked_geosite_inputs.py (159), geosite_input_archive.py (177), audit_source_attribution.py (135), audit_live_source_attribution.sh (21), data/geosite-inputs.lock.json (126), tools/test_fetch_geosite_sources.py (113), test_locked_geosite_inputs.py (109), test_geosite_recovery.py (184, archive and rollback tests), test_source_attribution.py (11), docs/reproducible-build.md (150). Workflow source/cache and attribution sections reviewed at exact main baseline; earlier phase reviewed manifest generator and build wrappers. Rollback implementation and numbered recovery itself remain later phase. Existing tests read, not rerun. No claim of exhaustive repository audit.
+
+## Measured baseline and priorities
+
+Lock: ten payloads, 90,985,423 bytes total (90.99 decimal MB, ~86.77 MiB). Runetfreedom 87,447,305 bytes (96.1113%); Yularzhi 2,578,057; Kirill 375,933; Grimbird 268,526; Mvrvntn 98,382; Vpnyasha 70,431; Hydra 68,423; Davoyan 34,156; Kyoresuas 29,801; W1zardz 14,409. Excludes v2fly checkout, compiler downloads, retries and HTTP overhead. Live sizes not measured. Rolling DAT 113036 bytes; different semantics/coverage, not a compression ratio.
+
+| Step | [Production 48030688359](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/48030688359) | [PR71 48149352867](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/48149352867) |
+|---|---:|---:|
+| Build job | 68 s | 85 s |
+| Go setup | 9 | 9 |
+| Source download/materialize | 2 | 3 |
+| Compile and tests | 29 | 16 |
+| DAT build and validate | 1 | 1 |
+| Semantic gate | 2 | 1 |
+| SRS compile/round-trip | 1 | 1 |
+| MRS compile/round-trip | 2 | 1 |
+| Locked attribution | skipped | 20 |
+| Live attribution | skipped | 22 |
+| LKG restore/save | 1/2 | skipped |
+
+Single-run timestamps at seconds resolution, not distribution or network throughput. Attribution 42/85 = 49.4% of PR build. B10 format parallelism now lower performance priority: measured two or three seconds combined, not a demonstrated bottleneck. Source cache primarily improves availability and transfer volume, not large observed wall-time savings. Optimize attribution first; do not stack theoretical savings.
+
+## Existing strengths to preserve
+
+Tier1 no LKG fallback; Tier2 only URL/size/digest/age-checked snapshot <=21 days, future dates rejected; fallback prevents live publication. Ten active sources already concurrent (8 workers live / 5 locked). Lock has pinned revision or release URL plus independent expected bytes; all ten staged before replacing any; v2fly clean revision and fingerprint. Archive rejects traversal/duplicate/nonregular entries, bounds declared and streamed sizes, verifies each payload and tree before exposing, deterministic metadata. Archive remains private, not a public release or Git blob. Attribution control must reproduce exact baseline; independent Go/Python coverage comparison and protected-category flags. No new observed production incident.
+
+## Findings C01–C15
+
+| ID | Priority | Evidence | Proposed change and acceptance |
+|---|---|---|---|
+| C01 | P2 high return | audit_source_attribution.py:20–22,73–116; workflow:452–471 | 13 rows (including research-only Digne), plus control = 14 builds per mode, 28 for both; repeated decoding of large DAT and sequential comparisons. Use exact cache key for locked receipts, selective trigger, independent research job for live; maintain control build on cache miss and verify all result fields. Do not change production gate. |
+| C02 | P2 | audit_source_attribution.py:117–120 | Receipt records baseline SHA, 10 payload digests, v2fly revision, selected manifest and local digest; does not explicitly bind approved manifest, BLOCK, Hydra manifest, v2fly extraction, local/categories, builder/delta binaries, attribution implementation or toolchain. Cannot safely use current receipt alone as cache identity. Add versioned complete input/tool/policy fingerprint, run/attempt provenance, output hash; reject stale/malformed/tampered receipts. |
+| C03 | P2 | audit_source_attribution.py:26–33,94–106 | Python coverage scans all suffixes for each host, linear list membership; Go uses label-bounded set lookups. Replace Python with sets and label ancestor search, keep independent implementation and differential tests (Full, suffix, apex, label boundaries, IDN according to policy). Benchmark before/after. |
+| C04 | P2 | audit_source_attribution.py:61–89,101 | Shared temporary manifest/local/candidate/report paths prevent naive parallelism. Parallel ablation only in isolated directories and bounded worker/RSS budget; large source decoding may dominate. Later use reusable immutable parsed inputs after BuildContext refactor B02; retain control byte equality and independently verify deltas. |
+| C05 | P3 | audit_source_attribution.py:20–22,67–82 | Digne omitted in active inputs; both control and Digne ablation already use empty placeholder. Preserve zero contribution row for historical compatibility, derive no-op only after explicit invariant test (no Digne manifest selections, same placeholder and source contract). Avoid one redundant build/comparison per mode if proven. |
+| C06 | P2 | audit_live_source_attribution.sh:8–20; fetch_geosite_sources.py:118–150 | Live PR audit clones latest v2fly and fetches all active payloads again. It checks only fresh status, while fetch main marks all_fresh false if snapshot staging warning; this is a read-only research lane, not publication. Emit explicit quality/status and run/observation timestamps; choose policy for cache-write warnings, separate from input freshness. Replace shell assert with explicit error, validate expected unique source names and hashes. |
+| C07 | P2 | locked_geosite_inputs.py:82–104; lock payload sizes | Locked mode always downloads unless explicit offline snapshot; no content-addressed cache. Use private/trusted permitted CAS keyed by SHA and exact size; verify bytes on each use, stage then install; hit/miss/corruption tests. Largest possible saved upstream transfer ~87.45 MB per Runetfreedom hit; full lock ~90.99 MB, not guaranteed wall-time savings. Do not put raw upstream archives into public artifacts or accessible caches without licensing/access review. |
+| C08 | P2 | fetch_geosite_sources.py:50–57,83–107 | Runetfreedom downloads payload then checksum, repeats both on mismatch; curl retries nested in up to 3 checksum attempts. Evaluate checksum-first or pinned revision resolution and validated CAS reuse, only with explicit current-origin revalidation (recheck checksum/version after) and strict fresh policy. No treating cached bytes, weak ETag, or unverified 304 as fresh automatically. Preserve independent lock/floor and TLS. |
+| C09 | P2 | fetch_geosite_sources.py:60–80,117–150; workflow:176–185,513–519 | LKG metadata and payload replaced separately; interruption can invalidate prior good snapshot (hash check fails closed). Save cache before seal/publish based on successful build/fresh observations, not complete publication. Versioned immutable blob + atomic metadata pointer, distinguish verified research snapshot from released bundle, preserve TTL; fault-injection tests. |
+| C10 | P2 | fetch_geosite_sources.py:126–152; locked_geosite_inputs.py:107–122 | TSV lacks error field, byte count, fetch duration, attempts, final URI/revision; live_report trusts observed names/digests without independently hashing current paths; observation report not authorization. Versioned machine-readable receipt, unique/complete rows and digest/size checks, explicit observed_at and status, redacted errors. Measure actual transfer bytes/time, retries and cache behavior. |
+| C11 | P2 | fetch_geosite_sources.py:50–57,90–102 | Checksum sidecar inherits 128 MiB limit and unbounded read_text within that cap; curl per-request timeout plus retries lacks one explicit per-source monotonic total budget. Add small sidecar-specific size limit, strict single expected digest/filename policy compatible with upstream, total deadline, retry reason metrics. Regression for malformed, oversized, torn snapshot, timeout. |
+| C12 | P2 | locked_geosite_inputs.py:25–69,82–104 | Legacy schema accepts optional tree fingerprint; release asset metadata shape checked, downloaded bytes trusted via pin, not online asset ID. Separate compatibility schema from strict current schema; check expected source set/tier via one source registry, type/schema validation incl duplicate JSON keys, aggregate byte cap, atomic receipt only after all bytes materialized. Never require network to validate a known-good offline snapshot. |
+| C13 | P3 | geosite_input_archive.py:31–59,72–145 | Per-entry and v2fly caps strong; total source payload bound depends on lock entries, ZIP metadata enumerated before count/size checks. Keep trusted lock boundary, add aggregate payload/archive limits and tests for symlinks, malformed ZIP, many entries, interruption, no-clobber race; benchmark compression before optimizing. Preserve private archive contract and exact tree digest. |
+| C14 | P2 | audit_source_attribution.py:94–116; test_source_attribution.py:1–10 | Only one small direct attribution unit test; integration CI supplies actual control and ablation evidence. Add fixtures for baseline mismatch, source inventory, protected-category changes, Go/Python disagreement, timeout, per-source errors, deterministic receipt, cache key changes, both mode results, Digne no-op. A nonzero gate result for intentional coverage removal is expected; do not interpret every nonzero as valid evidence. Record/check expected exit category, not just regex/count. |
+| C15 | P2 | docs/reproducible-build.md:19–25,99–126; locked_geosite_inputs.py:129–155 | Live discovery reports drift but does not update reviewed lock; pinned URLs may disappear. Propose automated *draft* lock-update PR with exact revision/asset/size/hash, source change report, candidate/semantic gate and reproducibility evidence, private backup verification, explicit approval for routing changes. Never automatically trust new bytes or advance immutable numbered release. No raw payload publication. |
+
+## Suggested implementation order and tests
+
+1. C02/C14 schema and provenance first; regression tests for exact identity and expected independent gate results.
+2. C01 selective attribution and cached receipt only when every effective input, policy, code/toolchain and baseline digest matches. Live audit remains opt-in/research and visibly reports failure. Preserve mandatory DAT/SRS/MRS semantic and golden checks on code/rule changes. Avoid dependency on expiring GitHub artifact as permanent proof.
+3. C03 indexed independent coverage, C04 bounded ablation parallelism if profiles support it. Compare 13-row receipts, typed coverage lists, exact control and protected category results. C05 optional trivial optimization.
+4. C07–C13 source/cache resilience and observability, private CAS only after reviewing licensing/storage access, no fallback publication. Keep all ten inputs and v2fly verified. Preserve offline replay and archive compatibility. C15 automated reviewed lock update as separate feature.
+5. Reprofile 10+ representative runs with same pins. Existing single-run baseline: 85 s PR build, attribution 42 s. Ideal elimination of both steps alone gives 43 s arithmetic lower comparison, not a measured new runtime; target 45–60 s remains conditional. No claimed speedup for schedule (attribution already skipped).
+
+New tests not executed. All findings are source-based proposals; no demonstrated production P0/P1 incident in this subphase. Current policies stay unchanged. Next: phase 2.3 full corporate discovery/CT/CORE and discovery queue code/test review, then VPN/state and transaction/publisher. Do not merge audit or change production until separately authorized.
