@@ -1,7 +1,9 @@
 """Offline regression tests for the current VPN evidence contract."""
 import copy
 import csv
+import hashlib
 import json
+from datetime import datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -11,7 +13,25 @@ from weekly_vpn_canary import CONTROLS, evaluate
 from weekly_vpn_classify import classify
 from weekly_vpn_collect import collect
 from weekly_vpn_evidence_contract import FIELDS, VERSION, binding, producer_binding
-from weekly_vpn_exit_receipt import make_receipt, write_receipt, read_receipt, stamp
+from weekly_vpn_exit_receipt import make_receipt, write_receipt, read_receipt
+
+
+def stamp(value):
+    return int(datetime.fromisoformat(value.replace("Z", "+00:00")).timestamp())
+
+
+class ReceiptSerializationTests(unittest.TestCase):
+    def test_native_writer_preserves_utf8_receipt_bytes_and_never_overwrites(self):
+        receipt = {"z": "<>& / \\u2028", "a": "\u044f\u2028\u2029\n\"\\"}
+        raw = json.dumps(receipt, sort_keys=True, ensure_ascii=False,
+                         separators=(",", ":"), allow_nan=False).encode("utf-8")
+        digest = hashlib.sha256(raw).hexdigest()
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            self.assertEqual(write_receipt(root, receipt), digest)
+            self.assertEqual((root / f"vpn-exit-{digest}.json").read_bytes(), raw)
+            with self.assertRaises(ValueError):
+                write_receipt(root, receipt)
 
 
 class CurrentEvidenceTests(unittest.TestCase):

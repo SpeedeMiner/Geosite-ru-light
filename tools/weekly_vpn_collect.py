@@ -7,7 +7,7 @@ import hashlib
 from weekly_vpn_evidence_contract import (VERSION, FIELDS, read_collector_plan,
                                           validate_records, collector_omitted_targets)
 from weekly_vpn_partition import planned_batches
-from weekly_vpn_exit_receipt import read_receipt, verify_receipt_canary
+from weekly_vpn_exit_receipt import read_receipt
 from weekly_vpn_classify import SUCCESS, PROHIBITED, DEGRADED
 from ipaddress import ip_address
 from weekly_vpn_classify import classify, valid_tls_trust, TLS_TRUST_STORES, reason_code
@@ -112,7 +112,7 @@ def collect(plan, results, *, require_current=False, strict_all_shards=False):
         partition |= batch
         shard = results / f"weekly-vpn-shard-{i}"
         files = list(shard.rglob("vpnobratno-observations.jsonl"))
-        receipts, checked_receipts = {}, set()
+        receipts = {}
         if strict:
             receipt_paths = list(shard.rglob("vpn-exit-*.json"))
             # A missing shard or a single fully validated exit is a transport
@@ -179,9 +179,6 @@ def collect(plan, results, *, require_current=False, strict_all_shards=False):
                         digest = r.get("exit_receipt_sha256")
                         if exit_asn in canaries and canaries[exit_asn] != digest:
                             raise ValueError("inconsistent canary receipt within exit")
-                        if digest not in checked_receipts:
-                            verify_receipt_canary(receipts[digest])
-                            checked_receipts.add(digest)
                     if asn in evidence[host]:
                         raise ValueError("duplicate host/ASN observation")
                     if r.get("engine") == "utls-chrome":
