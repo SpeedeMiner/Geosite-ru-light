@@ -719,6 +719,39 @@ jobs:
           if [[ "$COMPARE_FORMATS" == true ]]; then args+=(--compare-sequential); fi
           bash tools/build_geosite_mrs.sh --delta /tmp/geosite-delta --dat "$OUTPUT_FILE" "${args[@]}"
 
+      # Read-only S07.68 replay. This is deliberately non-blocking: the
+      # disposable CAS rehearsal has no publication or State write authority.
+      # Run only when the reviewed candidate is an exact no-op against rolling
+      # and the complete 37-file runtime bundle exists in this build workspace.
+      - name: Rehearse exact reviewed inputs through disposable CAS
+        id: cas_rehearsal
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        continue-on-error: true
+        timeout-minutes: 18
+        run: |
+          set -euo pipefail
+          report="$RUNNER_TEMP/geosite-cas-rehearsal.json"
+          shopt -s nullglob
+          srs=(geosite_*.srs)
+          mrs=(geosite_*.mrs)
+          if [[ ! -s geosite_RU.dat || ${#srs[@]} -ne 18 || ${#mrs[@]} -ne 18 ]]; then
+            printf '%s\n' '{"schema":1,"authorization":false,"mode":"read_only_noop_promotion_rehearsal","persistence_verified":false,"status":"skipped","reason":"complete_37_file_runtime_bundle_unavailable"}' > "$report"
+            echo "result=skipped" >> "$GITHUB_OUTPUT"
+          elif ! cmp -s geosite_RU.dat /tmp/geosite-ru-released.dat; then
+            printf '%s\n' '{"schema":1,"authorization":false,"mode":"read_only_noop_promotion_rehearsal","persistence_verified":false,"status":"skipped","reason":"reviewed_candidate_differs_from_rolling_noop_precondition"}' > "$report"
+            echo "result=skipped" >> "$GITHUB_OUTPUT"
+          elif /tmp/geosite-delta numbered-recovery rehearse-current-cas \
+              /tmp/geosite-ru-released.dat /tmp/geosite-ru-release-floor.dat "$report"; then
+            echo "result=passed" >> "$GITHUB_OUTPUT"
+          else
+            rc=$?
+            if [[ ! -s "$report" ]]; then
+              printf '%s\n' '{"schema":1,"authorization":false,"mode":"read_only_noop_promotion_rehearsal","persistence_verified":false,"status":"failed","reason":"rehearsal_failed_before_report_creation"}' > "$report"
+            fi
+            echo "result=failed" >> "$GITHUB_OUTPUT"
+            exit "$rc"
+          fi
+
       - name: Verify numbered release recovery
         id: numbered_recovery
         if: ${{ !(github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && github.ref == 'refs/heads/main')) && steps.semantic_gate.outputs.publish_allowed == 'true' }}
@@ -879,6 +912,15 @@ jobs:
           name: geosite-source-attribution
           path: geosite_RU_source_attribution_*.json
           if-no-files-found: error
+          retention-days: 30
+
+      - name: Retain read-only CAS rehearsal receipt
+        if: always() && github.event_name == 'pull_request'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: geosite-cas-rehearsal-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/geosite-cas-rehearsal.json
+          if-no-files-found: warn
           retention-days: 30
 
       - name: Upload PR candidate DAT and audit report
