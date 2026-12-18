@@ -448,6 +448,11 @@ func vpnEffectiveCommand(args []string) error {
 			return fmt.Errorf("invalid parking update arguments")
 		}
 		return vpnParkingUpdateCommand(raw)
+	case "state-receipts":
+		if len(args) != 1 {
+			return fmt.Errorf("invalid VPN receipt arguments")
+		}
+		return vpnReceiptsCommand(raw)
 	case "state-credit":
 		if len(args) != 1 {
 			return fmt.Errorf("invalid VPN credit arguments")

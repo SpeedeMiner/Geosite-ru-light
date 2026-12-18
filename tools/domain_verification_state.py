@@ -213,6 +213,7 @@ def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,cloc
     changed=[]
     histories=[]
     parking_jobs=[]
+    receipt_jobs=[]
     registration_candidates=[]
     credited=False
     if sum(r.get("cohort")==RECOVERY_COHORT for r in rows+missing)>RECOVERY_CAP:
@@ -370,29 +371,10 @@ def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,cloc
             cycle.update(cycle_key=week.isoformat(),checked_at=checked.isoformat())
         else:
             cycle["week_key"]=week.isoformat()
-        # Keep a bounded diagnostic history even across a reset of the
-        # eligibility streak. Same-day replacement uses the previous snapshot.
-        history=(previous or {}).get("prohibited_receipts",[]) if daily else (prior or {}).get("prohibited_receipts",[])
-        if daily and prior and prior.get("cycle_key")!=week.isoformat():
-            history=prior.get("prohibited_receipts",history)
-        prohibited=bool(values & PROHIBITED)
-        row["consecutive_prohibited_cycles"]=(previous.get("consecutive_prohibited_cycles",0) if continuous and previous else 0)+1 if prohibited else 0
-        if history or prohibited:
-            row["prohibited_receipts"]=(history+([cycle] if prohibited else []))[-3:]
-        if good:
-            receipts=previous.get("success_receipts",[]) if continuous and previous else []
-            row["success_receipts"]=(receipts+[cycle])[-2:]
-            if good>=2 and not is_published:
-                reason=promotion_eligibility(row,seeds=seeds,traffic=traffic)
-                if reason is None:
-                    row["quarantine_status"]="ready_for_promotion"
-                else:
-                    row["eligibility_reason"]=reason
-        elif not bad and not prohibited:
-            row["last_cycle_evidence"]=cycle
-        if bad:
-            receipts=previous.get("failure_receipts",[]) if continuous and previous else []
-            row["failure_receipts"]=(receipts+[cycle])[-(4 if daily and is_published else 3):]
+        receipt_jobs.append((row,dict(previous=previous or {},prior=prior or {},cycle=cycle,
+            daily=daily,continuous=continuous,
+            day=week.isoformat(),published=is_published,prohibited=bool(values & PROHIBITED),
+            good=good,bad=bad)))
         parking_eligible=(daily and report.get("event")=="schedule" and is_published and not early
                        and values in ({"PARKED"},{"UNKNOWN"}) and not r.get("contradictory")
                        and type(report.get("evidence_contract")) is int and report["evidence_contract"]==EVIDENCE_VERSION
@@ -408,6 +390,22 @@ def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,cloc
         if host not in changed:
             changed.append(host)
         registration_candidates.append((row,prior,continuous,checked,source,verdict,is_published,bad))
+    # Assemble bounded receipt histories before evaluating promotion or registration.
+    from discovery_cursor_artifact import native
+    for start in range(0,len(receipt_jobs),512):
+        batch=receipt_jobs[start:start+512]
+        patches=json.loads(native("vpn-effective-plan","state-receipts",
+            raw=json.dumps([q for _,q in batch],allow_nan=False).encode()))
+        if not isinstance(patches,list) or len(patches)!=len(batch) or any(not isinstance(p,dict) for p in patches):
+            raise ValueError("invalid VPN receipt patches")
+        for (row,q),patch in zip(batch,patches):
+            row.update(patch)
+            if q["good"]>=2 and not q["published"]:
+                reason=promotion_eligibility(row,seeds=seeds,traffic=traffic)
+                if reason is None:
+                    row["quarantine_status"]="ready_for_promotion"
+                else:
+                    row["eligibility_reason"]=reason
     for (row,_),patch in zip(parking_jobs,parking_patches([job for _,job in parking_jobs])):
         if patch is not None:
             row.update(patch)
