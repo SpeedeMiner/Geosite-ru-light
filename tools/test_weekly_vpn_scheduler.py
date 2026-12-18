@@ -23,6 +23,37 @@ class SchedulerTests(unittest.TestCase):
             previous=row
 
 
+    def test_state_history_validation_is_batched_and_minimal(self):
+        from weekly_vpn_scheduler import validate_history_state
+        from unittest.mock import patch
+        import json
+        state = {
+            "domains": {"api.example.net": {
+                "cycle_key": "2026-12-10", "vpn_failure_kind": "stable",
+                "vpn_stability": 3, "next_check_after": "2026-12-24",
+                "source": "external_candidate", "success_receipts": [{"private": "must not cross boundary"}],
+                "registration_retry": {"status": "registered", "checked_cycle": "2026-12-10", "next_cycle": "2026-12-17"},
+                "quarantine_status": "quarantined", "consecutive_failure_cycles": 3,
+            }},
+            "scheduler_seen": {"api.example.net": "2026-12-10"},
+            "vpn_pending": {"pending.example.net": {"cohort": "retired_recovery", "type": "domain", "since": "2026-12-10"}},
+            "scheduler_first_observation": {"api.example.net": {
+                "first_seen_at": "2026-12-10T10:00:00Z", "first_source": "corporate_audit", "first_seen_quality": "observed"}},
+        }
+        with patch("discovery_cursor_artifact.native", return_value=b"{}\n") as native:
+            validate_history_state(state)
+        self.assertEqual(native.call_args.args, ("vpn-effective-plan", "state-history-validate"))
+        request = json.loads(native.call_args.kwargs["raw"])
+        self.assertNotIn("success_receipts", request["domains"]["api.example.net"])
+        self.assertNotIn("private", native.call_args.kwargs["raw"].decode())
+        self.assertEqual(request["vpn_pending"], state["vpn_pending"])
+        self.assertEqual(request["scheduler_first_observation"], state["scheduler_first_observation"])
+
+        with patch("discovery_cursor_artifact.native", return_value=b"{}\n") as native:
+            validate_backoff({"cycle_key": "2026-12-10", "vpn_failure_kind": "stable",
+                               "vpn_stability": 3, "next_check_after": "2026-12-24"})
+        self.assertIn("validation.example.net", json.loads(native.call_args.kwargs["raw"]).get("domains", {}))
+
     def test_native_history_batch_retains_legacy_and_pending_origins(self):
         from weekly_vpn_scheduler import history_batch, history_request, backoff_request
         from unittest.mock import patch

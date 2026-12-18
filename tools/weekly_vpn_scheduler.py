@@ -97,21 +97,29 @@ def registration_schedule(rows, day, *, daily, go_binary=None):
     return result
 
 
+def validate_history_state(state):
+    """Validate scheduler-owned State metadata in one native read-only batch."""
+    from discovery_cursor_artifact import native
+    domains = state.get("domains", {})
+    if not isinstance(domains, dict):
+        raise ValueError("invalid scheduler State domains")
+    fields = ("cycle_key", "next_check_after", "vpn_stability", "vpn_failure_kind",
+              "vpn_suspended", "published_rule", "source", "registration_retry",
+              "quarantine_status", "consecutive_failure_cycles")
+    request = {
+        "domains": {host: {key: row[key] for key in fields if key in row}
+                    if isinstance(row, dict) else row for host, row in domains.items()},
+        "scheduler_seen": state.get("scheduler_seen", {}),
+        "vpn_pending": state.get("vpn_pending", {}),
+        "scheduler_first_observation": state.get("scheduler_first_observation", {}),
+    }
+    raw = json.dumps(request, allow_nan=False, separators=(",", ":")).encode("utf-8")
+    native("vpn-effective-plan", "state-history-validate", raw=raw)
+
+
 def validate_backoff(row):
-    # Independent read-side State validation; no Go setup is needed by reserve.
-    if not any(k in row for k in ("next_check_after","vpn_stability","vpn_failure_kind","vpn_suspended")):
-        return
-    kind=row.get("vpn_failure_kind")
-    count=row.get("vpn_stability")
-    if kind not in {"temporary","stable"} or type(count) is not int or not 1<=count<=5:
-        raise ValueError("invalid VPN backoff")
-    day=date.fromisoformat(row["cycle_key"])
-    delays=TEMP_DAYS if kind=="temporary" else STABLE_DAYS
-    if date.fromisoformat(row["next_check_after"])!=day+timedelta(days=delays[min(count-1,len(delays)-1)]):
-        raise ValueError("invalid VPN backoff date")
-    if "vpn_suspended" in row and (row["vpn_suspended"] is not True or kind!="stable" or count<3
-                                  or row.get("published_rule") or row.get("source")=="unknown_rotation"):
-        raise ValueError("invalid VPN suspension")
+    # Compatibility entry point for callers that validate one historical row.
+    validate_history_state({"domains": {"validation.example.net": row}})
 
 
 def scheduling_stamp(value):

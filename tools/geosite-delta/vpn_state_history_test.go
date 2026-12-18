@@ -98,3 +98,91 @@ func TestVPNHistoryRegistrationSchedule(t *testing.T) {
 		t.Fatal("future retry hint accepted")
 	}
 }
+
+func vpnHistoryValidationFixture() map[string]any {
+	return map[string]any{
+		"domains": map[string]any{
+			"api.example.net": map[string]any{
+				"cycle_key": "2026-12-10", "vpn_failure_kind": "stable",
+				"vpn_stability": json.Number("3"), "next_check_after": "2026-12-24",
+				"vpn_suspended": true, "source": "external_candidate",
+				"registration_retry": map[string]any{"status": "inconclusive", "checked_cycle": "2026-12-10", "next_cycle": "2026-12-13"},
+				"quarantine_status":  "quarantined", "consecutive_failure_cycles": json.Number("3"),
+			},
+		},
+		"scheduler_seen": map[string]any{"seen.example.net": "2026-12-10"},
+		"vpn_pending": map[string]any{"pending.example.net": map[string]any{
+			"cohort": "published_parking", "type": "full", "since": "2026-12-10",
+		}},
+		"scheduler_first_observation": map[string]any{"seen.example.net": map[string]any{
+			"first_seen_at": "2026-12-10T10:00:00Z", "first_source": "corporate_audit", "first_seen_quality": "observed",
+		}},
+	}
+}
+
+func TestVPNHistoryValidateState(t *testing.T) {
+	if err := vpnHistoryValidateState(vpnHistoryValidationFixture()); err != nil {
+		t.Fatal(err)
+	}
+	for _, fault := range []string{
+		"backoff-kind", "backoff-date", "backoff-suspension", "retry-interval", "retry-scope",
+		"seen-host", "seen-date", "pending-shape", "pending-cohort", "pending-type", "pending-date",
+		"first-unseen", "first-fields", "first-quality", "first-timezone", "seen-cap",
+		"seen-null", "pending-null", "first-null", "compact-host",
+	} {
+		t.Run(fault, func(t *testing.T) {
+			q := vpnHistoryValidationFixture()
+			row := journalObject(journalObject(q["domains"])["api.example.net"])
+			pending := journalObject(q["vpn_pending"])
+			first := journalObject(q["scheduler_first_observation"])
+			seen := journalObject(q["scheduler_seen"])
+			switch fault {
+			case "backoff-kind":
+				row["vpn_failure_kind"] = "other"
+			case "backoff-date":
+				row["next_check_after"] = "2026-12-25"
+			case "backoff-suspension":
+				row["vpn_suspended"] = false
+			case "retry-interval":
+				journalObject(row["registration_retry"])["next_cycle"] = "2026-12-14"
+			case "retry-scope":
+				row["consecutive_failure_cycles"] = json.Number("2")
+			case "seen-host":
+				seen["bad/.example.net"] = "2026-12-10"
+			case "seen-date":
+				seen["seen.example.net"] = "2026-02-30"
+			case "pending-shape":
+				journalObject(pending["pending.example.net"])["unexpected"] = true
+			case "pending-cohort":
+				journalObject(pending["pending.example.net"])["cohort"] = "untrusted"
+			case "pending-type":
+				journalObject(pending["pending.example.net"])["type"] = "suffix"
+			case "pending-date":
+				journalObject(pending["pending.example.net"])["since"] = "2026-02-30"
+			case "first-unseen":
+				first["other.example.net"] = first["seen.example.net"]
+			case "first-fields":
+				journalObject(first["seen.example.net"])["unexpected"] = true
+			case "first-quality":
+				journalObject(first["seen.example.net"])["first_seen_quality"] = "unknown"
+			case "first-timezone":
+				journalObject(first["seen.example.net"])["first_seen_at"] = "2026-12-10T10:00:00"
+			case "seen-cap":
+				for i := 0; i < 4001; i++ {
+					seen[fmt.Sprintf("h%d.example.net", i)] = "2026-12-10"
+				}
+			case "seen-null":
+				q["scheduler_seen"] = nil
+			case "pending-null":
+				q["vpn_pending"] = nil
+			case "first-null":
+				q["scheduler_first_observation"] = nil
+			case "compact-host":
+				seen["example.ru"] = "2026-12-10"
+			}
+			if err := vpnHistoryValidateState(q); err == nil {
+				t.Fatal("invalid State metadata accepted")
+			}
+		})
+	}
+}

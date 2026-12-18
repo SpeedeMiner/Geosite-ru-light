@@ -272,3 +272,181 @@ func vpnRegistrationScheduleCommand(raw []byte) error {
 	}
 	return json.NewEncoder(os.Stdout).Encode(out)
 }
+
+// Read-side validation for the scheduler-owned State metadata. This is kept
+// separate from evidence and publication authority: it validates only the
+// bounded history/backoff hints and never changes State.
+func vpnHistoryDate(value any) (time.Time, bool) {
+	stamp, ok := value.(string)
+	if !ok {
+		return time.Time{}, false
+	}
+	day, err := time.Parse(vpnDayLayout, stamp)
+	return day, err == nil && day.Format(vpnDayLayout) == stamp
+}
+
+func vpnHistoryValidateBackoff(row map[string]any) error {
+	found := false
+	for _, key := range []string{"next_check_after", "vpn_stability", "vpn_failure_kind", "vpn_suspended"} {
+		if _, ok := row[key]; ok {
+			found = true
+			break
+		}
+	}
+	if !found {
+		return nil
+	}
+	kind, ok := row["vpn_failure_kind"].(string)
+	countRaw, countOK := vpnEvidenceInt(row["vpn_stability"])
+	if !ok || (kind != "temporary" && kind != "stable") || !countOK || countRaw < 1 || countRaw > 5 {
+		return fmt.Errorf("invalid VPN backoff")
+	}
+	day, dayOK := vpnHistoryDate(row["cycle_key"])
+	next, nextOK := vpnHistoryDate(row["next_check_after"])
+	if !dayOK || !nextOK || !day.AddDate(0, 0, vpnHistoryDelay(kind, int(countRaw))).Equal(next) {
+		return fmt.Errorf("invalid VPN backoff date")
+	}
+	if _, present := row["vpn_suspended"]; present &&
+		(row["vpn_suspended"] != true || kind != "stable" || countRaw < 3 ||
+			vpnAdmissionTruthy(row["published_rule"]) || row["source"] == "unknown_rotation") {
+		return fmt.Errorf("invalid VPN suspension")
+	}
+	return nil
+}
+
+func vpnHistoryValidateRetry(row map[string]any) error {
+	raw, exists := row["registration_retry"]
+	if !exists {
+		return nil
+	}
+	hint := journalObject(raw)
+	if hint == nil || len(hint) != 3 {
+		return fmt.Errorf("invalid registration retry hint")
+	}
+	status, ok := hint["status"].(string)
+	checked, checkedOK := vpnHistoryDate(hint["checked_cycle"])
+	next, nextOK := vpnHistoryDate(hint["next_cycle"])
+	days := 0
+	switch status {
+	case "inconclusive":
+		days = 3
+	case "registered":
+		days = 7
+	}
+	if !ok || days == 0 || !checkedOK || !nextOK || !checked.AddDate(0, 0, days).Equal(next) {
+		return fmt.Errorf("invalid registration retry interval")
+	}
+	cycle, cycleOK := vpnHistoryDate(row["cycle_key"])
+	failures, failuresOK := vpnEvidenceInt(row["consecutive_failure_cycles"])
+	if !cycleOK || cycle.IsZero() || row["quarantine_status"] != "quarantined" || !failuresOK || failures < 3 {
+		return fmt.Errorf("registration retry hint outside daily negative streak")
+	}
+	return nil
+}
+
+func vpnHistoryValidateState(q map[string]any) error {
+	domains := journalObject(q["domains"])
+	if domains == nil || len(domains) > 20000 {
+		return fmt.Errorf("invalid scheduler State domains")
+	}
+	for host, raw := range domains {
+		row := journalObject(raw)
+		if row == nil {
+			return fmt.Errorf("invalid scheduler State row")
+		}
+		if err := vpnHistoryValidateBackoff(row); err != nil {
+			return err
+		}
+		if err := vpnHistoryValidateRetry(row); err != nil {
+			return err
+		}
+		_ = host // host membership is validated by the outer logical State reader.
+	}
+	seenRaw, seenExists := q["scheduler_seen"]
+	seen := journalObject(seenRaw)
+	if !seenExists {
+		seen = map[string]any{}
+	} else if seen == nil {
+		return fmt.Errorf("invalid scheduler state")
+	}
+	if len(seen) > 4000 {
+		return fmt.Errorf("invalid scheduler state")
+	}
+	for host, raw := range seen {
+		day, ok := vpnHistoryDate(raw)
+		if !vpnValidHost(host) || compactDiscoveryTarget(host) || !ok || day.IsZero() {
+			return fmt.Errorf("invalid scheduler seen entry")
+		}
+	}
+	pendingRaw, pendingExists := q["vpn_pending"]
+	pending := journalObject(pendingRaw)
+	if !pendingExists {
+		pending = map[string]any{}
+	} else if pending == nil {
+		return fmt.Errorf("invalid pending scheduler state")
+	}
+	if len(pending) > 4000 {
+		return fmt.Errorf("invalid pending scheduler state")
+	}
+	cohorts := map[string]bool{
+		"weekly_unknown": true, "weekly_delta": true, "weekly_hold": true,
+		"corporate_audit": true, "published_parking": true,
+		"retired_recovery": true,
+	}
+	for host, raw := range pending {
+		meta := journalObject(raw)
+		if !vpnValidHost(host) || compactDiscoveryTarget(host) || meta == nil || len(meta) != 3 ||
+			!cohorts[journalString(meta["cohort"])] ||
+			(meta["type"] != "full" && meta["type"] != "domain") {
+			return fmt.Errorf("invalid pending VPN target")
+		}
+		if _, ok := vpnHistoryDate(meta["since"]); !ok {
+			return fmt.Errorf("invalid pending VPN date")
+		}
+	}
+	firstRaw, firstExists := q["scheduler_first_observation"]
+	first := journalObject(firstRaw)
+	if !firstExists {
+		first = map[string]any{}
+	} else if first == nil {
+		return fmt.Errorf("invalid scheduler provenance")
+	}
+	if len(first) > 4000 {
+		return fmt.Errorf("invalid scheduler provenance")
+	}
+	for host, raw := range first {
+		meta := journalObject(raw)
+		quality := journalString(meta["first_seen_quality"])
+		if !seenHost(seen, host) || meta == nil || len(meta) != 3 ||
+			(quality != "observed" && quality != "retained_only") {
+			return fmt.Errorf("invalid pending first observation")
+		}
+		if _, ok := meta["first_source"].(string); !ok {
+			return fmt.Errorf("invalid pending first observation")
+		}
+		stamp := journalString(meta["first_seen_at"])
+		if _, err := time.Parse(time.RFC3339Nano, stamp); err != nil {
+			return fmt.Errorf("invalid pending first observation time")
+		}
+	}
+	return nil
+}
+
+func seenHost(seen map[string]any, host string) bool {
+	_, ok := seen[host]
+	return ok
+}
+
+func vpnHistoryValidateCommand(raw []byte) error {
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.UseNumber()
+	var request map[string]any
+	if err := decoder.Decode(&request); err != nil || request == nil || decoder.Decode(new(any)) != io.EOF {
+		return fmt.Errorf("invalid VPN State validation request")
+	}
+	if err := vpnHistoryValidateState(request); err != nil {
+		return err
+	}
+	_, err := os.Stdout.Write([]byte("{}\n"))
+	return err
+}

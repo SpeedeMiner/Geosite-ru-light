@@ -13,7 +13,7 @@ from weekly_run import weekly_report, ANCHOR
 from parking_lifecycle import update_parking, validate_parking, valid_scope
 from weekly_vpn_evidence_contract import VERSION as EVIDENCE_VERSION, omitted_targets
 from weekly_vpn_scheduler import (first_observation, history_request, history_batch, backoff_request,
-                                  registration_schedule, validate_backoff, SEEN_CAP)
+                                  registration_schedule, validate_history_state)
 from parking_recovery import COHORT as RECOVERY_COHORT, RECOVERY_CAP, validate_state as validate_recovery, record as record_recovery
 from parking_monitor import COHORT as MONITOR_COHORT,CAP as MONITOR_CAP,archive_restored,archive_promoted
 
@@ -21,24 +21,6 @@ SOURCE={"weekly_unknown":"unknown_rotation","weekly_delta":"external_candidate",
         "weekly_hold":"external_candidate","corporate_audit":"corporate_audit",MONITOR_COHORT:MONITOR_COHORT}
 STATES={"active","quarantined","ready_for_promotion","ready_for_unregistered_exclusion","promoted","excluded","evicted","parking_quarantine","ready_for_parked_exclusion"}
 VERDICTS=SUCCESS|FAILURE|PROHIBITED|{DEGRADED,"INFRASTRUCTURE","UNREGISTERED"}
-
-# Scheduling hints only; never registry evidence or permission to exclude.
-REGISTRATION_RETRY_DAYS={"inconclusive":3,"registered":7}
-
-
-def retry_date(hint):
-    if not isinstance(hint,dict) or set(hint)!={"status","checked_cycle","next_cycle"}:
-        raise ValueError("invalid registration retry hint")
-    status=hint["status"]
-    if not isinstance(status,str) or status not in REGISTRATION_RETRY_DAYS:
-        raise ValueError("invalid registration retry status")
-    checked=date.fromisoformat(hint["checked_cycle"])
-    due=date.fromisoformat(hint["next_cycle"])
-    if (checked.isoformat()!=hint["checked_cycle"] or due.isoformat()!=hint["next_cycle"]
-            or due!=checked+timedelta(days=REGISTRATION_RETRY_DAYS[status])):
-        raise ValueError("invalid registration retry interval")
-    return due
-
 
 ALLOWED_DIRECT_REASONS={"corporate_san_or_seed","trusted_external_ru_feed","direct_traffic_candidate","ru_asn_ip"}
 SHA=re.compile(r"[0-9a-f]{64}")
@@ -159,6 +141,9 @@ def validate(state):
         raise ValueError("invalid quarantine schema")
     if len(state["domains"])>20000:
         raise ValueError("quarantine state size limit")
+    # First-observation provenance, retry hints and VPN backoff are one
+    # read-only native validation batch; this never grants evidence or write authority.
+    validate_history_state(state)
     lock=state.get("daily_plan")
     if lock is not None:
         if not isinstance(lock,dict) or not isinstance(lock.get("candidates"),list):
@@ -168,31 +153,7 @@ def validate(state):
         if (len(names)>RUN_TARGET_CAP or len(names)!=len(set(names))
                 or any(not valid_host(h) or compacted(h) for h in names)):
             raise ValueError("invalid daily candidate membership")
-    for key in ("scheduler_seen","vpn_pending"):
-        meta=state.get(key,{})
-        if not isinstance(meta,dict) or len(meta)>SEEN_CAP:
-            raise ValueError("invalid scheduler state")
-        for h,v in meta.items():
-            if not valid_host(h) or compacted(h):
-                raise ValueError("invalid scheduler host")
-            if key=="vpn_pending":
-                if not isinstance(v,dict) or set(v)!={"cohort","type","since"} or v["cohort"] not in set(SOURCE)|{RECOVERY_COHORT} or v["type"] not in ("full","domain"):
-                    raise ValueError("invalid pending VPN target")
-                v=v["since"]
-            if not isinstance(v,str) or date.fromisoformat(v).isoformat()!=v:
-                raise ValueError("invalid scheduler date")
-    first_pending=state.get("scheduler_first_observation",{})
-    if not isinstance(first_pending,dict) or len(first_pending)>SEEN_CAP:
-        raise ValueError("invalid scheduler provenance")
-    for h,meta in first_pending.items():
-        if (h not in state.get("scheduler_seen",{}) or not isinstance(meta,dict)
-                or set(meta)!={"first_seen_at","first_source","first_seen_quality"}
-                or meta["first_seen_quality"] not in ("observed","retained_only")
-                or not isinstance(meta["first_source"],str)):
-            raise ValueError("invalid pending first observation")
-        utc_time(meta["first_seen_at"])
     for host,row in state["domains"].items():
-        validate_backoff(row)
         if (not valid_host(host) or compacted(host) or row.get("domain")!=host
                 or row.get("rule_type") not in ("full:","domain:")
                 or row.get("source") not in SOURCE.values()
@@ -210,10 +171,6 @@ def validate(state):
         if "prohibited_receipts" in row and (not isinstance(row["prohibited_receipts"],list) or len(row["prohibited_receipts"])>3):
             raise ValueError("invalid prohibited history")
         validate_parking(row, verified_cycle)
-        if "registration_retry" in row:
-            retry_date(row["registration_retry"])
-            if not row.get("cycle_key") or row["quarantine_status"]!="quarantined" or row["consecutive_failure_cycles"]<3:
-                raise ValueError("registration retry hint outside daily negative streak")
         date.fromisoformat(row.get("cycle_key") or row["last_week_key"])
         datetime.fromisoformat(row["last_checked_at"].replace("Z","+00:00"))
     archive=state.get("retirement_archive",{})
