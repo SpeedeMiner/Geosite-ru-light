@@ -100,6 +100,7 @@ class ToolkitTests(unittest.TestCase):
         self.context.update(go="1.26.10",requirements=kit.identity(kit.REQUIREMENTS),
             python=dict(implementation=sys.implementation.name,version=list(sys.version_info[:3]),
                         abi=sys.implementation.cache_tag,platform=sysconfig.get_platform()),
+            psl_snapshot=kit.identity(kit.PSL_SNAPSHOT),psl_license=kit.identity(kit.PSL_LICENSE),
             parking_registry=kit.identity(Path("data/parking-fingerprints.json")),
             parking_matcher=kit.identity(Path("tools/parking_fingerprints.py")))
         (self.root/"manifest.json").unlink()
@@ -118,3 +119,37 @@ class ToolkitTests(unittest.TestCase):
             kit.verify_wheelhouse(self.root,digest,execute_delta=True)
             self.assertEqual(delta.stat().st_mode & 0o777,0o700)
             self.assertEqual((self.root/"utls-probe").stat().st_mode & 0o111,0)
+
+
+    def test_pinned_psl_and_license_are_verified_before_native_execution(self):
+        import hashlib, os, sys, sysconfig
+        with TemporaryDirectory() as d:
+            d=Path(d)
+            snapshot=d/"psl.dat"; snapshot.write_bytes(b"pinned snapshot")
+            license_file=d/"LICENSE"; license_file.write_bytes(b"MPL-2.0")
+            digest=hashlib.sha256(snapshot.read_bytes()).hexdigest()
+            self.context.update(go="1.26.10",requirements=kit.identity(kit.REQUIREMENTS),
+                psl_snapshot=kit.identity(snapshot),psl_license=kit.identity(license_file),
+                python=dict(implementation=sys.implementation.name,version=list(sys.version_info[:3]),
+                            abi=sys.implementation.cache_tag,platform=sysconfig.get_platform()),
+                parking_registry=kit.identity(Path("data/parking-fingerprints.json")),
+                parking_matcher=kit.identity(Path("tools/parking_fingerprints.py")))
+            (self.root/"manifest.json").unlink()
+            sealed=kit.create(self.root)
+            env={k:self.context[k] for k in ("GITHUB_SHA","GITHUB_RUN_ID","GITHUB_RUN_ATTEMPT","GITHUB_EVENT_NAME")}
+            with patch.object(kit,"PSL_SNAPSHOT",snapshot),patch.object(kit,"PSL_LICENSE",license_file), \
+                 patch.object(kit,"PSL_SHA256",digest),patch.object(kit,"PSL_LICENSE_SHA256",hashlib.sha256(b"MPL-2.0").hexdigest()),patch.dict(os.environ,env), \
+                 patch.object(kit,"revision",return_value=env["GITHUB_SHA"]), \
+                 patch.object(kit.platform,"system",return_value="Linux"),patch.object(kit.platform,"machine",return_value="x86_64"):
+                delta=self.root/"geosite-delta"
+                kit.verify_wheelhouse(self.root,sealed)
+                self.assertEqual(delta.stat().st_mode & 0o111,0)
+                snapshot.write_bytes(b"tampered snapshot")
+                with self.assertRaisesRegex(ValueError,"PSL snapshot or license mismatch"):
+                    kit.verify_wheelhouse(self.root,sealed,execute_delta=True)
+                self.assertEqual(delta.stat().st_mode & 0o111,0)
+                snapshot.write_bytes(b"pinned snapshot")
+                license_file.write_bytes(b"tampered license")
+                with self.assertRaisesRegex(ValueError,"PSL snapshot or license mismatch"):
+                    kit.verify_wheelhouse(self.root,sealed,execute_delta=True)
+                self.assertEqual(delta.stat().st_mode & 0o111,0)

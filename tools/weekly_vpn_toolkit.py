@@ -15,6 +15,10 @@ BINARIES=("utls-probe","vpn-inventory","geosite-delta")
 FILES=BINARIES+("inventory.tsv",)
 WHEEL=re.compile(r"[A-Za-z0-9_.+-]+[.]whl")
 REQUIREMENTS=Path("tools/weekly_vpn_requirements.txt")
+PSL_SNAPSHOT=Path("tools/geosite-delta/public_suffix_list_idna2003.dat.gz.b64.manifest")
+PSL_LICENSE=Path("tools/geosite-delta/PUBLIC_SUFFIX_LIST_MPL-2.0.txt")
+PSL_SHA256="75aca956d1d450e93e268a7eca9c52a5f471fa6b6031cc121b952fcba18ea767"
+PSL_LICENSE_SHA256="f30f5c760b3e3a062142a8f012443702a3a5cdd41d0afa6afed50b0cb1803e58"
 MAX_WHEELS=64
 MAX_WHEEL_BYTES=128*1024*1024
 PINS={
@@ -63,11 +67,17 @@ def context(env=None):
     require(revision(".")==result["GITHUB_SHA"],"toolkit checkout mismatch")
     require(all(revision(p)==sha for p,sha in PINS.items()),"pinned checkout mismatch")
     require(platform.system()=="Linux" and platform.machine()=="x86_64","unsupported toolkit platform")
+    psl_snapshot=identity(PSL_SNAPSHOT)
+    psl_license=identity(PSL_LICENSE)
+    require(psl_snapshot["sha256"]==PSL_SHA256 and psl_license["sha256"]==PSL_LICENSE_SHA256,
+            "pinned PSL snapshot or license digest mismatch")
     return dict(result,pins=PINS,platform="linux-amd64",go="1.26.10",
                 inputs={name:identity(GEOIP/name) for name in INPUTS},
                 python=dict(implementation=sys.implementation.name,version=list(sys.version_info[:3]),
                             abi=sys.implementation.cache_tag,platform=sysconfig.get_platform()),
                 requirements=identity(REQUIREMENTS),
+                psl_snapshot=psl_snapshot,
+                psl_license=psl_license,
                 parking_registry=identity(Path("data/parking-fingerprints.json")),
                 parking_matcher=identity(Path("tools/parking_fingerprints.py")),
                 parking_lifecycle=identity(Path("tools/parking_lifecycle.py")),
@@ -140,6 +150,11 @@ def verify_wheelhouse(directory,expected, *, execute_delta=False):
     require(all(ctx[k]==os.environ[k] for k in ("GITHUB_SHA","GITHUB_RUN_ID","GITHUB_RUN_ATTEMPT","GITHUB_EVENT_NAME"))
             and revision(".")==ctx["GITHUB_SHA"] and ctx["pins"]==PINS,
             "toolkit run or source mismatch")
+    snapshot=identity(PSL_SNAPSHOT)
+    license_identity=identity(PSL_LICENSE)
+    require(snapshot["sha256"]==PSL_SHA256 and license_identity["sha256"]==PSL_LICENSE_SHA256
+            and ctx["psl_snapshot"]==snapshot and ctx["psl_license"]==license_identity,
+            "toolkit pinned PSL snapshot or license mismatch")
     require(ctx["requirements"]==identity(REQUIREMENTS)
             and ctx["python"]==dict(implementation=sys.implementation.name,version=list(sys.version_info[:3]),
                        abi=sys.implementation.cache_tag,platform=sysconfig.get_platform()),

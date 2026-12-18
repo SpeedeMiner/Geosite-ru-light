@@ -11,6 +11,9 @@ on:
       - 'tools/audit_parking_followup.py'
       - 'tools/check_domain_registration.py'
       - 'tools/geosite-delta/registration_transport*.go'
+      - 'tools/geosite-delta/registration_psl*.go'
+      - 'tools/geosite-delta/public_suffix_list_idna2003.dat.gz.b64.*'
+      - 'tools/geosite-delta/PUBLIC_SUFFIX_LIST_MPL-2.0.txt'
       - 'tools/geosite-delta/parking_audit*.go'
       - 'internal/ruretired/**'
 permissions:
@@ -82,11 +85,10 @@ jobs:
         with:
           go-version-file: go.mod
           cache-dependency-path: go.sum
-      - name: Install registration tools
+      - name: Build native registration tools
         run: |
           command -v dig || (sudo apt-get update && sudo apt-get install -y dnsutils)
           python3 -m venv "$RUNNER_TEMP/parking-registry"
-          "$RUNNER_TEMP/parking-registry/bin/pip" install 'publicsuffix2==2.20191221'
           go build -mod=readonly -o "$RUNNER_TEMP/parking-delta" ./tools/geosite-delta
           echo "GEOSITE_INPUT_DELTA=$RUNNER_TEMP/parking-delta" >> "$GITHUB_ENV"
       - name: Confirm expiry candidates independently

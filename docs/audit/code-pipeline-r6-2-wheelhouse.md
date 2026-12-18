@@ -32,3 +32,13 @@ to VPN evidence rules. Compare full DAG and runner-seconds after combined
 CI and authorized rehearsal; extra artifact transfer may offset savings.
 Reconcile R1/R3/R4 and R6.1 before deployment. No production dispatch or
 external repository changes.
+
+
+## Follow-up: PSL no longer executes from the Python wheelhouse
+
+PR #148 / S08.20 supersedes the historical `publicsuffix2` wheel entry above.
+The exact Mozilla 2019-12-21 PSL bytes are now stored with `geosite-delta`,
+converted once using the original Python IDNA-2003 behavior, sectioned as
+ICANN and PRIVATE, and hash-checked by the Go loader. The MPL-2.0 license is
+tracked beside the snapshot. Both files are part of the sealed toolkit identity;
+maintenance and registration consume the native Go batch command.

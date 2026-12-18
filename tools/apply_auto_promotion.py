@@ -15,7 +15,7 @@ import tempfile
 
 from augment_weekly_vpn_plan import snapshot, excluded_names, read_reviews, forbidden, traffic_candidates
 from build_geosite_srs import parse_dat
-from check_domain_registration import registrable
+from check_domain_registration import registration_psl, registrable
 from domain_verification_state import validate, public, _row_ips
 from persist_domain_verification import git,remote_sha,REF,STATE,BOT,load_state,write_state_commit
 from routing_assertions import matches,load,CATEGORIES
@@ -327,8 +327,11 @@ def execute(rolling,floor,output,apply=False,*,dat_decoder=None):
     from discover_corporate_domains import load_seeds
     seeds={h for _,h in load_seeds(root/"data/corporate_discovery_seeds.tsv")}
     categories=parse_dat(rolling,go_binary=dat_decoder)
+    psl_hosts=set(state["domains"])|set(categories["RU"].get("domain",[]))
+    psl=registration_psl(sorted(psl_hosts))
+    root_for=lambda host: psl.get(host,{}).get("root")
     receipt=plan(state,categories,read_reviews(root/"data/v11-external-domain-review.tsv"),
-                 excluded_names(root),seeds,traffic_candidates(root),week,
+                 excluded_names(root),seeds,traffic_candidates(root),week,root_for=root_for,
                  golden=load(root/"tests/routing_assertions.yaml")["must_match_ru"],daily=True)
     # Shadow report only: these proposals never enter receipt["exclusions"].
     if (root/RETIREMENT_PATH).is_file():
@@ -340,7 +343,7 @@ def execute(rolling,floor,output,apply=False,*,dat_decoder=None):
             read_reviews(root/"data/v11-external-domain-review.tsv"),excluded_names(root),
             registry,week,
             golden=load(root/"tests/routing_assertions.yaml")["must_match_ru"],
-            root_for=registrable,sources=lambda host:sources_for(root,host))
+            root_for=root_for,sources=lambda host:sources_for(root,host))
     # Production activation intentionally prohibited until recovery and fault
     # acceptance. The new path can be tested using an isolated dry-run.
     ready=parking_validation_ready(selected_parking_mode,os.environ.get("GITHUB_EVENT_NAME"),

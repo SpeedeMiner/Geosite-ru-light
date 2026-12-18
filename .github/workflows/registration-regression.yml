@@ -6,6 +6,9 @@ on:
       - '.github/workflows/registration-regression.yml'
       - 'tools/check_domain_registration.py'
       - 'tools/geosite-delta/registration_transport*.go'
+      - 'tools/geosite-delta/registration_psl*.go'
+      - 'tools/geosite-delta/public_suffix_list_idna2003.dat.gz.b64.*'
+      - 'tools/geosite-delta/PUBLIC_SUFFIX_LIST_MPL-2.0.txt'
       - 'tools/geosite-delta/vpn_evidence.go'
       - 'tools/persist_domain_verification.py'
       - 'tools/domain_verification_state.py'
@@ -32,10 +35,9 @@ jobs:
         with:
           go-version-file: go.mod
           cache-dependency-path: go.sum
-      - name: Install production-pinned registry libraries and build native transport
+      - name: Build native registry transport and pinned PSL
         run: |
           python3 -m venv "$RUNNER_TEMP/registration"
-          "$RUNNER_TEMP/registration/bin/pip" install 'publicsuffix2==2.20191221'
           go build -mod=readonly -o "$RUNNER_TEMP/registration-delta" ./tools/geosite-delta
           echo "GEOSITE_INPUT_DELTA=$RUNNER_TEMP/registration-delta" >> "$GITHUB_ENV"
       - name: Verify DNS wire replies, actual ICANN PSL and batch CLI

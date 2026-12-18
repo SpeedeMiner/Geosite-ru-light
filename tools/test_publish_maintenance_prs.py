@@ -115,5 +115,25 @@ class DossierPolicyTest(unittest.TestCase):
     def test_no_verified_hold_receipt(self):
         self.assertEqual(maintenance.hold_dossier({"domains":{}},{"vendor.net":"hold"},"2026-12-10")[0],[])
 
+    def test_native_psl_pair_preserves_icann_and_private_semantics(self):
+        rows={
+            "tenant.github.io":{"root":"github.io","shared_zone":False},
+            "child.example.co.uk":{"root":"example.co.uk","shared_zone":False},
+            "example.co.uk":{"root":"example.co.uk","shared_zone":False},
+            "sub.com.ru":{"root":"com.ru","shared_zone":False},
+        }
+        hosts=sorted(rows)
+        with patch.object(maintenance,"registration_psl",side_effect=[rows,{
+                "github.io":{"root":None,"shared_zone":True},
+                "com.ru":{"root":None,"shared_zone":True}}]) as lookup:
+            root_for,shared_zone=maintenance.psl_resolvers(hosts)
+        lookup.assert_any_call(hosts)
+        lookup.assert_any_call(["com.ru","github.io"])
+        self.assertEqual(lookup.call_count,2)
+        self.assertEqual(root_for("tenant.github.io"),"github.io")
+        self.assertTrue(shared_zone("github.io"))
+        self.assertTrue(shared_zone("com.ru"))
+        self.assertFalse(shared_zone("example.co.uk"))
+
 if __name__=="__main__":
     unittest.main()

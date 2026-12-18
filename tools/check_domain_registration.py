@@ -2,7 +2,6 @@
 """Fail-closed registry-level checks. No exclusion from recursive NXDOMAIN alone."""
 import sys
 import time
-from functools import lru_cache
 import json
 from pathlib import Path
 
@@ -11,6 +10,8 @@ from weekly_vpn_plan import valid_host, compacted
 DOMAIN_TIMEOUT=45
 BATCH_BUDGET=360
 MAX_BATCH_HOSTS=40
+PSL_BATCH_HOSTS=256
+PSL_BATCH_BYTES=96*1024
 
 from pipeline_telemetry import COUNTERS
 
@@ -35,24 +36,39 @@ def registry_transport(mode, *args, raw=None):
     return report["value"]
 
 
-@lru_cache(maxsize=1)
-def icann_psl():
-    # Never interpret a private hosting suffix (e.g. github.io) as a registry.
-    import publicsuffix2
-    lines=Path(publicsuffix2.PSL_FILE).read_text(encoding="utf-8").splitlines()
-    end=next(i for i,l in enumerate(lines) if "END ICANN DOMAINS" in l)
-    return publicsuffix2.PublicSuffixList(lines[:end])
+def registration_psl(hosts):
+    """Resolve roots with the embedded, digest-pinned PSL through the Go CLI."""
+    hosts=list(dict.fromkeys(hosts))
+    result={}
+    if not hosts:
+        return result
+    if any(not isinstance(host,str) or not host for host in hosts):
+        raise ValueError("invalid PSL host list")
+    from discovery_cursor_artifact import native
+    for offset in range(0,len(hosts),PSL_BATCH_HOSTS):
+        chunk=hosts[offset:offset+PSL_BATCH_HOSTS]
+        raw=json.dumps({"hosts":chunk},sort_keys=True,separators=(",",":"),ensure_ascii=True).encode()
+        if len(raw)>PSL_BATCH_BYTES:
+            raise ValueError("PSL batch input too large")
+        report=json.loads(native("vpn-evidence","registration","psl",raw=raw))
+        if not isinstance(report,dict) or report.get("error"):
+            raise ValueError("native PSL lookup failed")
+        rows=report.get("value")
+        if not isinstance(rows,dict) or set(rows)!=set(chunk):
+            raise ValueError("invalid native PSL inventory")
+        for host,row in rows.items():
+            if (not isinstance(row,dict) or set(row)!={"root","shared_zone"}
+                    or (row["root"] is not None and not isinstance(row["root"],str))
+                    or type(row["shared_zone"]) is not bool):
+                raise ValueError("invalid native PSL row")
+        result.update(rows)
+    return result
 
-def registrable(host, *, psl=None):
+
+def registrable(host):
     if not valid_host(host) or compacted(host):
         return None
-    if psl is None:
-        psl=icann_psl()
-    root=psl.get_sld(host,strict=True)
-    suffix=psl.get_tld(host,strict=True)
-    if not root or not suffix or root==suffix or not root.endswith("."+suffix):
-        return None
-    return root
+    return registration_psl([host])[host]["root"]
 
 def _native_registry(mode, targets, *, budget, domain_timeout, require_registry=False):
     request = dict(targets=[dict(host=host, root=root or "") for host, root in targets],
@@ -69,12 +85,14 @@ def check(host, *, require_registry=False):
     remaining=DOMAIN_TIMEOUT-(time.monotonic()-started)
     if remaining<=0:
         return {"status":"inconclusive","reason":"registration_domain_deadline"}
+    if root is None:
+        return {"status":"inconclusive","reason":"no_safe_registrable_domain"}
     return _native_registry("check", [(host, root)], budget=remaining,
                             domain_timeout=DOMAIN_TIMEOUT, require_registry=require_registry)[host]
 
 
 def batch(hosts, *, budget=BATCH_BUDGET, domain_timeout=DOMAIN_TIMEOUT, require_registry=False):
-    """Resolve roots with the pinned ICANN PSL; native worker owns all I/O and deadlines."""
+    """Resolve all ICANN roots in one bounded native PSL request, then audit in Go."""
     started=time.monotonic()
     hosts=list(dict.fromkeys(hosts))
     if len(hosts)>MAX_BATCH_HOSTS or not 0<budget<=BATCH_BUDGET or not 0<domain_timeout<=DOMAIN_TIMEOUT:
@@ -82,10 +100,10 @@ def batch(hosts, *, budget=BATCH_BUDGET, domain_timeout=DOMAIN_TIMEOUT, require_
     if not hosts:
         return {}
     try:
-        psl=icann_psl()
+        psl=registration_psl(hosts)
     except Exception:
         return {h:{"status":"inconclusive","reason":"icann_psl_unavailable"} for h in hosts}
-    targets=[(h, registrable(h, psl=psl)) for h in hosts]
+    targets=[(h, psl[h]["root"]) for h in hosts]
     remaining=budget-(time.monotonic()-started)
     if remaining<=0:
         return {h:{"status":"inconclusive","reason":"batch_budget_exhausted"} for h in hosts}
@@ -96,7 +114,8 @@ def batch(hosts, *, budget=BATCH_BUDGET, domain_timeout=DOMAIN_TIMEOUT, require_
 def review(hosts):
     """Read-only expiry audit: reuse registry cache/rate limits across all nine roots."""
     hosts=list(dict.fromkeys(hosts))
-    return _native_registry("review", [(h, registrable(h)) for h in hosts],
+    psl=registration_psl(hosts)
+    return _native_registry("review", [(h, psl[h]["root"]) for h in hosts],
                             budget=135*max(1,len(hosts)), domain_timeout=DOMAIN_TIMEOUT)
 
 def main():

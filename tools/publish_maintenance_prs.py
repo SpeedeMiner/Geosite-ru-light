@@ -12,7 +12,7 @@ import publish_weekly_review as writer
 from apply_auto_promotion import digest, overlaps, proposals
 from augment_weekly_vpn_plan import read_reviews
 from build_geosite_srs import parse_dat
-from check_domain_registration import registrable, registry_transport
+from check_domain_registration import registration_psl, registry_transport
 from domain_verification_codec import read_state
 from domain_verification_state import published, streak, validate, verified_cycle
 from fetch_official_endpoints import level0_many, maintenance_exclusions, validate_official_input
@@ -87,6 +87,23 @@ def known_names(state,categories,approved,reviews,official):
 
 def children_of(host,names):
     return sorted(h for h in names if h.endswith("."+host))
+
+
+def psl_resolvers(hosts):
+    """Return ICANN registrable-root and full-PSL shared-zone lookups."""
+    rows=registration_psl(sorted(set(hosts)))
+    # Resolve registrable roots too: an ICANN root can be a PRIVATE shared
+    # tenant suffix (for example github.io), whose semantics are not inferable
+    # from the child hostname's ICANN-only registrable-root lookup.
+    roots={row["root"] for row in rows.values() if row.get("root")}
+    missing=roots-set(rows)
+    if missing:
+        rows.update(registration_psl(sorted(missing)))
+    def root_for(host):
+        return rows.get(host,{}).get("root")
+    def shared_zone(root):
+        return bool(rows.get(root,{}).get("shared_zone",False))
+    return root_for, shared_zone
 
 
 def dns_children(host):
@@ -287,7 +304,6 @@ def workflow_identity(env=os.environ):
 
 def load_bound_dossier(args,*,base,run,attempt,official_rolling_sha,event,dat_decoder=None):
     """Shared read-only loader; production entrypoint checks actual main schedule."""
-    from publicsuffix2 import PublicSuffixList
     from persist_domain_verification import bounded_batch
     from weekly_vpn_evidence_contract import VERSION
     receipt=json.loads((args.quarantine/"receipt.json").read_text())
@@ -318,7 +334,11 @@ def load_bound_dossier(args,*,base,run,attempt,official_rolling_sha,event,dat_de
     banned=maintenance_exclusions()
     assertions=load_assertions(Path("tests/routing_assertions.yaml"))
     golden=assertions["must_match_ru"]
-    psl=PublicSuffixList()
+    psl_hosts=known_names(state,categories,approved,reviews,official)|set(reviewed_weekly_holds())
+    psl_hosts.update(row["rule"].split(":",1)[1] for row in promotion.get("suffix_proposals",[])
+                     if isinstance(row,dict) and isinstance(row.get("rule"),str)
+                     and row["rule"].startswith("domain:"))
+    root_for,shared_zone=psl_resolvers(psl_hosts)
     def scope(hosts):
         if event!="schedule":
             raise ValueError("registry probes restricted to scheduled maintenance")
@@ -328,7 +348,7 @@ def load_bound_dossier(args,*,base,run,attempt,official_rolling_sha,event,dat_de
             raise ValueError("child probes restricted to scheduled maintenance")
         return dns_children(host)
     out=make_dossier(state,categories,approved,reviews,banned,promotion,official,receipt["cycle"],
-        root_for=registrable,shared_zone=lambda root:psl.get_tld(root,strict=True)==root,
+        root_for=root_for,shared_zone=shared_zone,
         scope_checker=scope,
         child_checker=children,golden=golden,weekly_holds=reviewed_weekly_holds(),
         golden_forbidden=assertions["must_not_match_ru"],go_binary=dat_decoder)
