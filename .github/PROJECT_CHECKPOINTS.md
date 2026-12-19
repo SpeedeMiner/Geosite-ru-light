@@ -2,8 +2,8 @@
 
 ## Current state / resume from
 
-- PR [#148](https://github.com/SpeedeMiner/Geosite-ru-light/pull/148), Draft. Main `d8da6c22796e7753ae0d1c77dcda6c53f8b8d47d`. Previous HEAD `60132dfe055b053b2e5ed5c5f0e0d62ff99275c0` passed 5/5 PR workflows.
-- S10.11 moves durable VPN plan binding, research backlog and persistence identity/receipt checks to Go. Exact new HEAD CI is recorded in the PR. Resume S10 final parity and cleanup; S08.2 requires eligible main runs after separately authorized merge.
+- PR [#148](https://github.com/SpeedeMiner/Geosite-ru-light/pull/148), Draft. Main `d8da6c22796e7753ae0d1c77dcda6c53f8b8d47d`. Source HEAD `d3774f03006a6c8575a12aaae5b58bb41c1ee093` passed 5/5 PR workflows.
+- S10.12 consolidates State Git authority and isolated promotion target commits in Go. Final CI for this change is recorded in the PR. Resume S10 final parity and cleanup; S08.2 requires eligible main runs after separately authorized merge.
 
 ## F-ID register
 
@@ -12,8 +12,15 @@
 | S08.2 live CT | R2 | Open | Two isolated live cycles partially succeeded; verify trusted restore and advancing cursor on main. |
 | S10.9 (plan task ID) | R2 | Accepted | Exact HEAD 5fa420c passed 5/5 PR workflows. |
 | S10.10 (plan task ID) | R2 | Accepted | Exact HEAD ebad081 passed 5/5 PR workflows. |
-| S10.11 (plan task ID) | R2 | Local checks passed | Implementation based on 60132df; exact new HEAD CI recorded in PR. |
+| S10.11 (plan task ID) | R2 | Accepted | Exact HEAD d3774f0 passed 5/5 PR workflows. |
+| S10.12 (plan task ID) | R2 | Local checks passed | Based on d3774f0; exact new HEAD CI recorded in PR. |
 | S10 | R2 | Open | Final parity, remaining authority and Git/CAS orchestration, pinned callback cleanup. |
+
+## 2026-12-19 UTC — S10.12 / R2
+
+- Main `d8da6c22796e7753ae0d1c77dcda6c53f8b8d47d`; source HEAD `d3774f03006a6c8575a12aaae5b58bb41c1ee093` passed [Build](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/50476552056), [Parking](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/50476552070), [Registry](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/50476552054), [Source Lock](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/50476552154), [Publication Guard](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/50476552105). Publication and trusted restore/preserve were skipped.
+- Go owns State snapshot/ref checks, reservation parent verification, guarded State commit/push and isolated promotion target commit. Independent logical State and receipt validation remain in Python. Targeted Go tests/vet, Linux test compilation/vet, and Python persistence, codec and VPN budget tests passed. Windows Go tests used a temporary syscall overlay. Exact new HEAD CI is recorded in the PR.
+- IPv4/IPv6 routing and coverage unchanged. No main, State, release or production writes. Next verify S10 final parity and cleanup. S08.2 live acceptance remains open.
 
 ## 2026-12-19 UTC — S10.11 / R2
 

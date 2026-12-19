@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Persist only state in a bot-owned fast-forward branch, from main schedule."""
 import argparse
+import base64
 import hashlib
 import json
 import os
@@ -19,25 +20,21 @@ STATE="data/domain-verification-state.json"
 MESSAGE="chore: record weekly domain verification state"
 BOT="41898282+github-actions[bot]@users.noreply.github.com"
 
-def git(*args,env=None,input_text=None,remote=False,missing=False):
-    command=["git"]
-    if remote:
-        command+=["-c","credential.helper=","-c","credential.helper=!gh auth git-credential"]
-    result=subprocess.run(command+list(args),env=env,input=input_text,text=True,capture_output=True,timeout=30)
-    if missing and result.returncode==2:
-        return None
+def git(*args,env=None,input_text=None):
+    result=subprocess.run(["git",*args],env=env,input=input_text,text=True,capture_output=True,timeout=30)
     if result.returncode:
         raise RuntimeError("git "+args[0]+" failed ("+str(result.returncode)+")")
     return result.stdout.strip()
 
 def remote_sha(ref):
-    value=git("ls-remote","--exit-code","--refs","origin",ref,remote=True,missing=True)
-    if value is None:
-        return None
-    sha,actual=value.split("\t")
-    if actual!=ref or not re.fullmatch("[a-f0-9]{40}",sha):
-        raise ValueError("invalid remote ref")
-    return sha
+    from discovery_cursor_artifact import native
+    try:
+        raw=json.dumps(dict(ref=ref),sort_keys=True,separators=(",",":"),ensure_ascii=True).encode("ascii")+b"\n"
+        return json.loads(native("journal-release","remote-ref",raw=raw))
+    except ValueError as exc:
+        if re.search(r"git ls-remote failed",str(exc)):
+            raise RuntimeError(str(exc)) from exc
+        raise
 
 def merge_worker_metrics(result,counters):
     if counters is None:
@@ -119,6 +116,26 @@ def load_state(revision, *, existing_branch=False, allow_compact=True):
         raise ValueError("compact State writes disabled until migration integration")
     return state
 
+def state_transaction(mode, **request):
+    from discovery_cursor_artifact import native
+    raw=json.dumps(dict(mode=mode,**request),allow_nan=False).encode()
+    return json.loads(native("journal-release","state-transaction",raw=raw))
+
+def state_snapshot(base, report, reserved_evidence):
+    check_tip="state_tip" in report
+    expected=expected_plan_tip(report,reserved_evidence) if check_tip else None
+    parent=(report["state_tip"] or base) if reserved_evidence else ""
+    snapshot=state_transaction("read",base=base,tip=expected,check_tip=check_tip,
+                               reserved_parent=parent)
+    return decode_state_snapshot(snapshot)
+
+def decode_state_snapshot(snapshot):
+    raw=base64.b64decode(snapshot["data"],validate=True) if snapshot["data"] else b""
+    return (read_state(raw) if raw else empty()),snapshot["tip"]
+
+def current_state_snapshot():
+    return decode_state_snapshot(state_transaction("current"))
+
 
 def write_state_commit(parent,raw):
     return state_git("state-write",parent,digest(raw),raw=raw).decode("ascii").strip()
@@ -168,8 +185,6 @@ def expected_plan_tip(report, reserved_evidence):
 
 def verify_reserved_evidence(previous, report, tip, base):
     from weekly_vpn_daily_budget import verify_report
-    if not tip or git("rev-parse",tip+"^")!=(report["state_tip"] or base):
-        raise ValueError("reservation is not the immediate child of the planned State")
     verify_report(previous,report,omitted_targets(report))
 
 
@@ -195,15 +210,7 @@ def report_identity(report_path, *, require_current=False, research_only=False, 
 def prepare(report_path,out,summary,receipt,*,require_current=False,research_only=False,reservation=False,reserved_evidence=False):
     report,identity=report_identity(report_path,require_current=require_current,research_only=research_only,reservation=reservation)
     base=identity["base"]
-    if remote_sha("refs/heads/main")!=base:
-        raise ValueError("main advanced during run")
-    tip=remote_sha(REF)
-    if "state_tip" in report and expected_plan_tip(report,reserved_evidence)!=tip:
-        raise ValueError("state changed after effective VPN planning")
-    if tip:
-        verify_state_tip(tip)
-    prior=tip or base
-    previous=load_state(prior,existing_branch=bool(tip))
+    previous,tip=state_snapshot(base,report,reserved_evidence)
     if reserved_evidence:
         verify_reserved_evidence(previous,report,tip,base)
     if research_only or reservation:
@@ -251,12 +258,9 @@ def push(report_path,out,receipt,*,require_current=False,research_only=False,res
     native("vpn-effective-plan", "state-persist-proof",
            raw=json.dumps(dict(proof=proof, identity=identity, sha=digest(raw_data)),
                           allow_nan=False).encode())
-    tip=proof["tip"]
-    if (("state_tip" in report and expected_plan_tip(report,reserved_evidence)!=tip) or
-            remote_sha("refs/heads/main")!=base or remote_sha(REF)!=tip):
+    previous,tip=state_snapshot(base,report,reserved_evidence)
+    if proof["tip"]!=tip:
         raise ValueError("state changed before push")
-    parent=tip or base
-    previous=load_state(parent,existing_branch=bool(tip))
     if reserved_evidence:
         verify_reserved_evidence(previous,report,tip,base)
     if reservation and candidate!=reserved_backlog(previous,report,identity["plan_sha256"]):
@@ -265,15 +269,10 @@ def push(report_path,out,receipt,*,require_current=False,research_only=False,res
         raise ValueError("research-only State changed outside the bound backlog")
     if bool(proof["changed"])!=(candidate!=previous):
         raise ValueError("state receipt change flag mismatch")
-    if not proof["changed"]:
-        return tip
-    commit=write_state_commit(parent,raw_data)
-    if remote_sha("refs/heads/main")!=base or remote_sha(REF)!=tip:
-        raise ValueError("ref moved before push")
-    state_git("state-push",commit)
-    if remote_sha(REF)!=commit:
-        raise ValueError("state push not visible")
-    print("Persisted quarantine commit "+commit)
+    commit=state_transaction("push",base=base,tip=tip,changed=bool(proof["changed"]),
+                             sha=digest(raw_data),data=base64.b64encode(raw_data).decode("ascii"))
+    if proof["changed"]:
+        print("Persisted quarantine commit "+commit)
     return commit
 
 if __name__=="__main__":

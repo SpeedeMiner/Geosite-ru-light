@@ -17,7 +17,7 @@ from augment_weekly_vpn_plan import snapshot, excluded_names, read_reviews, forb
 from build_geosite_srs import parse_dat
 from check_domain_registration import registration_psl, registrable
 from domain_verification_state import validate, public, _row_ips
-from persist_domain_verification import git,remote_sha,REF,STATE,BOT,load_state,write_state_commit
+from persist_domain_verification import git,remote_sha,REF,load_state,write_state_commit
 from routing_assertions import matches,load,CATEGORIES
 import promotion_transaction_journal as journal
 from retired_domains import (read as read_retirement_registry, PATH as RETIREMENT_PATH,
@@ -422,17 +422,8 @@ def execute(rolling,floor,output,apply=False,*,dat_decoder=None):
             if not trusted() or remote_sha(MAIN)!=base or remote_sha(REF)!=tip:
                 raise ValueError("refs changed before validated commit")
             expected=mutation_paths(receipt)|{str(path.relative_to(work))}
-            # Stage only known paths, then verify the complete staged diff.
-            def wg(*args,env=None):
-                return subprocess.check_output(["git","-C",str(work),*args],env=env,text=True).strip()
-            wg("add","--",*sorted(expected))
-            actual=set(wg("diff","--cached","--name-only").splitlines())
-            if not actual<=expected or str(path.relative_to(work)) not in actual:
-                raise ValueError("unexpected promotion staged diff")
-            env=dict(os.environ,GIT_AUTHOR_NAME="github-actions[bot]",GIT_AUTHOR_EMAIL=BOT,
-                     GIT_COMMITTER_NAME="github-actions[bot]",GIT_COMMITTER_EMAIL=BOT)
-            wg("commit","-m","chore: apply verified domain promotion "+tip[:12],env=env)
-            commit=wg("rev-parse","HEAD")
+            commit=journal.journal_release("promotion-target",timeout=300,base=base,tip=tip,
+                                           work=str(work.resolve()),paths=sorted(Path(p).as_posix() for p in expected))
             receipt["applied_commit"]=commit
             save()
             state_sha=state_commit(tip,mark_applied(state,receipt,commit))

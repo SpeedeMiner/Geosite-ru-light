@@ -289,14 +289,13 @@ class RegistrationBatchPersistenceTest(unittest.TestCase):
 class StateGitBoundaryTest(unittest.TestCase):
     def test_lightweight_guard_missing_is_not_malformed_success(self):
         from persist_domain_verification import remote_sha
-        from types import SimpleNamespace
-        for code,output,expected in ((2,'',None),(0,'a'*40+'\t'+REF+'\n','a'*40),
-                                     (0,'',ValueError),(128,'',RuntimeError)):
-            with self.subTest(code=code,output=output), patch('persist_domain_verification.subprocess.run',
-                    return_value=SimpleNamespace(returncode=code,stdout=output)):
-                if isinstance(expected,type):
-                    with self.assertRaises(expected):remote_sha(REF)
-                else:self.assertEqual(remote_sha(REF),expected)
+        for value in (None,'a'*40):
+            with patch('discovery_cursor_artifact.native',return_value=json.dumps(value).encode()) as native:
+                self.assertEqual(remote_sha(REF),value)
+                native.assert_called_once_with('journal-release','remote-ref',raw=json.dumps(
+                    dict(ref=REF),sort_keys=True,separators=(",",":"),ensure_ascii=True).encode("ascii")+b"\n")
+        with patch('discovery_cursor_artifact.native',side_effect=ValueError('ERROR: git ls-remote failed (128)')):
+            with self.assertRaises(RuntimeError):remote_sha(REF)
 
     def test_state_read_preserves_independent_logical_validation_and_schema_policy(self):
         from persist_domain_verification import load_state
@@ -320,21 +319,16 @@ class StateGitBoundaryTest(unittest.TestCase):
 
     def test_state_snapshot_fetch_authority_precedes_reader(self):
         from augment_weekly_vpn_plan import snapshot
+        import base64
         tip='a'*40;state={'schema_version':1,'domains':{}}
-        with patch('augment_weekly_vpn_plan.remote_sha',return_value=None), \
-             patch('augment_weekly_vpn_plan.verify_state_tip') as verify, \
-             patch('augment_weekly_vpn_plan.load_state') as load:
-            self.assertEqual(snapshot(),(state,None));verify.assert_not_called();load.assert_not_called()
-        with patch('augment_weekly_vpn_plan.remote_sha',return_value=tip), \
-             patch('augment_weekly_vpn_plan.verify_state_tip',side_effect=ValueError('state ref changed')) as verify, \
-             patch('augment_weekly_vpn_plan.load_state') as load:
+        raw=json.dumps(state).encode()
+        for value,expected in ((dict(tip=None,data=None),(state,None)),
+                               (dict(tip=tip,data=base64.b64encode(raw).decode()),(state,tip))):
+            with patch('persist_domain_verification.state_transaction',return_value=value) as native:
+                self.assertEqual(snapshot(),expected)
+                native.assert_called_once_with('current')
+        with patch('persist_domain_verification.state_transaction',side_effect=ValueError('state ref changed')):
             with self.assertRaisesRegex(ValueError,'state ref changed'):snapshot()
-            verify.assert_called_once_with(tip);load.assert_not_called()
-        with patch('augment_weekly_vpn_plan.remote_sha',return_value=tip), \
-             patch('augment_weekly_vpn_plan.verify_state_tip') as verify, \
-             patch('augment_weekly_vpn_plan.load_state',return_value=state) as load:
-            self.assertEqual(snapshot(),(state,tip));verify.assert_called_once_with(tip)
-            load.assert_called_once_with(tip,existing_branch=True)
 
     def test_exact_writer_bytes_and_logical_authority_of_promotion(self):
         from persist_domain_verification import write_state_commit
@@ -363,24 +357,21 @@ class StateGitBoundaryTest(unittest.TestCase):
         base,tip,commit='a'*40,'b'*40,'c'*40;identity={'base':base};report={}
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);out=root/'state.json';receipt=root/'receipt.json'
-            for candidate,changed,refs,error,writes in (
-                    (previous,0,[base,tip],None,0),
-                    (state,1,['d'*40],'state changed before push',0),
-                    (state,1,[base,tip,'d'*40],'ref moved before push',1),
-                    (state,1,[base,tip,base,tip,'d'*40],'state push not visible',1),
-                    (state,1,[base,tip,base,tip,commit],None,1)):
+            for candidate,changed,snapshot_tip,error in (
+                    (previous,0,tip,None),
+                    (state,1,'d'*40,'state changed before push'),
+                    (state,1,tip,None)):
                 raw=serialize_configured(candidate);out.write_bytes(raw)
                 receipt.write_text(json.dumps(dict(identity,tip=tip,sha256=digest(raw),changed=changed)))
-                with self.subTest(changed=changed,refs=refs), \
+                with self.subTest(changed=changed,snapshot_tip=snapshot_tip), \
                      patch('persist_domain_verification.report_identity',return_value=(report,identity)), \
-                     patch('persist_domain_verification.remote_sha',side_effect=refs), \
-                     patch('persist_domain_verification.load_state',return_value=previous), \
-                     patch('persist_domain_verification.write_state_commit',return_value=commit) as writer, \
-                     patch('persist_domain_verification.state_git') as native:
+                     patch('persist_domain_verification.state_snapshot',return_value=(previous,snapshot_tip)), \
+                     patch('persist_domain_verification.state_transaction',return_value=commit if changed else tip) as native:
                     if error:
                         with self.assertRaisesRegex(ValueError,error):push(root/'report',out,receipt)
                     else:self.assertEqual(push(root/'report',out,receipt),commit if changed else tip)
-                    self.assertEqual(writer.call_count,writes)
-                    if writes:writer.assert_called_once_with(tip,raw)
-                    if writes and error!='ref moved before push':native.assert_called_once_with('state-push',commit)
-                    else:native.assert_not_called()
+                    if error:native.assert_not_called()
+                    else:
+                        native.assert_called_once()
+                        self.assertEqual(native.call_args.args,('push',))
+                        self.assertEqual(native.call_args.kwargs['sha'],digest(raw))

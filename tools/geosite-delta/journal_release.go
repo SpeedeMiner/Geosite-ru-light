@@ -293,6 +293,18 @@ func journalReleaseRequest(mode string, q map[string]any) (any, error) {
 }
 func journalReleaseCommand(args []string) error {
 	if len(args) > 0 {
+		if args[0] == "promotion-target" {
+			if len(args) != 1 {
+				return fmt.Errorf("invalid promotion target command")
+			}
+			return promotionTargetCommand(os.Stdin, os.Stdout, journalGitCommand)
+		}
+		if args[0] == "state-transaction" {
+			if len(args) != 1 {
+				return fmt.Errorf("invalid State transaction command")
+			}
+			return stateTransactionCommand(os.Stdin, os.Stdout, journalGitCommand)
+		}
 		switch args[0] {
 		case "guard", "capture-baseline", "prepare", "apply-active", "complete-active", "authorize-publication", "recovery-preflight", "recovery-check", "recover", "recover-scheduled":
 			return journalOrchestratorCLI(args)

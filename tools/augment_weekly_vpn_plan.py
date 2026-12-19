@@ -18,7 +18,7 @@ from routing_assertions import matches
 from weekly_vpn_plan import valid_host, compacted, BATCH_SIZE, RUN_TARGET_CAP, reviewed_weekly_holds
 from weekly_run import weekly_report, manual_full
 from weekly_vpn_partition import POLICY
-from persist_domain_verification import REF, remote_sha, load_state, verify_state_tip
+from persist_domain_verification import current_state_snapshot
 
 from weekly_vpn_scheduler import finalize_request,lifecycle_request,prescreen
 
@@ -93,11 +93,7 @@ def forbidden(host,categories,reviews,excluded):
             or any(matches(host,rules) for cat,rules in categories.items() if cat!="RU"))
 
 def snapshot():
-    tip=remote_sha(REF)
-    if not tip:
-        return {"schema_version":1,"domains":{}},None
-    verify_state_tip(tip)
-    return load_state(tip,existing_branch=True),tip
+    return current_state_snapshot()
 
 def augment(manifest,categories,reviews,excluded,state,new,*,fresh=False,pilot=False,retirement_registry=None,health=None,manual_holds=(),go_binary=None):
     queue=dict(state.get("research_queue",{}))
