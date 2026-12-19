@@ -49,3 +49,22 @@ func TestVPNStateFinishQueueAndFirst(t *testing.T) {
 		t.Fatal("accepted invalid queue")
 	}
 }
+
+func TestVPNStateBeginOnlyRetriesEligibleCohorts(t *testing.T) {
+	cohorts := []string{"weekly_delta", "weekly_hold", "corporate_audit", "weekly_unknown", "published_parking", "retired_recovery"}
+	r := vpnStateBeginRequest{Day: "2026-12-19", Daily: true}
+	for _, cohort := range cohorts {
+		r.Missing = append(r.Missing, vpnAdmissionRow{"host": cohort + ".example.net", "cohort": cohort, "type": "full"})
+	}
+	got, err := vpnStateBegin(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pending := vpnAdmissionMap(got["vpn_pending"])
+	for i, cohort := range cohorts {
+		_, exists := pending[cohort+".example.net"]
+		if exists != (i < 3) {
+			t.Errorf("%s pending = %v", cohort, exists)
+		}
+	}
+}

@@ -52,6 +52,11 @@ func vpnStateBegin(r vpnStateBeginRequest) (map[string]any, error) {
 		pending = map[string]any{}
 	}
 	for _, row := range r.Missing {
+		switch row["cohort"] {
+		case "weekly_delta", "weekly_hold", "corporate_audit":
+		default:
+			continue
+		}
 		host := vpnAdmissionString(row["host"])
 		if _, exists := pending[host]; !exists {
 			pending[host] = map[string]any{"cohort": row["cohort"], "type": row["type"], "since": r.Day}

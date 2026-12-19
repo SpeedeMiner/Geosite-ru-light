@@ -88,7 +88,7 @@ func discoveryDeny(path string) ([]string, error) {
 	for _, line := range strings.Split(string(raw), "\n") {
 		s := strings.TrimSpace(line)
 		if s != "" && !strings.HasPrefix(s, "#") {
-			out = append(out, strings.ToLower(s))
+			out = append(out, strings.ToLower(strings.TrimSuffix(strings.TrimSpace(line), ".")))
 		}
 	}
 	return out, nil

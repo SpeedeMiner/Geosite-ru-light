@@ -80,3 +80,29 @@ func TestVPNEffectiveAdmissionPolicy(t *testing.T) {
 		t.Fatal("sandbox diagnostic admitted")
 	}
 }
+
+func TestVPNEffectiveAdmissionPreservesWeeklyTargetsWithResearch(t *testing.T) {
+	for _, cohort := range []string{"weekly_delta", "weekly_hold"} {
+		t.Run(cohort, func(t *testing.T) {
+			const host = "weekly.example.net"
+			row := vpnAdmissionRow{"host": host, "cohort": cohort, "type": "domain", "rule": "original-rule", "source": "weekly feed"}
+			research := vpnAdmissionRow{"reasons": []any{"ru_asn_ip"}}
+			got, err := vpnAdmitEffective(vpnAdmissionRequest{
+				Categories: map[string]officialCategory{"RU": {}},
+				Targets:    map[string]vpnAdmissionRow{host: row},
+				Queue:      map[string]vpnAdmissionRow{host: research},
+				Fresh:      true,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			target := got.Targets[host]
+			if target["cohort"] != cohort || target["type"] != "domain" || target["rule"] != "original-rule" || target["source"] != "weekly feed" || !reflect.DeepEqual(target["research"], research) {
+				t.Fatalf("target: %#v", target)
+			}
+			if cohort == "weekly_delta" && !reflect.DeepEqual(target["direct_reasons"], []string{"trusted_external_ru_feed"}) {
+				t.Fatalf("direct reasons: %#v", target["direct_reasons"])
+			}
+		})
+	}
+}

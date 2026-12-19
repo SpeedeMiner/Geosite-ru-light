@@ -180,8 +180,11 @@ func (r *parkingRegistry) page(body, title string) []parkingSignal {
 			}
 		case html.EndTagToken:
 			tag := z.Token().Data
-			if len(hidden) > 0 && hidden[len(hidden)-1] == tag {
-				hidden = hidden[:len(hidden)-1]
+			for i := len(hidden) - 1; i >= 0; i-- {
+				if hidden[i] == tag {
+					hidden = append(hidden[:i], hidden[i+1:]...)
+					break
+				}
 			}
 		case html.TextToken:
 			if len(hidden) == 0 {
