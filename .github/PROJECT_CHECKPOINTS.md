@@ -2,17 +2,23 @@
 
 ## Current state / resume from
 
-- PR [#148](https://github.com/SpeedeMiner/Geosite-ru-light/pull/148), Draft. Main d8da6c22796e7753ae0d1c77dcda6c53f8b8d47d. Source HEAD 5fa420c1b8bbf5e37a56a2b45bf8a609aa37b782 passed all five PR workflows. S10.10 is included in this functional commit; exact-HEAD CI is recorded in the PR.
-- Resume by checking PR CI and final parity evidence. S08.2 live CT remains open. No merge or publication is authorized.
+- PR [#148](https://github.com/SpeedeMiner/Geosite-ru-light/pull/148), Draft. Main d8da6c22796e7753ae0d1c77dcda6c53f8b8d47d. Verified source ebad081fbd5d7a434ee036c354797ed4b65078d9 passed five PR workflows. S08.2 remains OPEN as a main-only post-merge verification gate.
+- Resume with the first two eligible main Build/corporate-audit runs and trusted cursor artifact evidence described in docs/development-plan.md. No merge or publication authorized.
 
 ## F-ID register
 
 | Task | Risk | State | Evidence / next step |
 |---|---|---|---|
-| S08.2 live CT (plan task ID) | R2 | Open | Two local cycles obtained some complete pages; ozon.ru timed out and trusted cross-cycle State restore remains unverified. |
-| S10.9 (plan task ID) | R2 | Accepted | Exact HEAD 5fa420c passed 5/5 PR workflows, including Build and read-only CAS. |
-| S10.10 (plan task ID) | R2 | Implemented | Native shard reconciliation; exact-HEAD CI recorded in PR. |
-| S10 | R2 | Open | Confirm current CI and final parity; independent authority validation, Git/CAS and pinned callbacks remain. |
+| S08.2 live CT | R2 | Open | Two isolated live cycles partially succeeded; verify trusted restore and advancing cursor on main. |
+| S10.9 (plan task ID) | R2 | Accepted | Exact HEAD 5fa420c passed 5/5 PR workflows. |
+| S10.10 (plan task ID) | R2 | Accepted | Exact HEAD ebad081 passed 5/5 PR workflows. |
+| S10 | R2 | Open | Final parity and remaining authority, Git/CAS and pinned callback work. |
+
+## 2026-12-19 UTC — S08.2 live CT / R2
+
+- Base d8da6c22796e7753ae0d1c77dcda6c53f8b8d47d; verified source ebad081fbd5d7a434ee036c354797ed4b65078d9. [Build](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/50472399264), [Parking](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/50472399556), [Registry](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/50472399252), [Source Lock](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/50472399254), [Publication Guard](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/50472399245) SUCCESS. Build corporate-audit succeeded, restore/preserve SKIPPED.
+- Go CT transport and scheduler unchanged. Two isolated live cycles retained 1cfresh.com 29591866264 without advance and added ozon.ru 29841674931 in cycle 2. Timeouts and HTTP 502 retained prior cursors. Full Windows race suite failed without Linux syscall support; overlay run failed Git/platform fixtures. Targeted CT race PASS with temporary Windows overlay; Python CT 8 and corporate 13 tests PASS.
+- IPv4/IPv6 routing and coverage unchanged. Next verify the main-only trusted cursor gate. No production writes.
 
 ## 2026-12-19 UTC - S10.10 / S08.2 / R2
 
