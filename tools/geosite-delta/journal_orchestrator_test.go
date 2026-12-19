@@ -4,10 +4,12 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -1581,5 +1583,53 @@ func TestJournalCLIOptionOrderPreservesLegacyArgparseContract(t *testing.T) {
 	want := []string{"--metadata", "release.json", "--transaction-id", strings.Repeat("a", 64), "bundle-dir"}
 	if strings.Join(got, "\x00") != strings.Join(want, "\x00") {
 		t.Fatalf("unexpected normalized args: got %#v want %#v", got, want)
+	}
+}
+
+func TestExactTransitionReceiptLookupFailsClosed(t *testing.T) {
+	base := strings.Repeat("a", 40)
+	target := strings.Repeat("b", 40)
+	stateID := strings.Repeat("c", 40)
+	state := map[string]any{"schema_version": 1, "domains": map[string]any{}}
+	raw, err := journalCanonicalBytes(state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	decoded, err := journalDecodeState(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	digest, err := journalLogicalDigest(decoded)
+	if err != nil {
+		t.Fatal(err)
+	}
+	receipt := map[string]any{
+		"promotions": []any{}, "exclusions": []any{}, "blocked_by_cap": false,
+		"state_sha256":         digest,
+		"previous_cycle_usage": map[string]any{"promotions": json.Number("0"), "exclusions": json.Number("0")},
+	}
+	record := map[string]any{"base_main": base, "target_main": target, "base_state": stateID, "target_state": stateID}
+	path := journalReceiptDir + "/receipt.json"
+	failed := false
+	orch := &journalOrchestrator{git: func(_ []string, _ []byte, _ int, args ...string) ([]byte, error) {
+		switch {
+		case len(args) == 4 && args[0] == "ls-tree" && args[1] == base && args[3] == path:
+			failed = true
+			return nil, errors.New("injected ls-tree failure")
+		case len(args) == 6 && args[0] == "ls-tree":
+			return nil, nil
+		case len(args) == 4 && args[0] == "ls-tree":
+			return []byte("100644 blob " + stateID + "\t" + journalStatePath), nil
+		case len(args) == 3 && args[0] == "cat-file" && args[1] == "-s":
+			return []byte(strconv.Itoa(len(raw))), nil
+		case len(args) == 3 && args[0] == "cat-file" && args[1] == "blob":
+			return raw, nil
+		default:
+			return nil, fmt.Errorf("unexpected git call: %v", args)
+		}
+	}}
+	err = orch.validateExactTransition(record, receipt, path)
+	if !failed || err == nil || !strings.Contains(err.Error(), "check existing promotion receipt") {
+		t.Fatalf("lookup failure not propagated: %v (injected=%v)", err, failed)
 	}
 }

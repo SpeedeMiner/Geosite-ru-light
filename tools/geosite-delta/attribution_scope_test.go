@@ -118,3 +118,35 @@ func TestAttributionScope(t *testing.T) {
 		t.Fatal("non-exact commit accepted")
 	}
 }
+
+func TestAttributionWithoutGitHubOutput(t *testing.T) {
+	t.Setenv("GITHUB_OUTPUT", "")
+	t.Chdir(t.TempDir())
+	git := func(args ...string) {
+		t.Helper()
+		if _, err := attributionGit(args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	git("init", "-b", "main")
+	git("config", "user.name", "fixture")
+	git("config", "user.email", "fixture@example.org")
+	if err := os.WriteFile("seed", []byte("base"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	git("add", "seed")
+	git("commit", "-m", "base")
+	git("checkout", "-b", "audit")
+	if err := os.WriteFile("seed", []byte("changed"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	git("commit", "-am", "change")
+	git("checkout", "main")
+	git("merge", "--no-ff", "audit", "-m", "merge")
+	if err := attributionCommand([]string{"scope", "scope.json"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat("scope.json"); err != nil {
+		t.Fatal(err)
+	}
+}

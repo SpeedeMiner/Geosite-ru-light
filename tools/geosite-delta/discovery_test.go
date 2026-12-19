@@ -236,3 +236,14 @@ func TestSafeMarkdownUTF8(t *testing.T) {
 		})
 	}
 }
+
+func TestDiscoveryExclusionCounts(t *testing.T) {
+	var rows []discoveredDomainRow
+	for _, domain := range []string{"habr.com", "sub.habr.com", "stream.kick.com", "sub.stream.kick.com", "4pda.to", "sub.4pda.to"} {
+		rows = append(rows, discoveredDomainRow{Domain: domain})
+	}
+	_, _, counts := filterDiscoveryCandidates(rows, rules{}, rules{}, nil)
+	if counts["reviewed_policy_excluded"] != 4 || counts["4pda_excluded"] != 2 {
+		t.Fatalf("%+v", counts)
+	}
+}

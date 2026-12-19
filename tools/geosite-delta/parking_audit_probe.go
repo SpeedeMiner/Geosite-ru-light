@@ -66,11 +66,7 @@ func parkingAuditURL(raw, scheme string) (*url.URL, string, error) {
 	}
 	// Match the exact pinned host in curl even for a U-label, mixed-case or
 	// trailing-dot redirect. The original textual URL stays in the receipt.
-	explicit := u.Port() != ""
 	u.Host = host
-	if explicit {
-		u.Host = host + ":" + port
-	}
 	return u, host, nil
 }
 
@@ -123,8 +119,8 @@ func parkingAuditText(raw string) (string, string) {
 			}
 		case html.EndTagToken:
 			tag := z.Token().Data
-			for i, s := range stack {
-				if s == tag {
+			for i := len(stack) - 1; i >= 0; i-- {
+				if stack[i] == tag {
 					stack = append(stack[:i], stack[i+1:]...)
 					break
 				}
@@ -313,16 +309,17 @@ func (r *parkingRegistry) parkingAuditProbe(ctx context.Context, host string, re
 	allSignals := []parkingSignal{}
 	fail := func(err error) { row["status"], row["error"] = "UNCONFIRMED", vpnLimitRunes(err.Error(), 500) }
 	for range 5 {
-		_, target, err := parkingAuditURL(raw, scheme)
+		parsed, target, err := parkingAuditURL(raw, scheme)
 		if err != nil {
 			fail(err)
 			break
 		}
-		if seen[raw] {
+		key := parsed.String()
+		if seen[key] {
 			row["status"] = "REDIRECT_LOOP"
 			break
 		}
-		seen[raw] = true
+		seen[key] = true
 		resolved := resolve(ctx, target, retry)
 		ips, evidence := resolved.IPs, resolved.Evidence
 		if len(ips) == 0 && diagnostic && retry && target == host {

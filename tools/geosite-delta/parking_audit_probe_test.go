@@ -195,3 +195,32 @@ func TestParkingAuditExamine(t *testing.T) {
 		}
 	}
 }
+
+func TestParkingAuditNestedIgnoredTags(t *testing.T) {
+	_, visible := parkingAuditText("<template><template>hidden</template>still hidden</template><p>visible</p>")
+	if visible != "visible" {
+		t.Fatalf("unexpected text %q", visible)
+	}
+}
+
+func TestParkingAuditNormalizedRedirectLoop(t *testing.T) {
+	r, err := readParkingRegistry("../../data/parking-fingerprints.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	calls := 0
+	resolve := func(context.Context, string, bool) parkingAuditDNSResult {
+		return parkingAuditDNSResult{IPs: []string{"1.1.1.1"}}
+	}
+	fetch := func(_ context.Context, raw, target, ip string) (parkingAuditDNSRow, []byte, error) {
+		calls++
+		if calls > 1 {
+			t.Fatal("duplicate request")
+		}
+		return parkingAuditDNSRow{"url": raw, "http": 302, "curl_exit": 0, "headers": parkingAuditDNSRow{"location": "https://EXAMPLE.COM:443/"}}, nil, nil
+	}
+	row := r.parkingAuditProbe(context.Background(), "example.com", true, false, nil, resolve, fetch, time.Now)
+	if row["status"] != "REDIRECT_LOOP" || calls != 1 {
+		t.Fatalf("%+v calls=%d", row, calls)
+	}
+}

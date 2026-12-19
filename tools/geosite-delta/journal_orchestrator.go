@@ -490,18 +490,20 @@ func (o *journalOrchestrator) validateTransitionEvidence(state, receipt, record 
 			return fmt.Errorf("create parking registry: %w", err)
 		}
 		regPath := tmpReg.Name()
-		defer os.Remove(regPath)
 		if _, err := tmpReg.Write(regBytes); err != nil {
 			tmpReg.Close()
+			os.Remove(regPath)
 			return fmt.Errorf("write parking registry: %w", err)
 		}
 		if err := tmpReg.Close(); err != nil {
+			os.Remove(regPath)
 			return fmt.Errorf("close parking registry: %w", err)
 		}
 		pubIPs := journalCollectCyclePublicIPs(cycles)
 		evOK, err := journalLifecycleRequest("evidence-parking", map[string]any{
 			"cycles": cycles, "registry": regPath, "row": row, "public_ips": pubIPs, "current": true,
 		})
+		os.Remove(regPath)
 		if err != nil || evOK != true {
 			return fmt.Errorf("parking operation missing current source-bound State proof")
 		}
@@ -591,7 +593,11 @@ func (o *journalOrchestrator) validateExactTransition(record, receipt map[string
 		return fmt.Errorf("target State contains unreceipted changes")
 	}
 
-	if existing, err := o.gitOut("ls-tree", base, "--", receiptPath); err == nil && existing != "" {
+	existing, err := o.gitOut("ls-tree", base, "--", receiptPath)
+	if err != nil {
+		return fmt.Errorf("check existing promotion receipt: %w", err)
+	}
+	if existing != "" {
 		return fmt.Errorf("promotion receipt already exists")
 	}
 	if _, err := o.regularBlob(mainCommit, receiptPath); err != nil {
