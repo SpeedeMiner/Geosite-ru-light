@@ -111,3 +111,13 @@ func TestVPNLogicalStateValidateRejectsOversizedRecoveryAppliedMap(t *testing.T)
 		t.Fatalf("got %v, want invalid retirement archive", err)
 	}
 }
+
+func TestVPNLogicalStateRejectsEquivalentASNs(t *testing.T) {
+	for _, asns := range [][]any{{"12345", json.Number("12345")}, {"12345", "012345"}} {
+		q := vpnLogicalStateFixture()
+		journalObject(journalObject(q["domains"])["api.example.net"])["last_asns"] = asns
+		if err := vpnLogicalStateValidate(q); err == nil {
+			t.Fatalf("accepted %v", asns)
+		}
+	}
+}

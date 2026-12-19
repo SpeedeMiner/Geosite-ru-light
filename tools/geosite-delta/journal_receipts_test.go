@@ -128,3 +128,23 @@ func TestJournalReceiptTarget(t *testing.T) {
 		})
 	}
 }
+
+func TestJournalSecondPromotionUsage(t *testing.T) {
+	q := receiptHistoryFixture()
+	result, err := journalReceiptHistory(q)
+	if err != nil {
+		t.Fatal(err)
+	}
+	counts := journalObject(result)["usage"].(map[string]map[string]int)
+	day := "2026-12-17"
+	actual := journalUsageNumbers(counts)[day].(map[string]any)
+	receipt := map[string]any{"blocked_by_cap": false, "previous_cycle_usage": map[string]any{"promotions": json.Number("1"), "exclusions": json.Number("0")}}
+	if err := journalTransitionUsage(receipt, actual); err != nil {
+		t.Fatal(err)
+	}
+	counts[day]["promotions"]++
+	receipt["previous_cycle_usage"] = map[string]any{"promotions": json.Number("2"), "exclusions": json.Number("0")}
+	if err := journalTransitionUsage(receipt, journalUsageNumbers(counts)[day].(map[string]any)); err != nil {
+		t.Fatal(err)
+	}
+}

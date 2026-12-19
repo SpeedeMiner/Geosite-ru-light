@@ -305,13 +305,8 @@ func asnDiscoveryCommand(args []string) error {
 	if err != nil {
 		return err
 	}
-	var deny []string
-	for _, line := range strings.Split(string(b), "\n") {
-		s := strings.TrimSpace(line)
-		if s != "" && !strings.HasPrefix(s, "#") {
-			deny = append(deny, s)
-		}
-	}
+	deny := asnDenylist(string(b))
+
 	var input asnInput
 	if err := json.NewDecoder(os.Stdin).Decode(&input); err != nil {
 		return err
@@ -337,11 +332,10 @@ func asnDiscoveryCommand(args []string) error {
 				return false
 			}
 		}
-		for _, d := range deny {
-			if host == d || strings.HasSuffix(host, "."+d) {
-				return false
-			}
+		if asnDenied(host, deny) {
+			return false
 		}
+
 		last := host[strings.LastIndex(host, ".")+1:]
 		if _, err := strconv.ParseUint(last, 10, 64); err == nil {
 			return false
@@ -355,4 +349,24 @@ func asnDiscoveryCommand(args []string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Second)
 	defer cancel()
 	return json.NewEncoder(os.Stdout).Encode(discoverASNs(ctx, input, policy, prefixes, &net.Resolver{PreferGo: true, StrictErrors: true}, eligible))
+}
+
+func asnDenylist(raw string) []string {
+	var deny []string
+	for _, line := range strings.Split(raw, "\n") {
+		s := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(line), "."))
+		if s != "" && !strings.HasPrefix(s, "#") {
+			deny = append(deny, s)
+		}
+	}
+	return deny
+}
+
+func asnDenied(host string, deny []string) bool {
+	for _, d := range deny {
+		if host == d || strings.HasSuffix(host, "."+d) {
+			return true
+		}
+	}
+	return false
 }

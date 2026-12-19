@@ -64,6 +64,8 @@ func readPrefixes(path string)([]prefix,error){
  if e:=s.Err();e!=nil{return nil,e};if len(out)==0{return nil,errors.New("empty core prefix list")};return out,nil
 }
 type Hop struct {
+ rawLocation string
+ locationInvalid bool
  URL string `json:"url"`
  IPv4 []string `json:"ipv4"`
  IPv6 []string `json:"ipv6"`
@@ -205,6 +207,7 @@ func (e engine) hop(ctx context.Context,u *url.URL) (h Hop) {
  }
  if err!=nil{h.Error=classifyError("http",err);return}
  defer resp.Body.Close();h.Status=resp.StatusCode;h.Protocol=resp.Proto;h.Headers=map[string]string{}
+ locs:=resp.Header.Values("Location");if len(locs)>1 || (len(locs)==1 && len(locs[0])>2048){h.locationInvalid=true}else if len(locs)==1{h.rawLocation=locs[0]}
  for k,v:=range resp.Header{key:=strings.ToLower(k);switch{
  case key=="server"||key=="location"||key=="cf-ray"||key=="cf-mitigated"||key=="content-type"||key=="content-encoding"||key=="www-authenticate"||key=="grpc-status"||strings.HasPrefix(key,"x-qrator-")||strings.HasPrefix(key,"x-ddos-guard")||strings.HasPrefix(key,"x-stormwall"):
   val:=strings.Join(v,", ");if len(val)>2048{val=val[:2048]};h.Headers[key]=val
@@ -298,7 +301,8 @@ func (e engine) probeHTTPS(ctx context.Context,host string)Result{
   if seen[r.FinalURL]{r.Error="redirect_loop";return r};seen[r.FinalURL]=true
   h:=e.hop(ctx,u);r.Hops=append(r.Hops,h)
   if h.Error!=""{r.Error=h.Error;return r}
-  loc:=h.Headers["location"]
+  if h.Status>=300 && h.Status<400 && h.locationInvalid{r.Error="redirect_invalid";return r}
+  loc:=h.rawLocation
   if h.Status<300||h.Status>=400||loc==""{return r}
   next,err:=u.Parse(loc)
   if err!=nil{r.Error="redirect_invalid";return r}

@@ -141,7 +141,7 @@ func vpnLogicalStateValidate(q map[string]any) error {
 			if !vpnStateDecimal.MatchString(value) || strings.Trim(value, "0") == "" {
 				return fmt.Errorf("invalid quarantine row: %s", host)
 			}
-			unique[fmt.Sprintf("%T:%v", rawASN, rawASN)] = true
+			unique[strings.TrimLeft(value, "0")] = true
 		}
 		if len(unique) < 2 {
 			return fmt.Errorf("invalid quarantine row: %s", host)

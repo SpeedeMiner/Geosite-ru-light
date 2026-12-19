@@ -195,3 +195,24 @@ func TestRegistrationRegistryReview(t *testing.T) {
 		t.Fatalf("review %v calls %v counters %v", out, *calls, r.counts)
 	}
 }
+
+func TestWhoisServerTransientFailureNotCached(t *testing.T) {
+	r, _, _ := registrationFixture(t, "no_answer", "", nil, nil, "")
+	calls := 0
+	r.whois = func(ctx context.Context, server, name string, c registrationCounts) (any, error) {
+		calls++
+		if calls == 1 {
+			return nil, fmt.Errorf("temporary failure")
+		}
+		return "whois: whois.verisign-grs.com\n", nil
+	}
+	if s, err := r.whoisServer(context.Background(), "com"); err == nil || s != "" {
+		t.Fatalf("first lookup: %q %v", s, err)
+	}
+	if _, ok := r.whoisServers["com"]; ok {
+		t.Fatal("cached error")
+	}
+	if s, err := r.whoisServer(context.Background(), "com"); err != nil || s != "whois.verisign-grs.com" || calls != 2 {
+		t.Fatalf("retry: %q %v calls=%d", s, err, calls)
+	}
+}

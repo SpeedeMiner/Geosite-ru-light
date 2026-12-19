@@ -669,13 +669,7 @@ func main() {
 	}
 	if len(os.Args) == 5 {
 		if err := verifyReviewedAdditions(os.Args[4], addedRU, now["RU"]); err != nil {
-			var pending *pendingRUReview
-			if errors.As(err, &pending) {
-				fmt.Fprintf(os.Stderr, "PENDING_RU_REVIEW: %v\n", pending)
-				os.Exit(3)
-			}
-			fmt.Fprintln(os.Stderr, "ERROR:", err)
-			os.Exit(1)
+			handleReviewedAdditionsError(err)
 		}
 	}
 	if len(os.Args) == 8 {
@@ -683,7 +677,17 @@ func main() {
 			panic(err)
 		}
 		if err := verifyReviewedAdditions(os.Args[7], addedRU, now["RU"]); err != nil {
-			panic(err)
+			handleReviewedAdditionsError(err)
 		}
 	}
+}
+
+func handleReviewedAdditionsError(err error) {
+	var pending *pendingRUReview
+	if errors.As(err, &pending) {
+		fmt.Fprintf(os.Stderr, "PENDING_RU_REVIEW: %v\n", pending)
+		os.Exit(3)
+	}
+	fmt.Fprintln(os.Stderr, "ERROR:", err)
+	os.Exit(1)
 }

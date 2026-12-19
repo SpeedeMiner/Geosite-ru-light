@@ -33,7 +33,8 @@ func researchQueue(report, output string) error {
 			return fmt.Errorf("%s:%d: invalid domain", report, i+1)
 		}
 		// Python policy normalizes a trailing dot before checking exclusions.
-		if compactDiscoveryTarget(host) || excludedDiscoveryPolicy(strings.TrimRight(host, ".")) || cells[1] == "already_covered_RU" || cells[2] != "unreviewed" {
+		trimmed := strings.TrimRight(host, ".")
+		if compactDiscoveryTarget(trimmed) || excludedDiscoveryPolicy(trimmed) || cells[1] == "already_covered_RU" || cells[2] != "unreviewed" {
 			continue
 		}
 		priority := "P2"

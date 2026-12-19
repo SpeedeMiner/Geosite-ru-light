@@ -232,15 +232,14 @@ func (r *registrationRegistry) whoisServer(ctx context.Context, tld string) (str
 		return "", e
 	}
 	reply, e := r.queryWHOIS(ctx, "whois.iana.org", tld)
+	if e != nil {
+		return "", e
+	}
 	s := ""
-	if e == nil {
-		if m := registrationWHOISReferral.FindStringSubmatch(reply); m != nil {
-			s = strings.ToLower(m[1])
-		}
+	if m := registrationWHOISReferral.FindStringSubmatch(reply); m != nil {
+		s = strings.ToLower(m[1])
 	}
-	if ctx.Err() == nil {
-		r.whoisServers[tld] = s
-	}
+	r.whoisServers[tld] = s
 	return s, nil
 }
 func registrationWHOISVerdict(root, server, reply string) registrationRow {
