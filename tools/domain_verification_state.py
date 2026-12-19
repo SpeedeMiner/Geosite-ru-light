@@ -7,20 +7,17 @@ import json
 import re
 import time
 from pathlib import Path
-from weekly_vpn_plan import valid_host, compacted, RUN_TARGET_CAP
-from weekly_vpn_classify import SUCCESS, FAILURE, PROHIBITED, DEGRADED
-from weekly_run import weekly_report, ANCHOR
+from weekly_vpn_classify import PROHIBITED
 from parking_lifecycle import parking_patches, validate_parking, valid_scope, parking_scope_hosts
 from weekly_vpn_evidence_contract import VERSION as EVIDENCE_VERSION, omitted_targets
 from weekly_vpn_scheduler import (first_observation, history_request, history_batch,
                                   registration_schedule, validate_logical_state)
-from parking_recovery import COHORT as RECOVERY_COHORT, RECOVERY_CAP, validate_state as validate_recovery, record as record_recovery
-from parking_monitor import COHORT as MONITOR_COHORT,CAP as MONITOR_CAP,archive_monitor_generation
+from parking_recovery import COHORT as RECOVERY_COHORT, validate_state as validate_recovery, record as record_recovery
+from parking_monitor import COHORT as MONITOR_COHORT,archive_monitor_generation
 
 SOURCE={"weekly_unknown":"unknown_rotation","weekly_delta":"external_candidate",
         "weekly_hold":"external_candidate","corporate_audit":"corporate_audit",MONITOR_COHORT:MONITOR_COHORT}
 STATES={"active","quarantined","ready_for_promotion","ready_for_unregistered_exclusion","promoted","excluded","evicted","parking_quarantine","ready_for_parked_exclusion"}
-VERDICTS=SUCCESS|FAILURE|PROHIBITED|{DEGRADED,"INFRASTRUCTURE","UNREGISTERED"}
 
 ALLOWED_DIRECT_REASONS={"corporate_san_or_seed","trusted_external_ru_feed","direct_traffic_candidate","ru_asn_ip"}
 SHA=re.compile(r"[0-9a-f]{64}")
@@ -186,14 +183,6 @@ def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,cloc
     validate(state)
     missing=omitted_targets(report)
     missing_hosts={r['host'] for r in missing}
-    if missing and (not report.get('cycle_key') or any(r['cohort'] not in set(SOURCE)|{RECOVERY_COHORT} for r in missing)):
-        raise ValueError('invalid omitted daily targets')
-    if (report.get("schema_version")!=2 or not weekly_report(report)
-            or report.get("errors") or report.get("skipped")
-            or type(report.get("targets")) is not int
-            or report.get("utls_complete")!=(report["targets"]-len(missing))
-            or not re.fullmatch(r"[0-9]+",str(report.get("source_run","")))):
-        raise ValueError("incomplete or non-scheduled uTLS evidence")
     daily=bool(report.get("cycle_key"))
     if not daily and any(r.get("cycle_key") for r in state["domains"].values()):
         raise ValueError("legacy report cannot update daily state")
@@ -202,8 +191,6 @@ def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,cloc
         raise ValueError("week key must be Monday")
     run=str(report["source_run"])
     rows=report["rows"]
-    if len(rows)+len(missing)!=report["targets"] or len({r["host"] for r in rows})!=len(rows):
-        raise ValueError("report partition mismatch")
     out=json.loads(json.dumps(state))
     from weekly_vpn_scheduler import begin_state
     begin_state(out, report, missing, daily=daily)
@@ -215,10 +202,6 @@ def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,cloc
     assembly_jobs=[]
     registration_candidates=[]
     credited=False
-    if sum(r.get("cohort")==RECOVERY_COHORT for r in rows+missing)>RECOVERY_CAP:
-        raise ValueError("recovery target cap exceeded")
-    if sum(r.get("cohort")==MONITOR_COHORT for r in rows+missing)>MONITOR_CAP:
-        raise ValueError("published monitor target cap exceeded")
     if any(r.get("cohort") in {RECOVERY_COHORT,MONITOR_COHORT} for r in rows):
         if retirement_registry is None:
             raise ValueError("recovery requires checked-in registry")
@@ -231,89 +214,55 @@ def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,cloc
         changed.extend(reclassify_legacy_batch(((h,r) for h,r in out["domains"].items()
                                                if h not in missing_hosts and h not in pending),
                                               seeds=seeds,traffic=traffic))
-    # Batch the temporal credit decisions before applying individual rows.
-    # The monitor's terminal history is reset only after the archive checks below.
+    # Admit the report and compute credit in one native pass. Registry-backed
+    # recovery and terminal archive transitions still require their own proofs.
     from discovery_cursor_artifact import native
-    credit_requests=[]
     def credit_projection(row):
         if not row:
             return None
         keys=("cycle_key","last_week_key","source","rule_type","published_rule","last_run_id",
-              "early_rehearsal","consecutive_success_cycles","consecutive_failure_cycles")
+              "early_rehearsal","consecutive_success_cycles","consecutive_failure_cycles","quarantine_status")
         result={k:row[k] for k in keys if k in row}
         if row.get("last_checked_at"):
             result["last_checked_at"]=utc_time(row["last_checked_at"]).isoformat()
         if row.get("previous_daily_cycle"):
             result["previous_daily_cycle"]=credit_projection(row["previous_daily_cycle"])
         return result
-    for r in rows:
-        values=set(r.get("asn_verdicts",{}).values())
-        if r.get("cohort")==RECOVERY_COHORT or DEGRADED in values:
-            continue
+    report_keys=("schema_version","event","full_weekly_run","errors","skipped","targets",
+                 "utls_complete","source_run","cycle_key","week_key","evidence_contract","plan_sha256")
+    row_keys=("host","cohort","rule_type","asn_verdicts","utls_complete","last_checked_at",
+              "published_rule","contradictory")
+    admission=dict(report={k:report[k] for k in report_keys if k in report},
+                   rows=[{k:r[k] for k in row_keys if k in r} for r in rows],
+                   missing=missing,has_daily=daily,
+                   prior={r["host"]:credit_projection(out["domains"].get(r["host"])) for r in rows})
+    admitted=json.loads(native("vpn-effective-plan","state-admit",
+                               raw=json.dumps(admission,allow_nan=False).encode()))
+    if (not isinstance(admitted,list) or len(admitted)!=len(rows)
+            or any(not isinstance(a,dict) or a.get("action") not in
+                   ("observe","archive_observe","skip","recover") for a in admitted)):
+        raise ValueError("invalid VPN State admission result")
+    for r,admission in zip(rows,admitted):
         host=r["host"]
-        prior=out["domains"].get(host)
-        published_rule=SOURCE.get(r.get("cohort"))=="unknown_rotation" or r.get("published_rule") is True
-        if r.get("cohort")==MONITOR_COHORT and prior and prior.get("quarantine_status") in ("excluded","promoted"):
-            prior=None
-        elif prior and (prior.get("quarantine_status") in ("promoted","excluded")
-                        or (prior.get("quarantine_status")=="evicted" and not published_rule)):
-            continue
-        checked=utc_time(r["last_checked_at"]) if daily else datetime.fromisoformat(r["last_checked_at"].replace("Z","+00:00"))
-        if checked.tzinfo is None:
-            raise ValueError("timezone required")
-        credit_requests.append(dict(host=host,source=SOURCE.get(r.get("cohort")),rule=r.get("rule_type"),
-            published=SOURCE.get(r.get("cohort"))=="unknown_rotation" or r.get("published_rule") is True,
-            checked=checked.isoformat(),day=week.isoformat(),run=run,daily=daily,
-            scheduled=report.get("event")=="schedule",
-            early_allowed=report.get("event")=="workflow_dispatch" and report.get("full_weekly_run") is True,
-            prior=credit_projection(prior),values=sorted(values),contradictory=r.get("contradictory") is True))
-    credits={}
-    for i in range(0,len(credit_requests),512):
-        batch=credit_requests[i:i+512]
-        result=json.loads(native("vpn-effective-plan","state-credit",raw=json.dumps(batch,allow_nan=False).encode()))
-        fields={"skip","same_day","continuous","early","good","bad","status","verdict"}
-        if not isinstance(result,list) or len(result)!=len(batch) or any(not isinstance(x,dict) or set(x)!=fields for x in result):
-            raise ValueError("invalid VPN credit result")
-        credits.update((r["host"],x) for r,x in zip(batch,result))
-    for r in rows:
-        host=r["host"]
-        if r.get("cohort")==RECOVERY_COHORT:
+        if admission["action"]=="recover":
             if record_recovery(out,retirement_registry,report,r,seeds=seeds,traffic=traffic):
                 pending.pop(host,None)
                 changed.append(host)
             continue
-        verdicts=r.get("asn_verdicts",{})
-        values=set(verdicts.values())
-        asns=sorted(str(a) for a in verdicts)
-        if (not valid_host(host) or compacted(host) or r.get("cohort") not in SOURCE
-                or r.get("rule_type") not in ("full","domain") or r.get("utls_complete") is not True
-                or len(asns)<2 or len(set(asns))<2 or any(not a.isdecimal() or int(a)<=0 for a in asns)
-                or not values<=VERDICTS):
-            raise ValueError("invalid quarantine evidence: "+host)
-        if DEGRADED in values:
-            continue  # no credit, no reset, no registry check for this row
+        if admission["action"]=="skip":
+            continue
+        values=set(r.get("asn_verdicts",{}).values())
+        asns=admission["asns"] or []
         checked=utc_time(r["last_checked_at"])
         prior=out["domains"].get(host)
         origin=prior
-        source=SOURCE[r["cohort"]]
-        is_published=source=="unknown_rotation" or r.get("published_rule") is True
-        if source==MONITOR_COHORT:
-            if (not daily or report.get("event")!="schedule" or report.get("evidence_contract")!=EVIDENCE_VERSION
-                    or not SHA.fullmatch(str(report.get("plan_sha256",""))) or r.get("published_rule") is not True
-                    or r.get("rule_type")!="full" or checked.date()!=week):
-                raise ValueError("invalid published parking monitor evidence")
-            if prior and prior.get("quarantine_status") in ("excluded","promoted"):
-                if not archive_monitor_generation(out,host,retirement_registry,week.isoformat()):
-                    raise ValueError("monitor cannot reopen incomplete terminal generation")
-                prior=None
-            elif prior and prior.get("source")!=MONITOR_COHORT:
-                raise ValueError("monitor cannot overwrite other evidence history")
-        if prior and (prior["quarantine_status"] in ("promoted","excluded")
-                      or (prior["quarantine_status"]=="evicted" and not is_published)):
-            continue
-        decision=credits[host]
-        if decision["skip"]:
-            continue
+        source=admission["source"]
+        is_published=admission["published"]
+        if admission["action"]=="archive_observe":
+            if not archive_monitor_generation(out,host,retirement_registry,week.isoformat()):
+                raise ValueError("monitor cannot reopen incomplete terminal generation")
+            prior=None
+        decision=admission["credit"]
         early=decision["early"]
         continuous=decision["continuous"]
         good,bad=decision["good"],decision["bad"]

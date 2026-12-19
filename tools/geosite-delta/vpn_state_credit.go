@@ -1,11 +1,7 @@
 package main
 
 import (
-	"bytes"
-	"encoding/json"
 	"fmt"
-	"io"
-	"os"
 	"time"
 )
 
@@ -175,21 +171,4 @@ func decideCredit(r creditRequest) (creditResult, error) {
 		out.Status = "quarantined"
 	}
 	return out, nil
-}
-
-func creditCommand(raw []byte) error {
-	var requests []creditRequest
-	d := json.NewDecoder(bytes.NewReader(raw))
-	if err := d.Decode(&requests); err != nil || d.Decode(new(any)) != io.EOF || len(requests) > 512 {
-		return fmt.Errorf("invalid credit batch")
-	}
-	results := make([]creditResult, 0, len(requests))
-	for _, r := range requests {
-		result, err := decideCredit(r)
-		if err != nil {
-			return fmt.Errorf("%s: %w", r.Host, err)
-		}
-		results = append(results, result)
-	}
-	return json.NewEncoder(os.Stdout).Encode(results)
 }

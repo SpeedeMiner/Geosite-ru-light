@@ -453,6 +453,11 @@ func vpnEffectiveCommand(args []string) error {
 			return fmt.Errorf("invalid VPN assembly arguments")
 		}
 		return vpnAssemblyCommand(raw)
+	case "state-admit":
+		if len(args) != 1 {
+			return fmt.Errorf("invalid VPN State admission arguments")
+		}
+		return vpnStateAdmitCommand(raw)
 	case "state-legacy":
 		if len(args) != 1 {
 			return fmt.Errorf("invalid legacy update arguments")
@@ -468,11 +473,6 @@ func vpnEffectiveCommand(args []string) error {
 			return fmt.Errorf("invalid parking update arguments")
 		}
 		return vpnParkingUpdateCommand(raw)
-	case "state-credit":
-		if len(args) != 1 {
-			return fmt.Errorf("invalid VPN credit arguments")
-		}
-		return creditCommand(raw)
 	case "state-begin":
 		if len(args) != 1 {
 			return fmt.Errorf("invalid VPN State begin arguments")

@@ -2,14 +2,14 @@
 
 ## Current state / resume from
 
-- PR [#148](https://github.com/SpeedeMiner/Geosite-ru-light/pull/148), Draft. Main at `d8da6c22796e7753ae0d1c77dcda6c53f8b8d47d`. This entry covers the next S10.6 functional group. Source HEAD `0ca98180c6237f3916825d00a87ef9140c9aba66`. The resulting commit and its exact-HEAD CI are recorded in the PR conversation.
-- Resume by checking the PR HEAD and the final CI results in that conversation. S10.6 remains open. Remaining work includes the report admission and complete State transition orchestration, then pinned VPN transport and S10 parity/cleanup. Preserve independent evidence validation and the protected publication path.
+- PR [#148](https://github.com/SpeedeMiner/Geosite-ru-light/pull/148), Draft. Main at `d8da6c22796e7753ae0d1c77dcda6c53f8b8d47d`. This group starts from `74497b648730952574b869e848438272d2a7c0d2`, with five successful PR workflows. The resulting commit and its exact-HEAD CI are recorded in the PR conversation.
+- S10.6 remains open. Go admits scheduled reports, validates observations and computes credit. Python retains registry-backed transitions, network callbacks and independent validation. Continue remaining transition orchestration, pinned VPN transport and S10 parity/cleanup.
 
 ## F-ID register
 
 | Task | Risk | State | Evidence / next step |
 |---|---|---|---|
-| S10.6 (plan task ID; no separate F-ID assigned) | R2 | Partial | Native State row/receipt assembly, promotion eligibility, registration scheduling hints, monitor archive and recovery binding. Check exact-HEAD CI and continue the remaining transition orchestration. |
+| S10.6 (plan task ID; no separate F-ID assigned) | R2 | Partial | Native State report admission, credit, row/receipt assembly, promotion eligibility, registration scheduling hints, monitor archive and recovery binding. Check exact-HEAD CI and continue the remaining transition orchestration. |
 | S10 | R2 | Open | Full pinned-input parity, State/recovery replay and cleanup remain. Live CT acceptance S08.2 remains separate. |
 
 ## 2026-12-18 UTC — S10.6 / R2
