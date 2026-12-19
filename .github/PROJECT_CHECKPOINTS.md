@@ -2,8 +2,8 @@
 
 ## Current state / resume from
 
-- PR [#148](https://github.com/SpeedeMiner/Geosite-ru-light/pull/148), Draft. Main `d8da6c22796e7753ae0d1c77dcda6c53f8b8d47d`. Source HEAD `d3774f03006a6c8575a12aaae5b58bb41c1ee093` passed 5/5 PR workflows.
-- S10.12 consolidates State Git authority and isolated promotion target commits in Go. Final CI for this change is recorded in the PR. Resume S10 final parity and cleanup; S08.2 requires eligible main runs after separately authorized merge.
+- Main `c645220b7a5bf9b79de592561cb4e95693e501a0`. [PR #148](https://github.com/SpeedeMiner/Geosite-ru-light/pull/148) merged. S10.12 source `44f76509ce67280824a74e46f13b4087519925ea` passed 5/5 PR workflows. Main Build passed.
+- [PR #149](https://github.com/SpeedeMiner/Geosite-ru-light/pull/149) contains the seven Go fixes. Corrected the integration test expectations after the first Build failed. Verify CI on the updated head before integration. S08.2 remains open for its main-only trusted cursor gate.
 
 ## F-ID register
 
@@ -13,7 +13,7 @@
 | S10.9 (plan task ID) | R2 | Accepted | Exact HEAD 5fa420c passed 5/5 PR workflows. |
 | S10.10 (plan task ID) | R2 | Accepted | Exact HEAD ebad081 passed 5/5 PR workflows. |
 | S10.11 (plan task ID) | R2 | Accepted | Exact HEAD d3774f0 passed 5/5 PR workflows. |
-| S10.12 (plan task ID) | R2 | Local checks passed | Based on d3774f0; exact new HEAD CI recorded in PR. |
+| S10.12 (plan task ID) | R2 | Accepted | Source 44f7650 passed 5/5 PR workflows; merged as c645220. |
 | S10 | R2 | Open | Final parity, remaining authority and Git/CAS orchestration, pinned callback cleanup. |
 
 ## 2026-12-19 UTC — S10.12 / R2
@@ -87,3 +87,13 @@ GitHub reports the following merges on 2026-12-15. CI below refers to the merge 
 | [#141](https://github.com/SpeedeMiner/Geosite-ru-light/pull/141) | `99db9ecfd291ebe98d37b5b7c94e89c67ae0ef48` | [SUCCESS](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/49536825874) |
 | [#140](https://github.com/SpeedeMiner/Geosite-ru-light/pull/140) | `192d23b54f1272fd702364a70bf946821f001186` | SUCCESS |
 | [#139](https://github.com/SpeedeMiner/Geosite-ru-light/pull/139) | `58066a48450ffb0766fea939209fae61699c97cd` | SUCCESS |
+
+## 2026-12-19 UTC — Go audit fixes / R2
+
+- F-ID not assigned. Base and checked repository HEAD `c645220b7a5bf9b79de592561cb4e95693e501a0`; fixes remain uncommitted. [PR #148](https://github.com/SpeedeMiner/Geosite-ru-light/pull/148) merged at this base. Source `44f76509ce67280824a74e46f13b4087519925ea` passed [Build](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/50478661284), [Parking](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/50478661255), [Registry](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/50478661261), [Source Lock](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/50478661379), [Publication Guard](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/50478661279). [Main Build](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/50479691374) succeeded.
+- Fixed receipt count types, compact-root normalization, WHOIS retry, ASN denylist normalization, distinct ASN validation, reviewed-addition exit codes and redirect Location validation. Added focused tests. IPv4/IPv6 routing and coverage unchanged.
+- Native Windows vet/tests cannot compile Linux syscall references. Linux cross-target vet and test builds passed for both modules. Focused Windows race tests and vet passed with a temporary syscall overlay; full Windows overlay suite failed on platform/Git fixtures. uTLS focused tests passed with a temporary Windows socket overlay. No new CI or publication. Next run full Linux tests on the changes.
+## 2026-12-19 UTC — PR #149 CI correction / R2
+
+- F-ID not assigned. Base `c645220b7a5bf9b79de592561cb4e95693e501a0`; verified failing HEAD `18d897aa1767d64371362a0321ecbb7741e481ff`. [Build](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/50482823379) failed in TestParkingJournalFaultRetireAndRestoreWithAtomicFailureAndDeliveryRetry because the test expected int counters. Updated both assertions to json.Number.
+- Linux cross-target vet and test compilation passed. Updated HEAD requires its own CI. IPv4/IPv6 coverage unchanged. Next verify Build and remaining PR workflows. No merge or publication.

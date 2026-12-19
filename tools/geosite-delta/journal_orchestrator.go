@@ -17,6 +17,7 @@ import (
 	"reflect"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -308,11 +309,7 @@ func (o *journalOrchestrator) reconcileReceipts(baseMain string, state map[strin
 		return u, nil
 	}
 	if um, ok := obj["usage"].(map[string]map[string]int); ok {
-		out := make(map[string]any, len(um))
-		for k, v := range um {
-			out[k] = map[string]any{"promotions": v["promotions"], "exclusions": v["exclusions"]}
-		}
-		return out, nil
+		return journalUsageNumbers(um), nil
 	}
 	return nil, fmt.Errorf("invalid receipt history usage")
 }
@@ -2311,6 +2308,14 @@ func journalCollectCyclePublicIPs(cycles []any) []any {
 	out := make([]any, 0, len(seen))
 	for ip := range seen {
 		out = append(out, ip)
+	}
+	return out
+}
+
+func journalUsageNumbers(usage map[string]map[string]int) map[string]any {
+	out := make(map[string]any, len(usage))
+	for k, v := range usage {
+		out[k] = map[string]any{"promotions": json.Number(strconv.Itoa(v["promotions"])), "exclusions": json.Number(strconv.Itoa(v["exclusions"]))}
 	}
 	return out
 }

@@ -99,3 +99,10 @@ func TestASNDiscoveryLongestPrefixAndCanonicalHost(t *testing.T) {
 		t.Fatal("invalid canonical/public target guard")
 	}
 }
+
+func TestASNDenylistCanonicalHost(t *testing.T) {
+	deny := asnDenylist(" EXAMPLE.COM. \n# comment\n")
+	if !asnDenied(asnHost("api.example.com"), deny) || !asnDenied(asnHost("example.com"), deny) || asnDenied("notexample.com", deny) {
+		t.Fatalf("unexpected denylist matching: %v", deny)
+	}
+}

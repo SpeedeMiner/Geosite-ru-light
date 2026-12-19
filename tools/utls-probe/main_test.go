@@ -14,6 +14,7 @@ import (
  "net/http/httptest"
  "net/netip"
  "testing"
+ "strings"
  "syscall"
  "time"
 )
@@ -110,4 +111,23 @@ func TestFixedCanaryScope(t *testing.T) {
   if canaryHosts[h]{t.Fatal("unexpected control",h)}
  }
  if !canaryAliases["www.lenta.ru"]||!canaryAliases["nalog.gov.ru"]||canaryAliases["evil.ru"]{t.Fatal("alias scope")}
+}
+
+func TestRedirectInvalidLocationHeaders(t *testing.T) {
+ for _, tc := range []struct{name string; locations []string}{
+  {"oversized", []string{"/" + strings.Repeat("a", 2048)}},
+  {"multiple", []string{"/first", "/second"}},
+ } {
+  t.Run(tc.name, func(t *testing.T) {
+   e := localEngine(t, true, func(w http.ResponseWriter, r *http.Request) {
+    for _, loc := range tc.locations { w.Header().Add("Location", loc) }
+    w.WriteHeader(http.StatusFound)
+   })
+   ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+   defer cancel()
+   result := e.probeHTTPS(ctx, "example.com")
+   if result.Error != "redirect_invalid" || len(result.Hops) != 1 { t.Fatalf("%+v", result) }
+   if len(result.Hops[0].Headers["location"]) > 2048 { t.Fatal("unbounded diagnostic") }
+  })
+ }
 }
