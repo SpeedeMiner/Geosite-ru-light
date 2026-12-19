@@ -353,7 +353,7 @@ func TestParkingJournalFaultRetireAndRestoreWithAtomicFailureAndDeliveryRetry(t 
 	if err != nil {
 		t.Fatalf("reconcileReceipts 1: %v", err)
 	}
-	if usage1["2026-12-19"].(map[string]any)["exclusions"] != 1 {
+	if usage1["2026-12-19"].(map[string]any)["exclusions"] != json.Number("1") {
 		t.Fatalf("unexpected usage1: %v", usage1)
 	}
 	finishDelivery(tx, commit, metadata)
@@ -450,7 +450,7 @@ func TestParkingJournalFaultRetireAndRestoreWithAtomicFailureAndDeliveryRetry(t 
 	if err != nil {
 		t.Fatalf("reconcileReceipts 2: %v", err)
 	}
-	if usage2["2026-12-19"].(map[string]any)["exclusions"] != 1 || usage2["2027-01-03"].(map[string]any)["promotions"] != 1 {
+	if usage2["2026-12-19"].(map[string]any)["exclusions"] != json.Number("1") || usage2["2027-01-03"].(map[string]any)["promotions"] != json.Number("1") {
 		t.Fatalf("unexpected usage2: %v", usage2)
 	}
 	finalRegRaw, err := f.orch.blob(f.record["target_main"].(string), "data/retired-domains.json")
