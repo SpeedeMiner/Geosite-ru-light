@@ -24,6 +24,7 @@ func TestParkingFingerprints(t *testing.T) {
 		{"<p>Срок&nbsp;регистрации домена истёк</p>", "", []string{"expired_ru"}},
 		{"сервис завершил свою работу", "", []string{"shutdown_ru"}},
 		{"<b>this domain</b> is parked", "", []string{"parked_en"}},
+		{"<template><noscript>hidden</template></noscript>this domain is parked", "", []string{"parked_en"}},
 		{"", "Welcome to nginx", []string{"default_hosting"}},
 		{"xthis domain is parked", "", nil},
 	} {

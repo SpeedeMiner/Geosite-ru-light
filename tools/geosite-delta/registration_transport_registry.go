@@ -355,7 +355,9 @@ func (r *registrationRegistry) run(ctx context.Context, mode string, req registr
 	services := r.bootstrap
 	if mode == "batch" && len(req.Targets) > 0 {
 		s, e := r.bootstrap(ctx)
-		services = func(context.Context) (map[string][]string, error) { return s, e }
+		if e == nil {
+			services = func(context.Context) (map[string][]string, error) { return s, nil }
+		}
 	}
 	duration := time.Duration(req.DomainTimeout * float64(time.Second))
 	for _, root := range order {

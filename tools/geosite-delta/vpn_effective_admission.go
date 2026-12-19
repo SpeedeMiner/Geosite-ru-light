@@ -408,6 +408,10 @@ func vpnAdmitEffective(r vpnAdmissionRequest) (vpnAdmissionResult, error) {
 		if row["cohort"] == "weekly_unknown" {
 			continue
 		}
+		if row != nil && (row["cohort"] == "weekly_delta" || row["cohort"] == "weekly_hold") {
+			row["research"] = m
+			continue
+		}
 		if !vpnAdmissionTruthy(m["reasons"]) && row != nil {
 			row["research"] = m
 			continue

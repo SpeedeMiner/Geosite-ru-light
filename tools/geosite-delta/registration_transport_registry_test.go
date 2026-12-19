@@ -216,3 +216,28 @@ func TestWhoisServerTransientFailureNotCached(t *testing.T) {
 		t.Fatalf("retry: %q %v calls=%d", s, err, calls)
 	}
 }
+
+func TestRegistrationBatchRetriesFailedBootstrap(t *testing.T) {
+	r, _, _ := registrationFixture(t, "absent", registrationTestServices, []int{404, 404}, []string{`{"errorCode":404}`, `{"errorCode":404}`}, "")
+	https := r.https
+	attempts := 0
+	r.https = func(ctx context.Context, raw string, limit int64, counts registrationCounts) (any, error) {
+		if raw == "https://data.iana.org/rdap/dns.json" {
+			attempts++
+			if attempts <= 2 {
+				return nil, fmt.Errorf("temporary bootstrap failure")
+			}
+		}
+		return https(ctx, raw, limit, counts)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	req := registrationRequest{DomainTimeout: 10, Targets: []registrationTarget{
+		{"first.com", "first.com"}, {"second.com", "second.com"}, {"third.com", "third.com"},
+	}}
+	out := r.run(ctx, "batch", req)
+	if attempts != 3 || out["first.com"]["status"] != "inconclusive" ||
+		out["second.com"]["status"] != "unregistered" || out["third.com"]["status"] != "unregistered" {
+		t.Fatalf("bootstrap attempts=%d results=%v", attempts, out)
+	}
+}
