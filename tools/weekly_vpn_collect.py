@@ -114,8 +114,7 @@ def collect(plan, results, *, require_current=False, strict_all_shards=False):
                     raise ValueError("batch TSV differs from effective manifest")
             batch_binding = None
         names = [r["host"] for r in batch_rows]
-        exits = {}
-        canaries = {}
+        candidates = []
         error_start = len(errors)
         batch = set(names)
         if len(names) != len(batch) or partition & batch:
@@ -180,18 +179,6 @@ def collect(plan, results, *, require_current=False, strict_all_shards=False):
                             or any(r.get(k) != manifest.get(k) for k in ("source_run","source_sha","source_attempt"))
                             or r.get("url") != expected[host]["url"] or r.get("type") != expected[host]["type"]):
                             raise ValueError("unverified/off-plan observation")
-                    if strict:
-                        if exit_asn in exits and exits[exit_asn] != address:
-                            raise ValueError("ASN maps to different exit IPs within batch")
-                        if any(a != exit_asn and ip == address for a, ip in exits.items()):
-                            raise ValueError("exit IP shared by distinct ASNs")
-                        if exit_asn not in exits and len(exits) >= 2:
-                            raise ValueError("more than two exits in batch")
-                        digest = r.get("exit_receipt_sha256")
-                        if exit_asn in canaries and canaries[exit_asn] != digest:
-                            raise ValueError("inconsistent canary receipt within exit")
-                    if asn in evidence[host]:
-                        raise ValueError("duplicate host/ASN observation")
                     if r.get("engine") == "utls-chrome":
                         if manifest.get("canary_required") and not strict:
                             from weekly_vpn_canary import valid_receipt
@@ -223,26 +210,34 @@ def collect(plan, results, *, require_current=False, strict_all_shards=False):
                                 or r.get("tls_verify_result") != (0 if last.get("tls_verified") is True else None)
                                 or r.get("state") != ("available" if verdict == "ALIVE_RU" else verdict)):
                             raise ValueError("derived evidence fields mismatch")
-                        exits[exit_asn] = address
-                        canaries[exit_asn] = digest
-                    evidence[host][asn] = r
+                    candidates.append((host, asn, r))
                 except (KeyError, ValueError, TypeError, AttributeError) as e:
                     errors.append(f"batch {i}: {e}")
-        if strict:
-            consistent = (set(canaries.values()) == set(receipts)
-                          and all(set(evidence[h]) == {str(a) for a in exits} for h in batch))
-            if (not strict_all_shards and len(errors)==error_start and
-                    len(exits)==1 and consistent):
-                incomplete_shards.append(dict(batch_index=i, targets=[
-                    dict(host=h, cohort=expected[h]["cohort"], type=expected[h]["type"]) for h in sorted(batch)]))
-                omitted.update(batch)
-                continue
-            if len(exits)!=2 or not consistent:
-                errors.append(f"batch {i}: incomplete or inconsistent exit pair")
-        if strict and len(errors) != error_start:
-            # Never credit a modern shard with any integrity error.
-            for host in batch:
-                evidence[host].clear()
+        # Individual records have passed the independent plan, receipt and
+        # classification checks. Reconcile identities across the entire shard.
+        from discovery_cursor_artifact import native
+        identities = [dict(host=h, asn=a, ip=r["vpn_exit_ip"] if strict else "",
+                           receipt=r.get("exit_receipt_sha256") or "" if strict else "")
+                      for h, a, r in candidates]
+        result = json.loads(native("vpn-evidence", "shard", raw=json.dumps(dict(
+            records=identities, hosts=sorted(batch), receipts=list(receipts),
+            strict=strict, strict_all=strict_all_shards,
+            had_errors=len(errors) != error_start), allow_nan=False).encode()))
+        accepted = result.get("accepted")
+        if (not isinstance(accepted, list) or any(type(n) is not int or not 0 <= n < len(candidates)
+                for n in accepted) or accepted != sorted(set(accepted))
+                or result.get("status") not in ("complete", "incomplete", "invalid")
+                or not isinstance(result.get("errors"), list)):
+            raise ValueError("invalid native VPN shard result")
+        errors.extend(f"batch {i}: {error}" for error in result["errors"])
+        if result["status"] == "incomplete":
+            incomplete_shards.append(dict(batch_index=i, targets=[
+                dict(host=h, cohort=expected[h]["cohort"], type=expected[h]["type"]) for h in sorted(batch)]))
+            omitted.update(batch)
+        else:
+            for index in accepted:
+                host, asn, record = candidates[index]
+                evidence[host][asn] = record
     if partition != set(expected):
         raise ValueError("batch partition mismatch")
     if strict and len(incomplete_shards)==manifest["batch_count"]:

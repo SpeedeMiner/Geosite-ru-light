@@ -514,6 +514,11 @@ func vpnEvidenceCommand(args []string) error {
 			return fmt.Errorf("usage: vpn-evidence collect REGISTRY")
 		}
 		return vpnCollectCommand(args[1])
+	case "shard":
+		if len(args) != 1 {
+			return fmt.Errorf("unexpected shard arguments")
+		}
+		return vpnShardCommand()
 	case "receipt-write", "receipt-read":
 		return vpnReceiptCommand(args)
 	case "parking":

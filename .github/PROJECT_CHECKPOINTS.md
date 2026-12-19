@@ -2,18 +2,25 @@
 
 ## Current state / resume from
 
-- PR [#148](https://github.com/SpeedeMiner/Geosite-ru-light/pull/148), Draft. Main `d8da6c22796e7753ae0d1c77dcda6c53f8b8d47d`. Source `cbfd2f10eb70b2dae6a09efd3f9db8d1d838cc8f` passed all five PR workflows. S10.9 implementation and its exact-HEAD CI are tracked in the PR.
-- S10.6–S10.8 migrate State transitions, VPN scheduling and the pinned tunnel boundary. S10.9 migrates runtime catalog, exit admission and completion decisions. Verify final format/State/recovery parity from the current CI results. Live CT S08.2 remains separate.
+- PR [#148](https://github.com/SpeedeMiner/Geosite-ru-light/pull/148), Draft. Main d8da6c22796e7753ae0d1c77dcda6c53f8b8d47d. Source HEAD 5fa420c1b8bbf5e37a56a2b45bf8a609aa37b782 passed all five PR workflows. S10.10 is included in this functional commit; exact-HEAD CI is recorded in the PR.
+- Resume by checking PR CI and final parity evidence. S08.2 live CT remains open. No merge or publication is authorized.
 
 ## F-ID register
 
 | Task | Risk | State | Evidence / next step |
 |---|---|---|---|
-| S10.6 (plan task ID) | R2 | Implemented | Native State transition; new HEAD CI recorded in PR. |
-| S10.7 (plan task ID) | R2 | Implemented | Native VPN scheduling and budget; new HEAD CI recorded in PR. |
-| S10.8 (plan task ID) | R2 | Implemented | Native profile, catalog, firewall and process lifecycle; current CI recorded in PR. |
-| S10.9 (plan task ID) | R2 | Implemented | Native runtime catalog selection, diagnostics, route, admission and completion; exact-HEAD CI recorded in PR. |
-| S10 | R2 | Open | Final parity and cleanup. Live CT S08.2 remains separate. |
+| S08.2 live CT (plan task ID) | R2 | Open | Two local cycles obtained some complete pages; ozon.ru timed out and trusted cross-cycle State restore remains unverified. |
+| S10.9 (plan task ID) | R2 | Accepted | Exact HEAD 5fa420c passed 5/5 PR workflows, including Build and read-only CAS. |
+| S10.10 (plan task ID) | R2 | Implemented | Native shard reconciliation; exact-HEAD CI recorded in PR. |
+| S10 | R2 | Open | Confirm current CI and final parity; independent authority validation, Git/CAS and pinned callbacks remain. |
+
+## 2026-12-19 UTC - S10.10 / S08.2 / R2
+
+- Main d8da6c22796e7753ae0d1c77dcda6c53f8b8d47d, source HEAD 5fa420c1b8bbf5e37a56a2b45bf8a609aa37b782. Source CI [Build](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/50470521889), [Parking](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/50470521847), [Registry](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/50470521839), [Source Lock](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/50470521946), [Publication Guard](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/50470521848) all SUCCESS. Build confirmed 222 golden assertions and read-only CAS 37/37. Publication, recovery and live VPN measurement SKIPPED.
+- Go reconciles VPN shard exit identities, receipts, duplicate observations and complete/incomplete pairs. Python retains independent per-record evidence validation. Targeted Go tests/vet and 20 Python contract/aggregation tests passed with a temporary Windows syscall overlay. Linux build and test compilation passed. Full Windows Go suite failed on platform-specific symlink, syscall and Git fixtures; one legacy Python planner test also failed on Windows line endings. New exact-HEAD CI remains required.
+- Two bounded live CT cycles retained local cursors for successful responses; ozon.ru timed out in both. Trusted production State restoration remains unverified. IPv4/IPv6 routing and domain coverage unchanged. No main, State, release or production writes.
+
+## Previous checkpoint
 
 ## 2026-12-19 UTC — S10.9 / R2
 
