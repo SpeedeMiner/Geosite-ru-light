@@ -56,6 +56,24 @@ class MaintenanceWorkflowTests(unittest.TestCase):
         self.assertNotIn("git push",body)
         self.assertNotIn("gh pr merge",body)
 
+    def test_nonblocking_jobs_report_required_step_outcomes(self):
+        alert=job("schedule-alert")
+        for name, output, step in (
+            ("official-endpoints","collect_outcome","endpoint_upload"),
+            ("maintenance-dossier","dossier_outcome","dossier_upload"),
+            ("maintenance-draft","draft_outcome","publish_draft"),
+        ):
+            with self.subTest(job=name):
+                body=job(name)
+                self.assertIn(f"{output}: ${{{{ steps.{step}.outcome }}}}",body)
+                self.assertIn(f"id: {step}",body)
+                needs=re.search(r"^    needs: (.+)$",alert,re.M)[1]
+                self.assertIn(name,needs)
+                self.assertIn(f"needs.{name}.outputs.{output} != 'success'",alert)
+                self.assertIn(f"needs.{name}.result == 'success'",alert)
+        self.assertIn("needs.official-endpoints.outputs.collect_outcome == 'success'",job("weekly-vpn-plan"))
+        self.assertIn("needs.maintenance-dossier.outputs.dossier_outcome == 'success'",job("maintenance-draft"))
+
     def test_legacy_head_refs_replaced_by_opt_in_labels(self):
         self.assertNotRegex(WORKFLOW,r"github\.head_ref\s*==")
         self.assertNotIn("GITHUB_HEAD_REF",WORKFLOW)

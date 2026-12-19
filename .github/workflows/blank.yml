@@ -1058,6 +1058,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 8
     continue-on-error: ${{ github.event_name != 'pull_request' }}
+    outputs:
+      collect_outcome: ${{ steps.endpoint_upload.outcome }}
     permissions:
       contents: read
     steps:
@@ -1094,6 +1096,7 @@ jobs:
           printf '%s  %s\n' "$ROLLING_SHA" anchors/geosite-ru-released.dat | sha256sum -c --strict
           python3 tools/fetch_official_endpoints.py anchors/geosite-ru-released.dat .official-endpoint-cache/state.json official-endpoints.json --dat-decoder "$RUNNER_TEMP/geosite-delta"
       - name: Upload endpoint research (not authorization)
+        id: endpoint_upload
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: geosite-official-endpoints-${{ github.run_attempt }}
@@ -1147,7 +1150,7 @@ jobs:
           path: corporate
       - name: Download same-attempt official endpoint research (optional)
         id: official_input
-        if: needs.official-endpoints.result == 'success'
+        if: needs.official-endpoints.result == 'success' && needs.official-endpoints.outputs.collect_outcome == 'success'
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         continue-on-error: true
         with:
@@ -1183,7 +1186,7 @@ jobs:
   weekly-vpn-reserve:
     # Persist research and bind the exact plan before any production VPN shard.
     needs: [build, weekly-vpn-plan]
-    if: ${{ !cancelled() && needs.build.result == 'success' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && github.ref == 'refs/heads/main')) && github.ref == 'refs/heads/main' && needs.weekly-vpn-plan.result == 'success' && needs.build.outputs.vpn_research_enabled == 'true' }}
+    if: ${{ !cancelled() && needs.build.result == 'success' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && github.ref == 'refs/heads/main')) && github.ref == 'refs/heads/main' && needs.weekly-vpn-plan.result == 'success' && needs.weekly-vpn-plan.outputs.has_targets == 'true' && needs.build.outputs.vpn_research_enabled == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -1814,7 +1817,7 @@ jobs:
   auto-promotion:
     # PRs have no write lane. A default run is dry-run even on trusted main.
     needs: [build, publish, post-publish, publication-check, weekly-vpn-plan, weekly-vpn-reserve, weekly-vpn-kit, weekly-vpn-measure, weekly-vpn-collect, weekly-vpn-quarantine]
-    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && needs.build.result == 'success' && needs.publication-check.result == 'success' && ((needs.publish.result == 'success' && needs.post-publish.result == 'success') || (needs.publish.result == 'skipped' && needs.post-publish.result == 'skipped')) && (((github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && github.ref == 'refs/heads/main')) && needs.weekly-vpn-plan.result == 'success' && needs.weekly-vpn-reserve.result == 'success' && needs.weekly-vpn-kit.result == 'success' && (needs.weekly-vpn-measure.result == 'success' || (needs.weekly-vpn-measure.result == 'failure' && needs.weekly-vpn-collect.outputs.partial_verified == 'true')) && needs.weekly-vpn-collect.result == 'success' && needs.weekly-vpn-quarantine.result == 'success') || (github.event_name == 'workflow_dispatch' && !inputs.full_weekly_run && needs.weekly-vpn-plan.result == 'skipped' && needs.weekly-vpn-reserve.result == 'skipped' && needs.weekly-vpn-kit.result == 'skipped' && needs.weekly-vpn-measure.result == 'skipped' && needs.weekly-vpn-collect.result == 'skipped' && needs.weekly-vpn-quarantine.result == 'skipped')) }}
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && needs.build.result == 'success' && needs.publication-check.result == 'success' && ((needs.publish.result == 'success' && needs.post-publish.result == 'success') || (needs.publish.result == 'skipped' && needs.post-publish.result == 'skipped')) && (((github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && github.ref == 'refs/heads/main')) && needs.weekly-vpn-plan.result == 'success' && ((needs.weekly-vpn-plan.outputs.has_targets == 'true' && needs.weekly-vpn-reserve.result == 'success' && needs.weekly-vpn-kit.result == 'success' && (needs.weekly-vpn-measure.result == 'success' || (needs.weekly-vpn-measure.result == 'failure' && needs.weekly-vpn-collect.outputs.partial_verified == 'true')) && needs.weekly-vpn-collect.result == 'success' && needs.weekly-vpn-quarantine.result == 'success') || (needs.weekly-vpn-plan.outputs.has_targets == 'false' && needs.weekly-vpn-reserve.result == 'skipped' && (needs.weekly-vpn-kit.result == 'success' || needs.weekly-vpn-kit.result == 'skipped') && needs.weekly-vpn-measure.result == 'skipped' && needs.weekly-vpn-collect.result == 'skipped' && needs.weekly-vpn-quarantine.result == 'skipped'))) || (github.event_name == 'workflow_dispatch' && !inputs.full_weekly_run && needs.weekly-vpn-plan.result == 'skipped' && needs.weekly-vpn-reserve.result == 'skipped' && needs.weekly-vpn-kit.result == 'skipped' && needs.weekly-vpn-measure.result == 'skipped' && needs.weekly-vpn-collect.result == 'skipped' && needs.weekly-vpn-quarantine.result == 'skipped')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     permissions:
@@ -1913,7 +1916,7 @@ jobs:
           AUTOPARKING_MODE: ${{ vars.AUTOPARKING_MODE }}
           GEOSITE_STATE_STORAGE: ${{ vars.GEOSITE_STATE_STORAGE || 'expanded' }}
           WEEKLY_CYCLE_DATE: ${{ needs.build.outputs.cycle_date }}
-          PROMOTION_EVIDENCE_READY: ${{ (github.event_name == 'workflow_dispatch' && !inputs.full_weekly_run) || needs.weekly-vpn-quarantine.result == 'success' }}
+          PROMOTION_EVIDENCE_READY: ${{ (github.event_name == 'workflow_dispatch' && !inputs.full_weekly_run) || needs.weekly-vpn-quarantine.result == 'success' || (needs.weekly-vpn-plan.result == 'success' && needs.weekly-vpn-plan.outputs.has_targets == 'false' && needs.weekly-vpn-reserve.result == 'skipped' && (needs.weekly-vpn-kit.result == 'success' || needs.weekly-vpn-kit.result == 'skipped') && needs.weekly-vpn-measure.result == 'skipped' && needs.weekly-vpn-collect.result == 'skipped' && needs.weekly-vpn-quarantine.result == 'skipped') }}
         run: |
           set -euo pipefail
           args=()
@@ -1992,10 +1995,12 @@ jobs:
   maintenance-dossier:
     # Assemble evidence without GitHub write permissions. Failure never authorizes a policy change.
     needs: [build, weekly-vpn-kit, weekly-vpn-quarantine, auto-promotion, official-endpoints]
-    if: ${{ !cancelled() && github.event_name == 'schedule' && github.ref == 'refs/heads/main' && needs.build.result == 'success' && needs.weekly-vpn-kit.result == 'success' && needs.weekly-vpn-quarantine.result == 'success' && needs.auto-promotion.result == 'success' && needs.official-endpoints.result == 'success' }}
+    if: ${{ !cancelled() && github.event_name == 'schedule' && github.ref == 'refs/heads/main' && needs.build.result == 'success' && needs.weekly-vpn-kit.result == 'success' && needs.weekly-vpn-quarantine.result == 'success' && needs.auto-promotion.result == 'success' && needs.official-endpoints.result == 'success' && needs.official-endpoints.outputs.collect_outcome == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 9
     continue-on-error: true
+    outputs:
+      dossier_outcome: ${{ steps.dossier_upload.outcome }}
     permissions:
       contents: read
     steps:
@@ -2036,6 +2041,7 @@ jobs:
           python3 -m venv --without-pip "$RUNNER_TEMP/maintenance"
           GEOSITE_INPUT_DELTA="$RUNNER_TEMP/geosite-delta" "$RUNNER_TEMP/maintenance/bin/python" tools/publish_maintenance_prs.py generate quarantine promotion official/official-endpoints.json maintenance-dossier --dat-decoder "$RUNNER_TEMP/geosite-delta"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        id: dossier_upload
         with:
           name: geosite-maintenance-dossier-${{ github.run_attempt }}
           path: maintenance-dossier/
@@ -2045,10 +2051,12 @@ jobs:
   maintenance-draft:
     # Only a report on the dedicated bot branch; never a policy or release writer.
     needs: maintenance-dossier
-    if: ${{ !cancelled() && github.event_name == 'schedule' && github.ref == 'refs/heads/main' && needs.maintenance-dossier.result == 'success' }}
+    if: ${{ !cancelled() && github.event_name == 'schedule' && github.ref == 'refs/heads/main' && needs.maintenance-dossier.result == 'success' && needs.maintenance-dossier.outputs.dossier_outcome == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     continue-on-error: true
+    outputs:
+      draft_outcome: ${{ steps.publish_draft.outcome }}
     permissions:
       contents: write
       pull-requests: write
@@ -2063,6 +2071,7 @@ jobs:
           name: geosite-maintenance-dossier-${{ github.run_attempt }}
           path: maintenance-dossier
       - name: Publish a report-only draft if main has not advanced
+        id: publish_draft
         env:
           GH_TOKEN: ${{ github.token }}
           GH_PROMPT_DISABLED: "1"
@@ -2137,8 +2146,8 @@ jobs:
           retention-days: 90
 
   schedule-alert:
-    needs: [recovery, build, publish, post-publish, publication-check, corporate-audit, weekly-vpn-plan, weekly-vpn-reserve, weekly-vpn-kit, weekly-vpn-measure, weekly-vpn-collect, weekly-vpn-quarantine, weekly-review, auto-promotion]
-    if: ${{ always() && !(github.event_name == 'workflow_dispatch' && inputs.recovery_transaction != '') && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && github.ref == 'refs/heads/main')) && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) }}
+    needs: [recovery, build, publish, post-publish, publication-check, corporate-audit, weekly-vpn-plan, weekly-vpn-reserve, weekly-vpn-kit, weekly-vpn-measure, weekly-vpn-collect, weekly-vpn-quarantine, weekly-review, auto-promotion, official-endpoints, maintenance-dossier, maintenance-draft]
+    if: ${{ always() && !(github.event_name == 'workflow_dispatch' && inputs.recovery_transaction != '') && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && github.ref == 'refs/heads/main')) && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || (needs.official-endpoints.result == 'success' && needs.official-endpoints.outputs.collect_outcome != 'success') || (needs.maintenance-dossier.result == 'success' && needs.maintenance-dossier.outputs.dossier_outcome != 'success') || (needs.maintenance-draft.result == 'success' && needs.maintenance-draft.outputs.draft_outcome != 'success')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -2162,10 +2171,16 @@ jobs:
           COLLECT_RESULT: ${{ needs.weekly-vpn-collect.result }}
           QUARANTINE_RESULT: ${{ needs.weekly-vpn-quarantine.result }}
           PROMOTION_RESULT: ${{ needs.auto-promotion.result }}
+          OFFICIAL_RESULT: ${{ needs.official-endpoints.result }}
+          OFFICIAL_OUTCOME: ${{ needs.official-endpoints.outputs.collect_outcome }}
+          DOSSIER_RESULT: ${{ needs.maintenance-dossier.result }}
+          DOSSIER_OUTCOME: ${{ needs.maintenance-dossier.outputs.dossier_outcome }}
+          DRAFT_RESULT: ${{ needs.maintenance-draft.result }}
+          DRAFT_OUTCOME: ${{ needs.maintenance-draft.outputs.draft_outcome }}
         run: |
           set -euo pipefail
           title="Scheduled GeoSite pipeline failure"
-          body="$(printf 'Run: %s/%s/actions/runs/%s (attempt %s)\n\nRecovery: %s\nBuild: %s\nPublish: %s\nDelivery: %s\nPublication check: %s\nCorporate: %s\nWeekly review: %s\nVPN plan: %s\nVPN reservation: %s\nVPN toolkit: %s\nVPN: %s\nCollector: %s\nQuarantine: %s\nAuto-promotion: %s\n' "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$RECOVERY_RESULT" "$BUILD_RESULT" "$PUBLISH_RESULT" "$DELIVERY_RESULT" "$PUBLICATION_CHECK_RESULT" "$CORPORATE_RESULT" "$REVIEW_RESULT" "$PLAN_RESULT" "$RESERVATION_RESULT" "$KIT_RESULT" "$VPN_RESULT" "$COLLECT_RESULT" "$QUARANTINE_RESULT" "$PROMOTION_RESULT")"
+          body="$(printf 'Run: %s/%s/actions/runs/%s (attempt %s)\n\nRecovery: %s\nBuild: %s\nPublish: %s\nDelivery: %s\nPublication check: %s\nCorporate: %s\nWeekly review: %s\nVPN plan: %s\nVPN reservation: %s\nVPN toolkit: %s\nVPN: %s\nCollector: %s\nQuarantine: %s\nAuto-promotion: %s\nOfficial endpoints: %s (%s)\nMaintenance dossier: %s (%s)\nMaintenance draft: %s (%s)\n' "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$RECOVERY_RESULT" "$BUILD_RESULT" "$PUBLISH_RESULT" "$DELIVERY_RESULT" "$PUBLICATION_CHECK_RESULT" "$CORPORATE_RESULT" "$REVIEW_RESULT" "$PLAN_RESULT" "$RESERVATION_RESULT" "$KIT_RESULT" "$VPN_RESULT" "$COLLECT_RESULT" "$QUARANTINE_RESULT" "$PROMOTION_RESULT" "$OFFICIAL_RESULT" "$OFFICIAL_OUTCOME" "$DOSSIER_RESULT" "$DOSSIER_OUTCOME" "$DRAFT_RESULT" "$DRAFT_OUTCOME")"
           issue="$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues?state=open&per_page=100" --jq '.[] | select(.pull_request == null and .title == "Scheduled GeoSite pipeline failure") | .number' | sed -n '1p')"
           if [[ -n "$issue" ]]; then
             gh issue comment "$issue" --repo "$GITHUB_REPOSITORY" --body "$body"
