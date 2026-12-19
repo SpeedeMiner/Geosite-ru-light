@@ -87,6 +87,58 @@ func TestVpnTunnelConfig(t *testing.T) {
 	}
 }
 
+func TestVpnTunnelFirewallInitializesEmptyTables(t *testing.T) {
+	dir := t.TempDir()
+	initialized := map[string]bool{}
+	var calls []string
+	run := func(_ string, cmd string, args ...string) (string, error) {
+		calls = append(calls, cmd+" "+strings.Join(args, " "))
+		if strings.HasSuffix(cmd, "-save") {
+			if !initialized[strings.TrimSuffix(cmd, "-save")] {
+				if cmd == "ip6tables-save" {
+					return "*mangle\nCOMMIT\n", nil
+				}
+				return "", nil
+			}
+			return "*filter\n:OUTPUT ACCEPT [0:0]\nCOMMIT\n", nil
+		}
+		if strings.Join(args, " ") == "-t filter -L -n" {
+			initialized[cmd] = true
+		}
+		return "", nil
+	}
+	if err := vpnTunnelFirewallEnter(dir, "8.8.8.8", "udp", 1194, run); err != nil {
+		t.Fatal(err)
+	}
+	for _, family := range []string{"iptables", "ip6tables"} {
+		if !initialized[family] {
+			t.Errorf("%s was not initialized: %v", family, calls)
+		}
+		data, err := os.ReadFile(filepath.Join(dir, family))
+		if err != nil || !strings.Contains(string(data), ":OUTPUT ACCEPT") {
+			t.Errorf("missing %s snapshot: %v", family, err)
+		}
+	}
+}
+
+func TestVpnTunnelFirewallRejectsUninitializedSnapshot(t *testing.T) {
+	dir := t.TempDir()
+	var calls []string
+	run := func(_ string, cmd string, args ...string) (string, error) {
+		calls = append(calls, cmd+" "+strings.Join(args, " "))
+		return "", nil
+	}
+	if err := vpnTunnelFirewallEnter(dir, "8.8.8.8", "udp", 1194, run); err == nil {
+		t.Fatal("accepted an empty snapshot after initialization")
+	}
+	if _, err := os.Stat(filepath.Join(dir, "snapshots-ready")); !os.IsNotExist(err) {
+		t.Fatalf("unexpected ready marker: %v", err)
+	}
+	if len(calls) != 3 || calls[1] != "iptables -t filter -L -n" {
+		t.Fatalf("unexpected commands before snapshot failure: %v", calls)
+	}
+}
+
 func TestVpnTunnelFirewallRollback(t *testing.T) {
 	for failure := 0; failure < 12; failure++ {
 		dir := t.TempDir()

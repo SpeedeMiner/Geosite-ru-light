@@ -2,6 +2,14 @@
 
 ## Current state / resume from
 
+- 2026-12-19 UTC, VPN firewall snapshot and cleanup, F-ID unassigned, R2. Base main `d01fbe6f92860b83422931b7dc2ef3d3586fcd18`. Candidate source HEAD and CI are recorded in the PR.
+- [Run 989](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/50499522904) failed all six measurement shards at `firewall-enter`. Collector failed with no complete shards; quarantine and auto-promotion skipped. Publish and post-publish skipped.
+- Initialize a missing filter table by listing it, then require a snapshot containing that table before applying rules. Added bounded native error diagnostics, moved veth deletion before namespace deletion, and return report ownership before upload after the observed EACCES. The native error was suppressed in run 989, so the snapshot hypothesis needs a live check.
+- Four isolated Go firewall tests, seven Python tunnel tests, Bash syntax and Linux cross-compilation passed locally. Full Linux execution and live VPN verification remain pending. IPv4/IPv6 policy and coverage unchanged.
+- [PR #155](https://github.com/SpeedeMiner/Geosite-ru-light/pull/155) source `82d0a9341d353bc69ea9e9ff8d1ae7be0393e643` passed [Build](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/50498753315) and [publication guard](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/50498753233). Merged as `d01fbe6f92860b83422931b7dc2ef3d3586fcd18` with skip CI. No push run observed.
+
+## Previous state / resume from
+
 - 2026-12-19 UTC, Go cache and VPN namespace run identity, F-ID unassigned, R2. Base `81ef37a193af4e0b3e6844cc1b5c04d17d5d35ad`. Source candidate contains cache restoration before the promotion guard and positive 1–18 digit run IDs. Exact source HEAD and CI are recorded in the PR.
 - [Run 987](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/50496854863) had six failed VPN measurement shards, collector failed, quarantine and auto-promotion skipped. Build and corporate audit succeeded; cache extraction reported existing module files. Publish and post-publish jobs succeeded. No new publication initiated by this fix.
 - Focused static tests and Bash syntax passed locally. Bash smoke checks with stubs passed for the 11-digit ID and invalid boundaries. Full Windows unittest failed because the root-only Linux harness cannot use its shell stubs on Windows. Verify on Linux CI and inspect a subsequent live cache restore and VPN run. IPv4/IPv6 coverage and policy unchanged.

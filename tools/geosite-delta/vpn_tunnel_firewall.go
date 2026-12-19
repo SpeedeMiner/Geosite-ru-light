@@ -24,6 +24,14 @@ func vpnTunnelRun(input, command string, args ...string) (string, error) {
 	cmd.Stdin = strings.NewReader(input)
 	out, err := cmd.Output()
 	if err != nil {
+		var exitErr *exec.ExitError
+		if errors.As(err, &exitErr) && len(exitErr.Stderr) > 0 {
+			detail := strings.Join(strings.Fields(string(exitErr.Stderr)), " ")
+			if len(detail) > 300 {
+				detail = detail[:300]
+			}
+			return "", fmt.Errorf("%s failed: %w (%s)", command, err, detail)
+		}
 		return "", fmt.Errorf("%s failed: %w", command, err)
 	}
 	if len(out) > 8<<20 {
@@ -65,7 +73,18 @@ func vpnTunnelFirewallEnter(dir, ip, proto string, port int, run vpnTunnelComman
 	}
 	for _, family := range []string{"iptables", "ip6tables"} {
 		data, err := run("", family+"-save")
-		if err != nil || data == "" {
+		if err == nil && !strings.Contains("\n"+data, "\n*filter\n") {
+			// A fresh namespace can have no initialized filter table. Listing
+			// it creates the default chains without changing existing rules.
+			if _, err = run("", family, "-t", "filter", "-L", "-n"); err != nil {
+				return fmt.Errorf("cannot initialize %s filter table: %w", family, err)
+			}
+			data, err = run("", family+"-save")
+		}
+		if err != nil {
+			return fmt.Errorf("cannot snapshot %s: %w", family, err)
+		}
+		if !strings.Contains("\n"+data, "\n*filter\n") {
 			return fmt.Errorf("cannot snapshot %s", family)
 		}
 		f, err := os.OpenFile(filepath.Join(dir, family), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
