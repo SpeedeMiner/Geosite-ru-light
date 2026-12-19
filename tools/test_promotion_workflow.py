@@ -15,6 +15,50 @@ def job_condition(job):
 
 
 class PromotionWorkflowTest(unittest.TestCase):
+    def test_download_artifact_names_are_bound_to_producers(self):
+        # A failed-job rerun can reuse a producer from an earlier attempt.
+        headers = list(re.finditer(r"^  ([\w-]+):[ \t]*$", WORKFLOW, re.M))
+        jobs = {
+            match[1]: WORKFLOW[match.end():headers[i + 1].start() if i + 1 < len(headers) else len(WORKFLOW)]
+            for i, match in enumerate(headers)
+        }
+        bindings = {
+            "build": ("maintenance_rolling_artifact_name", "geosite-maintenance-rolling"),
+            "weekly-vpn-kit": ("toolkit_artifact_name", "weekly-vpn-toolkit"),
+            "official-endpoints": ("official_endpoints_artifact_name", "geosite-official-endpoints"),
+            "maintenance-dossier": ("dossier_artifact_name", "geosite-maintenance-dossier"),
+        }
+        downloads = set()
+        for job, body in jobs.items():
+            for step in re.split(r"^      - ", body, flags=re.M)[1:]:
+                if not re.search(r"^ *(?:uses: )?actions/download-artifact@", step, re.M):
+                    if not step.startswith("uses: actions/download-artifact@"):
+                        continue
+                with self.subTest(job=job, step=step.splitlines()[0]):
+                    name = re.search(r"^          name: (.+)$", step, re.M)
+                    if not name:
+                        continue
+                    self.assertNotIn("github.run_attempt", name[1])
+                    for producer, (output, prefix) in bindings.items():
+                        if name[1] != "${{ needs." + producer + ".outputs." + output + " }}":
+                            continue
+                        needs = re.search(r"^    needs: (.+)$", body, re.M)
+                        self.assertIsNotNone(needs)
+                        self.assertIn(producer, re.findall(r"[\w-]+", needs[1]))
+                        self.assertRegex(jobs[producer], r"(?m)^      " + output + r": " +
+                                         prefix + r"-\$\{\{ github\.run_attempt \}\}$")
+                        self.assertIn("          name: " + prefix + "-${{ github.run_attempt }}", jobs[producer])
+                        downloads.add((job, producer))
+        expected = {
+            ("official-endpoints", "build"), ("maintenance-rehearsal", "build"),
+            ("weekly-vpn-plan", "official-endpoints"), ("maintenance-rehearsal", "official-endpoints"),
+            ("maintenance-dossier", "official-endpoints"), ("maintenance-draft", "maintenance-dossier"),
+            *((job, "weekly-vpn-kit") for job in (
+                "weekly-vpn-measure", "weekly-vpn-quarantine", "auto-promotion",
+                "maintenance-rehearsal", "maintenance-dossier")),
+        }
+        self.assertEqual(downloads, expected)
+
     def condition(self, expression, event, *, full=False,
                   ref="refs/heads/main", same_repo=True, labels=(), cancelled=False,
                   results=None, targets="true", head_ref="fix/isolate-manual-auto-promotion",
@@ -240,7 +284,7 @@ class PromotionWorkflowTest(unittest.TestCase):
         block=WORKFLOW.split("  weekly-vpn-plan:\n",1)[1].split("  weekly-vpn-reserve:\n",1)[0]
         self.assertIn("needs: [build, corporate-audit, official-endpoints]",block)
         self.assertIn("if: needs.official-endpoints.result == 'success'",block)
-        self.assertIn("name: geosite-official-endpoints-${{ github.run_attempt }}",block)
+        self.assertIn("name: ${{ needs.official-endpoints.outputs.official_endpoints_artifact_name }}",block)
         self.assertIn("OFFICIAL_ROLLING_SHA: ${{ needs.build.outputs.rolling_sha }}",block)
         self.assertIn('args+=(--official official/official-endpoints.json)',block)
         self.assertNotRegex(block,r"(?m)^\s+\w[\w-]*: write$")
