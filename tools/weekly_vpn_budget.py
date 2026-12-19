@@ -211,7 +211,8 @@ def install_budget(transport, admission, source):
     discovery = transport.discover_vpnobratno_servers
     discovery_code = compile(inject_discovery(textwrap.dedent(inspect.getsource(discovery))),
                              inspect.getsourcefile(discovery), "exec")
-    run_code = compile(inject_budget(source), inspect.getsourcefile(original), "exec")
+    from weekly_vpn_tunnel import inject_start
+    run_code = compile(inject_start(inject_budget(source)), inspect.getsourcefile(original), "exec")
     ns.update(_geosite_pool_cap=POOL_CAP, _geosite_skip_cap=SKIP_CAP,
               _geosite_select_pool=lambda servers,max_servers,**kwargs: select_pool(
                   servers,max_servers,cycle_date=getattr(admission,"cycle_date",None),

@@ -2,8 +2,8 @@
 
 ## Current state / resume from
 
-- PR [#148](https://github.com/SpeedeMiner/Geosite-ru-light/pull/148), Draft. Main `d8da6c22796e7753ae0d1c77dcda6c53f8b8d47d`. Source `8c3c0c190533fde385a227c9defdb92f8f36747e` passed all five PR workflows. Current implementation CI is recorded in the PR.
-- S10.6 combines State admission and observation assembly in Go. S10.7 moves VPN pool selection and attempt accounting to Go. Continue S10.8 pinned transport boundary, then S10 parity and cleanup. Live CT S08.2 remains separate.
+- PR [#148](https://github.com/SpeedeMiner/Geosite-ru-light/pull/148), Draft. Main `d8da6c22796e7753ae0d1c77dcda6c53f8b8d47d`. Source `6b3bf1f0cb6120199aba3b76b4eb4133c42aca79` passed all five PR workflows. Current implementation CI is recorded in the PR.
+- S10.6 and S10.7 migrate State transitions and VPN scheduling. S10.8 migrates the pinned tunnel boundary. Continue S10 parity and cleanup. Live CT S08.2 remains separate.
 
 ## F-ID register
 
@@ -11,7 +11,14 @@
 |---|---|---|---|
 | S10.6 (plan task ID) | R2 | Implemented | Native State transition; new HEAD CI recorded in PR. |
 | S10.7 (plan task ID) | R2 | Implemented | Native VPN scheduling and budget; new HEAD CI recorded in PR. |
-| S10.8 / S10 | R2 | Open | Pinned network lifecycle, final parity and cleanup. Live CT S08.2 remains separate. |
+| S10.8 (plan task ID) | R2 | Implemented | Native profile, catalog, firewall and process lifecycle; current CI recorded in PR. |
+| S10 | R2 | Open | Final parity and cleanup. Live CT S08.2 remains separate. |
+
+## 2026-12-19 UTC — S10.8 / R2
+
+- Main `d8da6c22796e7753ae0d1c77dcda6c53f8b8d47d`; base PR HEAD `6b3bf1f0cb6120199aba3b76b4eb4133c42aca79` passed [Build](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/50463230424), [Parking](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/50463230415), [Registry](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/50463230395), [Source Lock](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/50463230732) and [Publication Guard](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/50463230373). Publication and recovery jobs skipped.
+- Go handles VPN catalog/profile parsing, safe config rendering, firewall snapshot/restore and OpenVPN supervision. Python retains pinned-source and namespace checks, metadata callbacks and two-exit canary admission. Local targeted Go tests and vet, Python tunnel tests and 500 profile/config plus 229 catalog comparisons passed with a Windows syscall overlay. Full Windows VPN suite has pre-existing platform and baseline failures. New exact-HEAD CI is recorded in the PR.
+- IPv4/IPv6 routing and domain coverage unchanged. No main, State, release or production writes. Next is S10 parity and cleanup.
 
 ## 2026-12-19 UTC — S10.6 / S10.7 / R2
 
