@@ -2,15 +2,21 @@
 
 ## Current state / resume from
 
-- PR [#148](https://github.com/SpeedeMiner/Geosite-ru-light/pull/148), Draft. Main `d8da6c22796e7753ae0d1c77dcda6c53f8b8d47d`. The source HEAD `dd1c04e1eb88c26d832e1c0deb66a95786655490` passed all five PR workflows. The current commit and its CI are recorded in the PR.
-- S10.6 remains partial. Native transition admission now includes registry-backed recovery and monitor archive decisions, and Go selects the credited public-IP window. Python retains independent public-IP classification, network callbacks, patch application and State validation. Continue remaining orchestration verification, pinned VPN transport and final parity/cleanup. Live CT S08.2 is separate.
+- PR [#148](https://github.com/SpeedeMiner/Geosite-ru-light/pull/148), Draft. Main `d8da6c22796e7753ae0d1c77dcda6c53f8b8d47d`. Source `8c3c0c190533fde385a227c9defdb92f8f36747e` passed all five PR workflows. Current implementation CI is recorded in the PR.
+- S10.6 combines State admission and observation assembly in Go. S10.7 moves VPN pool selection and attempt accounting to Go. Continue S10.8 pinned transport boundary, then S10 parity and cleanup. Live CT S08.2 remains separate.
 
 ## F-ID register
 
 | Task | Risk | State | Evidence / next step |
 |---|---|---|---|
-| S10.6 (plan task ID; no separate F-ID assigned) | R2 | Partial | Native transition and registry binding checks; exact new HEAD CI in PR. Continue State orchestration verification. |
-| S10 | R2 | Open | Full pinned-input parity, State/recovery replay and cleanup remain. Live CT acceptance S08.2 remains separate. |
+| S10.6 (plan task ID) | R2 | Implemented | Native State transition; new HEAD CI recorded in PR. |
+| S10.7 (plan task ID) | R2 | Implemented | Native VPN scheduling and budget; new HEAD CI recorded in PR. |
+| S10.8 / S10 | R2 | Open | Pinned network lifecycle, final parity and cleanup. Live CT S08.2 remains separate. |
+
+## 2026-12-19 UTC — S10.6 / S10.7 / R2
+
+- Base main `d8da6c22796e7753ae0d1c77dcda6c53f8b8d47d`; source `8c3c0c190533fde385a227c9defdb92f8f36747e` passed [Build](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/50461129313), [Parking](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/50461129289), [Registry](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/50461129296), [Source Lock](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/50461129335) and [Publication Guard](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/50461129301). Final CI for this change is recorded in the PR.
+- Native State transition binds observation authority to admitted rows. VPN selection and attempt accounting use Go; network callbacks and independent validation remain. Targeted Go tests and vet passed with a temporary Windows overlay; 12 VPN budget tests, 250 synthetic pool/budget cases and 90 daily State transitions matched the source. IPv4/IPv6 routing and coverage unchanged. No production, main, State or release writes.
 
 ## 2026-12-19 UTC — S10.6 / R2
 

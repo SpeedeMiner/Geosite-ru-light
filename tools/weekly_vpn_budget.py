@@ -3,12 +3,10 @@
 Server prefixes are scheduling hints only: the actual tunnel exit is still
 independently corroborated and must pass both canaries. No new network lookups.
 """
-from collections import Counter
-from ipaddress import IPv4Address, IPv4Network
+from ipaddress import IPv4Address
 import inspect
-import hashlib
+import json
 import re
-from datetime import date
 from pathlib import Path
 import textwrap
 import time
@@ -17,46 +15,7 @@ SKIP_CAP = 10
 POOL_CAP = 6 + SKIP_CAP
 
 
-def prefixes(server):
-    ip = IPv4Address(server["server_ip"])
-    return tuple(IPv4Network((ip, bits), strict=False) for bits in (16, 20))
-
-
 ASN_HINTS_PATH=Path(".vpn-pilot/geoip-release/geoip_RU_BY_KZ_asn_bgp_prefixes.txt")
-
-
-def load_asn_hints(path):
-    """Longest-prefix server-origin hints from the pinned BGP snapshot.
-
-    Never use this lookup as evidence of the actual VPN egress ASN.
-    Ambiguous origins are intentionally unknown.
-    """
-    hints={}
-    for raw in path.read_text().splitlines():
-        line=raw.strip()
-        if not line or line.startswith("#"):
-            continue
-        prefix,_,comment=line.partition("#")
-        if ":" in prefix:
-            continue
-        net=IPv4Network(prefix.strip())
-        origins={int(a) for a in re.findall(r"\bAS([1-9][0-9]*)\b",comment)}
-        hints.setdefault(net.prefixlen,{}).setdefault(int(net.network_address),set()).update(origins or {0})
-    return hints
-
-
-def server_asn_hint(ip, hints):
-    value=int(IPv4Address(ip))
-    for bits in sorted(hints,reverse=True):
-        prefix=(value>>(32-bits))<<(32-bits)
-        if prefix in hints[bits]:
-            origins=hints[bits][prefix]
-            return next(iter(origins)) if len(origins)==1 else 0
-    return 0
-
-
-def rotation_key(cycle_date,batch_index,group):
-    return hashlib.sha256(f"{cycle_date}|{batch_index}|{group}".encode("ascii")).hexdigest()
 
 
 def canonical_host(server):
@@ -92,10 +51,6 @@ def catalog_group(server):
     return server.get("source", "VPN_GATE")
 
 
-def origin_group(server):
-    return server.get("_origin_asn_hint") or prefixes(server)[0]
-
-
 def sanitize_openvpn(raw):
     markers = {
         b"Initialization Sequence Completed": "TUN_INITIALIZED",
@@ -110,153 +65,93 @@ def sanitize_openvpn(raw):
     return sorted({label for marker, label in markers.items() if marker in raw[-65536:]})
 
 
-def select_pool(servers, max_servers, *, max_attempts, cycle_date=None, batch_index=0, asn_hints=None):
-    if not 1 <= max_servers <= max_attempts <= 6:
-        raise ValueError("invalid VPN real-attempt budget")
-    if cycle_date is not None:
-        date.fromisoformat(cycle_date)
-    if type(batch_index) is not int or not 0<=batch_index<256:
-        raise ValueError("invalid ASN rotation batch")
-    selected, ips, hosts = [], set(), set()
-    candidates=[]
-    for server in sorted(servers, key=lambda s: (-s["score"], s["hostname"],s["server_ip"])):
-        ip = IPv4Address(server["server_ip"])
-        host = canonical_host(server)
-        if ip in ips or host in hosts:
-            continue
-        prefixes(server)
-        ips.add(ip)
-        hosts.add(host)
-        server["_network_info"] = {"prefix": "", "asn": 0}
-        server["_selection_asn"] = 0
-        # This hint is intentionally separate from the upstream verified ASN.
-        server["_origin_asn_hint"] = server_asn_hint(ip,asn_hints or {})
-        candidates.append(server)
-    seen_prefix,seen_group,seen_catalog=Counter(),Counter(),Counter()
-    def group(server):
-        asn=server["_origin_asn_hint"]
-        return f"AS{asn}" if asn else str(prefixes(server)[0])
-    def rank(server):
-        broad,narrow=prefixes(server)
-        g=group(server)
-        catalog=catalog_group(server)
-        # Catalog scores are not comparable (VPNObratno supplies zero).
-        # Preserve ASN diversity and spread equally fresh groups across sources.
-        return (seen_group[g],seen_catalog[catalog],seen_prefix[broad],
-                seen_prefix[narrow],catalog!="VPNOBRATNO",
-                -server["score"],rotation_key(cycle_date,batch_index,g),
-                rotation_key(cycle_date,batch_index,server["hostname"]))
-    while candidates and len(selected)<max_attempts+SKIP_CAP:
-        server=min(candidates,key=rank)
-        candidates.remove(server)
-        selected.append(server)
-        seen_group[group(server)]+=1
-        seen_catalog[catalog_group(server)]+=1
-        seen_prefix.update(prefixes(server))
-    origins=sorted({s["_origin_asn_hint"] for s in selected if s["_origin_asn_hint"]})
-    return selected, {
-        "distinct_candidate_server_hosts": len(selected),
-        "candidate_servers_inspected": len(servers),
-        "attempt_candidates_selected": len(selected),
-        "max_connection_attempts": max_attempts,
-        "server_asn_lookups": 0,
-        "distinct_candidate_asns": 0,
-        "selected_distinct_asns": 0,
-        "selected_asns": [],
-        "selected_server_hosts": [s["hostname"] for s in selected],
-        "unverified_asn_candidates": len(selected),
-        "origin_asn_hints": origins,
-        "origin_asn_hint_candidates": sum(bool(s["_origin_asn_hint"]) for s in selected),
-        "selection_policy": "distinct_host_and_ip; dynamic /16,/20 diversity; pinned server-origin rotation; verified exit ASN only",
-    }
+def select_pool(servers, max_servers, *, max_attempts, cycle_date=None, batch_index=0, hints_path=None):
+    # Pass only scheduling metadata. VPN profiles and credentials stay in
+    # the pinned transport process. Hints never establish an exit identity.
+    from discovery_cursor_artifact import native
+    request=dict(servers=[dict(server_ip=s["server_ip"],hostname=s["hostname"],
+                               score=s["score"],source=s.get("source","VPN_GATE")) for s in servers],
+                 max_servers=max_servers,max_attempts=max_attempts,day=cycle_date,batch=batch_index,
+                 hints_path=str(hints_path) if hints_path is not None else "")
+    result=json.loads(native("vpn-effective-plan","pool",raw=json.dumps(request,allow_nan=False).encode()))
+    selected=result.get("selected")
+    if not isinstance(selected,list) or len(selected)>max_attempts+SKIP_CAP:
+        raise ValueError("invalid native VPN pool")
+    pool=[]
+    seen=set()
+    for entry in selected:
+        index,hint=entry.get("index"),entry.get("hint")
+        if (type(index) is not int or not 0<=index<len(servers) or index in seen
+                or type(hint) is not int or hint<0):
+            raise ValueError("invalid native VPN candidate")
+        seen.add(index)
+        server=servers[index]
+        server.update(_network_info={"prefix":"","asn":0},_selection_asn=0,_origin_asn_hint=hint)
+        pool.append(server)
+    return pool,result["metadata"]
 
 
 class AttemptBudget:
+    """Bridge native scheduling decisions to the pinned transport callbacks."""
+
     def __init__(self, admission, limit, required, *, clock=time.monotonic):
-        self.admission = admission
-        self.limit = limit
-        self.required = required
-        self.clock = clock
-        self.charged = 0
-        self.failed = 0
-        self.used_skips = 0
-        self.degraded_skips = 0
-        self.healthy = 0
-        self.known = set()
-        self.seen = Counter()
-        self.seen_origins = Counter()
-        self.seen_catalogs = Counter()
-        self.catalog_failures = Counter()
-        self.degraded_origins = set()
-        self.stop_reason = "candidate_pool_exhausted"
+        self.admission=admission
+        self.limit=limit
+        self.required=required
+        self.clock=clock
+        self.state={"stop":"candidate_pool_exhausted"}
+
+    def step(self, operation, servers, **fields):
+        from discovery_cursor_artifact import native
+        projected=[dict(ip=s["server_ip"],hint=s.get("_origin_asn_hint") or 0,
+                        catalog=catalog_group(s),score=s["score"]) for s in servers]
+        request=dict(operation=operation,state=self.state,servers=projected,limit=self.limit,
+                     required=self.required,excluded=sorted(self.admission.excluded),
+                     accepted=sorted(self.admission.asns),degraded=sorted(self.admission.degraded),**fields)
+        result=json.loads(native("vpn-effective-plan","budget",raw=json.dumps(request,allow_nan=False).encode()))
+        if not isinstance(result,dict) or not isinstance(result.get("state"),dict):
+            raise ValueError("invalid native VPN budget result")
+        self.state=result["state"]
+        return result["index"]
+
+    @property
+    def charged(self): return self.state.get("charged",0)
+    @property
+    def failed(self): return self.state.get("failed",0)
+    @property
+    def used_skips(self): return self.state.get("used_skips",0)
+    @property
+    def degraded_skips(self): return self.state.get("degraded_skips",0)
+    @property
+    def healthy(self): return self.state.get("healthy",0)
+    @property
+    def stop_reason(self): return self.state["stop"]
 
     def order(self, selected, deadline):
-        pending = list(selected)
+        pending=list(selected)
         while pending:
-            if self.healthy >= self.required:
-                self.stop_reason = "complete"
+            index=self.step("next",pending,expired=self.clock()>=deadline)
+            if index==-1:
                 return
-            if self.clock() >= deadline:
-                self.stop_reason = "wall_clock_exhausted"
-                return
-            if self.charged >= self.limit:
-                self.stop_reason = "real_attempt_cap"
-                return
-            if self.used_skips + self.degraded_skips >= SKIP_CAP:
-                self.stop_reason = "asn_skip_cap"
-                return
-
-            def rank(server):
-                broad, narrow = prefixes(server)
-                hint = server.get("_origin_asn_hint")
-                group = origin_group(server)
-                catalog = catalog_group(server)
-                # Scheduling only: a hint never charges an ASN skip or admits an exit.
-                return (hint in self.admission.degraded or group in self.degraded_origins,
-                        hint in self.admission.asns or hint in self.admission.excluded,
-                        self.catalog_failures[catalog], self.seen_origins[group],
-                        self.seen_catalogs[catalog], broad in self.known, narrow in self.known,
-                        self.seen[broad], self.seen[narrow], catalog!="VPNOBRATNO", -server["score"])
-
-            index = min(range(len(pending)), key=lambda i: rank(pending[i]))
-            server = pending.pop(index)
-            self.seen.update(prefixes(server))
-            self.seen_origins[origin_group(server)] += 1
-            self.seen_catalogs[catalog_group(server)] += 1
-            self.admission.outcome = None
+            if type(index) is not int or not 0<=index<len(pending):
+                raise ValueError("invalid native VPN attempt")
+            server=pending.pop(index)
+            self.admission.outcome=None
             yield server
-        if self.healthy >= self.required:
-            self.stop_reason = "complete"
+        if self.healthy>=self.required:
+            self.state["stop"]="complete"
 
     def finish(self, server, provider, targets):
-        outcome = self.admission.outcome
-        if outcome is None and provider["CONNECTION_RESULT"] != "CONNECTED_RU_EGRESS":
-            self.catalog_failures[catalog_group(server)] += 1
-        if outcome in {"degraded", "degraded_asn"}:
-            self.degraded_origins.add(origin_group(server))
-        if outcome in {"healthy", "degraded", "already_used_asn", "degraded_asn"}:
-            self.known.update(prefixes(server))
-        if outcome == "already_used_asn":
-            self.used_skips += 1
-        elif outcome == "degraded_asn":
-            self.degraded_skips += 1
-        else:
-            self.charged += 1
-            if (outcome == "healthy" and
-                    provider["CONNECTION_RESULT"] == "CONNECTED_RU_EGRESS" and
-                    provider["TARGETS_TESTED"] == targets):
-                self.healthy += 1
-            else:
-                self.failed += 1
+        self.step("finish",[server],outcome=self.admission.outcome or "",
+                  connected=provider["CONNECTION_RESULT"]=="CONNECTED_RU_EGRESS",
+                  tested=provider["TARGETS_TESTED"],targets=targets)
 
     def summary(self):
-        return dict(attempts_failed=self.failed, real_attempts_charged=self.charged,
-                    already_used_asn_skips=self.used_skips,
-                    degraded_asn_skips=self.degraded_skips,
-                    distinct_healthy_asns=self.healthy,
-                    real_attempt_cap=self.limit, asn_skip_cap=SKIP_CAP,
-                    catalog_attempts=dict(self.seen_catalogs),
-                    catalog_pre_admission_failures=dict(self.catalog_failures),
+        return dict(attempts_failed=self.failed,real_attempts_charged=self.charged,
+                    already_used_asn_skips=self.used_skips,degraded_asn_skips=self.degraded_skips,
+                    distinct_healthy_asns=self.healthy,real_attempt_cap=self.limit,asn_skip_cap=SKIP_CAP,
+                    catalog_attempts=self.state.get("catalogs") or {},
+                    catalog_pre_admission_failures=self.state.get("failures") or {},
                     selection_stop_reason=self.stop_reason)
 
 
@@ -321,7 +216,7 @@ def install_budget(transport, admission, source):
               _geosite_select_pool=lambda servers,max_servers,**kwargs: select_pool(
                   servers,max_servers,cycle_date=getattr(admission,"cycle_date",None),
                   batch_index=getattr(admission,"batch_index",0),
-                  asn_hints=getattr(admission,"asn_hints",None),**kwargs))
+                  hints_path=getattr(admission,"hints_path",None),**kwargs))
     local = {}
     exec(discovery_code, ns, local)
     obratno = local["discover_vpnobratno_servers"]

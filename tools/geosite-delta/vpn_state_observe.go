@@ -1,11 +1,7 @@
 package main
 
 import (
-	"bytes"
-	"encoding/json"
 	"fmt"
-	"io"
-	"os"
 	"sort"
 )
 
@@ -166,30 +162,4 @@ func vpnObserve(r vpnObserveRequest, registry *parkingRegistry) (vpnAdmissionRow
 		row[k] = v
 	}
 	return row, nil
-}
-
-func vpnObserveCommand(raw []byte) error {
-	var request struct {
-		Registry string              `json:"registry"`
-		Rows     []vpnObserveRequest `json:"rows"`
-	}
-	d := json.NewDecoder(bytes.NewReader(raw))
-	d.UseNumber()
-	d.DisallowUnknownFields()
-	if err := d.Decode(&request); err != nil || d.Decode(new(any)) != io.EOF || request.Rows == nil || len(request.Rows) > 512 {
-		return fmt.Errorf("invalid VPN observation batch")
-	}
-	registry, err := readParkingRegistry(request.Registry)
-	if err != nil {
-		return err
-	}
-	rows := make([]vpnAdmissionRow, 0, len(request.Rows))
-	for _, r := range request.Rows {
-		row, err := vpnObserve(r, registry)
-		if err != nil {
-			return err
-		}
-		rows = append(rows, row)
-	}
-	return json.NewEncoder(os.Stdout).Encode(rows)
 }

@@ -189,7 +189,6 @@ def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,cloc
     # observation actually earns credit (including the 20-hour gate).
     pending=out.get("vpn_pending",{}) if daily else {}
     changed=[]
-    assembly_jobs=[]
     credited=False
     if any(r.get("cohort") in {RECOVERY_COHORT,MONITOR_COHORT} for r in rows):
         if retirement_registry is None:
@@ -239,70 +238,67 @@ def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,cloc
               and out["domains"].get(host,{}).get("quarantine_status") in ("excluded","promoted")
               and "VPN_EXIT_DEGRADED" not in (r.get("asn_verdicts") or {}).values()):
             archive[host]=monitor_archive_request(out,host,retirement_registry,week.isoformat())
+    # The native transition owns admission, recovery/archive decisions and
+    # observation assembly. Python supplies independently classified addresses
+    # and normalized historical timestamps, then applies only bounded results.
+    contexts={}
+    for r in rows:
+        host=r["host"]
+        source=SOURCE.get(r.get("cohort"))
+        if not source:
+            continue
+        try:
+            checked=(utc_time(r["last_checked_at"]) if daily else
+                     datetime.fromisoformat(r["last_checked_at"].replace("Z","+00:00")))
+            origin=out["domains"].get(host)
+            research=(report.get("research_queue",{}).get(host) or
+                      state.get("research_queue",{}).get(host) or r.get("research"))
+            history=history_request(origin,research=research,checked_at=checked.isoformat(),source=source,
+                pending=(state.get("scheduler_first_observation",{}).get(host),
+                         out.get("scheduler_first_observation",{}).get(host)))
+            cycles=[{"asns":r.get("cycle_evidence") or {}}]
+            for snapshot in (origin or {},(origin or {}).get("previous_daily_cycle") or {}):
+                for key in ("success_receipts","parking_receipts"):
+                    cycles.extend(snapshot.get(key) or [])
+            public_allowed=sorted(_receipt_ips(cycles))
+        except (KeyError,TypeError,ValueError,AttributeError):
+            # Skipped rows need no context. Native admission requires it for
+            # every observation and fails closed if preparation failed.
+            continue
+        keys=("host","rule_type","published_rule","cohort","asn_verdicts","contradictory",
+              "cycle_evidence","direct_reasons","research","core_snapshot","manual_hold")
+        contexts[host]=dict(row={k:r[k] for k in keys if k in r},prior=origin or {},
+            checked=checked.isoformat(),history=history,public_allowed=public_allowed)
     transitions=json.loads(native("vpn-effective-plan","state-transitions",
-        raw=json.dumps(dict(admission=admission,recovery=recovery,archive=archive),allow_nan=False).encode()))
+        raw=json.dumps(dict(admission=admission,recovery=recovery,archive=archive,
+                            registry=str(REGISTRY_PATH),observe=contexts,
+                            seeds=None if seeds is None else sorted(seeds),
+                            traffic=None if traffic is None else sorted(traffic)),allow_nan=False).encode()))
     if (not isinstance(transitions,list) or len(transitions)!=len(rows)
             or any(not isinstance(t,dict) or not isinstance(t.get("admission"),dict)
                    or t["admission"].get("action") not in ("observe","archive_observe","skip","recover")
                    for t in transitions)):
         raise ValueError("invalid VPN State admission result")
     for r,transition in zip(rows,transitions):
-        admission=transition["admission"]
+        action=transition["admission"]["action"]
         host=r["host"]
-        if admission["action"]=="recover":
+        if action=="recover":
             if apply_recovery(out,host,recovery[host]["entry"],transition["recovery"]):
                 pending.pop(host,None)
                 changed.append(host)
             continue
-        if admission["action"]=="skip":
+        if action=="skip":
             continue
-        checked=utc_time(r["last_checked_at"]) if daily else datetime.fromisoformat(r["last_checked_at"].replace("Z","+00:00"))
-        prior=out["domains"].get(host)
-        origin=prior
-        source=admission["source"]
-        if admission["action"]=="archive_observe":
-            if not apply_monitor_archive(out,host,transition["archive"]):
-                raise ValueError("monitor cannot reopen incomplete terminal generation")
-            prior=None
-        research=(report.get("research_queue",{}).get(host) or state.get("research_queue",{}).get(host) or r.get("research"))
-        history=history_request(origin,research=research,checked_at=checked.isoformat(),source=source,
-            pending=(state.get("scheduler_first_observation",{}).get(host),out.get("scheduler_first_observation",{}).get(host)))
-        proof=r.get("cycle_evidence") or {}
-        # Classify addresses independently. Go selects only the credited
-        # receipt window, including the prior snapshot on same-day replacement.
-        cycles=[{"asns":proof}]
-        for snapshot in (prior or {},(prior or {}).get("previous_daily_cycle") or {}):
-            for key in ("success_receipts","parking_receipts"):
-                cycles.extend(snapshot.get(key) or [])
-        public_allowed=sorted(_receipt_ips(cycles))
-        row_keys=("host","rule_type","published_rule","cohort","asn_verdicts","contradictory",
-                  "cycle_evidence","direct_reasons","research","core_snapshot","manual_hold")
-        assembly_jobs.append(dict(row={k:r[k] for k in row_keys if k in r}, admission=admission,
-            prior=prior or {}, checked=checked.isoformat(), history=history,
-            public_allowed=public_allowed,
-            seeds=None if seeds is None else sorted(seeds), traffic=None if traffic is None else sorted(traffic)))
-    # The native transition applies receipts, parking proof and registration
-    # hints together. Registry-backed recovery and archive checks stay above.
-    report_keys=("event","cycle_key","week_key","source_run","source_sha","evidence_contract","plan_sha256")
-    report_projection={k:report[k] for k in report_keys if k in report}
-    for start in range(0,len(assembly_jobs),128):
-        batch=assembly_jobs[start:start+128]
-        for job in batch:
-            job["report"]=report_projection
-        request=dict(registry=str(REGISTRY_PATH),rows=batch)
-        result=json.loads(native("vpn-effective-plan","state-observe",
-            raw=json.dumps(request,allow_nan=False).encode()))
-        if (not isinstance(result,list) or len(result)!=len(batch)
-                or any(not isinstance(row,dict) or row.get("domain")!=job["row"]["host"]
-                       for row,job in zip(result,batch))):
+        row=transition.get("row")
+        if not isinstance(row,dict) or row.get("domain")!=host:
             raise ValueError("invalid VPN observation result")
-        for row,job in zip(result,batch):
-            host=job["row"]["host"]
-            out["domains"][host]=row
-            pending.pop(host,None)
-            credited=True
-            if host not in changed:
-                changed.append(host)
+        if action=="archive_observe" and not apply_monitor_archive(out,host,transition["archive"]):
+            raise ValueError("monitor cannot reopen incomplete terminal generation")
+        out["domains"][host]=row
+        pending.pop(host,None)
+        credited=True
+        if host not in changed:
+            changed.append(host)
     if credited:
         migrated=reclassify_legacy_batch(((h,r) for h,r in out["domains"].items()
                                          if h not in missing_hosts and h not in pending),

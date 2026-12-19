@@ -15,6 +15,15 @@ def info(asn, ip):
 
 
 class BudgetTest(unittest.TestCase):
+    def hints_path(self, contents):
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        tmp=TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        path=Path(tmp.name)/"bgp.txt"
+        path.write_text(contents)
+        return path
+
     def run_batch(self, candidates, outcomes, limit=6, required=2):
         admission = ExitAdmission()
         budget = AttemptBudget(admission, limit, required, clock=lambda: 0)
@@ -94,16 +103,10 @@ class BudgetTest(unittest.TestCase):
         self.assertEqual(b.stop_reason,"wall_clock_exhausted")
 
     def test_origin_rotation_deterministic_and_diverse(self):
-        from tempfile import TemporaryDirectory
-        from pathlib import Path
-        from weekly_vpn_budget import load_asn_hints
-        with TemporaryDirectory() as tmp:
-            path=Path(tmp)/"bgp.txt"
-            path.write_text("11.0.0.0/8 # AS12389\n12.0.0.0/8 # AS12714\n13.0.0.0/8 # AS35807\n")
-            hints=load_asn_hints(path)
+        hints=self.hints_path("11.0.0.0/8 # AS12389\n12.0.0.0/8 # AS12714\n13.0.0.0/8 # AS35807\n")
         ips=[f"{a}.{b}.0.1" for a in (11,12,13) for b in range(1,7)]
         def order(day,batch,values):
-            pool,_=select_pool(list(map(server,values)),2,max_attempts=6,cycle_date=day,batch_index=batch,asn_hints=hints)
+            pool,_=select_pool(list(map(server,values)),2,max_attempts=6,cycle_date=day,batch_index=batch,hints_path=hints)
             return [(s["server_ip"],s["_origin_asn_hint"]) for s in pool]
         first=set()
         for day in ("2026-12-10","2026-12-11"):
@@ -121,9 +124,9 @@ class BudgetTest(unittest.TestCase):
         for candidate in bad:
             candidate["score"] = 1000
         good = [server("12.1.0.1"), server("13.1.0.1")]
-        hints = {8: {11 << 24: {12389}, 12 << 24: {12714}, 13 << 24: {35807}}}
+        hints = self.hints_path("11.0.0.0/8 # AS12389\n12.0.0.0/8 # AS12714\n13.0.0.0/8 # AS35807\n")
         pool, meta = select_pool(bad + good, 2, max_attempts=6,
-                                 cycle_date="2026-12-14", asn_hints=hints)
+                                 cycle_date="2026-12-14", hints_path=hints)
         self.assertEqual({s["_origin_asn_hint"] for s in pool[:3]}, {12389,12714,35807})
         self.assertEqual(len(pool), 16)
         self.assertEqual(meta["selected_distinct_asns"], 0)
@@ -147,9 +150,9 @@ class BudgetTest(unittest.TestCase):
         obratno = [server("12.1.0.1"), server("13.1.0.1")]
         for row in obratno:
             row["source"] = "VPNOBRATNO"
-        hints = {8: {11 << 24: {12389}, 12 << 24: {12714}, 13 << 24: {35807}}}
+        hints = self.hints_path("11.0.0.0/8 # AS12389\n12.0.0.0/8 # AS12714\n13.0.0.0/8 # AS35807\n")
         pool, meta = select_pool(api + obratno, 2, max_attempts=6,
-                                 cycle_date=None, asn_hints=hints)
+                                 cycle_date=None, hints_path=hints)
         self.assertEqual(meta["origin_asn_hint_candidates"], 8)
         self.assertEqual(meta["origin_asn_hints"], [12389, 12714, 35807])
         self.assertEqual(meta["selected_distinct_asns"], 0)

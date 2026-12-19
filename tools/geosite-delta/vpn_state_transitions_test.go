@@ -53,3 +53,38 @@ func TestVPNObservationIPsUsesCreditedWindow(t *testing.T) {
 		t.Fatalf("discontinuous window: %v", got)
 	}
 }
+func TestVPNStateTransitionsAssemblesWithAdmittedIdentity(t *testing.T) {
+	r := vpnStateTransitionsRequest{
+		Admission: stateAdmitFixture(),
+		Registry:  "../../data/parking-fingerprints.json",
+		Observe: map[string]vpnObserveRequest{
+			"example.com": {
+				Row: vpnAdmissionRow{"host": "example.com", "rule_type": "full",
+					"asn_verdicts": map[string]any{"123": "ALIVE_RU", "456": "ALIVE_RU"}},
+				Checked: "2026-12-19T12:00:00+00:00",
+				History: vpnHistoryRequest{Research: []vpnAdmissionRow{{}}, Source: "external_candidate"},
+				// These values must be replaced by the admitted report and decision.
+				Report:    vpnAdmissionRow{"source_run": "999"},
+				Admission: vpnStateAdmitted{Action: "skip"},
+			},
+		},
+	}
+	got, err := vpnStateTransitions(r)
+	if err != nil || len(got) != 1 || got[0].Row["domain"] != "example.com" || got[0].Row["last_run_id"] != "42" {
+		t.Fatalf("assembled transition: %+v %v", got, err)
+	}
+	delete(r.Observe, "example.com")
+	if _, err = vpnStateTransitions(r); err == nil {
+		t.Fatal("accepted missing observation context")
+	}
+	r.Observe["example.com"] = vpnObserveRequest{Row: vpnAdmissionRow{"host": "other.example"}}
+	if _, err = vpnStateTransitions(r); err == nil {
+		t.Fatal("accepted mismatched observation context")
+	}
+	r.Admission.Rows[0]["asn_verdicts"] = map[string]any{"123": "VPN_EXIT_DEGRADED", "456": "ALIVE_RU"}
+	delete(r.Observe, "example.com")
+	got, err = vpnStateTransitions(r)
+	if err != nil || got[0].Admission.Action != "skip" || got[0].Row != nil {
+		t.Fatalf("skip: %+v %v", got, err)
+	}
+}
