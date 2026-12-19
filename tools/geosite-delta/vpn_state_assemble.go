@@ -1,11 +1,8 @@
 package main
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
-	"io"
-	"os"
 	"strconv"
 )
 
@@ -114,23 +111,4 @@ func vpnAssemble(r vpnAssemblyRequest) (vpnAdmissionRow, error) {
 		}
 	}
 	return row, nil
-}
-
-func vpnAssemblyCommand(raw []byte) error {
-	var requests []vpnAssemblyRequest
-	d := json.NewDecoder(bytes.NewReader(raw))
-	d.UseNumber()
-	d.DisallowUnknownFields()
-	if err := d.Decode(&requests); err != nil || d.Decode(new(any)) != io.EOF || requests == nil || len(requests) > 512 {
-		return fmt.Errorf("invalid VPN assembly batch")
-	}
-	out := make([]vpnAdmissionRow, 0, len(requests))
-	for _, r := range requests {
-		row, err := vpnAssemble(r)
-		if err != nil {
-			return fmt.Errorf("%s: %w", r.Host, err)
-		}
-		out = append(out, row)
-	}
-	return json.NewEncoder(os.Stdout).Encode(out)
 }

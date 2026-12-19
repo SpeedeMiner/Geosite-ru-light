@@ -433,6 +433,16 @@ func vpnEffectiveCommand(args []string) error {
 		return fmt.Errorf("VPN effective plan request too large")
 	}
 	switch args[0] {
+	case "state-registration-plan":
+		if len(args) != 1 {
+			return fmt.Errorf("invalid State registration plan arguments")
+		}
+		return vpnStateRegistrationPlanCommand(raw)
+	case "state-observe":
+		if len(args) != 1 {
+			return fmt.Errorf("invalid VPN observation arguments")
+		}
+		return vpnObserveCommand(raw)
 	case "state-recovery-record":
 		if len(args) != 1 {
 			return fmt.Errorf("invalid recovery record arguments")
@@ -443,16 +453,6 @@ func vpnEffectiveCommand(args []string) error {
 			return fmt.Errorf("invalid monitor archive arguments")
 		}
 		return vpnMonitorArchiveCommand(raw)
-	case "state-registration-candidates":
-		if len(args) != 1 {
-			return fmt.Errorf("invalid registration candidate arguments")
-		}
-		return vpnRegistrationCandidatesCommand(raw)
-	case "state-assemble":
-		if len(args) != 1 {
-			return fmt.Errorf("invalid VPN assembly arguments")
-		}
-		return vpnAssemblyCommand(raw)
 	case "state-admit":
 		if len(args) != 1 {
 			return fmt.Errorf("invalid VPN State admission arguments")

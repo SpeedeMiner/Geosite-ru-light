@@ -8,10 +8,11 @@ import re
 import time
 from pathlib import Path
 from weekly_vpn_classify import PROHIBITED
-from parking_lifecycle import parking_patches, validate_parking, valid_scope, parking_scope_hosts
+from parking_lifecycle import validate_parking, valid_scope, parking_scope_hosts
+from parking_fingerprints import REGISTRY_PATH
 from weekly_vpn_evidence_contract import VERSION as EVIDENCE_VERSION, omitted_targets
 from weekly_vpn_scheduler import (first_observation, history_request, history_batch,
-                                  registration_schedule, validate_logical_state)
+                                  validate_logical_state)
 from parking_recovery import COHORT as RECOVERY_COHORT, validate_state as validate_recovery, record as record_recovery
 from parking_monitor import COHORT as MONITOR_COHORT,archive_monitor_generation
 
@@ -198,9 +199,7 @@ def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,cloc
     # observation actually earns credit (including the 20-hour gate).
     pending=out.get("vpn_pending",{}) if daily else {}
     changed=[]
-    parking_jobs=[]
     assembly_jobs=[]
-    registration_candidates=[]
     credited=False
     if any(r.get("cohort") in {RECOVERY_COHORT,MONITOR_COHORT} for r in rows):
         if retirement_registry is None:
@@ -251,113 +250,53 @@ def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,cloc
             continue
         if admission["action"]=="skip":
             continue
-        values=set(r.get("asn_verdicts",{}).values())
-        asns=admission["asns"] or []
-        checked=utc_time(r["last_checked_at"])
+        checked=utc_time(r["last_checked_at"]) if daily else datetime.fromisoformat(r["last_checked_at"].replace("Z","+00:00"))
         prior=out["domains"].get(host)
         origin=prior
         source=admission["source"]
-        is_published=admission["published"]
         if admission["action"]=="archive_observe":
             if not archive_monitor_generation(out,host,retirement_registry,week.isoformat()):
                 raise ValueError("monitor cannot reopen incomplete terminal generation")
             prior=None
-        decision=admission["credit"]
-        early=decision["early"]
-        continuous=decision["continuous"]
-        good,bad=decision["good"],decision["bad"]
-        status,verdict=decision["status"],decision["verdict"]
-        if daily:
-            previous=baseline(prior)
-            if decision["same_day"]:
-                previous=prior.get("previous_daily_cycle",{})
-        else:
-            checked=datetime.fromisoformat(r["last_checked_at"].replace("Z","+00:00"))
-            previous=prior
-        # Preserve the original observation provenance even when a monitor
-        # starts a new generation after a verified archive transition.
         research=(report.get("research_queue",{}).get(host) or state.get("research_queue",{}).get(host) or r.get("research"))
         history=history_request(origin,research=research,checked_at=checked.isoformat(),source=source,
             pending=(state.get("scheduler_first_observation",{}).get(host),out.get("scheduler_first_observation",{}).get(host)))
+        previous=baseline(prior) if daily else prior
+        if daily and admission["credit"]["same_day"]:
+            previous=(prior or {}).get("previous_daily_cycle",{})
         proof=r.get("cycle_evidence") or {}
-        cycle=dict(run_id=run,source_sha=report.get("source_sha"),
-                   verdict=verdict,asns=proof,reasons=r.get("direct_reasons",[]),
-                   early_rehearsal=early,
-                   research=r.get("research"),core_snapshot=r.get("core_snapshot"))
-        if (daily and report.get("event")=="schedule" and r.get("cohort")=="weekly_hold"
-                and r.get("manual_hold") is True and not is_published
-                and report.get("evidence_contract")==EVIDENCE_VERSION
-                and SHA.fullmatch(str(report.get("plan_sha256","")))):
-            cycle.update(manual_hold=True,reasons=[])
-        if daily:
-            cycle.update(cycle_key=week.isoformat(),checked_at=checked.isoformat())
-        else:
-            cycle["week_key"]=week.isoformat()
-        backoff=daily and not r.get("contradictory") and len(values)==1
-        proof_projection={str(a): {"http": p.get("http"), "error": str(p.get("error") or p.get("reason") or "")}
-                          for a,p in proof.items()} if backoff else {}
-        success_history=(previous or {}).get("success_receipts",[]) if continuous else []
-        public_ips=sorted(_receipt_ips((success_history+[cycle])[-2:])) if good>=2 and not is_published else []
-        request=dict(host=host,source=source,rule=r["rule_type"],run=run,day=week.isoformat(),
-            checked=checked.isoformat(),asns=asns,daily=daily,published=is_published,
-            explicit_published=r.get("published_rule") is True,
-            manual_review=source=="unknown_rotation" and values in ({"PARKED"},{"HTTP_ONLY"}) and not r.get("contradictory"),
-            previous=previous or {},prior=prior or {},credit=decision,cycle=cycle,
-            prohibited=bool(values & PROHIBITED),history=history,backoff=backoff,proof=proof_projection,
-            public_ips=public_ips,seeds=None if seeds is None else sorted(seeds),
-            traffic=None if traffic is None else sorted(traffic))
-        parking_eligible=(daily and report.get("event")=="schedule" and is_published and not early
-                       and values in ({"PARKED"},{"UNKNOWN"}) and not r.get("contradictory")
-                       and type(report.get("evidence_contract")) is int and report["evidence_contract"]==EVIDENCE_VERSION
-                       and bool(SHA.fullmatch(str(report.get("plan_sha256","")))))
-        assembly_jobs.append((request,prior,continuous,checked,source,verdict,is_published,bad,parking_eligible))
-    # Assemble rows, bounded receipts and scheduling metadata in one native
-    # operation. Admission and terminal archive guards above remain independent.
-    for start in range(0,len(assembly_jobs),512):
-        batch=assembly_jobs[start:start+512]
-        result=json.loads(native("vpn-effective-plan","state-assemble",
-            raw=json.dumps([job[0] for job in batch],allow_nan=False).encode()))
+        success_history=(previous or {}).get("success_receipts",[]) if admission["credit"]["continuous"] else []
+        public_ips=sorted(_receipt_ips((success_history+[{"asns":proof}])[-2:]))
+        parking_history=(previous or {}).get("parking_receipts",[]) if admission["credit"]["continuous"] else []
+        parking_ips=sorted(_receipt_ips((parking_history+[{"asns":proof}])[-3:]))
+        row_keys=("host","rule_type","published_rule","cohort","asn_verdicts","contradictory",
+                  "cycle_evidence","direct_reasons","research","core_snapshot","manual_hold")
+        assembly_jobs.append(dict(row={k:r[k] for k in row_keys if k in r}, admission=admission,
+            prior=prior or {}, checked=checked.isoformat(), history=history,
+            public_ips=public_ips, parking_ips=parking_ips,
+            seeds=None if seeds is None else sorted(seeds), traffic=None if traffic is None else sorted(traffic)))
+    # The native transition applies receipts, parking proof and registration
+    # hints together. Registry-backed recovery and archive checks stay above.
+    report_keys=("event","cycle_key","week_key","source_run","source_sha","evidence_contract","plan_sha256")
+    report_projection={k:report[k] for k in report_keys if k in report}
+    for start in range(0,len(assembly_jobs),128):
+        batch=assembly_jobs[start:start+128]
+        for job in batch:
+            job["report"]=report_projection
+        request=dict(registry=str(REGISTRY_PATH),rows=batch)
+        result=json.loads(native("vpn-effective-plan","state-observe",
+            raw=json.dumps(request,allow_nan=False).encode()))
         if (not isinstance(result,list) or len(result)!=len(batch)
-                or any(not isinstance(row,dict) or row.get("domain")!=job[0]["host"] for row,job in zip(result,batch))):
-            raise ValueError("invalid VPN assembly result")
-        for row,(q,prior,continuous,checked,source,verdict,is_published,bad,parking_eligible) in zip(result,batch):
-            host=q["host"]
-            if parking_eligible:
-                old_receipts=q["previous"].get("parking_receipts",[]) if continuous else []
-                cycle=q["cycle"]
-                parking_jobs.append((row,dict(eligible=True,continuous=continuous,cycle=cycle,
-                    previous={"parking_receipts":old_receipts},
-                    public_ips=sorted(_receipt_ips(old_receipts+[cycle])))))
+                or any(not isinstance(row,dict) or row.get("domain")!=job["row"]["host"]
+                       for row,job in zip(result,batch))):
+            raise ValueError("invalid VPN observation result")
+        for row,job in zip(result,batch):
+            host=job["row"]["host"]
             out["domains"][host]=row
             pending.pop(host,None)
             credited=True
             if host not in changed:
                 changed.append(host)
-            registration_candidates.append((row,prior,continuous,checked))
-    for (row,_),patch in zip(parking_jobs,parking_patches([job for _,job in parking_jobs])):
-        if patch is not None:
-            row.update(patch)
-    # Native scheduling marks eligible negative streaks and carries only
-    # retry hints from the same generation.
-    for start in range(0,len(registration_candidates),512):
-        batch=registration_candidates[start:start+512]
-        keys=("source","rule_type","last_status","cycle_key","published_rule",
-              "quarantine_status","consecutive_failure_cycles")
-        prior_keys=("source","rule_type","last_status","cycle_key","registration_retry")
-        requests=[]
-        for row,prior,continuous,checked in batch:
-            projected={k:row[k] for k in keys if k in row}
-            if "failure_receipts" in row:
-                projected["failure_receipts"]=[{"checked_at":c.get("checked_at")} for c in row["failure_receipts"]]
-            requests.append(dict(row=projected,prior={k:prior[k] for k in prior_keys if prior and k in prior},
-                continuous=continuous,checked=checked.isoformat(),day=week.isoformat(),daily=daily))
-        patches=json.loads(native("vpn-effective-plan","state-registration-candidates",
-            raw=json.dumps(requests,allow_nan=False).encode()))
-        if not isinstance(patches,list) or len(patches)!=len(batch) or any(p is not None and not isinstance(p,dict) for p in patches):
-            raise ValueError("invalid registration candidate patches")
-        for (row,_,_,_),patch in zip(batch,patches):
-            if patch is not None:
-                row.update(patch)
     if credited:
         migrated=reclassify_legacy_batch(((h,r) for h,r in out["domains"].items()
                                          if h not in missing_hosts and h not in pending),
@@ -368,12 +307,19 @@ def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,cloc
     # priority; additional candidate checks remain durable until next week.
     # State retains negative-evidence authorization; native scheduling owns
     # only the retry calendar, deterministic priority and batch cap.
-    registry_queue={h:dict(published=published(r),cycle=r.get("cycle_key") or r.get("last_week_key"),
-                           retry=r.get("registration_retry")) for h,r in out["domains"].items()
-                if h not in missing_hosts and h not in pending and (not daily or r.get("cycle_key")) and r.get(registration_key(r)) is True and
-                r["consecutive_failure_cycles"]>=3 and r["quarantine_status"]=="quarantined"} if credited and (not daily or out.get("last_registration_cycle")!=week.isoformat()) else {}
-    registry_schedule=registration_schedule(registry_queue,week,daily=daily)
-    due=registry_schedule["due"]
+    fields=("source","published_rule","cycle_key","last_week_key","registration_retry",
+            "registration_pending","candidate_registration_pending","consecutive_failure_cycles","quarantine_status")
+    plan=dict(day=week.isoformat(),daily=daily,credited=credited,
+              last_cycle=out.get("last_registration_cycle") or "",
+              domains={h:{k:r[k] for k in fields if k in r} for h,r in out["domains"].items()} if credited else {},
+              missing=sorted(missing_hosts),pending=sorted(pending))
+    registry_schedule=json.loads(native("vpn-effective-plan","state-registration-plan",
+        raw=json.dumps(plan,allow_nan=False).encode()))
+    due=registry_schedule.get("due") if isinstance(registry_schedule,dict) else None
+    if (not isinstance(due,list) or len(due)>40 or len(set(due))!=len(due)
+            or any(not isinstance(h,str) or h not in out["domains"] for h in due)
+            or not isinstance(registry_schedule.get("retry"),dict)):
+        raise ValueError("invalid native registration plan")
     def apply_registration(results, *, scope=False):
         if not results:
             return

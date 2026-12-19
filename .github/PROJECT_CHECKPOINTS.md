@@ -2,21 +2,21 @@
 
 ## Current state / resume from
 
-- PR [#148](https://github.com/SpeedeMiner/Geosite-ru-light/pull/148), Draft. Main at `d8da6c22796e7753ae0d1c77dcda6c53f8b8d47d`. This group starts from `74497b648730952574b869e848438272d2a7c0d2`, with five successful PR workflows. The resulting commit and its exact-HEAD CI are recorded in the PR conversation.
-- S10.6 remains open. Go admits scheduled reports, validates observations and computes credit. Python retains registry-backed transitions, network callbacks and independent validation. Continue remaining transition orchestration, pinned VPN transport and S10 parity/cleanup.
+- PR [#148](https://github.com/SpeedeMiner/Geosite-ru-light/pull/148), Draft. Main `d8da6c22796e7753ae0d1c77dcda6c53f8b8d47d`. Source HEAD `f0108a229c6d9dd1eb804ebeec6914c4f5b7dd7f` passed all five PR workflows. The new commit and exact-HEAD CI are recorded in the PR conversation.
+- S10.6 remains partial. Go now applies ordinary observations, parking proof and registration hints together and selects the registration backlog. Python retains registry-backed recovery/archive authority, network callbacks and independent State validation. Continue pinned VPN transport and final parity/cleanup after remaining transition checks. Live CT S08.2 is separate.
 
 ## F-ID register
 
 | Task | Risk | State | Evidence / next step |
 |---|---|---|---|
-| S10.6 (plan task ID; no separate F-ID assigned) | R2 | Partial | Native State report admission, credit, row/receipt assembly, promotion eligibility, registration scheduling hints, monitor archive and recovery binding. Check exact-HEAD CI and continue the remaining transition orchestration. |
+| S10.6 (plan task ID; no separate F-ID assigned) | R2 | Partial | Native ordinary observation transitions and registration backlog selection. Verify exact-HEAD CI in the PR; retain registry authority and independent validation. |
 | S10 | R2 | Open | Full pinned-input parity, State/recovery replay and cleanup remain. Live CT acceptance S08.2 remains separate. |
 
-## 2026-12-18 UTC — S10.6 / R2
+## 2026-12-19 UTC — S10.6 / R2
 
-- Base main `d8da6c22796e7753ae0d1c77dcda6c53f8b8d47d`; verified source HEAD `0ca98180c6237f3916825d00a87ef9140c9aba66`. Its five PR workflows completed successfully. New HEAD CI is pending until verified in the PR.
-- Go owns credited row assembly, bounded receipts, scheduling metadata, promotion eligibility, registration hints and terminal monitor/recovery checks. Python retains report admission, network callbacks, storage and independent State validation. No routing policy or IPv4/IPv6 coverage changes.
-- Targeted Go tests and vet passed using Go 1.27.4 and the supplied offline cache on Windows. A local validation overlay substituted Linux-only store syscall code for compilation; it was never committed. State, scheduler, parking lifecycle and recovery Python tests passed. 48 synthetic transitions matched the source HEAD. Windows parking transaction tests failed on file inventory; the same failure reproduced on the source HEAD. Linux CI remains required. No production, State, release or main writes.
+- Base main `d8da6c22796e7753ae0d1c77dcda6c53f8b8d47d`; verified source HEAD `f0108a229c6d9dd1eb804ebeec6914c4f5b7dd7f`. GitHub Actions [Build](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/50457088685), [Parking](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/50457088631), [Registry](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/50457088640), [Source Lock](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/50457088629) and [Publication Guard](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/50457088636) succeeded. New HEAD CI is recorded in the PR.
+- Go combines row assembly, parking proof and registration hints, and selects the protected registration backlog. Removed the replaced assembly and candidate CLI boundaries. Routing and IPv4/IPv6 coverage are unchanged.
+- Targeted Go tests and 27 Python State, scheduler, parking and recovery tests passed. Windows compilation used a temporary Linux syscall overlay outside the checkout. No main, State, release or production writes.
 
 ## Earlier merged PRs
 

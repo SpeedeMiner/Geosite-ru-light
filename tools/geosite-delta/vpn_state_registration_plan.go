@@ -1,11 +1,7 @@
 package main
 
 import (
-	"bytes"
-	"encoding/json"
 	"fmt"
-	"io"
-	"os"
 	"time"
 )
 
@@ -54,23 +50,4 @@ func vpnRegistrationCandidatePatch(r vpnRegistrationCandidate) (vpnAdmissionRow,
 		patch["registration_retry"] = prior["registration_retry"]
 	}
 	return patch, nil
-}
-
-func vpnRegistrationCandidatesCommand(raw []byte) error {
-	var requests []vpnRegistrationCandidate
-	d := json.NewDecoder(bytes.NewReader(raw))
-	d.UseNumber()
-	d.DisallowUnknownFields()
-	if err := d.Decode(&requests); err != nil || d.Decode(new(any)) != io.EOF || requests == nil || len(requests) > 512 {
-		return fmt.Errorf("invalid registration candidate batch")
-	}
-	out := make([]vpnAdmissionRow, 0, len(requests))
-	for _, r := range requests {
-		patch, err := vpnRegistrationCandidatePatch(r)
-		if err != nil {
-			return err
-		}
-		out = append(out, patch)
-	}
-	return json.NewEncoder(os.Stdout).Encode(out)
 }
