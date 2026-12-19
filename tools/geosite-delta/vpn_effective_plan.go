@@ -443,6 +443,11 @@ func vpnEffectiveCommand(args []string) error {
 			return fmt.Errorf("invalid VPN pool arguments")
 		}
 		return vpnPoolCommand(raw)
+	case "state-persist-proof", "state-persist-identity", "state-binding-validate", "state-binding-plan", "state-binding-reserve", "state-binding-verify", "state-research":
+		if len(args) != 1 {
+			return fmt.Errorf("invalid State binding arguments")
+		}
+		return vpnStateBindingCommand(args[0], raw)
 	case "state-transitions":
 		if len(args) != 1 {
 			return fmt.Errorf("invalid VPN transitions arguments")

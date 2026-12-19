@@ -2,8 +2,8 @@
 
 ## Current state / resume from
 
-- PR [#148](https://github.com/SpeedeMiner/Geosite-ru-light/pull/148), Draft. Main d8da6c22796e7753ae0d1c77dcda6c53f8b8d47d. Verified source ebad081fbd5d7a434ee036c354797ed4b65078d9 passed five PR workflows. S08.2 remains OPEN as a main-only post-merge verification gate.
-- Resume with the first two eligible main Build/corporate-audit runs and trusted cursor artifact evidence described in docs/development-plan.md. No merge or publication authorized.
+- PR [#148](https://github.com/SpeedeMiner/Geosite-ru-light/pull/148), Draft. Main `d8da6c22796e7753ae0d1c77dcda6c53f8b8d47d`. Previous HEAD `60132dfe055b053b2e5ed5c5f0e0d62ff99275c0` passed 5/5 PR workflows.
+- S10.11 moves durable VPN plan binding, research backlog and persistence identity/receipt checks to Go. Exact new HEAD CI is recorded in the PR. Resume S10 final parity and cleanup; S08.2 requires eligible main runs after separately authorized merge.
 
 ## F-ID register
 
@@ -12,7 +12,14 @@
 | S08.2 live CT | R2 | Open | Two isolated live cycles partially succeeded; verify trusted restore and advancing cursor on main. |
 | S10.9 (plan task ID) | R2 | Accepted | Exact HEAD 5fa420c passed 5/5 PR workflows. |
 | S10.10 (plan task ID) | R2 | Accepted | Exact HEAD ebad081 passed 5/5 PR workflows. |
-| S10 | R2 | Open | Final parity and remaining authority, Git/CAS and pinned callback work. |
+| S10.11 (plan task ID) | R2 | Local checks passed | Implementation based on 60132df; exact new HEAD CI recorded in PR. |
+| S10 | R2 | Open | Final parity, remaining authority and Git/CAS orchestration, pinned callback cleanup. |
+
+## 2026-12-19 UTC — S10.11 / R2
+
+- Base main `d8da6c22796e7753ae0d1c77dcda6c53f8b8d47d`, source HEAD `60132dfe055b053b2e5ed5c5f0e0d62ff99275c0` verified 5/5 PR workflows. Main matches the preceding checkpoint; no subsequent merged PR was observed. New code requires its own CI.
+- Go owns VPN plan binding and legacy ledger validation, research/reservation State patches, and persistence identity and receipt checks. Python retains independent logical State validation and guarded Git/file I/O. Targeted Go tests/vet, Linux test compilation/vet, Python State/binding/codec/persistence tests and 214 source comparisons passed. Windows Go tests used a temporary syscall overlay; Linux execution remains for CI.
+- IPv4/IPv6 routing and coverage unchanged. No main, State, release or production writes. Final commit SHA and CI are recorded in the PR comment. Next finish S10 parity/cleanup and retain the separate S08.2 main-only gate.
 
 ## 2026-12-19 UTC — S08.2 live CT / R2
 
