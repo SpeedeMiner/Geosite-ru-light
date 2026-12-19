@@ -150,6 +150,30 @@ func vpnToolkitEnvironment(env map[string]string) (vpnToolkitRunContext, error) 
 	return result, nil
 }
 
+// The producer may belong to an earlier attempt of this same workflow run.
+func vpnToolkitExpectedAttempt(env map[string]string) (string, error) {
+	current := env["GITHUB_RUN_ATTEMPT"]
+	if !vpnToolkitPositive.MatchString(current) {
+		return "", errors.New("invalid current toolkit run attempt")
+	}
+	currentNumber, err := strconv.ParseUint(current, 10, 64)
+	if err != nil {
+		return "", errors.New("invalid current toolkit run attempt")
+	}
+	producer := env["VPN_KIT_RUN_ATTEMPT"]
+	if producer == "" {
+		return current, nil
+	}
+	if !vpnToolkitPositive.MatchString(producer) {
+		return "", errors.New("invalid producer toolkit run attempt")
+	}
+	producerNumber, err := strconv.ParseUint(producer, 10, 64)
+	if err != nil || producerNumber > currentNumber {
+		return "", errors.New("invalid producer toolkit run attempt")
+	}
+	return producer, nil
+}
+
 func vpnToolkitFileIdentity(root, relative string) (vpnToolkitIdentity, error) {
 	path := filepath.Join(root, filepath.FromSlash(relative))
 	before, err := os.Lstat(path)
@@ -391,6 +415,10 @@ func vpnToolkitReadManifest(directory, expected string) (vpnToolkitManifest, err
 }
 
 func vpnToolkitVerifyFull(root, directory, expected string, env map[string]string, dependencies vpnToolkitDependencies) error {
+	expectedAttempt, err := vpnToolkitExpectedAttempt(env)
+	if err != nil {
+		return err
+	}
 	manifest, err := vpnToolkitReadManifest(directory, expected)
 	if err != nil {
 		return err
@@ -399,6 +427,7 @@ func vpnToolkitVerifyFull(root, directory, expected string, env map[string]strin
 	if err != nil {
 		return err
 	}
+	context.GitHubRunAttempt = expectedAttempt
 	if !reflect.DeepEqual(manifest.Context, context) {
 		return errors.New("toolkit run, platform or source mismatch")
 	}
@@ -420,6 +449,10 @@ func vpnToolkitVerifyFull(root, directory, expected string, env map[string]strin
 }
 
 func vpnToolkitVerifyRuntime(root, directory, expected string, executeDelta bool, env map[string]string, dependencies vpnToolkitDependencies) error {
+	expectedAttempt, err := vpnToolkitExpectedAttempt(env)
+	if err != nil {
+		return err
+	}
 	manifest, err := vpnToolkitReadManifest(directory, expected)
 	if err != nil {
 		return err
@@ -434,7 +467,7 @@ func vpnToolkitVerifyRuntime(root, directory, expected string, executeDelta bool
 	}
 	if head != context.GitHubSHA || manifest.Context.GitHubSHA != context.GitHubSHA ||
 		manifest.Context.GitHubRunID != context.GitHubRunID ||
-		manifest.Context.GitHubRunAttempt != context.GitHubRunAttempt ||
+		manifest.Context.GitHubRunAttempt != expectedAttempt ||
 		manifest.Context.GitHubEventName != context.GitHubEventName ||
 		!reflect.DeepEqual(manifest.Context.Pins, vpnToolkitPins) {
 		return errors.New("toolkit run or source mismatch")
@@ -490,7 +523,7 @@ func vpnToolkitVerifyRuntime(root, directory, expected string, executeDelta bool
 
 func vpnToolkitEnv() map[string]string {
 	result := make(map[string]string)
-	for _, name := range []string{"GITHUB_SHA", "GITHUB_RUN_ID", "GITHUB_RUN_ATTEMPT", "GITHUB_EVENT_NAME", "GITHUB_OUTPUT"} {
+	for _, name := range []string{"GITHUB_SHA", "GITHUB_RUN_ID", "GITHUB_RUN_ATTEMPT", "VPN_KIT_RUN_ATTEMPT", "GITHUB_EVENT_NAME", "GITHUB_OUTPUT"} {
 		result[name] = os.Getenv(name)
 	}
 	return result

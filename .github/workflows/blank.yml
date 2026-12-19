@@ -1238,6 +1238,7 @@ jobs:
       contents: read
     outputs:
       toolkit_artifact_name: weekly-vpn-toolkit-${{ github.run_attempt }}
+      toolkit_run_attempt: ${{ github.run_attempt }}
       manifest_sha256: ${{ steps.seal.outputs.manifest_sha256 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -1402,12 +1403,14 @@ jobs:
       - name: Verify same-run toolkit before any privileged execution
         env:
           VPN_KIT_SHA256: ${{ needs.weekly-vpn-kit.outputs.manifest_sha256 }}
+          VPN_KIT_RUN_ATTEMPT: ${{ needs.weekly-vpn-kit.outputs.toolkit_run_attempt }}
         run: |
           "$RUNNER_TEMP/geosite-delta-verifier" vpn-toolkit verify "$RUNNER_TEMP/vpn-kit" "$VPN_KIT_SHA256"
       - name: Prepare existing verified VPN tools and inventory
         timeout-minutes: 8
         env:
           VPN_KIT_SHA256: ${{ needs.weekly-vpn-kit.outputs.manifest_sha256 }}
+          VPN_KIT_RUN_ATTEMPT: ${{ needs.weekly-vpn-kit.outputs.toolkit_run_attempt }}
         run: |
           set -euo pipefail
           test -c /dev/net/tun
@@ -1455,6 +1458,7 @@ jobs:
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: weekly-vpn-shard-${{ matrix.batch }}
+          overwrite: true
           path: |
             .vpn-pilot/reports/**/vpnobratno-observations.jsonl
             .vpn-pilot/reports/**/vpn-exit-*.json
@@ -1516,6 +1520,7 @@ jobs:
         if: always()
         with:
           name: weekly-vpn-report
+          overwrite: true
           path: weekly-vpn-report.json
           if-no-files-found: warn
           retention-days: 30
@@ -1556,6 +1561,7 @@ jobs:
         timeout-minutes: 2
         env:
           VPN_KIT_SHA256: ${{ needs.weekly-vpn-kit.outputs.manifest_sha256 }}
+          VPN_KIT_RUN_ATTEMPT: ${{ needs.weekly-vpn-kit.outputs.toolkit_run_attempt }}
         run: |
           set -euo pipefail
           "$RUNNER_TEMP/geosite-delta-verifier" vpn-toolkit verify-runtime "$RUNNER_TEMP/vpn-kit" "$VPN_KIT_SHA256" --execute-delta
@@ -1595,6 +1601,7 @@ jobs:
         if: always()
         with:
           name: weekly-quarantine-report
+          overwrite: true
           path: |
             .quarantine/weekly-vpn-report.json
             .quarantine/state.json
@@ -1898,6 +1905,7 @@ jobs:
         env:
           VPN_KIT_RESULT: ${{ needs.weekly-vpn-kit.result }}
           VPN_KIT_SHA256: ${{ needs.weekly-vpn-kit.outputs.manifest_sha256 }}
+          VPN_KIT_RUN_ATTEMPT: ${{ needs.weekly-vpn-kit.outputs.toolkit_run_attempt }}
         run: |
           set -euo pipefail
           python3 -m venv --without-pip "$RUNNER_TEMP/promotion"
@@ -1950,6 +1958,7 @@ jobs:
         if: always()
         with:
           name: auto-promotion-review
+          overwrite: true
           path: promotion-report/
           if-no-files-found: warn
           retention-days: 30
@@ -1989,6 +1998,7 @@ jobs:
       - name: Rehearse bound dossier generation (never publish)
         env:
           VPN_KIT_SHA256: ${{ needs.weekly-vpn-kit.outputs.manifest_sha256 }}
+          VPN_KIT_RUN_ATTEMPT: ${{ needs.weekly-vpn-kit.outputs.toolkit_run_attempt }}
           OFFICIAL_ROLLING_SHA: ${{ needs.build.outputs.rolling_sha }}
         run: |
           set -euo pipefail
@@ -2045,6 +2055,7 @@ jobs:
       - name: Assemble maintenance evidence with sealed toolkit
         env:
           VPN_KIT_SHA256: ${{ needs.weekly-vpn-kit.outputs.manifest_sha256 }}
+          VPN_KIT_RUN_ATTEMPT: ${{ needs.weekly-vpn-kit.outputs.toolkit_run_attempt }}
           OFFICIAL_ROLLING_SHA: ${{ needs.build.outputs.rolling_sha }}
         run: |
           set -euo pipefail
@@ -2152,6 +2163,7 @@ jobs:
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: pipeline-effectiveness-metrics
+          overwrite: true
           path: metrics-output/
           if-no-files-found: error
           retention-days: 90

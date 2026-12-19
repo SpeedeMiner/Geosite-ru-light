@@ -15,6 +15,28 @@ def job_condition(job):
 
 
 class PromotionWorkflowTest(unittest.TestCase):
+    def test_toolkit_verification_uses_producer_attempt(self):
+        headers = list(re.finditer(r"^  ([\w-]+):[ \t]*$", WORKFLOW, re.M))
+        jobs = {
+            match[1]: WORKFLOW[match.end():headers[i + 1].start() if i + 1 < len(headers) else len(WORKFLOW)]
+            for i, match in enumerate(headers)
+        }
+        self.assertRegex(jobs["weekly-vpn-kit"], r"(?m)^      toolkit_run_attempt: \$\{\{ github\.run_attempt \}\}$")
+        expected = {"weekly-vpn-measure": 2, "weekly-vpn-quarantine": 1,
+                    "auto-promotion": 1, "maintenance-rehearsal": 1, "maintenance-dossier": 1}
+        found = {}
+        for job, body in jobs.items():
+            for step in re.split(r"^      - ", body, flags=re.M)[1:]:
+                if not re.search(r"vpn-toolkit verify(?:-runtime)? ", step):
+                    continue
+                if job == "weekly-vpn-kit":
+                    self.assertNotIn("VPN_KIT_RUN_ATTEMPT:", step)
+                    continue
+                with self.subTest(job=job, step=step.splitlines()[0]):
+                    self.assertRegex(step, r"(?m)^          VPN_KIT_RUN_ATTEMPT: \$\{\{ needs\.weekly-vpn-kit\.outputs\.toolkit_run_attempt \}\}$")
+                    found[job] = found.get(job, 0) + 1
+        self.assertEqual(found, expected)
+
     def test_download_artifact_names_are_bound_to_producers(self):
         # A failed-job rerun can reuse a producer from an earlier attempt.
         headers = list(re.finditer(r"^  ([\w-]+):[ \t]*$", WORKFLOW, re.M))
