@@ -44,6 +44,19 @@ class TunnelTests(unittest.TestCase):
         with self.assertRaisesRegex(OSError, "before tunnel readiness"):
             tunnel.wait(process, 1, Path("openvpn.log"))
 
+    def test_readiness_rechecks_route_and_supervisor(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as directory:
+            log = Path(directory) / "openvpn.log"
+            log.with_suffix(".ready").touch()
+            process = Mock()
+            process.poll.return_value = None
+            route = Mock(returncode=0, stdout="tun7")
+            with patch.object(tunnel, "locked_cli", return_value=(None, Path("/trusted"))), \
+                 patch.object(tunnel.subprocess, "run", return_value=route) as run:
+                self.assertEqual(tunnel.wait(process, 1, log), "tun7")
+            self.assertEqual(run.call_args.args[0][1:], ["vpn-tunnel", "route"])
+
     def test_start_uses_trusted_native_binary(self):
         with patch.object(tunnel, "locked_cli", return_value=(None, Path("/trusted"))), \
              patch.object(tunnel.subprocess, "Popen") as start:

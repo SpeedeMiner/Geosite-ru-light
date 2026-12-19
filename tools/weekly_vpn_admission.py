@@ -73,14 +73,21 @@ class ExitAdmission:
                 or asn<=0 or info.get("verified_by_sources",0)<2
                 or address.version!=4 or not address.is_global or address.is_multicast):
             raise ValueError("VPN exit verification failed")
-        if asn in self.degraded:
-            self.outcome="degraded_asn"
+        from discovery_cursor_artifact import native
+        import json
+        request=dict(asn=asn,ip=str(address),excluded=sorted(self.excluded),
+                     accepted=sorted(self.asns),degraded=sorted(self.degraded),ips=sorted(self.ips))
+        action=json.loads(native("vpn-tunnel","admit",raw=json.dumps(request).encode()))
+        if action == "degraded_asn":
+            self.outcome=action
             self.skipped[asn]+=1
             raise ValueError(f"GeoSite exit AS{asn} degraded in this batch")
-        if asn in self.excluded or asn in self.asns or str(address) in self.ips:
-            self.outcome="already_used_asn"
+        if action == "already_used_asn":
+            self.outcome=action
             self.skipped[asn]+=1
             raise ValueError(f"GeoSite exit AS{asn} excluded or already accepted")
+        if action != "measure":
+            raise ValueError("invalid native VPN admission result")
         try:
             observations,pre,post=validate_batch(asn,probe,scan,check)
         except ValueError as exc:

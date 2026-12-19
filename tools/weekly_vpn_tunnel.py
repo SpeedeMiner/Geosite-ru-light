@@ -83,11 +83,10 @@ def wait(process, timeout, log_path):
             # The route was checked by the supervisor before it created this file.
             # Interface identity is obtained from the actual route, as in the
             # pinned runner, and never from untrusted OpenVPN log text.
-            route = subprocess.run(["ip", "-4", "route", "get", "1.1.1.1"],
+            route = subprocess.run([locked_cli()[1], "vpn-tunnel", "route"],
                                    capture_output=True, text=True, timeout=3, check=False)
-            device = re.search(r"\bdev\s+(tun\S*)", route.stdout) if route.returncode == 0 else None
-            if device and process.poll() is None:
-                return device.group(1)
+            if route.returncode == 0 and route.stdout and process.poll() is None:
+                return route.stdout
         time.sleep(0.1)
     raise TimeoutError("OpenVPN tunnel readiness deadline exceeded")
 

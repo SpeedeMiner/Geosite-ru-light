@@ -94,26 +94,22 @@ def finish_evidence_code(upstream_status, summary, requested_exits, requested_ur
     """A completed negative probe is evidence, not an adapter failure."""
     if upstream_status:
         return upstream_status
-    if (summary.get("upstream_state") != "COMPLETE" or
-            summary.get("measurements") != requested_exits * requested_urls or
-            summary.get("attempted_urls") != requested_urls):
-        return 2
-    exits = summary.get("verified_exits", [])
-    asns, addresses = set(), set()
-    for exit in exits:
-        try:
-            asn = int(exit["asn"])
-            address = ip_address(exit["ip"])
-            if (asn <= 0 or address.version != 4 or not address.is_global or
-                    address.is_multicast or exit["urls"] != requested_urls):
+    # Keep independent public-address classification at the producer boundary.
+    try:
+        exits = []
+        for row in summary.get("verified_exits", []):
+            address = ip_address(row["ip"])
+            if address.version != 4 or not address.is_global or address.is_multicast:
                 return 2
-        except (KeyError, TypeError, ValueError):
-            return 2
-        if asn in asns or address in addresses:
-            return 2
-        asns.add(asn)
-        addresses.add(address)
-    return 0 if len(asns) == requested_exits else 2
+            exits.append(dict(asn=int(row["asn"]), ip=str(address), urls=row["urls"]))
+        request = dict(state=summary.get("upstream_state"), measurements=summary.get("measurements"),
+                       attempted=summary.get("attempted_urls"), exits_wanted=requested_exits,
+                       urls_wanted=requested_urls, exits=exits)
+        from discovery_cursor_artifact import native
+        result = json.loads(native("vpn-tunnel", "complete", raw=json.dumps(request).encode()))
+        return 0 if result is True else 2
+    except (KeyError, TypeError, ValueError):
+        return 2
 
 def main():
     from weekly_vpn_evidence_contract import producer_binding

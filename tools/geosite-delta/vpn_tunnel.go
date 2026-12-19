@@ -178,11 +178,18 @@ func vpnTunnelRequireNamespace() error {
 	return nil
 }
 
-func vpnTunnelReady() bool {
+func vpnTunnelRouteDevice() string {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 	out, err := exec.CommandContext(ctx, "ip", "-4", "route", "get", "1.1.1.1").Output()
-	return err == nil && vpnTunnelDevice.Match(out)
+	if err != nil {
+		return ""
+	}
+	match := vpnTunnelDevice.FindSubmatch(out)
+	if len(match) != 2 {
+		return ""
+	}
+	return string(match[1])
 }
 
 // The caller owns the firewall scope. This process owns OpenVPN until it has
@@ -228,7 +235,7 @@ func vpnTunnelSupervise(config, logPath, ready string, timeout time.Duration) er
 				stop()
 				return fmt.Errorf("OpenVPN reported %s", marker)
 			}
-			if !vpnTunnelReady() {
+			if vpnTunnelRouteDevice() == "" {
 				continue
 			}
 			f, err := os.OpenFile(ready, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
@@ -255,6 +262,9 @@ func vpnTunnelSupervise(config, logPath, ready string, timeout time.Duration) er
 }
 
 func vpnTunnelCommand(args []string) error {
+	if len(args) == 1 && (args[0] == "merge" || args[0] == "diagnostics" || args[0] == "route" || args[0] == "admit" || args[0] == "complete") {
+		return vpnTunnelRuntimeCommand(args[0])
+	}
 	if len(args) > 0 && (args[0] == "firewall-enter" || args[0] == "firewall-restore" || args[0] == "supervise") {
 		if err := vpnTunnelRequireNamespace(); err != nil {
 			return err

@@ -2,8 +2,8 @@
 
 ## Current state / resume from
 
-- PR [#148](https://github.com/SpeedeMiner/Geosite-ru-light/pull/148), Draft. Main `d8da6c22796e7753ae0d1c77dcda6c53f8b8d47d`. Source `6b3bf1f0cb6120199aba3b76b4eb4133c42aca79` passed all five PR workflows. Current implementation CI is recorded in the PR.
-- S10.6 and S10.7 migrate State transitions and VPN scheduling. S10.8 migrates the pinned tunnel boundary. Continue S10 parity and cleanup. Live CT S08.2 remains separate.
+- PR [#148](https://github.com/SpeedeMiner/Geosite-ru-light/pull/148), Draft. Main `d8da6c22796e7753ae0d1c77dcda6c53f8b8d47d`. Source `cbfd2f10eb70b2dae6a09efd3f9db8d1d838cc8f` passed all five PR workflows. S10.9 implementation and its exact-HEAD CI are tracked in the PR.
+- S10.6–S10.8 migrate State transitions, VPN scheduling and the pinned tunnel boundary. S10.9 migrates runtime catalog, exit admission and completion decisions. Verify final format/State/recovery parity from the current CI results. Live CT S08.2 remains separate.
 
 ## F-ID register
 
@@ -12,7 +12,14 @@
 | S10.6 (plan task ID) | R2 | Implemented | Native State transition; new HEAD CI recorded in PR. |
 | S10.7 (plan task ID) | R2 | Implemented | Native VPN scheduling and budget; new HEAD CI recorded in PR. |
 | S10.8 (plan task ID) | R2 | Implemented | Native profile, catalog, firewall and process lifecycle; current CI recorded in PR. |
+| S10.9 (plan task ID) | R2 | Implemented | Native runtime catalog selection, diagnostics, route, admission and completion; exact-HEAD CI recorded in PR. |
 | S10 | R2 | Open | Final parity and cleanup. Live CT S08.2 remains separate. |
+
+## 2026-12-19 UTC — S10.9 / R2
+
+- Main `d8da6c22796e7753ae0d1c77dcda6c53f8b8d47d`, source HEAD `cbfd2f10eb70b2dae6a09efd3f9db8d1d838cc8f`. Source CI: [Build](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/50465712714), [Parking](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/50465712609), [Registry](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/50465712603), [Source Lock](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/50465712608), [Publication Guard](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/50465712683) all SUCCESS. Publication and recovery jobs skipped. New HEAD requires its own CI result in the PR.
+- Go selects deduplicated catalog identities, classifies bounded OpenVPN diagnostics, checks the route, and decides exit admission and complete negative evidence. Python retains pinned network callbacks, independent public-IP checks and canary lifecycle. Local targeted Go tests/vet and 250 exact-parent catalog/diagnostic/completion comparisons passed. The pinned historical State round-trip preserved logical and promotion digests for 215 domains. Linux build and test compilation passed.
+- Windows uses a temporary syscall overlay. Expanded local tests exposed unsupported Linux toolkit/symlink/Git operations and three parking calibration failures also present with the baseline binary. Full Linux execution and compiler-byte parity remain subject to the standard CI. IPv4/IPv6 routing and domain coverage are unchanged. No main, State, release or production writes. Next verify exact-HEAD CI and its build, golden and CAS results before accepting S10.
 
 ## 2026-12-19 UTC — S10.8 / R2
 

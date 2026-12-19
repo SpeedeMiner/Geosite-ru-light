@@ -3,10 +3,8 @@
 Server prefixes are scheduling hints only: the actual tunnel exit is still
 independently corroborated and must pass both canaries. No new network lookups.
 """
-from ipaddress import IPv4Address
 import inspect
 import json
-import re
 from pathlib import Path
 import textwrap
 import time
@@ -18,14 +16,10 @@ POOL_CAP = 6 + SKIP_CAP
 ASN_HINTS_PATH=Path(".vpn-pilot/geoip-release/geoip_RU_BY_KZ_asn_bgp_prefixes.txt")
 
 
-def canonical_host(server):
-    host = server["hostname"].rstrip(".").lower()
-    return host + ".opengw.net" if re.fullmatch(r"vpn[0-9]+", host) else host
-
-
 def discover_combined(catalogs, *, recoverable=(OSError, ValueError)):
     """Merge validated candidates, keeping catalog failures independent."""
-    servers, ips, hosts = [], set(), set()
+    from discovery_cursor_artifact import native
+    servers = []
     metadata = {}
     for name, discover in catalogs:
         try:
@@ -35,14 +29,13 @@ def discover_combined(catalogs, *, recoverable=(OSError, ValueError)):
             continue
         metadata[name] = {"status": "ok" if rows else "empty", "details": details,
                           "usable_profiles": len(rows)}
-        for row in rows:
-            ip = IPv4Address(row["server_ip"])
-            host = canonical_host(row)
-            if not ip.is_global or ip.is_multicast or ip in ips or host in hosts:
-                continue
-            ips.add(ip)
-            hosts.add(host)
-            servers.append(row)
+        servers.extend(rows)
+    identities = [dict(ip=row["server_ip"], host=row["hostname"]) for row in servers]
+    indices = json.loads(native("vpn-tunnel", "merge", raw=json.dumps(identities).encode()))
+    if (not isinstance(indices, list) or any(type(i) is not int or not 0 <= i < len(servers)
+            for i in indices) or indices != sorted(set(indices))):
+        raise ValueError("invalid native VPN catalog selection")
+    servers = [servers[i] for i in indices]
     return servers, {"catalogs": metadata, "usable_profiles": len(servers)}
 
 
@@ -52,17 +45,15 @@ def catalog_group(server):
 
 
 def sanitize_openvpn(raw):
-    markers = {
-        b"Initialization Sequence Completed": "TUN_INITIALIZED",
-        b"VERIFY ERROR": "CERTIFICATE_REJECTED",
-        b"AUTH_FAILED": "AUTH_REJECTED",
-        b"TLS Error": "TLS_ERROR",
-        b"TLS handshake failed": "TLS_ERROR",
-        b"TLS key negotiation failed": "TLS_ERROR",
-        b"Connection reset": "TRANSPORT_RESET",
-        b"SIGTERM": "TERMINATED",
-    }
-    return sorted({label for marker, label in markers.items() if marker in raw[-65536:]})
+    from discovery_cursor_artifact import native
+    return json.loads(native("vpn-tunnel", "diagnostics", raw=raw[-65536:]))
+
+
+def sanitize_openvpn_file(path):
+    with path.open("rb") as stream:
+        stream.seek(0, 2)
+        stream.seek(max(0, stream.tell() - 65536))
+        return sanitize_openvpn(stream.read(65536))
 
 
 def select_pool(servers, max_servers, *, max_attempts, cycle_date=None, batch_index=0, hints_path=None):
@@ -183,7 +174,7 @@ def inject_budget(source):
         ('"url": VPNOBRATNO_LIST_URL,',
          '"url": VPNOBRATNO_LIST_URL, "catalog_urls": [VPNOBRATNO_LIST_URL, VPN_GATE_API],'),
         ('tail = log_path.read_text(encoding="utf-8", errors="replace").splitlines()[-60:]',
-         'tail = _geosite_sanitize_openvpn(log_path.read_bytes())'),
+         'tail = _geosite_sanitize_openvpn(log_path)'),
         ('"lines": tail,', '"categories": tail,'),
         ("selected, selection_meta = select_server_host_diverse_candidates(",
          "selected, selection_meta = _geosite_select_pool("),
@@ -245,7 +236,7 @@ def install_budget(transport, admission, source):
         return rows, meta
 
     ns["_geosite_discover_combined"] = combined
-    ns["_geosite_sanitize_openvpn"] = sanitize_openvpn
+    ns["_geosite_sanitize_openvpn"] = sanitize_openvpn_file
     local = {}
     exec(run_code, ns, local)
     run = local["run"]

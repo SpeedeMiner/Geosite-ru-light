@@ -2,7 +2,7 @@ import unittest
 from contextlib import contextmanager
 from weekly_vpn_admission import ExitAdmission
 from weekly_vpn_budget import (AttemptBudget, SKIP_CAP, select_pool, inject_budget,
-                               inject_discovery, discover_combined, sanitize_openvpn)
+                               inject_discovery, discover_combined, sanitize_openvpn, sanitize_openvpn_file)
 from weekly_vpn_utls import finish_evidence_code
 
 
@@ -218,6 +218,12 @@ class BudgetTest(unittest.TestCase):
         self.assertEqual(sanitize_openvpn(b"secret host key\nAUTH_FAILED\nTLS Error: private data"),
                          ["AUTH_REJECTED","TLS_ERROR"])
         self.assertEqual(sanitize_openvpn(b"AUTH_FAILED"+b"x"*65536),[])
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "openvpn.log"
+            path.write_bytes(b"AUTH_FAILED" + b"x"*65536 + b"SIGTERM")
+            self.assertEqual(sanitize_openvpn_file(path), ["TERMINATED"])
 
     def test_changed_pinned_layout_fails_closed(self):
         for fn in (inject_budget,inject_discovery):
