@@ -20,6 +20,8 @@ class CorporateDiscoveryTests(unittest.TestCase):
         import retired_domains
         import research_exclusions
 
+        research_exclusions.canonical_exclusions.cache_clear()
+        self.addCleanup(research_exclusions.canonical_exclusions.cache_clear)
         with tempfile.TemporaryDirectory() as root:
             root = pathlib.Path(root)
             registry_path = root / "data/retired-domains.json"
@@ -49,7 +51,7 @@ class CorporateDiscoveryTests(unittest.TestCase):
                                    for h in request["hosts"]}).encode()
 
             with patch.object(retired_domains, "PATH", registry_path), \
-                 patch.object(retired_domains, "read", side_effect=lambda: read_registry(registry_path)), \
+                 patch.object(retired_domains, "read", side_effect=lambda _path=None: read_registry(registry_path)), \
                  patch("weekly_vpn_plan.reviewed_weekly_holds", return_value={"held-fixture.example.net"}), \
                  patch("discovery_cursor_artifact.native", side_effect=native_level0), \
                  patch.object(mod.subprocess, "run", return_value=SimpleNamespace(
