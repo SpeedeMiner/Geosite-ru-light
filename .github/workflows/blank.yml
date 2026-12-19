@@ -106,6 +106,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     outputs:
+      maintenance_rolling_artifact_name: geosite-maintenance-rolling-${{ github.run_attempt }}
       vpn_research_enabled: ${{ steps.vpn_mode.outputs.enabled }}
       vpn_kit_test: ${{ steps.vpn_kit_test.outputs.required }}
       cycle_date: ${{ steps.vpn_plan.outputs.cycle_date }}
@@ -1057,6 +1058,7 @@ jobs:
     timeout-minutes: 8
     continue-on-error: ${{ github.event_name != 'pull_request' }}
     outputs:
+      official_endpoints_artifact_name: geosite-official-endpoints-${{ github.run_attempt }}
       collect_outcome: ${{ steps.endpoint_upload.outcome }}
     permissions:
       contents: read
@@ -1074,7 +1076,7 @@ jobs:
         run: go build -mod=readonly -o "$RUNNER_TEMP/geosite-delta" ./tools/geosite-delta
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
-          name: geosite-maintenance-rolling-${{ github.run_attempt }}
+          name: ${{ needs.build.outputs.maintenance_rolling_artifact_name }}
           path: anchors
       - name: Restore schedule-only endpoint cache
         if: github.event_name == 'schedule'
@@ -1152,7 +1154,7 @@ jobs:
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         continue-on-error: true
         with:
-          name: geosite-official-endpoints-${{ github.run_attempt }}
+          name: ${{ needs.official-endpoints.outputs.official_endpoints_artifact_name }}
           path: official
       - name: Merge validated candidate queue into VPN plan
         id: plan
@@ -1235,6 +1237,7 @@ jobs:
     permissions:
       contents: read
     outputs:
+      toolkit_artifact_name: weekly-vpn-toolkit-${{ github.run_attempt }}
       manifest_sha256: ${{ steps.seal.outputs.manifest_sha256 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -1394,7 +1397,7 @@ jobs:
           path: weekly-vpn-plan
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
-          name: weekly-vpn-toolkit-${{ github.run_attempt }}
+          name: ${{ needs.weekly-vpn-kit.outputs.toolkit_artifact_name }}
           path: ${{ runner.temp }}/vpn-kit
       - name: Verify same-run toolkit before any privileged execution
         env:
@@ -1547,7 +1550,7 @@ jobs:
           path: .quarantine
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
-          name: weekly-vpn-toolkit-${{ github.run_attempt }}
+          name: ${{ needs.weekly-vpn-kit.outputs.toolkit_artifact_name }}
           path: ${{ runner.temp }}/vpn-kit
       - name: Verify toolkit and admit only the native delta
         timeout-minutes: 2
@@ -1889,7 +1892,7 @@ jobs:
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         if: needs.weekly-vpn-kit.result == 'success'
         with:
-          name: weekly-vpn-toolkit-${{ github.run_attempt }}
+          name: ${{ needs.weekly-vpn-kit.outputs.toolkit_artifact_name }}
           path: ${{ runner.temp }}/vpn-kit
       - name: Prepare promotion validation dependencies and DAT anchors
         env:
@@ -1973,15 +1976,15 @@ jobs:
         run: go build -mod=readonly -o "$RUNNER_TEMP/geosite-delta" ./tools/geosite-delta
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
-          name: geosite-maintenance-rolling-${{ github.run_attempt }}
+          name: ${{ needs.build.outputs.maintenance_rolling_artifact_name }}
           path: anchors
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
-          name: geosite-official-endpoints-${{ github.run_attempt }}
+          name: ${{ needs.official-endpoints.outputs.official_endpoints_artifact_name }}
           path: official
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
-          name: weekly-vpn-toolkit-${{ github.run_attempt }}
+          name: ${{ needs.weekly-vpn-kit.outputs.toolkit_artifact_name }}
           path: ${{ runner.temp }}/vpn-kit
       - name: Rehearse bound dossier generation (never publish)
         env:
@@ -2007,6 +2010,7 @@ jobs:
     timeout-minutes: 9
     continue-on-error: true
     outputs:
+      dossier_artifact_name: geosite-maintenance-dossier-${{ github.run_attempt }}
       dossier_outcome: ${{ steps.dossier_upload.outcome }}
     permissions:
       contents: read
@@ -2032,11 +2036,11 @@ jobs:
           path: promotion
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
-          name: geosite-official-endpoints-${{ github.run_attempt }}
+          name: ${{ needs.official-endpoints.outputs.official_endpoints_artifact_name }}
           path: official
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
-          name: weekly-vpn-toolkit-${{ github.run_attempt }}
+          name: ${{ needs.weekly-vpn-kit.outputs.toolkit_artifact_name }}
           path: ${{ runner.temp }}/vpn-kit
       - name: Assemble maintenance evidence with sealed toolkit
         env:
@@ -2075,7 +2079,7 @@ jobs:
           ref: ${{ github.sha }}
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
-          name: geosite-maintenance-dossier-${{ github.run_attempt }}
+          name: ${{ needs.maintenance-dossier.outputs.dossier_artifact_name }}
           path: maintenance-dossier
       - name: Publish a report-only draft if main has not advanced
         id: publish_draft
