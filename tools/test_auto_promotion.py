@@ -442,7 +442,9 @@ class PromotionTest(unittest.TestCase):
     def test_schedule_alert_and_cap_contract(self):
         workflow=(Path(__file__).resolve().parents[1]/".github/workflows/blank.yml").read_text()
         alert=workflow.split("  schedule-alert:\n",1)[1]
-        self.assertIn("auto-promotion]",alert.split("    if:",1)[0])
+        needs=alert.split("    needs: [",1)[1].split("]",1)[0]
+        self.assertTrue({"auto-promotion","official-endpoints","maintenance-dossier","maintenance-draft"}
+                        <= {name.strip() for name in needs.split(",")})
         self.assertIn("contains(needs.*.result, 'failure')",alert)
         self.assertNotIn("gh workflow run blank.yml",workflow)
         self.assertIn("vars.AUTOPROMOTION_MODE",workflow)

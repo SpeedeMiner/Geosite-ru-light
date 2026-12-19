@@ -123,18 +123,39 @@ class PromotionWorkflowTest(unittest.TestCase):
         self.assertFalse(self.condition(job_condition("weekly-vpn-quarantine"), "schedule",
                                         results={"weekly-vpn-measure": "failure"}))
 
-    def test_empty_plan_reserves_backlog_without_promotion(self):
-        opts=dict(targets="false",results={"weekly-vpn-measure":"skipped",
-                  "weekly-vpn-collect":"skipped","weekly-vpn-kit":"skipped"})
+    def test_empty_plan_skips_reservation_and_allows_promotion(self):
+        skipped=dict.fromkeys(("weekly-vpn-reserve","weekly-vpn-measure",
+                               "weekly-vpn-collect","weekly-vpn-quarantine"),"skipped")
+        opts=dict(targets="false",results=skipped)
         for event,full in (("schedule",False),("workflow_dispatch",True)):
-            self.assertTrue(self.condition(job_condition("weekly-vpn-reserve"),event,full=full,**opts))
+            self.assertFalse(self.condition(job_condition("weekly-vpn-reserve"),event,full=full,**opts))
             self.assertFalse(self.condition(job_condition("weekly-vpn-quarantine"),event,full=full,**opts))
-            self.assertFalse(self.condition(job_condition("auto-promotion"),event,full=full,**opts))
+            self.assertTrue(self.condition(job_condition("auto-promotion"),event,full=full,**opts))
+            for job in skipped:
+                for result in ("success","failure","cancelled"):
+                    self.assertFalse(self.condition(job_condition("auto-promotion"),event,full=full,
+                        targets="false",results={**skipped,job:result}))
+            self.assertFalse(self.condition(job_condition("auto-promotion"),event,full=full,
+                targets="false",results={**skipped,"weekly-vpn-kit":"failure"}))
         self.assertFalse(self.condition(job_condition("weekly-vpn-reserve"),"pull_request",**opts))
         self.assertFalse(self.condition(job_condition("weekly-vpn-reserve"),"schedule",cancelled=True,**opts))
         self.assertFalse(self.condition(job_condition("weekly-vpn-reserve"),"schedule",mode_output="false",**opts))
         self.assertFalse(self.condition(job_condition("weekly-vpn-reserve"),"schedule",targets="false",
                                         results={**opts["results"],"weekly-vpn-plan":"failure"}))
+
+    def test_promotion_evidence_ready_matches_empty_and_measured_cycles(self):
+        expression=re.search(r"^          PROMOTION_EVIDENCE_READY: (.+)$", WORKFLOW, re.M)[1]
+        skipped=dict.fromkeys(("weekly-vpn-reserve","weekly-vpn-measure",
+                               "weekly-vpn-collect","weekly-vpn-quarantine"),"skipped")
+        self.assertTrue(self.condition(expression,"schedule",targets="false",results=skipped))
+        self.assertTrue(self.condition(expression,"workflow_dispatch",results=skipped))
+        self.assertTrue(self.condition(expression,"schedule"))
+        self.assertFalse(self.condition(expression,"schedule",targets="true",results=skipped))
+        for job in skipped:
+            self.assertFalse(self.condition(expression,"schedule",targets="false",
+                results={**skipped,job:"failure"}))
+        self.assertFalse(self.condition(expression,"schedule",targets="false",
+            results={**skipped,"weekly-vpn-kit":"failure"}))
 
     def test_production_measurement_requires_reservation(self):
         for result in ("failure","cancelled","skipped"):
@@ -177,7 +198,7 @@ class PromotionWorkflowTest(unittest.TestCase):
                 for result in ("skipped", "failure", "cancelled"):
                     with self.subTest(event=event, job=job, result=result):
                         self.assertFalse(self.condition(expression, event, full=True,
-                                                        results={job: result}, targets="false"))
+                                                        results={job: result}, targets="true"))
 
     def test_manual_promotion_requires_vpn_skip_and_healthy_build_and_delivery(self):
         expression = job_condition("auto-promotion")
