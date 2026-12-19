@@ -1,18 +1,14 @@
 #!/usr/bin/env python3
 """Read-only inventory and strict HTTPS parking evidence. Never edits routing rules."""
 import argparse
+import base64
 from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timezone
 from hashlib import sha256
-from html.parser import HTMLParser
-from ipaddress import ip_address
 import json
 from pathlib import Path
 import re
 import subprocess
-import tempfile
-from urllib.parse import urljoin, urlsplit
 
 from build_geosite_srs import fields, parse_dat
 from weekly_vpn_plan import COMPACT_ROOTS, valid_host
@@ -30,13 +26,6 @@ xn--d1abkf4ap.fun""".split()
 NEEDLES = set(EXAMPLES) | {"icq.com", "icq.net", "ciciq.net", "mirabilis.com"}
 # Reviewed parking candidates; keep the alias inventory separate from retirement.
 EXPIRY_CANDIDATES = ["showmyip.biz","showmyip.live","showmyip.site","t-atm.org","whoer.live","xn--b1aechhj6bof8g5a.site","xn--d1abkf4ap.fun", "xn--90aifd0az.shop", "xn--h1ao.site"]
-from parking_fingerprints import entries, matches, confirmed_parked, redirect_signals
-
-PARKING_IPS = {s["value"] for s in entries("ip_asn")}
-PARKING_DNS_SUFFIXES = tuple(s["value"] for s in entries("dns_ns"))
-PARK_HOSTS = tuple(s["value"] for s in entries("http_redirect") if s["match"]=="suffix")
-MARKERS = {s["id"]: s["value"] for s in entries("html_content")}
-WAF = re.compile(r"just a moment|attention required|checking your browser|verify you are human|access denied", re.I)
 
 
 def ascii_host(s):
@@ -69,284 +58,37 @@ def alias_candidate(name):
             bool(re.search(r"icq|аськ|айсикью|ай-си-кью", u, re.I)))
 
 
-def public(value):
-    try:
-        ip = ip_address(value)
-        return ip.is_global and not ip.is_multicast and not ip.is_reserved
-    except ValueError:
-        return False
-
-
-def allowed_url(url, *, scheme="https"):
-    u = urlsplit(url)
-    host = ascii_host(u.hostname or "")
-    if (scheme not in ("http", "https") or u.scheme != scheme or u.username is not None or u.password is not None or
-            u.port not in (None, 443 if scheme == "https" else 80) or not valid_host(host) or compacted(host)
-            or "\\" in url or any(ord(ch) < 32 for ch in url)):
-        raise ValueError("unsupported, non-public or compacted redirect")
-    return host
+def audit_native(mode, **fields):
+    from discovery_cursor_artifact import native
+    from parking_fingerprints import REGISTRY_PATH
+    # Network requests must never pass through the matcher result cache.
+    return json.loads(native("vpn-evidence", "parking-audit", REGISTRY_PATH, mode,
+                             raw=json.dumps(fields, allow_nan=False).encode()))
 
 
 def dns(host, *, retry_ipv4=False):
-    result = []
-    for kind in ("A", "AAAA", "NS", "CNAME"):
-        try:
-            proc = subprocess.run(["dig", "+time=2", "+tries=1", "+noall", "+answer",
-                                   "+comments", host, kind], capture_output=True,
-                                  text=True, timeout=4, check=False)
-            result.append({"type": kind, "output": proc.stdout[:8192], "exit": proc.returncode})
-        except subprocess.TimeoutExpired:
-            result.append({"type": kind, "error": "dns_timeout"})
-    def addresses(rows):
-        ips = []
-        for row in rows:
-            for line in row.get("output", "").splitlines():
-                cells = line.split()
-                if len(cells) == 5 and cells[3] in ("A", "AAAA") and public(cells[4]):
-                    ips.append(cells[4])
-        return list(dict.fromkeys(ips))
-    ips = addresses(result)
-    # Bounded fallback only for reviewed expiry candidates.
-    if retry_ipv4 and not any(":" not in ip for ip in ips):
-        for resolver in ("1.1.1.1", "8.8.8.8"):
-            try:
-                proc = subprocess.run(["dig", "@" + resolver, "+tcp", "+time=2", "+tries=1",
-                                       "+noall", "+answer", "+comments", host, "A"],
-                                      capture_output=True, text=True, timeout=4, check=False)
-                result.append({"type": "A", "resolver": resolver, "transport": "tcp",
-                               "output": proc.stdout[:8192], "exit": proc.returncode})
-            except subprocess.TimeoutExpired:
-                result.append({"type": "A", "resolver": resolver, "transport": "tcp",
-                               "error": "dns_timeout"})
-            ips = addresses(result)
-            if any(":" not in ip for ip in ips):
-                break
-    # An A-only fallback can leave reviewed expiry diagnostics without
-    # their exact NS evidence. Retry failed local NS queries over bounded TCP.
-    # A successful empty NS answer (e.g. www) is not a failure.
-    ns_failed=any(row["type"]=="NS" and (row.get("exit")!=0 or
-                  "status: SERVFAIL" in row.get("output","") or
-                  "status: REFUSED" in row.get("output","")) for row in result)
-    if retry_ipv4 and ns_failed:
-        for resolver in ("1.1.1.1","8.8.8.8"):
-            try:
-                proc=subprocess.run(["dig","@"+resolver,"+tcp","+time=2","+tries=1",
-                     "+noall","+answer","+comments",host,"NS"],capture_output=True,
-                     text=True,timeout=4,check=False)
-                result.append(dict(type="NS",resolver=resolver,transport="tcp",
-                                   output=proc.stdout[:8192],exit=proc.returncode))
-                if proc.returncode==0 and ("status: NOERROR" in proc.stdout or "status: NXDOMAIN" in proc.stdout):
-                    break
-            except subprocess.TimeoutExpired:
-                result.append(dict(type="NS",resolver=resolver,transport="tcp",error="dns_timeout"))
-    return sorted(ips, key=lambda ip: ":" in ip), result
+    result = audit_native("dns", host=host, retry=retry_ipv4)
+    return result["ips"], result["evidence"]
 
 
 def dns_parking_signals(ips, evidence, *, host=None):
-    result = matches("ip_asn", ips)
-    for item in evidence:
-        for line in item.get("output", "").splitlines():
-            cells = line.split()
-            if len(cells) >= 5 and cells[3] in ("NS", "CNAME"):
-                if host and ascii_host(cells[0]) != ascii_host(host):
-                    continue
-                category = "dns_ns" if cells[3]=="NS" else "dns_cname"
-                for marker in matches(category, [cells[4]]):
-                    if marker not in result:
-                        result.append(marker)
-    return result
-
-
-class Page(HTMLParser):
-    def __init__(self):
-        super().__init__(convert_charrefs=True)
-        self.title, self.visible, self.stack = [], [], []
-
-    def handle_starttag(self, tag, attrs):
-        if tag in ("title", "script", "style", "template"):
-            self.stack.append(tag)
-
-    def handle_endtag(self, tag):
-        if tag in self.stack:
-            self.stack.remove(tag)
-
-    def handle_data(self, data):
-        if "title" in self.stack:
-            self.title.append(data)
-        if not any(t in self.stack for t in ("script", "style", "template")):
-            self.visible.append(data)
+    return audit_native("signals", ips=ips, evidence=evidence, host=ascii_host(host) if host else "")
 
 
 def page_signals(body, headers, final_url, code):
-    raw = body.decode("utf-8", errors="replace")
-    charset = re.search(r"charset\s*=\s*['\"]?([a-zA-Z0-9_-]+)",
-                        headers.get("content-type", "") + " " + raw[:4096], re.I)
-    if charset and charset[1].lower() in ("windows-1251", "cp1251", "koi8-r", "iso-8859-5"):
-        raw = body.decode(charset[1], errors="replace")
-    page = Page()
-    page.feed(raw)
-    title = " ".join(" ".join(page.title).split())[:300]
-    visible = " ".join(" ".join(page.visible).split())
-    markers = matches("html_content", [visible])
-    u = urlsplit(final_url)
-    if any(under(u.hostname or "", h) for h in PARK_HOSTS):
-        markers.extend(redirect_signals(final_url))
-    if re.search(r"/lander(?:/|$)", u.path, re.I):
-        markers.extend(matches("http_redirect", [u.path]))
-    ids = {m["id"] for m in markers}
-    if code in (401, 403, 429, 451, 503) or WAF.search(title):
-        status = "WAF_OR_RESTRICTED"
-    elif not (200 <= code < 300):
-        status = "HTTP_NON_SUCCESS"
-    elif "icq_shutdown" in ids:
-        status = "SERVICE_CLOSED_SIGNAL"
-    elif ids & {"expired_ru", "expired_en"}:
-        status = "EXPIRED_SIGNAL"
-    elif ids & {"for_sale_en", "for_sale_ru", "parked_en", "parked_ru", "parking_host"}:
-        status = "PARKING_SIGNAL"
-    elif ids & {"shutdown_ru", "default_hosting", "lander_path"}:
-        status = "WEAK_SIGNAL"
-    elif not body or not visible:
-        status = "EMPTY_OR_NON_HTML"
-    else:
-        status = "RESPONDED"
-    return status, title, markers
-
-
-def get_one(url, host, ip, directory):
-    body = Path(directory) / "body"
-    hdr = Path(directory) / "headers"
-    body.unlink(missing_ok=True)
-    hdr.unlink(missing_ok=True)
-    address = "[" + ip + "]" if ":" in ip else ip
-    scheme = urlsplit(url).scheme
-    port = 443 if scheme == "https" else 80
-    proc = subprocess.run([
-        "curl", "--disable", "--noproxy", "*", "--proto", "=" + scheme,
-        "--connect-timeout", "4", "--max-time", "10", "--max-filesize", "1048576",
-        "--resolve", host + ":" + str(port) + ":" + address,
-        "-sS", "-A", "GeoSite-read-only-audit/1.0", "-H", "Accept: text/html,*/*;q=0.5",
-        "-D", str(hdr), "-o", str(body), "-w", "%{http_code}", "--", url],
-        capture_output=True, text=True, timeout=13, check=False)
-    headers = {}
-    if hdr.exists():
-        for line in hdr.read_text(encoding="iso-8859-1").splitlines():
-            if line.startswith("HTTP/"):
-                headers.clear()
-            elif ":" in line:
-                key, value = line.split(":", 1)
-                if key.lower() in ("location", "content-type", "server", "content-length", "cf-mitigated"):
-                    headers[key.lower()] = value.strip()[:2000]
-    data = body.read_bytes() if body.exists() else b""
-    return {"url": url, "ip": ip, "http": int(proc.stdout) if proc.stdout.isdecimal() else 0,
-            "curl_exit": proc.returncode, "error": proc.stderr[:500], "headers": headers,
-            "body_bytes": len(data), "body_sha256": sha256(data).hexdigest()}, data
+    result = audit_native("page", body=base64.b64encode(body).decode("ascii"),
+                          headers=headers, url=final_url, code=code)
+    return result["status"], result["title"], result["markers"]
 
 
 def diagnostic_dns_reuse(host, previous, current, *, now):
-    """Reuse only a still-valid exact-owner A/AAAA answer from this pass.
+    result = audit_native("reuse", host=host, previous=previous, evidence=current, now=now.isoformat())
+    return result["ips"], result["evidence"]
 
-    Never use stale, non-public, redirected or contradictory DNS evidence.
-    Diagnostic HTTP remains unauthenticated and cannot authorize retirement.
-    """
-    if not previous or previous.get("domain")!=host or previous.get("status") not in {"TRANSFER_ERROR","TLS_ERROR"}:
-        return [],[]
-    # Reuse is for transport/resolver failures, not an explicit negative or
-    # empty successful address response.
-    if any(a.get("exit")==0 and (
-            "status: NXDOMAIN" in a.get("output","") or
-            (a.get("type") in {"A","AAAA"} and "status: NOERROR" in a.get("output","")))
-            for a in current):
-        return [],[]
-    try:
-        stamp=datetime.fromisoformat(previous["checked_at"])
-        age=(now-stamp).total_seconds()
-    except (KeyError,TypeError,ValueError):
-        return [],[]
-    if not 0<=age<=120:
-        return [],[]
-    ips=[];rows=[]
-    for hop in previous.get("hops",[]):
-        if hop.get("url")!="https://"+host+"/":
-            continue
-        for a in hop.get("dns",[]):
-            if a.get("type") not in {"A","AAAA"} or a.get("exit")!=0 or "status: NOERROR" not in a.get("output",""):
-                continue
-            valid=[]
-            for line in a["output"].splitlines():
-                cells=line.split()
-                if (len(cells)==5 and ascii_host(cells[0])==host and cells[1].isdigit()
-                        and int(cells[1])>age and cells[2]=="IN" and cells[3]==a["type"]
-                        and public(cells[4])):
-                    valid.append(cells[4])
-            if valid:
-                ips.extend(valid)
-                if a not in rows: rows.append(a)
-    return sorted(dict.fromkeys(ips),key=lambda ip:":" in ip),rows
 
 def probe(host, *, retry_ipv4=False, diagnostic_http=False, previous_https=None):
-    scheme = "http" if diagnostic_http else "https"
-    row = {"domain": host, "unicode": unicode_host(host), "hops": [],
-           "checked_at": datetime.now(timezone.utc).isoformat()}
-    if diagnostic_http:
-        row["diagnostic_only"] = True
-        row["authenticated_transport"] = False
-    url = scheme + "://" + host + "/"
-    seen = set()
-    try:
-        with tempfile.TemporaryDirectory() as directory:
-            for _ in range(5):
-                target = allowed_url(url, scheme=scheme)
-                if url in seen:
-                    row["status"] = "REDIRECT_LOOP"
-                    break
-                seen.add(url)
-                ips, evidence = dns(target, retry_ipv4=retry_ipv4)
-                if not ips and diagnostic_http and retry_ipv4 and target==host:
-                    ips,reused=diagnostic_dns_reuse(host,previous_https,evidence,now=datetime.now(timezone.utc))
-                    if reused:
-                        row["reused_same_pass_dns"]={"checked_at":previous_https["checked_at"],"records":reused}
-                signals = dns_parking_signals(ips, evidence, host=target)
-                if signals:
-                    row.setdefault("dns_parking_signals", []).extend(signals)
-                if not ips:
-                    row["hops"].append({"url": url, "dns": evidence})
-                    row["status"] = "DNS_UNCONFIRMED"
-                    break
-                # Prefer IPv4, then IPv6; retry one alternative endpoint on transport failure.
-                for ip in ips[:2]:
-                    hop, body = get_one(url, target, ip, directory)
-                    hop["dns"] = evidence
-                    row["hops"].append(hop)
-                    if hop["http"] or hop["curl_exit"] == 0:
-                        break
-                code = hop["http"]
-                if hop["curl_exit"] != 0:
-                    row["status"] = "TLS_ERROR" if hop["curl_exit"] in (35, 51, 60) else "TRANSFER_ERROR"
-                    break
-                if code in (301, 302, 303, 307, 308) and hop["headers"].get("location"):
-                    url = urljoin(url, hop["headers"]["location"])
-                    row["redirect_target"] = url
-                    if diagnostic_http:
-                        # Plain HTTP evidence is untrusted; never follow its redirects.
-                        row["status"] = "HTTP_REDIRECT"
-                        break
-                    continue
-                row["status"], row["title"], row["markers"] = page_signals(body, hop["headers"], url, code)
-                # Exact target DNS, not inherited parent or earlier redirect hops.
-                row["confirmed_parked"] = (not diagnostic_http and 200 <= code < 300
-                    and row["status"] not in {"WAF_OR_RESTRICTED", "RESPONDED"}
-                    and confirmed_parked(signals + [m for m in row["markers"]
-                        if m["category"]!="http_redirect" or target!=host]))
-                break
-            else:
-                row["status"] = "REDIRECT_LIMIT"
-    except (ValueError, OSError, subprocess.SubprocessError) as error:
-        row["status"] = "UNCONFIRMED"
-        row["error"] = str(error)[:500]
-    row.setdefault("confirmed_parked", False)
-    row["final_url"] = row["hops"][-1]["url"] if row["hops"] else None
-    return row
+    return audit_native("probe", host=host, retry=retry_ipv4, diagnostic=diagnostic_http,
+                        previous=previous_https)
 
 
 def add_rule(targets, skipped, name, category, kind, source):
@@ -358,13 +100,15 @@ def add_rule(targets, skipped, name, category, kind, source):
         targets[host].append(ref)
 
 
-def inventory(dat, state=None):
-    cats = parse_dat(dat)
+def inventory(dat, state=None, *, dat_decoder=None):
+    cats = parse_dat(dat, go_binary=dat_decoder)
     if len(cats) != 18 or {"KZ", "BY", "RU-BLOCKED"} & cats.keys():
         raise ValueError("published category invariant violated")
     targets, skipped = defaultdict(list), []
-    for cat, rules in cats.items():
-        for field, hosts in rules.items():
+    # Decoder JSON maps have no wire order. Keep evidence ordering stable
+    # across both readers without changing any typed rule references.
+    for cat, rules in sorted(cats.items()):
+        for field, hosts in sorted(rules.items()):
             for host in hosts:
                 add_rule(targets, skipped, host, cat,
                          "domain" if field == "domain_suffix" else "full", "release")
@@ -485,10 +229,13 @@ def main():
     p.add_argument("dat", type=Path)
     p.add_argument("output", type=Path)
     p.add_argument("--state", type=Path)
+    p.add_argument("--dat-decoder", type=Path)
     p.add_argument("--workers", type=int, default=48, choices=range(1, 65))
     p.add_argument("--locked-sources", action="store_true")
     args = p.parse_args()
-    targets, skipped, cats = inventory(args.dat, args.state)
+    targets, skipped, cats = inventory(
+        args.dat, args.state,
+        dat_decoder=args.dat_decoder.resolve() if args.dat_decoder is not None else None)
     args.output.mkdir(parents=True, exist_ok=True)
     hits = []
     if args.locked_sources:
@@ -551,7 +298,7 @@ def main():
                 stream.flush()
                 print("AUDITED", sum(counts.values()), "/", len(names), flush=True)
     summary = {"published_sha256": sha256(args.dat.read_bytes()).hexdigest(),
-               "categories": {cat: sum(map(len, rules.values())) for cat, rules in cats.items()},
+               "categories": {cat: sum(map(len, rules.values())) for cat, rules in sorted(cats.items())},
                "targets": len(names), "probed": sum(counts.values()), "statuses": dict(counts),
                "skipped": skipped, "source_matches": len(hits),
                "state_included": bool(args.state), "automatic_removals": 0,

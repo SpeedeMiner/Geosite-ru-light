@@ -1,56 +1,40 @@
 #!/usr/bin/env python3
 """Persist only state in a bot-owned fast-forward branch, from main schedule."""
 import argparse
+import base64
 import hashlib
 import json
 import os
 from pathlib import Path
 import re
 import subprocess
-import tempfile
 import sys
 from datetime import date, datetime, timezone
 from weekly_vpn_evidence_contract import VERSION as EVIDENCE_VERSION, omitted_targets, validate_identity
 from domain_verification_state import update, validate, report_text, empty, REGISTRATION_DOMAIN_TIMEOUT, REGISTRATION_BUDGET
 from weekly_run import weekly_context, manual_full
-from domain_verification_codec import read_state, parse, MAX_BYTES, serialize_configured, configured_storage
+from domain_verification_codec import read_state, parse, serialize_configured, configured_storage
 
 REF="refs/heads/automation/domain-verification-state"
 STATE="data/domain-verification-state.json"
 MESSAGE="chore: record weekly domain verification state"
 BOT="41898282+github-actions[bot]@users.noreply.github.com"
 
-def git(*args,env=None,input_text=None,remote=False,missing=False):
-    command=["git"]
-    if remote:
-        command+=["-c","credential.helper=","-c","credential.helper=!gh auth git-credential"]
-    result=subprocess.run(command+list(args),env=env,input=input_text,text=True,capture_output=True,timeout=30)
-    if missing and result.returncode==2:
-        return ""
+def git(*args,env=None,input_text=None):
+    result=subprocess.run(["git",*args],env=env,input=input_text,text=True,capture_output=True,timeout=30)
     if result.returncode:
         raise RuntimeError("git "+args[0]+" failed ("+str(result.returncode)+")")
     return result.stdout.strip()
 
 def remote_sha(ref):
-    value=git("ls-remote","--exit-code","--refs","origin",ref,remote=True,missing=True)
-    if not value:
-        return None
-    sha,actual=value.split("\t")
-    if actual!=ref or not re.fullmatch("[a-f0-9]{40}",sha):
-        raise ValueError("invalid remote ref")
-    return sha
-
-def context(report):
-    if (not weekly_context() or report.get("event")!=os.environ.get("GITHUB_EVENT_NAME")
-            or bool(report.get("full_weekly_run"))!=manual_full()):
-        raise ValueError("state writes restricted to trusted main schedule")
-    for key,env in (("source_run","GITHUB_RUN_ID"),("source_sha","GITHUB_SHA"),("source_attempt","GITHUB_RUN_ATTEMPT")):
-        if str(report.get(key))!=os.environ.get(env):
-            raise ValueError("state report provenance mismatch")
-    base=os.environ["GITHUB_SHA"]
-    if not re.fullmatch("[a-f0-9]{40}",base):
-        raise ValueError("invalid main SHA")
-    return base
+    from discovery_cursor_artifact import native
+    try:
+        raw=json.dumps(dict(ref=ref),sort_keys=True,separators=(",",":"),ensure_ascii=True).encode("ascii")+b"\n"
+        return json.loads(native("journal-release","remote-ref",raw=raw))
+    except ValueError as exc:
+        if re.search(r"git ls-remote failed",str(exc)):
+            raise RuntimeError(str(exc)) from exc
+        raise
 
 def merge_worker_metrics(result,counters):
     if counters is None:
@@ -106,85 +90,80 @@ def bounded_batch(hosts, *, budget=REGISTRATION_BUDGET, parking_scope=False,coun
         if counters is not None:counters.incomplete()
         return {h:{"status":"inconclusive","reason":"registration_batch_deadline_or_error"} for h in hosts}
 
+def state_git(mode,*args,raw=None):
+    from locked_geosite_inputs import locked_cli
+    result=subprocess.run([locked_cli()[1],"journal-release",mode,*args],
+                          input=raw,capture_output=True,timeout=300)
+    if result.returncode:
+        message=result.stderr.decode().strip()
+        if re.fullmatch(r"ERROR: git (?:fetch|push) failed(?: \(-?\d+\))?",message):
+            raise RuntimeError(message.removeprefix("ERROR: "))
+        failed=re.fullmatch(r"ERROR: git ([a-z-]+) failed: exit status (-?\d+)",message)
+        if failed:
+            raise RuntimeError(f"git {failed[1]} failed ({failed[2]})")
+        raise ValueError(message)
+    return result.stdout
+
+
 def load_state(revision, *, existing_branch=False, allow_compact=True):
-    # Distinguish a missing blob from a broken Git read or malformed JSON.
-    # A new branch may start from a main without the seed file. Never erase
-    # historical state if a previously initialized branch lost its file.
-    entry=git("ls-tree",revision,"--",STATE)
-    if not entry:
-        if existing_branch and git("log","-1","--format=%H",revision,"--",STATE):
-            raise ValueError("existing state branch lost historical state")
+    # Native Git distinguishes a missing seed from a deleted or damaged State.
+    # Independently validate the original stored bytes and logical evidence.
+    raw=state_git("state-read",revision,"existing" if existing_branch else "new")
+    if not raw:
         return empty()
-    if not re.fullmatch(r"100644 blob [0-9a-f]{40}\t"+re.escape(STATE),entry):
-        raise ValueError("unexpected state file type")
-    size=git("cat-file","-s",revision+":"+STATE)
-    if not size.isdecimal() or not 0<int(size)<=MAX_BYTES:
-        raise ValueError("state blob exceeds size limit")
-    raw=git("show",revision+":"+STATE).encode()
     state=read_state(raw)
     if not allow_compact and parse(raw)["schema_version"]==3:
         raise ValueError("compact State writes disabled until migration integration")
     return state
 
+def state_transaction(mode, **request):
+    from discovery_cursor_artifact import native
+    raw=json.dumps(dict(mode=mode,**request),allow_nan=False).encode()
+    return json.loads(native("journal-release","state-transaction",raw=raw))
+
+def state_snapshot(base, report, reserved_evidence):
+    check_tip="state_tip" in report
+    expected=expected_plan_tip(report,reserved_evidence) if check_tip else None
+    parent=(report["state_tip"] or base) if reserved_evidence else ""
+    snapshot=state_transaction("read",base=base,tip=expected,check_tip=check_tip,
+                               reserved_parent=parent)
+    return decode_state_snapshot(snapshot)
+
+def decode_state_snapshot(snapshot):
+    raw=base64.b64decode(snapshot["data"],validate=True) if snapshot["data"] else b""
+    return (read_state(raw) if raw else empty()),snapshot["tip"]
+
+def current_state_snapshot():
+    return decode_state_snapshot(state_transaction("current"))
+
+
+def write_state_commit(parent,raw):
+    return state_git("state-write",parent,digest(raw),raw=raw).decode("ascii").strip()
+
+
+def verify_state_tip(tip):
+    state_git("state-tip",tip)
+
+
 def digest(raw):
     return hashlib.sha256(raw).hexdigest()
 
 
-def research_identity(plan_path, *, reservation=False):
-    """Bind the research/reservation input, not a measurement or verdict report."""
-    raw=plan_path.read_bytes()
-    plan=json.loads(raw)
-    base=context(plan)
-    validate_identity(plan, os.environ)
-    if ((not reservation and (plan.get("targets")!=[] or plan.get("batch_count")!=0))
-            or not isinstance(plan.get("targets"),list) or type(plan.get("batch_count")) is not int
-            or "state_tip" not in plan
-            or type(plan.get("full_weekly_run")) is not bool
-            or plan.get("week_key") is not None):
-        raise ValueError("reservation requires a daily effective plan" if reservation else
-                         "research-only persistence requires an empty daily effective plan")
-    if plan["state_tip"] is not None and (not isinstance(plan["state_tip"],str)
-            or not re.fullmatch(r"[0-9a-f]{40}",plan["state_tip"])):
-        raise ValueError("invalid plan state tip")
-    sha=digest(raw)
-    if os.environ.get("VPN_PLAN_SHA256")!=sha:
-        raise ValueError("effective research plan digest mismatch")
-    cycle=plan.get("cycle_key")
-    if (not isinstance(cycle,str) or date.fromisoformat(cycle).isoformat()!=cycle
-            or cycle!=os.environ.get("VPN_CYCLE_KEY")):
-        raise ValueError("research plan cycle mismatch")
-    return plan,dict(receipt_version=2,base=base,run=plan["source_run"],
-                     attempt=plan["source_attempt"],event=plan["event"],
-                     full_weekly_run=plan["full_weekly_run"],cycle=cycle,
-                     cycle_kind="reservation" if reservation else "research_only",report_sha256=None,plan_sha256=sha,
-                     evidence_contract=plan["evidence_contract"])
-
-
-def research_backlog(previous,plan):
-    """Copy only scheduler research metadata; never credit observations or lock a day."""
-    from weekly_vpn_plan import valid_host, compacted
+def _research_backlog(previous, plan, *, reservation=False, digest=None):
+    # The native transition owns scheduler metadata and the optional binding.
+    # Independent logical State validation remains on both sides.
+    from discovery_cursor_artifact import native
     validate(previous)
-    lock=previous.get("daily_plan")
-    if lock and lock["cycle_key"]>plan["cycle_key"]:
-        raise ValueError("stale research plan")
-    queue=plan.get("research_queue")
-    if (not isinstance(queue,dict) or len(queue)>2000
-            or any(not valid_host(h) or compacted(h) or not isinstance(m,dict)
-                   for h,m in queue.items())):
-        raise ValueError("invalid durable research queue")
-    out=json.loads(json.dumps(previous))
-    out["research_queue"]={h:m for h,m in queue.items()
-                           if out["domains"].get(h,{}).get("quarantine_status")!="evicted"}
-    for key in ("scheduler_seen","scheduler_first_observation"):
-        if not isinstance(plan.get(key),dict):
-            raise ValueError("missing research scheduler metadata")
-        out[key]=plan[key]
-    out["scheduler_first_observation"]={h:m for h,m in out["scheduler_first_observation"].items()
-                                        if h not in out["domains"]}
-    if out!=previous:
-        out["schema_version"]=2
-    validate(out)
-    return out
+    request = dict(state=previous, plan=plan, reserve=reservation,
+                   digest=digest, today=utc_day() if reservation else None)
+    result = json.loads(native("vpn-effective-plan", "state-research",
+                               raw=json.dumps(request, allow_nan=False).encode()))
+    return validate(result)
+
+
+def research_backlog(previous, plan):
+    """Copy scheduler metadata without crediting observations."""
+    return _research_backlog(previous, plan)
 
 
 def utc_day():
@@ -192,12 +171,7 @@ def utc_day():
 
 
 def reserved_backlog(previous, plan, digest):
-    from weekly_vpn_daily_budget import KEY, reserve
-    out=research_backlog(previous,plan)
-    out[KEY]=reserve(previous,plan,digest,today=utc_day())
-    out["schema_version"]=2
-    validate(out)
-    return out
+    return _research_backlog(previous, plan, reservation=True, digest=digest)
 
 
 def expected_plan_tip(report, reserved_evidence):
@@ -211,79 +185,40 @@ def expected_plan_tip(report, reserved_evidence):
 
 def verify_reserved_evidence(previous, report, tip, base):
     from weekly_vpn_daily_budget import verify_report
-    if not tip or git("rev-parse",tip+"^")!=(report["state_tip"] or base):
-        raise ValueError("reservation is not the immediate child of the planned State")
     verify_report(previous,report,omitted_targets(report))
 
 
 def report_identity(report_path, *, require_current=False, research_only=False, reservation=False):
-    if research_only or reservation:
-        return research_identity(report_path,reservation=reservation)
-    raw=report_path.read_bytes()
-    report=json.loads(raw)
-    base=context(report)
-    current=require_current or "evidence_contract" in report
-    missing=omitted_targets(report)
-    if current:
-        if (type(report.get("evidence_contract")) is not int or
-                report["evidence_contract"]!=EVIDENCE_VERSION or
-                not isinstance(report.get("plan_sha256"),str) or
-                not re.fullmatch(r"[0-9a-f]{64}",report["plan_sha256"]) or
-                "state_tip" not in report or not report.get("cycle_key") or
-                report.get("week_key") is not None or
-                type(report.get("full_weekly_run")) is not bool or
-                report.get("errors")!=[] or report.get("skipped")!=[] or
-                type(report.get("targets")) is not int or report["targets"]<=0 or
-                type(report.get("complete")) is not int or
-                type(report.get("utls_complete")) is not int or
-                report["complete"]!=report["targets"]-len(missing) or report["utls_complete"]!=report["targets"]-len(missing) or report["complete"]<=0):
-            raise ValueError("current complete daily evidence required")
-        if report["state_tip"] is not None and (not isinstance(report["state_tip"],str)
-                or not re.fullmatch(r"[0-9a-f]{40}",report["state_tip"])):
-            raise ValueError("invalid plan state tip")
-    report_sha=digest(raw)
-    if require_current and os.environ.get("VPN_REPORT_SHA256")!=report_sha:
-        raise ValueError("collector report digest mismatch")
-    cycle=report.get("cycle_key") or report.get("week_key")
-    if not isinstance(cycle,str) or date.fromisoformat(cycle).isoformat()!=cycle:
-        raise ValueError("invalid report cycle")
-    if require_current and cycle!=os.environ.get("VPN_CYCLE_KEY"):
-        raise ValueError("report cycle differs from current CI plan")
-    identity=dict(receipt_version=2,base=base,run=report["source_run"],
-                  attempt=report["source_attempt"],event=report["event"],
-                  full_weekly_run=bool(report.get("full_weekly_run")),
-                  cycle=cycle,cycle_kind="daily" if report.get("cycle_key") else "legacy_weekly",
-                  report_sha256=report_sha,plan_sha256=report.get("plan_sha256"),
-                  evidence_contract=report.get("evidence_contract"))
-    return report,identity
+    from discovery_cursor_artifact import native
+    raw = report_path.read_bytes()
+    report = json.loads(raw)
+    mode = "reservation" if reservation else "research" if research_only else "report"
+    keys = ("event", "full_weekly_run", "source_run", "source_attempt", "source_sha",
+            "evidence_contract", "canary_required", "tls_trust_store_required", "targets",
+            "batch_count", "state_tip", "cycle_key", "week_key", "plan_sha256", "errors",
+            "skipped", "complete", "utls_complete", "incomplete_shards")
+    projected = {k: report[k] for k in keys if k in report}
+    if report.get("incomplete_shards") and isinstance(report.get("rows"), list):
+        projected["rows"] = [{"host": r.get("host")} if isinstance(r, dict) else r
+                             for r in report["rows"]]
+    request = dict(report=projected, sha=digest(raw), mode=mode, current=require_current)
+    identity = json.loads(native("vpn-effective-plan", "state-persist-identity",
+                                 raw=json.dumps(request, allow_nan=False).encode()))
+    return report, identity
 
 
 def prepare(report_path,out,summary,receipt,*,require_current=False,research_only=False,reservation=False,reserved_evidence=False):
     report,identity=report_identity(report_path,require_current=require_current,research_only=research_only,reservation=reservation)
     base=identity["base"]
-    if remote_sha("refs/heads/main")!=base:
-        raise ValueError("main advanced during run")
-    tip=remote_sha(REF)
-    if "state_tip" in report and expected_plan_tip(report,reserved_evidence)!=tip:
-        raise ValueError("state changed after effective VPN planning")
-    if tip:
-        git("fetch","--no-tags","origin",REF,remote=True)
-        if git("rev-parse","FETCH_HEAD")!=tip:
-            raise ValueError("state ref changed")
-        if git("show","-s","--format=%ae%n%s",tip)!=BOT+"\n"+MESSAGE:
-            raise ValueError("state branch has a non-bot commit")
-        if git("diff","--name-only",tip+"^",tip)!=STATE:
-            raise ValueError("state branch changed other files")
-    prior=tip or base
-    previous=load_state(prior,existing_branch=bool(tip))
+    previous,tip=state_snapshot(base,report,reserved_evidence)
     if reserved_evidence:
         verify_reserved_evidence(previous,report,tip,base)
     if research_only or reservation:
         next_state=(reserved_backlog(previous,report,identity["plan_sha256"]) if reservation
                     else research_backlog(previous,report))
         out.write_bytes(serialize_configured(next_state))
-        summary.write_text("# Durable VPN reservation and backlog\n\nNo VPN evidence or verdicts; daily plan lock unchanged.\n" if reservation else
-                           "# Research-only backlog\n\nNo VPN evidence or verdicts; daily plan lock unchanged.\n")
+        summary.write_text("# Durable VPN plan binding and backlog\n\nNo VPN evidence or verdicts; no daily quota.\n" if reservation else
+                           "# Research-only backlog\n\nNo VPN evidence or verdicts; current-cycle marker unchanged.\n")
         receipt.write_text(json.dumps(dict(identity,tip=tip,sha256=digest(out.read_bytes()),
                                            changed=int(next_state!=previous)),sort_keys=True)+"\n")
         return
@@ -316,47 +251,28 @@ def push(report_path,out,receipt,*,require_current=False,research_only=False,res
         raise ValueError("prepared state receipt digest mismatch")
     proof=json.loads(raw_proof)
     raw_data=out.read_bytes()
-    data=raw_data.decode("utf-8")
     candidate=read_state(raw_data)
     if parse(raw_data)["schema_version"] != configured_storage(candidate):
         raise ValueError("prepared State storage configuration changed")
-    if (not isinstance(proof,dict) or set(proof)!=set(identity)|{"tip","sha256","changed"} or
-            any(type(proof[k]) is not type(v) or proof[k]!=v for k,v in identity.items()) or
-            proof["sha256"]!=digest(raw_data) or
-            type(proof["changed"]) is not int or proof["changed"]<0):
-        raise ValueError("state receipt identity or content mismatch")
-    tip=proof["tip"]
-    if (("state_tip" in report and expected_plan_tip(report,reserved_evidence)!=tip) or
-            remote_sha("refs/heads/main")!=base or remote_sha(REF)!=tip):
+    from discovery_cursor_artifact import native
+    native("vpn-effective-plan", "state-persist-proof",
+           raw=json.dumps(dict(proof=proof, identity=identity, sha=digest(raw_data)),
+                          allow_nan=False).encode())
+    previous,tip=state_snapshot(base,report,reserved_evidence)
+    if proof["tip"]!=tip:
         raise ValueError("state changed before push")
-    parent=tip or base
-    previous=load_state(parent,existing_branch=bool(tip))
     if reserved_evidence:
         verify_reserved_evidence(previous,report,tip,base)
     if reservation and candidate!=reserved_backlog(previous,report,identity["plan_sha256"]):
-        raise ValueError("reserved State changed outside bound backlog and budget")
+        raise ValueError("reserved State changed outside bound plan and backlog")
     if research_only and candidate!=research_backlog(previous,report):
         raise ValueError("research-only State changed outside the bound backlog")
     if bool(proof["changed"])!=(candidate!=previous):
         raise ValueError("state receipt change flag mismatch")
-    if not proof["changed"]:
-        return tip
-    with tempfile.TemporaryDirectory(prefix="geosite-state-index-") as tmp:
-        env=dict(os.environ,GIT_INDEX_FILE=str(Path(tmp)/"index"),GIT_AUTHOR_NAME="github-actions[bot]",
-                 GIT_AUTHOR_EMAIL=BOT,GIT_COMMITTER_NAME="github-actions[bot]",GIT_COMMITTER_EMAIL=BOT)
-        git("read-tree",parent,env=env)
-        blob=git("hash-object","-w","--stdin",input_text=data,env=env)
-        git("update-index","--add","--cacheinfo",f"100644,{blob},{STATE}",env=env)
-        tree=git("write-tree",env=env)
-        commit=git("commit-tree",tree,"-p",parent,"-m",MESSAGE,env=env)
-    if git("diff","--name-only",parent,commit)!=STATE:
-        raise ValueError("refusing to change files other than quarantine state")
-    if remote_sha("refs/heads/main")!=base or remote_sha(REF)!=tip:
-        raise ValueError("ref moved before push")
-    git("push","origin",f"{commit}:{REF}",remote=True)
-    if remote_sha(REF)!=commit:
-        raise ValueError("state push not visible")
-    print("Persisted quarantine commit "+commit)
+    commit=state_transaction("push",base=base,tip=tip,changed=bool(proof["changed"]),
+                             sha=digest(raw_data),data=base64.b64encode(raw_data).decode("ascii"))
+    if proof["changed"]:
+        print("Persisted quarantine commit "+commit)
     return commit
 
 if __name__=="__main__":

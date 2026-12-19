@@ -69,8 +69,10 @@ Before going offline, save the official Linux x86-64 archive pinned in
 [`tools/build_geosite_mrs.sh`](../tools/build_geosite_mrs.sh)
 and the `geosite_mrs.sha256sum` from the same trusted release as the DAT.
 The wrapper checks the archive against its hardcoded SHA-256 before
-decompressing and running it. Given the archive and DAT locally, no download
-is needed:
+decompressing and running it. The wrapper builds the Go exporter from this
+checkout; install the Go version from `go.mod` and prepare its module cache
+before going offline. Given the archive, DAT, toolchain and dependencies
+locally, no download is needed:
 
 ```sh
 bash tools/build_geosite_mrs.sh \
@@ -80,15 +82,18 @@ cmp /offline/geosite_mrs.sha256sum /tmp/geosite-mrs/geosite_mrs.sha256sum
 (cd /tmp/geosite-mrs && sha256sum --check --strict /offline/geosite_mrs.sha256sum)
 ```
 
+For an already built `geosite-delta` and verified mihomo binary, use
+`geosite-delta mrs-build --mihomo /offline/mihomo --dat /offline/geosite_RU.dat --output-dir /tmp/geosite-mrs`.
+
 If you have the downloaded MRS files instead, check the complete file set
-and manifest against the DAT's categories without running the compiler:
+and manifest against the DAT's categories without running mihomo. Use the already built trusted `geosite-delta` (no compiler download is needed):
 
 ```sh
-python3 tools/build_geosite_mrs.py verify-assets \
+geosite-delta format-verify-assets --format mrs \
   --dat /offline/geosite_RU.dat --output-dir /offline/published-mrs
 ```
 
-This last command verifies the file set and hashes. For an independent
+The compatibility Python CLI `tools/build_geosite_mrs.py verify-assets` accepts the same DAT and output-directory flags, but builds `geosite-delta` from the source checkout and therefore requires the local Go toolchain and dependencies. This command verifies the file set and hashes. For an independent
 content check, reproduce the MRS files and compare the trusted manifest
 as shown above. The numbered recovery receipt still covers the original
 five core files. MRS files and their manifest are separately checked and
@@ -106,7 +111,10 @@ A pinned download can disappear. After reviewing the lock and materializing
 the inputs, create a ZIP in an operator-controlled location:
 
 ```sh
-python3 tools/geosite_input_archive.py create . domain-list-community /backup/geosite-v11.6-inputs.zip
+go build -mod=readonly -o /tmp/geosite-delta ./tools/geosite-delta
+/tmp/geosite-delta reviewed-tree archive-create . domain-list-community \
+  data/geosite-inputs.lock.json /backup/geosite-v11.6-inputs.zip \
+  < data/geosite-inputs.lock.json
 sha256sum /backup/geosite-v11.6-inputs.zip
 ```
 
@@ -121,7 +129,9 @@ lock, check out that exact commit, and run the following command. Review the
 new fingerprint alongside the revision, then regenerate the archive.
 
 ```sh
-python3 tools/geosite_input_archive.py fingerprint domain-list-community
+/tmp/geosite-delta reviewed-tree checkout domain-list-community \
+  "$(python3 tools/locked_geosite_inputs.py ref)"
+/tmp/geosite-delta reviewed-tree digest domain-list-community
 ```
 
 Store its output in `domain_list_community.archive_tree_sha256`. Both the
@@ -134,7 +144,8 @@ and ensure the checkout has no existing `domain-list-community` directory.
 
 ```sh
 export GOPROXY=off GOSUMDB=off GOTOOLCHAIN=local
-python3 tools/geosite_input_archive.py restore /backup/geosite-v11.6-inputs.zip /tmp/geosite-v11.6-restored
+/tmp/geosite-delta reviewed-tree restore-archive /backup/geosite-v11.6-inputs.zip \
+  /tmp/geosite-v11.6-restored < data/geosite-inputs.lock.json
 cp -R /tmp/geosite-v11.6-restored/domain-list-community ./domain-list-community
 python3 tools/locked_geosite_inputs.py materialize-archive /tmp/geosite-v11.6-restored
 go build -o /tmp/ru-geosite-filter ./tools/ru-geosite-filter
@@ -156,7 +167,7 @@ DAT immediately rather than a source replay.
 
 The owner selected the public service prerelease `locked-inputs-cas` in this repository. It is separate from `latest-optimized`, numbered releases and the `release` branch. No external VPS, private repository or mount is required. The service release contains `sha256-<digest>` assets for exact payloads and one deterministic ZIP of the v2fly data tree plus LICENSE. A canonical `lock-<SHA256 of exact lock bytes>.json` manifest binds source sizes and SHA-256 and the tree pack identity. Restoration also recomputes the locked tree fingerprint, checks all names, sizes and SHA-256, and screens common credential signatures. Public reads require no secrets; only the trusted main manual workflow has a write token. Raw credentials, VPN material and runtime evidence are forbidden.
 
-Ordinary locked builds and Auto-Promotion resolve verified local snapshot → Release CAS → pinned upstream → fail closed. Only absence of the exact manifest allows fallback for an unchanged lock; a referenced 404, corrupt asset, invalid manifest or other transport failure is fatal. A changed lock must be read back from durable CAS even if a local snapshot is available. Live discovery/LKG freshness and semantic/promotion gates remain independent. The existing local archive and filesystem CAS remain available for explicit offline recovery and disposable tests, not as an admission substitute in PR CI.
+Ordinary locked builds and Auto-Promotion resolve verified local snapshot → Release CAS → pinned upstream → fail closed. Only absence of the exact manifest allows fallback for an unchanged lock; a referenced 404, corrupt asset, invalid manifest or other transport failure is fatal. A changed lock must be read back from durable CAS even if a local snapshot is available. Live discovery/LKG freshness and semantic/promotion gates remain independent. The native Go archive and filesystem CAS remain available for explicit offline recovery and disposable tests, not as an admission substitute in PR CI.
 
 **Initial deployment after merge:** run `gh workflow run locked-inputs-cas.yml --repo SpeedeMiner/Geosite-ru-light --ref main` (Actions → Seed locked inputs CAS → Run workflow, main, empty candidate). The isolated workflow uses the standard GITHUB_TOKEN with contents:write, checks out exact main, seeds only the exact locked inputs and publishes the manifest last, never overwriting existing assets. The writer readback and a separate read-only runner's public readback (no upstream fallback, no token passed to the reader) must both succeed before the workflow reports success. A future lock-changing PR requires a manual trusted main run with `-f candidate=<exact PR HEAD SHA>` before its passive CI can admit the lock. Only the candidate lock data is fetched; no PR code executes in the writer. The proposal remains non-authorizing; semantic review and branch protection still apply.
 

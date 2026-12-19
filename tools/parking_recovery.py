@@ -1,7 +1,7 @@
 """P1.1.2 recovery observations, deliberately separate from applied history."""
 from datetime import date,timedelta
 from retired_domains import validate as validate_registry
-from weekly_vpn_classify import DEGRADED, TLS_TRUST_STORES
+from weekly_vpn_classify import DEGRADED
 RECOVERY_SUCCESS={"ALIVE_RU"}
 from routing_assertions import matches
 
@@ -16,51 +16,21 @@ def eligible_entry(host,entry,state):
             and row.get("retirement_operation_id")==entry.get("operation_id")
             and entry.get("operation_id") not in state.get("recovery_applied",{}))
 
-def due_hosts(registry,state,cycle,*,limit=RECOVERY_CAP):
-    validate_registry(registry)
-    if type(limit) is not int or not 0<=limit<=RECOVERY_CAP:
-        raise ValueError("invalid recovery cap")
-    day=date.fromisoformat(cycle)
-    candidates=[]
-    for h,e in registry["domains"].items():
-        if not eligible_entry(h,e,state):
-            continue
-        prior=state.get("recovery_observations",{}).get(h,{})
-        if prior and prior.get("operation_id")!=e["operation_id"]:
-            raise ValueError("recovery operation changed")
-        next_day=date.fromisoformat(prior["next_check_on"] if prior else e["next_review_on"])
-        if day>=next_day:
-            candidates.append((0 if prior.get("status")=="recovery_quarantine" else 1,next_day,h))
-    return [h for _,__,h in sorted(candidates)[:limit]]
+def due_hosts(registry,state,cycle,*,limit=RECOVERY_CAP,go_binary=None):
+    from weekly_vpn_scheduler import lifecycle_request
+    return lifecycle_request("recovery-due",registry,state,cycle,limit=limit,go_binary=go_binary)
 
 def valid_receipt(host,receipt):
-    from domain_verification_state import verified_cycle,utc_time,ALLOWED_DIRECT_REASONS
-    try:
-        return (verified_cycle(receipt,RECOVERY_SUCCESS,True)
-                and utc_time(receipt["checked_at"]).date()==date.fromisoformat(receipt["cycle_key"])
-                and all(a.get("final_host")==host and type(a.get("http")) is int and 200<=a["http"]<300
-                        and a.get("tls_trust_store") in TLS_TRUST_STORES and a.get("error") is None
-                        for a in receipt["asns"].values())
-                and isinstance(receipt["reasons"],list) and bool(receipt["reasons"])
-                and set(receipt["reasons"])<=ALLOWED_DIRECT_REASONS)
-    except (KeyError,TypeError,ValueError,AttributeError):
-        return False
+    from domain_verification_state import typed_receipts
+    return typed_receipts("recovery", [receipt], host=host)
 
 def current_reasons(host,receipt,seeds,traffic):
     from domain_verification_state import reason_set
     return reason_set(host,receipt,"corporate_audit",seeds or set(),traffic or {})
 
 def consecutive(host,receipts):
-    from domain_verification_state import utc_time
-    if not isinstance(receipts,list) or not 1<=len(receipts)<=2 or not all(valid_receipt(host,x) for x in receipts):
-        return False
-    if len(receipts)==1:
-        return True
-    a,b=receipts
-    return (a["run_id"]!=b["run_id"] and a["verdict"]==b["verdict"]
-            and date.fromisoformat(b["cycle_key"])-date.fromisoformat(a["cycle_key"])==timedelta(days=1)
-            and utc_time(b["checked_at"])-utc_time(a["checked_at"])>=timedelta(hours=20)
-            and bool(set(a["reasons"])&set(b["reasons"])))
+    from domain_verification_state import typed_receipts
+    return typed_receipts("recovery", receipts, host=host)
 
 def validate_state(state):
     rows=state.get("recovery_observations",{})
@@ -105,48 +75,48 @@ def validate_state(state):
         if a["recovery_event"]!=dict(event,recovery_id=sha256(canonical(event)).hexdigest()):
             raise ValueError("applied recovery event mismatch")
 
-def record(state,registry,report,r,*,seeds,traffic):
-    from domain_verification_state import utc_time,SHA,OID
-    from weekly_vpn_evidence_contract import VERSION
-    h=r["host"];day=report.get("cycle_key")
+def recovery_request(state,registry,report,r,*,seeds,traffic):
+    # The caller supplies the validated registry and independently classified
+    # public addresses. Native code checks binding, due date and proof.
+    from domain_verification_state import _receipt_ips,utc_time
+    h=r["host"]
     entry=registry["domains"].get(h,{})
-    if (report.get("event")!="schedule" or not day or report.get("evidence_contract")!=VERSION
-            or not SHA.fullmatch(str(report.get("plan_sha256",""))) or not OID.fullmatch(str(report.get("source_sha","")))
-            or not eligible_entry(h,entry,state) or r.get("retirement_operation_id")!=entry.get("operation_id")
-            or r.get("rule_type")!="full" or r.get("published_rule") is not False or r.get("utls_complete") is not True):
-        raise ValueError("unbound recovery target")
+    old=state["domains"].get(h,{})
     prior=state.get("recovery_observations",{}).get(h,{})
-    if prior and prior.get("last_cycle")==day:
-        # The effective plan must not select a previously credited recovery
-        # row on the same UTC day; do not count replays or reruns.
+    request=dict(host=h,report={k:report.get(k) for k in
+                 ("event","cycle_key","evidence_contract","plan_sha256","source_sha")},
+                 row={k:r.get(k) for k in ("retirement_operation_id","rule_type","published_rule",
+                      "utls_complete","last_checked_at","asn_verdicts","cycle_evidence","verdict",
+                      "direct_reasons","research","core_snapshot","contradictory")},
+                 entry={k:entry.get(k) for k in ("status","rule","operation_id","next_review_on")},
+                 domain={k:old.get(k) for k in ("quarantine_status","parking_shadow_only","retirement_operation_id")},
+                 prior=prior,applied=entry.get("operation_id") in state.get("recovery_applied",{}),
+                 public_ips=sorted(_receipt_ips(prior.get("receipts",[])+[{"asns":r.get("cycle_evidence",{})}])),
+                 seeds=sorted(seeds or set()),traffic=sorted(traffic or {}))
+    request["report"]["source_run"]=str(report.get("source_run"))
+    try:
+        request["row"]["last_checked_at"]=utc_time(r["last_checked_at"]).isoformat()
+    except (KeyError,TypeError,ValueError,AttributeError):
+        pass  # The native due check rejects invalid timestamps when needed.
+    return request
+
+def apply_recovery(state,h,entry,patch):
+    if patch is None:
         return False
-    due=prior.get("next_check_on") or entry["next_review_on"]
-    checked=utc_time(r["last_checked_at"])
-    if date.fromisoformat(day)<date.fromisoformat(due) or checked.date()!=date.fromisoformat(day):
-        raise ValueError("recovery observation outside due cycle")
-    values=set(r.get("asn_verdicts",{}).values())
-    if DEGRADED in values:
-        return False
-    run=str(report["source_run"])
-    c=dict(cycle_key=day,checked_at=checked.isoformat(),run_id=run,source_sha=report["source_sha"],
-           verdict=r.get("verdict"),asns=r.get("cycle_evidence",{}),reasons=r.get("direct_reasons",[]),
-           research=r.get("research"),core_snapshot=r.get("core_snapshot"))
-    receipts=[]
-    if (len(values)==1 and values<=RECOVERY_SUCCESS and not r.get("contradictory") and
-            set(c["asns"])==set(r.get("asn_verdicts",{})) and valid_receipt(h,c)):
-        reasons=current_reasons(h,c,seeds,traffic)
-        if reasons:
-            c["reasons"]=sorted(reasons)
-            old=prior.get("receipts",[])
-            receipts=(old+[c])[-2:]
-            if not consecutive(h,receipts) or (len(receipts)==2 and not
-                    current_reasons(h,receipts[0],seeds,traffic)&reasons):
-                receipts=[c]
-    status=("retired_waiting","recovery_quarantine","ready_for_recovery")[len(receipts)]
-    state.setdefault("recovery_observations",{})[h]=dict(operation_id=entry["operation_id"],status=status,
-          last_cycle=day,last_run_id=run,next_check_on=(date.fromisoformat(day)+timedelta(days=1 if receipts else 14)).isoformat(),
-          receipts=receipts)
+    fields={"operation_id","status","last_cycle","last_run_id","next_check_on","receipts"}
+    if not isinstance(patch,dict) or set(patch)!=fields or patch["operation_id"]!=entry.get("operation_id"):
+        raise ValueError("invalid native recovery patch")
+    state.setdefault("recovery_observations",{})[h]=patch
     return True
+
+def record(state,registry,report,r,*,seeds,traffic):
+    import json
+    from discovery_cursor_artifact import native
+    h=r["host"]
+    request=recovery_request(state,registry,report,r,seeds=seeds,traffic=traffic)
+    patch=json.loads(native("vpn-effective-plan","state-recovery-record",
+                            raw=json.dumps(request,allow_nan=False).encode()))
+    return apply_recovery(state,h,request["entry"],patch)
 
 def shadow_plan(registry,state,categories,reviews,banned,cycle,*,seeds,traffic):
     validate_registry(registry)

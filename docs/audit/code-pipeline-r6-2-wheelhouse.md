@@ -32,3 +32,22 @@ to VPN evidence rules. Compare full DAG and runner-seconds after combined
 CI and authorized rehearsal; extra artifact transfer may offset savings.
 Reconcile R1/R3/R4 and R6.1 before deployment. No production dispatch or
 external repository changes.
+
+
+## Follow-up: PSL no longer executes from the Python wheelhouse
+
+PR #148 / S08.20 supersedes the historical `publicsuffix2` wheel entry above.
+The exact Mozilla 2019-12-21 PSL bytes are now stored with `geosite-delta`,
+converted once using the original Python IDNA-2003 behavior, sectioned as
+ICANN and PRIVATE, and hash-checked by the Go loader. The MPL-2.0 license is
+tracked beside the snapshot. Both files are part of the sealed toolkit identity;
+maintenance and registration consume the native Go batch command.
+
+
+## Follow-up: native same-run toolkit; Python wheelhouse retired (PR #148, S10.1)
+
+The pinned external VPN transport (`runner.py`, `vpn_gate.py`, `vpnobratno_get.py` and its audit helpers) was checked at its exact pinned commits. Its imports and adapter tests use the Python standard library; neither `aiohttp` nor `dnspython` has a consumer. The requirements file, package resolver/download, wheelhouse, offline pip installation and `pip check` were therefore removed. The Python transport itself remains intentionally Python; runners retain an isolated `venv --without-pip` so system site-packages cannot silently become new runtime dependencies.
+
+The sealed toolkit now uses manifest schema 3 and the native `geosite-delta vpn-toolkit` commands. The manifest covers exactly `utls-probe`, `vpn-inventory`, `geosite-delta` and `inventory.tsv`; no extra paths or wheels are admitted. Create/verify run from a trusted checkout-built binary, bind the exact source SHA, run/attempt/event, pinned repository/input identities, PSL snapshot/license, Python implementation/version/ABI/platform and independent manifest SHA. Runtime-only consumers additionally check the current source/run and Python/PSL identity. The full verifier used by the offline artifact round-trip and VPN measurement restores execute permissions for the three binaries only after verifying the exact checkout context and every file digest. Runtime-only verification in auto-promotion and maintenance is non-executing; quarantine uses the explicit `--execute-delta` flag and restores permission only for the verified native delta. This separation prevents maintenance/promotion paths from executing downloaded toolkit binaries.
+
+The VPN transport and its test suite still run inside isolated no-pip venvs. This retires third-party Python packages and artifact wheel transfer without claiming the pinned VPN transport has itself been migrated to Go or that live VPN/CT acceptance has passed.

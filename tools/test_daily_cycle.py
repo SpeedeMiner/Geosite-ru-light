@@ -38,7 +38,7 @@ class DailyCycleTests(unittest.TestCase):
             s,_=update(s,daily(DAY+timedelta(days=1),5+i,"UNKNOWN",hour=str(11+i)+":00:00"),registry("registered"))
             r=s["domains"]["example.com"]
             self.assertEqual((r["consecutive_success_cycles"],r["consecutive_failure_cycles"]),(0,1))
-    def test_partial_preserves_streak_and_full_same_day_lock(self):
+    def test_partial_preserves_streak_and_same_day_retry(self):
         import copy
         s,_=update(empty(),daily(DAY,1,hour="10:00:00"),registry("registered"))
         before=copy.deepcopy(s["domains"]["example.com"])
@@ -101,14 +101,18 @@ class DailyCycleTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError,"incomplete main -> state"):
                     reconcile_receipts("a"*40,{"domains":{}})
 
-    def test_daily_membership_cannot_expand_on_rerun(self):
+    def test_daily_membership_can_expand_without_duplicate_credit(self):
         first=daily(DAY,1)
         s,_=update(empty(),first,registry("registered"))
         self.assertEqual(s["daily_plan"],{"cycle_key":DAY.isoformat(),"candidates":["example.com"]})
         replay=daily(DAY,2,hour="02:00:00")
         replay["rows"][0]["host"]="other.example.net"
-        with self.assertRaisesRegex(ValueError,"expands candidate membership"):
-            update(s,replay,registry("registered"))
+        s,_=update(s,replay,registry("registered"))
+        self.assertEqual(s["daily_plan"]["candidates"],["other.example.net"])
+        self.assertEqual(s["domains"]["example.com"]["consecutive_success_cycles"],1)
+        self.assertEqual(s["domains"]["other.example.net"]["consecutive_success_cycles"],1)
+        s,_=update(s,replay,registry("registered"))
+        self.assertEqual(s["domains"]["other.example.net"]["consecutive_success_cycles"],1)
         next_day=daily(DAY+timedelta(days=1),3)
         next_day["rows"][0]["host"]="other.example.net"
         s,_=update(s,next_day,registry("registered"))

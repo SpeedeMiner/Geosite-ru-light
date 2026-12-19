@@ -1,9 +1,8 @@
 """Recovery of an exact previously retired rule. Pure transaction helpers."""
 from hashlib import sha256
-from retired_domains import canonical, recovery_event, restored, conflicts
+from retired_domains import canonical, recovery_event
 from parking_recovery import consecutive, current_reasons
 from weekly_vpn_plan import valid_host,compacted
-from copy import deepcopy
 
 KIND="parking_recovery"
 
@@ -59,30 +58,6 @@ def validate_operation(op,state,cycle,*,base_main=None,seeds=None,traffic=None):
     if event!=dict(expected,recovery_id=digest(expected)):
         raise ValueError("recovery event identity mismatch")
     return obs
-
-def apply_registry(reg,ops,cycle,root):
-    out=reg
-    for op in ops:
-        h=op["host"]; entry=out["domains"].get(h,{})
-        if (entry.get("status")!="retired" or entry.get("rule")!="full:"+h
-                or entry.get("operation_id")!=op["operation_id"] or digest(entry)!=op["registry_entry_sha256"]
-                or op["rule"]!=entry["rule"] or op["recovery_event"]!=recovery_event(entry,cycle,digest(dict(cycles=op["cycles"],reasons=op["reasons"])))
-                or set(conflicts(out,op["rule"]))!={h}):
-            raise ValueError("recovery registry identity or scope mismatch")
-        for p in ("local/ru.txt","data/v11-approved-effective-ru.txt"):
-            for raw in (root/p).read_text(encoding="utf-8").splitlines():
-                value=raw.split("#",1)[0].strip().lower()
-                if value in {h,"full:"+h,"domain:"+h,"domain-full,"+h,"domain-suffix,"+h}:
-                    raise ValueError("recovery source already present")
-        out=restored(out,h,op["recovery_event"])
-    return out
-
-def mark_recovered(state,op,cycle,commit,stamp,*,base_main=None):
-    obs=validate_operation(op,state,cycle,base_main=base_main)
-    state.setdefault("recovery_applied",{})[op["operation_id"]]=dict(
-        host=op["host"],rule=op["rule"],operation_id=op["operation_id"],recovery_event=deepcopy(op["recovery_event"]),
-        observation=deepcopy(obs),reasons=deepcopy(op["reasons"]),applied_commit=commit,applied_at=stamp)
-    del state["recovery_observations"][op["host"]]
 
 def applied_matches(state,op,commit):
     result=state.get("recovery_applied",{}).get(op.get("operation_id"),{})

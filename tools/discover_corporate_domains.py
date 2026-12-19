@@ -10,34 +10,22 @@ import argparse
 import csv
 from concurrent.futures import ThreadPoolExecutor
 import hashlib
-import http.client
-from html.parser import HTMLParser
 import ipaddress
 import json
 import os
 from pathlib import Path
 import re
-import socket
-import ssl
 import subprocess
-import time
 from datetime import datetime, timezone, date
-from urllib.parse import urlsplit, urljoin
-from verify_service_tls import pinned, RU_ROOT_SHA256, RU_SUB_SHA256
 from weekly_vpn_plan import COMPACT_ROOTS
-from research_exclusions import BANNED, excluded_target
+from research_exclusions import BANNED, excluded_target, canonical_exclusions
 from discovery_graph import DiscoveryGraph, rotate_inventory, atomic_json, load_denylist, matches_suffix
-from discovery_sources import dns_dependencies, document_hosts, valid_etag, MAX_DOCUMENT
-from corporate_ct import CircuitBreaker, incremental_ct, query_ct, parse_ct, MAX_QUERIES, CTUnavailable, daily_seeds, CT_WALL_BUDGET, CT_QUERY_DEADLINE, oversized_certificate
+from corporate_core import read_policy, read_core_prefixes, core_matches, core_matches_many
 
 CORE_CLASS = "CORE_CORPORATE"
-IP_ORIGINS = re.compile(r"\bAS(\d+)\b", re.IGNORECASE)
 DOMAIN_RE = re.compile(r"(?=.{1,253}$)[a-z0-9-]+(?:\.[a-z0-9-]+)+$")
-ALLOWED_CSP = {"img-src", "script-src", "style-src", "connect-src",
-               "media-src", "font-src", "worker-src"}
 FIELDS = ["domain", "signals", "seeds", "evidence", "public_dns_ips",
           "matched_core_asns", "matched_core_groups", "dns_checked"]
-USER_AGENT = "GeoSiteCorporateAudit/1.0 (review-only; no automatic routing)"
 
 
 def sha256(path: Path) -> str:
@@ -64,26 +52,6 @@ def normalize_domain(name: str) -> str | None:
            for x in name.split(".")):
         return None
     return name
-
-
-def candidate_domain(raw: str) -> str | None:
-    """Extract exact public host tokens. A wildcard is never widened to apex."""
-    raw = raw.strip().strip("'\"")
-    if not raw or raw.startswith(("'", "*.", "data:", "blob:", "about:")):
-        return None
-    if "://" in raw:
-        try:
-            u = urlsplit(raw)
-            if u.scheme not in ("https", "http", "wss", "ws") or not u.hostname:
-                return None
-            host = u.hostname
-        except ValueError:
-            return None
-    else:
-        if "/" in raw:
-            return None
-        host = raw.split(":", 1)[0]
-    return normalize_domain(host)
 
 
 NONPUBLIC_TLDS = {"local", "localhost", "internal", "invalid", "test", "example", "onion", "arpa"}
@@ -114,53 +82,6 @@ def collection_status(successes, total, errors):
     return "complete" if successes == total and not errors else "partial"
 
 
-def read_policy(path: Path) -> dict[int, tuple[str, str]]:
-    with path.open(encoding="utf-8-sig", newline="") as stream:
-        rows = list(csv.reader(stream, delimiter="\t"))
-    if not rows or rows[0][:3] != ["ASN", "EXCEPTION_CLASS", "COMPANY_GROUP"]:
-        raise ValueError("invalid GeoIP corporate ASN policy header")
-    policy: dict[int, tuple[str, str]] = {}
-    for row in rows[1:]:
-        if not row or not row[0].strip():
-            continue
-        if len(row) != 4 or not re.fullmatch(r"AS\d+", row[0]):
-            raise ValueError(f"invalid ASN policy row: {row!r}")
-        asn = int(row[0][2:])
-        if row[1] not in ("CORE_CORPORATE", "SHARED_INFRA") or asn in policy:
-            raise ValueError(f"invalid/duplicate ASN classification AS{asn}")
-        policy[asn] = (row[1], row[2])
-    if len([x for x in policy.values() if x[0] == CORE_CLASS]) < 10:
-        raise ValueError("CORE_CORPORATE policy unexpectedly small")
-    return policy
-
-
-def read_core_prefixes(path: Path, policy: dict[int, tuple[str, str]]):
-    """Exact ipverse origin prefixes: 1.2.3.0/24 # AS123,AS456."""
-    out = []
-    seen = set()
-    for line_no, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
-        line = line.strip()
-        if not line or line.startswith("#"):
-            continue
-        prefix, marker, origins_text = line.partition("#")
-        if not marker:
-            raise ValueError(f"missing origin evidence on prefix line {line_no}")
-        network = ipaddress.ip_network(prefix.strip(), strict=True)
-        if network.prefixlen == 0 or network in seen:
-            raise ValueError(f"invalid/duplicate exact prefix on line {line_no}")
-        seen.add(network)
-        origins = {int(x) for x in IP_ORIGINS.findall(origins_text)}
-        if not origins or not origins.issubset(policy):
-            raise ValueError(f"unknown/missing origin on prefix line {line_no}")
-        core = {x for x in origins if policy[x][0] == CORE_CLASS}
-        if not core:
-            raise ValueError(f"shared-only prefix in CORE snapshot at line {line_no}")
-        out.append((network, core))
-    if not out:
-        raise ValueError("empty CORE prefix snapshot")
-    return out
-
-
 def load_seeds(path: Path):
     result = []
     seen = set()
@@ -180,290 +101,108 @@ def load_seeds(path: Path):
     return result
 
 
-def safe_public_ip(ip):
-    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped:
-        ip = ip.ipv4_mapped
-    return (ip.is_global and not ip.is_multicast and not ip.is_reserved
-            and not ip.is_loopback and not ip.is_link_local and not ip.is_private
-            and ip != ipaddress.ip_address("168.63.129.16")
-            and not (isinstance(ip, ipaddress.IPv6Address) and (ip.sixtofour or ip.teredo)))
-
-
 from pipeline_telemetry import COUNTERS
 
+# CT parsing, transport, PSL/co-tenancy and scheduling live in geosite-delta.
+# Keep only the discovery-facing CLI boundary beside its sole active consumer.
+MAX_QUERIES = 6
+CT_WALL_BUDGET = 22
+CT_QUERY_DEADLINE = 10
 
-def public_dns_ips(host: str) -> list[str]:
-    COUNTERS.add("dns")
+
+class CTUnavailable(ValueError):
+    """Safe diagnostic for native CT failures; responses never include bodies."""
+
+
+def _native_ct(operation, *, timeout=CT_QUERY_DEADLINE, **request):
+    from locked_geosite_inputs import locked_cli
     try:
-        found = {addr[4][0] for addr in socket.getaddrinfo(host, 443,
-                 type=socket.SOCK_STREAM)}
-    except (socket.gaierror, OSError):
-        return []
-    result = []
-    for text in found:
-        try:
-            ip = ipaddress.ip_address(text.split("%", 1)[0])
-        except ValueError:
-            continue
-        if safe_public_ip(ip):
-            result.append(str(ip))
-    return sorted(set(result), key=lambda x: (ipaddress.ip_address(x).version, x))
+        result = subprocess.run(
+            [locked_cli()[1], "corporate-ct", operation],
+            input=json.dumps(request), text=True, capture_output=True, timeout=timeout)
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise CTUnavailable("native CT command failed") from exc
+    if result.returncode:
+        raise CTUnavailable(result.stderr.strip().removeprefix("ERROR: "))
+    return json.loads(result.stdout)
 
 
-class Preconnects(HTMLParser):
-    def __init__(self):
-        super().__init__()
-        self.hosts: set[str] = set()
-        self.canonicals: set[str] = set()
-
-    def handle_starttag(self, tag, attrs):
-        if tag != "link":
-            return
-        attributes = dict(attrs)
-        rel = (attributes.get("rel") or "").lower().split()
-        if "canonical" in rel and attributes.get("href"):
-            self.canonicals.add(attributes["href"])
-        if "preconnect" not in rel:
-            return
-        host = candidate_domain(attributes.get("href") or "")
-        if host:
-            self.hosts.add(host)
+def daily_seeds(seeds, day):
+    return set(_native_ct("shard", names=list(seeds), day=day.isoformat()))
 
 
-def parse_csp(headers: dict[str, str]) -> list[tuple[str, str, str]]:
-    signals = []
-    for key, kind in (("content-security-policy", "CSP"),
-                      ("content-security-policy-report-only", "CSP_REPORT_ONLY")):
-        for policy in headers.get(key, "").split("\n"):
-            for directive in policy.split(";"):
-                parts = directive.strip().split()
-                if not parts or parts[0].lower() not in ALLOWED_CSP:
-                    continue
-                for token in parts[1:]:
-                    domain = candidate_domain(token)
-                    if domain:
-                        signals.append((domain, kind, parts[0].lower()))
-    return signals
+def schedule_ct(seeds, cursor, cursors, incremental, limit, page_quota, budget, *, fixtures=None):
+    request = dict(seeds=list(seeds), cursor=cursor, cursors=cursors, incremental=incremental,
+                   limit=limit, page_quota=page_quota, budget_seconds=budget)
+    operation = "schedule"
+    if fixtures is not None:
+        operation = "schedule-replay"
+        request["fixtures"] = fixtures
+    try:
+        result = _native_ct(operation, timeout=budget + CT_QUERY_DEADLINE + 1, **request)
+    except CTUnavailable:
+        COUNTERS.incomplete(("ct",))
+        raise
+    COUNTERS.add("ct", len(result["attempted"]))
+    return result
 
 
-CA_DIR = Path(__file__).resolve().parent / "utls-probe" / "certs"
-UNKNOWN_AUTHORITY = {2, 18, 19, 20, 21}
-MAX_REDIRECTS = 2
+def native_corporate(operation, **request):
+    from discovery_cursor_artifact import native
+    try:
+        response = json.loads(native("corporate-source", operation,
+                                     raw=json.dumps(request).encode()))
+    except (OSError, ValueError, subprocess.SubprocessError):
+        if operation in ("dependencies", "resolve"):
+            COUNTERS.incomplete(("dns",))
+        elif operation in ("seed", "documents"):
+            COUNTERS.incomplete(("dns", "tcp", "tls", "http"))
+        raise
+    for key in ("dns", "tcp", "tls", "http"):
+        COUNTERS.add(key, response["counts"][key])
+    if response.get("error"):
+        raise OSError(response["error"])
+    return response["result"]
 
 
-def russian_context():
-    # Isolated trust store; require a chain to the pinned self-signed root,
-    # never allow the intermediate alone to terminate verification.
-    root = pinned(CA_DIR / "russian_trusted_root_ca.pem", RU_ROOT_SHA256)
-    sub = pinned(CA_DIR / "russian_trusted_sub_ca.pem", RU_SUB_SHA256)
-    context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
-    context.verify_flags &= ~getattr(ssl, "VERIFY_X509_PARTIAL_CHAIN", 0)
-    context.hostname_checks_common_name = False
-    context.load_verify_locations(cadata=(root + sub).decode("ascii"))
-    return context
+def native_source(operation, host, timeout, **fields):
+    return native_corporate(operation, host=host, timeout=timeout,
+                            ca_dir=str(Path(__file__).resolve().parent / "utls-probe" / "certs"), **fields)
 
 
-def checked_url(url):
-    if len(url) > 2048 or any(ord(c) <= 32 or ord(c) >= 127 or c == chr(92) for c in url):
-        raise ValueError("unsafe redirect URL")
-    u = urlsplit(url)
-    if (u.scheme != "https" or u.username is not None or u.password is not None
-            or u.port not in (None, 443) or not u.hostname or not is_valid_seed(u.hostname)):
-        raise ValueError("unsafe HTTPS redirect")
-    return u
+def page_observations(seed, origin, sans, headers, body):
+    import base64
+    return native_corporate("observe", host=seed, origin=origin, sans=list(sans),
+                            headers=headers, body=base64.b64encode(body).decode("ascii"))
 
 
-def _probe_hop(url, deadline, context, *, document=False, etag=None):
-    u = checked_url(url)
-    host = u.hostname
-    resolved = public_dns_ips(host)
-    if not resolved or any(not safe_public_ip(ipaddress.ip_address(ip)) for ip in resolved):
-        raise OSError("seed does not resolve to public IP")
-    errors = []
-    for ip in resolved[:3]:
-        trust = context
-        for attempt in range(2):
-            remaining = deadline - time.monotonic()
-            if remaining <= 0:
-                raise TimeoutError("seed budget exhausted")
-            try:
-                # Dial the validated numeric IP; never resolve again. Verify
-                # the URL hostname, not the IP, for both trust stores.
-                COUNTERS.add("tcp")
-                with socket.create_connection((ip, 443), timeout=min(remaining, 3)) as tcp:
-                    tcp.settimeout(max(0.001, min(3, deadline - time.monotonic())))
-                    COUNTERS.add("tls")
-                    with trust.wrap_socket(tcp, server_hostname=host) as conn:
-                        conn.settimeout(max(0.001, min(3, deadline - time.monotonic())))
-                        cert = conn.getpeercert()
-                        sans = [name for typ, name in cert.get("subjectAltName", []) if typ == "DNS"]
-                        if not sans:
-                            raise ssl.SSLError("missing DNS SAN")
-                        path = u.path or "/"
-                        if u.query:
-                            path += "?" + u.query
-                        if etag is not None and not valid_etag(etag):
-                            raise ValueError("invalid cached ETag")
-                        conditional = f"If-None-Match: {etag}\r\n" if etag else ""
-                        accept = "application/json, application/manifest+json" if document else "text/html"
-                        request = (f"GET {path} HTTP/1.1\r\nHost: {host}\r\n"
-                                   f"User-Agent: {USER_AGENT}\r\n"
-                                   f"Accept: {accept}\r\n{conditional}Connection: close\r\n\r\n")
-                        COUNTERS.add("http")
-                        conn.sendall(request.encode("ascii"))
-                        response = http.client.HTTPResponse(conn)
-                        response.begin()
-                        if response.status in (301, 302, 303, 307, 308):
-                            location = response.getheader("Location")
-                            if not location:
-                                raise ValueError("redirect without Location")
-                            return sans, {}, b"", location
-                        headers = {}
-                        if document:
-                            headers["status"] = str(response.status)
-                            tag = response.getheader("ETag")
-                            if valid_etag(tag):
-                                headers["etag"] = tag
-                            ctype = response.getheader("Content-Type", "").split(";", 1)[0].strip().lower()
-                            if response.status == 304:
-                                return sans, headers, b"", None
-                            if response.status != 200 or ctype not in ("application/json", "application/manifest+json"):
-                                return sans, headers, b"", None
-                            body = response.read(MAX_DOCUMENT + 1)
-                            if len(body) > MAX_DOCUMENT:
-                                raise ValueError("official document exceeds byte budget")
-                            return sans, headers, body, None
-                        for key, value in response.getheaders():
-                            k = key.lower()
-                            if k in ("content-security-policy", "content-security-policy-report-only"):
-                                headers[k] = headers.get(k, "") + "\n" + value[:16000]
-                        content_type = response.getheader("Content-Type", "")
-                        body = response.read(96000) if "html" in content_type.lower() else b""
-                        return sans, headers, body, None
-            except ssl.SSLCertVerificationError as exc:
-                errors.append(f"TLS verify {exc.verify_code}")
-                if attempt == 0 and exc.verify_code in UNKNOWN_AUTHORITY:
-                    trust = russian_context()
-                    continue
-                break
-            except (OSError, http.client.HTTPException) as exc:
-                errors.append(type(exc).__name__)
-                break
-    raise OSError("all HTTPS seed endpoints failed: " + ",".join(errors))
+def dns_dependencies(seed):
+    result = native_corporate("dependencies", host=seed)
+    return result["items"], result["warnings"]
 
 
-def probe_seed(host: str, timeout: float) -> tuple[list[str], dict[str, str], bytes]:
-    """Keep independently verified seed metadata even if a later hop fails."""
-    url = "https://" + host + "/"
-    deadline = time.monotonic() + 3 * timeout
-    context = ssl.create_default_context()
-    context.hostname_checks_common_name = False
-    original_sans = []
-    redirects = []
-    denylist = load_denylist()
+def probe_seed(host, timeout):
+    """Verified first-party metadata; native transport owns all redirect hops."""
+    import base64
+    result = native_source("seed", host, timeout, denylist=sorted(load_denylist()),
+                           excluded=sorted(canonical_exclusions()))
+    return result["sans"], result["headers"], base64.b64decode(result["body"], validate=True)
 
-    def result(headers, body, warning=None):
-        headers["x-geosite-verified-redirect"] = ",".join(redirects)
-        headers["x-geosite-final-url"] = url
-        if warning:
-            headers["x-geosite-probe-warning"] = warning
-        return original_sans, headers, body
-
-    for hop in range(MAX_REDIRECTS + 1):
-        try:
-            sans, headers, body, location = _probe_hop(url, deadline, context)
-        except (OSError, ValueError, http.client.HTTPException) as exc:
-            if not hop:
-                raise
-            # A failed subsequent hop cannot invalidate an earlier verified
-            # certificate, and must not contribute its own evidence.
-            return result({}, b"", f"redirect hop {hop}: {type(exc).__name__}")
-        if hop == 0:
-            original_sans = sans
-        else:
-            redirects.append(checked_url(url).hostname)
-        if location is None:
-            return result(headers, body)
-        if hop == MAX_REDIRECTS:
-            return result({}, b"", "HTTPS redirect limit exceeded")
-        try:
-            if any(ord(c) <= 32 or ord(c) >= 127 or c == chr(92) for c in location):
-                raise ValueError("unsafe redirect Location")
-            current_host = checked_url(url).hostname
-            url = urljoin(url, location)
-            next_host = checked_url(url).hostname
-            # Never follow a third-party compact target or a shared CDN/parking
-            # pivot. Same-host path navigation is not a discovery hop.
-            if next_host != current_host and (any(matches_suffix(current_host, suffix) for suffix in denylist)
-                    or next_host.rsplit(".", 1)[-1] in COMPACT_ROOTS
-                    or any(matches_suffix(next_host, suffix) for suffix in denylist)
-                    or excluded_target(next_host)):
-                return result({}, b"", "redirect target excluded from traversal")
-        except ValueError:
-            return result({}, b"", "unsafe HTTPS redirect")
-    raise AssertionError("unreachable")
 
 def official_metadata(seed, timeout, cache):
-    """Only fixed paths on the checked-in seed; no document redirects or
-    arbitrary candidate requests. ETag entries store normalized hosts only."""
-    evidence, warnings = dns_dependencies(seed, normalize_domain)
+    evidence, warnings = dns_dependencies(seed)
     result = [(target, kind, f"{kind} TargetName of {seed}") for target, kind in evidence]
-    updates = {}
-    context = ssl.create_default_context()
-    context.hostname_checks_common_name = False
-    for path, kind in (("/.well-known/assetlinks.json", "ASSETLINKS"),
-                       ("/manifest.json", "MANIFEST")):
-        key = seed + path
-        previous = cache.get(key, {})
-        if not isinstance(previous, dict):
-            previous = {}
-        tag = previous.get("etag")
-        if not valid_etag(tag):
-            tag = None
-        try:
-            url = "https://" + seed + path
-            _, headers, body, location = _probe_hop(url, time.monotonic()+timeout, context,
-                                                   document=True, etag=tag)
-            if location:
-                continue
-            if headers.get("status") == "304" and tag:
-                names = previous.get("hosts", [])
-                if (not isinstance(names, list) or len(names)>100
-                        or any(not isinstance(name, str) or not is_valid_seed(name) for name in names)):
-                    raise ValueError("invalid cached official document")
-            elif headers.get("status") in ("404", "410"):
-                updates[key] = None
-                continue
-            elif body:
-                names = document_hosts(body, kind, url, checked_url)
-                if valid_etag(headers.get("etag")):
-                    updates[key] = {"etag":headers["etag"], "hosts":names}
-                else:
-                    updates[key] = None
-            else:
-                continue
-            result.extend((name, kind, f"{kind} document of {seed}") for name in names)
-        except (OSError, ValueError, http.client.HTTPException):
-            warnings.append(kind + " unavailable")
-    return sorted(set(result)), warnings, updates
-
-
-def core_matches(ips: list[str], prefixes, policy) -> tuple[list[str], list[str]]:
-    matched = set()
-    for raw in ips:
-        address = ipaddress.ip_address(raw)
-        for network, asns in prefixes:
-            if address in network:
-                # Defence in depth: reject SHARED_INFRA even if an unsafe
-                # caller supplied mixed or unvalidated origin evidence.
-                matched.update(a for a in asns if policy[a][0] == CORE_CLASS)
-    return ([f"AS{a}" for a in sorted(matched)],
-            sorted({policy[a][1] for a in matched}))
+    # Only these two fixed seed keys are needed; never pass the full cursor.
+    keys = (seed + "/.well-known/assetlinks.json", seed + "/manifest.json")
+    docs = native_source("documents", seed, timeout,
+                         cache={key: cache[key] for key in keys if key in cache})
+    result.extend(tuple(item) for item in docs["items"])
+    return sorted(set(result)), warnings + docs["warnings"], docs["updates"]
 
 
 def discover(seeds, prefixes, policy, timeout: float, max_candidates: int,
-             max_dns: int, probe=probe_seed, resolver=public_dns_ips,
-             inventory=(), max_inventory_dns=0, workers=1, ct_query=None, max_ct=0, ct_day=None, ct_budget=CT_WALL_BUDGET, clock=time.monotonic, covered=None, exclusion_counts=None, discovery_counts=None, graph=None, discovery_state=None, metadata=None, advance_inventory=True):
+             max_dns: int, probe=probe_seed, resolver=None,
+             inventory=(), max_inventory_dns=0, workers=1, ct_scheduler=None, max_ct=0, ct_day=None, ct_budget=CT_WALL_BUDGET, covered=None, exclusion_counts=None, discovery_counts=None, graph=None, discovery_state=None, metadata=None, advance_inventory=True, seed_ips=None):
     graph = graph if graph is not None else DiscoveryGraph([(group, host) for group, host in seeds if is_valid_seed(host)])
     incremental = discovery_state is not None
     discovery_state = discovery_state if discovery_state is not None else {}
@@ -534,11 +273,14 @@ def discover(seeds, prefixes, policy, timeout: float, max_candidates: int,
                 else:
                     doc_cache[key] = value
             errors.extend({"seed": seed, "error": warning} for warning in warnings)
+    live_observations = []
     for group, seed, fetched, error in results:
         if error:
             errors.append({"seed": seed, "error": error})
             continue
         sans, headers, body = fetched
+        if seed_ips is not None and headers.get("x-geosite-seed-ip"):
+            seed_ips[seed] = [headers["x-geosite-seed-ip"]]
         successes += 1
         if warning := headers.get("x-geosite-probe-warning"):
             errors.append({"seed": seed, "error": "HTTPS: " + warning})
@@ -546,57 +288,39 @@ def discover(seeds, prefixes, policy, timeout: float, max_candidates: int,
             if not graph.shared(seed):
                 ct_seeds.append((group,seed))
         evidence = []
-        try:
-            shared = oversized_certificate(sans, normalize_domain)
-        except (OSError, ValueError) as exc:
-            errors.append({"seed": seed, "error": "SAN: " + str(exc)})
-            shared = True
-        for domain in ([] if shared else sans[:100]):
-            name = candidate_domain(domain)
-            if name:
-                evidence.append((name, "TLS_SAN", f"TLS SAN of {seed}"))
         # Verified redirect edges retain their actual source, not a flattened
         # seed-to-final-host shortcut which could bypass the depth guard.
         previous_host = seed
-        redirect_rows = []
         for name in headers.get("x-geosite-verified-redirect", "").split(","):
             if name and name != previous_host:
                 eligible = eligible_target(name)
-                if graph.observe(previous_host, name, "HTTPS_REDIRECT") and eligible:
-                    redirect_rows.append((name, "HTTPS_REDIRECT", f"verified HTTPS redirect from {previous_host}"))
+                live_observations.append((previous_host, name, "HTTPS_REDIRECT", eligible,
+                    f"verified HTTPS redirect from {previous_host}", seed, group))
                 previous_host = name
-        page_evidence = []
-        for name, source, directive in parse_csp(headers):
-            page_evidence.append((name, source, f"{directive} header of {previous_host}"))
-        if body:
-            parser = Preconnects()
-            try:
-                parser.feed(body.decode("utf-8", errors="ignore"))
-                page_evidence.extend((n, "HTML_PRECONNECT", f"preconnect from {previous_host}")
-                                     for n in parser.hosts)
-                origin = headers.get("x-geosite-final-url", "https://" + previous_host + "/")
-                for href in sorted(parser.canonicals)[:32]:
-                    try:
-                        canonical = checked_url(urljoin(origin, href)).hostname
-                    except ValueError:
-                        continue
-                    page_evidence.append((canonical, "HTML_CANONICAL", f"canonical from {previous_host}"))
-            except ValueError:
-                pass
+        observations = page_observations(seed, previous_host, sans, headers, body)
+        evidence.extend(observations["seed"])
+        page_evidence = observations["page"]
         if seed in meta_results:
             evidence.extend(meta_results[seed][0])
-        accepted = list(redirect_rows)
         for origin, observations in ((seed, evidence), (previous_host, page_evidence)):
             for name, kind, detail in observations:
                 eligible = eligible_target(name)
-                if graph.observe(origin, name, kind) and eligible:
-                    accepted.append((name, kind, detail))
-        for name, kind, detail in accepted:
-            cell = discovered.setdefault(name, {"signals": set(), "seeds": set(),
-                                               "evidence": set()})
+                live_observations.append((origin, name, kind, eligible, detail, seed, group))
+
+    def apply_observations(observations):
+        if not observations:
+            return
+        accepted = graph.observe_many((origin, name, kind, 0)
+            for origin, name, kind, _, _, _, _ in observations)
+        for (_, name, kind, eligible, detail, seed, group), admitted in zip(observations, accepted, strict=True):
+            if not admitted or not eligible:
+                continue
+            cell = discovered.setdefault(name, {"signals": set(), "seeds": set(), "evidence": set()})
             cell["signals"].add(kind)
             cell["seeds"].add(seed + " (" + group + ")")
             cell["evidence"].add(detail)
+
+    apply_observations(live_observations)
     # Only successful, exact curated seeds are eligible for CT. The fixed
     # six-query budget is independent of number of returned names.
     # Reserve enough report rows for all incremental CT observations.
@@ -604,57 +328,31 @@ def discover(seeds, prefixes, policy, timeout: float, max_candidates: int,
     ct_capacity = max_candidates - min(max_inventory_dns, max_dns, max_candidates)
     ct_limit = min(max_ct, MAX_QUERIES, ct_capacity) if incremental else min(max_ct, MAX_QUERIES)
     ct_page_quota = min(100, max(1, ct_capacity // max(1, ct_limit)))
-    if ct_query and ct_limit:
-        def ct_inspect(item):
-            group,seed=item
-            try:
-                raw = ct_query(seed)
-                if incremental:
-                    names, cursor = incremental_ct(raw, seed, normalize_domain, ct_cursors.get(seed), limit=ct_page_quota)
-                    return group, seed, names, None, cursor
-                return group,seed,parse_ct(raw,seed,normalize_domain),None,None
-            except (OSError,ValueError,TimeoutError,subprocess.SubprocessError) as exc:
-                detail=str(exc) if isinstance(exc,CTUnavailable) else type(exc).__name__
-                return group,seed,[],detail,None
-        # Start queries in deterministic order; after three consecutive
-        # failures do not contact crt.sh again during this cycle. Existing
-        # independently verified live TLS SANs remain the free fallback.
-        deadline=clock()+ct_budget
-        breaker = CircuitBreaker()
-        # Rotate the start of each weekday shard independently of the
-        # provider high-water mark. A breaker/timeout at the front must not
-        # permanently starve the tail of a shard. This scheduling hint is
-        # deliberately allowed to advance on failure; certificate cursors aren't.
+    if ct_scheduler and ct_limit > 0:
         shard_key = str(ct_day.weekday()) if ct_day else "all"
         schedule = discovery_state.setdefault("ct_schedule", {})
         if not isinstance(schedule, dict):
             raise ValueError("invalid CT scheduling cursor")
-        groups = {seed:group for group, seed in ct_seeds}
-        chosen_names, _ = rotate_inventory(groups, ct_limit,
-                                          schedule.get(shard_key, ""))
-        chosen = [(groups[seed], seed) for seed in chosen_names]
-        for group, seed in chosen:
-            if breaker.open:
-                errors.append({"seed":seed,"error":"CT: circuit open; live SAN fallback"})
-                continue
-            if deadline-clock()<CT_QUERY_DEADLINE+1:
-                errors.append({"seed":"daily-shard","error":"CT: budget exhausted"})
-                break
-            schedule[shard_key] = seed
-            group,seed,names,error,cursor = ct_inspect((group,seed))
-            breaker.record(error is None)
-            if error:
-                errors.append({"seed":seed,"error":"CT: "+error})
-            elif cursor is not None:
-                ct_cursors[seed] = cursor
-            for name in names:
-                eligible = eligible_target(name)
-                if not graph.observe(seed, name, "CT_SAN") or not eligible:
-                    continue
-                cell=discovered.setdefault(name,{"signals":set(),"seeds":set(),"evidence":set()})
-                cell["signals"].add("CT_SAN")
-                cell["seeds"].add(seed+" ("+group+")")
-                cell["evidence"].add("CT co-SAN with exact verified seed "+seed)
+        groups = {seed: group for group, seed in ct_seeds}
+        try:
+            result = ct_scheduler(groups, schedule.get(shard_key, ""), ct_cursors,
+                                  incremental, ct_limit, ct_page_quota, ct_budget)
+        except CTUnavailable as exc:
+            # A failed process supplies no trustworthy cursor update.
+            errors.append({"seed": "daily-shard", "error": "CT: " + str(exc)})
+        else:
+            if result["attempted"]:
+                schedule[shard_key] = result["cursor"]
+            ct_cursors.update(result["cursors"])
+            errors.extend(result["warnings"])
+            ct_observations = []
+            for page in result["pages"]:
+                seed = page["seed"]
+                for name in page["names"]:
+                    eligible = eligible_target(name)
+                    ct_observations.append((seed, name, "CT_SAN", eligible,
+                        "CT co-SAN with exact verified seed " + seed, seed, groups[seed]))
+            apply_observations(ct_observations)
     # Prefer certificate evidence before weak page dependencies.
     eligible = sorted({name for name in inventory if eligible_target(name)})
     eligible = [name for name in eligible if not graph.shared(name)]
@@ -676,15 +374,19 @@ def discover(seeds, prefixes, policy, timeout: float, max_candidates: int,
         emitted = {name for name, _ in ordered}
         if any(name not in emitted and "CT_SAN" in data["signals"] for name, data in discovered.items()):
             raise ValueError("incremental CT page exceeds reserved report quota")
-    with ThreadPoolExecutor(max_workers=workers) as pool:
-        ips_by_name = dict(zip(lookups, pool.map(resolver, lookups)))
+    if resolver is None:
+        ips_by_name = native_corporate("resolve", hosts=lookups, workers=workers, timeout=timeout) if lookups else {}
+    else:
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            ips_by_name = dict(zip(lookups, pool.map(resolver, lookups)))
     if advance_inventory:
         discovery_state["inventory_cursor"] = cursor
     rows = []
+    core_by_name = core_matches_many(ips_by_name, prefixes, policy)
     for domain, data in ordered:
         checked = domain in ips_by_name
         ips = ips_by_name.get(domain, [])
-        asns, groups = core_matches(ips, prefixes, policy)
+        asns, groups = core_by_name.get(domain, ([], []))
         if domain in selected_set:
             graph.inventory(domain)
         graph.infrastructure(domain, ips, asns)
@@ -708,11 +410,52 @@ def discover(seeds, prefixes, policy, timeout: float, max_candidates: int,
     return sorted(rows, key=lambda x: x["domain"]), errors, successes, len(discovered)
 
 
+def append_asn_observations(rows, graph, state, seed_ips, args, categories):
+    """Bridge the Go ASN sampler into the existing review-only graph/queue."""
+    from augment_weekly_vpn_plan import read_reviews
+    from fetch_official_endpoints import level0_many
+    reviews = read_reviews(args.asn_reviews)
+    observed = dict(seed_ips)
+    for row in rows:
+        observed.setdefault(row["domain"], []).extend(filter(None, row["public_dns_ips"].split(",")))
+    result = subprocess.run([str(args.asn_discovery), "asn-discovery", str(args.asn_policy),
+                             str(args.asn_prefixes), str(args.covered_dat), str(args.asn_reviews),
+                             "data/shared-infra-denylist.txt"],
+                            input=json.dumps({"observed": observed, "cursor": state.get("asn_cursor", ""),
+                                              "day": args.ct_day.isoformat()}),
+                            text=True, capture_output=True, check=True, timeout=55)
+    evidence = json.loads(result.stdout)
+    COUNTERS.add("dns", evidence["dns"])
+    admitted = 0
+    candidates = evidence.pop("candidates")
+    reasons = level0_many((item["domain"] for item in candidates), categories, reviews, BANNED,
+                          go_binary=args.asn_discovery)
+    for item in candidates:
+        host = item["domain"]
+        if host in observed or not is_target(host) or graph.shared(host) or reasons[host]:
+            continue
+        graph.inventory(host)
+        graph.infrastructure(host, [item["ip"]], [item["asn"]])
+        rows.append(dict(domain=host, signals="ASN_PTR_FORWARD", seeds="",
+                         evidence=f"PTR + matching forward DNS: {item['ip']} ({item['asn']}, {item['prefix']})",
+                         public_dns_ips=item["ip"], matched_core_asns=item["asn"],
+                         matched_core_groups=item["group"], dns_checked="yes"))
+        observed[host] = [item["ip"]]
+        admitted += 1
+    state["asn_cursor"] = evidence["cursor"]
+    evidence["admitted"] = admitted
+    rows.sort(key=lambda row: row["domain"])
+    return evidence
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--seeds", type=Path, required=True)
     ap.add_argument("--core-prefixes", type=Path, required=True)
     ap.add_argument("--asn-policy", type=Path, required=True)
+    ap.add_argument("--asn-discovery", type=Path)
+    ap.add_argument("--asn-prefixes", type=Path)
+    ap.add_argument("--asn-reviews", type=Path)
     ap.add_argument("--output", type=Path, required=True)
     ap.add_argument("--status", type=Path, required=True)
     ap.add_argument("--graph", type=Path)
@@ -732,6 +475,9 @@ def main() -> int:
             or not 0 <= args.max_dns <= 200 or not 0 <= args.max_inventory_dns <= 60
             or not 1 <= args.workers <= 4 or not 0 <= args.max_ct <= MAX_QUERIES):
         ap.error("discovery budget outside allowed bounds")
+    if args.asn_discovery and (not args.asn_prefixes or not args.asn_reviews or not args.covered_dat
+                               or args.max_candidates < 8 or args.max_dns < 8):
+        ap.error("ASN discovery requires full prefixes, reviews, DAT and room for eight rows")
     inventory = set()
     if args.inventory:
         with args.inventory.open(encoding="utf-8") as stream:
@@ -745,44 +491,27 @@ def main() -> int:
     if args.covered_dat:
         from build_geosite_srs import parse_dat
         from routing_assertions import matches
-        categories = parse_dat(args.covered_dat)
+        categories = parse_dat(args.covered_dat, go_binary=args.asn_discovery)
         covered = lambda host: any(matches(host, categories[cat]) for cat in ("RU", "BLOCK"))
     discovery_state = {}
     if args.discovery_state and args.discovery_state.is_file():
-        from discovery_cursor_artifact import decode, MAX_BYTES
+        from discovery_cursor_artifact import prune, MAX_BYTES
         if args.discovery_state.stat().st_size > MAX_BYTES:
             raise ValueError("discovery cursor exceeds size limit")
-        discovery_state = decode(args.discovery_state.read_bytes())
-        if not isinstance(discovery_state, dict) or discovery_state.get("schema_version") != 1:
-            raise ValueError("invalid discovery cursor version")
-        cursor = discovery_state.get("inventory_cursor", "")
-        if not isinstance(cursor, str) or (cursor and not is_valid_seed(cursor)):
-            raise ValueError("invalid inventory cursor")
-        for key in ("ct_cursors", "documents", "ct_schedule"):
-            if not isinstance(discovery_state.get(key, {}), dict):
-                raise ValueError("invalid discovery cursor map")
-        if any(key not in {"0","1","2","3","4","5","6","all"} or not isinstance(value, str)
-               or not is_valid_seed(value) for key,value in discovery_state.get("ct_schedule", {}).items()):
-            raise ValueError("invalid CT scheduling cursor")
-        for cursor in discovery_state.get("ct_cursors", {}).values():
-            if (not isinstance(cursor, dict) or
-                    type(cursor.get("entry_id", 0)) is not int or cursor.get("entry_id", 0)<0):
-                raise ValueError("invalid CT watermark")
-        # Drop state for removed seeds; bounded even after years of edits.
-        known = {host for _, host in seeds}
-        discovery_state["ct_cursors"] = {key:value for key,value in discovery_state.get("ct_cursors", {}).items()
-                                          if key in known}
-        keys = {host+path for host in known for path in ("/.well-known/assetlinks.json", "/manifest.json")}
-        discovery_state["documents"] = {key:value for key,value in discovery_state.get("documents", {}).items()
-                                        if key in keys}
+        discovery_state = prune(args.discovery_state.read_bytes(), args.seeds)
     discovery_state["schema_version"] = 1
-    graph = DiscoveryGraph(seeds)
+    graph = DiscoveryGraph(seeds, go_binary=args.asn_discovery)
     exclusion_counts = {}; discovery_counts = {}
+    seed_ips = {}
+    reserve = 8 if args.asn_discovery else 0
     rows, errors, successes, total = discover(seeds, prefixes, policy, args.timeout,
-                                               args.max_candidates, args.max_dns,
+                                               args.max_candidates - reserve, args.max_dns - reserve,
                                                inventory=inventory,
                                                max_inventory_dns=args.max_inventory_dns,
-                                               workers=args.workers, ct_query=query_ct, max_ct=args.max_ct,ct_day=args.ct_day, covered=covered, exclusion_counts=exclusion_counts,discovery_counts=discovery_counts,graph=graph,discovery_state=discovery_state,metadata=official_metadata,advance_inventory=not args.no_advance_inventory)
+                                               workers=args.workers, ct_scheduler=schedule_ct, max_ct=args.max_ct,ct_day=args.ct_day, covered=covered, exclusion_counts=exclusion_counts,discovery_counts=discovery_counts,graph=graph,discovery_state=discovery_state,metadata=official_metadata,advance_inventory=not args.no_advance_inventory, seed_ips=seed_ips)
+    asn_evidence = None
+    if args.asn_discovery:
+        asn_evidence = append_asn_observations(rows, graph, discovery_state, seed_ips, args, categories)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     with args.output.open("w", encoding="utf-8", newline="") as stream:
         writer = csv.DictWriter(stream, fieldnames=FIELDS, delimiter="\t", lineterminator="\n")
@@ -817,12 +546,15 @@ def main() -> int:
         "limits": {"max_candidates": args.max_candidates, "max_dns": args.max_dns,
                    "max_inventory_dns": args.max_inventory_dns, "workers": args.workers},
     }
+    if asn_evidence is not None:
+        status["asn_discovery"] = asn_evidence
     args.status.write_text(json.dumps(status, indent=2, ensure_ascii=False, sort_keys=True) + "\n",
                            encoding="utf-8")
     if args.graph:
         atomic_json(args.graph, graph.artifact())
     if args.discovery_state:
-        atomic_json(args.discovery_state, discovery_state)
+        from discovery_cursor_artifact import write
+        write(args.discovery_state, discovery_state)
     print(f"CORPORATE_DISCOVERY seeds={successes}/{len(seeds)} found={total} "
           f"rows={len(rows)} dns_checked={status['dns_checked']} "
           f"core_prefixes={len(prefixes)} mode=audit-only")

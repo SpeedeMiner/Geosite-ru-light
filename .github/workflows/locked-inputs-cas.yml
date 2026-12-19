@@ -28,6 +28,10 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
       - name: Seed exact lock into isolated public Release CAS and verify readback
         env:
           GH_TOKEN: ${{ github.token }}
@@ -35,7 +39,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          python3 tools/github_release_cas.py --candidate "$CANDIDATE"
+          go run -mod=readonly ./tools/geosite-delta reviewed-tree release-seed data/geosite-inputs.lock.json "$CANDIDATE"
 
   verify:
     needs: seed
@@ -49,10 +53,14 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
       - name: Verify exact CAS from a separate runner without upstream fallback
         env:
           CANDIDATE: ${{ inputs.candidate }}
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          python3 tools/github_release_cas.py --verify-only --candidate "$CANDIDATE"
+          go run -mod=readonly ./tools/geosite-delta reviewed-tree release-verify data/geosite-inputs.lock.json "$CANDIDATE"

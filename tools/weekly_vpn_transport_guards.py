@@ -83,3 +83,5 @@ def install(transport):
     ns["ip_metadata"]=local["ip_metadata"]
     ns["call_with_wall_clock_timeout"]=NestedDeadline()
     ns["_geosite_transport_guards"]=True
+    from weekly_vpn_tunnel import install as install_tunnel
+    install_tunnel(transport)

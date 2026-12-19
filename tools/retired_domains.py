@@ -57,7 +57,7 @@ def validate(reg):
         previous=None
         for row in completed.get(h,[])+[current]:
             validate_entry(h,row)
-            if row["operation_id"] in seen or (previous is not None and (previous["status"]!="restored" or checked_date(row["excluded_on"])<checked_date(previous["history"][0]["restored_on"])+timedelta(days=18))):
+            if row["operation_id"] in seen or (previous is not None and (previous["status"]!="restored" or checked_date(row["excluded_on"])<checked_date(previous["history"][0]["restored_on"])+timedelta(days=1))):
                 raise ValueError("duplicate or overlapping retirement generations")
             seen.add(row["operation_id"]);previous=row
     return reg
@@ -66,7 +66,7 @@ def validate_entry(h,row):
         if (not isinstance(h,str) or not valid_host(h) or compacted(h)
                 or not isinstance(row,dict) or set(row)!=RULE_FIELDS
                 or row["rule"] not in {"full:"+h,"domain:"+h}
-                or row["reason"]!="confirmed_parked" or row["status"] not in {"retired","restored"}
+                or row["reason"] not in {"confirmed_parked","confirmed_service_closed"} or row["status"] not in {"retired","restored"}
                 or not isinstance(row["evidence_sha256"],str) or not SHA.fullmatch(row["evidence_sha256"])):
             raise ValueError("invalid retired rule: "+str(h))
         day=checked_date(row["excluded_on"]); due=checked_date(row["next_review_on"])
@@ -90,8 +90,8 @@ def read(path=PATH):
         raise ValueError("invalid registry file")
     return validate(json.loads(path.read_text(encoding="utf-8"),object_pairs_hook=unique_pairs))
 
-def proposal(host,rule,day,evidence_sha256,sources):
-    result=dict(rule=rule,reason="confirmed_parked",status="retired",
+def proposal(host,rule,day,evidence_sha256,sources,*,reason="confirmed_parked"):
+    result=dict(rule=rule,reason=reason,status="retired",
                 excluded_on=day,next_review_on=(checked_date(day)+timedelta(days=REVIEW_DAYS)).isoformat(),
                 evidence_sha256=evidence_sha256,operation_id=operation_id(host,rule,day,evidence_sha256),
                 original_sources=sorted(set(sources)),history=[])
@@ -106,8 +106,8 @@ def retired_again(reg,host,entry):
     if entry["status"]!="retired" or conflicts(out,entry["rule"]):
         raise ValueError("active retirement conflict")
     if prior:
-        if prior["status"]!="restored" or checked_date(entry["excluded_on"])<checked_date(prior["history"][0]["restored_on"])+timedelta(days=18):
-            raise ValueError("repeat retirement requires fresh post-recovery cycles")
+        if prior["status"]!="restored" or checked_date(entry["excluded_on"])<checked_date(prior["history"][0]["restored_on"])+timedelta(days=1):
+            raise ValueError("repeat retirement requires a fresh post-recovery cycle")
         out.setdefault("completed",{}).setdefault(host,[]).append(prior)
     out["domains"][host]=entry
     return validate(out)

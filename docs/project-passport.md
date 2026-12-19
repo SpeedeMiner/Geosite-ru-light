@@ -4,9 +4,11 @@
 
 ## 1. Назначение и границы
 
-GeoSite RU Light — управляемая доменная база раздельной маршрутизации России, Беларуси и Казахстана. Сборка не задаёт выходы. Цель — обоснованное DIRECT-покрытие с ограничением scope, а не исчерпывающий список российских сайтов. Зарубежный endpoint может быть необходим инфраструктурному сервису; доступность, язык и ASN сами по себе не определяют политику. BLOCK не является дополнением RU.
+GeoSite RU Light — управляемая доменная база раздельной маршрутизации российских сервисов с сохранением утверждённого покрытия и compact roots России, Беларуси и Казахстана. Приоритет развития — ASN-first discovery полезных доменов российских корпораций на основе актуального корпоративного inventory Geoip-ru-server, без собственной ручной копии ASN. BY/KZ — только возможное присутствие этих корпораций, не самостоятельное национальное discovery или отдельный VPN-контур. Сборка не задаёт выходы. Цель — обоснованное DIRECT-покрытие с ограничением scope, а не исчерпывающий список российских сайтов. Зарубежный endpoint может быть необходим инфраструктурному сервису; доступность, язык и ASN сами по себе не определяют политику. BLOCK не является дополнением RU.
 
-## 2. Срез production и релизы
+Go — основной язык; новая прикладная логика на Go, действующий Python заменяется по функциональным группам с доказанной эквивалентностью и удалением неиспользуемых реализаций. YAML и минимальный shell допустимы. Порядок работ и единственный checklist — [план развития](development-plan.md).
+
+## 2. Исторический срез production и релизы (9 декабря)
 
 | Параметр | Значение |
 | --- | --- |
@@ -37,11 +39,11 @@ Locked attribution [CI artifact](https://github.com/SpeedeMiner/Geosite-ru-light
 
 См. [граф и матрицу workflow](architecture.md). Daily cron `0 0 * * *` (00:00 UTC / 05:00 UTC+5), фактическое время запуска может задерживаться. `weekly-*`, `weekly_*` и `full_weekly_run` — исторические имена для совместимости. Locked build для PR/push/ordinary manual, live + projection для schedule (после idle recovery)/full manual (forced promotion dry-run); explicit recovery — exact journal без новой сборки. Gate сверяет rolling, независимый floor, approved manifest, review decisions и protected categories. Выходы DAT, SRS v1, MRS domain. 43 GitHub assets и 38 CDN files проверяются по sealed manifest.
 
-Corporate discovery: CORE policy/ASN, CT/SAN и seeds формируют исследовательские кандидаты. До 80 VPN целей, 20/батч, два проверенных RU ASN, uTLS Chrome, обязательный canary 3/5 до и после. Архив 327 UNKNOWN разбит на 9 стабильных групп. Подробнее [VPN evidence](weekly-vpn-review.md).
+Corporate discovery: CORE policy/ASN, CT/SAN и seeds формируют исследовательские кандидаты. Без суточной квоты; до 160 VPN целей за запуск, 20/батч, максимум 4 батча одновременно, два проверенных RU ASN, uTLS Chrome, обязательный canary 3/5 до и после. Архив 327 UNKNOWN разбит на 9 стабильных групп. Подробнее [VPN evidence](weekly-vpn-review.md).
 
 ## 5. State и применение
 
-Историческое распределение State за 8 декабря (215 записей); актуальный State содержит 250 записей, распределение по статусам здесь не пересчитано.
+Историческое распределение State за 8 декабря (215 записей); срез 9 декабря содержал 250 записей. На 15 декабря State хранится в schema 3: [проверенный tip 2c04f72c](https://github.com/SpeedeMiner/Geosite-ru-light/tree/2c04f72ce018155e58840f2807c7e46b6badb259), компактный storage envelope с неизменной логической daily schema 2. Текущее распределение по статусам здесь не пересчитано.
 
 | Статус | Число на 8 декабря |
 | --- | ---: |
@@ -64,14 +66,14 @@ Ready не означает approval. Положительные кандида�
 | Источники | [lock](../data/geosite-inputs.lock.json), [fetch](../tools/fetch_geosite_sources.py), [locked](../tools/locked_geosite_inputs.py) |
 | Правила | [local](../local/ru.txt), [manifest](../data/v11-approved-effective-ru.txt), [review](../data/v11-external-domain-review.tsv) |
 | Сборка и gate | [ru-geosite-filter](../tools/ru-geosite-filter/), [geosite-delta](../tools/geosite-delta/) |
-| Research | [corporate](../tools/discover_corporate_domains.py), [CT](../tools/corporate_ct.py), [plan](../tools/augment_weekly_vpn_plan.py) |
+| Research | [corporate discovery](../tools/discover_corporate_domains.py), [native CT parser/transport](../tools/geosite-delta/corporate_ct.go), [CT scheduler](../tools/geosite-delta/corporate_ct_schedule.go), [plan](../tools/augment_weekly_vpn_plan.py) |
 | VPN | [budget](../tools/weekly_vpn_budget.py), [uTLS](../tools/utls-probe/), [collector](../tools/weekly_vpn_collect.py) |
 | State и promotion | [state](../tools/domain_verification_state.py), [apply](../tools/apply_auto_promotion.py) |
 | Release | [publisher](../tools/publish_geosite_release.sh), [delivery](../tools/verify_geosite_distribution.py), [recovery](release-recovery.md) |
 
 ## 7. Завершённые этапы и оставшиеся ограничения
 
-R10.9 и исправления #115/#116 внедрены. Реальная публикация и verified no-op проверены; полный ручной live-цикл прошёл (761 s от build до promotion). Новый schedule и фактический atomic apply/recovery ещё не доказаны. Не путать dry-run с apply. Подробные ссылки и SHA — [журнал приёмки](audit/progress.md).
+R10.9 и исправления #115/#116 внедрены. Реальная публикация и verified no-op проверены; полный ручной live-цикл прошёл (761 s от build до promotion). Последующие штатные schedule за 11–14 декабря зафиксированы в журнале. [Production recovery 49134008623](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/49134008623) 13 декабря: exact origin уже совпадал, publisher skipped, независимая доставка 81/81, [completion receipt](https://github.com/SpeedeMiner/Geosite-ru-light/blob/8ae381bd1f092260dddf54ee5e7a36e02aed43ec/delivery.json). Это подтверждает наблюдавшийся сценарий recovery/completion, не все fault paths. Не путать dry-run с apply. Подробные ссылки и SHA — [журнал приёмки](audit/progress.md).
 
 Модернизация внедрена, не только запланирована: daily rotation, CT/CORE, uTLS, strict trust fallback, state и exact apply. [PR68](https://github.com/SpeedeMiner/Geosite-ru-light/pull/68) — bounded VPN selection; [PR69](https://github.com/SpeedeMiner/Geosite-ru-light/pull/69) — isolation test env; [PR70](https://github.com/SpeedeMiner/Geosite-ru-light/pull/70) — strict manual/schedule guards. История: [pipeline modernization](pipeline-modernization.md). Новых воспроизведённых P0/P1 в статическом аудите нет. Это не гарантия отсутствия дефектов. T01–T08 и границы проверки — [технический отчёт](audit/stage-3-architecture.md), [runbook](operations.md).
 

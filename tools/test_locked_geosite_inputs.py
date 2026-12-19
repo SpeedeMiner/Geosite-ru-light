@@ -6,9 +6,30 @@ from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 from fetch_geosite_sources import Source
-from locked_geosite_inputs import materialize, read_lock, verify_tree
+from locked_geosite_inputs import locked_cli, materialize, read_lock, verify_tree
+
+
+class SharedInputBinaryTests(unittest.TestCase):
+    def test_explicit_binary_never_compiles_or_falls_back(self):
+        with TemporaryDirectory() as tmp, patch("locked_geosite_inputs.compiled_locked_cli") as compile_cli:
+            binary = Path(tmp) / "geosite-delta"
+            binary.write_text("#!/bin/sh\nexit 0\n")
+            binary.chmod(0o700)
+            with patch.dict(os.environ, GEOSITE_INPUT_DELTA=str(binary)):
+                self.assertEqual(locked_cli(), (None, binary))
+            binary.chmod(0o600)
+            for path in (str(binary), str(binary / "missing"), "", "relative"):
+                with self.subTest(path=path), patch.dict(os.environ, GEOSITE_INPUT_DELTA=path):
+                    with self.assertRaisesRegex(ValueError, "executable absolute file path"):
+                        locked_cli()
+            compile_cli.assert_not_called()
+            with patch.dict(os.environ):
+                os.environ.pop("GEOSITE_INPUT_DELTA", None)
+                self.assertEqual(locked_cli(), compile_cli.return_value)
+            compile_cli.assert_called_once_with()
 
 
 class InputLockTests(unittest.TestCase):
@@ -41,18 +62,9 @@ class InputLockTests(unittest.TestCase):
 
     def test_accepts_offline_bytes_and_writes_provenance(self):
         (self.snapshot / "example.txt").write_bytes(self.payload)
-        materialize(self.parse(), self.config, self.snapshot,
-                    download=lambda *args: self.fail("offline path contacted network"))
+        materialize(self.parse(), self.config, self.snapshot)
         self.assertEqual(Path("example.txt").read_bytes(), self.payload)
         self.assertEqual(json.loads(Path("geosite_RU_inputs.json").read_text()), self.lock)
-
-    def test_accepts_pinned_download_and_enforces_limit(self):
-        def download(url, output, *, max_size):
-            self.assertEqual(url, self.row["url"])
-            self.assertEqual(max_size, len(self.payload))
-            output.write_bytes(self.payload)
-        materialize(self.parse(), self.config, download=download)
-        self.assertEqual(Path("example.txt").read_bytes(), self.payload)
 
     def test_rejects_corrupted_or_oversized_snapshot(self):
         p = self.snapshot / "example.txt"
@@ -67,21 +79,6 @@ class InputLockTests(unittest.TestCase):
             materialize(self.parse(), [], self.snapshot)
         self.lock["sources"].append(copy.deepcopy(self.row))
         with self.assertRaisesRegex(ValueError, "duplicate"):
-            self.parse()
-
-    def test_rejects_mutable_raw_ref_and_traversal(self):
-        for path in ("main/data.txt", self.commit + "/../data.txt", self.commit + "/%2e%2e/data.txt"):
-            self.row["url"] = "https://raw.githubusercontent.com/Owner/Repo/" + path
-            with self.assertRaisesRegex(ValueError, "raw"):
-                self.parse()
-
-    def test_rejects_release_asset_with_wrong_digest(self):
-        self.row["url"] = "https://github.com/Owner/Repo/releases/download/v1/data.txt"
-        self.row["asset"] = {"tag": "v1", "id": 1, "size": len(self.payload),
-                             "digest": "sha256:" + self.sha}
-        self.parse()
-        self.row["asset"]["digest"] = "sha256:" + "0" * 64
-        with self.assertRaisesRegex(ValueError, "release asset metadata"):
             self.parse()
 
     def test_rejects_modified_tree_and_untracked_data(self):

@@ -9,6 +9,12 @@ on:
       - 'tools/audit_domain_parking.py'
       - 'tools/test_audit_domain_parking.py'
       - 'tools/audit_parking_followup.py'
+      - 'tools/check_domain_registration.py'
+      - 'tools/geosite-delta/registration_transport*.go'
+      - 'tools/geosite-delta/registration_psl*.go'
+      - 'tools/geosite-delta/public_suffix_list_idna2003.dat.gz.b64.*'
+      - 'tools/geosite-delta/PUBLIC_SUFFIX_LIST_MPL-2.0.txt'
+      - 'tools/geosite-delta/parking_audit*.go'
       - 'internal/ruretired/**'
 permissions:
   contents: read
@@ -21,9 +27,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
       - name: Read lock revision
         id: lock
-        run: echo "ref=$(python3 tools/locked_geosite_inputs.py ref)" >> "$GITHUB_OUTPUT"
+        run: |
+          set -euo pipefail
+          go build -mod=readonly -o "$RUNNER_TEMP/parking-delta" ./tools/geosite-delta
+          ref="$("$RUNNER_TEMP/parking-delta" reviewed-tree ref)"
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: v2fly/domain-list-community
@@ -33,8 +47,8 @@ jobs:
       - name: Materialize and verify locked sources
         run: |
           set -euo pipefail
-          PYTHONPATH=tools python3 -c 'from locked_geosite_inputs import read_lock,verify_tree,materialize,offline_sources; from geosite_input_archive import verify_data_tree; from pathlib import Path; lock=read_lock(); verify_tree(lock); verify_data_tree(lock,Path("domain-list-community")); materialize(lock,offline_sources(lock))'
-          CATEGORY_FILE=audit-selected.txt HYDRA_APPEND_FILE=audit-hydra.txt python3 tools/build_ru_category_manifest.py
+          "$RUNNER_TEMP/parking-delta" reviewed-tree materialize-checkout
+          "$RUNNER_TEMP/parking-delta" category-graph generate domain-list-community/data audit-selected.txt audit-hydra.txt
       - name: Fetch rolling DAT and immutable quarantine snapshot
         run: |
           set -euo pipefail
@@ -49,8 +63,8 @@ jobs:
       - name: Test and audit all explicit published hosts and state
         run: |
           set -euo pipefail
-          python3 -m unittest discover -s tools -p test_audit_domain_parking.py
-          python3 tools/audit_domain_parking.py audit-release.dat parking-evidence --state audit-state.json --locked-sources
+          GEOSITE_INPUT_DELTA="$RUNNER_TEMP/parking-delta" python3 -m unittest discover -s tools -p test_audit_domain_parking.py
+          GEOSITE_INPUT_DELTA="$RUNNER_TEMP/parking-delta" python3 tools/audit_domain_parking.py audit-release.dat parking-evidence --state audit-state.json --locked-sources --dat-decoder "$RUNNER_TEMP/parking-delta"
           cat parking-evidence/report.md >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         if: always()
@@ -67,11 +81,16 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - name: Install registration tools
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+      - name: Build native registration tools
         run: |
           command -v dig || (sudo apt-get update && sudo apt-get install -y dnsutils)
           python3 -m venv "$RUNNER_TEMP/parking-registry"
-          "$RUNNER_TEMP/parking-registry/bin/pip" install 'dnspython==2.7.0' 'publicsuffix2==2.20191221'
+          go build -mod=readonly -o "$RUNNER_TEMP/parking-delta" ./tools/geosite-delta
+          echo "GEOSITE_INPUT_DELTA=$RUNNER_TEMP/parking-delta" >> "$GITHUB_ENV"
       - name: Confirm expiry candidates independently
         run: |
           "$RUNNER_TEMP/parking-registry/bin/python" tools/audit_parking_followup.py

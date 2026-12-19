@@ -8,10 +8,14 @@ cd "$bundle"
 [[ "$GITHUB_REF" == refs/heads/main && "$GITHUB_EVENT_NAME" != pull_request ]]
 [[ "$CANDIDATE_SHA" =~ ^[0-9a-f]{64}$ && "$BUNDLE_SHA" =~ ^[0-9a-f]{64}$ && "$ROLLING_SHA" =~ ^[0-9a-f]{64}$ ]]
 [[ "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ ]]
+# Compile only from the trusted source checkout, never from the bundle.
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+go build -C "$root" -buildvcs=false -o "$tmp/geosite-delta" ./tools/geosite-delta
 core_files=(geosite_RU.dat geosite_RU.dat.sha256sum geosite_RU_categories.txt geosite_RU_hydra_appended_categories.txt geosite_RU_new_sources.txt)
-srs_files="$(python3 "$root/tools/build_geosite_srs.py" verify-assets --dat geosite_RU.dat)"
+srs_files="$("$tmp/geosite-delta" format-verify-assets --format srs --dat geosite_RU.dat)"
 mapfile -t srs_assets <<< "$srs_files"
-mrs_files="$(python3 "$root/tools/build_geosite_mrs.py" verify-assets --dat geosite_RU.dat)"
+mrs_files="$("$tmp/geosite-delta" format-verify-assets --format mrs --dat geosite_RU.dat)"
 mapfile -t mrs_assets <<< "$mrs_files"
 rule_assets=("${srs_assets[@]}" "${mrs_assets[@]}")
 files=("${core_files[@]}" "${rule_assets[@]}")
@@ -23,8 +27,6 @@ is_ruleset_name() {
 for file in "${rule_assets[@]}"; do
   if is_ruleset_name "$file"; then raw_files+=("$file"); fi
 done
-tmp="$(mktemp -d)"
-trap 'rm -rf "$tmp"' EXIT
 
 # Compare canonical manifests instead of trusting paths in a downloaded file.
 sha256sum -- "${files[@]}" > "$tmp/expected-manifest"
@@ -42,7 +44,7 @@ if [[ "$GITHUB_EVENT_NAME" != schedule && "${GEOSITE_ROLLING_ONLY:-false}" != tr
   if [[ "$CANDIDATE_SHA" == "$NUMBERED_DAT_SHA" ]]; then
     (
       cd "$root"
-      python3 tools/verify_numbered_geosite_recovery.py verify-receipt \
+      "$tmp/geosite-delta" numbered-recovery verify-receipt \
         "$NUMBERED_RELEASE" "$NUMBERED_DAT_SHA" "${NUMBERED_RECOVERY_BASELINE:-}" "$bundle" "${RECOVERY_SHA:-}"
     )
   fi
@@ -57,7 +59,7 @@ main="$(gh api "$api/git/ref/heads/main" --jq '.object.sha')"
 # Check the singleton lock from the source checkout, never from artifact code.
 (
   cd "$root"
-  python3 tools/promotion_transaction_journal.py authorize-publication "$bundle"
+  "$tmp/geosite-delta" journal-release authorize-publication "$bundle"
 )
 
 gh api "$api/releases/tags/$rolling" > "$tmp/release.json"
@@ -69,7 +71,7 @@ if [[ "${GEOSITE_RECOVERY_MODE:-false}" == true ]]; then
   # Read-only recovery admission verifies every old/new digest, release ID,
   # tag, raw tree and explicit dispatch identity. Missing DAT is allowed only
   # after this check, not for an ordinary publication.
-  recovery_raw="$(cd "$root" && python3 tools/promotion_transaction_journal.py recovery-check "$bundle" --metadata "$tmp/release.json")"
+  recovery_raw="$(cd "$root" && "$tmp/geosite-delta" journal-release recovery-check "$bundle" --metadata "$tmp/release.json")"
   [[ "$recovery_raw" =~ ^[0-9a-f]{40}$ ]]
   [[ "$GEOSITE_ROLLING_ONLY" == true ]]
 else
@@ -208,7 +210,7 @@ done
 if [[ -n "$recovery_raw" ]]; then
   # Recheck before any rolling upload, using the exact snapshot that determined
   # changed assets. A third version must never be silently overwritten.
-  checked_raw="$(cd "$root" && python3 tools/promotion_transaction_journal.py recovery-check "$bundle" --metadata "$tmp/release.json")"
+  checked_raw="$(cd "$root" && "$tmp/geosite-delta" journal-release recovery-check "$bundle" --metadata "$tmp/release.json")"
   [[ "$checked_raw" == "$raw_commit" ]]
 fi
 if (( ${#changed[@]} )); then

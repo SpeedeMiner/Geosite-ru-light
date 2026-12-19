@@ -1,99 +1,87 @@
 import unittest
 from unittest.mock import patch,MagicMock
-import sys
-from types import ModuleType,SimpleNamespace
+import json
 import check_domain_registration as reg
 
-class ParentDNSTest(unittest.TestCase):
-    def exercise(self,kind):
-        dns=ModuleType("dns")
-        dns.__path__=[]
-        for name in ("flags","message","query","rcode","rdatatype","resolver","name"):
-            setattr(dns,name,ModuleType("dns."+name))
-        dns.flags.RD=256
-        dns.flags.AA=1024
-        dns.flags.TC=512
-        dns.rcode.NOERROR=0
-        dns.rcode.NXDOMAIN=3
-        dns.rcode.SERVFAIL=2
-        dns.rcode.to_text=lambda code:{0:"NOERROR",3:"NXDOMAIN",2:"SERVFAIL"}[code]
-        dns.rdatatype.NS=2
-        dns.rdatatype.SOA=6
-        dns.name.from_text=lambda name:name.rstrip(".")+"."
-        dns.message.make_query=lambda *a:SimpleNamespace(flags=dns.flags.RD)
-        resolver=MagicMock()
-        resolver.resolve.side_effect=[
-            [SimpleNamespace(target="ns1.example.net."),SimpleNamespace(target="ns2.example.net.")],
-            ["1.1.1.1"],["8.8.8.8"]]
-        dns.resolver.Resolver=MagicMock(return_value=resolver)
-        class RR(list):
-            def __init__(self,name,rdtype):
-                super().__init__(["record"])
-                self.name=name
-                self.rdtype=rdtype
-        def reply(query,addr,timeout):
-            result=SimpleNamespace(flags=0,authority=[],answer=[],rcode=lambda:0)
-            if kind=="absent":
-                result.flags|=dns.flags.AA
-                result.rcode=lambda:3
-                result.authority.append(RR("com.",dns.rdatatype.SOA))
-            elif kind=="delegated":
-                result.authority.append(RR("example.com.",dns.rdatatype.NS))
-            else:
-                result.rcode=lambda:2
-            return result
-        dns.query.udp=MagicMock(side_effect=reply)
-        modules={"dns":dns,**{"dns."+name:getattr(dns,name) for name in ("flags","message","query","rcode","rdatatype","resolver","name")}}
-        with patch.dict(sys.modules,modules):
-            result=reg.parent_dns("example.com")
-        self.assertEqual(result["status"],kind)
-        self.assertEqual(dns.query.udp.call_count,1 if kind=="delegated" else 2)
-        return result
-    def test_absent(self):
-        self.assertEqual(len(self.exercise("absent")["answers"]),2)
-    def test_delegated(self):
-        self.assertTrue(self.exercise("delegated")["answers"][0]["ns_referral"])
-    def test_inconclusive(self):
-        self.exercise("inconclusive")
+class NativeTransportTest(unittest.TestCase):
+    def test_native_adapter_and_metrics(self):
+        from pipeline_telemetry import COUNTERS
+        from audit_parking_followup import parent_expiry_delegation
+        with patch("discovery_cursor_artifact.native", return_value=json.dumps({
+                "value":{"status":"absent","answers":[]},"counts":{"dns":5}}).encode()) as native:
+            with patch.object(COUNTERS,"add") as add:
+                self.assertEqual(reg.registry_transport("parent", "example.com")["status"],"absent")
+                native.assert_called_once_with("vpn-evidence","registration","parent","example.com")
+                add.assert_called_once_with("dns",5)
+        with patch("discovery_cursor_artifact.native", return_value=b'{"value":{"status":"expired_delegation","matches":2},"counts":{}}') as native:
+            self.assertEqual(parent_expiry_delegation("xn--h1ao.site")["matches"],2)
+            native.assert_called_once_with("vpn-evidence","registration","expiry","xn--h1ao.site")
+            with self.assertRaises(ValueError):
+                parent_expiry_delegation("example.com")
+        from publish_maintenance_prs import dns_children, absent_children, CHILD_LABELS, DNS_RESOLVERS
+        rows = [{"host": label+".example.com", "resolver": server, "status":"nxdomain_soa"}
+                for server in DNS_RESOLVERS for label in CHILD_LABELS]
+        with patch("discovery_cursor_artifact.native", return_value=json.dumps({"value": rows, "counts": {}}).encode()) as native:
+            self.assertTrue(absent_children("example.com", dns_children("example.com")))
+            native.assert_called_once_with("vpn-evidence", "registration", "children", "example.com")
+        with patch("discovery_cursor_artifact.native", return_value=b'{"value":null,"counts":{"rdap":1},"error":"timeout"}'):
+            with self.assertRaises(ValueError):
+                reg.registry_transport("rdap", "https://example.com", 1048576)
 
 class BatchTest(unittest.TestCase):
-    def test_deduplicates_icann_registrable_domain_and_bootstrap(self):
+    def test_pinned_root_mapping_and_single_native_batch(self):
         hosts=[f"s{i}.example.co.uk" for i in range(5)]
-        psl=MagicMock()
-        psl.get_sld.return_value="example.co.uk"
-        psl.get_tld.return_value="co.uk"
-        with patch.object(reg,"icann_psl",return_value=psl) as psl_load, \
-             patch.object(reg,"bootstrap",return_value={"uk":["https://rdap.example.net/"]}) as bootstrap, \
-             patch.object(reg,"parent_dns",return_value={"status":"absent"}) as parent, \
-             patch.object(reg,"read_https",return_value=(404,{"errorCode":404})) as rdap:
-            results=reg.batch(hosts)
-        self.assertEqual(set(results),set(hosts))
-        self.assertTrue(all(x["status"]=="unregistered" and x["registrable_domain"]=="example.co.uk" for x in results.values()))
-        psl_load.assert_called_once()
-        bootstrap.assert_called_once()
-        parent.assert_called_once_with("example.co.uk")
-        rdap.assert_called_once_with("https://rdap.example.net/domain/example.co.uk")
+        psl={h:{"root":"example.co.uk","shared_zone":False} for h in hosts}
+        expected={h:{"status":"unregistered","registrable_domain":"example.co.uk"} for h in hosts}
+        with patch("discovery_cursor_artifact.native",side_effect=[
+                json.dumps({"value":psl,"counts":{}}).encode(),
+                json.dumps({"value":expected,"counts":{}}).encode()]) as native:
+            self.assertEqual(reg.batch(hosts+[hosts[0]]),expected)
+        self.assertEqual(native.call_count,2)
+        self.assertEqual(native.call_args_list[0].args,("vpn-evidence","registration","psl"))
+        self.assertEqual(json.loads(native.call_args_list[0].kwargs["raw"]),{"hosts":hosts})
+        self.assertEqual(native.call_args_list[1].args,("vpn-evidence","registration","batch"))
+        request=json.loads(native.call_args_list[1].kwargs["raw"])
+        self.assertGreater(request.pop("budget"),359)
+        self.assertEqual(request,dict(targets=[dict(host=h,root="example.co.uk") for h in hosts],domain_timeout=45,require_registry=False))
 
-    def test_delegation_never_reaches_negative_registry_check(self):
-        result=reg.check("example.com",root_for=lambda h:h,dns_check=lambda h:{"status":"delegated"},
-                         services_for=lambda:self.fail("registry must not be queried"))
-        self.assertEqual(result["status"],"registered")
+    def test_psl_native_adapter_bounds_and_validates_rows(self):
+        hosts=[f"h{i}.example.com" for i in range(300)]
+        def answer(*args,raw=None):
+            rows={h:{"root":"example.com","shared_zone":False} for h in json.loads(raw)["hosts"]}
+            return json.dumps({"value":rows,"counts":{}}).encode()
+        with patch("discovery_cursor_artifact.native",side_effect=answer) as native:
+            rows=reg.registration_psl(hosts)
+        self.assertEqual(len(rows),300)
+        self.assertEqual(native.call_count,2)
+        self.assertLessEqual(max(len(c.kwargs["raw"]) for c in native.call_args_list),reg.PSL_BATCH_BYTES)
+        with patch("discovery_cursor_artifact.native",return_value=b'{"value":{},"counts":{}}'):
+            with self.assertRaisesRegex(ValueError,"inventory"):
+                reg.registration_psl(["example.com"])
+        with patch("discovery_cursor_artifact.native",return_value=b'{"value":{"example.com":{"root":"example.com","shared_zone":1}},"counts":{}}'):
+            with self.assertRaisesRegex(ValueError,"row"):
+                reg.registration_psl(["example.com"])
 
-    def test_rate_limit_shared_server_and_tld(self):
-        with patch.object(reg,"_next_request",{}),patch.object(reg.time,"monotonic",side_effect=[0,0,0.25,1,1,1,2]),patch.object(reg.time,"sleep") as sleep:
-            reg.rate_limit("com","rdap.example.net")
-            reg.rate_limit("net","rdap.example.net")
-            reg.rate_limit("net","whois.example.net")
-        self.assertEqual([call.args[0] for call in sleep.call_args_list],[0.75,1])
+    def test_unavailable_psl_fails_closed_and_empty_batch_never_runs(self):
+        with patch("discovery_cursor_artifact.native",side_effect=ValueError("unavailable")) as native:
+            self.assertEqual(reg.batch(["example.com"])["example.com"]["reason"],"icann_psl_unavailable")
+            self.assertEqual(reg.check("example.com")["reason"],"registrable_lookup_error")
+            self.assertEqual(reg.batch([]),{})
+            self.assertEqual(native.call_count,2)
 
-    def test_outer_deadline_survives_request_alarm(self):
-        import time
-        @reg.request_deadline
-        def slow():
-            time.sleep(1)
-        with self.assertRaises(reg.RegistryDeadline):
-            with reg.wall_limit(0.02,reg.RegistryDeadline()):
-                slow()
+    def test_parking_flag_and_review_share_native_worker(self):
+        hosts=["a.example.com","b.example.com"]
+        psl={h:{"root":"example.com","shared_zone":False} for h in hosts}
+        with patch.object(reg,"registration_psl",return_value=psl) as lookup, \
+             patch("discovery_cursor_artifact.native",side_effect=[
+                 b'{"value":{"a.example.com":{"status":"inconclusive"}},"counts":{}}',
+                 b'{"value":{},"counts":{}}']) as native:
+            self.assertEqual(reg.check(hosts[0],require_registry=True)["status"],"inconclusive")
+            self.assertTrue(json.loads(native.call_args_list[0].kwargs["raw"])["require_registry"])
+            reg.review(hosts)
+            self.assertEqual(native.call_args_list[1].args,("vpn-evidence","registration","review"))
+            self.assertEqual(len(json.loads(native.call_args_list[1].kwargs["raw"])["targets"]),2)
+        self.assertEqual(lookup.call_count,2)
 
 if __name__=="__main__":
     unittest.main()

@@ -11,9 +11,20 @@ output="${OUTPUT_FILE:-geosite_RU.dat}"
 new_sources="${NEW_SOURCES_REPORT_FILE:-geosite_RU_new_sources.txt}"
 merged="$(mktemp)"
 research_only_placeholder="$(mktemp)"
-trap 'rm -f "$merged" "$research_only_placeholder"' EXIT
+delta_dir=""
+trap 'rm -f "$merged" "$research_only_placeholder"; if [[ -n "$delta_dir" ]]; then rm -rf "$delta_dir"; fi' EXIT
 
-python3 tools/build_ru_category_manifest.py
+delta="${GEOSITE_CATEGORY_DELTA:-}"
+if [[ -z "$delta" && -v GEOSITE_INPUT_DELTA ]]; then
+  delta="$GEOSITE_INPUT_DELTA"
+  [[ "$delta" = /* && -f "$delta" && -x "$delta" ]] || { echo "GEOSITE_INPUT_DELTA must be an executable absolute file path" >&2; exit 1; }
+fi
+if [[ -z "$delta" ]]; then
+  delta_dir="$(mktemp -d)"
+  delta="$delta_dir/geosite-delta"
+  go build -mod=readonly -o "$delta" ./tools/geosite-delta
+fi
+"$delta" category-graph generate domain-list-community/data "$CATEGORY_FILE" "$HYDRA_APPEND_FILE"
 test -s "$CATEGORY_FILE"
 test -s "$HYDRA_APPEND_FILE"
 test -s v2fly-corporate-extra-domains.txt

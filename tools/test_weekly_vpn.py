@@ -2,8 +2,9 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
-from weekly_vpn_plan import make_plan, parse_delta, held_roots, rotation, ROTATION_ANCHOR, BATCH_SIZE
-from datetime import timedelta
+import os
+import subprocess
+from locked_geosite_inputs import locked_cli
 from weekly_vpn_collect import collect
 
 class WeeklyVPNTest(unittest.TestCase):
@@ -11,7 +12,14 @@ class WeeklyVPNTest(unittest.TestCase):
         report = "# Report\n## RU — added effective rules (2)\n\n- `full:example.com`\n- `domain:ru`\n\n## RU — no longer covered (0)\n"
         with tempfile.TemporaryDirectory() as tmp:
             plan = Path(tmp) / "plan"
-            self.assertEqual(make_plan(report, ["held.example.net"], plan), [0])
+            delta = Path(tmp) / "delta.md"
+            delta.write_text(report)
+            held = Path(tmp) / "held.go"
+            held.write_text('var reviewedWeeklyHeldRoots = map[string]bool{\n"held.example.net": true,\n}')
+            output = Path(tmp) / "output"
+            subprocess.run([locked_cli()[1], "vpn-plan", delta, held, plan],
+                           env=dict(os.environ, GITHUB_OUTPUT=str(output)), check=True)
+            self.assertEqual(output.read_text(), "batches=[0]\nhas_targets=true\n")
             m = json.loads((plan / "manifest.json").read_text())
             self.assertEqual(len(m["targets"]), 2)
             self.assertEqual(m["skipped"], ["- `domain:ru`"])
@@ -36,80 +44,22 @@ class WeeklyVPNTest(unittest.TestCase):
             self.assertEqual(result["complete"], 0)
             self.assertTrue(result["errors"])
 
-    def test_bad_count_and_held(self):
-        with self.assertRaises(ValueError):
-            parse_delta("## RU — added effective rules (1)\n")
-        self.assertEqual(held_roots('var reviewedWeeklyHeldRoots = map[string]bool{\n"example.com": true,\n}'), ["example.com"])
-
-    def test_unknown_rotation(self):
-        hosts = [f"host{i}.example.com" for i in range(327)]
-        snapshot = "\n".join(hosts)
-        rules = {"domain": hosts[:100], "domain_suffix": hosts[100:]}
-        seen = set()
-        for week in range(9):
-            targets, info = rotation(snapshot, rules, ROTATION_ANCHOR + timedelta(days=week))
-            self.assertTrue(20 <= len(targets) <= 40)
-            self.assertFalse(seen & set(h for h, _ in targets))
-            seen.update(h for h, _ in targets)
-            self.assertEqual(info["partitions"], 9)
-            self.assertTrue(all(kind == ("full" if host in rules["domain"] else "domain")
-                                for host, kind in targets))
-        self.assertEqual(seen, set(hosts))
-        a, _ = rotation(snapshot, rules, ROTATION_ANCHOR)
-        b, _ = rotation(snapshot, rules, ROTATION_ANCHOR + timedelta(days=9))
-        self.assertEqual(a, b)
-        with self.assertRaises(ValueError):
-            rotation("example.ru", rules, ROTATION_ANCHOR)
-
-    def test_unknown_plan_uses_distinct_cohort(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            plan = Path(tmp) / "plan"
-            make_plan("## RU — added effective rules (0)\n", [], plan,
-                      [("api.example.net", "full")], {"partition": 0})
-            data = json.loads((plan / "manifest.json").read_text())
-            self.assertEqual(data["targets"][0]["cohort"], "weekly_unknown")
-            self.assertEqual(data["targets"][0]["type"], "full")
-            self.assertEqual(data["rotation"]["partition"], 0)
-
-    def test_mixed_weekly_plan_respects_shard_budget(self):
-        import csv
-        delta = [f"delta{i}.example.net" for i in range(85)]
-        held = [f"held{i}.example.org" for i in range(71)]
-        unknown = [(f"unknown{i}.example.com", "full") for i in range(37)]
-        report = "## RU — added effective rules (85)\n" + "\n".join(
-            f"- `full:{host}`" for host in delta)
-        with tempfile.TemporaryDirectory() as tmp:
-            plan = Path(tmp) / "plan"
-            batches = make_plan(report, held, plan, unknown)
-            self.assertEqual(len(batches), 10)
-            sizes = []
-            for batch in batches:
-                with (plan / f"batch-{batch:03d}.tsv").open(newline="") as stream:
-                    sizes.append(len(list(csv.DictReader(stream, delimiter="\t"))))
-            self.assertEqual(sum(sizes), 193)
-            self.assertEqual(max(sizes), BATCH_SIZE)
-            self.assertEqual(min(sizes), 13)
-            self.assertLessEqual(BATCH_SIZE, 24)
-
-    def test_infra_signature_conflict(self):
-        from weekly_vpn_collect import inconsistent_infra
-        from test_weekly_vpn_classify import evidence
-        a=evidence(404,'{"error":"missing"}',ru=True)
-        b=evidence(405,'{"error":"method"}',ru=True)
-        self.assertTrue(inconsistent_infra([{"evidence":a},{"evidence":b}]))
-        self.assertFalse(inconsistent_infra([{"evidence":a},{"evidence":a}]))
-
-class CycleDiagnosticTest(unittest.TestCase):
-    def test_bounded_diagnostics_without_urls_bodies_or_tokens(self):
-        from weekly_vpn_collect import diagnostic
-        obs={"host":"example.com","final_url":"https://example.com/private?token=secret",
-             "hops":[{"http":403,"tls_verified":True,"tcp":True,"tls":True,
-                      "tls_trust_store":"system","headers":{},"body_sample":"private body"}]}
-        d=diagnostic(obs)
-        self.assertEqual(d,{"reason":"ambiguous_http","http":403,"error":None,
-                            "tls_trust_store":"system","final_host":"example.com"})
-        obs["error"]="token=secret"
-        d=diagnostic(obs)
-        self.assertEqual(d["reason"],"other")
-        self.assertEqual(d["error"],"other")
-        self.assertNotIn("secret",str(d))
+    def test_native_aggregation_preserves_evidence(self):
+        from weekly_vpn_collect import aggregate_rows
+        obs = dict(host="example.com", final_url="https://example.com/private?token=secret",
+                   hops=[dict(tcp=True,tls=True,tls_verified=True,tls_trust_store="system",
+                              http=200,body_sample="content",headers={},ip="8.8.8.8",ipv4=["8.8.8.8"])])
+        records = {str(i):dict(engine="utls-chrome",vpn_exit_ip=ip,http=200,tls_verify_result=0,
+                              state="available",evidence=obs)
+                   for i,ip in enumerate(("1.1.1.1","9.9.9.9"),1)}
+        target = dict(host="example.com",cohort="weekly_delta",type="full",published_rule=True,
+                      direct_reasons=["corporate_domain"])
+        rows, protocols, stores = aggregate_rows({"example.com":records},{"example.com":target},
+                                                 set(),None,{"8.8.8.8"},False,"schedule")
+        row=rows[0]
+        self.assertEqual(row["verdict"],"ALIVE_RU")
+        self.assertEqual(row["direct_reasons"],["corporate_domain","ru_asn_ip"])
+        self.assertEqual(row["cycle_evidence"]["1"]["sha256"],
+                         __import__("hashlib").sha256(json.dumps(records["1"],sort_keys=True).encode()).hexdigest())
+        self.assertNotIn("secret",str(row["cycle_evidence"]))
+        self.assertEqual(stores["system"],2)

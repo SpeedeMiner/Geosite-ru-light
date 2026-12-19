@@ -7,9 +7,9 @@ import os
 import json
 import subprocess
 
-from test_parking_recovery import RecoveryTest as RecoveryFixture
-from test_parking_retirement_plan import ParkingPlanTest as PlanFixture
-from test_parking_transaction import ParkingTransactionTest as TransactionFixture
+import test_parking_recovery as _recovery_mod
+import test_parking_retirement_plan as _plan_mod
+import test_parking_transaction as _tx_mod
 from parking_transaction import materialize as retirement_materialize
 from parking_recovery_transaction import materialize,validate_operation,applied_matches
 from parking_recovery import shadow_plan,due_hosts
@@ -20,7 +20,7 @@ import promotion_transaction_journal as journal
 
 class RecoveryTransactionTest(unittest.TestCase):
     def ready(self,state,registry,h,base="c"*40):
-        f=RecoveryFixture()
+        f=_recovery_mod.RecoveryTest()
         f.observe(state,registry,h,"2027-01-02",10)
         f.observe(state,registry,h,"2027-01-03",11)
         state["recovery_observations"][h]["receipts"][-1]["source_sha"]=base
@@ -29,7 +29,7 @@ class RecoveryTransactionTest(unittest.TestCase):
         return materialize(p["proposals"][0],state,registry["domains"][h])
 
     def test_retire_restore_roundtrip_and_tamper(self):
-        f=TransactionFixture(); state,h,retire=f.fixture()
+        f=_tx_mod.ParkingTransactionTest(); state,h,retire=f.fixture()
         with TemporaryDirectory() as d:
             root=Path(d);f.files(root,h)
             apply_files(root,retire);state=mark_applied(state,retire,"b"*40)
@@ -84,14 +84,14 @@ class RecoveryTransactionTest(unittest.TestCase):
             os.chdir(d)
             try:
                 self.git("init","-b","main");self.git("config","user.name","fixture");self.git("config","user.email","fixture@example.net")
-                s,c,h=PlanFixture().fixture()
-                TransactionFixture().files(Path.cwd(),h)
+                s,c,h=_plan_mod.ParkingPlanTest().fixture()
+                _tx_mod.ParkingTransactionTest().files(Path.cwd(),h)
                 Path("data/auto-direct-traffic-candidates.tsv").write_text(h+"\tdocumented current DIRECT traffic policy\n")
                 self.git("add",".");self.git("commit","-m","base")
                 base=self.git("rev-parse","HEAD")
                 s["domains"][h]["parking_receipts"][-1]["source_sha"]=base
                 tip=state_commit(base,s)
-                candidate=PlanFixture().plan(s,c,sources=lambda _:["data/v11-approved-effective-ru.txt","local/ru.txt"])["proposals"][0]
+                candidate=_plan_mod.ParkingPlanTest().plan(s,c,sources=lambda _:["data/v11-approved-effective-ru.txt","local/ru.txt"])["proposals"][0]
                 p=self.receipt(s,tip,base,"2026-12-19",[],[retirement_materialize(candidate)])
                 main,path=self.main_commit(p)
                 retired=mark_applied(s,p,main);retired_tip=state_commit(tip,retired)
@@ -132,8 +132,8 @@ class RecoveryTransactionTest(unittest.TestCase):
                 from test_repeat_parking import RepeatParkingTest
                 from parking_retirement_plan import shadow_plan as retirement_plan
                 reg=read(PATH);second=deepcopy(recovered)
-                for i,day in enumerate(("2027-01-04","2027-01-13","2027-01-22")):
-                    second=RepeatParkingTest().observe(second,reg,h,day,100+i,source_sha=recovered_main)
+                day="2027-01-04"
+                second=RepeatParkingTest().observe(second,reg,h,day,100,source_sha=recovered_main)
                 second_tip=state_commit(recovered_tip,second)
                 self.assertEqual(reconcile_receipts(recovered_main,second),usage)
                 cats={k:dict(domain=[],domain_suffix=[]) for k in CATEGORIES};cats["RU"]["domain"]=[h,"api."+h]

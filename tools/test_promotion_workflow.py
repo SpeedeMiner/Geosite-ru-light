@@ -96,7 +96,7 @@ class PromotionWorkflowTest(unittest.TestCase):
         for branch in branches + ("ordinary-feature",):
             for same_repo in (True, False):
                 for labels in ((), ("vpn-live-test",)):
-                    expected = same_repo and (branch in branches or bool(labels))
+                    expected = same_repo and (branch.startswith("automation/weekly-vpn-") or bool(labels))
                     opts = dict(head_ref=branch, same_repo=same_repo, labels=labels)
                     with self.subTest(**opts):
                         for expression in readers:

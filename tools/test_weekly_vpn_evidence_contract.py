@@ -1,7 +1,9 @@
 """Offline regression tests for the current VPN evidence contract."""
 import copy
 import csv
+import hashlib
 import json
+from datetime import datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -11,7 +13,25 @@ from weekly_vpn_canary import CONTROLS, evaluate
 from weekly_vpn_classify import classify
 from weekly_vpn_collect import collect
 from weekly_vpn_evidence_contract import FIELDS, VERSION, binding, producer_binding
-from weekly_vpn_exit_receipt import make_receipt, write_receipt, read_receipt, stamp
+from weekly_vpn_exit_receipt import make_receipt, write_receipt, read_receipt
+
+
+def stamp(value):
+    return int(datetime.fromisoformat(value.replace("Z", "+00:00")).timestamp())
+
+
+class ReceiptSerializationTests(unittest.TestCase):
+    def test_native_writer_preserves_utf8_receipt_bytes_and_never_overwrites(self):
+        receipt = {"z": "<>& / \\u2028", "a": "\u044f\u2028\u2029\n\"\\"}
+        raw = json.dumps(receipt, sort_keys=True, ensure_ascii=False,
+                         separators=(",", ":"), allow_nan=False).encode("utf-8")
+        digest = hashlib.sha256(raw).hexdigest()
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            self.assertEqual(write_receipt(root, receipt), digest)
+            self.assertEqual((root / f"vpn-exit-{digest}.json").read_bytes(), raw)
+            with self.assertRaises(ValueError):
+                write_receipt(root, receipt)
 
 
 class CurrentEvidenceTests(unittest.TestCase):
@@ -141,6 +161,34 @@ class CurrentEvidenceTests(unittest.TestCase):
                     records.append(record)
             (shard/"vpnobratno-observations.jsonl").write_text(
                 "\n".join(json.dumps(r) for r in records)+"\n")
+    def test_bound_core_receipt_in_actual_collector(self):
+        import hashlib
+        policy=("ASN\tEXCEPTION_CLASS\tCOMPANY_GROUP\tPOLICY_NOTE\n"+
+                "".join(f"AS{i}\tCORE_CORPORATE\tGroup\tNote\n" for i in range(100,110))+
+                "AS201\tSHARED_INFRA\tShared\tNote\n").encode()
+        core=b"9.9.9.0/24 # AS100,AS201\n"
+        assets={}
+        for name,file,raw in (("geoip_RU_company_asn_core_bgp_prefixes.txt","core.txt",core),
+                              ("geoip_RU_company_asn_policy.tsv","policy.tsv",policy)):
+            (self.plan/file).write_bytes(raw)
+            assets[name]={"size":len(raw),"sha256":hashlib.sha256(raw).hexdigest()}
+        receipt=dict(repository="SpeedeMiner/Geoip-ru-server",tag="latest-geoip-client-v41",
+                     assets=assets,validated_core_prefixes=1,release_id=123)
+        (self.plan/"geosite_RU_geoip_upstream.json").write_text(json.dumps(receipt))
+        self.manifest["core_snapshot"]=receipt
+        self.make_shards(2)  # rebind real evidence and both canary receipts to the plan
+        with patch.dict("os.environ",self.env):
+            report=collect(self.plan,self.results,require_current=True)
+            self.assertEqual(report["errors"],[])
+            self.assertEqual(report["utls_complete"],2)
+            for row in report["rows"]:
+                self.assertEqual(row["core_snapshot"],receipt)
+                self.assertIn("ru_asn_ip",row["direct_reasons"])
+                self.assertTrue(all(p["ru_core"] for p in row["cycle_evidence"].values()))
+            (self.plan/"core.txt").write_bytes(core+b"# tamper\n")
+            with self.assertRaisesRegex(ValueError,"digest mismatch"):
+                collect(self.plan,self.results,require_current=True)
+
     def test_balanced_multi_shard_receipts_and_exact_partition(self):
         self.make_shards(21)
         with patch.dict("os.environ",self.env):
@@ -156,7 +204,7 @@ class CurrentEvidenceTests(unittest.TestCase):
 
     def test_three_valid_one_missing_and_integrity(self):
         import shutil
-        from weekly_vpn_evidence_contract import omitted_targets
+        from weekly_vpn_evidence_contract import omitted_targets, collector_omitted_targets
         self.make_shards(61)
         shutil.rmtree(self.results/"weekly-vpn-shard-3")
         with patch.dict("os.environ",self.env):
@@ -165,6 +213,7 @@ class CurrentEvidenceTests(unittest.TestCase):
             self.assertEqual(result["status"],"warning")
             self.assertEqual(result["utls_complete"],46)
             self.assertEqual(len(omitted_targets(result)),15)
+            self.assertEqual(collector_omitted_targets(result), omitted_targets(result))
             self.assertEqual(result["incomplete_shards"][0]["batch_index"],3)
             self.assertTrue(collect(self.plan,self.results,require_current=True,strict_all_shards=True)["errors"])
             path=self.results/"weekly-vpn-shard-0"/"vpnobratno-observations.jsonl"
@@ -174,6 +223,22 @@ class CurrentEvidenceTests(unittest.TestCase):
             self.assertTrue(collect(self.plan,self.results,require_current=True)["errors"])
             shutil.rmtree(self.results)
             self.assertTrue(collect(self.plan,self.results,require_current=True)["errors"])
+
+    def test_native_plan_binds_redirect_snapshot(self):
+        import hashlib
+        from weekly_vpn_evidence_contract import read_collector_plan
+        path = self.plan / "redirect-rules.txt"
+        raw = b"full:one.example.com\ndomain:example.net\n"
+        path.write_bytes(raw)
+        self.manifest["redirect_rules_sha256"] = hashlib.sha256(raw).hexdigest()
+        (self.plan / "manifest.json").write_text(json.dumps(self.manifest))
+        verified = read_collector_plan(self.plan)
+        self.assertEqual(verified["redirect_rules"], {"domain": ["one.example.com"],
+                                                     "domain_suffix": ["example.net"]})
+        self.assertEqual(verified["batches"][0]["binding"], binding(self.plan, 0))
+        path.write_bytes(raw + b"domain:com\n")
+        with self.assertRaisesRegex(ValueError, "redirect rule snapshot digest mismatch"):
+            read_collector_plan(self.plan)
 
     def test_wrong_engine_rule_binding_and_exit_metadata(self):
         for change in (dict(engine="legacy"), dict(rule="other.example.com"),

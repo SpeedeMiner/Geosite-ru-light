@@ -12,11 +12,11 @@ import publish_weekly_review as writer
 from apply_auto_promotion import digest, overlaps, proposals
 from augment_weekly_vpn_plan import read_reviews
 from build_geosite_srs import parse_dat
-from check_domain_registration import registrable
+from check_domain_registration import registration_psl, registry_transport
 from domain_verification_codec import read_state
 from domain_verification_state import published, streak, validate, verified_cycle
-from fetch_official_endpoints import level0, maintenance_exclusions, validate_official_input
-from parking_lifecycle import consecutive, valid_scope, valid_receipt
+from fetch_official_endpoints import level0_many, maintenance_exclusions, validate_official_input
+from parking_lifecycle import current_receipts, valid_scope, valid_receipt
 from maintenance_closure import current_streak as closure_streak, valid_receipt as valid_closure
 from routing_assertions import CATEGORIES, matches, load as load_assertions
 from weekly_vpn_classify import SUCCESS
@@ -54,7 +54,7 @@ def provenance(cycle):
             "cycle":cycle.get("cycle_key",cycle.get("week_key")),
             "verdict":cycle["verdict"],"reasons":sorted(set(cycle.get("reasons",[]))),
             "asns":[]}
-    parking=valid_receipt(cycle,verified_cycle)
+    parking=cycle.get("verdict")=="PARKED" and valid_receipt(cycle,verified_cycle)
     closure=valid_closure(cycle,verified_cycle)
     if cycle.get("manual_hold") is True:
         result["manual_hold"]=True
@@ -89,6 +89,23 @@ def children_of(host,names):
     return sorted(h for h in names if h.endswith("."+host))
 
 
+def psl_resolvers(hosts):
+    """Return ICANN registrable-root and full-PSL shared-zone lookups."""
+    rows=registration_psl(sorted(set(hosts)))
+    # Resolve registrable roots too: an ICANN root can be a PRIVATE shared
+    # tenant suffix (for example github.io), whose semantics are not inferable
+    # from the child hostname's ICANN-only registrable-root lookup.
+    roots={row["root"] for row in rows.values() if row.get("root")}
+    missing=roots-set(rows)
+    if missing:
+        rows.update(registration_psl(sorted(missing)))
+    def root_for(host):
+        return rows.get(host,{}).get("root")
+    def shared_zone(root):
+        return bool(rows.get(root,{}).get("shared_zone",False))
+    return root_for, shared_zone
+
+
 def dns_children(host):
     """Bounded independent DNS checks, NOT exhaustive subdomain discovery.
 
@@ -96,32 +113,7 @@ def dns_children(host):
     resolvers. NODATA, timeouts, wildcard answers and live DNS fail closed.
     No HTTP requests, no arbitrary IP destinations.
     """
-    import dns.resolver
-    import dns.rcode
-    import dns.rdatatype
-    rows=[]
-    for server in DNS_RESOLVERS:
-        resolver=dns.resolver.Resolver(configure=False)
-        resolver.nameservers=[server]
-        resolver.timeout=1.5
-        resolver.lifetime=2
-        for label in CHILD_LABELS:
-            child=label+"."+host
-            status="inconclusive"
-            try:
-                resolver.resolve(child+".","A",search=False)
-                status="dns_exists"
-            except dns.resolver.NXDOMAIN as error:
-                responses=list(error.responses().values())
-                if responses and all(r.rcode()==dns.rcode.NXDOMAIN and
-                                     not r.answer and len(r.question)==1 and str(r.question[0].name).lower()==child+"." and
-                                     any(rr.rdtype==dns.rdatatype.SOA and r.question[0].name.is_subdomain(rr.name) for rr in r.authority)
-                                     for r in responses):
-                    status="nxdomain_soa"
-            except (dns.exception.DNSException,OSError):
-                pass
-            rows.append({"host":child,"resolver":server,"status":status})
-    return rows
+    return registry_transport("children", host)
 
 
 def absent_children(host,rows):
@@ -140,7 +132,7 @@ def parking_dossier(state,categories,approved,reviews,banned,names,cycle,*,root_
     ru=categories["RU"]
     for host,row in sorted(state["domains"].items()):
         prohibited=row.get("prohibited_receipts",[])
-        closure_history=[c for c in row.get("failure_receipts",[]) if valid_closure(c,verified_cycle)]
+        closure_history=[c for c in row.get("parking_receipts",row.get("failure_receipts",[])) if valid_closure(c,verified_cycle)]
         if not (row.get("manual_removal_review") or row.get("parking_receipts") or closure_history
                 or any(c.get("verdict") in {"PARKED","SERVICE_CLOSED"} for c in prohibited)):
             continue
@@ -156,14 +148,11 @@ def parking_dossier(state,categories,approved,reviews,banned,names,cycle,*,root_
         if closed:
             receipts=closed
         elif row.get("last_status")!="PARKED":
-            reason="service_closed_or_other_prohibited_without_two_verified_cycles"
-        elif (len(receipts)!=3 or not consecutive(receipts,verified_cycle)
+            reason="service_closed_or_other_prohibited_without_current_verified_receipt"
+        elif (not current_receipts(row,cycle,verified_cycle)
               or row.get("quarantine_status")!="ready_for_parked_exclusion"
-              or row.get("parking_shadow_only") is not True
-              or row.get("cycle_key")!=cycle
-              or str(receipts[-1]["run_id"])!=str(row.get("last_run_id"))
-              or receipts[-1]["cycle_key"]!=cycle):
-            reason="need_current_three_verified_parking_cycles"
+              or row.get("parking_shadow_only") is not True):
+            reason="need_current_verified_parking_receipt"
         if reason is not None:
             item["reason"]=reason
             holds.append(item)
@@ -257,17 +246,19 @@ def hold_dossier(state,reviews,cycle,weekly_holds=()):
     return confirmed,unconfirmed
 
 
-def make_dossier(state,categories,approved,reviews,banned,promotion,official,cycle,*,root_for,shared_zone,scope_checker,child_checker,golden=(),weekly_holds=(),golden_forbidden=()):
+def make_dossier(state,categories,approved,reviews,banned,promotion,official,cycle,*,root_for,shared_zone,scope_checker,child_checker,golden=(),weekly_holds=(),golden_forbidden=(),go_binary=None):
     names=known_names(state,categories,approved,reviews,official)|set(weekly_holds)
     parked,parking_holds=parking_dossier(state,categories,approved,reviews,banned,names,cycle,
         root_for=root_for,scope_checker=scope_checker,child_checker=child_checker,golden=set(golden)|set(weekly_holds))
     confirmed,holds=hold_dossier(state,reviews,cycle,weekly_holds)
-    endpoints=[row for row in official["candidates"] if level0(row["host"],categories,reviews,banned,weekly_holds) is None]
+    reasons=level0_many((row["host"] for row in official["candidates"]),
+        categories,reviews,banned,weekly_holds,go_binary=go_binary)
+    endpoints=[row for row in official["candidates"] if reasons[row["host"]] is None]
     return {"schema_version":1,"production_authorization":False,
             "parking_candidates":[x for x in parked if x["evidence_kind"]=="PARKED"],"parking_holds":parking_holds,
             "service_closed":{"candidates":[x for x in parked if x["evidence_kind"]=="SERVICE_CLOSED"],
                               "status":"report_only_typed_closure_receipts",
-                              "note":"Two scheduled cycles with verified exact HTTPS 410, explicit shutdown text and independent strong DNS fingerprints on each of two RU ASNs; production verdict remains UNKNOWN."},
+                              "note":"One scheduled cycle with verified exact HTTPS 410, explicit shutdown text and independent strong DNS fingerprints on each of two RU ASNs; production verdict remains UNKNOWN."},
             "suffix_proposals":suffix_dossier(categories,approved,reviews,banned,promotion,
                                               root_for=root_for,shared_zone=shared_zone,weekly_holds=weekly_holds,golden_forbidden=golden_forbidden),
             "weekly_hold_confirmed":confirmed,"weekly_hold_pending":holds,
@@ -276,7 +267,7 @@ def make_dossier(state,categories,approved,reviews,banned,promotion,official,cyc
 
 def markdown(dossier):
     lines=[HEADER.rstrip(),"","Report only. No rules, exclusions, State, floor or release are changed.",
-           "Merging this report does not approve a rule. Review evidence and open a separate policy PR.",
+           "Merging this report does not approve a rule. Use the bound evidence directly in a reviewed policy PR; no report-only PR is required.",
            "Known-descendant and DNS checks are bounded; absence of all possible children is not asserted.",""]
     if dossier.get("input_provenance",{}).get("mode")=="read_only_pr_rehearsal":
         lines.extend(["READ-ONLY REHEARSAL — synthetic State; not scheduled evidence.",""])
@@ -311,9 +302,8 @@ def workflow_identity(env=os.environ):
     return base,run,attempt,rolling_sha
 
 
-def load_bound_dossier(args,*,base,run,attempt,official_rolling_sha,event):
+def load_bound_dossier(args,*,base,run,attempt,official_rolling_sha,event,dat_decoder=None):
     """Shared read-only loader; production entrypoint checks actual main schedule."""
-    from publicsuffix2 import PublicSuffixList
     from persist_domain_verification import bounded_batch
     from weekly_vpn_evidence_contract import VERSION
     receipt=json.loads((args.quarantine/"receipt.json").read_text())
@@ -335,8 +325,8 @@ def load_bound_dossier(args,*,base,run,attempt,official_rolling_sha,event):
             or promotion["state_sha256"]!=digest(state)
             or promotion["rolling_sha256"]!=sha256(rolling.read_bytes()).hexdigest()):
         raise ValueError("unbound maintenance input")
-    validate_official_input(official,base,run,attempt,event,official_rolling_sha)
-    categories=parse_dat(rolling)
+    validate_official_input(official,base,run,attempt,event,official_rolling_sha,go_binary=dat_decoder)
+    categories=parse_dat(rolling,go_binary=dat_decoder)
     if set(categories)!=CATEGORIES:
         raise ValueError("unexpected DAT category inventory")
     approved=approved_rules(Path("data/v11-approved-effective-ru.txt"))
@@ -344,7 +334,11 @@ def load_bound_dossier(args,*,base,run,attempt,official_rolling_sha,event):
     banned=maintenance_exclusions()
     assertions=load_assertions(Path("tests/routing_assertions.yaml"))
     golden=assertions["must_match_ru"]
-    psl=PublicSuffixList()
+    psl_hosts=known_names(state,categories,approved,reviews,official)|set(reviewed_weekly_holds())
+    psl_hosts.update(row["rule"].split(":",1)[1] for row in promotion.get("suffix_proposals",[])
+                     if isinstance(row,dict) and isinstance(row.get("rule"),str)
+                     and row["rule"].startswith("domain:"))
+    root_for,shared_zone=psl_resolvers(psl_hosts)
     def scope(hosts):
         if event!="schedule":
             raise ValueError("registry probes restricted to scheduled maintenance")
@@ -354,10 +348,10 @@ def load_bound_dossier(args,*,base,run,attempt,official_rolling_sha,event):
             raise ValueError("child probes restricted to scheduled maintenance")
         return dns_children(host)
     out=make_dossier(state,categories,approved,reviews,banned,promotion,official,receipt["cycle"],
-        root_for=registrable,shared_zone=lambda root:psl.get_tld(root,strict=True)==root,
+        root_for=root_for,shared_zone=shared_zone,
         scope_checker=scope,
         child_checker=children,golden=golden,weekly_holds=reviewed_weekly_holds(),
-        golden_forbidden=assertions["must_not_match_ru"])
+        golden_forbidden=assertions["must_not_match_ru"],go_binary=dat_decoder)
     out["input_provenance"]={"base_main":base,"state_sha256":promotion["state_sha256"],
         "state_tip":promotion["state_tip"],"rolling_sha256":promotion["rolling_sha256"],
         "official_rolling_sha256":official["rolling_sha256"],"cycle":receipt["cycle"],
@@ -365,12 +359,12 @@ def load_bound_dossier(args,*,base,run,attempt,official_rolling_sha,event):
     return out
 
 
-def load_dossier(args):
+def load_dossier(args,*,dat_decoder=None):
     if os.environ.get("GITHUB_EVENT_NAME")!="schedule" or os.environ.get("GITHUB_REF")!="refs/heads/main":
         raise ValueError("maintenance generation requires main schedule")
     base,run,attempt,rolling_sha=workflow_identity()
     return load_bound_dossier(args,base=base,run=run,attempt=attempt,
-                              official_rolling_sha=rolling_sha,event="schedule")
+                              official_rolling_sha=rolling_sha,event="schedule",dat_decoder=dat_decoder)
 
 
 @contextmanager
@@ -456,11 +450,12 @@ def main():
     generate=sub.add_parser("generate")
     for name in ("quarantine","promotion","official","output"):
         generate.add_argument(name,type=Path)
+    generate.add_argument("--dat-decoder",type=Path)
     send=sub.add_parser("publish")
     send.add_argument("report",type=Path)
     args=p.parse_args()
     if args.mode=="generate":
-        result=load_dossier(args)
+        result=load_dossier(args,dat_decoder=args.dat_decoder.resolve() if args.dat_decoder is not None else None)
         args.output.mkdir(parents=True,exist_ok=True)
         (args.output/"maintenance.json").write_text(json.dumps(result,sort_keys=True,indent=2)+"\n")
         (args.output/"maintenance.md").write_text(markdown(result))

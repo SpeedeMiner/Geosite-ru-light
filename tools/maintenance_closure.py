@@ -4,11 +4,10 @@ A shutdown notice, HTTP 410 alone, or a generic parking page is insufficient.
 Require exact-host verified HTTPS, permanent HTTP 410, a visible shutdown
 notice, and an independent strong DNS parking fingerprint on each RU exit.
 """
-from datetime import date, timedelta
 from urllib.parse import urlsplit
 
 from parking_fingerprints import inspected_body, matches, page_markers
-from parking_lifecycle import REGISTRY_SHA, utc
+from parking_lifecycle import REGISTRY_PATH, REGISTRY_SHA
 from weekly_vpn_classify import classify, valid_tls_trust
 
 MARKERS={"shutdown_ru","icq_shutdown"}
@@ -47,45 +46,16 @@ def observation(obs):
         return None
 
 
-def valid_receipt(cycle,verify):
-    if not verify(cycle,{"UNKNOWN"},True):
-        return False
-    try:
-        if utc(cycle["checked_at"]).date()!=date.fromisoformat(cycle["cycle_key"]):
-            return False
-        for proof in cycle["asns"].values():
-            c=proof["service_closed"]
-            if (set(c)!={"registry_sha256","http_status","markers","dns_categories","dns_fingerprints"}
-                    or c["registry_sha256"]!=REGISTRY_SHA or c["http_status"]!=410
-                    or proof.get("http")!=410 or proof.get("error") is not None
-                    or proof.get("first_tls_trust_store") not in {"system","russian_trusted_ca"}):
-                return False
-            markers=c["markers"]
-            cats=c["dns_categories"]
-            if (not isinstance(markers,list) or not markers or markers!=sorted(set(markers))
-                    or not set(markers)<=MARKERS or not isinstance(cats,list) or not cats
-                    or cats!=sorted(set(cats)) or not set(cats)<=DNS_FINGERPRINTS.keys()
-                    or c["dns_fingerprints"]!=sorted(DNS_FINGERPRINTS[k] for k in cats)):
-                return False
-        return True
-    except (ValueError,TypeError,KeyError,AttributeError):
-        return False
+def valid_receipt(cycle,verify,*,current=True):
+    from domain_verification_state import typed_receipts
+    return typed_receipts("closure", [cycle], verify=verify, registry=str(REGISTRY_PATH), current=current)
 
 
 def current_streak(row,cycle,verify):
-    """Two distinct consecutive published 9-day cycles; no State status changes."""
-    receipts=row.get("failure_receipts",[])[-2:]
-    try:
-        if (row.get("last_status")!="UNKNOWN" or row.get("cycle_key")!=cycle
-                or len(receipts)!=2 or not all(valid_receipt(c,verify) for c in receipts)):
-            return None
-        a,b=receipts
-        if (str(a["run_id"])==str(b["run_id"])
-                or b["cycle_key"]!=cycle or str(b["run_id"])!=str(row["last_run_id"])
-                or set(map(str,row["last_asns"]))!=set(b["asns"])
-                or date.fromisoformat(b["cycle_key"])-date.fromisoformat(a["cycle_key"])!=timedelta(days=9)
-                or utc(b["checked_at"])-utc(a["checked_at"])<timedelta(hours=20)):
-            return None
+    """One current, independently corroborated published closure receipt."""
+    from domain_verification_state import typed_receipts
+    receipts=row.get("parking_receipts",row.get("failure_receipts",[]))[-1:]
+    if row.get("cycle_key")==cycle and typed_receipts("closure", receipts, verify=verify,
+            registry=str(REGISTRY_PATH), current=True, row=row):
         return receipts
-    except (ValueError,TypeError,KeyError,AttributeError):
-        return None
+    return None

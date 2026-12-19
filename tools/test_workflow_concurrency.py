@@ -4,8 +4,6 @@ GitHub interprets the expression and enforces the queue. These tests check
 the declared configuration, not the service's scheduler implementation.
 """
 import re
-import subprocess
-import textwrap
 import unittest
 from pathlib import Path
 
@@ -37,14 +35,12 @@ class WorkflowConcurrencyTest(unittest.TestCase):
         self.assertEqual(settings["cancel-in-progress"], "false")
 
     def test_no_additional_direct_production_writer_workflow(self):
-        # The historical launcher only dispatches blank.yml, where it acquires
-        # the same production lock. The parking audit is read-only.
+        # The parking audit is read-only; the historical launcher was removed.
         # New workflow files must explicitly review this invariant.
         paths = ROOT / ".github/workflows"
         self.assertEqual(
             {p.name for p in paths.iterdir() if p.suffix in (".yml", ".yaml")},
             {"blank.yml", "domain-parking-audit.yml",
-             "launch-weekly-rehearsal-2026-12-05.yml",
              "schedule-watchdog.yml", "source-lock-proposal.yml",
              "publication-guard-regression.yml", "registration-regression.yml",
              "locked-inputs-cas.yml"},
@@ -68,9 +64,6 @@ class WorkflowConcurrencyTest(unittest.TestCase):
         parking = (paths / "domain-parking-audit.yml").read_text(encoding="utf-8")
         self.assertRegex(parking, r"(?m)^permissions:\n  contents: read$")
         self.assertNotRegex(parking, r"(?m)^\s+(contents|actions|issues|pull-requests): write$")
-        launcher = (paths / "launch-weekly-rehearsal-2026-12-05.yml").read_text(encoding="utf-8")
-        self.assertIn("gh workflow run blank.yml", launcher)
-        self.assertNotRegex(launcher, r"(?m)^\s+(contents|issues|pull-requests): write$")
 
     def test_live_parking_audit_is_scoped_to_parking_changes(self):
         parking = (ROOT / ".github/workflows/domain-parking-audit.yml").read_text(encoding="utf-8")
@@ -78,6 +71,11 @@ class WorkflowConcurrencyTest(unittest.TestCase):
         self.assertEqual(set(re.findall(r"      - '([^']+)'", paths)), {
             "tools/audit_domain_parking.py", "tools/test_audit_domain_parking.py",
             "tools/audit_parking_followup.py", "internal/ruretired/**",
+            "tools/check_domain_registration.py", "tools/geosite-delta/registration_transport*.go",
+            "tools/geosite-delta/registration_psl*.go",
+            "tools/geosite-delta/public_suffix_list_idna2003.dat.gz.b64.*",
+            "tools/geosite-delta/PUBLIC_SUFFIX_LIST_MPL-2.0.txt",
+            "tools/geosite-delta/parking_audit*.go",
         })
         self.assertIn("\n  workflow_dispatch:\n", parking)
         guard = ("if: (github.event_name == 'pull_request' && "
@@ -87,6 +85,19 @@ class WorkflowConcurrencyTest(unittest.TestCase):
         self.assertNotIn("continue-on-error:", parking)
         self.assertIn('"$RUNNER_TEMP/parking-registry/bin/python" tools/audit_parking_followup.py', parking)
 
+    def test_source_attribution_artifact_is_skipped_only_when_scope_is_optional(self):
+        workflow = (ROOT / ".github/workflows/blank.yml").read_text(encoding="utf-8")
+        self.assertRegex(
+            workflow,
+            r"(?m)^      - name: Upload source attribution receipts\n"
+            r"        if: .*steps\.attribution_scope\.outcome != 'success'.*"
+            r"steps\.attribution_scope\.outputs\.required != 'false'.*\n"
+            r"        uses: actions/upload-artifact@",
+        )
+        self.assertRegex(
+            workflow,
+            r"(?s)- name: Upload source attribution receipts.*?if-no-files-found: error",
+        )
     def test_release_cas_writer_is_manual_main_only_and_separate(self):
         workflow = (ROOT / ".github/workflows/locked-inputs-cas.yml").read_text()
         self.assertRegex(workflow,r"(?m)^on:\n  workflow_dispatch:$")
@@ -106,18 +117,33 @@ class WorkflowConcurrencyTest(unittest.TestCase):
         self.assertIn("GH_TOKEN: ${{ github.token }}",seed)
         self.assertNotIn("GH_TOKEN",reader)
         self.assertIn("needs: seed",reader)
-        self.assertIn("python3 tools/github_release_cas.py --verify-only",reader)
+        self.assertIn('go run -mod=readonly ./tools/geosite-delta reviewed-tree release-verify data/geosite-inputs.lock.json "$CANDIDATE"',reader)
         self.assertIn("ref: ${{ github.sha }}",seed)
         self.assertIn("ref: ${{ github.sha }}",reader)
         for forbidden in ("git push","gh workflow run","--apply","publish_geosite",
                           "latest-optimized","automation/domain-verification-state",
                           PRODUCTION,"secrets.","write-all","pull_request_target"):
             self.assertNotIn(forbidden,workflow)
-        transport = (ROOT / "tools/github_release_cas.py").read_text()
-        self.assertIn('TAG = "locked-inputs-cas"',transport)
-        self.assertIn('"--prerelease", "--latest=false"',transport)
-        self.assertNotIn("latest-optimized",transport)
-        self.assertNotIn("git push",transport)
+        self.assertFalse((ROOT / "tools/github_release_cas.py").exists())
+        self.assertFalse((ROOT / "tools/geosite_input_archive.py").exists())
+        self.assertIn('go run -mod=readonly ./tools/geosite-delta reviewed-tree release-seed data/geosite-inputs.lock.json "$CANDIDATE"',seed)
+        seed_impl = (ROOT / "tools/geosite-delta/input_lock_release_seed.go").read_text()
+        self.assertIn("requireReleaseCASWriter(os.Getenv)",seed_impl)
+        self.assertIn("packAndPublishRelease(",seed_impl)
+        pack = (ROOT / "tools/geosite-delta/input_lock_zip_write.go").read_text()
+        self.assertIn("requireReleaseCASWriter(os.Getenv)",pack)
+        self.assertIn("return publishReleaseSnapshot(snapshot, pack, work, raw)",pack)
+        publish = (ROOT / "tools/geosite-delta/input_lock_release_publish.go").read_text()
+        self.assertIn("requireReleaseCASWriter(os.Getenv)",publish)
+        self.assertIn("ensureReleaseCAS(livePublicAPIStatus, releaseCASGH",publish)
+        # Release creation now runs in Go; keep the isolation contract on
+        # the actual transport as well as its Python caller.
+        writer = (ROOT / "tools/geosite-delta/input_lock_release_inventory.go").read_text()
+        self.assertRegex(writer, r'(?m)^\s*releaseCASTag\s*= "locked-inputs-cas"$')
+        self.assertIn('"--prerelease", "--latest=false"',writer)
+        for implementation in (writer, publish, seed_impl, pack):
+            self.assertNotIn("latest-optimized",implementation)
+            self.assertNotIn("git push",implementation)
 
     def test_cycle_metrics_is_observational(self):
         block=WORKFLOW.split("  pipeline-metrics:\n",1)[1].split("  schedule-alert:\n",1)[0]
@@ -132,18 +158,6 @@ class WorkflowConcurrencyTest(unittest.TestCase):
         self.assertNotRegex(block,r"(?m)^\s+\w[\w-]*: write$")
         for forbidden in ("git push","gh workflow run","--apply","publish_geosite"):
             self.assertNotIn(forbidden,block)
-
-    def test_one_time_launcher_shell_syntax(self):
-        launcher=(ROOT / ".github/workflows/launch-weekly-rehearsal-2026-12-05.yml").read_text()
-        script=textwrap.dedent(launcher.split("        run: |\n",1)[1])
-        self.assertTrue(all(not line or line.startswith("          ") for line in
-                            launcher.split("        run: |\n",1)[1].splitlines()))
-        result=subprocess.run(["bash","-n"],input=script,text=True,capture_output=True)
-        self.assertEqual(result.returncode,0,result.stderr)
-        self.assertIn("completed:success",script)
-        self.assertIn("promotion-active",script)
-        self.assertIn("full_weekly_run=true",script)
-
 
 if __name__ == "__main__":
     unittest.main()

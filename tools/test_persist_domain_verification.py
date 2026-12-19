@@ -131,10 +131,9 @@ class PersistenceTest(unittest.TestCase):
                         with self.assertRaisesRegex(ValueError,"empty daily effective plan"):
                             prepare_state()
 
-                        # Initialize the ledger without assuming any unused
-                        # legacy daily capacity, then reserve a real next-day
-                        # plan in the isolated Git remote. No observations yet.
-                        from weekly_vpn_daily_budget import KEY, remaining
+                        # Bind an empty plan, then a next-day nonempty plan.
+                        # Neither historical spend nor the empty plan blocks it.
+                        from weekly_vpn_daily_budget import KEY
                         def reserve_plan():
                             rp.write_text(json.dumps(raw))
                             os.environ["VPN_PLAN_SHA256"]=hash_file(rp)
@@ -145,14 +144,15 @@ class PersistenceTest(unittest.TestCase):
                                 return push(rp,out,receipt,require_current=True,reservation=True)
                         raw.update(targets=[],batch_count=0)
                         initialized=reserve_plan()
-                        self.assertEqual(remaining(load_state(initialized,existing_branch=True),"2026-12-08"),(0,0))
+                        self.assertNotIn(KEY,load_state(initialized,existing_branch=True))
                         raw.update(state_tip=initialized,cycle_key="2026-12-09",
-                                   source_run="2",targets=[{"host":"example.com","cohort":"weekly_delta"}],batch_count=1)
+                                   source_run="2",targets=[{"host":"example.com","cohort":"weekly_delta","type":"full"}],batch_count=1)
                         os.environ["GITHUB_RUN_ID"]="2"
                         reserved=reserve_plan()
                         plan_hash=hash_file(rp)
                         prior=load_state(reserved,existing_branch=True)
-                        self.assertEqual(remaining(prior,"2026-12-09"),(60,39))
+                        self.assertEqual(prior[KEY]["hosts"],1)
+                        self.assertEqual(prior["vpn_pending"]["example.com"]["since"],"2026-12-09")
                         self.assertEqual(prior["domains"],{})
                         self.assertNotIn("daily_plan",prior)
                         self.assertEqual(prior["research_queue"],raw["research_queue"])
@@ -184,6 +184,7 @@ class PersistenceTest(unittest.TestCase):
                         tip2=push(rp,out,receipt,require_current=True,reserved_evidence=True)
                         final=load_state(tip2,existing_branch=True)
                         self.assertEqual(final[KEY],prior[KEY])
+                        self.assertNotIn("example.com",final["vpn_pending"])
                         self.assertEqual(final["domains"]["example.com"]["consecutive_success_cycles"],1)
                         self.assertEqual(final["daily_plan"]["candidates"],["example.com"])
                         self.assertEqual(run("ls-remote","origin","refs/heads/main").split()[0],base)
@@ -283,3 +284,94 @@ class RegistrationBatchPersistenceTest(unittest.TestCase):
         self.assertEqual(s["domains"]["example.com"]["quarantine_status"],"evicted")
         self.assertTrue(s["domains"]["other.example.net"]["candidate_registration_pending"])
         self.assertNotIn("registration",s["domains"]["other.example.net"])
+
+
+class StateGitBoundaryTest(unittest.TestCase):
+    def test_lightweight_guard_missing_is_not_malformed_success(self):
+        from persist_domain_verification import remote_sha
+        for value in (None,'a'*40):
+            with patch('discovery_cursor_artifact.native',return_value=json.dumps(value).encode()) as native:
+                self.assertEqual(remote_sha(REF),value)
+                native.assert_called_once_with('journal-release','remote-ref',raw=json.dumps(
+                    dict(ref=REF),sort_keys=True,separators=(",",":"),ensure_ascii=True).encode("ascii")+b"\n")
+        with patch('discovery_cursor_artifact.native',side_effect=ValueError('ERROR: git ls-remote failed (128)')):
+            with self.assertRaises(RuntimeError):remote_sha(REF)
+
+    def test_state_read_preserves_independent_logical_validation_and_schema_policy(self):
+        from persist_domain_verification import load_state
+        from domain_verification_codec import serialize
+        from test_domain_verification_codec import fixture
+        from domain_verification_state import empty
+        state=fixture();tip='a'*40
+        for version in (2,3):
+            raw=serialize(state,version=version)
+            with patch('persist_domain_verification.state_git',return_value=raw) as native:
+                self.assertEqual(load_state(tip,existing_branch=True),state)
+                native.assert_called_once_with('state-read',tip,'existing')
+                if version==3:
+                    with self.assertRaisesRegex(ValueError,'compact State writes disabled'):
+                        load_state(tip,allow_compact=False)
+        with patch('persist_domain_verification.state_git',return_value=b'') as native:
+            self.assertEqual(load_state(tip),empty())
+            native.assert_called_once_with('state-read',tip,'new')
+        with patch('persist_domain_verification.state_git',return_value=b'{"schema_version":1,"domains":[],"extra":1}'):
+            with self.assertRaises(ValueError):load_state(tip)
+
+    def test_state_snapshot_fetch_authority_precedes_reader(self):
+        from augment_weekly_vpn_plan import snapshot
+        import base64
+        tip='a'*40;state={'schema_version':1,'domains':{}}
+        raw=json.dumps(state).encode()
+        for value,expected in ((dict(tip=None,data=None),(state,None)),
+                               (dict(tip=tip,data=base64.b64encode(raw).decode()),(state,tip))):
+            with patch('persist_domain_verification.state_transaction',return_value=value) as native:
+                self.assertEqual(snapshot(),expected)
+                native.assert_called_once_with('current')
+        with patch('persist_domain_verification.state_transaction',side_effect=ValueError('state ref changed')):
+            with self.assertRaisesRegex(ValueError,'state ref changed'):snapshot()
+
+    def test_exact_writer_bytes_and_logical_authority_of_promotion(self):
+        from persist_domain_verification import write_state_commit
+        from apply_auto_promotion import state_commit
+        from domain_verification_codec import serialize_configured
+        tip,commit='a'*40,'b'*40;state={'schema_version':1,'domains':{}}
+        raw=serialize_configured(state)
+        with patch('persist_domain_verification.state_git',return_value=(commit+'\n').encode()) as native:
+            self.assertEqual(write_state_commit(tip,raw),commit)
+            native.assert_called_once_with('state-write',tip,hashlib.sha256(raw).hexdigest(),raw=raw)
+        with patch('apply_auto_promotion.load_state',return_value=state) as load, \
+             patch('apply_auto_promotion.write_state_commit',return_value=commit) as native:
+            self.assertEqual(state_commit(tip,state),commit)
+            load.assert_called_once_with(tip,existing_branch=True)
+            native.assert_called_once_with(tip,raw)
+        with patch('apply_auto_promotion.load_state',return_value=state), \
+             patch('apply_auto_promotion.write_state_commit') as native:
+            with self.assertRaises(ValueError):state_commit(tip,{'schema_version':1,'domains':[]})
+            native.assert_not_called()
+
+    def test_state_push_retains_pre_post_ref_checks_and_noop(self):
+        from persist_domain_verification import digest
+        from domain_verification_codec import serialize_configured
+        from test_domain_verification_codec import fixture
+        previous={'schema_version':1,'domains':{}};state=fixture()
+        base,tip,commit='a'*40,'b'*40,'c'*40;identity={'base':base};report={}
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);out=root/'state.json';receipt=root/'receipt.json'
+            for candidate,changed,snapshot_tip,error in (
+                    (previous,0,tip,None),
+                    (state,1,'d'*40,'state changed before push'),
+                    (state,1,tip,None)):
+                raw=serialize_configured(candidate);out.write_bytes(raw)
+                receipt.write_text(json.dumps(dict(identity,tip=tip,sha256=digest(raw),changed=changed)))
+                with self.subTest(changed=changed,snapshot_tip=snapshot_tip), \
+                     patch('persist_domain_verification.report_identity',return_value=(report,identity)), \
+                     patch('persist_domain_verification.state_snapshot',return_value=(previous,snapshot_tip)), \
+                     patch('persist_domain_verification.state_transaction',return_value=commit if changed else tip) as native:
+                    if error:
+                        with self.assertRaisesRegex(ValueError,error):push(root/'report',out,receipt)
+                    else:self.assertEqual(push(root/'report',out,receipt),commit if changed else tip)
+                    if error:native.assert_not_called()
+                    else:
+                        native.assert_called_once()
+                        self.assertEqual(native.call_args.args,('push',))
+                        self.assertEqual(native.call_args.kwargs['sha'],digest(raw))

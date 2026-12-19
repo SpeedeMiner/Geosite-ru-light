@@ -1,6 +1,6 @@
 """Recover advisory research from completed trusted plans before a State write.
 
-Never use Actions artifacts to credit VPN work or reconstruct the budget.
+Never use Actions artifacts to credit VPN work or bind a new attempt.
 Only an exact current State-tip match can recover a plan's research fields.
 """
 import hashlib
@@ -16,7 +16,8 @@ from datetime import date, datetime, timezone
 
 from build_domain_research_queue import merge_provenance
 from discovery_cursor_artifact import unique
-from domain_verification_state import first_observation, validate
+from domain_verification_state import validate
+from weekly_vpn_scheduler import history_request, history_batch
 from persist_domain_verification import research_backlog
 from weekly_vpn_evidence_contract import validate_identity
 from weekly_vpn_daily_budget import plan_row
@@ -39,7 +40,7 @@ def trusted_run(run, repo):
             and re.fullmatch(r"[0-9a-f]{40}",run.get("head_sha","")) is not None)
 
 
-def restore(state, raw, artifact, run, *, repo, tip, cycle, ancestor):
+def restore(state, raw, artifact, run, *, repo, tip, cycle, ancestor, go_binary=None):
     if not trusted_run(run,repo) or not ancestor(run["head_sha"]):
         raise ValueError("untrusted prior plan workflow")
     origin=artifact.get("workflow_run",{})
@@ -70,7 +71,7 @@ def restore(state, raw, artifact, run, *, repo, tip, cycle, ancestor):
     plan_row(plan,hashlib.sha256(manifest_raw).hexdigest())
     recovered=research_backlog(state,plan)
     # Merge only validated advisory fields. Do not copy targets, pending
-    # measurement work, daily lock, ledger, domain rows, or evidence.
+    # measurement work, daily marker, plan binding, domain rows, or evidence.
     out=dict(state)
     queue=dict(state.get("research_queue",{}))
     for host, meta in recovered["research_queue"].items():
@@ -83,15 +84,16 @@ def restore(state, raw, artifact, run, *, repo, tip, cycle, ancestor):
         seen[host]=min(day,seen.get(host,day))
     out["scheduler_seen"]=seen
     first=dict(state.get("scheduler_first_observation",{}))
-    for host, meta in recovered["scheduler_first_observation"].items():
-        first[host]=first_observation(first.get(host,{}),research=meta)
+    origins=recovered["scheduler_first_observation"]
+    requests=[history_request(first.get(host,{}),research=meta) for host,meta in origins.items()]
+    first.update(zip(origins,history_batch(requests,go_binary=go_binary)))
     out["scheduler_first_observation"]=first
     validate(out)
     return out
 
 
-def recover(state, tip, cycle):
-    """Bounded best-effort Actions read. Current State is the sole budget authority."""
+def recover(state, tip, cycle, *, go_binary=None):
+    """Bounded best-effort Actions read. Current State is the sole evidence authority."""
     repo=os.environ["GITHUB_REPOSITORY"]
     current=os.environ["GITHUB_RUN_ID"]
     base=os.environ["GITHUB_SHA"]
@@ -130,7 +132,7 @@ def recover(state, tip, cycle):
                     or not 0<a.get("size_in_bytes",0)<=MAX_BYTES):
                 continue
             raw=api(f"repos/{repo}/actions/artifacts/{a['id']}/zip")
-            out=restore(out,raw,a,run,repo=repo,tip=tip,cycle=cycle,ancestor=ancestor)
+            out=restore(out,raw,a,run,repo=repo,tip=tip,cycle=cycle,ancestor=ancestor,go_binary=go_binary)
             print(f"RESEARCH_RECOVERY recovered advisory plan run={run['id']} artifact={a['id']}")
         except (ValueError,KeyError,TypeError,AttributeError,OSError,subprocess.SubprocessError,TimeoutError,zipfile.BadZipFile):
             warn()

@@ -27,7 +27,9 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     for name in ("rolling","official","output"):
         p.add_argument(name,type=Path)
+    p.add_argument("--dat-decoder",type=Path)
     args=p.parse_args()
+    decoder=args.dat_decoder.resolve() if args.dat_decoder is not None else None
     if os.environ.get("GITHUB_EVENT_NAME")!="pull_request":
         raise ValueError("rehearsal only in read-only PR")
     base,run,attempt,expected=workflow_identity()
@@ -36,7 +38,7 @@ def main():
     cycle=datetime.now(timezone.utc).date().isoformat()
     state={"schema_version":2,"domains":{},"daily_plan":{"cycle_key":cycle,"candidates":[]}}
     raw=canonical(encode(state))
-    categories=parse_dat(args.rolling)
+    categories=parse_dat(args.rolling,go_binary=decoder)
     reviews=read_reviews(Path("data/v11-external-domain-review.tsv"))
     assertions=load(Path("tests/routing_assertions.yaml"))
     promotion=plan(state,categories,reviews,maintenance_exclusions(),set(),{},cycle,
@@ -59,7 +61,7 @@ def main():
         inputs=SimpleNamespace(quarantine=q,promotion=promo,official=source)
         identity=dict(base=base,run=run,attempt=attempt,official_rolling_sha=expected,event="pull_request")
         def assemble():
-            return load_bound_dossier(inputs,**identity)
+            return load_bound_dossier(inputs,dat_decoder=decoder,**identity)
         result=assemble()
         if result["production_authorization"] is not False or result["input_provenance"]["mode"]!="read_only_pr_rehearsal":
             raise ValueError("rehearsal not report-only")

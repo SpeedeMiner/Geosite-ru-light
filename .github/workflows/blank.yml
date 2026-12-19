@@ -77,6 +77,11 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
           ref: ${{ github.sha }}
+      - name: Setup Go for trusted publisher
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
+        with:
+          go-version-file: go.mod
+          cache: false
       - name: Replay only the active sealed transaction
         id: recover
         env:
@@ -177,6 +182,27 @@ jobs:
           # PR merge commit + both parents for the targeted replay regression.
           fetch-depth: 2
 
+      - name: Archive PR source for development
+        id: development_source
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        continue-on-error: true
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          git archive --format=tar.gz \
+            --output="${RUNNER_TEMP}/geosite-source.tar.gz" \
+            "$HEAD_SHA"
+
+      - name: Upload PR source archive
+        if: steps.development_source.outcome == 'success'
+        continue-on-error: true
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: geosite-source-${{ github.event.pull_request.head.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/geosite-source.tar.gz
+          retention-days: 7
+          if-no-files-found: error
+
       - name: Refuse production run while promotion is unfinished
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         env:
@@ -190,7 +216,7 @@ jobs:
         if: github.event_name == 'pull_request'
         run: |
           set -euo pipefail
-          if git diff --quiet HEAD^1 HEAD -- tools/weekly_vpn_toolkit.py tools/test_weekly_vpn_toolkit.py tools/weekly_vpn_requirements.txt tools/weekly_vpn_transport_guards.py tools/test_weekly_vpn_transport_guards.py tools/weekly_vpn_utls.py tools/weekly_vpn_classify.py tools/parking_fingerprints.py tools/parking_lifecycle.py tools/test_parking_lifecycle.py tools/parking_monitor.py tools/parking_recovery.py tools/retired_domains.py data/retired-domains.json data/parking-fingerprints.json tools/utls-probe .github/workflows/blank.yml; then
+          if git diff --quiet HEAD^1 HEAD -- tools/weekly_vpn_transport_guards.py tools/test_weekly_vpn_transport_guards.py tools/weekly_vpn_netns_exec.sh tools/test_weekly_vpn_netns_exec.py tools/weekly_vpn_utls.py tools/weekly_vpn_classify.py tools/weekly_vpn_canary.py tools/geosite-delta/vpn_classify*.go tools/geosite-delta/vpn_toolkit*.go tools/geosite-delta/parking_fingerprints*.go tools/geosite-delta/registration_transport*.go tools/check_domain_registration.py tools/parking_fingerprints.py tools/parking_lifecycle.py tools/test_parking_lifecycle.py tools/parking_monitor.py tools/parking_recovery.py tools/retired_domains.py data/retired-domains.json data/parking-fingerprints.json tools/utls-probe .github/workflows/blank.yml; then
             echo "required=false" >> "$GITHUB_OUTPUT"
           else
             rc=$?
@@ -205,6 +231,18 @@ jobs:
           if [[ "$AUTOPROMOTION_MODE" == apply ]]; then echo "AUTOPROMOTION configured=apply"; else echo "AUTOPROMOTION configured=dry-run"; fi
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then echo "AUTOPROMOTION effective=dry-run (PR has no write lane)"; fi
 
+      # ------------------------------------------------------------
+      # 3. Setup Go according to current domain-list-community
+      # ------------------------------------------------------------
+      - name: Setup Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+
+      - name: Compile shared GeoSite delta tool
+        run: go build -mod=readonly -o /tmp/geosite-delta ./tools/geosite-delta
+
       - name: Verify additions to numbered recovery registry
         if: github.event_name == 'pull_request'
         run: |
@@ -213,11 +251,14 @@ jobs:
           base="$(mktemp)"
           trap 'rm -f "$base"' EXIT
           git show HEAD^1:data/geosite-recovery-releases.json > "$base"
-          python3 tools/verify_recovery_registry_update.py "$base"
+          /tmp/geosite-delta numbered-recovery registry "$base" data/geosite-recovery-releases.json
 
       - name: Read reviewed source revisions
         id: input_lock
-        run: echo "v2fly_ref=$(python3 tools/locked_geosite_inputs.py ref)" >> "$GITHUB_OUTPUT"
+        run: |
+          set -euo pipefail
+          ref="$(/tmp/geosite-delta reviewed-tree ref)"
+          echo "v2fly_ref=$ref" >> "$GITHUB_OUTPUT"
 
       - name: Clone domain-list-community
         if: (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && github.ref == 'refs/heads/main'))
@@ -229,15 +270,6 @@ jobs:
           persist-credentials: false
 
       # ------------------------------------------------------------
-      # 3. Setup Go according to current domain-list-community
-      # ------------------------------------------------------------
-      - name: Setup Go
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
-        with:
-          go-version-file: go.mod
-          cache-dependency-path: go.sum
-
-      # ------------------------------------------------------------
       # 4. Fetch sources. Only successful main builds seed future caches.
       # ------------------------------------------------------------
       - name: Restore last known-good Tier-2 source snapshots
@@ -246,9 +278,10 @@ jobs:
         continue-on-error: true
         with:
           path: .geosite-source-cache
-          key: geosite-tier2-v1-${{ hashFiles('tools/fetch_geosite_sources.py') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: geosite-tier2-v1-${{ hashFiles('tools/fetch_geosite_sources.py', 'tools/geosite-delta/source_fetch*.go', 'tools/geosite-delta/source_inventory.go') }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
-            geosite-tier2-v1-${{ hashFiles('tools/fetch_geosite_sources.py') }}-
+            geosite-tier2-v1-${{ hashFiles('tools/fetch_geosite_sources.py', 'tools/geosite-delta/source_fetch*.go', 'tools/geosite-delta/source_inventory.go') }}-
+            geosite-tier2-v1-
       - name: Materialize reviewed GeoSite inputs
         if: ${{ !(github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && github.ref == 'refs/heads/main')) }}
         env:
@@ -279,7 +312,7 @@ jobs:
               args+=(--require-durable)
             fi
           fi
-          python3 tools/locked_geosite_inputs.py prepare-reviewed "${args[@]}"
+          /tmp/geosite-delta reviewed-tree prepare-configured "${args[@]}"
 
       - name: Discover changes in live sources
         if: (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && github.ref == 'refs/heads/main'))
@@ -288,8 +321,8 @@ jobs:
           GEOSITE_INPUT_DIAGNOSTICS: ${{ runner.temp }}/geosite-input-diagnostics.jsonl
         run: |
           set -euo pipefail
-          python3 tools/fetch_geosite_sources.py
-          python3 tools/locked_geosite_inputs.py discovery-report "$(git -C domain-list-community rev-parse HEAD)"
+          /tmp/geosite-delta source-fetch configured
+          /tmp/geosite-delta source-fetch discovery-report "$(git -C domain-list-community rev-parse HEAD)"
 
       # ------------------------------------------------------------
       # 6. Compile and unit-test the RU GeoSite tool
@@ -299,11 +332,10 @@ jobs:
         run: |
           set -euo pipefail
 
-          env -u FULL_WEEKLY_RUN -u GEOSITE_ROLLING_ONLY -u WEEKLY_CYCLE_DATE python3 -m unittest discover -s tools -p 'test_*.py'
+          env -u FULL_WEEKLY_RUN -u GEOSITE_ROLLING_ONLY -u WEEKLY_CYCLE_DATE GEOSITE_INPUT_DELTA=/tmp/geosite-delta /tmp/geosite-delta run-py-tests
           go test ./...
           (cd tools/utls-probe && go test -mod=readonly ./...)
           go build -o /tmp/ru-geosite-filter ./tools/ru-geosite-filter
-          go build -o /tmp/geosite-delta ./tools/geosite-delta
           echo "Filter compiled and policy-tested successfully."
 
       - name: Replay pinned historical VPN JSONL incident (read-only)
@@ -331,6 +363,7 @@ jobs:
           tmp="$(mktemp -d)"
           trap 'rm -rf "$tmp"' EXIT
           git show "$pinned:data/domain-verification-state.json" > "$tmp/legacy.json"
+          export GEOSITE_INPUT_DELTA=/tmp/geosite-delta
           python3 tools/domain_verification_codec.py "$tmp/legacy.json"
           python3 tools/domain_verification_codec.py "$tmp/legacy.json" --compact --output "$tmp/compact.json"
           python3 tools/domain_verification_codec.py "$tmp/compact.json" --expand --output "$tmp/restored.json"
@@ -351,19 +384,35 @@ jobs:
         continue-on-error: true
         env:
           FINGERPRINT_MODE: ${{ (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && github.ref == 'refs/heads/main')) && 'live' || 'locked' }}
-        run: python3 tools/geosite_build_fingerprint.py observe /tmp/ru-geosite-filter /tmp/geosite-delta "$FINGERPRINT_MODE" geosite_RU_build_fingerprint.json
+        run: |
+          set -euo pipefail
+          python_version="$(python3 -c 'import sys; print(sys.version)')"
+          /tmp/geosite-delta fingerprint configured /tmp/ru-geosite-filter /tmp/geosite-delta "$FINGERPRINT_MODE" geosite_RU_build_fingerprint.json "$python_version"
 
       - name: Compare original and shared v2fly graph
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && contains(github.event.pull_request.labels.*.name, 'pipeline-regression-test')
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          FORCE_GRAPH_COMPARE: ${{ contains(github.event.pull_request.labels.*.name, 'pipeline-regression-test') }}
         shell: bash
         run: |
           set -euo pipefail
-          pinned=3aeef354ea9aae7c06753e77b4c286132fc1d096
+          git rev-parse --verify HEAD^2 >/dev/null
+          if [[ "$FORCE_GRAPH_COMPARE" != true ]]; then
+            if git diff --quiet HEAD^1 HEAD -- tools/build_ru_category_manifest.py tools/v2fly_category_graph.py tools/geosite-delta/category_graph.go; then
+              echo "No source graph changes; comparison not needed."
+              exit 0
+            else
+              test "$?" -eq 1
+            fi
+          fi
+          # Compare against the accepted pre-migration graph, after source retirement.
+          pinned=3964175ab56d90f0b40c902fbaa98dc7f047ad8a
           git fetch --no-tags --depth=1 origin "$pinned"
           test "$(git rev-parse FETCH_HEAD)" = "$pinned"
           tmp="$(mktemp -d)"
           trap 'rm -rf "$tmp"' EXIT
           git show "$pinned:tools/build_ru_category_manifest.py" > "$tmp/original.py"
+          git show "$pinned:tools/v2fly_category_graph.py" > "$tmp/v2fly_category_graph.py"
           python3 - "$tmp" <<'PY'
           import hashlib
           import os
@@ -383,7 +432,8 @@ jobs:
                   work=tmp/f"{key}-{i}"
                   work.mkdir()
                   (work/"domain-list-community").symlink_to(root/"domain-list-community",target_is_directory=True)
-                  env=dict(os.environ,CATEGORY_FILE="categories.txt",HYDRA_APPEND_FILE="hydra.txt")
+                  env=dict(os.environ,CATEGORY_FILE="categories.txt",HYDRA_APPEND_FILE="hydra.txt",
+                           GEOSITE_CATEGORY_DELTA="/tmp/geosite-delta")
                   start=time.perf_counter()
                   subprocess.run([sys.executable,str(scripts[key])],cwd=work,env=env,check=True)
                   timings[key].append(time.perf_counter()-start)
@@ -399,7 +449,7 @@ jobs:
           PY
 
       - name: Build and validate lightweight DAT
-        run: bash tools/build_geosite_dat.sh /tmp/ru-geosite-filter
+        run: GEOSITE_CATEGORY_DELTA=/tmp/geosite-delta bash tools/build_geosite_dat.sh /tmp/ru-geosite-filter
 
       - name: Compare indexed and original exclusion policy on identical inputs
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && contains(github.event.pull_request.labels.*.name, 'pipeline-regression-test')
@@ -443,15 +493,15 @@ jobs:
           if git diff --quiet HEAD^1 HEAD -- \
             .github/workflows/blank.yml go.mod go.sum internal/ data/ local/ \
             tools/ru-geosite-filter/ tools/build_geosite_dat.sh \
-            tools/build_ru_category_manifest.py tools/fetch_geosite_sources.py \
-            tools/locked_geosite_inputs.py tools/geosite_input_archive.py \
-            tools/stage_geosite_rollback.py tools/verify_numbered_geosite_recovery.py \
+            tools/build_ru_category_manifest.py tools/geosite-delta/category_graph.go tools/fetch_geosite_sources.py tools/geosite-delta/source_fetch*.go tools/geosite-delta/source_inventory.go \
+            tools/locked_geosite_inputs.py tools/geosite-delta/locked_materialize*.go tools/geosite-delta/input_lock*.go tools/geosite-delta/fingerprint*.go \
+            tools/stage_geosite_rollback.py tools/verify_numbered_geosite_recovery.py tools/geosite-delta/numbered_recovery*.go \
             tools/test_verify_numbered_geosite_recovery.py tools/test_geosite_recovery.py; then
             echo "No recovery-relevant changes; offline replay not needed."
           else
             result=$?
             test "$result" -eq 1
-            python3 tools/verify_numbered_geosite_recovery.py replay-current
+            /tmp/geosite-delta numbered-recovery replay-current
           fi
 
       # ------------------------------------------------------------
@@ -548,32 +598,11 @@ jobs:
           echo "Research baseline (not release authorization):"
           cat "$OUTPUT_SHA_FILE"
 
-      # Permanent synthetic regression runs in ordinary Go tests.
-      # Exact old DAT replay remains opt-in while its artifact exists.
-      - name: Download retained run 515 regression evidence
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'fix/daily-approved-publication' && contains(github.event.pull_request.labels.*.name, 'historical-replay-515')
-        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
-        with:
-          name: geosite-ru-main-blocked-update-review
-          run-id: 47613310280
-          github-token: ${{ github.token }}
-          path: ${{ runner.temp }}/replay515
-
-      - name: Replay run 515 DAT evidence through strict release gate
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'fix/daily-approved-publication' && contains(github.event.pull_request.labels.*.name, 'historical-replay-515')
-        run: |
-          set -euo pipefail
-          GEOSITE_REPLAY_DIR="$RUNNER_TEMP/replay515" GEOSITE_REPLAY_FLOOR=/tmp/geosite-ru-release-floor.dat \
-            go test -v ./tools/geosite-delta -run '^TestReplay515$' -count=1
-          python3 tools/routing_assertions.py --dat "$RUNNER_TEMP/replay515/projected.dat"
-          cp "$RUNNER_TEMP/replay515/research.md" geosite_RU_research_delta.md
-          cp "$RUNNER_TEMP/replay515/research-with-pins.dat" geosite_RU_live_candidate.dat
-
       - name: Inventory published ARPA rules against locked floor and source inputs
         id: arpa_inventory
         if: steps.semantic_gate.outcome == 'success' && (github.event_name == 'pull_request' || (github.event_name == 'schedule' && github.ref == 'refs/heads/main'))
         continue-on-error: ${{ github.event_name != 'pull_request' }}
-        run: python3 tools/audit_arpa_inventory.py /tmp/geosite-ru-released.dat /tmp/geosite-ru-release-floor.dat "$HYDRA_INPUT_FILE" "$YULARZHI_INPUT_FILE" "$RUNNER_TEMP/geosite-arpa-inventory.json"
+        run: /tmp/geosite-delta attribution arpa /tmp/geosite-ru-released.dat /tmp/geosite-ru-release-floor.dat "$HYDRA_INPUT_FILE" "$YULARZHI_INPUT_FILE" "$RUNNER_TEMP/geosite-arpa-inventory.json"
       - name: Upload separate ARPA inventory (read-only)
         if: steps.arpa_inventory.outcome == 'success'
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
@@ -610,8 +639,12 @@ jobs:
         id: vpn_mode
         if: ${{ !cancelled() && steps.semantic_gate.outcome == 'success' }}
         env:
-          VPN_RESEARCH_ENABLED: ${{ ((github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && github.ref == 'refs/heads/main')) || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (github.head_ref == 'feat/vpn-classifier-calibration-canary' || github.head_ref == 'feat/utls-russian-trusted-ca' || github.head_ref == 'feat/daily-full-pipeline' || github.head_ref == 'fix/vpn-asn-selection-budget' || github.head_ref == 'fix/daily-approved-publication' || github.head_ref == 'feat/p1-3-resilient-vpn-and-scheduler' || startsWith(github.head_ref, 'automation/weekly-vpn-') || contains(github.event.pull_request.labels.*.name, 'vpn-live-test')))) }}
-        run: echo "enabled=$VPN_RESEARCH_ENABLED" >> "$GITHUB_OUTPUT"
+          VPN_RESEARCH_ENABLED: ${{ ((github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && github.ref == 'refs/heads/main')) || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (startsWith(github.head_ref, 'automation/weekly-vpn-') || contains(github.event.pull_request.labels.*.name, 'vpn-live-test')))) }}
+        run: |
+          echo "enabled=$VPN_RESEARCH_ENABLED" >> "$GITHUB_OUTPUT"
+          if [[ "$VPN_RESEARCH_ENABLED" != true ]]; then
+            echo "### VPN: no measurements (research not enabled for this run)." >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       - name: Plan daily VPN evidence checks
         id: vpn_plan
@@ -626,18 +659,12 @@ jobs:
             cycle="$(python3 tools/weekly_run.py "${created:0:10}")"
             echo "cycle_date=$cycle" >> "$GITHUB_OUTPUT"
             args=(--unknown docs/ru-audit-unknown-2026-11-25.txt --published-dat /tmp/geosite-ru-released.dat --cycle-date "$cycle")
-          elif [[ "$GITHUB_EVENT_NAME" == pull_request && ( "$GITHUB_HEAD_REF" == feat/daily-full-pipeline || "$GITHUB_HEAD_REF" == fix/daily-approved-publication || "$GITHUB_HEAD_REF" == feat/p1-3-resilient-vpn-and-scheduler ) ]]; then
-            # Read-only full-sized plan from the actual UTC creation date.
-            created="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --jq '.created_at')"
-            cycle="${created:0:10}"
-            echo "cycle_date=$cycle" >> "$GITHUB_OUTPUT"
-            args=(--unknown docs/ru-audit-unknown-2026-11-25.txt --published-dat /tmp/geosite-ru-released.dat --cycle-date "$cycle")
           elif [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
             args=(--pilot-limit 4)
           fi
           report=geosite_RU_semantic_delta.md
           if [[ -s geosite_RU_research_delta.md ]]; then report=geosite_RU_research_delta.md; fi
-          python3 tools/weekly_vpn_plan.py "$report" tools/ru-geosite-filter/weekly_review.go weekly-vpn-plan "${args[@]}"
+          /tmp/geosite-delta vpn-plan "$report" tools/ru-geosite-filter/weekly_review.go weekly-vpn-plan "${args[@]}"
       - name: Preserve weekly VPN plan
         if: steps.vpn_plan.outcome == 'success'
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
@@ -668,7 +695,7 @@ jobs:
           sha256sum "$tmp/indexed.dat"
 
       - name: Golden routing assertions for DAT
-        run: python3 tools/routing_assertions.py --dat "$OUTPUT_FILE"
+        run: /tmp/geosite-delta dat-assertions --dat "$OUTPUT_FILE"
 
       - name: Build and round-trip verify sing-box rule-sets
         if: steps.semantic_gate.outputs.publish_allowed == 'true' || steps.semantic_gate.outputs.review_pending == 'true' || env.FULL_WEEKLY_RUN == 'true'
@@ -679,7 +706,7 @@ jobs:
           set -euo pipefail
           args=()
           if [[ "$COMPARE_FORMATS" == true ]]; then args+=(--compare-sequential); fi
-          bash tools/build_geosite_srs.sh --dat "$OUTPUT_FILE" "${args[@]}"
+          bash tools/build_geosite_srs.sh --delta /tmp/geosite-delta --dat "$OUTPUT_FILE" "${args[@]}"
 
       - name: Build and round-trip verify mihomo domain rule-sets
         if: steps.semantic_gate.outputs.publish_allowed == 'true' || steps.semantic_gate.outputs.review_pending == 'true' || env.FULL_WEEKLY_RUN == 'true'
@@ -690,24 +717,40 @@ jobs:
           set -euo pipefail
           args=()
           if [[ "$COMPARE_FORMATS" == true ]]; then args+=(--compare-sequential); fi
-          bash tools/build_geosite_mrs.sh --dat "$OUTPUT_FILE" "${args[@]}"
+          bash tools/build_geosite_mrs.sh --delta /tmp/geosite-delta --dat "$OUTPUT_FILE" "${args[@]}"
 
-      - name: Rehearse current locked CAS and full no-op promotion (read-only)
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'feat/durable-locked-input-storage'
-        timeout-minutes: 12
+      # Read-only S07.68 replay. This is deliberately non-blocking: the
+      # disposable CAS rehearsal has no publication or State write authority.
+      # Run only when the reviewed candidate is an exact no-op against rolling
+      # and the complete 37-file runtime bundle exists in this build workspace.
+      - name: Rehearse exact reviewed inputs through disposable CAS
+        id: cas_rehearsal
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        continue-on-error: true
+        timeout-minutes: 18
         run: |
           set -euo pipefail
-          python3 tools/verify_numbered_geosite_recovery.py rehearse-current-cas \
-            /tmp/geosite-ru-released.dat /tmp/geosite-ru-release-floor.dat "$RUNNER_TEMP/geosite-cas-rehearsal.json"
-
-      - name: Retain read-only CAS rehearsal receipt
-        if: ${{ !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'feat/durable-locked-input-storage' }}
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
-        with:
-          name: geosite-cas-rehearsal-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/geosite-cas-rehearsal.json
-          if-no-files-found: error
-          retention-days: 30
+          report="$RUNNER_TEMP/geosite-cas-rehearsal.json"
+          shopt -s nullglob
+          srs=(geosite_*.srs)
+          mrs=(geosite_*.mrs)
+          if [[ ! -s geosite_RU.dat || ${#srs[@]} -ne 18 || ${#mrs[@]} -ne 18 ]]; then
+            printf '%s\n' '{"schema":1,"authorization":false,"mode":"read_only_noop_promotion_rehearsal","persistence_verified":false,"status":"skipped","reason":"complete_37_file_runtime_bundle_unavailable"}' > "$report"
+            echo "result=skipped" >> "$GITHUB_OUTPUT"
+          elif ! cmp -s geosite_RU.dat /tmp/geosite-ru-released.dat; then
+            printf '%s\n' '{"schema":1,"authorization":false,"mode":"read_only_noop_promotion_rehearsal","persistence_verified":false,"status":"skipped","reason":"reviewed_candidate_differs_from_rolling_noop_precondition"}' > "$report"
+            echo "result=skipped" >> "$GITHUB_OUTPUT"
+          elif /tmp/geosite-delta numbered-recovery rehearse-current-cas \
+              /tmp/geosite-ru-released.dat /tmp/geosite-ru-release-floor.dat "$report"; then
+            echo "result=passed" >> "$GITHUB_OUTPUT"
+          else
+            rc=$?
+            if [[ ! -s "$report" ]]; then
+              printf '%s\n' '{"schema":1,"authorization":false,"mode":"read_only_noop_promotion_rehearsal","persistence_verified":false,"status":"failed","reason":"rehearsal_failed_before_report_creation"}' > "$report"
+            fi
+            echo "result=failed" >> "$GITHUB_OUTPUT"
+            exit "$rc"
+          fi
 
       - name: Verify numbered release recovery
         id: numbered_recovery
@@ -715,7 +758,7 @@ jobs:
         run: |
           set -euo pipefail
           receipt=geosite_numbered_recovery.json
-          python3 tools/verify_numbered_geosite_recovery.py check \
+          /tmp/geosite-delta numbered-recovery check \
             "$NUMBERED_RELEASE" "$NUMBERED_DAT_SHA" "$NUMBERED_RECOVERY_BASELINE" "$receipt"
           if [ -f "$receipt" ]; then
             echo "receipt_sha=$(sha256sum "$receipt" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
@@ -737,7 +780,7 @@ jobs:
             /tmp/geosite-ru-released.dat "$OUTPUT_FILE" geosite_RU_inventory_delta.md \
             /tmp/geosite-ru-external-candidates.json geosite_RU_external_candidate_audit.md \
             data/v11-external-domain-review.tsv "$RU_APPROVED_MANIFEST"
-          python3 tools/build_domain_research_queue.py geosite_RU_external_candidate_audit.md geosite_RU_attribution_research_queue.tsv
+          /tmp/geosite-delta research-queue geosite_RU_external_candidate_audit.md geosite_RU_attribution_research_queue.tsv
 
       # Unreviewed upstream additions must not silently land in a production
       # release. Preserve the candidate and the diff even if main/schedule gate
@@ -773,7 +816,7 @@ jobs:
           set -euo pipefail
           args=()
           if [[ "$FORCE_ATTRIBUTION" == true ]]; then args+=(--force); fi
-          python3 tools/geosite_build_fingerprint.py scope geosite_RU_source_attribution_scope.json "${args[@]}"
+          /tmp/geosite-delta attribution scope geosite_RU_source_attribution_scope.json "${args[@]}"
           if [[ "$(jq -r .required geosite_RU_source_attribution_scope.json)" == false ]]; then
             echo "### Source attribution skipped: only regular docs/audit Markdown changed. Live sources were not re-audited." >> "$GITHUB_STEP_SUMMARY"
           fi
@@ -786,14 +829,14 @@ jobs:
         run: |
           set -euo pipefail
           args=()
-          if git diff --quiet HEAD^1 HEAD -- tools/audit_source_attribution.py tools/audit_live_source_attribution.sh; then
+          if git diff --quiet HEAD^1 HEAD -- tools/audit_source_attribution.py tools/audit_live_source_attribution.sh 'tools/geosite-delta/attribution_*.go'; then
             if [[ "$COMPARE_ATTRIBUTION" == true ]]; then args+=(--compare-sequential); fi
           else
             rc=$?
             [[ "$rc" == 1 ]] || exit "$rc"
             args+=(--compare-sequential)
           fi
-          python3 tools/audit_source_attribution.py /tmp/ru-geosite-filter /tmp/geosite-delta "$OUTPUT_FILE" locked geosite_RU_source_attribution_locked.json "${args[@]}"
+          /tmp/geosite-delta attribution audit /tmp/ru-geosite-filter /tmp/geosite-delta "$OUTPUT_FILE" locked geosite_RU_source_attribution_locked.json "${args[@]}"
 
       - name: Measure isolated live source attribution
         if: github.event_name == 'pull_request' && (steps.attribution_scope.outcome != 'success' || steps.attribution_scope.outputs.required != 'false')
@@ -804,7 +847,7 @@ jobs:
         run: |
           set -euo pipefail
           args=()
-          if git diff --quiet HEAD^1 HEAD -- tools/audit_source_attribution.py tools/audit_live_source_attribution.sh; then
+          if git diff --quiet HEAD^1 HEAD -- tools/audit_source_attribution.py tools/audit_live_source_attribution.sh 'tools/geosite-delta/attribution_*.go'; then
             if [[ "$COMPARE_ATTRIBUTION" == true ]]; then args+=(--compare-sequential); fi
           else
             rc=$?
@@ -837,7 +880,7 @@ jobs:
           printf '%s  %s\n' 9380a643f794c115f4ac25ee6a78267e88992290222dea2b3e3523ae5e622ccb "$tmp/mihomo.gz" | sha256sum --check --strict
           gzip -dc "$tmp/mihomo.gz" > "$tmp/mihomo"
           chmod 700 "$tmp/mihomo"
-          python3 tools/benchmark_geosite_pipeline.py \
+          /tmp/geosite-delta paired-benchmark \
             --base "$BENCHMARK_BASE" \
             --rolling /tmp/geosite-ru-released.dat \
             --floor /tmp/geosite-ru-release-floor.dat \
@@ -863,12 +906,21 @@ jobs:
           retention-days: 30
 
       - name: Upload source attribution receipts
-        if: github.event_name == 'pull_request' && !cancelled()
+        if: github.event_name == 'pull_request' && !cancelled() && (steps.attribution_scope.outcome != 'success' || steps.attribution_scope.outputs.required != 'false')
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: geosite-source-attribution
           path: geosite_RU_source_attribution_*.json
           if-no-files-found: error
+          retention-days: 30
+
+      - name: Retain read-only CAS rehearsal receipt
+        if: always() && github.event_name == 'pull_request'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: geosite-cas-rehearsal-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/geosite-cas-rehearsal.json
+          if-no-files-found: warn
           retention-days: 30
 
       - name: Upload PR candidate DAT and audit report
@@ -920,25 +972,15 @@ jobs:
         continue-on-error: true
         with:
           path: .geosite-source-cache
-          key: geosite-tier2-v1-${{ hashFiles('tools/fetch_geosite_sources.py') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: geosite-tier2-v1-${{ hashFiles('tools/fetch_geosite_sources.py', 'tools/geosite-delta/source_fetch*.go', 'tools/geosite-delta/source_inventory.go') }}-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Seal approved release bundle
         id: release_bundle
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && steps.semantic_gate.outputs.publish_allowed == 'true'
         run: |
           set -euo pipefail
-          files=("$OUTPUT_FILE" "$OUTPUT_SHA_FILE" "$CATEGORY_FILE" "$HYDRA_APPEND_FILE" "$NEW_SOURCES_REPORT_FILE")
-          srs_files="$(python3 tools/build_geosite_srs.py verify-assets --dat "$OUTPUT_FILE")"
-          mapfile -t srs_assets <<< "$srs_files"
-          mrs_files="$(python3 tools/build_geosite_mrs.py verify-assets --dat "$OUTPUT_FILE")"
-          mapfile -t mrs_assets <<< "$mrs_files"
-          files+=("${srs_assets[@]}" "${mrs_assets[@]}")
-          for file in "${files[@]}"; do test -s "$file"; done
-          sha256sum --check --strict "$OUTPUT_SHA_FILE"
-          sha256sum -- "${files[@]}" > release-bundle.sha256sum
+          /tmp/geosite-delta delivery seal . >> "$GITHUB_OUTPUT"
           echo "bundle_name=geosite-approved-release-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
-          echo "candidate_sha=$(sha256sum "$OUTPUT_FILE" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
-          echo "manifest_sha=$(sha256sum release-bundle.sha256sum | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
 
       - name: Check for identical rolling bundle
         id: bundle_identity
@@ -948,7 +990,7 @@ jobs:
           BUNDLE_SHA: ${{ steps.release_bundle.outputs.manifest_sha }}
           ROLLING_SHA: ${{ steps.semantic_gate.outputs.rolling_sha }}
           GEOSITE_ROLLING_ONLY: ${{ github.event_name == 'schedule' || env.FULL_WEEKLY_RUN == 'true' }}
-        run: python3 tools/check_bundle_identity.py release-bundle.sha256sum
+        run: /tmp/geosite-delta delivery identity release-bundle.sha256sum "$BUNDLE_SHA"
 
       - name: Upload approved release bundle
         if: steps.release_bundle.outcome == 'success' && steps.bundle_identity.outputs.identical != 'true'
@@ -983,6 +1025,11 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+      - name: Setup Go for trusted publisher
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
+        with:
+          go-version-file: go.mod
+          cache: false
       - name: Download this run's approved release bundle
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
@@ -1018,6 +1065,13 @@ jobs:
         with:
           persist-credentials: false
           ref: ${{ github.sha }}
+      - name: Setup Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+      - name: Compile strict DAT decoder
+        run: go build -mod=readonly -o "$RUNNER_TEMP/geosite-delta" ./tools/geosite-delta
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: geosite-maintenance-rolling-${{ github.run_attempt }}
@@ -1028,9 +1082,9 @@ jobs:
         continue-on-error: true
         with:
           path: .official-endpoint-cache/
-          key: official-endpoints-v1-${{ hashFiles('tools/fetch_official_endpoints.py', 'data/official-endpoint-sources.json') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: official-endpoints-v1-${{ hashFiles('tools/fetch_official_endpoints.py', 'tools/geosite-delta/official_collect.go', 'tools/geosite-delta/official_intake.go', 'data/official-endpoint-sources.json') }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
-            official-endpoints-v1-${{ hashFiles('tools/fetch_official_endpoints.py', 'data/official-endpoint-sources.json') }}-
+            official-endpoints-v1-${{ hashFiles('tools/fetch_official_endpoints.py', 'tools/geosite-delta/official_collect.go', 'tools/geosite-delta/official_intake.go', 'data/official-endpoint-sources.json') }}-
       - name: Collect official endpoints against verified rolling DAT
         env:
           ROLLING_SHA: ${{ needs.build.outputs.rolling_sha }}
@@ -1038,7 +1092,7 @@ jobs:
           set -euo pipefail
           [[ "$ROLLING_SHA" =~ ^[0-9a-f]{64}$ ]]
           printf '%s  %s\n' "$ROLLING_SHA" anchors/geosite-ru-released.dat | sha256sum -c --strict
-          python3 tools/fetch_official_endpoints.py anchors/geosite-ru-released.dat .official-endpoint-cache/state.json official-endpoints.json
+          python3 tools/fetch_official_endpoints.py anchors/geosite-ru-released.dat .official-endpoint-cache/state.json official-endpoints.json --dat-decoder "$RUNNER_TEMP/geosite-delta"
       - name: Upload endpoint research (not authorization)
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
@@ -1052,7 +1106,7 @@ jobs:
         continue-on-error: true
         with:
           path: .official-endpoint-cache/
-          key: official-endpoints-v1-${{ hashFiles('tools/fetch_official_endpoints.py', 'data/official-endpoint-sources.json') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: official-endpoints-v1-${{ hashFiles('tools/fetch_official_endpoints.py', 'tools/geosite-delta/official_collect.go', 'tools/geosite-delta/official_intake.go', 'data/official-endpoint-sources.json') }}-${{ github.run_id }}-${{ github.run_attempt }}
 
   weekly-vpn-plan:
     needs: [build, corporate-audit, official-endpoints]
@@ -1071,6 +1125,13 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
+      - name: Setup Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+      - name: Compile strict DAT decoder
+        run: go build -mod=readonly -o "$RUNNER_TEMP/geosite-delta" ./tools/geosite-delta
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: weekly-vpn-plan
@@ -1095,6 +1156,7 @@ jobs:
       - name: Merge validated candidate queue into VPN plan
         id: plan
         env:
+          GEOSITE_INPUT_DELTA: ${{ runner.temp }}/geosite-delta
           GH_TOKEN: ${{ github.token }}
           LIVE_FRESH: ${{ needs.build.outputs.live_fresh }}
           OFFICIAL_ROLLING_SHA: ${{ needs.build.outputs.rolling_sha }}
@@ -1107,12 +1169,10 @@ jobs:
             args+=(--official official/official-endpoints.json)
           fi
           if [[ ( "$GITHUB_EVENT_NAME" == schedule || "$FULL_WEEKLY_RUN" == true ) && "$LIVE_FRESH" == true ]]; then args+=(--fresh); fi
-          if [[ "$GITHUB_EVENT_NAME" == pull_request && "$GITHUB_HEAD_REF" != feat/daily-full-pipeline && "$GITHUB_HEAD_REF" != fix/daily-approved-publication && "$GITHUB_HEAD_REF" != feat/p1-3-resilient-vpn-and-scheduler ]]; then
-            args+=(--pilot)
-            if [[ "$GITHUB_HEAD_REF" == feat/vpn-classifier-calibration-canary ]]; then args+=(--calibration-pilot); fi
-            if [[ "$GITHUB_HEAD_REF" == feat/utls-russian-trusted-ca ]]; then args+=(--russian-ca-pilot); fi
-          fi
-          python3 tools/augment_weekly_vpn_plan.py base-plan candidate/geosite_RU.dat effective-plan --corporate corporate "${args[@]}"
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then args+=(--pilot); fi
+          echo "### VPN research plan" >> "$GITHUB_STEP_SUMMARY"
+          python3 tools/augment_weekly_vpn_plan.py base-plan candidate/geosite_RU.dat effective-plan --corporate corporate --dat-decoder "$RUNNER_TEMP/geosite-delta" "${args[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
+          jq -r '"Planned targets: \(.targets|length); deferred: \(.deferred_candidates|length); pending research: \(.research_queue|length).", (if (.targets|length)==0 then "Measured: 0. No eligible targets in the effective plan; VPN shards and collector are skipped." else "Measurements pending; verified counts are reported by the collector." end)' effective-plan/manifest.json >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: weekly-vpn-effective-plan
@@ -1121,7 +1181,7 @@ jobs:
           retention-days: 30
 
   weekly-vpn-reserve:
-    # Persist research and charge the complete plan before any production VPN shard.
+    # Persist research and bind the exact plan before any production VPN shard.
     needs: [build, weekly-vpn-plan]
     if: ${{ !cancelled() && needs.build.result == 'success' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && github.ref == 'refs/heads/main')) && github.ref == 'refs/heads/main' && needs.weekly-vpn-plan.result == 'success' && needs.build.outputs.vpn_research_enabled == 'true' }}
     runs-on: ubuntu-24.04
@@ -1142,7 +1202,11 @@ jobs:
         with:
           name: weekly-vpn-effective-plan
           path: .reservation/plan
-      - name: Persist exact effective plan reservation and research backlog
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+      - name: Persist exact effective plan binding and research backlog
         id: reserve
         env:
           VPN_PLAN_SHA256: ${{ needs.weekly-vpn-plan.outputs.plan_sha256 }}
@@ -1152,6 +1216,8 @@ jobs:
           GIT_TERMINAL_PROMPT: "0"
         run: |
           set -euo pipefail
+          go build -mod=readonly -o "$RUNNER_TEMP/geosite-delta" ./tools/geosite-delta
+          export GEOSITE_INPUT_DELTA="$RUNNER_TEMP/geosite-delta"
           python3 tools/promotion_transaction_journal.py guard
           python3 tools/persist_domain_verification.py prepare .reservation/plan/manifest.json .reservation/state.json .reservation/receipt.json --summary .reservation/summary.md --reserve
           export STATE_RECEIPT_SHA256="$(sha256sum .reservation/receipt.json | cut -d' ' -f1)"
@@ -1203,17 +1269,12 @@ jobs:
           (cd .vpn-pilot/upstream/.github/reachability/inventory && GOTOOLCHAIN=local go build -mod=mod -o "$RUNNER_TEMP/vpn-kit/vpn-inventory" .)
           "$RUNNER_TEMP/vpn-kit/vpn-inventory" .vpn-pilot/geoip-release/geoip_RU.dat "$RUNNER_TEMP/vpn-kit/inventory.tsv"
           (cd tools/utls-probe && GOTOOLCHAIN=local go build -mod=readonly -o "$RUNNER_TEMP/vpn-kit/utls-probe" .)
-      - name: Resolve Python wheels once without VPN sessions
-        run: |
-          set -euo pipefail
-          python3 -m venv "$RUNNER_TEMP/vpn-wheel-builder"
-          mkdir "$RUNNER_TEMP/vpn-kit/wheelhouse"
-          "$RUNNER_TEMP/vpn-wheel-builder/bin/python" -m pip --isolated download \
-            --disable-pip-version-check --no-cache-dir --only-binary=:all: \
-            --dest "$RUNNER_TEMP/vpn-kit/wheelhouse" -r tools/weekly_vpn_requirements.txt
-      - name: Seal exact toolkit
+          GOTOOLCHAIN=local go build -mod=readonly -o "$RUNNER_TEMP/geosite-delta" ./tools/geosite-delta
+          cp "$RUNNER_TEMP/geosite-delta" "$RUNNER_TEMP/vpn-kit/geosite-delta"
+      - name: Seal exact toolkit with native verifier
         id: seal
-        run: python3 tools/weekly_vpn_toolkit.py create "$RUNNER_TEMP/vpn-kit"
+        run: |
+          "$RUNNER_TEMP/geosite-delta" vpn-toolkit create "$RUNNER_TEMP/vpn-kit"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         id: toolkit_upload
         with:
@@ -1270,19 +1331,16 @@ jobs:
           VPN_KIT_SHA256: ${{ steps.seal.outputs.manifest_sha256 }}
         run: |
           set -euo pipefail
-          python3 tools/weekly_vpn_toolkit.py verify "$RUNNER_TEMP/vpn-kit-roundtrip"
+          "$RUNNER_TEMP/geosite-delta" vpn-toolkit verify "$RUNNER_TEMP/vpn-kit-roundtrip" "$VPN_KIT_SHA256"
           cmp "$RUNNER_TEMP/vpn-kit/inventory.tsv" "$RUNNER_TEMP/vpn-kit-roundtrip/inventory.tsv"
-          python3 -m venv "$RUNNER_TEMP/vpn-roundtrip-venv"
-          "$RUNNER_TEMP/vpn-roundtrip-venv/bin/python" -m pip --isolated install \
-            --disable-pip-version-check --no-cache-dir --no-index --only-binary=:all: \
-            --no-deps "$RUNNER_TEMP/vpn-kit-roundtrip/wheelhouse/"*.whl -r tools/weekly_vpn_requirements.txt
-          "$RUNNER_TEMP/vpn-roundtrip-venv/bin/python" -m pip check
+          printf '{}\n' | "$RUNNER_TEMP/vpn-kit-roundtrip/geosite-delta" vpn-evidence canary | jq -e ' .status == "VPN_EXIT_DEGRADED" and .passed == 0 '
+          python3 -m venv --without-pip "$RUNNER_TEMP/vpn-roundtrip-venv"
           "$RUNNER_TEMP/vpn-roundtrip-venv/bin/python" -m unittest discover \
             -s .vpn-pilot/research/docs/research/2026-11-14-wide-post-v11-18/get-audit \
             -p test_vpnobratno_get.py -q
           "$RUNNER_TEMP/vpn-roundtrip-venv/bin/python" tools/test_weekly_vpn_transport_guards.py \
             "$PWD/.vpn-pilot/upstream/.github/reachability"
-          echo "VPN toolkit and offline Python installation verified without VPN sessions"
+          echo "VPN toolkit and standard-library Python adapters verified without VPN sessions"
 
   weekly-vpn-measure:
     # Review-only: read-only token, no release privileges, pinned existing VPN tools.
@@ -1322,6 +1380,13 @@ jobs:
           ref: 7eef1efcaafbdbe259f3aa4e56a07c38979afbfb
           path: .vpn-pilot/geoip-release
           persist-credentials: false
+      - name: Setup Go for trusted toolkit verification
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+      - name: Build trusted toolkit verifier
+        run: go build -mod=readonly -o "$RUNNER_TEMP/geosite-delta-verifier" ./tools/geosite-delta
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: weekly-vpn-effective-plan
@@ -1333,7 +1398,8 @@ jobs:
       - name: Verify same-run toolkit before any privileged execution
         env:
           VPN_KIT_SHA256: ${{ needs.weekly-vpn-kit.outputs.manifest_sha256 }}
-        run: python3 tools/weekly_vpn_toolkit.py verify "$RUNNER_TEMP/vpn-kit"
+        run: |
+          "$RUNNER_TEMP/geosite-delta-verifier" vpn-toolkit verify "$RUNNER_TEMP/vpn-kit" "$VPN_KIT_SHA256"
       - name: Prepare existing verified VPN tools and inventory
         timeout-minutes: 8
         env:
@@ -1343,13 +1409,9 @@ jobs:
           test -c /dev/net/tun
           sudo timeout 120s apt-get -o Acquire::Retries=1 update
           sudo timeout 90s apt-get -o Acquire::Retries=1 install -y --no-install-recommends openvpn iptables python3-venv
-          # Recheck interpreter ABI and wheel bytes after apt, before install.
-          python3 tools/weekly_vpn_toolkit.py verify "$RUNNER_TEMP/vpn-kit"
-          python3 -m venv "$RUNNER_TEMP/vpn-venv"
-          "$RUNNER_TEMP/vpn-venv/bin/python" -m pip --isolated install \
-            --disable-pip-version-check --no-cache-dir --no-index --only-binary=:all: \
-            --no-deps "$RUNNER_TEMP/vpn-kit/wheelhouse/"*.whl -r tools/weekly_vpn_requirements.txt
-          "$RUNNER_TEMP/vpn-venv/bin/python" -m pip check
+          # Recheck exact source/runtime identity after apt, before any VPN setup.
+          "$RUNNER_TEMP/geosite-delta-verifier" vpn-toolkit verify "$RUNNER_TEMP/vpn-kit" "$VPN_KIT_SHA256"
+          python3 -m venv --without-pip "$RUNNER_TEMP/vpn-venv"
           "$RUNNER_TEMP/vpn-venv/bin/python" -m unittest discover -s "$AUDIT" -p test_vpnobratno_get.py -q
           (cd .vpn-pilot/geoip-release && sha256sum -c geoip_RU.dat.sha256sum)
           cp "$RUNNER_TEMP/vpn-kit/inventory.tsv" .vpn-pilot/inventory.tsv
@@ -1371,8 +1433,8 @@ jobs:
           if [[ -s weekly-vpn-plan/core.txt ]]; then prefixes="$PWD/weekly-vpn-plan/core.txt"; fi
           mkdir -p .vpn-pilot/metrics
           sudo env VPN_PLAN_SHA256="$VPN_PLAN_SHA256" VPN_RESERVED_STATE_TIP="$VPN_RESERVED_STATE_TIP" VPN_OPERATION_METRICS="$PWD/.vpn-pilot/metrics/pipeline-operation-counts.jsonl" GITHUB_SHA="$GITHUB_SHA" GITHUB_RUN_ID="$GITHUB_RUN_ID" GITHUB_RUN_ATTEMPT="$GITHUB_RUN_ATTEMPT" GITHUB_EVENT_NAME="$GITHUB_EVENT_NAME" PYTHONDONTWRITEBYTECODE=1 \
-            UTLS_PROBE="$RUNNER_TEMP/vpn-kit/utls-probe" UTLS_RU_PREFIXES="$prefixes" UTLS_REDIRECT_RULES="$PWD/weekly-vpn-plan/redirect-rules.txt" \
-            bash "$upstream/vpn_netns_exec.sh" -- timeout --signal=TERM --kill-after=6s 8m \
+            GEOSITE_INPUT_DELTA="$RUNNER_TEMP/vpn-kit/geosite-delta" UTLS_PROBE="$RUNNER_TEMP/vpn-kit/utls-probe" UTLS_RU_PREFIXES="$prefixes" UTLS_REDIRECT_RULES="$PWD/weekly-vpn-plan/redirect-rules.txt" \
+            bash tools/weekly_vpn_netns_exec.sh -- timeout --signal=TERM --kill-after=6s 8m \
               "$RUNNER_TEMP/vpn-venv/bin/python" -B tools/weekly_vpn_utls.py "$AUDIT/vpnobratno_get.py" "$plan" .vpn-pilot/inventory.tsv \
                 "$upstream" .vpn-pilot/reports/main --exits 2 --attempts 6 --connect-timeout 16
       - name: Preserve VPN observations and exit evidence
@@ -1413,6 +1475,15 @@ jobs:
         with:
           pattern: weekly-vpn-shard-*
           path: weekly-vpn-results
+      - name: Setup Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+      - name: Compile native CORE verifier
+        run: |
+          go build -mod=readonly -o "$RUNNER_TEMP/geosite-delta" ./tools/geosite-delta
+          echo "GEOSITE_INPUT_DELTA=$RUNNER_TEMP/geosite-delta" >> "$GITHUB_ENV"
       - name: Verify complete per-host evidence
         id: collect
         env:
@@ -1453,6 +1524,13 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
           ref: ${{ github.sha }}
+      - name: Setup Go for trusted toolkit verification
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+      - name: Build trusted toolkit verifier
+        run: go build -mod=readonly -o "$RUNNER_TEMP/geosite-delta-verifier" ./tools/geosite-delta
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: weekly-vpn-report
@@ -1461,15 +1539,15 @@ jobs:
         with:
           name: weekly-vpn-toolkit-${{ github.run_attempt }}
           path: ${{ runner.temp }}/vpn-kit
-      - name: Install bounded registration dependencies
+      - name: Verify toolkit and admit only the native delta
         timeout-minutes: 2
         env:
           VPN_KIT_SHA256: ${{ needs.weekly-vpn-kit.outputs.manifest_sha256 }}
         run: |
           set -euo pipefail
-          python3 tools/weekly_vpn_toolkit.py verify-wheelhouse "$RUNNER_TEMP/vpn-kit"
-          python3 -m venv "$RUNNER_TEMP/registration"
-          "$RUNNER_TEMP/registration/bin/pip" --isolated install --no-index --find-links "$RUNNER_TEMP/vpn-kit/wheelhouse" --only-binary=:all: 'dnspython==2.7.0' 'publicsuffix2==2.20191221'
+          "$RUNNER_TEMP/geosite-delta-verifier" vpn-toolkit verify-runtime "$RUNNER_TEMP/vpn-kit" "$VPN_KIT_SHA256" --execute-delta
+          echo "GEOSITE_INPUT_DELTA=$RUNNER_TEMP/vpn-kit/geosite-delta" >> "$GITHUB_ENV"
+          python3 -m venv --without-pip "$RUNNER_TEMP/registration"
       - name: Prepare quarantine state and registration evidence
         id: prepare_state
         timeout-minutes: 10
@@ -1499,7 +1577,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 tools/promotion_transaction_journal.py guard
-          python3 tools/persist_domain_verification.py push .quarantine/weekly-vpn-report.json .quarantine/state.json .quarantine/receipt.json --reserved-evidence
+          "$RUNNER_TEMP/registration/bin/python" tools/persist_domain_verification.py push .quarantine/weekly-vpn-report.json .quarantine/state.json .quarantine/receipt.json --reserved-evidence
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         if: always()
         with:
@@ -1573,6 +1651,11 @@ jobs:
         with:
           name: geosite-corporate-audit-input
           path: .corporate-audit-input
+      - name: Build corporate audit CLI
+        if: steps.audit_input.outcome == 'success'
+        run: |
+          go build -o "$RUNNER_TEMP/geosite-corporate-delta" ./tools/geosite-delta
+          echo "GEOSITE_INPUT_DELTA=$RUNNER_TEMP/geosite-corporate-delta" >> "$GITHUB_ENV"
       - name: Restore last trusted discovery cursor
         id: discovery_restore
         if: steps.audit_input.outcome == 'success' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
@@ -1600,7 +1683,7 @@ jobs:
               # A completed audit alone cannot advance past candidates that
               # were never durably saved. Replay the earlier cursor instead.
               if gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/attempts/$attempt/jobs?per_page=100" > "$RUNNER_TEMP/discovery-jobs.json" &&
-                 PYTHONPATH=tools python3 -c 'import json,sys; from discovery_cursor_artifact import committed_cursor; sys.exit(not committed_cursor(json.load(open(sys.argv[1])),json.load(open(sys.argv[2]))["jobs"],sys.argv[3]))' "$RUNNER_TEMP/discovery-origin.json" "$RUNNER_TEMP/discovery-jobs.json" "$created"; then
+                 "$GEOSITE_INPUT_DELTA" discovery-cursor committed "$RUNNER_TEMP/discovery-origin.json" "$RUNNER_TEMP/discovery-jobs.json" "$created"; then
                 artifact="$candidate"
                 break
               fi
@@ -1608,7 +1691,7 @@ jobs:
           done < <(jq -r '[.[].artifacts[] | select(.expired == false and .workflow_run.head_branch == "main")] | sort_by(.created_at,.id) | reverse | .[:20][] | [.id,.workflow_run.id,.created_at] | @tsv' "$RUNNER_TEMP/discovery-artifacts.json")
           if [[ -n "$artifact" ]]; then
             gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact/zip" > "$RUNNER_TEMP/discovery-state.zip"
-            python3 tools/discovery_cursor_artifact.py "$RUNNER_TEMP/discovery-state.zip" geosite_RU_discovery_state.json
+            "$GEOSITE_INPUT_DELTA" discovery-cursor restore "$RUNNER_TEMP/discovery-state.zip" geosite_RU_discovery_state.json
           fi
       - name: Generate review-only corporate report
         id: audit_report
@@ -1631,7 +1714,7 @@ jobs:
             echo "No successful review report was generated. See this job's logs." >> "$GITHUB_STEP_SUMMARY"
           fi
       - name: Require corporate evidence for a complete daily cycle
-        if: ${{ !cancelled() && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && github.ref == 'refs/heads/main') || (github.event_name == 'pull_request' && (github.head_ref == 'feat/daily-full-pipeline' || github.head_ref == 'feat/p1-3-resilient-vpn-and-scheduler' || github.head_ref == 'feat/p2-1-discovery-graph-and-regional-seeds') && github.event.pull_request.head.repo.full_name == github.repository)) }}
+        if: ${{ !cancelled() && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && github.ref == 'refs/heads/main') || (github.event_name == 'pull_request' && (startsWith(github.head_ref, 'automation/weekly-vpn-') || contains(github.event.pull_request.labels.*.name, 'vpn-live-test')) && github.event.pull_request.head.repo.full_name == github.repository)) }}
         env:
           AUDIT_OUTCOME: ${{ steps.audit_report.outcome }}
         run: |
@@ -1641,7 +1724,9 @@ jobs:
 
       - name: Verify discovery artifact invariants
         if: steps.audit_report.outcome == 'success'
-        run: python3 tools/validate_discovery_artifact.py
+        run: |
+          "$GEOSITE_INPUT_DELTA" discovery-artifact geosite_RU_discovery_graph.json geosite_RU_discovery_raw.tsv \
+            data/corporate_discovery_seeds.tsv data/shared-infra-denylist.txt geosite_RU_discovery_state.json
       - name: Preserve trusted discovery cursor
         if: steps.audit_report.outcome == 'success' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
@@ -1670,6 +1755,9 @@ jobs:
             geosite_RU_geoip_upstream.json
             core.txt
             policy.tsv
+            company-asns.txt
+            company-manifest.tsv
+            company-prefixes.txt
             data/corporate_discovery_seeds.tsv
 
   post-publish:
@@ -1687,10 +1775,17 @@ jobs:
         with:
           name: ${{ needs.build.outputs.bundle_name }}
           path: dist
+      - name: Setup Go for delivery verification
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Build exact delivery verifier
+        run: go build -mod=readonly -o "$RUNNER_TEMP/geosite-delta" ./tools/geosite-delta
       - name: Verify all Release and CDN downloads
         env:
           BUNDLE_SHA: ${{ needs.build.outputs.manifest_sha }}
-        run: python3 tools/verify_geosite_distribution.py dist/release-bundle.sha256sum --repair-cdn
+        run: '"$RUNNER_TEMP/geosite-delta" delivery verify dist/release-bundle.sha256sum "$BUNDLE_SHA" "$GITHUB_REPOSITORY" "$GITHUB_STEP_SUMMARY" --repair-cdn'
 
 
   publication-check:
@@ -1792,13 +1887,11 @@ jobs:
           VPN_KIT_SHA256: ${{ needs.weekly-vpn-kit.outputs.manifest_sha256 }}
         run: |
           set -euo pipefail
-          python3 -m venv "$RUNNER_TEMP/promotion"
+          python3 -m venv --without-pip "$RUNNER_TEMP/promotion"
+          go build -mod=readonly -o "$RUNNER_TEMP/geosite-delta" ./tools/geosite-delta
           if [[ "$VPN_KIT_RESULT" == success ]]; then
-            python3 tools/weekly_vpn_toolkit.py verify-wheelhouse "$RUNNER_TEMP/vpn-kit"
-            "$RUNNER_TEMP/promotion/bin/pip" --isolated install --no-index --find-links "$RUNNER_TEMP/vpn-kit/wheelhouse" --only-binary=:all: 'dnspython==2.7.0' 'publicsuffix2==2.20191221'
-          elif [[ "$VPN_KIT_RESULT" == skipped ]]; then
-            "$RUNNER_TEMP/promotion/bin/pip" install 'dnspython==2.7.0' 'publicsuffix2==2.20191221'
-          else
+            "$RUNNER_TEMP/geosite-delta" vpn-toolkit verify-runtime "$RUNNER_TEMP/vpn-kit" "$VPN_KIT_SHA256"
+          elif [[ "$VPN_KIT_RESULT" != skipped ]]; then
             exit 1
           fi
           for tag in latest-optimized "$RELEASE_FLOOR_TAG"; do
@@ -1826,7 +1919,7 @@ jobs:
           args=()
           if [[ "$FULL_WEEKLY_RUN" == true ]]; then args+=(--dry-run); fi
           python3 tools/promotion_transaction_journal.py guard
-          "$RUNNER_TEMP/promotion/bin/python" tools/apply_auto_promotion.py "$RUNNER_TEMP/latest-optimized.dat" "$RUNNER_TEMP/$RELEASE_FLOOR_TAG.dat" promotion-report "${args[@]}"
+          GEOSITE_INPUT_DELTA="$RUNNER_TEMP/geosite-delta" "$RUNNER_TEMP/promotion/bin/python" tools/apply_auto_promotion.py "$RUNNER_TEMP/latest-optimized.dat" "$RUNNER_TEMP/$RELEASE_FLOOR_TAG.dat" promotion-report --dat-decoder "$RUNNER_TEMP/geosite-delta" "${args[@]}"
           cat promotion-report/auto-promotion.md >> "$GITHUB_STEP_SUMMARY"
       - name: Retain exact promotion rolling anchor for read-only maintenance
         if: github.event_name == 'schedule' && github.ref == 'refs/heads/main' && success()
@@ -1861,6 +1954,13 @@ jobs:
         with:
           persist-credentials: false
           ref: ${{ github.sha }}
+      - name: Setup Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+      - name: Compile strict DAT decoder
+        run: go build -mod=readonly -o "$RUNNER_TEMP/geosite-delta" ./tools/geosite-delta
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: geosite-maintenance-rolling-${{ github.run_attempt }}
@@ -1879,16 +1979,9 @@ jobs:
           OFFICIAL_ROLLING_SHA: ${{ needs.build.outputs.rolling_sha }}
         run: |
           set -euo pipefail
-          python3 tools/weekly_vpn_toolkit.py verify-wheelhouse "$RUNNER_TEMP/vpn-kit"
-          python3 -m venv "$RUNNER_TEMP/maintenance"
-          "$RUNNER_TEMP/maintenance/bin/pip" --isolated install --no-index --find-links "$RUNNER_TEMP/vpn-kit/wheelhouse" --only-binary=:all: 'dnspython==2.7.0' 'publicsuffix2==2.20191221'
-          "$RUNNER_TEMP/maintenance/bin/python" tools/rehearse_maintenance_dossier.py anchors/geosite-ru-released.dat official/official-endpoints.json maintenance-rehearsal
-      - name: Required regression suites
-        run: |
-          python3 -m unittest discover -s tools -p 'test_publish_weekly_review.py'
-          python3 -m unittest discover -s tools -p 'test_workflow_concurrency.py'
-          python3 -m unittest discover -s tools -p 'test_promotion_workflow.py'
-          python3 -m unittest discover -s tools -p 'test_recovery_workflow.py'
+          "$RUNNER_TEMP/geosite-delta" vpn-toolkit verify-runtime "$RUNNER_TEMP/vpn-kit" "$VPN_KIT_SHA256"
+          python3 -m venv --without-pip "$RUNNER_TEMP/maintenance"
+          GEOSITE_INPUT_DELTA="$RUNNER_TEMP/geosite-delta" "$RUNNER_TEMP/maintenance/bin/python" tools/rehearse_maintenance_dossier.py anchors/geosite-ru-released.dat official/official-endpoints.json maintenance-rehearsal --dat-decoder "$RUNNER_TEMP/geosite-delta"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: geosite-maintenance-rehearsal-${{ github.run_attempt }}
@@ -1910,6 +2003,13 @@ jobs:
         with:
           persist-credentials: false
           ref: ${{ github.sha }}
+      - name: Setup Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+      - name: Compile strict DAT decoder
+        run: go build -mod=readonly -o "$RUNNER_TEMP/geosite-delta" ./tools/geosite-delta
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: weekly-quarantine-report
@@ -1932,10 +2032,9 @@ jobs:
           OFFICIAL_ROLLING_SHA: ${{ needs.build.outputs.rolling_sha }}
         run: |
           set -euo pipefail
-          python3 tools/weekly_vpn_toolkit.py verify-wheelhouse "$RUNNER_TEMP/vpn-kit"
-          python3 -m venv "$RUNNER_TEMP/maintenance"
-          "$RUNNER_TEMP/maintenance/bin/pip" --isolated install --no-index --find-links "$RUNNER_TEMP/vpn-kit/wheelhouse" --only-binary=:all: 'dnspython==2.7.0' 'publicsuffix2==2.20191221'
-          "$RUNNER_TEMP/maintenance/bin/python" tools/publish_maintenance_prs.py generate quarantine promotion official/official-endpoints.json maintenance-dossier
+          "$RUNNER_TEMP/geosite-delta" vpn-toolkit verify-runtime "$RUNNER_TEMP/vpn-kit" "$VPN_KIT_SHA256"
+          python3 -m venv --without-pip "$RUNNER_TEMP/maintenance"
+          GEOSITE_INPUT_DELTA="$RUNNER_TEMP/geosite-delta" "$RUNNER_TEMP/maintenance/bin/python" tools/publish_maintenance_prs.py generate quarantine promotion official/official-endpoints.json maintenance-dossier --dat-decoder "$RUNNER_TEMP/geosite-delta"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: geosite-maintenance-dossier-${{ github.run_attempt }}
@@ -1970,6 +2069,11 @@ jobs:
           GIT_TERMINAL_PROMPT: "0"
         run: |
           set -euo pipefail
+          actionable="$(jq -r 'if .schema_version != 1 or .production_authorization != false then error("invalid maintenance dossier") else [.parking_candidates, .service_closed.candidates, .suffix_proposals, .weekly_hold_confirmed, .official_endpoint_candidates] | if all(.[]; type == "array") then map(length) | add else error("invalid maintenance sections") end end' maintenance-dossier/maintenance.json)"
+          if [[ "$actionable" == 0 ]]; then
+            echo "### Maintenance: no actionable candidates; dossier retained, draft unchanged." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           python3 tools/publish_maintenance_prs.py publish maintenance-dossier/maintenance.md
 
   pipeline-metrics:
@@ -1986,6 +2090,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: geosite-ru-corporate-domain-discovery
