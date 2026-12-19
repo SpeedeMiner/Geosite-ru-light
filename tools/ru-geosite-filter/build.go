@@ -274,6 +274,41 @@ func addPositiveRule(category *router.GeoSite, seen map[string]bool, value strin
 	return addRoot(category, seen, value)
 }
 
+// Preserve explicit local rule types while applying the existing RU filters.
+func appendLocalRURules(category *router.GeoSite, rules []*router.Domain, seen map[string]bool) appendDomainStats {
+	stats := appendDomainStats{}
+	for _, rule := range rules {
+		if rule.Type != router.Domain_Full {
+			s := appendDomainStrings(category, []string{rule.Value}, seen, "local RU")
+			stats.written += s.written
+			stats.duplicates += s.duplicates
+			stats.removedRussian += s.removedRussian
+			stats.removedServiceRoot += s.removedServiceRoot
+			stats.removedBare += s.removedBare
+			stats.removedInvalid += s.removedInvalid
+			continue
+		}
+		value := rule.Value
+		if isRussianTLD(value) {
+			stats.removedRussian++
+			continue
+		}
+		if isCoveredByCompactServiceRoot(value) {
+			stats.removedServiceRoot++
+			continue
+		}
+		key := domainValueKey(router.Domain_Full, value)
+		if excludedRUPositiveDomains[value] || forbiddenSubtreeInRU(router.Domain_Full, value) != "" || seen[key] {
+			stats.duplicates++
+			continue
+		}
+		seen[key] = true
+		category.Domain = append(category.Domain, rule)
+		stats.written++
+	}
+	return stats
+}
+
 func appendDomainStrings(category *router.GeoSite, values []string, seen map[string]bool, label string) appendDomainStats {
 	stats := appendDomainStats{}
 	for _, value := range values {
@@ -393,7 +428,7 @@ func runBuild(args []string) {
 	if err != nil {
 		fatalf("failed to read Davoyan legacy list: %v", err)
 	}
-	localRUDomains, err := loadDomainList(args[argLocalRU], false, "local RU")
+	localRUDomains, err := loadBlockDomainList(args[argLocalRU], "local RU")
 	if err != nil {
 		fatalf("failed to read local RU list: %v", err)
 	}
@@ -561,7 +596,7 @@ func runBuild(args []string) {
 	removedBareDomainCount += legacyStats.removedBare
 	removedInvalidDomainCount += legacyStats.removedInvalid
 
-	localStats := appendDomainStrings(ruCategory, localRUDomains, globalSeen, "local RU")
+	localStats := appendLocalRURules(ruCategory, localRUDomains, globalSeen)
 	writtenDomainCount += localStats.written
 	duplicateDomainCount += localStats.duplicates
 	removedRussianDomainCount += localStats.removedRussian

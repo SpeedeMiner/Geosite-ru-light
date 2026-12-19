@@ -58,7 +58,7 @@ func (idx exclusionIndex) match(typ router.Domain_Type, name string) string {
 }
 
 func forbiddenNames() []string {
-	return append(append([]string{"4pda.to","habr.com"},ruunregistered.Names()...),ruretired.ExcludedNames()...)
+	return append(append([]string{"4pda.to","habr.com","stream.kick.com"},ruunregistered.Names()...),ruretired.ExcludedNames()...)
 }
 
 // Built once, read-only afterwards. No normalization of stored policy names:

@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -193,7 +194,9 @@ func newDefaultJournalOrchestrator() (*journalOrchestrator, error) {
 }
 
 func defaultGHAPI(endpoint string) (map[string]any, error) {
-	cmd := exec.Command("gh", "api", endpoint)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "gh", "api", endpoint)
 	raw, err := cmd.Output()
 	if err != nil {
 		return nil, fmt.Errorf("gh api %s failed: %w", endpoint, err)
@@ -275,7 +278,7 @@ func journalDecodeState(raw []byte) (map[string]any, error) {
 func (o *journalOrchestrator) reconcileReceipts(baseMain string, state map[string]any) (map[string]any, error) {
 	out, err := o.gitOut("ls-tree", "-r", "--name-only", baseMain, "--", journalReceiptDir)
 	if err != nil {
-		return map[string]any{}, nil
+		return nil, fmt.Errorf("list promotion receipts: %w", err)
 	}
 	rows := []any{}
 	for _, p := range strings.Split(out, "\n") {

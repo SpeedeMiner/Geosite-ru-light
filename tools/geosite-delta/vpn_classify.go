@@ -92,7 +92,7 @@ func vpnContentful(body, ctype string) bool {
 		return vpnTrim(body) != ""
 	}
 	z := html.NewTokenizer(strings.NewReader(body))
-	hidden := 0
+	hidden := []string{}
 	app := false
 	for {
 		tt := z.Next()
@@ -106,24 +106,28 @@ func vpnContentful(body, ctype string) bool {
 				z.NextIsNotRawText()
 			}
 			if vpnHiddenTag(t.Data) {
-				hidden++
+				if tt == html.StartTagToken {
+					hidden = append(hidden, t.Data)
+				}
 			}
-			if t.Data == "script" && hidden > 0 {
+			if t.Data == "script" && len(hidden) > 0 {
 				a := map[string]string{}
 				for _, x := range t.Attr {
 					a[x.Key] = x.Val
 				}
 				app = app || (a["src"] != "" && a["type"] == "module")
 			}
-			if tt == html.SelfClosingTagToken && vpnHiddenTag(t.Data) {
-				hidden = max(0, hidden-1)
-			}
+
 		case html.EndTagToken:
-			if vpnHiddenTag(z.Token().Data) {
-				hidden = max(0, hidden-1)
+			tag := z.Token().Data
+			for i := len(hidden) - 1; i >= 0; i-- {
+				if hidden[i] == tag {
+					hidden = append(hidden[:i], hidden[i+1:]...)
+					break
+				}
 			}
 		case html.TextToken:
-			if hidden == 0 && strings.IndexFunc(string(z.Text()), func(r rune) bool { return !vpnPythonSpace(r) && !unicode.IsControl(r) }) >= 0 {
+			if len(hidden) == 0 && strings.IndexFunc(string(z.Text()), func(r rune) bool { return !vpnPythonSpace(r) && !unicode.IsControl(r) }) >= 0 {
 				return true
 			}
 		}

@@ -79,3 +79,14 @@ func TestVPNClassifyParkingSuppliedAnnotationsIgnored(t *testing.T) {
 		}
 	}
 }
+
+func TestVPNContentfulUnmatchedHiddenEnd(t *testing.T) {
+	for _, tag := range []string{"script", "style", "noscript", "template"} {
+		for _, end := range []string{"</title>", "</head>"} {
+			body := "<html><" + tag + ">" + end + "hidden text</" + tag + "></html>"
+			if vpnContentful(body, "text/html") {
+				t.Errorf("hidden text exposed: %s", body)
+			}
+		}
+	}
+}

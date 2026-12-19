@@ -1633,3 +1633,17 @@ func TestExactTransitionReceiptLookupFailsClosed(t *testing.T) {
 		t.Fatalf("lookup failure not propagated: %v (injected=%v)", err, failed)
 	}
 }
+
+func TestReconcileReceiptsFailsClosedOnListError(t *testing.T) {
+	want := errors.New("ls-tree failed")
+	o := &journalOrchestrator{git: func(_ []string, _ []byte, _ int, args ...string) ([]byte, error) {
+		if len(args) == 0 || args[0] != "ls-tree" {
+			t.Fatalf("unexpected git call: %v", args)
+		}
+		return nil, want
+	}}
+	got, err := o.reconcileReceipts("base", nil)
+	if got != nil || !errors.Is(err, want) || !strings.Contains(err.Error(), "list promotion receipts") {
+		t.Fatalf("got %v, %v", got, err)
+	}
+}

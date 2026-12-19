@@ -6,6 +6,7 @@ from hashlib import sha256
 import json
 import os
 from pathlib import Path
+from discovery_graph import atomic_text
 import re
 
 import publish_weekly_review as writer
@@ -457,8 +458,8 @@ def main():
     if args.mode=="generate":
         result=load_dossier(args,dat_decoder=args.dat_decoder.resolve() if args.dat_decoder is not None else None)
         args.output.mkdir(parents=True,exist_ok=True)
-        (args.output/"maintenance.json").write_text(json.dumps(result,sort_keys=True,indent=2)+"\n")
-        (args.output/"maintenance.md").write_text(markdown(result))
+        atomic_text(args.output/"maintenance.json", json.dumps(result,sort_keys=True,indent=2)+"\n")
+        atomic_text(args.output/"maintenance.md", markdown(result))
     else:
         print(publish(args.report))
 
