@@ -13,6 +13,55 @@ spec.loader.exec_module(mod)
 
 
 class CorporateDiscoveryTests(unittest.TestCase):
+    def test_retired_registry_excludes_asn_intake_but_restored_does_not(self):
+        import json
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        import retired_domains
+        import research_exclusions
+
+        research_exclusions.canonical_exclusions.cache_clear()
+        self.addCleanup(research_exclusions.canonical_exclusions.cache_clear)
+        with tempfile.TemporaryDirectory() as root:
+            root = pathlib.Path(root)
+            registry_path = root / "data/retired-domains.json"
+            registry_path.parent.mkdir()
+            retired = "old-fixture.example.net"
+            restored = "back-fixture.example.net"
+            entries = {h: retired_domains.proposal(h, "full:" + h, "2026-01-01",
+                       "1" * 64, ["fixture"]) for h in (retired, restored)}
+            event = retired_domains.recovery_event(entries[restored], "2026-01-20", "2" * 64)
+            registry = retired_domains.restored(dict(schema_version=1, domains=entries), restored, event)
+            registry_path.write_text(json.dumps(registry), encoding="utf-8")
+            read_registry = retired_domains.read
+            with patch.object(research_exclusions, "reviewed_exclusions", return_value=frozenset()):
+                names = research_exclusions.canonical_exclusions(root)
+            self.assertTrue(research_exclusions.excluded_target(retired, names))
+            self.assertFalse(research_exclusions.excluded_target(restored, names))
+
+            candidates = [dict(domain=h, asn="AS400", ip="8.8.4.4", group="X", prefix="8.8.4.0/24")
+                          for h in (retired, restored, "held-fixture.example.net")]
+            args = SimpleNamespace(asn_discovery="fixture", asn_policy="policy", asn_prefixes="prefixes",
+                                   covered_dat="dat", asn_reviews=root / "reviews.tsv", ct_day=mod.date(2026, 1, 21))
+            args.asn_reviews.write_text("", encoding="utf-8")
+            def native_level0(command, operation, *, raw, **kwargs):
+                request = json.loads(raw)
+                self.assertEqual((command, operation), ("official-intake", "level0"))
+                return json.dumps({h: "excluded" if h in request["banned"] or h in request["weekly_holds"] else ""
+                                   for h in request["hosts"]}).encode()
+
+            with patch.object(retired_domains, "PATH", registry_path), \
+                 patch.object(retired_domains, "read", side_effect=lambda _path=None: read_registry(registry_path)), \
+                 patch("weekly_vpn_plan.reviewed_weekly_holds", return_value={"held-fixture.example.net"}), \
+                 patch("discovery_cursor_artifact.native", side_effect=native_level0), \
+                 patch.object(mod.subprocess, "run", return_value=SimpleNamespace(
+                     stdout=json.dumps(dict(candidates=candidates, cursor="AS400", dns=3)))):
+                graph = mod.DiscoveryGraph([("X", "seed.ru")], set())
+                rows = []
+                result = mod.append_asn_observations(rows, graph, {}, {}, args, {"RU": {}, "BLOCK": {}})
+            self.assertEqual(result["admitted"], 1)
+            self.assertEqual([row["domain"] for row in rows], [restored])
+
     def test_asn_sampler_bridge_keeps_exact_review_only_scope(self):
         import json
         from types import SimpleNamespace

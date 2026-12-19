@@ -38,9 +38,15 @@ def reviewed_exclusions(root=ROOT):
     return frozenset(result)
 
 
-@lru_cache(maxsize=1)
-def canonical_exclusions():
-    names = reviewed_exclusions()
+@lru_cache(maxsize=8)
+def canonical_exclusions(root=ROOT):
+    names = set(reviewed_exclusions(root))
+    registry = root / "data/retired-domains.json"
+    if registry.is_file():
+        from retired_domains import read
+        # Match maintenance_exclusions: active retired names exclude subdomains.
+        names.update(host for host, row in read(registry)["domains"].items()
+                     if row["status"] == "retired")
     return frozenset(names | {x.encode("idna").decode("ascii") for x in names})
 
 

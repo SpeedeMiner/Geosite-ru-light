@@ -5,6 +5,59 @@ import re
 
 ROOT=Path(__file__).resolve().parents[1]
 
+class MissingCoreInventoryTest(unittest.TestCase):
+    def test_main_keeps_corporate_san_without_core_inventory(self):
+        import contextlib
+        import csv
+        import io
+        import json
+        import os
+        import sys
+        import tempfile
+        from unittest.mock import patch
+        import augment_weekly_vpn_plan as plan
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            base = root / "base"
+            base.mkdir()
+            corporate = root / "corporate"
+            corporate.mkdir()
+            queue = corporate / "geosite_RU_discovery_review_queue.tsv"
+            fields = ["domain", "review_priority", "other_dat_categories", "signals", "seeds", "evidence",
+                      "matched_core_asns", "dns_checked", "review_decision", "auto_direct"]
+            with queue.open("w", newline="", encoding="utf-8") as stream:
+                writer = csv.DictWriter(stream, fieldnames=fields, delimiter="\t")
+                writer.writeheader()
+                writer.writerow(dict(domain="api.fixture.example.net", review_priority="PRIORITY_MANUAL_REVIEW",
+                    other_dat_categories="", signals="TLS_SAN", seeds="yandex.ru (Yandex)", evidence="TLS SAN",
+                    matched_core_asns="AS100", dns_checked="yes", review_decision="UNREVIEWED", auto_direct="NO"))
+            (base / "manifest.json").write_text(json.dumps(dict(source_run="1", source_sha="abc",
+                source_attempt="1", event="workflow_dispatch")), encoding="utf-8")
+            env = dict(GITHUB_RUN_ID="1", GITHUB_SHA="abc", GITHUB_RUN_ATTEMPT="1",
+                       GITHUB_EVENT_NAME="workflow_dispatch", GITHUB_OUTPUT=str(root / "output"))
+            def capture_augment(manifest, categories, reviews, excluded, state, new, **kwargs):
+                self.assertEqual(new["api.fixture.example.net"]["reasons"], ["corporate_san_or_seed"])
+                return dict(targets=[], research_queue=new)
+            output = io.StringIO()
+            with patch.dict(os.environ, env), patch.object(sys, "argv", ["plan", str(base), "dat", str(root / "out"),
+                    "--corporate", str(corporate)]), \
+                 patch.object(plan, "parse_dat", return_value={"RU": {}}), \
+                 patch.object(plan, "read_reviews", return_value={}, create=True), \
+                 patch.object(plan, "excluded_names", return_value=set()), \
+                 patch.object(plan, "manual_full", return_value=False), \
+                 patch.object(plan, "weekly_report", return_value=False), \
+                 patch.object(plan, "traffic_candidates", return_value={}), \
+                 patch.object(plan, "augment", side_effect=capture_augment), \
+                 patch("discovery_cursor_artifact.native", wraps=__import__("discovery_cursor_artifact").native) as native, \
+                 contextlib.redirect_stdout(output):
+                # Avoid writing a plan artifact while exercising the real native intake.
+                original = native._mock_wraps
+                native.side_effect = lambda command, *args, **kwargs: (
+                    b"" if command == "vpn-effective-plan" else original(command, *args, **kwargs))
+                plan.main()
+            self.assertIn("missing_CORE_inventory", output.getvalue())
+
 def measured(day, *, reasons=(), status='active', verdict='ALIVE_RU'):
     return dict(cycle_key=day,last_checked_at=day+'T10:00:00Z',last_asns=['1','2'],
                 last_run_id='123',last_status=verdict,quarantine_status=status,

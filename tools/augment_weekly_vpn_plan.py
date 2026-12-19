@@ -199,9 +199,12 @@ def main():
         inventory=core_inventory(a.corporate, go_binary=a.dat_decoder.resolve() if a.dat_decoder else None)
         if inventory is not None:
             proof, policy, _ = inventory
-            new=corporate_candidates(a.corporate/"geosite_RU_discovery_review_queue.tsv",
-                                     core_snapshot=proof, policy=policy,
-                                     go_binary=a.dat_decoder.resolve() if a.dat_decoder else None)
+        else:
+            policy=None
+            print("CORPORATE_INTAKE warning=missing_CORE_inventory core=false")
+        new=corporate_candidates(a.corporate/"geosite_RU_discovery_review_queue.tsv",
+                                 core_snapshot=proof, policy=policy,
+                                 go_binary=a.dat_decoder.resolve() if a.dat_decoder else None)
     if a.official is not None:
         from build_domain_research_queue import official_candidates, merge_provenance
         from fetch_official_endpoints import maintenance_exclusions
