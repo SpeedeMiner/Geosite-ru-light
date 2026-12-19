@@ -14,6 +14,15 @@ def job(name):
 
 
 class RecoveryWorkflowTests(unittest.TestCase):
+    def test_go_cache_restored_before_promotion_guard(self):
+        build = job("build")
+        setup = build.index("- name: Setup Go\n")
+        guard = build.index("- name: Refuse production run while promotion is unfinished\n")
+        compile_tool = build.index("- name: Compile shared GeoSite delta tool\n")
+        self.assertLess(setup, guard)
+        self.assertLess(guard, compile_tool)
+        self.assertIn("cache-dependency-path: go.sum", build[setup:guard])
+
     def test_recovery_exclusive_schedule_or_main_dispatch(self):
         recovery=job("recovery")
         build=job("build")

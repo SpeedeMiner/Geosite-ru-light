@@ -203,6 +203,13 @@ jobs:
           retention-days: 7
           if-no-files-found: error
 
+      # Restore the Go cache before the promotion guard can compile the tool.
+      - name: Setup Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+
       - name: Refuse production run while promotion is unfinished
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         env:
@@ -230,15 +237,6 @@ jobs:
         run: |
           if [[ "$AUTOPROMOTION_MODE" == apply ]]; then echo "AUTOPROMOTION configured=apply"; else echo "AUTOPROMOTION configured=dry-run"; fi
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then echo "AUTOPROMOTION effective=dry-run (PR has no write lane)"; fi
-
-      # ------------------------------------------------------------
-      # 3. Setup Go according to current domain-list-community
-      # ------------------------------------------------------------
-      - name: Setup Go
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
-        with:
-          go-version-file: go.mod
-          cache-dependency-path: go.sum
 
       - name: Compile shared GeoSite delta tool
         run: go build -mod=readonly -o /tmp/geosite-delta ./tools/geosite-delta

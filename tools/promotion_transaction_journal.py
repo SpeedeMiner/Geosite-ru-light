@@ -334,7 +334,7 @@ def persist_prepared(record, bundle, *, activate=False):
 def require_idle(get_ref=guard_remote_sha):
     """Fail closed on any active journal, including a malformed one.
 
-    The early workflow guard intentionally runs before Go setup.
+    The workflow guard checks the active pointer before production work.
     """
     require(get_ref(ACTIVE) is None,
             "unfinished promotion transaction; production writes blocked")
@@ -746,7 +746,7 @@ def recover_scheduled():
     root=Path(__file__).resolve().parent.parent
     require(Path.cwd()==root and git("rev-parse","HEAD")==base and guard_remote_sha(MAIN)==base,
             "scheduled recovery requires exact current main checkout")
-    # Idle schedules keep the lightweight guard before any Go compilation.
+    # Idle schedules check the active pointer before starting recovery.
     if guard_remote_sha(ACTIVE) is None:
         require_idle()
         require(guard_remote_sha(MAIN)==base,"main changed before idle confirmation")
@@ -775,7 +775,7 @@ def recover_scheduled():
 if __name__ == "__main__":
     import sys
     if len(sys.argv) >= 2 and sys.argv[1] == "guard" and len(sys.argv) == 2:
-        # Keep the early workflow guard lightweight before Go setup.
+        # Check the active pointer before production work.
         require_idle()
         print("Promotion journal: no active transaction")
     else:

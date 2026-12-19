@@ -2,6 +2,25 @@
 
 ## Current state / resume from
 
+- 2026-12-19 UTC, Go cache and VPN namespace run identity, F-ID unassigned, R2. Base `81ef37a193af4e0b3e6844cc1b5c04d17d5d35ad`. Source candidate contains cache restoration before the promotion guard and positive 1–18 digit run IDs. Exact source HEAD and CI are recorded in the PR.
+- [Run 987](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/50496854863) had six failed VPN measurement shards, collector failed, quarantine and auto-promotion skipped. Build and corporate audit succeeded; cache extraction reported existing module files. Publish and post-publish jobs succeeded. No new publication initiated by this fix.
+- Focused static tests and Bash syntax passed locally. Bash smoke checks with stubs passed for the 11-digit ID and invalid boundaries. Full Windows unittest failed because the root-only Linux harness cannot use its shell stubs on Windows. Verify on Linux CI and inspect a subsequent live cache restore and VPN run. IPv4/IPv6 coverage and policy unchanged.
+
+## 2026-12-19 UTC — Main reconciliation / R2
+
+| PR | Source HEAD | Merge SHA | Push Build |
+|---|---|---|---|
+| [#149](https://github.com/SpeedeMiner/Geosite-ru-light/pull/149) | `3e64a8a6ee21da01a8b583407daac57b98c0a601` | `9daadc7ec91aaecb842cce644288683404214e3c` | [SUCCESS](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/50484102268) |
+| [#150](https://github.com/SpeedeMiner/Geosite-ru-light/pull/150) | `fc1e75505a9828c02856b3f6e1d569b3f9a05a7e` | `8b361e3d13b924ead02f160e5bc7b54eeee83aac` | [SUCCESS](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/50486049953) |
+| [#151](https://github.com/SpeedeMiner/Geosite-ru-light/pull/151) | `f1540ba0a595772520340b12dc969873ad11a7d5` | `2f8411518d8896d9ca78df46c58ca596b1b4ce70` | [SUCCESS](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/50488872241) |
+| [#152](https://github.com/SpeedeMiner/Geosite-ru-light/pull/152) | `48bd7b2c0196cbc765ceaeeafaa92e846c57c5c2` | `2d1b1cd74c26e35605013ecc148915b8dc63a65d` | [SUCCESS](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/50492007426) |
+| [#153](https://github.com/SpeedeMiner/Geosite-ru-light/pull/153) | `78e24c43f2e54d5a0a93bf497ebfcee1c0a19329` | `4f50f11bf8bdcc10c0ded5ae7c58912cba1f0952` | [SUCCESS](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/50494620957) |
+| [#154](https://github.com/SpeedeMiner/Geosite-ru-light/pull/154) | `71b62b49c8e3e10ac472ae3563535dcc73366a61` | `81ef37a193af4e0b3e6844cc1b5c04d17d5d35ad` | [SUCCESS](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/50496272555) |
+
+- Merges and push Build confirmed via GitHub API. Publication and coverage gains for these merges were not independently verified. S08.2 and S10 remain open.
+
+## Previous state / resume from
+
 - Main `c645220b7a5bf9b79de592561cb4e95693e501a0`. [PR #148](https://github.com/SpeedeMiner/Geosite-ru-light/pull/148) merged. S10.12 source `44f76509ce67280824a74e46f13b4087519925ea` passed 5/5 PR workflows. Main Build passed.
 - [PR #149](https://github.com/SpeedeMiner/Geosite-ru-light/pull/149) contains the seven Go fixes. Corrected the integration test expectations after the first Build failed. Verify CI on the updated head before integration. S08.2 remains open for its main-only trusted cursor gate.
 
