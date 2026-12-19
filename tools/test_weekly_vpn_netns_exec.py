@@ -88,6 +88,7 @@ if [[ "$1" == "-n" ]]; then printf '0\n'; fi
         self.assertFalse((self.config_root / namespace).exists())
         logged = self.log.read_text(encoding="utf-8")
         self.assertIn(f"ip netns del {namespace}", logged)
+        self.assertLess(logged.index("ip link del "), logged.index(f"ip netns del {namespace}"))
         self.assertIn("sysctl -w net.ipv4.ip_forward=0", logged)
         self.assertIn("iptables -D FORWARD", logged)
         self.assertIn("iptables -t nat -D POSTROUTING", logged)

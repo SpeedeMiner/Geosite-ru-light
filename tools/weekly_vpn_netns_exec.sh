@@ -62,12 +62,14 @@ cleanup() {
       wait "$child" 2>/dev/null || true
       child=""
     fi
-    if ip netns del "$ns" 2>/dev/null; then ns_created=0; else failed=1; fi
   fi
   if [[ "$masquerade" == 1 ]]; then iptables -t nat -D POSTROUTING -s "$subnet" -o "$egress" -j MASQUERADE || failed=1; fi
   if [[ "$forward_out" == 1 ]]; then iptables -D FORWARD -i "$host_if" -o "$egress" -s "$subnet" -j ACCEPT || failed=1; fi
   if [[ "$forward_return" == 1 ]]; then iptables -D FORWARD -i "$egress" -o "$host_if" -d "$subnet" -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT || failed=1; fi
   if [[ "$veth_created" == 1 ]]; then ip link del "$host_if" || failed=1; fi
+  if [[ "$ns_created" == 1 ]]; then
+    if ip netns del "$ns" 2>/dev/null; then ns_created=0; else failed=1; fi
+  fi
   if [[ "$forward_changed" == 1 ]]; then sysctl -w "net.ipv4.ip_forward=$old_forward" >/dev/null || failed=1; fi
   if [[ "$config_created" == 1 ]]; then rm -f -- "$config/resolv.conf" || failed=1; rmdir -- "$config" || failed=1; fi
   echo "[vpn-netns] cleanup_completed namespace=$ns host_output_policy_untouched=true route_scope=namespace cleanup_failed=$failed"

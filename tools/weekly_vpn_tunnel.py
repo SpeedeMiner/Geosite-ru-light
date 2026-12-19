@@ -2,6 +2,7 @@
 import json
 import re
 import subprocess
+import sys
 import tempfile
 import time
 from pathlib import Path
@@ -10,8 +11,14 @@ from locked_geosite_inputs import locked_cli
 
 
 def command(*args):
-    return subprocess.run([locked_cli()[1], "vpn-tunnel", *map(str, args)],
-                          capture_output=True, check=True)
+    try:
+        return subprocess.run([locked_cli()[1], "vpn-tunnel", *map(str, args)],
+                              capture_output=True, check=True)
+    except subprocess.CalledProcessError as exc:
+        detail = (exc.stderr or b"").decode("utf-8", errors="replace")
+        detail = " ".join("".join(c for c in detail if c.isprintable() or c.isspace()).split())[:400]
+        print(f"[vpn-tunnel] {args[0]} failed: {detail or 'no diagnostic'}", file=sys.stderr, flush=True)
+        raise
 
 
 class FirewallGuard:

@@ -1438,6 +1438,15 @@ jobs:
             bash tools/weekly_vpn_netns_exec.sh -- timeout --signal=TERM --kill-after=6s 8m \
               "$RUNNER_TEMP/vpn-venv/bin/python" -B tools/weekly_vpn_utls.py "$AUDIT/vpnobratno_get.py" "$plan" .vpn-pilot/inventory.tsv \
                 "$upstream" .vpn-pilot/reports/main --exits 2 --attempts 6 --connect-timeout 16
+      - name: Return VPN report ownership to the runner
+        if: always()
+        run: |
+          set -euo pipefail
+          for path in .vpn-pilot/reports .vpn-pilot/metrics; do
+            if [[ -e "$path" && ! -L "$path" ]]; then
+              sudo chown -R --no-dereference "$(id -u):$(id -g)" -- "$path"
+            fi
+          done
       - name: Preserve VPN observations and exit evidence
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0

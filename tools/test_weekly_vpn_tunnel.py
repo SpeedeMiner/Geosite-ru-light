@@ -1,5 +1,7 @@
 import subprocess
 import unittest
+from contextlib import redirect_stderr
+from io import StringIO
 from pathlib import Path
 from unittest.mock import Mock, patch
 
@@ -7,6 +9,15 @@ import weekly_vpn_tunnel as tunnel
 
 
 class TunnelTests(unittest.TestCase):
+    def test_native_firewall_failure_reports_diagnostic(self):
+        failure = subprocess.CalledProcessError(1, ["native"], stderr=b"ERROR: cannot snapshot\n")
+        output = StringIO()
+        with patch.object(tunnel, "locked_cli", return_value=(None, Path("native"))), \
+             patch.object(tunnel.subprocess, "run", side_effect=failure), redirect_stderr(output):
+            with self.assertRaises(subprocess.CalledProcessError):
+                tunnel.command("firewall-enter", "snapshot")
+        self.assertIn("firewall-enter failed: ERROR: cannot snapshot", output.getvalue())
+
     def test_process_hook_requires_exact_pinned_shape(self):
         source = ('subprocess.Popen(\n ["openvpn", "--config", str(config_path), "--verb", "3"],'
                   '\n stdout=log_stream, stderr=subprocess.STDOUT,\n)')
