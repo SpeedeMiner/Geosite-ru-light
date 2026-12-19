@@ -13,11 +13,11 @@ done
 
 run_id=$(printenv GITHUB_RUN_ID 2>/dev/null || true)
 attempt=$(printenv GITHUB_RUN_ATTEMPT 2>/dev/null || true)
-[[ "$run_id" =~ ^[0-9]{1,10}$ && "$attempt" =~ ^[0-9]{1,4}$ ]] || {
+[[ "$run_id" =~ ^[1-9][0-9]{0,17}$ && "$attempt" =~ ^[0-9]{1,4}$ ]] || {
   echo "[vpn-netns] invalid_run_identity" >&2; exit 2;
 }
 run_num=$((10#$run_id)); attempt_num=$((10#$attempt))
-(( run_num > 0 && run_num <= 2147483647 && attempt_num > 0 && attempt_num <= 1000 )) || {
+(( attempt_num > 0 && attempt_num <= 1000 )) || {
   echo "[vpn-netns] invalid_run_identity" >&2; exit 2;
 }
 suffix=$((run_num % 10000)); octet=$((suffix % 200 + 20))

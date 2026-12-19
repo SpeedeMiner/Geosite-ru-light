@@ -81,12 +81,13 @@ if [[ "$1" == "-n" ]]; then printf '0\n'; fi
             env=env, capture_output=True, text=True, timeout=10,
         )
 
-    def _assert_cleanup(self, result: subprocess.CompletedProcess, expected="cleanup_failed=0"):
-        self.assertIn("cleanup_started namespace=geoip-vpn-123456-2", result.stdout)
+    def _assert_cleanup(self, result: subprocess.CompletedProcess, expected="cleanup_failed=0",
+                        namespace="geoip-vpn-123456-2"):
+        self.assertIn(f"cleanup_started namespace={namespace}", result.stdout)
         self.assertIn(expected, result.stdout)
-        self.assertFalse((self.config_root / "geoip-vpn-123456-2").exists())
+        self.assertFalse((self.config_root / namespace).exists())
         logged = self.log.read_text(encoding="utf-8")
-        self.assertIn("ip netns del geoip-vpn-123456-2", logged)
+        self.assertIn(f"ip netns del {namespace}", logged)
         self.assertIn("sysctl -w net.ipv4.ip_forward=0", logged)
         self.assertIn("iptables -D FORWARD", logged)
         self.assertIn("iptables -t nat -D POSTROUTING", logged)
@@ -96,6 +97,12 @@ if [[ "$1" == "-n" ]]; then printf '0\n'; fi
         self.assertEqual(result.returncode, 0, result.stderr)
         self._assert_cleanup(result)
         self.assertIn("host_output_policy_untouched=true", result.stdout)
+
+    def test_large_run_id_completes_and_cleans_up(self):
+        result = self._run("true", extra_env={"GITHUB_RUN_ID": "50496854863"})
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("setup_completed namespace=geoip-vpn-50496854863-2", result.stdout)
+        self._assert_cleanup(result, namespace="geoip-vpn-50496854863-2")
 
     def test_child_failure_is_preserved_after_cleanup(self):
         result = self._run("bash", "-c", "exit 7")
@@ -120,10 +127,13 @@ if [[ "$1" == "-n" ]]; then printf '0\n'; fi
         self.assertNotIn("sysctl -w net.ipv4.ip_forward=0", logged)
 
     def test_invalid_run_identity_fails_before_any_mutation(self):
-        result = self._run("true", extra_env={"GITHUB_RUN_ID": "../bad"})
-        self.assertEqual(result.returncode, 2)
-        self.assertIn("invalid_run_identity", result.stderr)
-        self.assertFalse(self.log.exists())
+        for run_id in ("../bad", "0", "0123", "", "9999999999999999999"):
+            with self.subTest(run_id=run_id):
+                result = self._run("true", extra_env={"GITHUB_RUN_ID": run_id})
+                self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+                self.assertIn("[vpn-netns] invalid_run_identity", result.stderr)
+                self.assertFalse(self.log.exists())
+                self.assertFalse(self.config_root.exists())
 
     def test_term_escalates_to_kill_when_child_ignores_term(self):
         process = subprocess.Popen(
