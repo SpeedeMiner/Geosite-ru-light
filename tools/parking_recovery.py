@@ -75,12 +75,10 @@ def validate_state(state):
         if a["recovery_event"]!=dict(event,recovery_id=sha256(canonical(event)).hexdigest()):
             raise ValueError("applied recovery event mismatch")
 
-def record(state,registry,report,r,*,seeds,traffic):
+def recovery_request(state,registry,report,r,*,seeds,traffic):
     # The caller supplies the validated registry and independently classified
     # public addresses. Native code checks binding, due date and proof.
     from domain_verification_state import _receipt_ips,utc_time
-    from discovery_cursor_artifact import native
-    import json
     h=r["host"]
     entry=registry["domains"].get(h,{})
     old=state["domains"].get(h,{})
@@ -100,8 +98,9 @@ def record(state,registry,report,r,*,seeds,traffic):
         request["row"]["last_checked_at"]=utc_time(r["last_checked_at"]).isoformat()
     except (KeyError,TypeError,ValueError,AttributeError):
         pass  # The native due check rejects invalid timestamps when needed.
-    patch=json.loads(native("vpn-effective-plan","state-recovery-record",
-                            raw=json.dumps(request,allow_nan=False).encode()))
+    return request
+
+def apply_recovery(state,h,entry,patch):
     if patch is None:
         return False
     fields={"operation_id","status","last_cycle","last_run_id","next_check_on","receipts"}
@@ -109,6 +108,15 @@ def record(state,registry,report,r,*,seeds,traffic):
         raise ValueError("invalid native recovery patch")
     state.setdefault("recovery_observations",{})[h]=patch
     return True
+
+def record(state,registry,report,r,*,seeds,traffic):
+    import json
+    from discovery_cursor_artifact import native
+    h=r["host"]
+    request=recovery_request(state,registry,report,r,seeds=seeds,traffic=traffic)
+    patch=json.loads(native("vpn-effective-plan","state-recovery-record",
+                            raw=json.dumps(request,allow_nan=False).encode()))
+    return apply_recovery(state,h,request["entry"],patch)
 
 def shadow_plan(registry,state,categories,reviews,banned,cycle,*,seeds,traffic):
     validate_registry(registry)

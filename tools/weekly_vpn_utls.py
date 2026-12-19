@@ -9,11 +9,48 @@ from threading import Lock
 from pipeline_telemetry import combine
 import sys
 from ipaddress import ip_address
-from weekly_vpn_classify import classify_many
 from weekly_vpn_exit_receipt import capture as check, make_receipt, write_receipt
 from weekly_vpn_admission import install_admission_gate, ExitAdmission
 from weekly_vpn_plan import valid_host, compacted, BATCH_SIZE
 from weekly_vpn_jsonl import lines as jsonl_lines, encode as jsonl_encode
+
+def observation_records(rows, observations, *, binding, identity, asn, address, sources, receipt):
+    """Classify and assemble bounded producer envelopes using the native registry."""
+    from discovery_cursor_artifact import native
+    from parking_fingerprints import REGISTRY_PATH
+    records=[]
+    answered=0
+    batch=[]
+    size=0
+    def flush():
+        nonlocal batch,size,answered
+        if not batch:
+            return
+        request=dict(targets=[{k:r[k] for k in ("host","url","rule","type")} for r in batch],
+                     observations=[observations[r["host"]] for r in batch],
+                     binding=binding,identity=identity,asn=asn,address=address,sources=sources,receipt=receipt)
+        raw=json.dumps(request,allow_nan=False).encode()
+        result=json.loads(native("vpn-evidence","observation-records",REGISTRY_PATH,raw=raw))
+        produced=result.get("records") if isinstance(result,dict) else None
+        count=result.get("answered") if isinstance(result,dict) else None
+        if (not isinstance(produced,list) or len(produced)!=len(batch) or type(count) is not int
+                or not 0<=count<=len(batch)
+                or any(not isinstance(record,dict) or record.get("host")!=row["host"]
+                       for record,row in zip(produced,batch))):
+            raise ValueError("invalid native VPN observation records")
+        records.extend(produced)
+        answered+=count
+        batch=[]
+        size=0
+    for row in rows:
+        length=len(json.dumps(observations[row["host"]],allow_nan=False).encode())
+        # Reserve space for target and identity metadata within the native limit.
+        if batch and (size+length>15*1024*1024 or len(batch)==128):
+            flush()
+        batch.append(row)
+        size+=length
+    flush()
+    return records,answered
 
 def measure(rows, binary, prefixes, tun):
     names = [row["host"] for row in rows]
@@ -155,25 +192,11 @@ def main():
             receipt = make_receipt(provenance, identity, asn, str(address),
                                    exit_info["verified_by_sources"], pre, post)
             receipt_sha = write_receipt(observations_path.parent, receipt)
-            classifications=classify_many([observations[row["host"]] for row in rows])
-            answered=0
+            records,answered=observation_records(rows,observations,binding=provenance,
+                identity={k:identity[k] for k in ("source_run","source_sha","source_attempt")},
+                asn=asn,address=str(address),sources=exit_info["verified_by_sources"],receipt=receipt_sha)
             with observations_path.open("a",encoding="utf-8") as stream:
-                for row,classification in zip(rows,classifications,strict=True):
-                    obs=observations[row["host"]]
-                    verdict,reason=classification["verdict"],classification["reason"]
-                    hop=obs["hops"][-1] if obs.get("hops") else {}
-                    status=hop.get("http")
-                    tls=0 if hop.get("tls_verified") is True else None
-                    ok=bool(status and tls==0)
-                    answered+=ok
-                    record=dict(host=row["host"],url=row["url"],rule=row["rule"],type=row["type"],
-                        vpn_country="RU",vpn_asn=asn,vpn_exit_ip=str(address),asn_conflict=False,
-                        verified_by_sources=exit_info["verified_by_sources"],engine="utls-chrome",
-                        state="available" if verdict=="ALIVE_RU" else verdict,http=status,tls_verify_result=tls,
-                        curl_exit=0 if ok else -1,observed_at=obs["observed_at"],http_method="GET",
-                        verdict=verdict,reason=reason,reason_code=classification["reason_code"],tls_trust_store=hop.get("tls_trust_store"),evidence=obs,exit_receipt_sha256=receipt_sha,source_run=os.environ.get("GITHUB_RUN_ID"),
-                        source_sha=os.environ.get("GITHUB_SHA"),source_attempt=os.environ.get("GITHUB_RUN_ATTEMPT"))
-                    record.update(provenance)
+                for record in records:
                     stream.write(jsonl_encode(record))
             print("UTLS_BATCH",json.dumps({"requested":len(rows),"completed":len(observations),"http":answered,"asn":asn}),flush=True)
             return {"SOURCE":"vpn_gate","OBSERVED_AT":transport.utc_now(),"TARGET_ID":target["id"],

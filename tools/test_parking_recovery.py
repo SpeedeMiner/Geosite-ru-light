@@ -56,3 +56,25 @@ class RecoveryTest(unittest.TestCase):
         s,reg,h=self.fixture()
         self.observe(s,reg,h,"2027-01-02",10,override="INFRA_EXPECTED")
         self.assertEqual(s["recovery_observations"][h]["status"],"retired_waiting")
+
+    def test_state_update_matches_registry_record(self):
+        from domain_verification_state import update
+        s,reg,h=self.fixture()
+        expected=deepcopy(s)
+        self.observe(expected,reg,h,"2027-01-02",10)
+        asns={str(n):dict(verdict="ALIVE_RU",dns=True,tls=True,ip="1.1.1.1",
+              exit_ip=ip,sha256="b"*64,final_host=h,http=200,error=None,tls_trust_store="system")
+              for n,ip in [(123,"8.8.8.8"),(456,"9.9.9.9")]}
+        row=dict(host=h,cohort="retired_recovery",rule_type="full",published_rule=False,
+                 utls_complete=True,retirement_operation_id=reg["domains"][h]["operation_id"],
+                 last_checked_at="2027-01-02T01:00:00+00:00",verdict="ALIVE_RU",
+                 asn_verdicts={a:"ALIVE_RU" for a in asns},cycle_evidence=asns,
+                 direct_reasons=["direct_traffic_candidate"])
+        report=dict(schema_version=2,event="schedule",cycle_key="2027-01-02",evidence_contract=2,
+                    source_sha="c"*40,plan_sha256="d"*64,source_run="10",errors=[],skipped=[],
+                    targets=1,utls_complete=1,rows=[row])
+        updated,changed=update(s,report,lambda _:None,retirement_registry=reg,seeds=set(),
+                               traffic={h:"documented current DIRECT"})
+        self.assertEqual(changed,[h])
+        self.assertEqual(updated["recovery_observations"],expected["recovery_observations"])
+        self.assertNotIn("recovery_observations",s)

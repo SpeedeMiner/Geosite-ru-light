@@ -1,11 +1,7 @@
 package main
 
 import (
-	"bytes"
-	"encoding/json"
 	"fmt"
-	"io"
-	"os"
 	"reflect"
 	"time"
 )
@@ -62,19 +58,4 @@ func vpnMonitorArchive(r vpnMonitorArchiveRequest) (string, error) {
 		return "", fmt.Errorf("duplicate archived %s", action)
 	}
 	return action, nil
-}
-
-func vpnMonitorArchiveCommand(raw []byte) error {
-	var request vpnMonitorArchiveRequest
-	d := json.NewDecoder(bytes.NewReader(raw))
-	d.UseNumber()
-	d.DisallowUnknownFields()
-	if err := d.Decode(&request); err != nil || d.Decode(new(any)) != io.EOF {
-		return fmt.Errorf("invalid monitor archive request")
-	}
-	action, err := vpnMonitorArchive(request)
-	if err != nil {
-		return err
-	}
-	return json.NewEncoder(os.Stdout).Encode(action)
 }

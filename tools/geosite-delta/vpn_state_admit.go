@@ -1,11 +1,8 @@
 package main
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
-	"io"
-	"os"
 	"sort"
 	"strings"
 	"time"
@@ -161,19 +158,4 @@ func vpnStateAdmit(r vpnStateAdmitRequest) ([]vpnStateAdmitted, error) {
 		out = append(out, a)
 	}
 	return out, nil
-}
-
-func vpnStateAdmitCommand(raw []byte) error {
-	var request vpnStateAdmitRequest
-	d := json.NewDecoder(bytes.NewReader(raw))
-	d.UseNumber()
-	d.DisallowUnknownFields()
-	if d.Decode(&request) != nil || d.Decode(new(any)) != io.EOF {
-		return fmt.Errorf("invalid VPN State admission request")
-	}
-	result, err := vpnStateAdmit(request)
-	if err != nil {
-		return err
-	}
-	return json.NewEncoder(os.Stdout).Encode(result)
 }

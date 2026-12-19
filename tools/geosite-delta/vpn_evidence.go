@@ -504,6 +504,11 @@ func vpnEvidenceCommand(args []string) error {
 		return fmt.Errorf("usage: vpn-evidence plan DIR [--current] | envelopes | omitted")
 	}
 	switch args[0] {
+	case "observation-records":
+		if len(args) != 2 {
+			return fmt.Errorf("usage: vpn-evidence observation-records REGISTRY")
+		}
+		return vpnObservationRecordsCommand(args[1])
 	case "collect":
 		if len(args) != 2 {
 			return fmt.Errorf("usage: vpn-evidence collect REGISTRY")

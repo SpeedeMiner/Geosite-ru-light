@@ -6,21 +6,54 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"sort"
 )
 
 // Observe applies the ordinary part of an admitted State transition. Registry
 // recovery and terminal archive operations remain separate authority checks.
 type vpnObserveRequest struct {
-	Report     vpnAdmissionRow   `json:"report"`
-	Row        vpnAdmissionRow   `json:"row"`
-	Admission  vpnStateAdmitted  `json:"admission"`
-	Prior      vpnAdmissionRow   `json:"prior"`
-	Checked    string            `json:"checked"`
-	History    vpnHistoryRequest `json:"history"`
-	PublicIPs  []string          `json:"public_ips"`
-	ParkingIPs []string          `json:"parking_ips"`
-	Seeds      any               `json:"seeds"`
-	Traffic    any               `json:"traffic"`
+	Report        vpnAdmissionRow   `json:"report"`
+	Row           vpnAdmissionRow   `json:"row"`
+	Admission     vpnStateAdmitted  `json:"admission"`
+	Prior         vpnAdmissionRow   `json:"prior"`
+	Checked       string            `json:"checked"`
+	History       vpnHistoryRequest `json:"history"`
+	PublicAllowed []string          `json:"public_allowed"`
+	Seeds         any               `json:"seeds"`
+	Traffic       any               `json:"traffic"`
+}
+
+// Restrict independently classified public addresses to the credited window.
+func vpnObservationIPs(history any, proof vpnAdmissionRow, continuous bool, limit int, allowed []string) []string {
+	cycles := []any{}
+	if continuous {
+		cycles = append(cycles, vpnAdmissionList(history)...)
+	}
+	cycles = append(cycles, map[string]any{"asns": proof})
+	if len(cycles) > limit {
+		cycles = cycles[len(cycles)-limit:]
+	}
+	public := map[string]bool{}
+	for _, ip := range allowed {
+		public[ip] = true
+	}
+	found := map[string]bool{}
+	for _, cycle := range cycles {
+		for _, value := range journalObject(journalObject(cycle)["asns"]) {
+			for _, key := range []string{"exit_ip", "ip"} {
+				ip := journalString(journalObject(value)[key])
+				if public[ip] {
+					found[ip] = true
+				}
+			}
+		}
+	}
+	result := make([]string, 0, len(found))
+	for ip := range found {
+		result = append(result, ip)
+	}
+	sort.Strings(result)
+	return result
 }
 
 func vpnObserveBaseline(row vpnAdmissionRow) vpnAdmissionRow {
@@ -61,6 +94,8 @@ func vpnObserve(r vpnObserveRequest, registry *parkingRegistry) (vpnAdmissionRow
 	if proof == nil {
 		proof = vpnAdmissionRow{}
 	}
+	publicIPs := vpnObservationIPs(previous["success_receipts"], proof, a.Credit.Continuous, 2, r.PublicAllowed)
+	parkingIPs := vpnObservationIPs(previous["parking_receipts"], proof, a.Credit.Continuous, 3, r.PublicAllowed)
 	cycle := vpnAdmissionRow{"run_id": vpnAdmissionText(report["source_run"]), "source_sha": report["source_sha"],
 		"verdict": a.Credit.Verdict, "asns": proof, "reasons": obs["direct_reasons"],
 		"early_rehearsal": a.Credit.Early, "research": obs["research"], "core_snapshot": obs["core_snapshot"]}
@@ -104,15 +139,15 @@ func vpnObserve(r vpnObserveRequest, registry *parkingRegistry) (vpnAdmissionRow
 		Daily: daily, Published: a.Published, ExplicitPublished: obs["published_rule"] == true,
 		ManualReview: a.Source == "unknown_rotation" && len(values) == 1 && (values["PARKED"] || values["HTTP_ONLY"]) && !vpnAdmissionTrue(obs["contradictory"]),
 		Previous:     previous, Prior: r.Prior, Credit: a.Credit, Cycle: cycle, Prohibited: prohibited,
-		History: r.History, Backoff: backoff, Proof: proofProjection, PublicIPs: r.PublicIPs, Seeds: r.Seeds, Traffic: r.Traffic}
+		History: r.History, Backoff: backoff, Proof: proofProjection, PublicIPs: publicIPs, Seeds: r.Seeds, Traffic: r.Traffic}
 	row, err := vpnAssemble(q)
 	if err != nil {
 		return nil, err
 	}
 	eligible := daily && report["event"] == "schedule" && a.Published && !a.Credit.Early && len(values) == 1 && (values["PARKED"] || values["UNKNOWN"]) && !vpnAdmissionTrue(obs["contradictory"]) && vpnAdmissionText(report["evidence_contract"]) == "2" && vpnStateSHA.MatchString(vpnAdmissionString(report["plan_sha256"]))
 	if eligible {
-		ips := make([]any, len(r.ParkingIPs))
-		for i, ip := range r.ParkingIPs {
+		ips := make([]any, len(parkingIPs))
+		for i, ip := range parkingIPs {
 			ips[i] = ip
 		}
 		proof := func(cycles []any) bool {

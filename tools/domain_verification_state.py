@@ -13,8 +13,9 @@ from parking_fingerprints import REGISTRY_PATH
 from weekly_vpn_evidence_contract import VERSION as EVIDENCE_VERSION, omitted_targets
 from weekly_vpn_scheduler import (first_observation, history_request, history_batch,
                                   validate_logical_state)
-from parking_recovery import COHORT as RECOVERY_COHORT, validate_state as validate_recovery, record as record_recovery
-from parking_monitor import COHORT as MONITOR_COHORT,archive_monitor_generation
+from parking_recovery import (COHORT as RECOVERY_COHORT, validate_state as validate_recovery,
+                              recovery_request, apply_recovery)
+from parking_monitor import COHORT as MONITOR_COHORT,monitor_archive_request,apply_monitor_archive
 
 SOURCE={"weekly_unknown":"unknown_rotation","weekly_delta":"external_candidate",
         "weekly_hold":"external_candidate","corporate_audit":"corporate_audit",MONITOR_COHORT:MONITOR_COHORT}
@@ -162,17 +163,6 @@ def utc_time(value):
         raise ValueError("timezone required")
     return dt.astimezone(timezone.utc)
 
-def baseline(row):
-    # Do not award daily credit from old weekly receipts; retain them as
-    # historical data. Snapshot only one previous credited cycle.
-    if not row or not row.get("cycle_key"):
-        return {}
-    keys=("cycle_key","last_checked_at","source","rule_type","consecutive_success_cycles",
-          "consecutive_failure_cycles","success_receipts","failure_receipts",
-          "published_rule","prohibited_receipts","consecutive_prohibited_cycles","parking_receipts",
-          "last_status","vpn_failure_kind","vpn_stability","next_check_after","vpn_suspended")
-    return {k:row[k] for k in keys if k in row}
-
 REGISTRATION_DOMAIN_TIMEOUT = 45
 REGISTRATION_BUDGET = 360
 
@@ -228,23 +218,39 @@ def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,cloc
             result["previous_daily_cycle"]=credit_projection(row["previous_daily_cycle"])
         return result
     report_keys=("schema_version","event","full_weekly_run","errors","skipped","targets",
-                 "utls_complete","source_run","cycle_key","week_key","evidence_contract","plan_sha256")
+                 "utls_complete","source_run","source_sha","cycle_key","week_key","evidence_contract","plan_sha256")
     row_keys=("host","cohort","rule_type","asn_verdicts","utls_complete","last_checked_at",
               "published_rule","contradictory")
     admission=dict(report={k:report[k] for k in report_keys if k in report},
                    rows=[{k:r[k] for k in row_keys if k in r} for r in rows],
                    missing=missing,has_daily=daily,
                    prior={r["host"]:credit_projection(out["domains"].get(r["host"])) for r in rows})
-    admitted=json.loads(native("vpn-effective-plan","state-admit",
-                               raw=json.dumps(admission,allow_nan=False).encode()))
-    if (not isinstance(admitted,list) or len(admitted)!=len(rows)
-            or any(not isinstance(a,dict) or a.get("action") not in
-                   ("observe","archive_observe","skip","recover") for a in admitted)):
+    admission["report"]["source_run"]=str(report["source_run"])
+    recovery={}
+    archive={}
+    for r,projected in zip(rows,admission["rows"]):
+        host=r["host"]
+        if r.get("cohort")==RECOVERY_COHORT:
+            request=recovery_request(out,retirement_registry,report,r,seeds=seeds,traffic=traffic)
+            recovery[host]=request
+            # Recovery uses the same admitted row and normalized timestamp.
+            projected.update(request["row"])
+        elif (r.get("cohort")==MONITOR_COHORT
+              and out["domains"].get(host,{}).get("quarantine_status") in ("excluded","promoted")
+              and "VPN_EXIT_DEGRADED" not in (r.get("asn_verdicts") or {}).values()):
+            archive[host]=monitor_archive_request(out,host,retirement_registry,week.isoformat())
+    transitions=json.loads(native("vpn-effective-plan","state-transitions",
+        raw=json.dumps(dict(admission=admission,recovery=recovery,archive=archive),allow_nan=False).encode()))
+    if (not isinstance(transitions,list) or len(transitions)!=len(rows)
+            or any(not isinstance(t,dict) or not isinstance(t.get("admission"),dict)
+                   or t["admission"].get("action") not in ("observe","archive_observe","skip","recover")
+                   for t in transitions)):
         raise ValueError("invalid VPN State admission result")
-    for r,admission in zip(rows,admitted):
+    for r,transition in zip(rows,transitions):
+        admission=transition["admission"]
         host=r["host"]
         if admission["action"]=="recover":
-            if record_recovery(out,retirement_registry,report,r,seeds=seeds,traffic=traffic):
+            if apply_recovery(out,host,recovery[host]["entry"],transition["recovery"]):
                 pending.pop(host,None)
                 changed.append(host)
             continue
@@ -255,25 +261,25 @@ def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,cloc
         origin=prior
         source=admission["source"]
         if admission["action"]=="archive_observe":
-            if not archive_monitor_generation(out,host,retirement_registry,week.isoformat()):
+            if not apply_monitor_archive(out,host,transition["archive"]):
                 raise ValueError("monitor cannot reopen incomplete terminal generation")
             prior=None
         research=(report.get("research_queue",{}).get(host) or state.get("research_queue",{}).get(host) or r.get("research"))
         history=history_request(origin,research=research,checked_at=checked.isoformat(),source=source,
             pending=(state.get("scheduler_first_observation",{}).get(host),out.get("scheduler_first_observation",{}).get(host)))
-        previous=baseline(prior) if daily else prior
-        if daily and admission["credit"]["same_day"]:
-            previous=(prior or {}).get("previous_daily_cycle",{})
         proof=r.get("cycle_evidence") or {}
-        success_history=(previous or {}).get("success_receipts",[]) if admission["credit"]["continuous"] else []
-        public_ips=sorted(_receipt_ips((success_history+[{"asns":proof}])[-2:]))
-        parking_history=(previous or {}).get("parking_receipts",[]) if admission["credit"]["continuous"] else []
-        parking_ips=sorted(_receipt_ips((parking_history+[{"asns":proof}])[-3:]))
+        # Classify addresses independently. Go selects only the credited
+        # receipt window, including the prior snapshot on same-day replacement.
+        cycles=[{"asns":proof}]
+        for snapshot in (prior or {},(prior or {}).get("previous_daily_cycle") or {}):
+            for key in ("success_receipts","parking_receipts"):
+                cycles.extend(snapshot.get(key) or [])
+        public_allowed=sorted(_receipt_ips(cycles))
         row_keys=("host","rule_type","published_rule","cohort","asn_verdicts","contradictory",
                   "cycle_evidence","direct_reasons","research","core_snapshot","manual_hold")
         assembly_jobs.append(dict(row={k:r[k] for k in row_keys if k in r}, admission=admission,
             prior=prior or {}, checked=checked.isoformat(), history=history,
-            public_ips=public_ips, parking_ips=parking_ips,
+            public_allowed=public_allowed,
             seeds=None if seeds is None else sorted(seeds), traffic=None if traffic is None else sorted(traffic)))
     # The native transition applies receipts, parking proof and registration
     # hints together. Registry-backed recovery and archive checks stay above.

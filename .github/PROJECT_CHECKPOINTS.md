@@ -2,15 +2,22 @@
 
 ## Current state / resume from
 
-- PR [#148](https://github.com/SpeedeMiner/Geosite-ru-light/pull/148), Draft. Main `d8da6c22796e7753ae0d1c77dcda6c53f8b8d47d`. Source HEAD `f0108a229c6d9dd1eb804ebeec6914c4f5b7dd7f` passed all five PR workflows. The new commit and exact-HEAD CI are recorded in the PR conversation.
-- S10.6 remains partial. Go now applies ordinary observations, parking proof and registration hints together and selects the registration backlog. Python retains registry-backed recovery/archive authority, network callbacks and independent State validation. Continue pinned VPN transport and final parity/cleanup after remaining transition checks. Live CT S08.2 is separate.
+- PR [#148](https://github.com/SpeedeMiner/Geosite-ru-light/pull/148), Draft. Main `d8da6c22796e7753ae0d1c77dcda6c53f8b8d47d`. The source HEAD `dd1c04e1eb88c26d832e1c0deb66a95786655490` passed all five PR workflows. The current commit and its CI are recorded in the PR.
+- S10.6 remains partial. Native transition admission now includes registry-backed recovery and monitor archive decisions, and Go selects the credited public-IP window. Python retains independent public-IP classification, network callbacks, patch application and State validation. Continue remaining orchestration verification, pinned VPN transport and final parity/cleanup. Live CT S08.2 is separate.
 
 ## F-ID register
 
 | Task | Risk | State | Evidence / next step |
 |---|---|---|---|
-| S10.6 (plan task ID; no separate F-ID assigned) | R2 | Partial | Native ordinary observation transitions and registration backlog selection. Verify exact-HEAD CI in the PR; retain registry authority and independent validation. |
+| S10.6 (plan task ID; no separate F-ID assigned) | R2 | Partial | Native transition and registry binding checks; exact new HEAD CI in PR. Continue State orchestration verification. |
 | S10 | R2 | Open | Full pinned-input parity, State/recovery replay and cleanup remain. Live CT acceptance S08.2 remains separate. |
+
+## 2026-12-19 UTC — S10.6 / R2
+
+- Base main `d8da6c22796e7753ae0d1c77dcda6c53f8b8d47d`; verified source HEAD `dd1c04e1eb88c26d832e1c0deb66a95786655490`. [Build](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/50459091099), [Parking](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/50459091080), [Registry](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/50459091119), [Source Lock](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/50459091079) and [Publication Guard](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/50459091293) succeeded. New HEAD CI is recorded in the PR.
+- Go combines admission and registry-bound recovery/archive decisions and selects the credited public-IP window. Targeted Go tests and vet, 60 Python tests and 60/60 synthetic transition comparisons passed. Windows compilation used a temporary Linux syscall overlay. The Windows parking transaction inventory failure and unsupported VPN toolkit platform also reproduce at the source HEAD.
+- Related VPN evidence group: native uTLS classification and producer envelope assembly; Python retains the network callback and ASCII JSONL framing. Producer-field parity and mismatched-host rejection tests passed. Pinned external transport remains unchanged.
+- Routing and IPv4/IPv6 coverage are unchanged. No main, State, release or production writes.
 
 ## 2026-12-19 UTC — S10.6 / R2
 

@@ -10,10 +10,7 @@ def historical_row(state,host,oid):
         return row
     return state.get("retirement_archive",{}).get(oid,{})
 
-def archive_monitor_generation(state,host,registry,day):
-    """Archive a completed generation before admitting a new monitor row."""
-    import json
-    from discovery_cursor_artifact import native
+def monitor_archive_request(state,host,registry,day):
     row=state["domains"].get(host,{})
     oid=row.get("retirement_operation_id")
     status=row.get("quarantine_status")
@@ -28,8 +25,14 @@ def archive_monitor_generation(state,host,registry,day):
             request["row"]={**row,"applied_at":utc_time(row["applied_at"]).isoformat()}
         except (KeyError,TypeError,ValueError,AttributeError):
             pass
-    action=json.loads(native("vpn-effective-plan","state-monitor-archive",
-                            raw=json.dumps(request,allow_nan=False).encode()))
+    return request
+
+def apply_monitor_archive(state,host,action):
+    row=state["domains"].get(host,{})
+    oid=row.get("retirement_operation_id")
+    status=row.get("quarantine_status")
+    archive_key="retirement_archive" if status=="excluded" else "promotion_archive"
+    key=oid if status=="excluded" else host
     if not action:
         return False
     if action not in ("retirement","promotion") or (action=="retirement") != (status=="excluded"):
