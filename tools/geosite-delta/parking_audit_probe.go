@@ -66,7 +66,11 @@ func parkingAuditURL(raw, scheme string) (*url.URL, string, error) {
 	}
 	// Match the exact pinned host in curl even for a U-label, mixed-case or
 	// trailing-dot redirect. The original textual URL stays in the receipt.
+	explicit := u.Port() != ""
 	u.Host = host
+	if explicit {
+		u.Host = host + ":" + port
+	}
 	return u, host, nil
 }
 
@@ -314,6 +318,8 @@ func (r *parkingRegistry) parkingAuditProbe(ctx context.Context, host string, re
 			fail(err)
 			break
 		}
+		// Only default ports are accepted, so omit them from the loop key.
+		parsed.Host = target
 		key := parsed.String()
 		if seen[key] {
 			row["status"] = "REDIRECT_LOOP"
