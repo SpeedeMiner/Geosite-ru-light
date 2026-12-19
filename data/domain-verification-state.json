@@ -275,7 +275,7 @@
     }
   },
   "encoding": "core-snapshot-sha256-v1",
-  "logical_sha256": "7eed0778a8bcf77675c4b90233560b0312a87bb98ca646755613091bf20c72de",
+  "logical_sha256": "cb2ef0c4e059cf77dfaf2f1e140ea665262fdfed6646be23e58548bf5701f8a1",
   "schema_version": 3,
   "state": {
     "daily_plan": {
@@ -52445,7 +52445,7 @@
         "first_seen_at": "2026-12-15T13:28:15.679738+00:00",
         "first_seen_quality": "observed",
         "first_source": "official_endpoints",
-        "last_seen_at": "2026-12-19T14:11:17.172724+00:00",
+        "last_seen_at": "2026-12-19T14:38:03.395189+00:00",
         "official_endpoints": [
           {
             "content_sha256": "f4b1f0bd73c8d55db3cd13ce8d76f4b902d5ed5625acf0a6740447de81c9854b",
@@ -52458,8 +52458,8 @@
           "event": "workflow_dispatch",
           "rolling_sha256": "4bf5919e3ab7b747ee66d427fb784563e2a69e2f627b0ff934aa246daf6e7072",
           "source_attempt": "1",
-          "source_run": "50496854863",
-          "source_sha": "81ef37a193af4e0b3e6844cc1b5c04d17d5d35ad"
+          "source_run": "50499522904",
+          "source_sha": "d01fbe6f92860b83422931b7dc2ef3d3586fcd18"
         },
         "reasons": [],
         "seeds": [],
@@ -52474,7 +52474,7 @@
         "first_seen_at": "2026-12-15T13:28:15.661881+00:00",
         "first_seen_quality": "observed",
         "first_source": "corporate_audit",
-        "last_seen_at": "2026-12-19T14:11:17.154918+00:00",
+        "last_seen_at": "2026-12-19T14:38:03.378948+00:00",
         "reasons": [],
         "seeds": [],
         "signals": [
@@ -52488,7 +52488,7 @@
         "first_seen_at": "2026-12-16T10:56:19.900068+00:00",
         "first_seen_quality": "observed",
         "first_source": "corporate_audit",
-        "last_seen_at": "2026-12-19T14:11:17.154918+00:00",
+        "last_seen_at": "2026-12-19T14:38:03.378948+00:00",
         "reasons": [],
         "seeds": [],
         "signals": [
@@ -52502,7 +52502,7 @@
         "first_seen_at": "2026-12-16T10:56:19.900068+00:00",
         "first_seen_quality": "observed",
         "first_source": "corporate_audit",
-        "last_seen_at": "2026-12-19T14:11:17.154918+00:00",
+        "last_seen_at": "2026-12-19T14:38:03.378948+00:00",
         "reasons": [],
         "seeds": [],
         "signals": [
@@ -52516,7 +52516,7 @@
         "first_seen_at": "2026-12-15T13:28:15.661881+00:00",
         "first_seen_quality": "observed",
         "first_source": "corporate_audit",
-        "last_seen_at": "2026-12-19T14:11:17.154918+00:00",
+        "last_seen_at": "2026-12-19T14:38:03.378948+00:00",
         "reasons": [],
         "seeds": [],
         "signals": [
@@ -52527,7 +52527,7 @@
         "first_seen_at": "2026-12-15T13:28:15.679738+00:00",
         "first_seen_quality": "observed",
         "first_source": "official_endpoints",
-        "last_seen_at": "2026-12-19T14:11:17.172724+00:00",
+        "last_seen_at": "2026-12-19T14:38:03.395189+00:00",
         "official_endpoints": [
           {
             "content_sha256": "f4b1f0bd73c8d55db3cd13ce8d76f4b902d5ed5625acf0a6740447de81c9854b",
@@ -52540,8 +52540,8 @@
           "event": "workflow_dispatch",
           "rolling_sha256": "4bf5919e3ab7b747ee66d427fb784563e2a69e2f627b0ff934aa246daf6e7072",
           "source_attempt": "1",
-          "source_run": "50496854863",
-          "source_sha": "81ef37a193af4e0b3e6844cc1b5c04d17d5d35ad"
+          "source_run": "50499522904",
+          "source_sha": "d01fbe6f92860b83422931b7dc2ef3d3586fcd18"
         },
         "reasons": [],
         "seeds": [],
@@ -52556,7 +52556,7 @@
         "first_seen_at": "2026-12-17T04:29:31.871128+00:00",
         "first_seen_quality": "observed",
         "first_source": "corporate_audit",
-        "last_seen_at": "2026-12-19T14:11:17.154918+00:00",
+        "last_seen_at": "2026-12-19T14:38:03.378948+00:00",
         "reasons": [],
         "seeds": [],
         "signals": [
@@ -52570,7 +52570,7 @@
         "first_seen_at": "2026-12-16T10:56:19.900068+00:00",
         "first_seen_quality": "observed",
         "first_source": "corporate_audit",
-        "last_seen_at": "2026-12-19T14:11:17.154918+00:00",
+        "last_seen_at": "2026-12-19T14:38:03.378948+00:00",
         "reasons": [],
         "seeds": [],
         "signals": [
@@ -52584,7 +52584,7 @@
         "first_seen_at": "2026-12-16T10:56:19.900068+00:00",
         "first_seen_quality": "observed",
         "first_source": "corporate_audit",
-        "last_seen_at": "2026-12-19T14:11:17.154918+00:00",
+        "last_seen_at": "2026-12-19T14:38:03.378948+00:00",
         "reasons": [],
         "seeds": [],
         "signals": [
@@ -52598,7 +52598,7 @@
         "first_seen_at": "2026-12-16T10:56:19.900068+00:00",
         "first_seen_quality": "observed",
         "first_source": "corporate_audit",
-        "last_seen_at": "2026-12-19T14:11:17.154918+00:00",
+        "last_seen_at": "2026-12-19T14:38:03.378948+00:00",
         "reasons": [],
         "seeds": [],
         "signals": [
@@ -52612,7 +52612,7 @@
         "first_seen_at": "2026-12-16T10:56:19.900068+00:00",
         "first_seen_quality": "observed",
         "first_source": "corporate_audit",
-        "last_seen_at": "2026-12-19T14:11:17.154918+00:00",
+        "last_seen_at": "2026-12-19T14:38:03.378948+00:00",
         "reasons": [],
         "seeds": [],
         "signals": [
@@ -52626,7 +52626,7 @@
         "first_seen_at": "2026-12-16T10:56:19.900068+00:00",
         "first_seen_quality": "observed",
         "first_source": "corporate_audit",
-        "last_seen_at": "2026-12-19T14:11:17.154918+00:00",
+        "last_seen_at": "2026-12-19T14:38:03.378948+00:00",
         "reasons": [],
         "seeds": [],
         "signals": [
@@ -52637,7 +52637,7 @@
         "first_seen_at": "2026-12-15T13:28:15.679738+00:00",
         "first_seen_quality": "observed",
         "first_source": "official_endpoints",
-        "last_seen_at": "2026-12-19T14:11:17.172724+00:00",
+        "last_seen_at": "2026-12-19T14:38:03.395189+00:00",
         "official_endpoints": [
           {
             "content_sha256": "f4b1f0bd73c8d55db3cd13ce8d76f4b902d5ed5625acf0a6740447de81c9854b",
@@ -52650,8 +52650,8 @@
           "event": "workflow_dispatch",
           "rolling_sha256": "4bf5919e3ab7b747ee66d427fb784563e2a69e2f627b0ff934aa246daf6e7072",
           "source_attempt": "1",
-          "source_run": "50496854863",
-          "source_sha": "81ef37a193af4e0b3e6844cc1b5c04d17d5d35ad"
+          "source_run": "50499522904",
+          "source_sha": "d01fbe6f92860b83422931b7dc2ef3d3586fcd18"
         },
         "reasons": [],
         "seeds": [],
@@ -52819,14 +52819,14 @@
     },
     "vpn_plan_binding": {
       "attempt": "1",
-      "base": "81ef37a193af4e0b3e6844cc1b5c04d17d5d35ad",
+      "base": "d01fbe6f92860b83422931b7dc2ef3d3586fcd18",
       "batches": 6,
       "candidates": 74,
       "cycle_key": "2026-12-19",
       "hosts": 109,
-      "plan_sha256": "0ef4d261cca2f1574dcace683fd8a4406b933a88f91424cb42147015fc278e3f",
-      "prior_tip": "b4a8fe4aab3c367e484e4a89d9a357f4842acc6b",
-      "run": "50496854863"
+      "plan_sha256": "4a2d03c6171379154bf43110b9c952baf9279f5360a590a95bb2f4e4ab8df8a0",
+      "prior_tip": "06b9192b427dae7ae6393a3ef76cbaf41090afe0",
+      "run": "50499522904"
     }
   }
 }
