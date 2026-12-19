@@ -410,7 +410,6 @@ func TestSuppressionIsLabelBoundedAndRUOnly(t *testing.T) {
 	}
 }
 
-
 func TestUnregisteredRUExclusionsAreScopedAndCannotBeReimported(t *testing.T) {
 	if len(ruunregistered.Names()) != 32 {
 		t.Fatalf("unexpected reviewed exclusion count: %d", len(ruunregistered.Names()))
@@ -457,7 +456,7 @@ func TestIDNRuleInputCanonicalization(t *testing.T) {
 	} {
 		for _, typed := range []struct {
 			prefix string
-			kind router.Domain_Type
+			kind   router.Domain_Type
 		}{{"full:", router.Domain_Full}, {"domain:", router.Domain_RootDomain}} {
 			for _, input := range []string{pair.unicode, pair.ace} {
 				kind, value, reason := parseRuleLine(typed.prefix + input + ".")
@@ -530,5 +529,26 @@ func TestIDNImportPreservesApprovedExactAndSuffixScope(t *testing.T) {
 	if block[0].Type != router.Domain_Full || block[0].Value != "api.xn--bcher-kva.example" ||
 		block[1].Type != router.Domain_RootDomain || block[1].Value != "xn--e1afmkfd.example" {
 		t.Fatalf("BLOCK typed IDN scope changed: %v", block)
+	}
+}
+
+func TestExcludedKickPositiveRules(t *testing.T) {
+	for _, kind := range []string{"full", "domain"} {
+		path := filepath.Join(t.TempDir(), "rules.txt")
+		if err := os.WriteFile(path, []byte("full:allowed.example\n"+kind+":stream.kick.com\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := loadExactRUPositiveHosts(path); err == nil {
+			t.Fatalf("accepted excluded %s", kind)
+		}
+	}
+	previous := exactRUPositiveHosts
+	t.Cleanup(func() { exactRUPositiveHosts = previous })
+	exactRUPositiveHosts = map[string]bool{"stream.kick.com": true}
+	ru := &router.GeoSite{CountryCode: "RU"}
+	for _, host := range []string{"stream.kick.com", "STREAM.KICK.COM"} {
+		if addPositiveRule(ru, map[string]bool{}, host) || len(ru.Domain) != 0 {
+			t.Fatalf("accepted %q", host)
+		}
 	}
 }

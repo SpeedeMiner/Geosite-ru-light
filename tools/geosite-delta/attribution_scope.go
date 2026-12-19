@@ -171,17 +171,19 @@ func attributionCommand(args []string) error {
 	if err = os.WriteFile(args[1], append(data, '\n'), 0644); err != nil {
 		return err
 	}
-	out, err := os.OpenFile(os.Getenv("GITHUB_OUTPUT"), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0666)
-	if err != nil {
-		return err
-	}
-	_, writeErr := fmt.Fprintf(out, "required=%t\n", result["required"])
-	closeErr := out.Close()
-	if writeErr != nil {
-		return writeErr
-	}
-	if closeErr != nil {
-		return closeErr
+	if ghOut := os.Getenv("GITHUB_OUTPUT"); ghOut != "" {
+		out, err := os.OpenFile(ghOut, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0666)
+		if err != nil {
+			return err
+		}
+		_, writeErr := fmt.Fprintf(out, "required=%t\n", result["required"])
+		closeErr := out.Close()
+		if writeErr != nil {
+			return writeErr
+		}
+		if closeErr != nil {
+			return closeErr
+		}
 	}
 	fmt.Println("Source attribution scope:", result["reason"])
 	return nil

@@ -207,6 +207,9 @@ func loadExactRUPositiveHosts(path string) (map[string]bool, error) {
 			value != normalizeName(value) || !isValidDomain(value) {
 			return nil, fmt.Errorf("invalid approved RU rule on line %d: %q", i+1, line)
 		}
+		if excludedRUPositiveDomains[value] {
+			return nil, fmt.Errorf("excluded approved RU rule on line %d: %q", i+1, line)
+		}
 		if kind == "domain" {
 			if forbidden := forbiddenSubtreeInRU(router.Domain_RootDomain, value); forbidden != "" {
 				return nil, fmt.Errorf("approved RU root %q covers excluded subtree %s", value, forbidden)
@@ -256,7 +259,7 @@ func writeSuppressedExactAncestors(path string) error {
 
 func addPositiveRule(category *router.GeoSite, seen map[string]bool, value string) bool {
 	if normalizeName(category.CountryCode) == "ru" &&
-		forbiddenSubtreeInRU(router.Domain_Full, value) != "" {
+		(excludedRUPositiveDomains[normalizeName(value)] || forbiddenSubtreeInRU(router.Domain_Full, value) != "") {
 		return false
 	}
 	if normalizeName(category.CountryCode) == "ru" && exactRUPositiveHosts[value] {
