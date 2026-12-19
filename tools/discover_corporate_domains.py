@@ -413,7 +413,8 @@ def discover(seeds, prefixes, policy, timeout: float, max_candidates: int,
 def append_asn_observations(rows, graph, state, seed_ips, args, categories):
     """Bridge the Go ASN sampler into the existing review-only graph/queue."""
     from augment_weekly_vpn_plan import read_reviews
-    from fetch_official_endpoints import level0_many
+    from fetch_official_endpoints import level0_many, maintenance_exclusions
+    from weekly_vpn_plan import reviewed_weekly_holds
     reviews = read_reviews(args.asn_reviews)
     observed = dict(seed_ips)
     for row in rows:
@@ -428,7 +429,8 @@ def append_asn_observations(rows, graph, state, seed_ips, args, categories):
     COUNTERS.add("dns", evidence["dns"])
     admitted = 0
     candidates = evidence.pop("candidates")
-    reasons = level0_many((item["domain"] for item in candidates), categories, reviews, BANNED,
+    reasons = level0_many((item["domain"] for item in candidates), categories, reviews, maintenance_exclusions(),
+                          weekly_holds=reviewed_weekly_holds(),
                           go_binary=args.asn_discovery)
     for item in candidates:
         host = item["domain"]

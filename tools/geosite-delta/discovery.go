@@ -13,6 +13,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	retirement "github.com/SpeedeMiner/Geosite-ru-light/data"
 	"github.com/SpeedeMiner/Geosite-ru-light/internal/ruretired"
 	"github.com/SpeedeMiner/Geosite-ru-light/internal/ruunregistered"
 )
@@ -42,8 +43,16 @@ func compactDiscoveryTarget(domain string) bool {
 }
 
 var discoveryExcludedNames = append(append(ruretired.ExcludedNames(), ruunregistered.Names()...), "habr.com", "4pda.to", "stream.kick.com")
+var discoveryRetirementMatcher = retirement.NewMatcher(dynamicRetirement)
 
 func excludedDiscoveryPolicy(domain string) bool {
+	return excludedDiscoveryPolicyWithMatcher(domain, discoveryRetirementMatcher)
+}
+
+func excludedDiscoveryPolicyWithMatcher(domain string, retired retirement.Matcher) bool {
+	if retired.Match(domain, false) != "" {
+		return true
+	}
 	for _, apex := range discoveryExcludedNames {
 		if domain == apex || strings.HasSuffix(domain, "."+apex) {
 			return true

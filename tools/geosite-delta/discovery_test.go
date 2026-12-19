@@ -1,12 +1,16 @@
 package main
 
 import (
+	"crypto/sha256"
+	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"unicode/utf8"
 
+	retirement "github.com/SpeedeMiner/Geosite-ru-light/data"
 	router "github.com/v2fly/v2ray-core/v5/app/router/routercommon"
 	"google.golang.org/protobuf/proto"
 )
@@ -245,5 +249,60 @@ func TestDiscoveryExclusionCounts(t *testing.T) {
 	_, _, counts := filterDiscoveryCandidates(rows, rules{}, rules{}, nil)
 	if counts["reviewed_policy_excluded"] != 4 || counts["4pda_excluded"] != 2 {
 		t.Fatalf("%+v", counts)
+	}
+}
+
+func TestDiscoveryRetirementRegistryScopes(t *testing.T) {
+	hash := func(value map[string]string) string {
+		raw, err := json.Marshal(value)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return fmt.Sprintf("%x", sha256.Sum256(raw))
+	}
+	domains := map[string]any{}
+	for _, tc := range []struct{ host, scope, status string }{
+		{"exact.example.net", "full", "retired"},
+		{"tree.example.net", "domain", "retired"},
+		{"back.example.net", "full", "restored"},
+	} {
+		rule := tc.scope + ":" + tc.host
+		evidence := fmt.Sprintf("%064d", 1)
+		id := hash(map[string]string{"host": tc.host, "rule": rule, "excluded_on": "2026-01-01", "evidence_sha256": evidence})
+		history := []any{}
+		if tc.status == "restored" {
+			event := map[string]string{"operation_id": id, "restored_on": "2026-01-20", "evidence_sha256": evidence}
+			event["recovery_id"] = hash(event)
+			history = append(history, event)
+		}
+		domains[tc.host] = map[string]any{"rule": rule, "status": tc.status, "reason": "confirmed_parked",
+			"excluded_on": "2026-01-01", "next_review_on": "2026-01-15", "evidence_sha256": evidence,
+			"operation_id": id, "original_sources": []string{"fixture"}, "history": history}
+	}
+	raw, err := json.Marshal(map[string]any{"schema_version": 1, "domains": domains})
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "retired-domains.json")
+	if err := os.WriteFile(path, raw, 0600); err != nil {
+		t.Fatal(err)
+	}
+	raw, err = os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	entries, err := retirement.Parse(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	matcher := retirement.NewMatcher(entries)
+	for host, want := range map[string]bool{
+		"exact.example.net": true, "child.exact.example.net": false,
+		"tree.example.net": true, "child.tree.example.net": true,
+		"back.example.net": false, "child.back.example.net": false,
+	} {
+		if got := excludedDiscoveryPolicyWithMatcher(host, matcher); got != want {
+			t.Errorf("%s: excluded = %v, want %v", host, got, want)
+		}
 	}
 }
