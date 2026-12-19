@@ -102,7 +102,7 @@ func TestVpnTunnelFirewallInitializesEmptyTables(t *testing.T) {
 			}
 			return "*filter\n:OUTPUT ACCEPT [0:0]\nCOMMIT\n", nil
 		}
-		if strings.Join(args, " ") == "-t filter -L -n" {
+		if strings.Join(args, " ") == "-t filter -P OUTPUT ACCEPT" {
 			initialized[cmd] = true
 		}
 		return "", nil
@@ -134,7 +134,7 @@ func TestVpnTunnelFirewallRejectsUninitializedSnapshot(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, "snapshots-ready")); !os.IsNotExist(err) {
 		t.Fatalf("unexpected ready marker: %v", err)
 	}
-	if len(calls) != 3 || calls[1] != "iptables -t filter -L -n" {
+	if len(calls) != 3 || calls[1] != "iptables -t filter -P OUTPUT ACCEPT" {
 		t.Fatalf("unexpected commands before snapshot failure: %v", calls)
 	}
 }

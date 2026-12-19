@@ -270,3 +270,58 @@ func cloneStringMap(source map[string]string) map[string]string {
 	}
 	return result
 }
+
+func TestVPNToolkitProducerAttempt(t *testing.T) {
+	cases := []struct {
+		name     string
+		producer string
+		wantOK   bool
+	}{
+		{"partial rerun", "1", true},
+		{"full rerun mismatch", "2", false},
+		{"future", "3", false},
+		{"zero", "0", false},
+		{"non-numeric", "abc", false},
+		{"negative", "-1", false},
+		{"overflow", "18446744073709551616", false},
+		{"default mismatch", "", false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			root, kit, env, dependencies, digest := vpnToolkitSealFixture(t)
+			env["GITHUB_RUN_ATTEMPT"] = "2"
+			env["VPN_KIT_RUN_ATTEMPT"] = tc.producer
+			checks := []struct {
+				name   string
+				verify func() error
+			}{
+				{"full", func() error { return vpnToolkitVerifyFull(root, kit, digest, env, dependencies) }},
+				{"runtime", func() error { return vpnToolkitVerifyRuntime(root, kit, digest, false, env, dependencies) }},
+			}
+			for _, check := range checks {
+				t.Run(check.name, func(t *testing.T) {
+					err := check.verify()
+					if (err == nil) != tc.wantOK {
+						t.Fatalf("verification error = %v, want success %v", err, tc.wantOK)
+					}
+				})
+			}
+		})
+	}
+}
+
+func TestVPNToolkitRejectsInvalidCurrentAttemptWithProducer(t *testing.T) {
+	for _, current := range []string{"", "0", "abc", "-1", "18446744073709551616"} {
+		t.Run(current, func(t *testing.T) {
+			root, kit, env, dependencies, digest := vpnToolkitSealFixture(t)
+			env["GITHUB_RUN_ATTEMPT"] = current
+			env["VPN_KIT_RUN_ATTEMPT"] = "1"
+			if err := vpnToolkitVerifyFull(root, kit, digest, env, dependencies); err == nil {
+				t.Fatal("full verification accepted invalid current attempt")
+			}
+			if err := vpnToolkitVerifyRuntime(root, kit, digest, false, env, dependencies); err == nil {
+				t.Fatal("runtime verification accepted invalid current attempt")
+			}
+		})
+	}
+}

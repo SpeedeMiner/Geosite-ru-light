@@ -74,9 +74,9 @@ func vpnTunnelFirewallEnter(dir, ip, proto string, port int, run vpnTunnelComman
 	for _, family := range []string{"iptables", "ip6tables"} {
 		data, err := run("", family+"-save")
 		if err == nil && !strings.Contains("\n"+data, "\n*filter\n") {
-			// A fresh namespace can have no initialized filter table. Listing
-			// it creates the default chains without changing existing rules.
-			if _, err = run("", family, "-t", "filter", "-L", "-n"); err != nil {
+			// A fresh namespace may lack a filter table. Commit the default
+			// OUTPUT policy so iptables-nft creates it before the snapshot.
+			if _, err = run("", family, "-t", "filter", "-P", "OUTPUT", "ACCEPT"); err != nil {
 				return fmt.Errorf("cannot initialize %s filter table: %w", family, err)
 			}
 			data, err = run("", family+"-save")
