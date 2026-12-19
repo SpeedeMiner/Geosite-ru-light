@@ -6,8 +6,7 @@
 #   DOMAIN-FULL,host.example.com
 #   domain:example.com
 #
-# Для RU домены с зонами ru/su/рф/xn--p1ai отбрасываются как избыточные:
-# категория RU уже содержит компактные корневые зоны ru, su и xn--p1ai.
+# Компактные корни зон и сервисов RU определены в tools/ru-geosite-filter/common.go.
 
 domain:www.ivi.tv
 domain:px.segmel.com
@@ -31,7 +30,6 @@ domain:drivelabels.googleapis.com
 domain:googledrive.com
 domain:statichdrezka.ac
 domain:publicipchecker.com
-domain:iptest.kz
 domain:checkmyip.com
 domain:ipcheckerpro.com
 domain:myiphelp.com
@@ -120,8 +118,6 @@ domain:2gis.com
 # Official 2GIS business microsites: https://law.2gis.kz/microsite/ru
 domain:2gis.biz
 domain:skbkontur.com
-domain:beeline.kz
-domain:hh.kz
 domain:hh.uz
 domain:vk.com
 domain:vk.me

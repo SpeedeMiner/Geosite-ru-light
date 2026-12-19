@@ -41,6 +41,13 @@
     "lk.goodline.info"
   ],
   "must_not_match_ru": [
+    "gosuslugi.app",
+    "stream.kick.com",
+    "sub.stream.kick.com",
+    "icq.com",
+    "icq-mobile.com",
+    "showmyip.biz",
+    "xn--h1ao.site",
     "habr.com",
     "www.habr.com",
     "4pda.to",

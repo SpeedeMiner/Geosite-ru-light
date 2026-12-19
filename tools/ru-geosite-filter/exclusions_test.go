@@ -1,6 +1,8 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
 	"fmt"
 	"strings"
 	"testing"
@@ -85,4 +87,36 @@ func BenchmarkExclusionIndex(b *testing.B) {
 			exclusionSink=forbiddenSubtreeInRU(router.Domain_RootDomain,inputs[i%len(inputs)])
 		}
 	})
+}
+
+func TestKickStreamExcludedFromRU(t *testing.T) {
+	for _, tc := range []struct {
+		typ  router.Domain_Type
+		name string
+	}{
+		{router.Domain_RootDomain, "kick.com"},
+		{router.Domain_RootDomain, "stream.kick.com"},
+		{router.Domain_Full, "stream.kick.com"},
+		{router.Domain_RootDomain, "sub.stream.kick.com"},
+	} {
+		if forbiddenSubtreeInRU(tc.typ, tc.name) == "" {
+			t.Errorf("allowed %v:%s", tc.typ, tc.name)
+		}
+	}
+}
+
+func TestLocalRUFullRulePreservesType(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "ru.txt")
+	if err := os.WriteFile(path, []byte("full:unapproved.example.com\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	rules, err := loadBlockDomainList(path, "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	site := &router.GeoSite{CountryCode: "RU"}
+	appendLocalRURules(site, rules, make(map[string]bool))
+	if len(site.Domain) != 1 || site.Domain[0].Type != router.Domain_Full {
+		t.Fatalf("rules: %v", site.Domain)
+	}
 }

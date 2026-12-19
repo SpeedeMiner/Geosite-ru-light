@@ -4,6 +4,7 @@ from hashlib import sha256
 import json
 import os
 from pathlib import Path
+from discovery_graph import atomic_text
 
 CAP = 2 * 1024 * 1024
 
@@ -86,8 +87,8 @@ def main():
     report.update(source_run=os.getenv("GITHUB_RUN_ID"),source_attempt=os.getenv("GITHUB_RUN_ATTEMPT"),
                   source_sha=os.getenv("GITHUB_SHA"),event=os.getenv("GITHUB_EVENT_NAME"))
     args.cache.parent.mkdir(parents=True,exist_ok=True)
-    args.cache.write_text(json.dumps(updated,sort_keys=True,indent=2)+"\n")
-    args.output.write_text(json.dumps(report,sort_keys=True,indent=2)+"\n")
+    atomic_text(args.cache, json.dumps(updated,sort_keys=True,indent=2)+"\n")
+    atomic_text(args.output, json.dumps(report,sort_keys=True,indent=2)+"\n")
     for row in report["sources"]:
         print(row["id"],row["source_health"],row["candidates"],
               "extracted",row.get("extracted",0),"filtered",json.dumps(row["filtered"],sort_keys=True),
