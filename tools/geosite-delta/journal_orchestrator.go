@@ -265,11 +265,11 @@ func (o *journalOrchestrator) parentIs(commit, parent string) error {
 }
 
 func journalDecodeState(raw []byte) (map[string]any, error) {
-	parsed, err := stateCodecParse(raw)
+	parsed, err := journalParseIndentedJSON(raw)
 	if err != nil {
 		return nil, err
 	}
-	if _, hasFormat := parsed["format"]; hasFormat {
+	if parsed["schema_version"] == json.Number("3") {
 		return stateCodecDecode(parsed)
 	}
 	return parsed, nil
@@ -278,6 +278,10 @@ func journalDecodeState(raw []byte) (map[string]any, error) {
 // Historical promotion receipts were written with JSON indentation. Preserve
 // their bytes for digest checks, while requiring canonical tokens and key order.
 func journalParseReceipt(raw []byte) (map[string]any, error) {
+	return journalParseIndentedJSON(raw)
+}
+
+func journalParseIndentedJSON(raw []byte) (map[string]any, error) {
 	if len(raw) == 0 || len(raw) > stateCodecMax {
 		return nil, fmt.Errorf("invalid receipt size")
 	}

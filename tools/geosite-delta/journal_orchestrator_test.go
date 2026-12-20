@@ -40,6 +40,26 @@ func TestJournalReceiptAcceptsHistoricalIndentation(t *testing.T) {
 	}
 }
 
+func TestJournalDecodeIndentedCompactState(t *testing.T) {
+	state := codecFixture(t)
+	envelope, err := stateCodecEncode(state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := stateCodecCanonical(envelope)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var pretty bytes.Buffer
+	if err := json.Indent(&pretty, raw, "", "  "); err != nil {
+		t.Fatal(err)
+	}
+	got, err := journalDecodeState(pretty.Bytes())
+	if err != nil || !journalCanonicalEqual(got, state) {
+		t.Fatalf("compact State: %v", err)
+	}
+}
+
 type journalTestFixture struct {
 	t      *testing.T
 	root   string
