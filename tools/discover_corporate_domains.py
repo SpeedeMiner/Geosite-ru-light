@@ -108,6 +108,9 @@ from pipeline_telemetry import COUNTERS
 MAX_QUERIES = 6
 CT_WALL_BUDGET = 22
 CT_QUERY_DEADLINE = 10
+MAX_SHODAN_QUERIES = 12
+SHODAN_WALL_BUDGET = 15
+SHODAN_QUERY_DEADLINE = 8
 
 
 class CTUnavailable(ValueError):
@@ -450,6 +453,69 @@ def append_asn_observations(rows, graph, state, seed_ips, args, categories):
     return evidence
 
 
+def append_shodan_observations(rows, graph, state, seed_ips, args, categories, *, fixtures=None, forward_dns=None):
+    """Bridge Shodan InternetDB reverse-IP + forward DNS into the review-only graph/queue."""
+    from augment_weekly_vpn_plan import read_reviews
+    from fetch_official_endpoints import level0_many, maintenance_exclusions
+    from weekly_vpn_plan import reviewed_weekly_holds
+    reviews = read_reviews(args.asn_reviews)
+    observed = {k: list(v) for k, v in seed_ips.items()}
+    for row in rows:
+        observed.setdefault(row["domain"], []).extend(filter(None, row["public_dns_ips"].split(",")))
+    operation = "schedule-replay" if fixtures is not None else "schedule"
+    payload = {
+        "observed": observed,
+        "cursor": state.get("shodan_cursor", ""),
+        "limit": args.max_shodan,
+        "budget_seconds": SHODAN_WALL_BUDGET,
+    }
+    if fixtures is not None:
+        payload["fixtures"] = fixtures
+        payload["forward_dns"] = forward_dns or {}
+    try:
+        result = subprocess.run(
+            [str(args.asn_discovery), "corporate-shodan", operation,
+             str(args.asn_policy), str(args.asn_prefixes), str(args.covered_dat),
+             str(args.asn_reviews), "data/shared-infra-denylist.txt"],
+            input=json.dumps(payload), text=True, capture_output=True, check=True,
+            timeout=SHODAN_WALL_BUDGET + SHODAN_QUERY_DEADLINE + 2)
+        evidence = json.loads(result.stdout)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        COUNTERS.incomplete(("shodan",))
+        return {"admitted": 0, "attempted": [], "dns": 0, "errors": 1,
+                "warnings": [{"seed": "shodan-internetdb", "error": "Shodan: native command failed"}]}
+    COUNTERS.add("shodan", len(evidence["attempted"]))
+    COUNTERS.add("dns", evidence["dns"])
+    admitted = 0
+    candidates = evidence.pop("candidates")
+    reasons = level0_many((item["domain"] for item in candidates), categories, reviews, maintenance_exclusions(),
+                          weekly_holds=reviewed_weekly_holds(),
+                          go_binary=args.asn_discovery)
+    for item in candidates:
+        host = item["domain"]
+        if host in observed or not is_target(host) or graph.shared(host) or reasons[host]:
+            continue
+        graph.inventory(host)
+        graph.infrastructure(host, [item["ip"]], [item["asn"]])
+        rows.append(dict(
+            domain=host,
+            signals="SHODAN_IP_FORWARD",
+            seeds="",
+            evidence=f"Shodan InternetDB + matching forward DNS: {item['ip']} ({item['asn']}, {item['prefix']})",
+            public_dns_ips=item["ip"],
+            matched_core_asns=item["asn"],
+            matched_core_groups=item["group"],
+            dns_checked="yes",
+        ))
+        observed[host] = [item["ip"]]
+        admitted += 1
+    if evidence.get("attempted"):
+        state["shodan_cursor"] = evidence["cursor"]
+    evidence["admitted"] = admitted
+    rows.sort(key=lambda row: row["domain"])
+    return evidence
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--seeds", type=Path, required=True)
@@ -470,16 +536,21 @@ def main() -> int:
     ap.add_argument("--covered-dat", type=Path)
     ap.add_argument("--max-inventory-dns", type=int, default=25)
     ap.add_argument("--workers", type=int, default=4)
+    ap.add_argument("--max-shodan", type=int, default=0)
     ap.add_argument("--max-ct",type=int,default=0)
     ap.add_argument("--ct-day",type=date.fromisoformat,default=datetime.now(timezone.utc).date())
     args = ap.parse_args()
     if (not 1 <= args.timeout <= 10 or not 1 <= args.max_candidates <= 500
             or not 0 <= args.max_dns <= 200 or not 0 <= args.max_inventory_dns <= 60
-            or not 1 <= args.workers <= 4 or not 0 <= args.max_ct <= MAX_QUERIES):
+            or not 1 <= args.workers <= 4 or not 0 <= args.max_ct <= MAX_QUERIES or not 0 <= args.max_shodan <= MAX_SHODAN_QUERIES):
         ap.error("discovery budget outside allowed bounds")
     if args.asn_discovery and (not args.asn_prefixes or not args.asn_reviews or not args.covered_dat
                                or args.max_candidates < 8 or args.max_dns < 8):
         ap.error("ASN discovery requires full prefixes, reviews, DAT and room for eight rows")
+    if args.max_shodan and not args.asn_discovery:
+        ap.error("Shodan requires ASN discovery")
+    if args.max_shodan and (args.max_candidates < 16 or args.max_dns < 16):
+        ap.error("Shodan requires room for sixteen reserved rows")
     inventory = set()
     if args.inventory:
         with args.inventory.open(encoding="utf-8") as stream:
@@ -505,7 +576,7 @@ def main() -> int:
     graph = DiscoveryGraph(seeds, go_binary=args.asn_discovery)
     exclusion_counts = {}; discovery_counts = {}
     seed_ips = {}
-    reserve = 8 if args.asn_discovery else 0
+    reserve = (8 if args.asn_discovery else 0) + (8 if args.max_shodan else 0)
     rows, errors, successes, total = discover(seeds, prefixes, policy, args.timeout,
                                                args.max_candidates - reserve, args.max_dns - reserve,
                                                inventory=inventory,
@@ -514,6 +585,10 @@ def main() -> int:
     asn_evidence = None
     if args.asn_discovery:
         asn_evidence = append_asn_observations(rows, graph, discovery_state, seed_ips, args, categories)
+    shodan_evidence = None
+    if args.max_shodan:
+        shodan_evidence = append_shodan_observations(rows, graph, discovery_state, seed_ips, args, categories)
+        errors.extend(shodan_evidence.get("warnings", []))
     args.output.parent.mkdir(parents=True, exist_ok=True)
     with args.output.open("w", encoding="utf-8", newline="") as stream:
         writer = csv.DictWriter(stream, fieldnames=FIELDS, delimiter="\t", lineterminator="\n")
@@ -543,6 +618,9 @@ def main() -> int:
         "inventory_dns_checked": sum("EXTERNAL_INVENTORY" in row["signals"].split(",") for row in rows),
         "dns_checked": sum(row["dns_checked"] == "yes" for row in rows),
         "errors": errors,
+        "shodan_warnings": [row for row in errors if row["error"].startswith("Shodan: ")],
+        "shodan_query_limit": args.max_shodan,
+        "shodan_wall_budget_seconds": SHODAN_WALL_BUDGET,
         "ct_warnings": [row for row in errors if row["error"].startswith("CT: ")],
         "ct_cycle_key":args.ct_day.isoformat(),"ct_query_limit":args.max_ct,"ct_wall_budget_seconds":CT_WALL_BUDGET,
         "limits": {"max_candidates": args.max_candidates, "max_dns": args.max_dns,
@@ -550,6 +628,8 @@ def main() -> int:
     }
     if asn_evidence is not None:
         status["asn_discovery"] = asn_evidence
+    if shodan_evidence is not None:
+        status["shodan_discovery"] = shodan_evidence
     args.status.write_text(json.dumps(status, indent=2, ensure_ascii=False, sort_keys=True) + "\n",
                            encoding="utf-8")
     if args.graph:

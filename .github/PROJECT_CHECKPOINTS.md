@@ -2,6 +2,13 @@
 
 ## Current state / resume from
 
+- 2026-12-20 UTC, Shodan InternetDB discovery, F-ID unassigned, R2. Base and checked repository HEAD `6c5fb16f84093c60a0f78d1d7fed13a0a4fce221`; candidate is uncommitted in the isolated checkout. No candidate CI yet.
+- Added bounded audit-only reverse-IP discovery for observed unique CORE IPv4, forward DNS verification, breaker and cursor, graph/intake bridge and telemetry. No production routing or IPv4/IPv6 coverage changes measured or applied.
+- Python requested suite 35/35 PASS. Focused Go Shodan race tests PASS with temporary Windows syscall overlay; Linux test compilation PASS. Exact unmodified Windows race command fails on Linux-only syscalls. Full overlay race suite fails on Windows filesystem/Git/platform fixtures. Linux CI remains required. Next verify the exact candidate HEAD in Linux CI.
+- GitHub API confirms [#160](https://github.com/SpeedeMiner/Geosite-ru-light/pull/160) merged as `6c5fb16f84093c60a0f78d1d7fed13a0a4fce221`; source `f90b1dd6305cb2f6ee1e50eb6a91191a393a4241` [Build](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/50602337396) PASS. Push CI was skipped. [#159](https://github.com/SpeedeMiner/Geosite-ru-light/pull/159) merged as `2a9a167f8d10570e84dccc4fefd24eb9fa135aeb`; source `cff04994c6e73dddb1abbe9bdb622099d0c73328` [Build](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/50588659395), [Publication Guard](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/50588659334) and [Registry](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/50588659355) PASS. Push CI skipped. Publication unverified.
+
+## Previous checkpoint / resume context
+
 - 2026-12-20 UTC, daily VPN admission cadence and diagnostic backlog retirement, F-ID unassigned, R2. Base main `2a9a167f8d10570e84dccc4fefd24eb9fa135aeb`; candidate changes are isolated in `fix/weekly-vpn-admission-20h` and will be tracked by the PR.
 - Pass the manifest's `planned_at` into native admission and suppress an already credited cross-cycle target only while its last check is less than 20 hours old. Retire only credited, reasonless diagnostics without `ru_asn_ip`; preserve reason-bearing, uncredited and core-evidence queue entries. Credit/state lifecycle, promotion, workflows, scheduler caps, routing and coverage are unchanged. Exact candidate HEAD `df465ebd40b348d4774c00741ce9374eeefd9e0d` passed PR Build run [50598839596](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/50598839596): `run-py-tests` 69 files/479 tests, `go test ./...` (including `tools/geosite-delta`), DAT semantic audit, routing assertions, sing-box/mihomo round-trip and read-only CAS/recovery rehearsal. The requested focused `go test -race ./tools/geosite-delta -run TestVPNEffectiveAdmission` was not run: local Go is 1.23.2 while `go.mod` requires 1.26.10, and auto-toolchain download was blocked by DNS; standard PR Build does not use `-race`. No manual workflow dispatch, live VPN measurement, or publication.
 
@@ -57,6 +64,7 @@ Source publication guard also succeeded for each. Publication and coverage gains
 
 | Task | Risk | State | Evidence / next step |
 |---|---|---|---|
+| Shodan discovery (F-ID unassigned) | R2 | Local candidate | Focused overlay race and Python integration PASS; verify exact HEAD on Linux. |
 | S08.2 live CT | R2 | Open | Two isolated live cycles partially succeeded; verify trusted restore and advancing cursor on main. |
 | S10.9 (plan task ID) | R2 | Accepted | Exact HEAD 5fa420c passed 5/5 PR workflows. |
 | S10.10 (plan task ID) | R2 | Accepted | Exact HEAD ebad081 passed 5/5 PR workflows. |

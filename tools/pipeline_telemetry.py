@@ -7,7 +7,7 @@ No counters may authorize or modify a verdict.
 """
 from threading import Lock
 
-REQUESTS=("dns","tcp","tls","http","ct","rdap","whois","canary")
+REQUESTS=("dns","tcp","tls","http","ct","shodan","rdap","whois","canary")
 FIELDS=REQUESTS+("cache_hits","cache_lookups")
 NOT="NOT_INSTRUMENTED"
 
