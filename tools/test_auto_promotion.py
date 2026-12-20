@@ -388,6 +388,26 @@ class PromotionTest(unittest.TestCase):
                 push.assert_not_called()
                 publish.assert_not_called()
 
+    def test_manual_full_apply_requires_current_state(self):
+        from apply_auto_promotion import execute
+        env = {"GITHUB_EVENT_NAME":"workflow_dispatch", "GITHUB_REF":MAIN,
+               "FULL_WEEKLY_RUN":"true", "AUTOPARKING_MODE":"shadow",
+               "WEEKLY_CYCLE_DATE":datetime.now(timezone.utc).date().isoformat()}
+        with patch.dict(os.environ, env), \
+             patch("apply_auto_promotion.snapshot", return_value=({"daily_plan":{}},TIP)), \
+             patch("apply_auto_promotion.validate_saved_state", side_effect=ValueError("state checked")) as validate_state:
+            with self.assertRaisesRegex(ValueError, "state checked"):
+                execute(Path("rolling"),Path("floor"),Path("output"),True)
+            validate_state.assert_called_once()
+
+    def test_manual_full_does_not_force_dry_run(self):
+        workflow=(Path(__file__).resolve().parents[1]/".github/workflows/blank.yml").read_text()
+        job=workflow.split("  auto-promotion:\n",1)[1]
+        step=job.split("- name: Plan and validate exact promotion",1)[1].split("      - ",1)[0]
+        self.assertNotIn("--dry-run",step)
+        self.assertIn("vars.AUTOPROMOTION_MODE",step)
+        self.assertIn("PROMOTION_EVIDENCE_READY",step)
+
     def test_mode_fail_closed(self):
         from apply_auto_promotion import effective_mode
         for value in (None,"","dry-run","true","APPLY","apply ","unknown"):

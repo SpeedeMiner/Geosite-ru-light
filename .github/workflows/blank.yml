@@ -13,7 +13,7 @@ on:
   workflow_dispatch:
     inputs:
       full_weekly_run:
-        description: 'Live daily cycle on main (legacy input name); auto-promotion forced dry-run'
+        description: 'Live daily cycle on main (legacy input name); promotion follows repository mode'
         type: boolean
         default: false
       recovery_transaction:
@@ -1937,10 +1937,8 @@ jobs:
           PROMOTION_EVIDENCE_READY: ${{ (github.event_name == 'workflow_dispatch' && !inputs.full_weekly_run) || needs.weekly-vpn-quarantine.result == 'success' || (needs.weekly-vpn-plan.result == 'success' && needs.weekly-vpn-plan.outputs.has_targets == 'false' && needs.weekly-vpn-reserve.result == 'skipped' && (needs.weekly-vpn-kit.result == 'success' || needs.weekly-vpn-kit.result == 'skipped') && needs.weekly-vpn-measure.result == 'skipped' && needs.weekly-vpn-collect.result == 'skipped' && needs.weekly-vpn-quarantine.result == 'skipped') }}
         run: |
           set -euo pipefail
-          args=()
-          if [[ "$FULL_WEEKLY_RUN" == true ]]; then args+=(--dry-run); fi
           python3 tools/promotion_transaction_journal.py guard
-          GEOSITE_INPUT_DELTA="$RUNNER_TEMP/geosite-delta" "$RUNNER_TEMP/promotion/bin/python" tools/apply_auto_promotion.py "$RUNNER_TEMP/latest-optimized.dat" "$RUNNER_TEMP/$RELEASE_FLOOR_TAG.dat" promotion-report --dat-decoder "$RUNNER_TEMP/geosite-delta" "${args[@]}"
+          GEOSITE_INPUT_DELTA="$RUNNER_TEMP/geosite-delta" "$RUNNER_TEMP/promotion/bin/python" tools/apply_auto_promotion.py "$RUNNER_TEMP/latest-optimized.dat" "$RUNNER_TEMP/$RELEASE_FLOOR_TAG.dat" promotion-report --dat-decoder "$RUNNER_TEMP/geosite-delta"
           cat promotion-report/auto-promotion.md >> "$GITHUB_STEP_SUMMARY"
       - name: Retain exact promotion rolling anchor for read-only maintenance
         if: github.event_name == 'schedule' && github.ref == 'refs/heads/main' && success()

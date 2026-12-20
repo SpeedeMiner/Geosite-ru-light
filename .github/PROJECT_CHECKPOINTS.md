@@ -2,6 +2,10 @@
 
 ## Current state / resume from
 
+- 2026-12-20 UTC, manual daily promotion, F-ID unassigned, R2. Base main `d5136fab037022f3027d7260ba3891fd23b1b4b2`; previous PR source `f0540ff34790fac977a630f1fa252a3ee5ed19a4` passed [Build](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/50587639864) for the VPN budget change. The updated HEAD requires its own CI.
+- Removed the forced `--dry-run` for manual full daily cycles and permitted trusted main dispatch to apply when repository mode is `apply` and evidence is ready. Manual apply requires current daily State. Parking validation, ref, transaction and semantic gates remain in place. No workflow or production publication initiated manually.
+- 18 focused Python workflow/promotion tests passed locally. IPv4/IPv6 routing and coverage unchanged. Next verify exact-HEAD Linux CI.
+
 - 2026-12-20 UTC, weekly VPN pre-admission budget, F-ID unassigned, R2. Base `d5136fab037022f3027d7260ba3891fd23b1b4b2`. Candidate HEAD and CI are recorded in this PR.
 - [Run 50575292726](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/50575292726) failed a weekly VPN measurement shard after pre-admission failures consumed the real-attempt budget. Track these failures separately with a cap of eight. Preserve six real attempts, two verified healthy RU ASNs, canaries and deadlines.
 - On the exact base plus patch, Python budget tests passed 14/14 and the focused Go budget race test passed using a temporary Windows syscall overlay. Native Windows compilation fails on Linux-only syscalls; the full race suite with the overlay has platform-dependent failures. Full Linux CI and live VPN verification remain pending. IPv4/IPv6 routing and coverage unchanged. Next verify exact-HEAD CI and a later authorized live measurement.
