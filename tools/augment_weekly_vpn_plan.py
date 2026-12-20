@@ -140,7 +140,7 @@ def augment(manifest,categories,reviews,excluded,state,new,*,fresh=False,pilot=F
     request=dict(categories=categories,reviews=reviews,excluded=sorted(excluded),manual_holds=sorted(manual_holds),
         retired=sorted(h for h,row in retired.items() if row["status"]=="retired"),retirement_names=sorted(retired),
         archive=sorted(archive),targets=targets,queue=queue,domains=admission_domains(domains),pending=pending,health=health,
-        hold_cooldown=sorted(hold_cooldown),cycle=cycle_key or "",daily=daily,manual_context=manual_context,pilot=pilot,fresh=fresh)
+        hold_cooldown=sorted(hold_cooldown),cycle=cycle_key or "",planned_at=manifest.get("planned_at") or "",daily=daily,manual_context=manual_context,pilot=pilot,fresh=fresh)
     admission=json.loads(native("vpn-effective-plan","admit",raw=json.dumps(request).encode(),go_binary=go_binary))
     targets,queue,facts,holds=(admission[k] for k in ("targets","queue","facts","holds"))
     # Both generation-bound lanes consume the common per-run scheduler cap.

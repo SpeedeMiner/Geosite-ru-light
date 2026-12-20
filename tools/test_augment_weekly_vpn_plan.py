@@ -324,3 +324,42 @@ class ResearchQueueTest(unittest.TestCase):
         self.assertEqual(m["first_seen_at"],"2026-12-01")
         self.assertEqual(m["last_seen_at"],"2026-12-09")
         self.assertIn("original",m["evidence"])
+
+class PlannedAtAdmissionTest(unittest.TestCase):
+    def test_planned_at_enforces_20h_and_absent_timestamp_is_compatible(self):
+        import json
+        from unittest.mock import patch
+        from discovery_cursor_artifact import native as real_native
+
+        host = "recent.vendor.net"
+        state = {"domains": {host: {
+            "cycle_key": "2026-12-19",
+            "last_checked_at": "2026-12-19T16:23:00Z",
+            "last_asns": ["1", "2"],
+            "last_run_id": "10",
+            "last_status": "ALIVE_RU",
+        }}}
+
+        def run(manifest):
+            with patch("discovery_cursor_artifact.native", wraps=real_native) as native_spy:
+                result = augment(manifest, {"RU": {}}, {}, set(), state, {}, fresh=True)
+            calls = [call for call in native_spy.call_args_list
+                     if call.args[:2] == ("vpn-effective-plan", "admit")]
+            self.assertEqual(len(calls), 1)
+            request = json.loads(calls[0].kwargs["raw"])
+            return result, request
+
+        manifest = {
+            "cycle_key": "2026-12-20",
+            "planned_at": "2026-12-20T06:10:00Z",
+            "targets": [target(host, "weekly_delta", "domain")],
+        }
+        result, request = run(manifest)
+        self.assertEqual(request["planned_at"], manifest["planned_at"])
+        self.assertNotIn(host, {row["host"] for row in result["targets"]})
+
+        legacy_manifest = dict(manifest)
+        legacy_manifest.pop("planned_at")
+        legacy_result, legacy_request = run(legacy_manifest)
+        self.assertEqual(legacy_request["planned_at"], "")
+        self.assertIn(host, {row["host"] for row in legacy_result["targets"]})
