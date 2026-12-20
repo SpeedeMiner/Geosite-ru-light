@@ -318,7 +318,7 @@
     }
   },
   "encoding": "core-snapshot-sha256-v1",
-  "logical_sha256": "300765a7fe8872d9464c205b31f6b6bc1fce7f999e3f1c4c3e0ac18cd01b01e1",
+  "logical_sha256": "2effdd23c61eb9d5f045cff4df1a1a906c8259a737736419fe6b697324e7c030",
   "schema_version": 3,
   "state": {
     "daily_plan": {
@@ -58168,7 +58168,7 @@
         "first_seen_at": "2026-12-15T13:28:15.679738+00:00",
         "first_seen_quality": "observed",
         "first_source": "official_endpoints",
-        "last_seen_at": "2026-12-19T16:19:56.336003+00:00",
+        "last_seen_at": "2026-12-20T03:27:28.455814+00:00",
         "official_endpoints": [
           {
             "content_sha256": "f4b1f0bd73c8d55db3cd13ce8d76f4b902d5ed5625acf0a6740447de81c9854b",
@@ -58178,10 +58178,10 @@
           }
         ],
         "official_observation": {
-          "event": "workflow_dispatch",
+          "event": "schedule",
           "rolling_sha256": "4bf5919e3ab7b747ee66d427fb784563e2a69e2f627b0ff934aa246daf6e7072",
           "source_attempt": "1",
-          "source_run": "50509905509",
+          "source_run": "50575292726",
           "source_sha": "d5136fab037022f3027d7260ba3891fd23b1b4b2"
         },
         "reasons": [],
@@ -58197,7 +58197,7 @@
         "first_seen_at": "2026-12-15T13:28:15.661881+00:00",
         "first_seen_quality": "observed",
         "first_source": "corporate_audit",
-        "last_seen_at": "2026-12-19T16:19:56.311634+00:00",
+        "last_seen_at": "2026-12-20T03:27:28.438807+00:00",
         "reasons": [],
         "seeds": [],
         "signals": [
@@ -58211,7 +58211,7 @@
         "first_seen_at": "2026-12-16T10:56:19.900068+00:00",
         "first_seen_quality": "observed",
         "first_source": "corporate_audit",
-        "last_seen_at": "2026-12-19T16:19:56.311634+00:00",
+        "last_seen_at": "2026-12-20T03:27:28.438807+00:00",
         "reasons": [],
         "seeds": [],
         "signals": [
@@ -58225,7 +58225,7 @@
         "first_seen_at": "2026-12-16T10:56:19.900068+00:00",
         "first_seen_quality": "observed",
         "first_source": "corporate_audit",
-        "last_seen_at": "2026-12-19T16:19:56.311634+00:00",
+        "last_seen_at": "2026-12-20T03:27:28.438807+00:00",
         "reasons": [],
         "seeds": [],
         "signals": [
@@ -58239,7 +58239,7 @@
         "first_seen_at": "2026-12-15T13:28:15.661881+00:00",
         "first_seen_quality": "observed",
         "first_source": "corporate_audit",
-        "last_seen_at": "2026-12-19T16:19:56.311634+00:00",
+        "last_seen_at": "2026-12-20T03:27:28.438807+00:00",
         "reasons": [],
         "seeds": [],
         "signals": [
@@ -58250,7 +58250,7 @@
         "first_seen_at": "2026-12-15T13:28:15.679738+00:00",
         "first_seen_quality": "observed",
         "first_source": "official_endpoints",
-        "last_seen_at": "2026-12-19T16:19:56.336003+00:00",
+        "last_seen_at": "2026-12-20T03:27:28.455814+00:00",
         "official_endpoints": [
           {
             "content_sha256": "f4b1f0bd73c8d55db3cd13ce8d76f4b902d5ed5625acf0a6740447de81c9854b",
@@ -58260,10 +58260,10 @@
           }
         ],
         "official_observation": {
-          "event": "workflow_dispatch",
+          "event": "schedule",
           "rolling_sha256": "4bf5919e3ab7b747ee66d427fb784563e2a69e2f627b0ff934aa246daf6e7072",
           "source_attempt": "1",
-          "source_run": "50509905509",
+          "source_run": "50575292726",
           "source_sha": "d5136fab037022f3027d7260ba3891fd23b1b4b2"
         },
         "reasons": [],
@@ -58279,7 +58279,7 @@
         "first_seen_at": "2026-12-17T04:29:31.871128+00:00",
         "first_seen_quality": "observed",
         "first_source": "corporate_audit",
-        "last_seen_at": "2026-12-19T16:19:56.311634+00:00",
+        "last_seen_at": "2026-12-20T03:27:28.438807+00:00",
         "reasons": [],
         "seeds": [],
         "signals": [
@@ -58293,7 +58293,7 @@
         "first_seen_at": "2026-12-16T10:56:19.900068+00:00",
         "first_seen_quality": "observed",
         "first_source": "corporate_audit",
-        "last_seen_at": "2026-12-19T16:19:56.311634+00:00",
+        "last_seen_at": "2026-12-20T03:27:28.438807+00:00",
         "reasons": [],
         "seeds": [],
         "signals": [
@@ -58307,7 +58307,7 @@
         "first_seen_at": "2026-12-16T10:56:19.900068+00:00",
         "first_seen_quality": "observed",
         "first_source": "corporate_audit",
-        "last_seen_at": "2026-12-19T16:19:56.311634+00:00",
+        "last_seen_at": "2026-12-20T03:27:28.438807+00:00",
         "reasons": [],
         "seeds": [],
         "signals": [
@@ -58321,7 +58321,7 @@
         "first_seen_at": "2026-12-16T10:56:19.900068+00:00",
         "first_seen_quality": "observed",
         "first_source": "corporate_audit",
-        "last_seen_at": "2026-12-19T16:19:56.311634+00:00",
+        "last_seen_at": "2026-12-20T03:27:28.438807+00:00",
         "reasons": [],
         "seeds": [],
         "signals": [
@@ -58335,7 +58335,7 @@
         "first_seen_at": "2026-12-16T10:56:19.900068+00:00",
         "first_seen_quality": "observed",
         "first_source": "corporate_audit",
-        "last_seen_at": "2026-12-19T16:19:56.311634+00:00",
+        "last_seen_at": "2026-12-20T03:27:28.438807+00:00",
         "reasons": [],
         "seeds": [],
         "signals": [
@@ -58349,7 +58349,7 @@
         "first_seen_at": "2026-12-16T10:56:19.900068+00:00",
         "first_seen_quality": "observed",
         "first_source": "corporate_audit",
-        "last_seen_at": "2026-12-19T16:19:56.311634+00:00",
+        "last_seen_at": "2026-12-20T03:27:28.438807+00:00",
         "reasons": [],
         "seeds": [],
         "signals": [
@@ -58360,7 +58360,7 @@
         "first_seen_at": "2026-12-15T13:28:15.679738+00:00",
         "first_seen_quality": "observed",
         "first_source": "official_endpoints",
-        "last_seen_at": "2026-12-19T16:19:56.336003+00:00",
+        "last_seen_at": "2026-12-20T03:27:28.455814+00:00",
         "official_endpoints": [
           {
             "content_sha256": "f4b1f0bd73c8d55db3cd13ce8d76f4b902d5ed5625acf0a6740447de81c9854b",
@@ -58370,10 +58370,10 @@
           }
         ],
         "official_observation": {
-          "event": "workflow_dispatch",
+          "event": "schedule",
           "rolling_sha256": "4bf5919e3ab7b747ee66d427fb784563e2a69e2f627b0ff934aa246daf6e7072",
           "source_attempt": "1",
-          "source_run": "50509905509",
+          "source_run": "50575292726",
           "source_sha": "d5136fab037022f3027d7260ba3891fd23b1b4b2"
         },
         "reasons": [],
@@ -58383,8 +58383,68 @@
         ]
       }
     },
-    "scheduler_first_observation": {},
+    "scheduler_first_observation": {
+      "aircloud.org": {
+        "first_seen_at": "2026-12-20T03:25:09.055834+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "published_parking"
+      },
+      "akado.tv": {
+        "first_seen_at": "2026-12-20T03:25:09.055834+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "published_parking"
+      },
+      "aksioma.com": {
+        "first_seen_at": "2026-12-20T03:25:09.055834+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "published_parking"
+      },
+      "aktitek.com": {
+        "first_seen_at": "2026-12-20T03:25:09.055834+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "published_parking"
+      },
+      "akvaug.com": {
+        "first_seen_at": "2026-12-20T03:25:09.055834+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "published_parking"
+      },
+      "alageum.com": {
+        "first_seen_at": "2026-12-20T03:25:09.055834+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "published_parking"
+      },
+      "alaport.com": {
+        "first_seen_at": "2026-12-20T03:25:09.055834+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "published_parking"
+      },
+      "albion-tbt.com": {
+        "first_seen_at": "2026-12-20T03:25:09.055834+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "published_parking"
+      },
+      "alfa-lab.com": {
+        "first_seen_at": "2026-12-20T03:25:09.055834+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "published_parking"
+      },
+      "ritm-magazine.com": {
+        "first_seen_at": "2026-12-20T03:25:09.055834+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "published_parking"
+      }
+    },
     "scheduler_seen": {
+      "aircloud.org": "2026-12-20",
+      "akado.tv": "2026-12-20",
+      "aksioma.com": "2026-12-20",
+      "aktitek.com": "2026-12-20",
+      "akvaug.com": "2026-12-20",
+      "alageum.com": "2026-12-20",
+      "alaport.com": "2026-12-20",
+      "albion-tbt.com": "2026-12-20",
+      "alfa-lab.com": "2026-12-20",
       "amediateka.tech": "2026-12-08",
       "amocrm.com": "2026-12-08",
       "api.beacondb.net": "2026-12-17",
@@ -58445,6 +58505,7 @@
       "oskol.city": "2026-12-09",
       "payselection.com": "2026-12-09",
       "redcom.net": "2026-12-09",
+      "ritm-magazine.com": "2026-12-20",
       "rt-english.com": "2026-12-09",
       "rustore.app": "2026-12-09",
       "rutube.tv": "2026-12-09",
@@ -58486,13 +58547,13 @@
     "vpn_plan_binding": {
       "attempt": "1",
       "base": "d5136fab037022f3027d7260ba3891fd23b1b4b2",
-      "batches": 6,
-      "candidates": 74,
-      "cycle_key": "2026-12-19",
-      "hosts": 109,
-      "plan_sha256": "c80d95b423cdbee4421e45a0c38f0e243ad168e6e61df5f7c4c637386545f828",
-      "prior_tip": "25b7678ac35b82da777689cea638d2767de4154e",
-      "run": "50509905509"
+      "batches": 5,
+      "candidates": 50,
+      "cycle_key": "2026-12-20",
+      "hosts": 86,
+      "plan_sha256": "6ccdf772b698e930eabf4310db9e3d256e3489555746f51c08929f1bab03eaef",
+      "prior_tip": "eadb89e03bf3ccbcf13a8cbbe9d04fe4686e71c2",
+      "run": "50575292726"
     }
   }
 }
