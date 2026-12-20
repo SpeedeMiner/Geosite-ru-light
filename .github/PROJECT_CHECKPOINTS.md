@@ -2,11 +2,25 @@
 
 ## Current state / resume from
 
+- 2026-12-20 UTC, weekly VPN pre-admission budget, F-ID unassigned, R2. Base `d5136fab037022f3027d7260ba3891fd23b1b4b2`. Candidate HEAD and CI are recorded in this PR.
+- [Run 50575292726](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/50575292726) failed a weekly VPN measurement shard after pre-admission failures consumed the real-attempt budget. Track these failures separately with a cap of eight. Preserve six real attempts, two verified healthy RU ASNs, canaries and deadlines.
+- On the exact base plus patch, Python budget tests passed 14/14 and the focused Go budget race test passed using a temporary Windows syscall overlay. Native Windows compilation fails on Linux-only syscalls; the full race suite with the overlay has platform-dependent failures. Full Linux CI and live VPN verification remain pending. IPv4/IPv6 routing and coverage unchanged. Next verify exact-HEAD CI and a later authorized live measurement.
+
 - 2026-12-19 UTC, VPN firewall snapshot and cleanup, F-ID unassigned, R2. Base main `d01fbe6f92860b83422931b7dc2ef3d3586fcd18`. Candidate source HEAD and CI are recorded in the PR.
 - [Run 989](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/50499522904) failed all six measurement shards at `firewall-enter`. Collector failed with no complete shards; quarantine and auto-promotion skipped. Publish and post-publish skipped.
 - Initialize a missing filter table by listing it, then require a snapshot containing that table before applying rules. Added bounded native error diagnostics, moved veth deletion before namespace deletion, and return report ownership before upload after the observed EACCES. The native error was suppressed in run 989, so the snapshot hypothesis needs a live check.
 - Four isolated Go firewall tests, seven Python tunnel tests, Bash syntax and Linux cross-compilation passed locally. Full Linux execution and live VPN verification remain pending. IPv4/IPv6 policy and coverage unchanged.
 - [PR #155](https://github.com/SpeedeMiner/Geosite-ru-light/pull/155) source `82d0a9341d353bc69ea9e9ff8d1ae7be0393e643` passed [Build](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/50498753315) and [publication guard](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/50498753233). Merged as `d01fbe6f92860b83422931b7dc2ef3d3586fcd18` with skip CI. No push run observed.
+
+## 2026-12-20 UTC — Main reconciliation / R2
+
+| PR | Source HEAD | Merge SHA | Source Build |
+|---|---|---|---|
+| [#156](https://github.com/SpeedeMiner/Geosite-ru-light/pull/156) | `2568db0f7ab821c9032d831b79c591328eebb6ee` | `77c8d78040b0e9215eaff92d2588876aeeddbb37` | [SUCCESS](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/50501262250) |
+| [#157](https://github.com/SpeedeMiner/Geosite-ru-light/pull/157) | `d55b4b6310541cbe896b6978d197a27f11e4e2fc` | `35c0638142de457b2d42b32c45633c28362c468c` | [SUCCESS](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/50505329278) |
+| [#158](https://github.com/SpeedeMiner/Geosite-ru-light/pull/158) | `6df477c6d20ab7c22fb8569ce192321cbd55c485` | `d5136fab037022f3027d7260ba3891fd23b1b4b2` | [SUCCESS](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/50508656177) |
+
+Source publication guard also succeeded for each. Publication and coverage gains remain unverified.
 
 ## Previous state / resume from
 
