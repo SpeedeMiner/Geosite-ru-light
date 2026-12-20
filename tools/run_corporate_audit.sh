@@ -52,7 +52,7 @@ timeout 265s python3 tools/discover_corporate_domains.py \
   --asn-discovery "$GEOSITE_INPUT_DELTA" --asn-prefixes "$tmp/company-prefixes.txt" \
   --asn-reviews data/v11-external-domain-review.tsv \
   --asn-policy "$tmp/policy.tsv" --timeout 3 --max-candidates 200 --max-dns 60 \
-  --max-inventory-dns 25 --workers 4 --max-ct 6 --ct-day "${CT_CYCLE_DATE:-$(date -u +%F)}" "${inventory[@]}" \
+  --max-inventory-dns 25 --workers 4 --max-ct 6 --max-shodan 12 --ct-day "${CT_CYCLE_DATE:-$(date -u +%F)}" "${inventory[@]}" \
   --covered-dat "$input/geosite_RU.dat" \
   --output geosite_RU_discovery_raw.tsv --status geosite_RU_discovery_status.json \
   --graph geosite_RU_discovery_graph.json --discovery-state "${DISCOVERY_STATE_PATH:-geosite_RU_discovery_state.json}"
