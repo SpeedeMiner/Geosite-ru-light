@@ -196,7 +196,7 @@ def report_identity(report_path, *, require_current=False, research_only=False, 
     keys = ("event", "full_weekly_run", "source_run", "source_attempt", "source_sha",
             "evidence_contract", "canary_required", "tls_trust_store_required", "targets",
             "batch_count", "state_tip", "cycle_key", "week_key", "plan_sha256", "errors",
-            "skipped", "complete", "utls_complete", "incomplete_shards")
+            "skipped", "complete", "utls_complete", "incomplete_shards", "status")
     projected = {k: report[k] for k in keys if k in report}
     if report.get("incomplete_shards") and isinstance(report.get("rows"), list):
         projected["rows"] = [{"host": r.get("host")} if isinstance(r, dict) else r

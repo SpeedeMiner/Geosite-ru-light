@@ -90,7 +90,7 @@ class BudgetTest(unittest.TestCase):
     def test_caps_and_exhaustion(self):
         ips=[f"11.{i}.0.1" for i in range(16)]
         b, attempted, _=self.run_batch(list(map(server,ips)),dict.fromkeys(ips))
-        self.assertEqual((len(attempted),b.failed,b.stop_reason),(8,8,"pre_admission_fail_cap"))
+        self.assertEqual((len(attempted),b.failed,b.stop_reason),(16,16,"candidate_pool_exhausted"))
         outcomes={ip:(12389,"1.1.1.1",False) for ip in ips}
         b, attempted, _=self.run_batch(list(map(server,ips)),outcomes)
         self.assertEqual((len(attempted),b.used_skips,b.healthy,b.stop_reason),
@@ -111,15 +111,15 @@ class BudgetTest(unittest.TestCase):
         self.assertEqual((budget.stop_reason,budget.healthy,budget.charged),("complete",2,2))
         self.assertEqual(admission.asns,{12389,35807})
         self.assertEqual(budget.summary()["pre_admission_fails"],5)
-        self.assertEqual(budget.summary()["pre_admission_fail_cap"],8)
+        self.assertEqual(budget.summary()["pre_admission_fail_cap"],16)
 
-    def test_pre_admission_failure_cap_stops_with_candidates_remaining(self):
+    def test_later_candidate_is_not_discarded_by_old_failure_cap(self):
         ips=[f"11.{i}.0.1" for i in range(16)]
         outcomes=dict.fromkeys(ips)
         outcomes[ips[8]]=(12389,"1.1.1.1",False)
         budget, attempted, _=self.run_batch(list(map(server,ips)),outcomes,limit=6,required=2)
-        self.assertEqual(attempted,ips[:8])
-        self.assertEqual((budget.stop_reason,budget.failed,budget.charged),("pre_admission_fail_cap",8,0))
+        self.assertEqual(attempted,ips)
+        self.assertEqual((budget.stop_reason,budget.failed,budget.healthy),("candidate_pool_exhausted",15,1))
 
     def test_origin_rotation_deterministic_and_diverse(self):
         hints=self.hints_path("11.0.0.0/8 # AS12389\n12.0.0.0/8 # AS12714\n13.0.0.0/8 # AS35807\n")

@@ -298,8 +298,7 @@ type vpnEffectiveRequest struct {
 }
 
 func vpnBalancedBatches(targets []vpnTarget, count int) ([][]vpnTarget, error) {
-	expected := (len(targets) + vpnPlanBatchSize - 1) / vpnPlanBatchSize
-	if count != expected || count > 256 {
+	if !vpnValidBatchCount(len(targets), count) || count > 256 {
 		return nil, fmt.Errorf("invalid VPN batch count")
 	}
 	seen := map[string]bool{}

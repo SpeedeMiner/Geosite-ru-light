@@ -10,8 +10,9 @@ import textwrap
 import time
 
 SKIP_CAP = 10
-PRE_ADMISSION_CAP = 8
+PRE_ADMISSION_CAP = 16
 POOL_CAP = 6 + SKIP_CAP
+RUN_WALL_CLOCK_BUDGET_SECONDS = 720
 
 
 ASN_HINTS_PATH=Path(".vpn-pilot/geoip-release/geoip_RU_BY_KZ_asn_bgp_prefixes.txt")
@@ -208,7 +209,8 @@ def install_budget(transport, admission, source):
                              inspect.getsourcefile(discovery), "exec")
     from weekly_vpn_tunnel import inject_start
     run_code = compile(inject_start(inject_budget(source)), inspect.getsourcefile(original), "exec")
-    ns.update(_geosite_pool_cap=POOL_CAP, _geosite_skip_cap=SKIP_CAP,
+    ns.update(RUN_WALL_CLOCK_BUDGET_SECONDS=RUN_WALL_CLOCK_BUDGET_SECONDS,
+              _geosite_pool_cap=POOL_CAP, _geosite_skip_cap=SKIP_CAP,
               _geosite_select_pool=lambda servers,max_servers,**kwargs: select_pool(
                   servers,max_servers,cycle_date=getattr(admission,"cycle_date",None),
                   batch_index=getattr(admission,"batch_index",0),
@@ -219,7 +221,7 @@ def install_budget(transport, admission, source):
 
     def combined(*, max_unique_hosts, progress_path, deadline):
         # Keep original listing/profile/CSV timeouts. Bound discovery as a whole
-        # so a slow catalog cannot consume the entire shared 360-second run.
+        # so a slow catalog cannot consume the entire shared run.
         timeout = ns["call_with_wall_clock_timeout"]
         def from_obratno():
             return timeout(lambda: obratno(max_unique_hosts=max_unique_hosts,

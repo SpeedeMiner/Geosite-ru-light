@@ -81,6 +81,29 @@ func TestVPNEffectivePartition(t *testing.T) {
 		t.Fatal("bad count accepted")
 	}
 }
+
+func TestVPNEffectiveSixShardCompatibility(t *testing.T) {
+	rows := make([]vpnTarget, 34)
+	for i := range rows {
+		rows[i] = vpnRow(fmt.Sprintf("h%d.example.net", i), "full", "weekly_hold", "fixture")
+	}
+	for _, count := range []int{2, 6} {
+		batches, err := vpnBalancedBatches(rows, count)
+		if err != nil || len(batches) != count {
+			t.Fatalf("count %d: %v", count, err)
+		}
+		var joined []vpnTarget
+		for _, batch := range batches {
+			joined = append(joined, batch...)
+		}
+		if !reflect.DeepEqual(joined, rows) {
+			t.Fatal("partition changed membership")
+		}
+	}
+	if _, err := vpnBalancedBatches(rows, 3); err == nil {
+		t.Fatal("unsupported partition accepted")
+	}
+}
 func TestVPNEffectiveWriter(t *testing.T) {
 	root := t.TempDir()
 	redirect := "full:h.example.net\ndomain:ru\n"

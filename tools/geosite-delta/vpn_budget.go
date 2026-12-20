@@ -10,7 +10,7 @@ import (
 	"strconv"
 )
 
-const vpnPreAdmissionCap = 8
+const vpnPreAdmissionCap = 16
 
 type vpnBudgetServer struct {
 	IP      string  `json:"ip"`

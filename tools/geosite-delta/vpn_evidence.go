@@ -180,7 +180,7 @@ func vpnReadEvidencePlan(dir string, current bool) (vpnEvidencePlan, error) {
 		return out, fmt.Errorf("invalid batch count")
 	}
 	targets, ok := m["targets"].([]any)
-	if !ok || int(count) != (len(targets)+vpnPlanBatchSize-1)/vpnPlanBatchSize {
+	if !ok || !vpnValidBatchCount(len(targets), int(count)) {
 		return out, fmt.Errorf("invalid effective plan size")
 	}
 	rows := make([]vpnTarget, 0, len(targets))
@@ -443,7 +443,7 @@ func vpnOmittedTargets(report map[string]any) ([]map[string]any, error) {
 	sha, shaOK := report["plan_sha256"].(string)
 	rows, rowsOK := report["rows"].([]any)
 	empty := func(key string) bool { a, ok := report[key].([]any); return ok && len(a) == 0 }
-	if !versionOK || version != vpnEvidenceVersion || !shaOK || len(sha) != 64 || strings.Trim(sha, "0123456789abcdef") != "" || report["status"] != "warning" || !empty("errors") || !empty("skipped") || !totalOK || total <= 0 || !countOK || count != (total-1)/vpnPlanBatchSize+1 || int64(len(shards)) >= count || !rowsOK || len(rows) == 0 {
+	if !versionOK || version != vpnEvidenceVersion || !shaOK || len(sha) != 64 || strings.Trim(sha, "0123456789abcdef") != "" || report["status"] != "warning" || !empty("errors") || !empty("skipped") || !totalOK || total <= 0 || !countOK || !vpnValidBatchCount(int(total), int(count)) || int64(len(shards)) >= count || !rowsOK || len(rows) == 0 {
 		return nil, fmt.Errorf("invalid partial VPN report")
 	}
 	indices := map[int64]bool{}

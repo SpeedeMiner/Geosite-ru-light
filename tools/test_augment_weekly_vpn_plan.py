@@ -167,7 +167,7 @@ class ResearchQueueTest(unittest.TestCase):
         self.assertEqual(names,{"archive.example.net","diagnostic.example.net","delta.example.net","geo.example.net"})
         self.assertFalse(names & blocked)
         self.assertEqual(out["research_queue"],{})
-        self.assertEqual(out["batch_count"],1)
+        self.assertEqual(out["batch_count"],4)
         self.assertEqual(next(r for r in out["targets"] if r["host"]=="geo.example.net")["direct_reasons"],[])
         # A missing completed row can retry on the same day alongside new
         # candidates, but already credited rows remain excluded.
