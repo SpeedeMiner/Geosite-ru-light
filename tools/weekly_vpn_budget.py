@@ -10,6 +10,7 @@ import textwrap
 import time
 
 SKIP_CAP = 10
+PRE_ADMISSION_CAP = 8
 POOL_CAP = 6 + SKIP_CAP
 
 
@@ -110,6 +111,8 @@ class AttemptBudget:
     @property
     def failed(self): return self.state.get("failed",0)
     @property
+    def pre_admission_fails(self): return self.state.get("pre_admission_fails",0)
+    @property
     def used_skips(self): return self.state.get("used_skips",0)
     @property
     def degraded_skips(self): return self.state.get("degraded_skips",0)
@@ -141,6 +144,7 @@ class AttemptBudget:
         return dict(attempts_failed=self.failed,real_attempts_charged=self.charged,
                     already_used_asn_skips=self.used_skips,degraded_asn_skips=self.degraded_skips,
                     distinct_healthy_asns=self.healthy,real_attempt_cap=self.limit,asn_skip_cap=SKIP_CAP,
+                    pre_admission_fails=self.pre_admission_fails,pre_admission_fail_cap=PRE_ADMISSION_CAP,
                     catalog_attempts=self.state.get("catalogs") or {},
                     catalog_pre_admission_failures=self.state.get("failures") or {},
                     selection_stop_reason=self.stop_reason)

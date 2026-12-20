@@ -10,6 +10,8 @@ import (
 	"strconv"
 )
 
+const vpnPreAdmissionCap = 8
+
 type vpnBudgetServer struct {
 	IP      string  `json:"ip"`
 	Hint    int     `json:"hint"`
@@ -18,18 +20,19 @@ type vpnBudgetServer struct {
 }
 
 type vpnBudgetState struct {
-	Charged         int             `json:"charged"`
-	Failed          int             `json:"failed"`
-	UsedSkips       int             `json:"used_skips"`
-	DegradedSkips   int             `json:"degraded_skips"`
-	Healthy         int             `json:"healthy"`
-	Known           map[string]bool `json:"known"`
-	Seen            map[string]int  `json:"seen"`
-	Origins         map[string]int  `json:"origins"`
-	Catalogs        map[string]int  `json:"catalogs"`
-	Failures        map[string]int  `json:"failures"`
-	DegradedOrigins map[string]bool `json:"degraded_origins"`
-	Stop            string          `json:"stop"`
+	Charged           int             `json:"charged"`
+	PreAdmissionFails int             `json:"pre_admission_fails,omitempty"`
+	Failed            int             `json:"failed"`
+	UsedSkips         int             `json:"used_skips"`
+	DegradedSkips     int             `json:"degraded_skips"`
+	Healthy           int             `json:"healthy"`
+	Known             map[string]bool `json:"known"`
+	Seen              map[string]int  `json:"seen"`
+	Origins           map[string]int  `json:"origins"`
+	Catalogs          map[string]int  `json:"catalogs"`
+	Failures          map[string]int  `json:"failures"`
+	DegradedOrigins   map[string]bool `json:"degraded_origins"`
+	Stop              string          `json:"stop"`
 }
 
 type vpnBudgetRequest struct {
@@ -94,6 +97,8 @@ func vpnBudgetStep(r vpnBudgetRequest) (vpnBudgetState, int, error) {
 			s.Stop = "wall_clock_exhausted"
 		case s.Charged >= r.Limit:
 			s.Stop = "real_attempt_cap"
+		case s.PreAdmissionFails >= vpnPreAdmissionCap:
+			s.Stop = "pre_admission_fail_cap"
 		case s.UsedSkips+s.DegradedSkips >= vpnPoolSkipCap:
 			s.Stop = "asn_skip_cap"
 		default:
@@ -170,6 +175,9 @@ func vpnBudgetStep(r vpnBudgetRequest) (vpnBudgetState, int, error) {
 		}
 		if r.Outcome == "" && !r.Connected {
 			s.Failures[server.Catalog]++
+			s.PreAdmissionFails++
+			s.Failed++
+			return s, -1, nil
 		}
 		if r.Outcome == "degraded" || r.Outcome == "degraded_asn" {
 			s.DegradedOrigins[group] = true

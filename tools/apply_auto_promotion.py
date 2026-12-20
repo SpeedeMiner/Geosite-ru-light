@@ -276,7 +276,7 @@ def publish_validated(work,output,receipt,commit):
     command(["bash","tools/publish_geosite_release.sh",str(bundle)],work,env,timeout=900)
 
 def validate_saved_state(state, tip, cycle):
-    """Manual dispatch has no fresh VPN job: require a current daily snapshot."""
+    """Require a valid current daily snapshot for manual promotion."""
     if not tip or not OID.fullmatch(str(tip)):
         raise ValueError("manual promotion requires an existing state branch")
     if not isinstance(state, dict) or type(state.get("schema_version")) is not int or state["schema_version"] != 2:
@@ -306,12 +306,12 @@ def execute(rolling,floor,output,apply=False,*,dat_decoder=None):
     selected_parking_mode=parking_mode(os.getenv("AUTOPARKING_MODE"))
     if apply and selected_parking_mode=="validate":
         raise ValueError("parking validation requires an all-operations dry-run")
-    if apply and (not trusted() or manual_full()):
+    if apply and not trusted():
         raise ValueError("PR and other refs are dry-run only")
     state,tip=snapshot()
     now=datetime.now(timezone.utc).date()
     week=os.environ.get("WEEKLY_CYCLE_DATE") or now.isoformat()
-    if os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch" and not manual_full():
+    if os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch" and (not manual_full() or apply):
         if week != now.isoformat():
             raise ValueError("manual promotion cannot override the current UTC cycle")
         validate_saved_state(state,tip,week)
