@@ -63,7 +63,7 @@ func vpnBindingRow(row map[string]any, legacy bool) bool {
 		minHosts = 1
 	}
 	if !h || !c || !b || hosts < minHosts || hosts > cap || candidates < 0 || candidates > hosts ||
-		batches != (hosts+vpnPlanBatchSize-1)/vpnPlanBatchSize {
+		!vpnValidBatchCount(int(hosts), int(batches)) {
 		return false
 	}
 	if legacy {
@@ -136,11 +136,11 @@ func vpnBindingPlan(plan map[string]any, digest any) (map[string]any, error) {
 			candidates++
 		}
 	}
-	batches := (len(rows) + vpnPlanBatchSize - 1) / vpnPlanBatchSize
 	count, ok := vpnEvidenceInt(plan["batch_count"])
-	if !ok || count != int64(batches) {
+	if !ok || !vpnValidBatchCount(len(rows), int(count)) {
 		return nil, fmt.Errorf("invalid VPN partition")
 	}
+	batches := int(count)
 	if _, ok := plan["state_tip"]; !ok {
 		return nil, fmt.Errorf("invalid plan state tip")
 	}

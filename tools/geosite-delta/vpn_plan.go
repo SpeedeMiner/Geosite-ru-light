@@ -15,6 +15,12 @@ import (
 )
 
 const vpnPlanBatchSize = 20
+
+func vpnValidBatchCount(hosts, count int) bool {
+	legacy := (hosts + vpnPlanBatchSize - 1) / vpnPlanBatchSize
+	return count == legacy || count == max(legacy, min(6, hosts))
+}
+
 const vpnPlanRunCap = 8 * vpnPlanBatchSize
 const vpnRotationMax = 40
 

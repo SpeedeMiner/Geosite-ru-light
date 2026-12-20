@@ -32,6 +32,11 @@ class PartitionTests(unittest.TestCase):
         for count,sizes in ((41,[14,14,13]),(74,[19,19,18,18]),(80,[20]*4)):
             self.assertEqual(list(map(len,balanced_batches(targets(count)))),sizes)
 
+    def test_six_balanced_shards_and_legacy_remain_readable(self):
+        rows = targets(34)
+        self.assertEqual(list(map(len, planned_batches(dict(targets=rows, batch_count=6, batch_policy=POLICY)))), [6,6,6,6,5,5])
+        self.assertEqual(list(map(len, planned_batches(dict(targets=rows, batch_count=2, batch_policy=POLICY)))), [17,17])
+
     def test_invalid_partition(self):
         rows=targets(41)
         for policy,count in (("unknown",3),(POLICY,2),(POLICY,True)):

@@ -8,10 +8,15 @@ POLICY="balanced-contiguous-v1"
 FIELDS=("cohort","type","rule","host","url","markers","source")
 
 
-def balanced_batches(targets):
+def balanced_batches(targets, count=None):
     if not isinstance(targets,list):
         raise ValueError("invalid VPN targets")
-    count=(len(targets)+BATCH_SIZE-1)//BATCH_SIZE
+    old_count=(len(targets)+BATCH_SIZE-1)//BATCH_SIZE
+    new_count=max(old_count,min(6,len(targets)))
+    if count is None:
+        count=old_count
+    if type(count) is not int or count not in (old_count,new_count):
+        raise ValueError("invalid VPN batch count")
     if count>256:
         raise ValueError("VPN matrix exceeds limit")
     if not count:
@@ -34,7 +39,7 @@ def planned_batches(manifest):
     targets=manifest["targets"]
     policy=manifest.get("batch_policy")
     if policy==POLICY:
-        result=balanced_batches(targets)
+        result=balanced_batches(targets,manifest["batch_count"])
     elif policy is None:
         result=[targets[i:i+BATCH_SIZE] for i in range(0,len(targets),BATCH_SIZE)]
     else:

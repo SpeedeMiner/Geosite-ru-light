@@ -132,7 +132,8 @@ def omitted_targets(report):
             or not re.fullmatch(r"[0-9a-f]{64}",str(report.get("plan_sha256","")))
             or report.get("status")!="warning" or report.get("errors")!=[] or report.get("skipped")!=[]
             or type(total) is not int or total<=0 or type(count) is not int
-            or count!=(total+BATCH_SIZE-1)//BATCH_SIZE or not 0<len(shards)<count
+            or count not in ((total+BATCH_SIZE-1)//BATCH_SIZE,
+                             max((total+BATCH_SIZE-1)//BATCH_SIZE,min(6,total))) or not 0<len(shards)<count
             or not isinstance(rows,list) or not rows):
         raise ValueError("invalid partial VPN report")
     indices=set()

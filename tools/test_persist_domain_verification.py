@@ -6,13 +6,25 @@ import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
-from persist_domain_verification import prepare,push,REF,STATE
+from persist_domain_verification import prepare,push,report_identity,REF,STATE
 from test_domain_verification_state import report
 from datetime import date
 from test_daily_cycle import daily
 from weekly_vpn_evidence_contract import VERSION
 
 class PersistenceTest(unittest.TestCase):
+    def test_partial_report_identity_preserves_status_for_native_validation(self):
+        report_data = {"status": "warning", "incomplete_shards": [{"batch_index": 1}],
+                       "rows": [{"host": "example.com", "unneeded": "detail"}]}
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "report.json"
+            path.write_text(json.dumps(report_data))
+            with patch("discovery_cursor_artifact.native", return_value=b'{}') as native:
+                report_identity(path)
+            projected = json.loads(native.call_args.kwargs["raw"])["report"]
+            self.assertEqual(projected["status"], "warning")
+            self.assertEqual(projected["rows"], [{"host": "example.com"}])
+
     def test_real_git_branch_write_idempotence_and_scope(self):
         self.exercise_bootstrap(True)
 

@@ -159,7 +159,7 @@ def augment(manifest,categories,reviews,excluded,state,new,*,fresh=False,pilot=F
         deferred=schedule["deferred"]
     out=dict(manifest,targets=[targets[h] for h in sorted(targets)],research_queue=queue,
              deferred_candidates=deferred,
-             batch_count=(len(targets)+BATCH_SIZE-1)//BATCH_SIZE)
+             batch_count=max((len(targets)+BATCH_SIZE-1)//BATCH_SIZE, min(6,len(targets))))
     if daily:
         out["scheduler_seen"]=finalized["seen"]
         out["scheduler_first_observation"]=finalized["first_pending"]

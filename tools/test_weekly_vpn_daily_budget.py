@@ -88,7 +88,7 @@ class PlanBindingTest(unittest.TestCase):
         state=dict(domains={},**{LEGACY_KEY:dict(cycle_key=self.day,bootstrap_blocked=True,reservations=[])})
         out=augment(manifest,cats,{},set(),state,new)
         self.assertEqual({r["host"] for r in out["targets"]},set(new))
-        self.assertEqual(out["batch_count"],1)
+        self.assertEqual(out["batch_count"],3)
         bound=add(state,plan(1,1,self.day,40,120))
         again=augment(manifest,cats,{},set(),bound,new)
         self.assertEqual(again,out)
