@@ -297,6 +297,49 @@
       "validated_core_prefixes": 603,
       "validated_policy_asns": 275
     },
+    "94ba355a8ffe533ce4a40b3f5c23c5dcb8a8c84afa93b12ca7ac810cd1f45269": {
+      "ambiguous_origin_prefixes": 20,
+      "assets": {
+        "geoip_RU_company_asn_bgp_prefixes.txt": {
+          "id": 911434315,
+          "sha256": "393a7ee52ce18c7cb462b8cd8db4452fdfe31fc14affa4a15b0c41c5402c0b00",
+          "size": 137549,
+          "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asn_bgp_prefixes.txt"
+        },
+        "geoip_RU_company_asn_core_bgp_prefixes.txt": {
+          "id": 911434309,
+          "sha256": "c09ffc46b2bcd2325b25d07d8722807e90843f8a93d9055b0a9b0ecd4e34fef1",
+          "size": 16602,
+          "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asn_core_bgp_prefixes.txt"
+        },
+        "geoip_RU_company_asn_manifest.tsv": {
+          "id": 911434292,
+          "sha256": "89a8a91218e32d49797c967c774fc82bb0c4bf84e39bd87f605fcda1c08ed482",
+          "size": 28576,
+          "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asn_manifest.tsv"
+        },
+        "geoip_RU_company_asn_policy.tsv": {
+          "id": 911434261,
+          "sha256": "5dfe6cdadaae59046d665b4feb9b3a51d22f95d39f371dcb50a136c0651e6ce7",
+          "size": 26046,
+          "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asn_policy.tsv"
+        },
+        "geoip_RU_company_asns.txt": {
+          "id": 911434293,
+          "sha256": "5c9981091737380a4e50f37a991f7fb7562d0198b0c8adb5822cc123decf655c",
+          "size": 23472,
+          "url": "https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU_company_asns.txt"
+        }
+      },
+      "core_asns": 167,
+      "release_id": 443012073,
+      "repository": "SpeedeMiner/Geoip-ru-server",
+      "shared_asns": 110,
+      "tag": "latest-geoip-client-v41",
+      "validated_all_prefixes": 5342,
+      "validated_core_prefixes": 605,
+      "validated_policy_asns": 277
+    },
     "c91c33e25dd26cd3468f006308a27e0b24780f7fe44f91833b823cbffec962a4": {
       "assets": {
         "geoip_RU_company_asn_core_bgp_prefixes.txt": {
@@ -404,45 +447,12 @@
     }
   },
   "encoding": "core-snapshot-sha256-v1",
-  "logical_sha256": "c479ed3f4cd8b715948a316708036e1c29c5697165cca195c4e73d9e2ba9617a",
+  "logical_sha256": "eef20717780240fafe22d451df3fe4ef82d566b2a56582c10a826d599a8eb970",
   "schema_version": 3,
   "state": {
     "daily_plan": {
       "candidates": [
-        "edna.io",
-        "fishki.net",
-        "geomyip.com",
-        "hassle.online",
-        "imob.is",
-        "ip.admin.io.vn",
-        "ip6.admin.io.vn",
-        "ipshu.com",
-        "ivicdn.com",
-        "kefir.games",
-        "kvantora.ai",
-        "moscow.ovh",
-        "myip.ai",
-        "myip.bg",
-        "myip.com.au",
-        "myip.foo",
-        "myip.now",
-        "myip.world",
-        "myip.ws",
-        "nspk.com",
-        "rt-english.com",
-        "rutube.tv",
-        "sinonim.org",
-        "sobranie.info",
-        "srv.volna.top",
-        "stat.ripe.net",
-        "svoygame.com",
-        "timeweb.org",
-        "tiwi.pro",
-        "tomyo.app",
-        "variti.io",
-        "web-cabinet-online.com",
-        "web-cabinet-service.com",
-        "webbrowsertools.com"
+        "mail.atlantm.com"
       ],
       "cycle_key": "2026-12-20"
     },
@@ -31469,6 +31479,91 @@
         "rule_type": "domain:",
         "source": "unknown_rotation",
         "vpn_failure_kind": "stable",
+        "vpn_stability": 1
+      },
+      "mail.atlantm.com": {
+        "consecutive_failure_cycles": 1,
+        "consecutive_prohibited_cycles": 0,
+        "consecutive_success_cycles": 0,
+        "cycle_key": "2026-12-20",
+        "domain": "mail.atlantm.com",
+        "failure_receipts": [
+          {
+            "asns": {
+              "15774": {
+                "dns": false,
+                "error": "tcp_timeout",
+                "exit_ip": "178.76.241.246",
+                "final_host": "mail.atlantm.com",
+                "http": null,
+                "ip": null,
+                "reason": "tcp_timeout",
+                "ru_core": false,
+                "sha256": "423496a163e0ff63c3c095e66900c7d0369e73a2d65c15ff83a33907db4df89a",
+                "tls": false,
+                "tls_trust_store": null,
+                "verdict": "UNKNOWN"
+              },
+              "39927": {
+                "dns": false,
+                "error": "tcp_timeout",
+                "exit_ip": "46.180.194.40",
+                "final_host": "mail.atlantm.com",
+                "http": null,
+                "ip": null,
+                "reason": "tcp_timeout",
+                "ru_core": false,
+                "sha256": "3dba23a80bc5235eb8c103a2885d8bcac7e59d3904c20173134fdac83fac022a",
+                "tls": false,
+                "tls_trust_store": null,
+                "verdict": "UNKNOWN"
+              }
+            },
+            "checked_at": "2026-12-20T16:24:30+00:00",
+            "core_snapshot": {
+              "$core_snapshot_sha256": "94ba355a8ffe533ce4a40b3f5c23c5dcb8a8c84afa93b12ca7ac810cd1f45269"
+            },
+            "cycle_key": "2026-12-20",
+            "early_rehearsal": false,
+            "reasons": [],
+            "research": {
+              "evidence": "PTR + matching forward DNS: 185.15.156.5 (AS211487, 185.15.156.0/24)",
+              "first_seen_at": "2026-12-20T15:53:59.745629+00:00",
+              "first_seen_quality": "observed",
+              "first_source": "corporate_audit",
+              "last_seen_at": "2026-12-20T15:53:59.745629+00:00",
+              "matched_core_asns": [
+                "AS211487"
+              ],
+              "reasons": [
+                "ru_asn_ip"
+              ],
+              "seeds": [],
+              "signals": [
+                "ASN_PTR_FORWARD"
+              ]
+            },
+            "run_id": "50649190871",
+            "source_sha": "da6b4b6bceceb5d06680659873c7e844a741a3cc",
+            "verdict": "UNKNOWN"
+          }
+        ],
+        "first_seen_at": "2026-12-20T15:53:59.745629+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "corporate_audit",
+        "last_asns": [
+          "15774",
+          "39927"
+        ],
+        "last_checked_at": "2026-12-20T16:24:30+00:00",
+        "last_run_id": "50649190871",
+        "last_status": "UNKNOWN",
+        "next_check_after": "2026-12-22",
+        "previous_daily_cycle": {},
+        "quarantine_status": "quarantined",
+        "rule_type": "full:",
+        "source": "corporate_audit",
+        "vpn_failure_kind": "temporary",
         "vpn_stability": 1
       },
       "match.tv": {
@@ -63647,13 +63742,7 @@
       "zsttk.net": "2026-12-07"
     },
     "schema_version": 2,
-    "vpn_pending": {
-      "mail.atlantm.com": {
-        "cohort": "corporate_audit",
-        "since": "2026-12-20",
-        "type": "full"
-      }
-    },
+    "vpn_pending": {},
     "vpn_plan_binding": {
       "attempt": "1",
       "base": "da6b4b6bceceb5d06680659873c7e844a741a3cc",
