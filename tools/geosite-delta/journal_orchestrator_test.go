@@ -14,6 +14,52 @@ import (
 	"testing"
 )
 
+func TestJournalReceiptAcceptsHistoricalIndentation(t *testing.T) {
+	for _, raw := range []string{"{\"a\":1,\"b\":2}\n", "{\n  \"a\": 1,\n  \"b\": 2\n}\n"} {
+		if _, err := journalParseReceipt([]byte(raw)); err != nil {
+			t.Fatalf("valid receipt rejected: %v", err)
+		}
+	}
+	for _, raw := range []string{"{\"a\":1,\"a\":2}", "{\"b\":2,\"a\":1}", "{\"a\":1} {}"} {
+		if _, err := journalParseReceipt([]byte(raw)); err == nil {
+			t.Fatalf("noncanonical receipt accepted: %q", raw)
+		}
+	}
+	paths, err := filepath.Glob("../../data/auto-promotion-receipts/*.json")
+	if err != nil || len(paths) == 0 {
+		t.Fatalf("historical receipts unavailable: %v", err)
+	}
+	for _, path := range paths {
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := journalParseReceipt(raw); err != nil {
+			t.Fatalf("%s: %v", path, err)
+		}
+	}
+}
+
+func TestJournalDecodeIndentedCompactState(t *testing.T) {
+	state := codecFixture(t)
+	envelope, err := stateCodecEncode(state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := stateCodecCanonical(envelope)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var pretty bytes.Buffer
+	if err := json.Indent(&pretty, raw, "", "  "); err != nil {
+		t.Fatal(err)
+	}
+	got, err := journalDecodeState(pretty.Bytes())
+	if err != nil || !journalCanonicalEqual(got, state) {
+		t.Fatalf("compact State: %v", err)
+	}
+}
+
 type journalTestFixture struct {
 	t      *testing.T
 	root   string

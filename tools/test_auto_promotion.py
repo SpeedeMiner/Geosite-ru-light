@@ -54,6 +54,14 @@ def proposal(s,c=None):
                 root_for=lambda h:"example.net" if h.endswith(".example.net") else h)
 
 class PromotionTest(unittest.TestCase):
+    def test_promotion_receipt_is_canonical_json(self):
+        from apply_auto_promotion import write_promotion_receipt
+        from promotion_transaction_journal import canonical
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / "receipt.json"
+            receipt = {"z": "данные", "a": [1, True]}
+            write_promotion_receipt(path, receipt)
+            self.assertEqual(path.read_bytes(), canonical(receipt))
     def test_saved_daily_evidence_expires_at_utc_date_change(self):
         host = "api.example.net"
         saved = state(host)
