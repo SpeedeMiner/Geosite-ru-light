@@ -275,6 +275,19 @@ func journalDecodeState(raw []byte) (map[string]any, error) {
 	return parsed, nil
 }
 
+// Historical promotion receipts were written with JSON indentation. Preserve
+// their bytes for digest checks, while requiring canonical tokens and key order.
+func journalParseReceipt(raw []byte) (map[string]any, error) {
+	if len(raw) == 0 || len(raw) > stateCodecMax {
+		return nil, fmt.Errorf("invalid receipt size")
+	}
+	var compact bytes.Buffer
+	if err := json.Compact(&compact, raw); err != nil {
+		return nil, fmt.Errorf("invalid receipt JSON")
+	}
+	return stateCodecParse(append(compact.Bytes(), '\n'))
+}
+
 func (o *journalOrchestrator) reconcileReceipts(baseMain string, state map[string]any) (map[string]any, error) {
 	out, err := o.gitOut("ls-tree", "-r", "--name-only", baseMain, "--", journalReceiptDir)
 	if err != nil {
@@ -290,7 +303,7 @@ func (o *journalOrchestrator) reconcileReceipts(baseMain string, state map[strin
 		if err != nil {
 			return nil, err
 		}
-		receipt, err := stateCodecParse(raw)
+		receipt, err := journalParseReceipt(raw)
 		if err != nil {
 			return nil, err
 		}
@@ -705,7 +718,7 @@ func (o *journalOrchestrator) validateTargets(record map[string]any) error {
 	if journalSHA256(rawReceipt) != journalString(record["receipt_sha256"]) {
 		return fmt.Errorf("promotion receipt hash mismatch")
 	}
-	receipt, err := stateCodecParse(rawReceipt)
+	receipt, err := journalParseReceipt(rawReceipt)
 	if err != nil {
 		return err
 	}

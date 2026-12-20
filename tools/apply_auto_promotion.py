@@ -45,6 +45,9 @@ def canonical(data):
 def digest(data):
     return sha256(canonical(data)).hexdigest()
 
+def write_promotion_receipt(path, receipt):
+    path.write_bytes(journal.canonical(receipt))
+
 def evidence_plan(row, week, seeds, traffic, *, daily=False):
     key = "success_receipts" if row["quarantine_status"] == "ready_for_promotion" else "failure_receipts"
     try:
@@ -405,7 +408,7 @@ def execute(rolling,floor,output,apply=False,*,dat_decoder=None):
                 if path.exists():
                     raise ValueError("promotion receipt already exists; reconcile main and state before retry")
                 path.parent.mkdir(parents=True,exist_ok=True)
-                path.write_text(json.dumps(receipt,sort_keys=True,indent=2)+"\n")
+                write_promotion_receipt(path,receipt)
                 receipt["validated_dat_sha256"]=validate_build(work,rolling,floor,path)
                 receipt["validated_bundle_sha256"]=seal_bundle(work,output,receipt["validated_dat_sha256"])
             except Exception:
@@ -414,7 +417,7 @@ def execute(rolling,floor,output,apply=False,*,dat_decoder=None):
                            "eligible_promotion_validation_failed", mode="promotion")
                 raise
             receipt["validation"]="full_build_and_semantic_gate_passed"
-            path.write_text(json.dumps(receipt,sort_keys=True,indent=2)+"\n")
+            write_promotion_receipt(path,receipt)
             save()
             if not apply:
                 print("AUTO_PROMOTION dry-run validated; no refs written")
