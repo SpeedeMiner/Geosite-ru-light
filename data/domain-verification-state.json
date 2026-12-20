@@ -361,7 +361,7 @@
     }
   },
   "encoding": "core-snapshot-sha256-v1",
-  "logical_sha256": "2fcb3483d010c37aceec8332b2ec7fa443fc088a8c8c3ceb6cd5296354286907",
+  "logical_sha256": "9943821cd6a84bd2ceb3206a4a4994257429d4ea15d6ea7f185c29c77e16a053",
   "schema_version": 3,
   "state": {
     "daily_plan": {
@@ -62060,227 +62060,14 @@
       }
     },
     "last_registration_cycle": "2026-12-08",
-    "research_queue": {
-      "api.payselection.com": {
-        "first_seen_at": "2026-12-15T13:28:15.679738+00:00",
+    "research_queue": {},
+    "scheduler_first_observation": {
+      "svoygame.com": {
+        "first_seen_at": "2026-12-20T14:43:17.439271+00:00",
         "first_seen_quality": "observed",
-        "first_source": "official_endpoints",
-        "last_seen_at": "2026-12-20T06:10:40.111601+00:00",
-        "official_endpoints": [
-          {
-            "content_sha256": "f4b1f0bd73c8d55db3cd13ce8d76f4b902d5ed5625acf0a6740447de81c9854b",
-            "documentation_url": "https://raw.githubusercontent.com/Payselection/Payselection-PayApp-SDK-PHP/master/README.md",
-            "owner": "Payselection",
-            "source_id": "payselection-sdk"
-          }
-        ],
-        "official_observation": {
-          "event": "workflow_dispatch",
-          "rolling_sha256": "4bf5919e3ab7b747ee66d427fb784563e2a69e2f627b0ff934aa246daf6e7072",
-          "source_attempt": "1",
-          "source_run": "50589311004",
-          "source_sha": "2a9a167f8d10570e84dccc4fefd24eb9fa135aeb"
-        },
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "OFFICIAL_ENDPOINT"
-        ]
-      },
-      "barnaul.org": {
-        "diagnostic_kind": "external_inventory",
-        "dns_checked": "yes",
-        "evidence": "Unreviewed upstream inventory (DNS only)",
-        "first_seen_at": "2026-12-15T13:28:15.661881+00:00",
-        "first_seen_quality": "observed",
-        "first_source": "corporate_audit",
-        "last_seen_at": "2026-12-20T06:10:40.098479+00:00",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "EXTERNAL_INVENTORY"
-        ]
-      },
-      "edna.id": {
-        "diagnostic_kind": "external_inventory",
-        "dns_checked": "yes",
-        "evidence": "Unreviewed upstream inventory (DNS only)",
-        "first_seen_at": "2026-12-16T10:56:19.900068+00:00",
-        "first_seen_quality": "observed",
-        "first_source": "corporate_audit",
-        "last_seen_at": "2026-12-20T06:10:40.098479+00:00",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "EXTERNAL_INVENTORY"
-        ]
-      },
-      "edna.io": {
-        "diagnostic_kind": "external_inventory",
-        "dns_checked": "yes",
-        "evidence": "Unreviewed upstream inventory (DNS only)",
-        "first_seen_at": "2026-12-16T10:56:19.900068+00:00",
-        "first_seen_quality": "observed",
-        "first_source": "corporate_audit",
-        "last_seen_at": "2026-12-20T06:10:40.098479+00:00",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "EXTERNAL_INVENTORY"
-        ]
-      },
-      "goodline.info": {
-        "diagnostic_kind": "external_inventory",
-        "dns_checked": "yes",
-        "evidence": "Unreviewed upstream inventory (DNS only)",
-        "first_seen_at": "2026-12-15T13:28:15.661881+00:00",
-        "first_seen_quality": "observed",
-        "first_source": "corporate_audit",
-        "last_seen_at": "2026-12-20T06:10:40.098479+00:00",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "EXTERNAL_INVENTORY"
-        ]
-      },
-      "gw.payselection.com": {
-        "first_seen_at": "2026-12-15T13:28:15.679738+00:00",
-        "first_seen_quality": "observed",
-        "first_source": "official_endpoints",
-        "last_seen_at": "2026-12-20T06:10:40.111601+00:00",
-        "official_endpoints": [
-          {
-            "content_sha256": "f4b1f0bd73c8d55db3cd13ce8d76f4b902d5ed5625acf0a6740447de81c9854b",
-            "documentation_url": "https://raw.githubusercontent.com/Payselection/Payselection-PayApp-SDK-PHP/master/README.md",
-            "owner": "Payselection",
-            "source_id": "payselection-sdk"
-          }
-        ],
-        "official_observation": {
-          "event": "workflow_dispatch",
-          "rolling_sha256": "4bf5919e3ab7b747ee66d427fb784563e2a69e2f627b0ff934aa246daf6e7072",
-          "source_attempt": "1",
-          "source_run": "50589311004",
-          "source_sha": "2a9a167f8d10570e84dccc4fefd24eb9fa135aeb"
-        },
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "OFFICIAL_ENDPOINT"
-        ]
-      },
-      "imob.is": {
-        "diagnostic_kind": "external_inventory",
-        "dns_checked": "yes",
-        "evidence": "Unreviewed upstream inventory (DNS only)",
-        "first_seen_at": "2026-12-17T04:29:31.871128+00:00",
-        "first_seen_quality": "observed",
-        "first_source": "corporate_audit",
-        "last_seen_at": "2026-12-20T06:10:40.098479+00:00",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "EXTERNAL_INVENTORY"
-        ]
-      },
-      "kvantora.ai": {
-        "diagnostic_kind": "external_inventory",
-        "dns_checked": "yes",
-        "evidence": "Unreviewed upstream inventory (DNS only)",
-        "first_seen_at": "2026-12-16T10:56:19.900068+00:00",
-        "first_seen_quality": "observed",
-        "first_source": "corporate_audit",
-        "last_seen_at": "2026-12-20T06:10:40.098479+00:00",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "EXTERNAL_INVENTORY"
-        ]
-      },
-      "timeweb.org": {
-        "diagnostic_kind": "external_inventory",
-        "dns_checked": "yes",
-        "evidence": "Unreviewed upstream inventory (DNS only)",
-        "first_seen_at": "2026-12-16T10:56:19.900068+00:00",
-        "first_seen_quality": "observed",
-        "first_source": "corporate_audit",
-        "last_seen_at": "2026-12-20T06:10:40.098479+00:00",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "EXTERNAL_INVENTORY"
-        ]
-      },
-      "tiwi.pro": {
-        "diagnostic_kind": "external_inventory",
-        "dns_checked": "yes",
-        "evidence": "Unreviewed upstream inventory (DNS only)",
-        "first_seen_at": "2026-12-16T10:56:19.900068+00:00",
-        "first_seen_quality": "observed",
-        "first_source": "corporate_audit",
-        "last_seen_at": "2026-12-20T06:10:40.098479+00:00",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "EXTERNAL_INVENTORY"
-        ]
-      },
-      "tomyo.app": {
-        "diagnostic_kind": "external_inventory",
-        "dns_checked": "yes",
-        "evidence": "Unreviewed upstream inventory (DNS only)",
-        "first_seen_at": "2026-12-16T10:56:19.900068+00:00",
-        "first_seen_quality": "observed",
-        "first_source": "corporate_audit",
-        "last_seen_at": "2026-12-20T06:10:40.098479+00:00",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "EXTERNAL_INVENTORY"
-        ]
-      },
-      "twc1.net": {
-        "diagnostic_kind": "external_inventory",
-        "dns_checked": "yes",
-        "evidence": "Unreviewed upstream inventory (DNS only)",
-        "first_seen_at": "2026-12-16T10:56:19.900068+00:00",
-        "first_seen_quality": "observed",
-        "first_source": "corporate_audit",
-        "last_seen_at": "2026-12-20T06:10:40.098479+00:00",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "EXTERNAL_INVENTORY"
-        ]
-      },
-      "webform.payselection.com": {
-        "first_seen_at": "2026-12-15T13:28:15.679738+00:00",
-        "first_seen_quality": "observed",
-        "first_source": "official_endpoints",
-        "last_seen_at": "2026-12-20T06:10:40.111601+00:00",
-        "official_endpoints": [
-          {
-            "content_sha256": "f4b1f0bd73c8d55db3cd13ce8d76f4b902d5ed5625acf0a6740447de81c9854b",
-            "documentation_url": "https://raw.githubusercontent.com/Payselection/Payselection-PayApp-SDK-PHP/master/README.md",
-            "owner": "Payselection",
-            "source_id": "payselection-sdk"
-          }
-        ],
-        "official_observation": {
-          "event": "workflow_dispatch",
-          "rolling_sha256": "4bf5919e3ab7b747ee66d427fb784563e2a69e2f627b0ff934aa246daf6e7072",
-          "source_attempt": "1",
-          "source_run": "50589311004",
-          "source_sha": "2a9a167f8d10570e84dccc4fefd24eb9fa135aeb"
-        },
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "OFFICIAL_ENDPOINT"
-        ]
+        "first_source": "external_candidate"
       }
     },
-    "scheduler_first_observation": {},
     "scheduler_seen": {
       "amediateka.tech": "2026-12-08",
       "amocrm.com": "2026-12-08",
@@ -62353,6 +62140,7 @@
       "srv.volna.top": "2026-12-19",
       "stat.ripe.net": "2026-12-15",
       "stormwall.network": "2026-12-07",
+      "svoygame.com": "2026-12-20",
       "t-static-online.com": "2026-12-07",
       "tbank.global": "2026-12-16",
       "timeweb.org": "2026-12-15",
@@ -62379,17 +62167,23 @@
       "zsttk.net": "2026-12-07"
     },
     "schema_version": 2,
-    "vpn_pending": {},
+    "vpn_pending": {
+      "svoygame.com": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-20",
+        "type": "domain"
+      }
+    },
     "vpn_plan_binding": {
       "attempt": "1",
-      "base": "2a9a167f8d10570e84dccc4fefd24eb9fa135aeb",
-      "batches": 4,
-      "candidates": 40,
+      "base": "a4042ff4a61387dbe53164bad9941b7c91cf50a7",
+      "batches": 2,
+      "candidates": 34,
       "cycle_key": "2026-12-20",
-      "hosts": 76,
-      "plan_sha256": "98d3abfffe71774a9112b367f27d65d3c1bdf5cd5ffcfbad26ad94eb5951574e",
-      "prior_tip": "32ef264964e2171cadfd76aab8d4f0233e6135f7",
-      "run": "50589311004"
+      "hosts": 34,
+      "plan_sha256": "a97cba1ce44f12ebb989a6c0e47f523f474fc333674932d9ecdb215fb40f65b3",
+      "prior_tip": "f1d7a40c306636a90485c5c0ae6af3b6c6056a91",
+      "run": "50638915824"
     }
   }
 }
