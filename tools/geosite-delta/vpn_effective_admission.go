@@ -28,6 +28,7 @@ type vpnAdmissionRequest struct {
 	Health          map[string]vpnAdmissionRow  `json:"health"`
 	HoldCooldown    []string                    `json:"hold_cooldown"`
 	Cycle           string                      `json:"cycle"`
+	PlannedAt       string                      `json:"planned_at,omitempty"`
 	Daily           bool                        `json:"daily"`
 	ManualContext   bool                        `json:"manual_context"`
 	Pilot           bool                        `json:"pilot"`
@@ -262,9 +263,27 @@ func vpnAdmitEffective(r vpnAdmissionRequest) (vpnAdmissionResult, error) {
 	if err != nil {
 		return vpnAdmissionResult{}, err
 	}
+	var plannedAt time.Time
+	if r.Daily && r.PlannedAt != "" {
+		parsed, parseErr := time.Parse(time.RFC3339Nano, strings.Replace(r.PlannedAt, " ", "T", 1))
+		if parseErr != nil {
+			return vpnAdmissionResult{}, fmt.Errorf("invalid planned_at timestamp")
+		}
+		plannedAt = parsed.UTC()
+	}
+	coreReason := func(h string) bool {
+		for _, s := range facts[h].Reasons {
+			if s == "ru_asn_ip" {
+				return true
+			}
+		}
+		return false
+	}
 	queue := map[string]vpnAdmissionRow{}
 	for h, m := range r.Queue {
-		if !archive[h] && !blocked(h) && !covered(ru, h, false) && (vpnAdmissionTruthy(m["reasons"]) || level0(h) == "") {
+		hasReason := vpnAdmissionTruthy(m["reasons"])
+		completedDiagnostic := !hasReason && facts[h].Credited && !coreReason(h)
+		if !archive[h] && !blocked(h) && !covered(ru, h, false) && !completedDiagnostic && (hasReason || level0(h) == "") {
 			queue[h] = m
 		}
 	}
@@ -330,6 +349,11 @@ func vpnAdmitEffective(r vpnAdmissionRequest) (vpnAdmissionResult, error) {
 		if r.Cycle != "" && p["cycle_key"] == r.Cycle && facts[h].Credited {
 			return false
 		}
+		if r.Daily && !plannedAt.IsZero() && facts[h].Credited && vpnAdmissionString(p["cycle_key"]) != "" && vpnAdmissionString(p["cycle_key"]) != r.Cycle {
+			if last, err := time.Parse(time.RFC3339Nano, strings.Replace(vpnAdmissionString(p["last_checked_at"]), " ", "T", 1)); err == nil && plannedAt.Sub(last.UTC()) < 20*time.Hour {
+				return false
+			}
+		}
 		if unknown {
 			return published(h, row)
 		}
@@ -350,14 +374,6 @@ func vpnAdmitEffective(r vpnAdmissionRequest) (vpnAdmissionResult, error) {
 		if !admissible(h, row) {
 			delete(targets, h)
 		}
-	}
-	coreReason := func(h string) bool {
-		for _, s := range facts[h].Reasons {
-			if s == "ru_asn_ip" {
-				return true
-			}
-		}
-		return false
 	}
 	selected := []string{}
 	for h, m := range queue {

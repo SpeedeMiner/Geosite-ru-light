@@ -106,3 +106,42 @@ func TestVPNEffectiveAdmissionPreservesWeeklyTargetsWithResearch(t *testing.T) {
 		})
 	}
 }
+
+func TestVPNEffectiveAdmissionSkipsUnder20hAndRetiresCreditedDiagnostics(t *testing.T) {
+	r := vpnAdmissionFixture(t, `{"categories":{"RU":{}},"daily":true,"fresh":true,"cycle":"2026-12-20","planned_at":"2026-12-20T06:10:00Z","targets":{
+ "recent.vendor.net":{"host":"recent.vendor.net","cohort":"weekly_delta","type":"domain"},
+ "ready.vendor.net":{"host":"ready.vendor.net","cohort":"weekly_delta","type":"domain"}
+},"queue":{
+ "diag-done.vendor.net":{"reasons":[],"signals":["EXTERNAL_INVENTORY"]},
+ "diag-core.vendor.net":{"reasons":[],"signals":["EXTERNAL_INVENTORY"]},
+ "diag-fresh.vendor.net":{"reasons":[],"signals":["OFFICIAL_ENDPOINT"]},
+ "reasoned.vendor.net":{"reasons":["corporate_san_or_seed"]}
+},"domains":{
+ "recent.vendor.net":{"cycle_key":"2026-12-19","last_checked_at":"2026-12-19T16:23:00Z","last_asns":[1,2],"last_run_id":"10","last_status":"ALIVE_RU"},
+ "ready.vendor.net":{"cycle_key":"2026-12-19","last_checked_at":"2026-12-19T06:00:00Z","last_asns":[1,2],"last_run_id":"10","last_status":"ALIVE_RU"},
+ "diag-done.vendor.net":{"cycle_key":"2026-12-18","last_checked_at":"2026-12-18T06:00:00Z","last_asns":[1,2],"last_run_id":"9","last_status":"UNKNOWN"},
+ "diag-core.vendor.net":{"cycle_key":"2026-12-18","last_checked_at":"2026-12-18T06:00:00Z","last_asns":[1,2],"last_run_id":"9","last_status":"ALIVE_RU","success_receipts":[{"run_id":"9","cycle_key":"2026-12-18","reasons":["ru_asn_ip"]}]},
+ "reasoned.vendor.net":{"cycle_key":"2026-12-18","last_checked_at":"2026-12-18T06:00:00Z","last_asns":[1,2],"last_run_id":"9","last_status":"UNKNOWN"}
+}}`)
+	got, err := vpnAdmitEffective(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := got.Targets["recent.vendor.net"]; ok {
+		t.Fatalf("admitted domain checked <20h ago: %+v", got.Targets["recent.vendor.net"])
+	}
+	if _, ok := got.Targets["ready.vendor.net"]; !ok {
+		t.Fatalf("expected >=20h domain to be admitted: %+v", got.Targets)
+	}
+	if _, ok := got.Queue["diag-done.vendor.net"]; ok {
+		t.Fatalf("credited reasonless diagnostic stayed in research_queue: %+v", got.Queue)
+	}
+	for _, host := range []string{"diag-core.vendor.net", "diag-fresh.vendor.net", "reasoned.vendor.net"} {
+		if _, ok := got.Queue[host]; !ok {
+			t.Fatalf("expected %s to remain in research_queue: %+v", host, got.Queue)
+		}
+		if _, ok := got.Targets[host]; !ok {
+			t.Fatalf("expected %s to be scheduled: %+v", host, got.Targets)
+		}
+	}
+}
