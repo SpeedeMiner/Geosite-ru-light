@@ -404,7 +404,7 @@
     }
   },
   "encoding": "core-snapshot-sha256-v1",
-  "logical_sha256": "8c59d8e9eec29308906f628ced2f35beeefb0a63b9454178c218c277dbed2838",
+  "logical_sha256": "35b6ad0a4f85e381dd6e443fcca35fbf907d98b7e4ce67b6d2a2625a21a56dc5",
   "schema_version": 3,
   "state": {
     "daily_plan": {
@@ -63527,7 +63527,25 @@
       }
     },
     "last_registration_cycle": "2026-12-08",
-    "research_queue": {},
+    "research_queue": {
+      "mail.atlantm.com": {
+        "evidence": "PTR + matching forward DNS: 185.15.156.5 (AS211487, 185.15.156.0/24)",
+        "first_seen_at": "2026-12-20T15:53:59.745629+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "corporate_audit",
+        "last_seen_at": "2026-12-20T15:53:59.745629+00:00",
+        "matched_core_asns": [
+          "AS211487"
+        ],
+        "reasons": [
+          "ru_asn_ip"
+        ],
+        "seeds": [],
+        "signals": [
+          "ASN_PTR_FORWARD"
+        ]
+      }
+    },
     "scheduler_first_observation": {},
     "scheduler_seen": {
       "amediateka.tech": "2026-12-08",
@@ -63569,6 +63587,7 @@
       "kvantora.ai": "2026-12-14",
       "launcher.hassle-games.com": "2026-12-09",
       "lfstrm.tv": "2026-12-16",
+      "mail.atlantm.com": "2026-12-20",
       "match.tv": "2026-12-09",
       "megafon.cloud": "2026-12-09",
       "mng.tl": "2026-12-09",
@@ -63628,17 +63647,23 @@
       "zsttk.net": "2026-12-07"
     },
     "schema_version": 2,
-    "vpn_pending": {},
+    "vpn_pending": {
+      "mail.atlantm.com": {
+        "cohort": "corporate_audit",
+        "since": "2026-12-20",
+        "type": "full"
+      }
+    },
     "vpn_plan_binding": {
       "attempt": "1",
-      "base": "f6df6a759c642546178c727e90986487730a52b1",
-      "batches": 6,
-      "candidates": 34,
+      "base": "6f9da931b9721bacec0fc77b92835beffaa3fab9",
+      "batches": 1,
+      "candidates": 1,
       "cycle_key": "2026-12-20",
-      "hosts": 34,
-      "plan_sha256": "29cf5ba01901254a3649509afa2428a07e6142c8ba3c13981564c6746ac6912f",
-      "prior_tip": "b2c45abcf7ba959d350f1ea66c885b15b5fd0492",
-      "run": "50643309067"
+      "hosts": 1,
+      "plan_sha256": "297a5a621148b3d16822fb458bfc88dc3899f6c192a90264e7047a001b2b94ae",
+      "prior_tip": "06bb4a1d8307ecb8240bb19edd38193ce664f047",
+      "run": "50646231503"
     }
   }
 }
