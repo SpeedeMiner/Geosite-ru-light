@@ -95,10 +95,29 @@ def collect(plan, results, *, require_current=False, strict_all_shards=False):
             kind,host=line.split(":",1)
             if kind not in {"full","domain"} or not host:raise ValueError("invalid redirect snapshot")
             redirect_rules["domain" if kind=="full" else "domain_suffix"].append(host)
+    flat_batch = None
     if strict and results.exists():
         allowed = {f"weekly-vpn-shard-{i}" for i in range(manifest["batch_count"])}
-        if any(p.name not in allowed or not p.is_dir() for p in results.iterdir()):
-            errors.append("unexpected VPN shard artifact")
+        entries = list(results.iterdir())
+        if any(p.name not in allowed or not p.is_dir() for p in entries):
+            # download-artifact v7 flattens a pattern match when only one
+            # artifact exists, even with merge-multiple disabled. Attribute it
+            # only using agreeing, content-addressed receipt batch identities;
+            # the ordinary plan and record checks below still verify them.
+            if entries and all(p.name in {"reports", "metrics"} and p.is_dir() and not p.is_symlink() for p in entries):
+                try:
+                    paths = list(results.rglob("vpn-exit-*.json"))
+                    indices = {read_receipt(p)[1]["batch_index"] for p in paths}
+                    if not paths or len(indices) != 1:
+                        raise ValueError("ambiguous flattened shard")
+                    index = next(iter(indices))
+                    if type(index) is not int or not 0 <= index < manifest["batch_count"]:
+                        raise ValueError("invalid flattened shard index")
+                    flat_batch = index
+                except (OSError, ValueError, TypeError, KeyError, AttributeError):
+                    errors.append("unexpected VPN shard artifact")
+            else:
+                errors.append("unexpected VPN shard artifact")
     batches=planned_batches(manifest) if not strict and "batch_policy" in manifest else None
     for i in range(manifest["batch_count"]):
         if strict:
@@ -120,7 +139,7 @@ def collect(plan, results, *, require_current=False, strict_all_shards=False):
         if len(names) != len(batch) or partition & batch:
             raise ValueError("overlapping batches")
         partition |= batch
-        shard = results / f"weekly-vpn-shard-{i}"
+        shard = results if i == flat_batch else results / f"weekly-vpn-shard-{i}"
         files = list(shard.rglob("vpnobratno-observations.jsonl"))
         receipts = {}
         if strict:
@@ -275,7 +294,7 @@ def collect(plan, results, *, require_current=False, strict_all_shards=False):
     if "scheduler_first_observation" in manifest:
         contract["scheduler_first_observation"]=manifest["scheduler_first_observation"]
     from pipeline_telemetry import combine, shard_operation_counts
-    counts=combine([shard_operation_counts(results/f"weekly-vpn-shard-{i}",manifest) for i in range(manifest["batch_count"])] or [None])
+    counts=combine([shard_operation_counts(results if i == flat_batch else results/f"weekly-vpn-shard-{i}",manifest) for i in range(manifest["batch_count"])] or [None])
     previous=manifest.get("previously_credited_this_cycle")
     repeated=sum(r["host"] in previous for r in rows if r["utls_complete"]) if isinstance(previous,list) else None
     work=sum(r["utls_complete"] for r in rows)
