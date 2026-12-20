@@ -104,6 +104,41 @@ class CurrentEvidenceTests(unittest.TestCase):
         self.assertEqual(report["utls_complete"], 2)
         self.assertTrue(all(row["verdict"] == "ALIVE_RU" for row in report["rows"]))
 
+    def test_single_download_flattening_and_tampering(self):
+        import shutil
+        self.output.write_text("\n".join(json.dumps(r) for r in self.records) + "\n")
+        flat = self.results / "reports" / "main"
+        flat.mkdir(parents=True)
+        for path in self.shard.iterdir():
+            shutil.move(str(path), str(flat / path.name))
+        self.shard.rmdir()
+        (self.results / "metrics").mkdir()
+        with patch.dict("os.environ", self.env):
+            report = collect(self.plan, self.results, require_current=True, strict_all_shards=True)
+            self.assertEqual(report["errors"], [])
+            self.assertEqual(report["utls_complete"], 2)
+            records = [json.loads(line) for line in (flat / self.output.name).read_text().splitlines()]
+            records[0]["source_sha"] = "b" * 40
+            (flat / self.output.name).write_text("\n".join(json.dumps(r) for r in records) + "\n")
+            self.assertTrue(collect(self.plan, self.results, require_current=True)["errors"])
+
+    def test_flattened_surviving_nonzero_shard(self):
+        import shutil
+        self.make_shards(21)
+        shutil.rmtree(self.results / "weekly-vpn-shard-0")
+        shard = self.results / "weekly-vpn-shard-1"
+        flat = self.results / "reports" / "main"
+        flat.mkdir(parents=True)
+        for path in shard.iterdir():
+            shutil.move(str(path), str(flat / path.name))
+        shard.rmdir()
+        with patch.dict("os.environ", self.env):
+            report = collect(self.plan, self.results, require_current=True)
+            self.assertEqual(report["errors"], [])
+            self.assertEqual(report["status"], "warning")
+            self.assertEqual(report["incomplete_shards"][0]["batch_index"], 0)
+            self.assertTrue(collect(self.plan, self.results, require_current=True, strict_all_shards=True)["errors"])
+
     def test_unknown_diagnostics_survive_actual_collector(self):
         records=copy.deepcopy(self.records)
         for rec in records:
