@@ -1698,3 +1698,15 @@ full:payzonaecom.com
 
 # Verified automatic exact additions
 full:volna.top
+
+# Verified automatic exact additions
+full:edna.io
+full:fishki.net
+full:imob.is
+full:kefir.games
+full:kvantora.ai
+full:srv.volna.top
+full:stat.ripe.net
+full:timeweb.org
+full:tiwi.pro
+full:tomyo.app
