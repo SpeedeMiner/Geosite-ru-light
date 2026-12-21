@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -165,5 +166,101 @@ func TestPromotionReceiptHistoryMergeOurs(t *testing.T) {
 	}
 	if len(rows) != 2 || rows[0] != (promotionReceiptFile{a, shaA, "{\"source\":\"main\"}\n"}) || rows[1] != (promotionReceiptFile{b, shaB, "{\"updated\":true}\n"}) {
 		t.Fatalf("bad merge history: %+v", rows)
+	}
+}
+
+// Construct exact trees independently of Git's merge strategy. Equal trees
+// on different branches must retain the first matching parent's provenance.
+func TestPromotionReceiptGraph(t *testing.T) {
+	t.Chdir(t.TempDir())
+	git := func(args ...string) string {
+		t.Helper()
+		out, err := exec.Command("git", args...).CombinedOutput()
+		if err != nil {
+			t.Fatalf("%v: %v %s", args, err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	git("init", "-q")
+	git("config", "user.name", "Test")
+	git("config", "user.email", "test@example.org")
+	git("config", "core.filemode", "true")
+	const dir = "receipts"
+	if err := os.Mkdir(dir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	commit := func(label, values string, parents ...string) string {
+		t.Helper()
+		for i, v := range values {
+			path := dir + "/" + string(rune('a'+i))
+			if v == '-' {
+				if err := os.Remove(path); err != nil {
+					t.Fatal(err)
+				}
+				continue
+			}
+			if err := os.WriteFile(path, []byte{byte(v)}, 0644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		git("add", "-A")
+		if label == "mode" {
+			git("update-index", "--chmod=+x", dir+"/a")
+		}
+		args := []string{"commit-tree", git("write-tree"), "-m", label}
+		for _, p := range parents {
+			args = append(args, "-p", p)
+		}
+		return git(args...)
+	}
+	base := commit("root", "0000")
+	left := commit("left", "1100", base)
+	right := commit("right", "2020", base)
+	third := commit("third", "1033", base)
+	crossA := commit("crossA", "1120", left, right)
+	crossB := commit("crossB", "2120", right, left)
+	oct := commit("octopus", "1123", right, left, third)
+	resolved := commit("resolved", "4123", crossA, crossB, oct)
+	deleted := commit("deleted", "-123", resolved)
+	restored := commit("restored", "4123", deleted)
+	mode := commit("mode", "4123", restored)
+	for _, tip := range []string{base, crossA, crossB, oct, resolved, deleted, restored, mode, commit("same", "4123", mode, resolved, restored)} {
+		trace := filepath.Join(t.TempDir(), "trace")
+		t.Setenv("GIT_TRACE2_EVENT", trace)
+		rows, err := promotionReceiptList(tip, dir)
+		t.Setenv("GIT_TRACE2_EVENT", "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		data, err := os.ReadFile(trace)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var calls []string
+		for _, line := range strings.Split(strings.TrimSpace(string(data)), "\n") {
+			var event struct {
+				Event string
+				Argv  []string
+			}
+			if err := json.Unmarshal([]byte(line), &event); err != nil {
+				t.Fatal(err)
+			}
+			if event.Event == "start" {
+				calls = append(calls, event.Argv[1])
+			}
+		}
+		if strings.Join(calls, " ") != "ls-tree log cat-file" || !strings.Contains(string(data), `"cat-file","--batch"`) {
+			t.Fatalf("unexpected commands %v", calls)
+		}
+		paths := strings.Split(git("ls-tree", "-r", "--name-only", tip), "\n")
+		if len(rows) != len(paths) {
+			t.Fatalf("wrong row count %v", rows)
+		}
+		for i, path := range paths {
+			want := promotionReceiptFile{path, git("log", "-1", "--format=%H", tip, "--", path), git("show", tip+":"+path)}
+			if rows[i] != want {
+				t.Fatalf("%s: got %+v want %+v", tip, rows[i], want)
+			}
+		}
 	}
 }

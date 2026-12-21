@@ -7,6 +7,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"regexp"
@@ -35,39 +36,7 @@ func promotionReceiptList(base, prefix string) ([]promotionReceiptFile, error) {
 		}
 		return b, nil
 	}
-	log, err := git("log", "--full-history", "--topo-order", "--format=COMMIT:%H %P", "--name-only", base, "--", prefix)
-	if err != nil {
-		return nil, err
-	}
-	commits := map[string]string{}
-	safe := map[string]bool{}
-	current := ""
-	hasMerge := false
-	for _, line := range strings.Split(string(log), "\n") {
-		if strings.HasPrefix(line, "COMMIT:") {
-			fields := strings.Fields(strings.TrimPrefix(line, "COMMIT:"))
-			if len(fields) == 0 {
-				return nil, fmt.Errorf("invalid commit")
-			}
-			current = fields[0]
-			if len(fields) > 2 {
-				hasMerge = true
-			}
-			if !promotionReceiptOID.MatchString(current) {
-				return nil, fmt.Errorf("invalid commit")
-			}
-			continue
-		}
-		if line != "" {
-			if current == "" {
-				return nil, fmt.Errorf("missing commit")
-			}
-			if _, ok := commits[line]; !ok {
-				commits[line] = current
-				safe[line] = !hasMerge
-			}
-		}
-	}
+	wanted := map[string]string{}
 	tree, err := git("ls-tree", "-rz", "--full-tree", base, "--", prefix)
 	if err != nil {
 		return nil, err
@@ -87,29 +56,18 @@ func promotionReceiptList(base, prefix string) ([]promotionReceiptFile, error) {
 			return nil, fmt.Errorf("invalid receipt blob")
 		}
 		path := string(parts[1])
-		if commits[path] == "" && !hasMerge {
-			return nil, fmt.Errorf("missing receipt history: %s", path)
-		}
+		wanted[path] = fields[0] + ":" + fields[2]
 		entries = append(entries, entry{path, fields[2]})
 	}
-	// Git history simplification is path-dependent at merges. A single log for
-	// the directory may select a different commit than log -1 for one path.
-	// Preserve the original semantics in that case, at the cost of extra calls.
-	if hasMerge {
-		for _, e := range entries {
-			if safe[e.path] {
-				continue
-			}
-			raw, err := git("log", "-1", "--format=%H", base, "--", e.path)
-			if err != nil {
-				return nil, err
-			}
-			sha := strings.TrimSpace(string(raw))
-			if !promotionReceiptOID.MatchString(sha) {
-				return nil, fmt.Errorf("missing receipt history: %s", e.path)
-			}
-			commits[e.path] = sha
-		}
+	// Keep every parent (no pathspec). Raw first-parent diffs suffice to
+	// reconstruct each snapshot, including merges with empty diffs.
+	log, err := git("log", "--reverse", "--topo-order", "--format=C%H %P", "--raw", "--root", "--diff-merges=first-parent", "--no-renames", "--no-abbrev", "--no-color", "--no-notes", "-z", base, "--")
+	if err != nil {
+		return nil, err
+	}
+	commits, err := receiptHistory(log, wanted)
+	if err != nil {
+		return nil, err
 	}
 	result := make([]promotionReceiptFile, 0, len(entries))
 	if len(entries) == 0 {
@@ -174,4 +132,75 @@ func promotionReceiptsCommand(args []string) error {
 		return err
 	}
 	return json.NewEncoder(os.Stdout).Encode(rows)
+}
+
+// For a present file, log -1 follows the first TREESAME parent, or
+// displays this commit if none matches. Carry both mode and object ID.
+// Snapshots are immutable and shared until a relevant first-parent change.
+func receiptHistory(log []byte, wanted map[string]string) (map[string]string, error) {
+	type version struct{ key, commit string }
+	type snapshot map[string]version
+	history := map[string]snapshot{}
+	var current snapshot
+	records := bytes.Split(log, []byte{0})
+	for len(records) > 0 {
+		header := strings.Fields(string(records[0]))
+		records = records[1:]
+		if len(header) == 0 && len(records) == 0 {
+			break
+		}
+		if len(header) == 0 || !strings.HasPrefix(header[0], "C") || !promotionReceiptOID.MatchString(header[0][1:]) {
+			return nil, fmt.Errorf("invalid history header")
+		}
+		sha := header[0][1:]
+		parents := header[1:]
+		current = snapshot{}
+		for i, parent := range parents {
+			state, ok := history[parent]
+			if !ok {
+				return nil, fmt.Errorf("missing history parent %s", parent)
+			}
+			if i == 0 {
+				current = state
+			}
+		}
+		copied := false
+		for len(records) > 0 && bytes.HasPrefix(bytes.TrimPrefix(records[0], []byte("\n")), []byte(":")) {
+			fields := strings.Fields(string(records[0]))
+			if len(records) < 2 || len(fields) != 5 || !promotionReceiptOID.MatchString(fields[3]) {
+				return nil, fmt.Errorf("invalid raw diff")
+			}
+			path := string(records[1])
+			records = records[2:]
+			if _, ok := wanted[path]; !ok {
+				continue
+			}
+			if !copied {
+				current = maps.Clone(current)
+				copied = true
+			}
+			if fields[4] == "D" {
+				delete(current, path)
+				continue
+			}
+			v := version{fields[1] + ":" + fields[3], sha}
+			// The first parent differs by construction.
+			for i := 1; i < len(parents); i++ {
+				if prior := history[parents[i]][path]; prior.key == v.key {
+					v = prior
+					break
+				}
+			}
+			current[path] = v
+		}
+		history[sha] = current
+	}
+	commits := map[string]string{}
+	for path, key := range wanted {
+		if current[path].key != key {
+			return nil, fmt.Errorf("missing or inconsistent receipt history: %s", path)
+		}
+		commits[path] = current[path].commit
+	}
+	return commits, nil
 }
