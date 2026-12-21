@@ -533,36 +533,13 @@
     }
   },
   "encoding": "core-snapshot-sha256-v1",
-  "logical_sha256": "d4351a217adfd00010610c511e5308170d8aa941828deb2be7a1913561a8a89d",
+  "logical_sha256": "0b72caf71c52fb0f10ee1eb7705e0f9b050a3b85262bcd40292f6f91a3e66d63",
   "schema_version": 3,
   "state": {
     "daily_plan": {
       "candidates": [
-        "geomyip.com",
-        "gw2.atlantm.com",
-        "hassle.online",
-        "ip.admin.io.vn",
-        "ip6.admin.io.vn",
-        "ipshu.com",
-        "ivicdn.com",
-        "moscow.ovh",
-        "myip.ai",
-        "myip.bg",
-        "myip.com.au",
-        "myip.foo",
-        "myip.now",
-        "myip.world",
-        "myip.ws",
-        "nspk.com",
-        "rt-english.com",
-        "rutube.tv",
-        "sinonim.org",
-        "sobranie.info",
-        "svoygame.com",
-        "variti.io",
-        "web-cabinet-online.com",
-        "web-cabinet-service.com",
-        "webbrowsertools.com"
+        "cdn.svoygame.com",
+        "www.svoygame.com"
       ],
       "cycle_key": "2026-12-21"
     },
@@ -13057,6 +13034,77 @@
         "registration_pending": false,
         "rule_type": "full:",
         "source": "corporate_audit"
+      },
+      "cdn.svoygame.com": {
+        "consecutive_failure_cycles": 1,
+        "consecutive_prohibited_cycles": 0,
+        "consecutive_success_cycles": 0,
+        "cycle_key": "2026-12-21",
+        "domain": "cdn.svoygame.com",
+        "failure_receipts": [
+          {
+            "asns": {
+              "41344": {
+                "dns": true,
+                "error": null,
+                "exit_ip": "89.249.229.55",
+                "final_host": "cdn.svoygame.com",
+                "first_tls_trust_store": "system",
+                "http": 404,
+                "ip": "168.113.189.101",
+                "reason": "ambiguous_http",
+                "ru_core": false,
+                "sha256": "783ed2eb9862af70bf87c76e9ca64771f97934229c00f7547dbf570fa2469d18",
+                "tls": true,
+                "tls_trust_store": "system",
+                "verdict": "UNKNOWN"
+              },
+              "6856": {
+                "dns": true,
+                "error": null,
+                "exit_ip": "217.25.228.130",
+                "final_host": "cdn.svoygame.com",
+                "first_tls_trust_store": "system",
+                "http": 404,
+                "ip": "168.113.189.101",
+                "reason": "ambiguous_http",
+                "ru_core": false,
+                "sha256": "c8379eeea8ba07aeeca322197f3ea2f11242cfb76e161fef5bcb7bf0ff91987e",
+                "tls": true,
+                "tls_trust_store": "system",
+                "verdict": "UNKNOWN"
+              }
+            },
+            "checked_at": "2026-12-21T21:55:45+00:00",
+            "core_snapshot": {
+              "$core_snapshot_sha256": "74ece93d8deeb5fac7048688866ff1b3f3b21e04416fb73cd8c7d07ab2ff6e80"
+            },
+            "cycle_key": "2026-12-21",
+            "early_rehearsal": false,
+            "reasons": [],
+            "research": null,
+            "run_id": "50905960667",
+            "source_sha": "0514f9b773d12634ae6a4ebf1c1f75212c28e49d",
+            "verdict": "UNKNOWN"
+          }
+        ],
+        "first_seen_at": "2026-12-21T21:47:42.365601+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate",
+        "last_asns": [
+          "41344",
+          "6856"
+        ],
+        "last_checked_at": "2026-12-21T21:55:45+00:00",
+        "last_run_id": "50905960667",
+        "last_status": "UNKNOWN",
+        "next_check_after": "2026-12-24",
+        "previous_daily_cycle": {},
+        "quarantine_status": "quarantined",
+        "rule_type": "domain:",
+        "source": "external_candidate",
+        "vpn_failure_kind": "stable",
+        "vpn_stability": 1
       },
       "cdnvideo.net": {
         "consecutive_failure_cycles": 0,
@@ -65868,6 +65916,76 @@
         "rule_type": "full:",
         "source": "corporate_audit"
       },
+      "www.svoygame.com": {
+        "consecutive_failure_cycles": 0,
+        "consecutive_prohibited_cycles": 0,
+        "consecutive_success_cycles": 1,
+        "cycle_key": "2026-12-21",
+        "domain": "www.svoygame.com",
+        "first_seen_at": "2026-12-21T21:47:42.365601+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate",
+        "last_asns": [
+          "12389",
+          "41344"
+        ],
+        "last_checked_at": "2026-12-21T21:54:54+00:00",
+        "last_run_id": "50905960667",
+        "last_status": "ALIVE_RU",
+        "previous_daily_cycle": {},
+        "quarantine_status": "active",
+        "rule_type": "domain:",
+        "source": "external_candidate",
+        "success_receipts": [
+          {
+            "asns": {
+              "12389": {
+                "dns": true,
+                "error": null,
+                "exit_ip": "5.143.101.106",
+                "final_host": "svoygame.com",
+                "first_tls_trust_store": "system",
+                "http": 200,
+                "ip": "104.21.51.109",
+                "reason": "verified_nonempty_content",
+                "ru_core": false,
+                "sha256": "521f11b51ba23bf44ab48a5a48e62855039c89898e4b591fdae2eaf25c8db149",
+                "tls": true,
+                "tls_trust_store": "system",
+                "verdict": "ALIVE_RU"
+              },
+              "41344": {
+                "dns": true,
+                "error": null,
+                "exit_ip": "89.249.229.55",
+                "final_host": "svoygame.com",
+                "first_tls_trust_store": "system",
+                "http": 200,
+                "ip": "104.21.51.109",
+                "reason": "verified_nonempty_content",
+                "ru_core": false,
+                "sha256": "a3e80459b2f61baa30ebea7cfa21ce02a4f3f76b522d8f38ba57ebb0f9bb356f",
+                "tls": true,
+                "tls_trust_store": "system",
+                "verdict": "ALIVE_RU"
+              }
+            },
+            "checked_at": "2026-12-21T21:54:54+00:00",
+            "core_snapshot": {
+              "$core_snapshot_sha256": "74ece93d8deeb5fac7048688866ff1b3f3b21e04416fb73cd8c7d07ab2ff6e80"
+            },
+            "cycle_key": "2026-12-21",
+            "early_rehearsal": false,
+            "reasons": [
+              "trusted_external_ru_feed"
+            ],
+            "research": null,
+            "run_id": "50905960667",
+            "source_sha": "0514f9b773d12634ae6a4ebf1c1f75212c28e49d",
+            "verdict": "ALIVE_RU"
+          }
+        ]
+      },
       "x01.aidata.io": {
         "consecutive_failure_cycles": 1,
         "consecutive_success_cycles": 0,
@@ -68849,18 +68967,7 @@
         ]
       }
     },
-    "scheduler_first_observation": {
-      "cdn.svoygame.com": {
-        "first_seen_at": "2026-12-21T21:47:42.365601+00:00",
-        "first_seen_quality": "observed",
-        "first_source": "external_candidate"
-      },
-      "www.svoygame.com": {
-        "first_seen_at": "2026-12-21T21:47:42.365601+00:00",
-        "first_seen_quality": "observed",
-        "first_source": "external_candidate"
-      }
-    },
+    "scheduler_first_observation": {},
     "scheduler_seen": {
       "amediateka.tech": "2026-12-08",
       "amocrm.com": "2026-12-08",
@@ -68953,18 +69060,7 @@
       "zsttk.net": "2026-12-07"
     },
     "schema_version": 2,
-    "vpn_pending": {
-      "cdn.svoygame.com": {
-        "cohort": "weekly_delta",
-        "since": "2026-12-21",
-        "type": "domain"
-      },
-      "www.svoygame.com": {
-        "cohort": "weekly_delta",
-        "since": "2026-12-21",
-        "type": "domain"
-      }
-    },
+    "vpn_pending": {},
     "vpn_plan_binding": {
       "attempt": "1",
       "base": "0514f9b773d12634ae6a4ebf1c1f75212c28e49d",
