@@ -344,6 +344,7 @@ func (r *dohResolver) addressesDetailed(ctx context.Context, host string) ([]net
 		v := <-ch
 		answers[v.index] = v.answer
 	}
+	rememberPassiveDNS(ctx, host, answers[0].msg, answers[1].msg)
 	var ips []netip.Addr
 	var reason, up string
 	var diagnostic []string
@@ -417,5 +418,6 @@ func (r *dohResolver) records(ctx context.Context, host string) ([]string, []str
 	go func() { ch <- r.lookup(ctx, host, dnsmessage.TypeCNAME) }()
 	n := r.lookup(ctx, host, dnsmessage.TypeNS)
 	c := <-ch
+	rememberPassiveDNS(ctx, host, c.msg)
 	return exactDNSRecords(c.msg, host, dnsmessage.TypeCNAME), exactDNSRecords(n.msg, host, dnsmessage.TypeNS)
 }

@@ -2,6 +2,14 @@
 
 ## Current state / resume from
 
+- 2026-12-21 UTC, passive candidate discovery and JSONL intake, F-ID unassigned, R1. Base main `416787237875d751affb2d24c0fc83233956ff70`. Candidate validation covers the working tree; record the exact PR HEAD and CI in the PR description after checks.
+- Added opt-in passive probe fields and audit TSV intake, DNS signal scoring and verified ASN prioritization. Commands `passive-probe`, `import-candidates` and `score-candidates` cannot write routing rules or DAT. Passive collection adds no network operations. DNS scoring is explicit.
+- Windows uTLS race/vet and delta focused race/vet PASS. Full delta race FAIL on Windows due to platform and fixture limitations. Linux test compilation PASS; Linux execution remains open. Protected store locking retains Linux semantics and fails closed elsewhere.
+- IPv4/IPv6 routing and published coverage unchanged. Next verify exact-HEAD Linux CI and review audit output. No publication or workflow dispatch performed. See [usage](../docs/passive-candidate-discovery.md).
+- GitHub API confirms [PR #167](https://github.com/SpeedeMiner/Geosite-ru-light/pull/167) merged as `416787237875d751affb2d24c0fc83233956ff70` from verified HEAD `7b20f20b02a585d1b26a61b529d5ed35c55b2f02`. [Build](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/50882426131) SUCCESS; publication, VPN measurement and auto-promotion SKIPPED. Merge used skip CI, no push run observed. Published coverage unchanged by that patch; live paired measurements and publication remain unverified.
+
+## Previous state / resume from
+
 - 2026-12-21 UTC, endpoint audit and subdomain proposals, F-ID unassigned, R2. GitHub main `0966443f33c5a13bdf34df8c9d65678f768b7895`; local HEAD `f1540ba0a595772520340b12dc969873ad11a7d5` has pre-existing unrelated changes. This patch is uncommitted. Tests cover the working tree, with no new candidate SHA or CI.
 - Added separate TLS/SAN and HTTP/WAF probe fields and a read-only paired RU/runner audit. Specialized API responses can yield RU_ONLY when the runner has a transport failure or explicit block. Verified local ASN country data can strengthen the finding. Five existing full rules and a separately confirmed RU_ONLY apex can produce a proposal, subject to shared-host and public-suffix exclusions. No rules are rewritten.
 - uTLS Windows race and vet PASS. Focused delta race and vet PASS with a temporary Windows syscall overlay that disables file locking and no-follow flags. Synthetic CLI proposal smoke test PASS. Native root race and vet FAIL on Linux-only syscalls and pre-existing untracked validation directories. Python classification/observation/contract suite on the isolated main-based branch: 42 tests, 3 calibration failures, reproduced with the classifier change removed. Linux full-suite acceptance remains pending.
@@ -111,6 +119,7 @@ Source publication guard also succeeded for each. Publication and coverage gains
 
 | Task | Risk | State | Evidence / next step |
 |---|---|---|---|
+| Passive candidate discovery (F-ID unassigned) | R1 | Local candidate | Windows uTLS race/vet and delta focused race/vet PASS. Full delta Windows race FAIL; verify on Linux. Audit-only, coverage unchanged. |
 | DNS screening and shard canary (F-ID unassigned) | R2 | Local candidate | Windows tests passed with the limitations above. Linux CI and live VPN verification remain open. |
 | Shodan discovery (F-ID unassigned) | R2 | Local candidate | Focused overlay race and Python integration PASS; verify exact HEAD on Linux. |
 | S08.2 live CT | R2 | Open | Two isolated live cycles partially succeeded; verify trusted restore and advancing cursor on main. |

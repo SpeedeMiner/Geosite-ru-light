@@ -8,11 +8,10 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"syscall"
 )
 
 func syncStoreDir(path string) error {
-	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_DIRECTORY|syscall.O_NOFOLLOW, 0)
+	f, err := openStoreDirectory(path)
 	if err != nil {
 		return err
 	}
@@ -21,6 +20,9 @@ func syncStoreDir(path string) error {
 }
 
 func initReviewedStore(store string) error {
+	if err := storePlatformSupported(); err != nil {
+		return err
+	}
 	parent, err := os.Stat(filepath.Dir(store))
 	if err != nil || !parent.IsDir() {
 		return fmt.Errorf("durable store parent is not provisioned")
@@ -83,7 +85,7 @@ func storeSnapshotManifest(snapshot string, raw []byte, lock map[string]any) ([]
 		if err != nil || !info.Mode().IsRegular() || info.Size() > reviewedTreeMaxBytes-total {
 			return nil, nil, fmt.Errorf("invalid or oversized v2fly data")
 		}
-		f, err := os.OpenFile(p, os.O_RDONLY|syscall.O_NOFOLLOW, 0)
+		f, err := openStoreNoFollow(p, os.O_RDONLY, 0)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -133,7 +135,7 @@ func verifyStoreObject(path string, entry storeEntry) error {
 	if info.Size() != entry.size {
 		return snapshotError(entry.source, "checksum_mismatch", "durable object size mismatch: "+entry.sha)
 	}
-	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW, 0)
+	f, err := openStoreNoFollow(path, os.O_RDONLY, 0)
 	if err != nil {
 		return err
 	}
@@ -187,7 +189,7 @@ func ingestReviewedStore(snapshot, store string, raw []byte) error {
 	if err := initReviewedStore(store); err != nil {
 		return err
 	}
-	writer, err := os.OpenFile(filepath.Join(store, ".writer.lock"), os.O_CREATE|os.O_RDWR|syscall.O_NOFOLLOW, 0600)
+	writer, err := openStoreNoFollow(filepath.Join(store, ".writer.lock"), os.O_CREATE|os.O_RDWR, 0600)
 	if err != nil {
 		return err
 	}
@@ -195,7 +197,7 @@ func ingestReviewedStore(snapshot, store string, raw []byte) error {
 	if info, err := writer.Stat(); err != nil || !info.Mode().IsRegular() {
 		return fmt.Errorf("invalid store writer lock")
 	}
-	if err := syscall.Flock(int(writer.Fd()), syscall.LOCK_EX); err != nil {
+	if err := lockStoreWriter(writer); err != nil {
 		return err
 	}
 	manifest, entries, err := storeSnapshotManifest(snapshot, raw, lock)

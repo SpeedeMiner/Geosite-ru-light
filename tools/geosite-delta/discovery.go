@@ -193,6 +193,9 @@ func strongerDiscoveryEvidence(row discoveredDomainRow) bool {
 	if strings.TrimSpace(row.ASNs) != "" {
 		return true
 	}
+	if candidateScore(row.Signals) > 0 {
+		return true
+	}
 	for _, signal := range strings.Split(row.Signals, ",") {
 		if signal == "TLS_SAN" || signal == "CT_SAN" {
 			return true
@@ -311,7 +314,13 @@ func filterDiscoveryCandidates(rows []discoveredDomainRow, ru, block rules, revi
 			weak = append(weak, row)
 		}
 	}
-	sort.Slice(priority, func(i, j int) bool { return priority[i].Domain < priority[j].Domain })
+	sort.Slice(priority, func(i, j int) bool {
+		a, b := candidateScore(priority[i].Signals), candidateScore(priority[j].Signals)
+		if a != b {
+			return a > b
+		}
+		return priority[i].Domain < priority[j].Domain
+	})
 	sort.Slice(weak, func(i, j int) bool { return weak[i].Domain < weak[j].Domain })
 	return priority, weak, counts
 }
