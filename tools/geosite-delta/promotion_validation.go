@@ -1,12 +1,15 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -50,17 +53,69 @@ func promotionBuildEnv(root string, env []string) []string {
 	return promotionEnv(env, "GOWORK=off", "GOTOOLCHAIN=local", "RU_APPROVED_MANIFEST="+filepath.Join(root, promotionApproved), "RU_SUPPRESSED_ROOTS_REPORT=geosite_RU_suppressed_roots.tsv", "GEOSITE_ROUTING_ASSERTIONS="+filepath.Join(root, "tests/routing_assertions.yaml"), "OUTPUT_FILE=geosite_RU.dat", "CATEGORY_FILE=geosite_RU_categories.txt", "HYDRA_APPEND_FILE=geosite_RU_hydra_appended_categories.txt", "NEW_SOURCES_REPORT_FILE=geosite_RU_new_sources.txt")
 }
 
-type promotionRunner func(dir string, env []string, timeout time.Duration, args ...string) error
+type promotionRunner func(ctx context.Context, dir string, env []string, timeout time.Duration, out io.Writer, args ...string) error
 
-func promotionRun(dir string, env []string, timeout time.Duration, args ...string) error {
-	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+func promotionRun(parent context.Context, dir string, env []string, timeout time.Duration, out io.Writer, args ...string) error {
+	ctx, cancel := context.WithTimeout(parent, timeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, args[0], args[1:]...)
-	cmd.Dir, cmd.Env = dir, env
-	// Only the final verified digest belongs on the CLI's stdout.
-	cmd.Stdout, cmd.Stderr = os.Stderr, os.Stderr
+	cmd.Dir, cmd.Env, cmd.Stdout, cmd.Stderr = dir, env, out, out
+	promotionSetProcessGroup(cmd)
 	if err := cmd.Run(); err != nil {
 		return fmt.Errorf("%s: %w", strings.Join(args, " "), err)
+	}
+	return nil
+}
+
+type promotionStep struct {
+	dir     string
+	env     []string
+	seconds int
+	args    []string
+}
+
+func promotionPhase(steps []promotionStep, run promotionRunner, output io.Writer) error {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	type result struct {
+		buffer  bytes.Buffer
+		elapsed time.Duration
+		err     error
+	}
+	results := make([]result, len(steps))
+	var wg sync.WaitGroup
+	var first error
+	firstIndex := -1
+	var mu sync.Mutex
+	for i, s := range steps {
+		wg.Add(1)
+		go func(i int, s promotionStep) {
+			defer wg.Done()
+			start := time.Now()
+			err := run(ctx, s.dir, s.env, time.Duration(s.seconds)*time.Second, &results[i].buffer, s.args...)
+			results[i].elapsed = time.Since(start)
+			results[i].err = err
+			if err != nil {
+				mu.Lock()
+				if first == nil {
+					first = fmt.Errorf("%s: %w", strings.Join(s.args, " "), err)
+					firstIndex = i
+					cancel()
+				}
+				mu.Unlock()
+			}
+		}(i, s)
+	}
+	wg.Wait()
+	for i, s := range steps {
+		fmt.Fprintf(output, "=== %s ===\n%s", strings.Join(s.args, " "), results[i].buffer.String())
+		if results[i].buffer.Len() > 0 && !strings.HasSuffix(results[i].buffer.String(), "\n") {
+			fmt.Fprintln(output)
+		}
+		fmt.Fprintf(output, "[timing] %s: %s\n", strings.Join(s.args, " "), results[i].elapsed)
+	}
+	if first != nil {
+		return fmt.Errorf("%w\n%s", first, results[firstIndex].buffer.String())
 	}
 	return nil
 }
@@ -79,31 +134,27 @@ func promotionValidate(root, rolling, floor, manifest string, durable bool, inhe
 	if durable {
 		prepare = append(prepare, "--require-durable")
 	}
-	type step struct {
-		dir     string
-		env     []string
-		seconds int
-		args    []string
+	// Each fixture suite uses its own temporary directory; preparation writes
+	// the reviewed inputs and the filter build writes only .promotion-filter.
+	phases := [][]promotionStep{
+		{
+			{root, env, 600, prepare},
+			{root, env, 300, []string{"go", "build", "-o", ".promotion-filter", "./tools/ru-geosite-filter"}},
+			{root, testEnv, 300, []string{delta, "run-py-tests"}},
+			{root, testEnv, 300, []string{"go", "test", "./..."}},
+			{filepath.Join(root, "tools/utls-probe"), testEnv, 300, []string{"go", "test", "-mod=readonly", "./..."}},
+		},
+		{{root, promotionEnv(env, "GEOSITE_CATEGORY_DELTA="+filepath.Join(root, ".promotion-delta")), 300, []string{"bash", "tools/build_geosite_dat.sh", "./.promotion-filter"}}},
+		{
+			{root, env, 300, []string{delta, "release-check", rolling, floor, "geosite_RU.dat", "promotion-semantic.md", promotionApproved, "data/v11-external-domain-review.tsv"}},
+			{root, env, 300, []string{delta, "promotion-check", rolling, "geosite_RU.dat", manifest}},
+			{root, env, 300, []string{delta, "dat-assertions", "--dat", "geosite_RU.dat"}},
+			{root, env, 300, []string{"bash", "tools/build_geosite_srs.sh", "--delta", delta, "--dat", "geosite_RU.dat"}},
+			{root, env, 300, []string{"bash", "tools/build_geosite_mrs.sh", "--delta", delta, "--dat", "geosite_RU.dat"}},
+		},
 	}
-	steps := []step{
-		step{root, env, 600, prepare},
-	}
-	steps = append(steps,
-		step{root, testEnv, 300, []string{delta, "run-py-tests"}},
-		step{root, testEnv, 300, []string{"go", "test", "./..."}},
-		step{filepath.Join(root, "tools/utls-probe"), testEnv, 300, []string{"go", "test", "-mod=readonly", "./..."}},
-	)
-	steps = append(steps,
-		step{root, env, 300, []string{"go", "build", "-o", ".promotion-filter", "./tools/ru-geosite-filter"}},
-		step{root, promotionEnv(env, "GEOSITE_CATEGORY_DELTA="+filepath.Join(root, ".promotion-delta")), 300, []string{"bash", "tools/build_geosite_dat.sh", "./.promotion-filter"}},
-		step{root, env, 300, []string{delta, "release-check", rolling, floor, "geosite_RU.dat", "promotion-semantic.md", promotionApproved, "data/v11-external-domain-review.tsv"}},
-		step{root, env, 300, []string{delta, "promotion-check", rolling, "geosite_RU.dat", manifest}},
-		step{root, env, 300, []string{delta, "dat-assertions", "--dat", "geosite_RU.dat"}},
-		step{root, env, 300, []string{"bash", "tools/build_geosite_srs.sh", "--delta", delta, "--dat", "geosite_RU.dat"}},
-		step{root, env, 300, []string{"bash", "tools/build_geosite_mrs.sh", "--delta", delta, "--dat", "geosite_RU.dat"}},
-	)
-	for _, s := range steps {
-		if err := run(s.dir, s.env, time.Duration(s.seconds)*time.Second, s.args...); err != nil {
+	for _, phase := range phases {
+		if err := promotionPhase(phase, run, os.Stderr); err != nil {
 			return "", err
 		}
 	}
