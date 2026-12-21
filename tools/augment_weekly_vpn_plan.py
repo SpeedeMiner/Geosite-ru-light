@@ -174,6 +174,8 @@ def main():
     p.add_argument("base",type=Path);p.add_argument("dat",type=Path);p.add_argument("output",type=Path)
     p.add_argument("--corporate",type=Path);p.add_argument("--official",type=Path)
     p.add_argument("--dat-decoder",type=Path)
+    p.add_argument("--dns-probe", type=Path, default=os.environ.get("UTLS_DNS_PREFILTER_PROBE"))
+    p.add_argument("--no-dns-prefilter", action="store_true")
     p.add_argument("--fresh",action="store_true")
     p.add_argument("--pilot",action="store_true")
     p.add_argument("--calibration-pilot",action="store_true")
@@ -261,6 +263,14 @@ def main():
         out["targets"]=[existing.get(h,dict(cohort="weekly_hold",type="full",rule=h,host=h,
             url="https://"+h+"/",markers="",source="calibration diagnostic only",direct_reasons=[])) for h in hosts]
         out["batch_count"]=1
+    if not a.no_dns_prefilter and out["targets"]:
+        from weekly_vpn_dns_prefilter import screen_targets
+        if a.dns_probe is None:
+            raise ValueError("DNS prefilter requires --dns-probe or UTLS_DNS_PREFILTER_PROBE; use --no-dns-prefilter to disable")
+        out["targets"], skipped = screen_targets(out["targets"], a.dns_probe.resolve())
+        out["dns_prefilter_skipped"] = skipped
+        count = len(out["targets"])
+        out["batch_count"] = max((count+BATCH_SIZE-1)//BATCH_SIZE, min(6,count))
     from weekly_vpn_evidence_contract import VERSION
     out["operation_counts"]=prescreen_counts.snapshot()
     same_day={r["host"]:state["domains"][r["host"]] for r in out["targets"]
