@@ -533,7 +533,7 @@
     }
   },
   "encoding": "core-snapshot-sha256-v1",
-  "logical_sha256": "ae616a3e51beeeafd90c3fd18ea3a6b5bb4412760ec0728c689a36c3090eb1bb",
+  "logical_sha256": "d8011c0e13b776bd23b6014fdba80be8519e01c37a73467a9dba9dd99381a558",
   "schema_version": 3,
   "state": {
     "daily_plan": {
@@ -53102,6 +53102,8 @@
         "vpn_stability": 2
       },
       "svoygame.com": {
+        "applied_at": "2026-12-21T20:22:44.722273+00:00",
+        "applied_commit": "ffda7d9abec3399822c0a4a0c0cc2fdc9aba5b57",
         "consecutive_failure_cycles": 0,
         "consecutive_prohibited_cycles": 0,
         "consecutive_success_cycles": 2,
@@ -53176,7 +53178,7 @@
             }
           ]
         },
-        "quarantine_status": "ready_for_promotion",
+        "quarantine_status": "promoted",
         "rule_type": "domain:",
         "source": "external_candidate",
         "success_receipts": [
