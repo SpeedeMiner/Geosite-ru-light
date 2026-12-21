@@ -490,7 +490,7 @@
     }
   },
   "encoding": "core-snapshot-sha256-v1",
-  "logical_sha256": "44cdfa0d5eb1bc768f52d876d99e7eec8f7deb1423bb0bc508cbff57f80d656c",
+  "logical_sha256": "71bc4db7a940bccd41ff85da29464b4cba3b47cde7f7a949f1085779200ab6e5",
   "schema_version": 3,
   "state": {
     "daily_plan": {
@@ -68404,6 +68404,23 @@
     },
     "last_registration_cycle": "2026-12-08",
     "research_queue": {
+      "gw2.atlantm.com": {
+        "evidence": "PTR + matching forward DNS: 185.15.156.3 (AS211487, 185.15.156.0/24)",
+        "first_seen_at": "2026-12-21T20:13:59.521124+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "corporate_audit",
+        "last_seen_at": "2026-12-21T20:13:59.521124+00:00",
+        "matched_core_asns": [
+          "AS211487"
+        ],
+        "reasons": [
+          "ru_asn_ip"
+        ],
+        "seeds": [],
+        "signals": [
+          "ASN_PTR_FORWARD"
+        ]
+      },
       "mail.atlantm.com": {
         "evidence": "PTR + matching forward DNS: 185.15.156.5 (AS211487, 185.15.156.0/24)",
         "first_seen_at": "2026-12-20T15:53:59.745629+00:00",
@@ -68424,14 +68441,6 @@
     },
     "scheduler_first_observation": {},
     "scheduler_seen": {
-      "aircloud.org": "2026-12-21",
-      "akado.tv": "2026-12-21",
-      "aksioma.com": "2026-12-21",
-      "aktitek.com": "2026-12-21",
-      "akvaug.com": "2026-12-21",
-      "alageum.com": "2026-12-21",
-      "alaport.com": "2026-12-21",
-      "albion-tbt.com": "2026-12-21",
       "amediateka.tech": "2026-12-08",
       "amocrm.com": "2026-12-08",
       "api.beacondb.net": "2026-12-17",
@@ -68451,6 +68460,7 @@
       "geomyip.com": "2026-12-08",
       "goodline.info": "2026-12-15",
       "gw.payselection.com": "2026-12-15",
+      "gw2.atlantm.com": "2026-12-21",
       "hassle.online": "2026-12-08",
       "hls.volna.top": "2026-12-19",
       "ip.admin.io.vn": "2026-12-08",
@@ -68488,8 +68498,6 @@
       "oskol.city": "2026-12-09",
       "payselection.com": "2026-12-09",
       "redcom.net": "2026-12-09",
-      "rosneft.com": "2026-12-21",
-      "rsdn.org": "2026-12-21",
       "rt-english.com": "2026-12-09",
       "rustore.app": "2026-12-09",
       "rutube.tv": "2026-12-09",
@@ -68523,17 +68531,23 @@
       "zsttk.net": "2026-12-07"
     },
     "schema_version": 2,
-    "vpn_pending": {},
+    "vpn_pending": {
+      "gw2.atlantm.com": {
+        "cohort": "corporate_audit",
+        "since": "2026-12-21",
+        "type": "full"
+      }
+    },
     "vpn_plan_binding": {
       "attempt": "1",
-      "base": "c5f0ceb5b4817a9c6e10ebdc9905ca43027b8ae6",
+      "base": "4e8d3c95e7115b5e3f82c95688773a0a0a719988",
       "batches": 6,
-      "candidates": 21,
+      "candidates": 25,
       "cycle_key": "2026-12-21",
-      "hosts": 57,
-      "plan_sha256": "9a6a3b4942deba7cbded4e91e6b4dbe5945690589bdc285fc5d371a9a0b685a9",
-      "prior_tip": "dc19ede226104718ec8cc65fe603a08d4e6df55e",
-      "run": "50723064787"
+      "hosts": 25,
+      "plan_sha256": "d4585e44a1a34d285df1ffe1cc5832a2c92c4ee76a44617cf8a5458f63201081",
+      "prior_tip": "04a0a52fdc7283311422483b7e20b1f496e39aeb",
+      "run": "50888397546"
     }
   }
 }
