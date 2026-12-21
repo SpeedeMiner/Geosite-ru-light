@@ -10,6 +10,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import tempfile
 
@@ -205,7 +206,7 @@ def effective_mode(value,event,ref,evidence_ready=True,*,parking="shadow"):
 def parking_validation_ready(mode,event,ref,evidence_ready):
     return parking_mode(mode)=="validate" and event=="schedule" and ref==MAIN and evidence_ready is True
 
-def reconcile_receipts(base,state):
+def reconcile_receipts(base,state,*,dat_decoder=None):
     """Check every committed receipt before choosing candidates, even no-op.
 
     A newer quarantine tip must not hide a partially committed older plan.
@@ -213,12 +214,23 @@ def reconcile_receipts(base,state):
     """
     records=[]
     from domain_verification_codec import parse
-    for path in git("ls-tree","-r","--name-only",base,"--",RECEIPT_DIR).splitlines():
-        if not re.fullmatch(re.escape(RECEIPT_DIR)+r"/[0-9a-f]{40}\.json",path):
+    binary=dat_decoder or os.environ.get("GEOSITE_INPUT_DELTA")
+    if binary:
+        rows=json.loads(subprocess.check_output([str(binary),"promotion-receipts","list","--base",base,"--prefix",RECEIPT_DIR],text=True,encoding="utf-8"))
+        if not isinstance(rows,list):
+            raise ValueError("invalid receipt inventory")
+        entries=((row["path"],row["commit"],row["content"]) for row in rows)
+    else:
+        entries=((path,git("log","-1","--format=%H",base,"--",path),git("show",base+":"+path))
+                 for path in git("ls-tree","-r","--name-only",base,"--",RECEIPT_DIR).splitlines())
+    seen=set()
+    for path,commit,content in entries:
+        if not isinstance(path,str) or not re.fullmatch(re.escape(RECEIPT_DIR)+r"/[0-9a-f]{40}\.json",path) or path in seen:
             raise ValueError("unexpected promotion receipt path; manual reconciliation required")
-        record=parse(git("show",base+":"+path))
-        commit=git("log","-1","--format=%H",base,"--",path)
-        records.append(dict(path=path,commit=commit,receipt=record))
+        if not isinstance(commit,str) or not OID.fullmatch(commit) or not isinstance(content,str):
+            raise ValueError("invalid promotion receipt inventory")
+        seen.add(path)
+        records.append(dict(path=path,commit=commit,receipt=parse(content)))
     history=journal.journal_release("receipt-history",state=state,receipts=records)
     # Reuse the shared, independently validated retirement policy, including
     # generation ordering, overlap, exact scope and operation/event identity.
@@ -251,10 +263,30 @@ def mark_applied(state,receipt,commit):
 def command(args,cwd,env,timeout=300):
     subprocess.run(args,cwd=cwd,env=env,check=True,timeout=timeout)
 
-def validate_build(root,rolling,floor,manifest,*,require_durable=False):
-    # Compile from the exact candidate worktree, not the caller's checkout.
+def reusable_delta(root,binary):
+    if not binary or not Path(binary).is_file():
+        return False
+    paths=[":(glob)**/*.go", ":(glob)**/go.mod", ":(glob)**/go.sum", "go.mod", "go.sum",
+           "data/retired-domains.json", ":(glob)tools/geosite-delta/public_suffix_list_idna2003.dat.gz.b64.*",
+           ":(glob)tools/utls-probe/certs/*"]
+    try:
+        head=subprocess.check_output(["git","rev-parse","HEAD"],cwd=root,text=True).strip()
+        for directory in (root,Path.cwd()):
+            if subprocess.run(["git","diff","--quiet",head,"--",*paths],cwd=directory).returncode:
+                return False
+            if subprocess.check_output(["git","ls-files","--others","--",*paths],cwd=directory):
+                return False
+        return True
+    except (OSError,subprocess.CalledProcessError):
+        return False
+
+def validate_build(root,rolling,floor,manifest,*,require_durable=False,dat_decoder=None):
     env=dict(os.environ, GOWORK="off", GOTOOLCHAIN="local")
-    command(["go","build","-o",".promotion-delta","./tools/geosite-delta"],root,env)
+    binary=dat_decoder or os.environ.get("GEOSITE_INPUT_DELTA")
+    if reusable_delta(root,binary):
+        shutil.copy2(binary,root/".promotion-delta")
+    else:
+        command(["go","build","-o",".promotion-delta","./tools/geosite-delta"],root,env)
     args=["./.promotion-delta","promotion-validation",str(rolling),str(floor),str(manifest)]
     if require_durable:
         args.append("--require-durable")
@@ -325,7 +357,7 @@ def execute(rolling,floor,output,apply=False,*,dat_decoder=None):
     base=remote_sha(MAIN)
     if trusted() and base!=os.environ.get("GITHUB_SHA"):
         raise ValueError("main changed since workflow start")
-    usage=reconcile_receipts(base,state)
+    usage=reconcile_receipts(base,state,dat_decoder=dat_decoder)
     root=Path.cwd()
     from discover_corporate_domains import load_seeds
     seeds={h for _,h in load_seeds(root/"data/corporate_discovery_seeds.tsv")}
@@ -409,7 +441,7 @@ def execute(rolling,floor,output,apply=False,*,dat_decoder=None):
                     raise ValueError("promotion receipt already exists; reconcile main and state before retry")
                 path.parent.mkdir(parents=True,exist_ok=True)
                 write_promotion_receipt(path,receipt)
-                receipt["validated_dat_sha256"]=validate_build(work,rolling,floor,path)
+                receipt["validated_dat_sha256"]=validate_build(work,rolling,floor,path,dat_decoder=dat_decoder)
                 receipt["validated_bundle_sha256"]=seal_bundle(work,output,receipt["validated_dat_sha256"])
             except Exception:
                 from fetch_geosite_sources import diagnostic

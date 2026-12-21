@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -181,13 +182,13 @@ func rehearseCurrentCAS(root, rolling, floor, report string, env []string, run p
 	clean := casRehearsalEnv(env, store, diagnostics)
 	// Preserve the established isolated checkout on the CI runner; never copy
 	// generated files, State or local secrets into the validation checkout.
-	if err = run(root, clean, 60*time.Second, "git", "worktree", "add", "--detach", work, "HEAD"); err != nil {
+	if err = run(context.Background(), root, clean, 60*time.Second, os.Stderr, "git", "worktree", "add", "--detach", work, "HEAD"); err != nil {
 		return err
 	}
 	defer func() {
-		err = errors.Join(err, run(root, clean, 60*time.Second, "git", "worktree", "remove", "--force", work))
+		err = errors.Join(err, run(context.Background(), root, clean, 60*time.Second, os.Stderr, "git", "worktree", "remove", "--force", work))
 	}()
-	if err = run(work, promotionBuildEnv(work, clean), 300*time.Second, "go", "build", "-o", ".promotion-delta", "./tools/geosite-delta"); err != nil {
+	if err = run(context.Background(), work, promotionBuildEnv(work, clean), 300*time.Second, os.Stderr, "go", "build", "-o", ".promotion-delta", "./tools/geosite-delta"); err != nil {
 		return err
 	}
 	dat, err := promotionValidate(work, rolling, floor, receipt, true, clean, run)

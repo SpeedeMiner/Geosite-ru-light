@@ -1,3 +1,4 @@
+import json
 import os
 from contextlib import redirect_stdout
 from io import StringIO
@@ -636,3 +637,57 @@ class DiscoveryShadowTest(unittest.TestCase):
         proof["asns"]["2"]["first_tls_trust_store"] = "system"
         self.assertFalse(shadow_candidates(saved, WEEK.isoformat()))
 
+
+
+class PromotionReuseTest(unittest.TestCase):
+    def test_reuses_binary_only_when_sources_match(self):
+        from apply_auto_promotion import validate_build
+        with TemporaryDirectory() as tmp:
+            root=Path(tmp); binary=root/"original"; binary.write_bytes(b"binary")
+            with patch("apply_auto_promotion.reusable_delta",return_value=True), \
+                 patch("apply_auto_promotion.command") as build, \
+                 patch("apply_auto_promotion.subprocess.check_output",return_value="abc\n"):
+                self.assertEqual(validate_build(root,"rolling","floor","manifest",dat_decoder=binary),"abc")
+                self.assertEqual((root/".promotion-delta").read_bytes(),b"binary")
+                build.assert_not_called()
+            with patch("apply_auto_promotion.reusable_delta",return_value=False), \
+                 patch("apply_auto_promotion.command") as build, \
+                 patch("apply_auto_promotion.subprocess.check_output",return_value="abc\n"):
+                validate_build(root,"rolling","floor","manifest",dat_decoder=binary)
+                build.assert_called_once()
+
+    def test_reusable_delta_rejects_changed_and_untracked_sources(self):
+        from apply_auto_promotion import reusable_delta
+        from types import SimpleNamespace
+        with TemporaryDirectory() as tmp:
+            root=Path(tmp); binary=root/"delta"; binary.write_bytes(b"bin")
+            with patch("apply_auto_promotion.subprocess.check_output",side_effect=["a"*40,b"",b""]) as output, \
+                 patch("apply_auto_promotion.subprocess.run",return_value=SimpleNamespace(returncode=0)):
+                self.assertTrue(reusable_delta(root,binary))
+                self.assertIn("data/retired-domains.json",output.call_args.args[0])
+            with patch("apply_auto_promotion.subprocess.check_output",side_effect=["a"*40,b"new.go\n"]), \
+                 patch("apply_auto_promotion.subprocess.run",return_value=SimpleNamespace(returncode=0)):
+                self.assertFalse(reusable_delta(root,binary))
+            with patch("apply_auto_promotion.subprocess.check_output",return_value="a"*40), \
+                 patch("apply_auto_promotion.subprocess.run",return_value=SimpleNamespace(returncode=1)):
+                self.assertFalse(reusable_delta(root,binary))
+
+class PromotionReceiptBatchTest(unittest.TestCase):
+    def test_native_receipts_are_passed_to_shared_history(self):
+        from apply_auto_promotion import reconcile_receipts, RECEIPT_DIR
+        path=RECEIPT_DIR+"/"+"a"*40+".json"; commit="b"*40
+        payload=json.dumps([dict(path=path,commit=commit,content='{"value":1}')])
+        history=dict(generations={},recoveries={},usage={"cycle":{"promotions":1}})
+        with patch("apply_auto_promotion.subprocess.check_output",return_value=payload) as native, \
+             patch("apply_auto_promotion.journal.journal_release",return_value=history) as journal, \
+             patch("apply_auto_promotion.git",return_value=""):
+            self.assertEqual(reconcile_receipts("c"*40,{},dat_decoder=Path("delta")),history["usage"])
+            self.assertEqual(journal.call_args.kwargs["receipts"],[dict(path=path,commit=commit,receipt={"value":1})])
+            self.assertEqual(native.call_args.args[0][1:3],["promotion-receipts","list"])
+
+    def test_native_duplicate_paths_fail_closed(self):
+        from apply_auto_promotion import reconcile_receipts, RECEIPT_DIR
+        row=dict(path=RECEIPT_DIR+"/"+"a"*40+".json",commit="b"*40,content="{}")
+        with patch("apply_auto_promotion.subprocess.check_output",return_value=json.dumps([row,row])):
+            with self.assertRaises(ValueError):
+                reconcile_receipts("c"*40,{},dat_decoder=Path("delta"))

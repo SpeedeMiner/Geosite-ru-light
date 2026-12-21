@@ -2,9 +2,11 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"sort"
@@ -61,7 +63,7 @@ func TestPromotionCASRehearsal(t *testing.T) {
 			var work string
 			cleaned := false
 			var output bytes.Buffer
-			runner := func(dir string, env []string, timeout time.Duration, args ...string) error {
+			runner := func(_ context.Context, dir string, env []string, timeout time.Duration, _ io.Writer, args ...string) error {
 				values := map[string]string{}
 				for _, v := range env {
 					k, val, _ := strings.Cut(v, "=")
@@ -158,7 +160,7 @@ func TestPromotionCASRehearsal(t *testing.T) {
 				t.Fatalf("accepted %s: %v %v", mode, err, evidence)
 			}
 			// Existing output must not be overwritten, even on another valid request.
-			if e := rehearseCurrentCAS(root, filepath.Join(root, numberedDAT), filepath.Join(root, numberedDAT), report, nil, func(string, []string, time.Duration, ...string) error {
+			if e := rehearseCurrentCAS(root, filepath.Join(root, numberedDAT), filepath.Join(root, numberedDAT), report, nil, func(context.Context, string, []string, time.Duration, io.Writer, ...string) error {
 				t.Fatal("ran after existing report")
 				return nil
 			}, &output); e == nil {
