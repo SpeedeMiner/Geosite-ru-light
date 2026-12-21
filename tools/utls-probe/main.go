@@ -18,16 +18,15 @@ import (
  "os"
  "regexp"
  "sort"
+ "syscall"
  "strings"
  "sync"
- "syscall"
  "time"
 
  utls "github.com/refraction-networking/utls"
  "golang.org/x/net/html"
  "golang.org/x/net/http2"
  "golang.org/x/net/publicsuffix"
- "golang.org/x/sys/unix"
 )
 
 const bodyLimit = 65536
@@ -64,6 +63,8 @@ func readPrefixes(path string)([]prefix,error){
  if e:=s.Err();e!=nil{return nil,e};if len(out)==0{return nil,errors.New("empty core prefix list")};return out,nil
 }
 type Hop struct {
+ DNSReason string `json:"dns_reason,omitempty"`
+ DNSUpstream string `json:"dns_upstream,omitempty"`
  rawLocation string
  locationInvalid bool
  URL string `json:"url"`
@@ -110,6 +111,7 @@ type HTTPDiagnostic struct {
 type engine struct {
  canary bool
  redirectRules map[string]bool
+ resolveDNS func(context.Context,string)([]netip.Addr,string,string,error)
  resolve func(context.Context,string)([]netip.Addr,error)
  dnsRecords func(context.Context,string)([]string,[]string)
  dial func(context.Context,string)(net.Conn,error)
@@ -152,9 +154,10 @@ func countOperation(ctx context.Context, name string) {
 func (e engine) hop(ctx context.Context,u *url.URL) (h Hop) {
  h=Hop{URL:u.String(),IPv4:[]string{},IPv6:[]string{},RUPrefixes:map[string][]string{}}
  countOperation(ctx,"dns")
- ips,err:=e.resolve(ctx,u.Hostname())
+ var ips []netip.Addr; var err error
+ if e.resolveDNS!=nil { ips,h.DNSUpstream,h.DNSReason,err=e.resolveDNS(ctx,u.Hostname()) } else { ips,err=e.resolve(ctx,u.Hostname()) }
  if e.dnsRecords!=nil && ctx.Err()==nil { h.CNAME,h.NS=e.dnsRecords(ctx,u.Hostname()) }
- if err!=nil{h.Error=classifyError("dns",err);return}
+ if err!=nil{h.Error=classifyError("dns",err);if h.DNSReason=="dns_nodata"{h.Error="dns_no_answer"};return}
  sort.SliceStable(ips,func(i,j int)bool{return ips[i].Is4()&&!ips[j].Is4()})
  for _,ip:=range ips{ip=ip.Unmap();s:=ip.String();if ip.Is4(){h.IPv4=append(h.IPv4,s)}else{h.IPv6=append(h.IPv6,s)}
   for _,p:=range e.prefixes{if p.p.Contains(ip){h.RUPrefixes[s]=append(h.RUPrefixes[s],p.p.String()+" "+p.origin)}}
@@ -333,6 +336,10 @@ func run()error{
  redirectFile:=flag.String("redirect-rules","","approved RU full/domain rules for redirect targets only")
  control:=flag.Bool("canary",false,"only allow fixed positive controls")
  iface:=flag.String("interface","","bind DNS and TCP to this network interface")
+ profileDefault:=os.Getenv("UTLS_DNS_PROFILE");if profileDefault==""{profileDefault="ru"}
+ modeDefault:=os.Getenv("UTLS_DNS_MODE");if modeDefault==""{modeDefault="doh"}
+ profile:=flag.String("dns-profile",profileDefault,"DNS profile: ru or global")
+ mode:=flag.String("dns-mode",modeDefault,"DNS mode: doh or system")
  flag.Parse()
  if *workers<1||*workers>24||*timeout<time.Second||*timeout>25*time.Second{return errors.New("invalid concurrency or timeout")}
  var rd io.Reader=os.Stdin
@@ -346,15 +353,31 @@ func run()error{
  d:=&net.Dialer{}
  if *iface!=""{
   if _,e:=net.InterfaceByName(*iface);e!=nil{return e}
-  d.Control=func(network,address string,c syscall.RawConn)error{
-   var bind error
-   if e:=c.Control(func(fd uintptr){bind=unix.SetsockoptString(int(fd),unix.SOL_SOCKET,unix.SO_BINDTODEVICE,*iface)});e!=nil{return e};return bind
-  }
+  d.Control=bindInterface(*iface)
  }
  resolver:=&net.Resolver{PreferGo:true,Dial:func(ctx context.Context,network,address string)(net.Conn,error){return d.DialContext(ctx,network,address)}}
+ endpoints,e:=dohProfile(*profile);if e!=nil{return e}
+ if *mode!="doh" && *mode!="system"{return errors.New("invalid DNS mode")}
+ var doh *dohResolver
+ if *mode=="doh" {
+  doh=newDoH(context.Background(),endpoints,*profile=="ru",d,resolver)
+  defer doh.transport.CloseIdleConnections()
+  for _,ep:=range endpoints{
+   state:="circuit_open";for _,healthy:=range doh.endpoints{if ep.name==healthy.name{state="healthy"}}
+   fmt.Fprintln(os.Stderr,"dns_preflight",state,ep.name)
+  }
+  if len(doh.endpoints)==0{fmt.Fprintln(os.Stderr,"dns_preflight system_fallback")}
+ }
  russianRoots,e:=loadRussianRoots();if e!=nil{return e}
  russianIntermediate,e:=loadRussianIntermediate();if e!=nil{return e}
  en:=engine{dnsRecords:func(ctx context.Context,h string)([]string,[]string){return lookupDNSRecords(ctx,d,h)},russianRoots:russianRoots,russianIntermediate:russianIntermediate,canary:*control,redirectRules:redirects,resolve:func(ctx context.Context,h string)([]netip.Addr,error){ips,err:=resolver.LookupNetIP(ctx,"ip",h+".");if isNotFound(err)&&confirmNXDOMAIN(ctx,d,h){return nil,errNXDOMAIN};return ips,err},dial:func(ctx context.Context,a string)(net.Conn,error){return d.DialContext(ctx,"tcp",a)},prefixes:prefixes}
+ if doh!=nil {en.resolveDNS=doh.addresses;en.dnsRecords=doh.records} else {
+  en.resolveDNS=func(ctx context.Context,h string)([]netip.Addr,string,string,error){
+   ips,err:=resolver.LookupNetIP(ctx,"ip",h+".")
+   if isNotFound(err)&&confirmNXDOMAIN(ctx,d,h){return nil,"system_fallback","dns_nxdomain_confirmed",errNXDOMAIN}
+   return ips,"system_fallback","",err
+  }
+ }
  jobs:=make(chan string,len(names));for _,h:=range names{jobs<-h};close(jobs)
  results:=make(chan Result,len(names));var wg sync.WaitGroup
  for i:=0;i<*workers;i++{wg.Add(1);go func(){defer wg.Done();for h:=range jobs{ctx,cancel:=context.WithTimeout(context.Background(),*timeout);results<-en.probe(ctx,h);cancel()}}()}

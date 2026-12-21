@@ -94,7 +94,7 @@ old_forward=$(sysctl -n net.ipv4.ip_forward)
 [[ "$old_forward" == 0 || "$old_forward" == 1 ]] || { echo "[vpn-netns] invalid_ipv4_forward_state" >&2; exit 1; }
 [[ ! -e "$config" && ! -L "$config" ]] || { echo "[vpn-netns] namespace_config_already_exists" >&2; exit 1; }
 umask 077; mkdir -m 700 "$config"; config_created=1
-printf 'nameserver 1.1.1.1\nnameserver 8.8.8.8\noptions timeout:2 attempts:1\n' > "$config/resolv.conf"
+printf 'nameserver 77.88.8.8\nnameserver 9.9.9.10\noptions timeout:4 attempts:2\n' > "$config/resolv.conf"
 echo "[vpn-netns] setup_started namespace=$ns host_egress=$egress subnet=$subnet"
 ip netns add "$ns"; ns_created=1
 ip link add "$host_if" type veth peer name "$ns_if"; veth_created=1
