@@ -89,6 +89,20 @@ def probe_names(names,binary,prefixes,tun,canary=False):
     finally:
         metrics_event("finish",id=ident,operation_counts=counts)
 
+def shard_health(binary, tun):
+    """Run the fixed, interface-bound checks before admitting a shard."""
+    try:
+        result = subprocess.run(
+            [str(binary), "--interface", tun, "--timeout", "6s", "--canary-health"],
+            capture_output=True, text=True, timeout=12, check=False)
+        report = json.loads(result.stdout)
+        healthy = (result.returncode == 0 and report.get("healthy") is True
+                   and all(report.get(k) is True for k in ("ru_https", "global_https", "doh")))
+    except (OSError, ValueError, subprocess.SubprocessError):
+        report, healthy = {}, False
+    print("VPN_SHARD_CANARY", json.dumps(dict(report=report, healthy=healthy), sort_keys=True), flush=True)
+    return healthy
+
 
 def finish_evidence_code(upstream_status, summary, requested_exits, requested_urls):
     """A completed negative probe is evidence, not an adapter failure."""
@@ -161,9 +175,13 @@ def main():
             if not active["tun"]:
                 raise transport.ProbeError("VPN exit verification failed")
             try:
+                def guarded_check(probe, asn, phase):
+                    if phase == "pre" and not shard_health(binary, active["tun"]):
+                        raise ValueError("VPN_EXIT_DEGRADED pre")
+                    return check(probe, asn, phase)
                 active["batch"]=admission.measure(
                     exit_info,lambda names:probe_names(names,binary,prefixes,active["tun"],canary=True),
-                    lambda:measure(rows,binary,prefixes,active["tun"]),check)
+                    lambda:measure(rows,binary,prefixes,active["tun"]),guarded_check)
             except (KeyError,TypeError,ValueError,OSError,subprocess.SubprocessError) as exc:
                 raise transport.ProbeError(str(exc)) from exc
 

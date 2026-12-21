@@ -127,6 +127,10 @@ func (r *dohResolver) preflight(ctx context.Context, endpoints []dohEndpoint) {
 }
 
 func (r *dohResolver) query(ctx context.Context, ep dohEndpoint, host string, kind dnsmessage.Type) (dnsmessage.Message, error) {
+	return r.queryCD(ctx, ep, host, kind, false)
+}
+
+func (r *dohResolver) queryCD(ctx context.Context, ep dohEndpoint, host string, kind dnsmessage.Type, cd bool) (dnsmessage.Message, error) {
 	var out dnsmessage.Message
 	ctx, cancel := context.WithTimeout(ctx, 4*time.Second)
 	defer cancel()
@@ -134,7 +138,7 @@ func (r *dohResolver) query(ctx context.Context, ep dohEndpoint, host string, ki
 	if err != nil {
 		return out, err
 	}
-	q := dnsmessage.Message{Header: dnsmessage.Header{RecursionDesired: true}, Questions: []dnsmessage.Question{{Name: name, Type: kind, Class: dnsmessage.ClassINET}}}
+	q := dnsmessage.Message{Header: dnsmessage.Header{RecursionDesired: true, CheckingDisabled: cd}, Questions: []dnsmessage.Question{{Name: name, Type: kind, Class: dnsmessage.ClassINET}}}
 	wire, err := q.Pack()
 	if err != nil {
 		return out, err
@@ -178,6 +182,20 @@ type dnsAnswer struct {
 	msg              dnsmessage.Message
 	upstream, reason string
 	err              error
+	diagnosticIPs    []string
+}
+
+func addressRecords(msg dnsmessage.Message) []string {
+	var ips []string
+	for _, rr := range msg.Answers {
+		switch b := rr.Body.(type) {
+		case *dnsmessage.AResource:
+			ips = append(ips, netip.AddrFrom4(b.A).String())
+		case *dnsmessage.AAAAResource:
+			ips = append(ips, netip.AddrFrom16(b.AAAA).String())
+		}
+	}
+	return ips
 }
 
 func (r *dohResolver) lookup(ctx context.Context, host string, kind dnsmessage.Type) dnsAnswer {
@@ -209,6 +227,7 @@ func (r *dohResolver) lookup(ctx context.Context, host string, kind dnsmessage.T
 	timer := time.NewTimer(1500 * time.Millisecond)
 	defer timer.Stop()
 	var last dnsAnswer
+	var servfail *dnsAnswer
 	for pending > 0 {
 		select {
 		case <-ctx.Done():
@@ -223,6 +242,10 @@ func (r *dohResolver) lookup(ctx context.Context, host string, kind dnsmessage.T
 		case a := <-ch:
 			pending--
 			last = a
+			if a.reason == "dns_servfail" && servfail == nil {
+				copy := a
+				servfail = &copy
+			}
 			if a.err == nil {
 				if a.msg.RCode == dnsmessage.RCodeNameError {
 					if r.ru && a.upstream == "yandex" {
@@ -274,13 +297,39 @@ func (r *dohResolver) lookup(ctx context.Context, host string, kind dnsmessage.T
 			}
 		}
 	}
+	if servfail != nil {
+		last = *servfail
+		// Diagnose the final SERVFAIL once, on the same upstream. CD data is
+		// diagnostic only and must never authorize a connection.
+		for _, ep := range r.endpoints {
+			if ep.name != last.upstream {
+				continue
+			}
+			m, err := r.queryCD(ctx, ep, host, kind, true)
+			if err == nil && m.RCode == dnsmessage.RCodeServerFailure {
+				last.reason = "dns_servfail_confirmed"
+			}
+			if err == nil && m.RCode == dnsmessage.RCodeSuccess {
+				if ips := addressRecords(m); len(ips) > 0 {
+					last.reason = "dns_dnssec_broken"
+					last.diagnosticIPs = ips
+				}
+			}
+			break
+		}
+	}
 	return last
 }
 
 func (r *dohResolver) addresses(ctx context.Context, host string) ([]netip.Addr, string, string, error) {
+	ips, upstream, reason, _, err := r.addressesDetailed(ctx, host)
+	return ips, upstream, reason, err
+}
+
+func (r *dohResolver) addressesDetailed(ctx context.Context, host string) ([]netip.Addr, string, string, []string, error) {
 	if len(r.endpoints) == 0 {
 		ips, err := r.system.LookupNetIP(ctx, "ip", host+".")
-		return ips, "system_fallback", "dns_transport_error", err
+		return ips, "system_fallback", "dns_transport_error", nil, err
 	}
 	type indexed struct {
 		index  int
@@ -297,8 +346,10 @@ func (r *dohResolver) addresses(ctx context.Context, host string) ([]netip.Addr,
 	}
 	var ips []netip.Addr
 	var reason, up string
+	var diagnostic []string
 	var failure error
 	for _, a := range answers {
+		diagnostic = append(diagnostic, a.diagnosticIPs...)
 		if a.upstream != "" {
 			up = a.upstream
 		}
@@ -345,15 +396,15 @@ func (r *dohResolver) addresses(ctx context.Context, host string) ([]netip.Addr,
 		if reason == "dns_nodata" || reason == "dns_transport_error" || reason == "dns_servfail" || reason == "dns_nxdomain_confirmed" {
 			reason = ""
 		}
-		return ips, up, reason, nil
+		return ips, up, reason, diagnostic, nil
 	}
 	if failure != nil {
-		return nil, up, reason, failure
+		return nil, up, reason, diagnostic, failure
 	}
 	if reason == "" {
 		reason = "dns_nodata"
 	}
-	return nil, up, reason, errors.New("DNS no address")
+	return nil, up, reason, diagnostic, errors.New("DNS no address")
 }
 
 func (r *dohResolver) records(ctx context.Context, host string) ([]string, []string) {

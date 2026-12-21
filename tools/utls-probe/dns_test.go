@@ -132,7 +132,7 @@ func TestDoHReasons(t *testing.T) {
 		{"ru-only", dnsmessage.RCodeNameError, dnsmessage.RCodeSuccess, true, "dns_nxdomain_ru_only"},
 		{"confirmed", dnsmessage.RCodeNameError, dnsmessage.RCodeNameError, false, "dns_nxdomain_confirmed"},
 		{"nodata", dnsmessage.RCodeSuccess, dnsmessage.RCodeSuccess, false, "dns_nodata"},
-		{"servfail", dnsmessage.RCodeServerFailure, dnsmessage.RCodeServerFailure, false, "dns_servfail"},
+		{"servfail", dnsmessage.RCodeServerFailure, dnsmessage.RCodeServerFailure, false, "dns_servfail_confirmed"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r, eps := testDoH(t, func(q dnsmessage.Message) dnsmessage.Message { return testReply(q, tc.primary, false) }, func(q dnsmessage.Message) dnsmessage.Message { return testReply(q, tc.secondary, tc.answer) })
@@ -244,5 +244,129 @@ func TestExactOwnerDNSRecords(t *testing.T) {
 	}
 	if got := exactDNSRecords(res, "api.example.com", dnsmessage.TypeCNAME); len(got) != 1 || got[0] != "parkingcrew.net" {
 		t.Fatalf("CNAME: %v", got)
+	}
+}
+
+func TestSERVFAILCDDiagnostic(t *testing.T) {
+	for _, broken := range []bool{true, false} {
+		t.Run(map[bool]string{true: "dnssec", false: "confirmed"}[broken], func(t *testing.T) {
+			var normal, diagnostic atomic.Int32
+			r, eps := testDoH(t, func(q dnsmessage.Message) dnsmessage.Message {
+				if q.CheckingDisabled {
+					diagnostic.Add(1)
+					if broken {
+						return testReply(q, dnsmessage.RCodeSuccess, true)
+					}
+				} else {
+					normal.Add(1)
+				}
+				return testReply(q, dnsmessage.RCodeServerFailure, false)
+			})
+			r.endpoints = eps
+			a := r.lookup(context.Background(), "example.com", dnsmessage.TypeA)
+			want := "dns_servfail_confirmed"
+			if broken {
+				want = "dns_dnssec_broken"
+			}
+			if a.reason != want || a.err == nil || normal.Load() != 1 || diagnostic.Load() != 1 ||
+				(len(a.diagnosticIPs) > 0) != broken {
+				t.Fatalf("%+v", a)
+			}
+			ips, _, _, diag, err := r.addressesDetailed(context.Background(), "example.com")
+			if len(ips) != 0 || err == nil || (len(diag) > 0) != broken {
+				t.Fatalf("%v %v %v", ips, diag, err)
+			}
+		})
+	}
+}
+
+func TestBogonStopsBeforeDial(t *testing.T) {
+	for _, ip := range []string{"127.0.0.1", "0.1.2.3", "10.1.2.3", "172.16.0.1", "192.168.1.1", "169.254.1.1", "::1", "fc00::1", "fe80::1"} {
+		e := engine{resolve: func(context.Context, string) ([]netip.Addr, error) { return []netip.Addr{netip.MustParseAddr(ip)}, nil },
+			dial: func(context.Context, string) (net.Conn, error) { t.Error("unexpected dial"); return nil, io.EOF },
+			dnsRecords: func(context.Context, string) ([]string, []string) {
+				t.Error("unexpected auxiliary query")
+				return nil, nil
+			}}
+		h := e.hop(context.Background(), mustProbeURL(t))
+		if h.DNSReason != "dns_bogon_ip" || h.TCP {
+			t.Fatalf("%s: %+v", ip, h)
+		}
+	}
+}
+
+func mustProbeURL(t *testing.T) *url.URL {
+	t.Helper()
+	u, err := url.Parse("https://example.com/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return u
+}
+
+func TestRunnerScreenAndCanaryHealth(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		code  dnsmessage.RCode
+		bogon bool
+		want  string
+	}{
+		{"negative", dnsmessage.RCodeNameError, false, "dns_nxdomain_confirmed"},
+		{"bogon", dnsmessage.RCodeSuccess, true, "dns_bogon_ip"},
+		{"public", dnsmessage.RCodeSuccess, false, ""},
+		{"failure", dnsmessage.RCodeServerFailure, false, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			handler := func(q dnsmessage.Message) dnsmessage.Message {
+				kind := q.Questions[0].Type
+				m := testReply(q, tc.code, tc.code == dnsmessage.RCodeSuccess && kind == dnsmessage.TypeA)
+				if tc.bogon && len(m.Answers) > 0 {
+					m.Answers[0].Body = &dnsmessage.AResource{A: [4]byte{127, 0, 0, 1}}
+				}
+				if !tc.bogon && len(m.Answers) > 0 {
+					m.Answers[0].Body = &dnsmessage.AResource{A: [4]byte{8, 8, 8, 8}}
+				}
+				return m
+			}
+			r, eps := testDoH(t, handler, handler)
+			r.endpoints = eps
+			if got := screenDNS(context.Background(), r, "example.com"); got != tc.want {
+				t.Fatalf("got %q", got)
+			}
+			probe := func(_ context.Context, host string) Result { return Result{Hops: []Hop{{Verified: true, Status: 200}}} }
+			report := canaryHealth(context.Background(), probe, r)
+			if report.Healthy != (tc.code == dnsmessage.RCodeSuccess) {
+				t.Fatalf("%+v", report)
+			}
+		})
+	}
+	report := canaryHealth(context.Background(), func(context.Context, string) Result { return Result{Error: "failed"} }, nil)
+	if report.Healthy {
+		t.Fatal("failed canary accepted")
+	}
+}
+
+func TestScreenRequiresNegativeNSAndSOA(t *testing.T) {
+	for _, host := range []string{"example.ru", "api.example.com"} {
+		if !screenHost(host) {
+			t.Fatalf("rejected %s", host)
+		}
+	}
+	for _, host := range []string{"127.0.0.1", "a.local", "bad..ru"} {
+		if screenHost(host) {
+			t.Fatalf("accepted %s", host)
+		}
+	}
+	handler := func(q dnsmessage.Message) dnsmessage.Message {
+		code := dnsmessage.RCodeNameError
+		if q.Questions[0].Type == dnsmessage.TypeSOA {
+			code = dnsmessage.RCodeSuccess
+		}
+		return testReply(q, code, false)
+	}
+	r, eps := testDoH(t, handler, handler)
+	r.endpoints = eps
+	if got := screenDNS(context.Background(), r, "example.ru"); got != "" {
+		t.Fatalf("unexpected exclusion %s", got)
 	}
 }

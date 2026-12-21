@@ -1135,6 +1135,8 @@ jobs:
           cache-dependency-path: go.sum
       - name: Compile strict DAT decoder
         run: go build -mod=readonly -o "$RUNNER_TEMP/geosite-delta" ./tools/geosite-delta
+      - name: Compile runner DNS prefilter
+        run: go -C tools/utls-probe build -mod=readonly -o "$RUNNER_TEMP/utls-dns-prefilter" .
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: weekly-vpn-plan
@@ -1160,6 +1162,7 @@ jobs:
         id: plan
         env:
           GEOSITE_INPUT_DELTA: ${{ runner.temp }}/geosite-delta
+          UTLS_DNS_PREFILTER_PROBE: ${{ runner.temp }}/utls-dns-prefilter
           GH_TOKEN: ${{ github.token }}
           LIVE_FRESH: ${{ needs.build.outputs.live_fresh }}
           OFFICIAL_ROLLING_SHA: ${{ needs.build.outputs.rolling_sha }}

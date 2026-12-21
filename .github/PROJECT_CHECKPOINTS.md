@@ -2,9 +2,10 @@
 
 ## Current state / resume from
 
-- 2026-12-21 UTC, DoH resolver, F-ID unassigned, R2. Base and initial checked HEAD `c5f0ceb5b4817a9c6e10ebdc9905ca43027b8ae6`. Source changes are being submitted in a dedicated PR; exact source HEAD and final CI belong in the PR record.
-- Added pinned HTTP/2 DoH, RU/global profiles, pre-flight, hedging, NXDOMAIN cross-checks and optional hop diagnostics. Namespace fallback resolvers updated with LF enforcement. IPv4/IPv6 routing and published coverage unchanged. Live VPN reachability remains unverified.
-- Windows Go race and vet, Python JSONL 3/3 and LF checks passed. Namespace shell-fixture tests failed on Windows. Next inspect exact-HEAD CI and the authorized live VPN test; record results in the PR.
+- 2026-12-21 UTC, DNS screening and shard canary, F-ID unassigned, R2. Main base `d8d6124b7642484a6fc5447d4d389577371f7664`; local checked HEAD `f1540ba0a595772520340b12dc969873ad11a7d5` contains unrelated changes. Tests cover the uncommitted working tree. No new source SHA or CI exists for this patch.
+- Bogon-only answers stop before dialing. SERVFAIL receives one CD diagnostic per failed lookup, with diagnostic IPs kept separate. Global runner screening excludes only two-resolver confirmed NXDOMAIN with negative NS/SOA checks or confirmed bogon answers. Inconclusive checks retain targets. A shard checks RU HTTPS, global HTTPS and DoH before its existing admission canary.
+- Windows uTLS race and vet PASS, 27 Python tests PASS with a temporary Windows syscall overlay, focused geosite-delta race and vet PASS with that overlay. Native geosite-delta race and vet FAIL on Linux-only syscalls. Namespace script LF check PASS. The overlay disables file locking and no-follow flags for local tests only.
+- IPv4/IPv6 routing and published coverage unchanged. No live VPN measurement, publication, commit, push, PR or dispatch. Next verify on Linux CI and an authorized VPN cycle. Synchronize this working-tree checkpoint when a PR is permitted.
 
 ### GitHub reconciliation
 
@@ -18,8 +19,9 @@ GitHub API confirms merged PRs #159–#164. Source Build succeeded for each. Pub
 | [#162](https://github.com/SpeedeMiner/Geosite-ru-light/pull/162) | `ca24f5872b1e65e6bbe4b5bae38672ad6348056a` | `f6df6a759c642546178c727e90986487730a52b1` | [SUCCESS](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/50641887943) |
 | [#163](https://github.com/SpeedeMiner/Geosite-ru-light/pull/163) | `1cf5a8d67a0c288ad247c1c4dce77bb1495be7bf` | `6f9da931b9721bacec0fc77b92835beffaa3fab9` | [SUCCESS](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/50645430990) |
 | [#164](https://github.com/SpeedeMiner/Geosite-ru-light/pull/164) | `0d3d44b380ba4356abee45f27808f9cecbac6495` | `da6b4b6bceceb5d06680659873c7e844a741a3cc` | [SUCCESS](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/50648122655) |
+| [#165](https://github.com/SpeedeMiner/Geosite-ru-light/pull/165) | `471184bedcdbef2d2d91704cca738b06708577b5` | `d8d6124b7642484a6fc5447d4d389577371f7664` | [SUCCESS](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/50868383766) |
 
-Main [Build](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/50723064787) succeeded at `c5f0ceb5b4817a9c6e10ebdc9905ca43027b8ae6`. Historical checkpoints follow.
+Main [Build](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/50871522485) succeeded at `d8d6124b7642484a6fc5447d4d389577371f7664`. Publication and coverage remain unverified. Historical checkpoints follow.
 
 ## Previous state / resume from
 
@@ -101,6 +103,7 @@ Source publication guard also succeeded for each. Publication and coverage gains
 
 | Task | Risk | State | Evidence / next step |
 |---|---|---|---|
+| DNS screening and shard canary (F-ID unassigned) | R2 | Local candidate | Windows tests passed with the limitations above. Linux CI and live VPN verification remain open. |
 | Shodan discovery (F-ID unassigned) | R2 | Local candidate | Focused overlay race and Python integration PASS; verify exact HEAD on Linux. |
 | S08.2 live CT | R2 | Open | Two isolated live cycles partially succeeded; verify trusted restore and advancing cursor on main. |
 | S10.9 (plan task ID) | R2 | Accepted | Exact HEAD 5fa420c passed 5/5 PR workflows. |
