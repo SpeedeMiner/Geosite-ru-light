@@ -447,7 +447,7 @@
     }
   },
   "encoding": "core-snapshot-sha256-v1",
-  "logical_sha256": "ade3b5ed177d69b1a2b5738c64dd28a8c254984aff3a19137b4749e0e952eaec",
+  "logical_sha256": "c5faefc1a3beeb4e4e4f31057130c8efc4a50a12384668ab68381bbc586f75a5",
   "schema_version": 3,
   "state": {
     "daily_plan": {
@@ -63661,8 +63661,67 @@
         ]
       }
     },
-    "scheduler_first_observation": {},
+    "scheduler_first_observation": {
+      "aircloud.org": {
+        "first_seen_at": "2026-12-21T03:45:19.986651+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "published_parking"
+      },
+      "akado.tv": {
+        "first_seen_at": "2026-12-21T03:45:19.986651+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "published_parking"
+      },
+      "aksioma.com": {
+        "first_seen_at": "2026-12-21T03:45:19.986651+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "published_parking"
+      },
+      "aktitek.com": {
+        "first_seen_at": "2026-12-21T03:45:19.986651+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "published_parking"
+      },
+      "akvaug.com": {
+        "first_seen_at": "2026-12-21T03:45:19.986651+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "published_parking"
+      },
+      "alageum.com": {
+        "first_seen_at": "2026-12-21T03:45:19.986651+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "published_parking"
+      },
+      "alaport.com": {
+        "first_seen_at": "2026-12-21T03:45:19.986651+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "published_parking"
+      },
+      "albion-tbt.com": {
+        "first_seen_at": "2026-12-21T03:45:19.986651+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "published_parking"
+      },
+      "rosneft.com": {
+        "first_seen_at": "2026-12-21T03:45:19.986651+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "published_parking"
+      },
+      "rsdn.org": {
+        "first_seen_at": "2026-12-21T03:45:19.986651+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "published_parking"
+      }
+    },
     "scheduler_seen": {
+      "aircloud.org": "2026-12-21",
+      "akado.tv": "2026-12-21",
+      "aksioma.com": "2026-12-21",
+      "aktitek.com": "2026-12-21",
+      "akvaug.com": "2026-12-21",
+      "alageum.com": "2026-12-21",
+      "alaport.com": "2026-12-21",
+      "albion-tbt.com": "2026-12-21",
       "amediateka.tech": "2026-12-08",
       "amocrm.com": "2026-12-08",
       "api.beacondb.net": "2026-12-17",
@@ -63677,16 +63736,13 @@
       "drweb.net": "2026-12-08",
       "dzen.com": "2026-12-08",
       "edna.id": "2026-12-15",
-      "edna.io": "2026-12-15",
       "fcm-xmpp.googleapis.com": "2026-12-08",
-      "fishki.net": "2026-12-08",
       "gamestores.app": "2026-12-08",
       "geomyip.com": "2026-12-08",
       "goodline.info": "2026-12-15",
       "gw.payselection.com": "2026-12-15",
       "hassle.online": "2026-12-08",
       "hls.volna.top": "2026-12-19",
-      "imob.is": "2026-12-16",
       "ip.admin.io.vn": "2026-12-08",
       "ip.api.skk.moe": "2026-12-08",
       "ip.teoh.io": "2026-12-08",
@@ -63697,9 +63753,7 @@
       "ipwho.org": "2026-12-09",
       "ivicdn.com": "2026-12-09",
       "kchr.info": "2026-12-09",
-      "kefir.games": "2026-12-16",
       "khural.org": "2026-12-09",
-      "kvantora.ai": "2026-12-14",
       "launcher.hassle-games.com": "2026-12-09",
       "lfstrm.tv": "2026-12-16",
       "mail.atlantm.com": "2026-12-20",
@@ -63724,6 +63778,8 @@
       "oskol.city": "2026-12-09",
       "payselection.com": "2026-12-09",
       "redcom.net": "2026-12-09",
+      "rosneft.com": "2026-12-21",
+      "rsdn.org": "2026-12-21",
       "rt-english.com": "2026-12-09",
       "rustore.app": "2026-12-09",
       "rutube.tv": "2026-12-09",
@@ -63732,15 +63788,10 @@
       "service-account-online.com": "2026-12-07",
       "sinonim.org": "2026-12-07",
       "sobranie.info": "2026-12-07",
-      "srv.volna.top": "2026-12-19",
-      "stat.ripe.net": "2026-12-15",
       "stormwall.network": "2026-12-07",
       "svoygame.com": "2026-12-20",
       "t-static-online.com": "2026-12-07",
       "tbank.global": "2026-12-16",
-      "timeweb.org": "2026-12-15",
-      "tiwi.pro": "2026-12-14",
-      "tomyo.app": "2026-12-14",
       "tpay.me": "2026-12-07",
       "twc1.net": "2026-12-15",
       "users.hassle.online": "2026-12-07",
@@ -63765,14 +63816,14 @@
     "vpn_pending": {},
     "vpn_plan_binding": {
       "attempt": "1",
-      "base": "da6b4b6bceceb5d06680659873c7e844a741a3cc",
-      "batches": 1,
-      "candidates": 1,
-      "cycle_key": "2026-12-20",
-      "hosts": 1,
-      "plan_sha256": "2a73f3a5be5904116dc280aece398fef0e0014ef0dba38f96588b2aaee41830c",
-      "prior_tip": "d0496c79d63da7891afe33bf248c684842814509",
-      "run": "50649190871"
+      "base": "c5f0ceb5b4817a9c6e10ebdc9905ca43027b8ae6",
+      "batches": 6,
+      "candidates": 21,
+      "cycle_key": "2026-12-21",
+      "hosts": 57,
+      "plan_sha256": "9a6a3b4942deba7cbded4e91e6b4dbe5945690589bdc285fc5d371a9a0b685a9",
+      "prior_tip": "dc19ede226104718ec8cc65fe603a08d4e6df55e",
+      "run": "50723064787"
     }
   }
 }
