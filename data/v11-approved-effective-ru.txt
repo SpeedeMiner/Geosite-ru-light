@@ -1710,3 +1710,6 @@ full:stat.ripe.net
 full:timeweb.org
 full:tiwi.pro
 full:tomyo.app
+
+# Verified automatic exact additions
+full:svoygame.com
