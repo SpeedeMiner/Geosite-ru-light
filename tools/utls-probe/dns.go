@@ -92,6 +92,9 @@ func lookupDNSRecords(ctx context.Context,d *net.Dialer,host string)([]string,[]
  for _,server:=range configuredNameservers(){
   c,e:=wireQuery(ctx,d,server,host,dnsmessage.TypeCNAME)
   n,f:=wireQuery(ctx,d,server,host,dnsmessage.TypeNS)
+  if e==nil {
+   rememberPassiveDNS(ctx,host,c)
+  }
   if e==nil||f==nil{return exactDNSRecords(c,host,dnsmessage.TypeCNAME),exactDNSRecords(n,host,dnsmessage.TypeNS)}
  }
  return nil,nil

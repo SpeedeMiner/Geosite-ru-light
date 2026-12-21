@@ -142,6 +142,9 @@ type Hop struct {
 	Error            string              `json:"error,omitempty"`
 }
 type Result struct {
+	DiscoveredSANs []string `json:"discovered_sans,omitempty"`
+	DiscoveredCNAMEs []string `json:"discovered_cnames,omitempty"`
+	DiscoveredRedirectHost string `json:"discovered_redirect_host,omitempty"`
 	Host             string          `json:"host"`
 	Hops             []Hop           `json:"hops"`
 	FinalURL         string          `json:"final_url"`
@@ -158,6 +161,7 @@ type HTTPDiagnostic struct {
 	Error    string `json:"error,omitempty"`
 }
 type engine struct {
+	discover bool
 	health              bool
 	resolveDetailed     func(context.Context, string) ([]netip.Addr, string, string, []string, error)
 	canary              bool
@@ -489,6 +493,9 @@ func (e engine) httpDiagnostic(ctx context.Context, host string, h Hop) *HTTPDia
 }
 
 func (e engine) probe(ctx context.Context, host string) Result {
+	if e.discover {
+		ctx = context.WithValue(ctx, passiveKey{}, &passiveDNS{})
+	}
 	counts := map[string]int{"dns": 0, "tcp": 0, "tls": 0, "http": 0, "ct": 0, "rdap": 0, "whois": 0, "canary": 0, "cache_hits": 0, "cache_lookups": 0}
 	if e.canary {
 		counts["canary"] = 1
@@ -508,6 +515,10 @@ func (e engine) probe(ctx context.Context, host string) Result {
 		dc, cancel := context.WithTimeout(ctx, 3*time.Second)
 		r.HTTP80 = e.httpDiagnostic(dc, host, r.Hops[0])
 		cancel()
+	}
+	if e.discover {
+		dns, _ := ctx.Value(passiveKey{}).(*passiveDNS)
+		collectPassive(&r, dns)
 	}
 	r.OperationCounts = counts
 	return r
@@ -641,6 +652,7 @@ func (e engine) probeHTTPS(ctx context.Context, host string) Result {
 	return r
 }
 func run() error {
+	discover := flag.Bool("discover-passive", false, "include audit-only domains from existing probe responses")
 	health := flag.Bool("canary-health", false, "check RU HTTPS, global HTTPS and DoH before a VPN shard")
 	prefilter := flag.Bool("dns-prefilter", false, "emit conservative DNS-only screening results")
 	input := flag.String("input", "-", "JSON array of DNS names, or stdin")
@@ -760,7 +772,7 @@ func run() error {
 	if e != nil {
 		return e
 	}
-	en := engine{dnsRecords: func(ctx context.Context, h string) ([]string, []string) { return lookupDNSRecords(ctx, d, h) }, russianRoots: russianRoots, russianIntermediate: russianIntermediate, canary: *control, redirectRules: redirects, resolve: func(ctx context.Context, h string) ([]netip.Addr, error) {
+	en := engine{discover: *discover, dnsRecords: func(ctx context.Context, h string) ([]string, []string) { return lookupDNSRecords(ctx, d, h) }, russianRoots: russianRoots, russianIntermediate: russianIntermediate, canary: *control, redirectRules: redirects, resolve: func(ctx context.Context, h string) ([]netip.Addr, error) {
 		ips, err := resolver.LookupNetIP(ctx, "ip", h+".")
 		if isNotFound(err) && confirmNXDOMAIN(ctx, d, h) {
 			return nil, errNXDOMAIN
