@@ -1914,6 +1914,7 @@ jobs:
           set -euo pipefail
           python3 -m venv --without-pip "$RUNNER_TEMP/promotion"
           go build -mod=readonly -o "$RUNNER_TEMP/geosite-delta" ./tools/geosite-delta
+          echo "GEOSITE_PROMOTION_DELTA_SHA256=$(sha256sum "$RUNNER_TEMP/geosite-delta" | cut -d ' ' -f1)" >> "$GITHUB_ENV"
           if [[ "$VPN_KIT_RESULT" == success ]]; then
             "$RUNNER_TEMP/geosite-delta" vpn-toolkit verify-runtime "$RUNNER_TEMP/vpn-kit" "$VPN_KIT_SHA256"
           elif [[ "$VPN_KIT_RESULT" != skipped ]]; then

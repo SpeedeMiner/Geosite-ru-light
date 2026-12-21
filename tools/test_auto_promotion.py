@@ -640,6 +640,12 @@ class DiscoveryShadowTest(unittest.TestCase):
 
 
 class PromotionReuseTest(unittest.TestCase):
+    def setUp(self):
+        from hashlib import sha256
+        env=patch.dict(os.environ,GITHUB_SHA="a"*40,GEOSITE_PROMOTION_DELTA_SHA256=sha256(b"binary").hexdigest())
+        env.start()
+        self.addCleanup(env.stop)
+
     def test_reuses_binary_only_when_sources_match(self):
         from apply_auto_promotion import validate_build
         with TemporaryDirectory() as tmp:
@@ -661,6 +667,8 @@ class PromotionReuseTest(unittest.TestCase):
         from types import SimpleNamespace
         with TemporaryDirectory() as tmp:
             root=Path(tmp); binary=root/"delta"; binary.write_bytes(b"bin")
+            self.assertFalse(reusable_delta(root,binary))
+            binary.write_bytes(b"binary")
             with patch("apply_auto_promotion.subprocess.check_output",side_effect=["a"*40,b"",b""]) as output, \
                  patch("apply_auto_promotion.subprocess.run",return_value=SimpleNamespace(returncode=0)):
                 self.assertTrue(reusable_delta(root,binary))

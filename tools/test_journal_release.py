@@ -110,17 +110,14 @@ class JournalReleaseTests(unittest.TestCase):
         # compare the independently reconstructed registry before returning usage.
         records = {journal.RECEIPT_DIR+'/'+tip+'.json': (main, receipt),
                    journal.RECEIPT_DIR+'/'+next_tip+'.json': (recovered_main, recovery)}
+        rows=[dict(path=path,commit=commit,content=journal.canonical(record).decode())
+              for path,(commit,record) in reversed(list(records.items()))]
         def git(*args):
-            if args[:3] == ('ls-tree','-r','--name-only'):
-                return '\n'.join(reversed(list(records)))
-            if args[0]=='show':
-                return journal.canonical(records[args[1].split(':',1)[1]][1]).decode()
-            if args[0]=='log':
-                return records[args[-1]][0]
             if args[0]=='ls-tree' and args[-1]==str(RETIREMENT_PATH):
                 return 'present'
             raise AssertionError(args)
-        with patch('apply_auto_promotion.git', side_effect=git), \
+        with patch('apply_auto_promotion.receipt_inventory', return_value=rows), \
+                patch('apply_auto_promotion.git', side_effect=git), \
                 patch.object(journal, 'regular_blob', return_value=journal.canonical(registry)):
             self.assertEqual(reconcile_receipts(recovered_main, recovered), {
                 receipt['cycle_key']:dict(promotions=0, exclusions=1),
@@ -128,7 +125,8 @@ class JournalReleaseTests(unittest.TestCase):
             bad=copy.deepcopy(recovered);bad['recovery_applied'].clear()
             with self.assertRaisesRegex(ValueError, 'incomplete or duplicate'):
                 reconcile_receipts(recovered_main, bad)
-        with patch('apply_auto_promotion.git', side_effect=git), \
+        with patch('apply_auto_promotion.receipt_inventory', return_value=rows), \
+                patch('apply_auto_promotion.git', side_effect=git), \
                 patch.object(journal, 'regular_blob', return_value=journal.canonical(dict(schema_version=1,domains={}))):
             with self.assertRaisesRegex(ValueError, 'registry diverges'):
                 reconcile_receipts(recovered_main, recovered)

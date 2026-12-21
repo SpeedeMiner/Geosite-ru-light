@@ -59,9 +59,10 @@ func promotionReceiptList(base, prefix string) ([]promotionReceiptFile, error) {
 		wanted[path] = fields[0] + ":" + fields[2]
 		entries = append(entries, entry{path, fields[2]})
 	}
-	// Keep every parent (no pathspec). Raw first-parent diffs suffice to
+	// Full history with sparse output keeps even unchanged commits and
+	// their original parents. Raw first-parent diffs suffice to
 	// reconstruct each snapshot, including merges with empty diffs.
-	log, err := git("log", "--reverse", "--topo-order", "--format=C%H %P", "--raw", "--root", "--diff-merges=first-parent", "--no-renames", "--no-abbrev", "--no-color", "--no-notes", "-z", base, "--")
+	log, err := git("log", "--full-history", "--sparse", "--reverse", "--topo-order", "--format=C%H %P", "--raw", "--root", "--diff-merges=first-parent", "--no-renames", "--no-abbrev", "--no-color", "--no-notes", "-z", base, "--", prefix)
 	if err != nil {
 		return nil, err
 	}

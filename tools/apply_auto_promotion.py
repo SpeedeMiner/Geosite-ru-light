@@ -206,6 +206,16 @@ def effective_mode(value,event,ref,evidence_ready=True,*,parking="shadow"):
 def parking_validation_ready(mode,event,ref,evidence_ready):
     return parking_mode(mode)=="validate" and event=="schedule" and ref==MAIN and evidence_ready is True
 
+def receipt_inventory(base,dat_decoder):
+    from locked_geosite_inputs import locked_cli
+    binary=dat_decoder or locked_cli()[1]
+    rows=json.loads(subprocess.check_output(
+        [str(binary),"promotion-receipts","list","--base",base,"--prefix",RECEIPT_DIR],
+        text=True,encoding="utf-8"))
+    if not isinstance(rows,list) or not all(isinstance(row,dict) and set(row)=={"path","commit","content"} for row in rows):
+        raise ValueError("invalid receipt inventory")
+    return rows
+
 def reconcile_receipts(base,state,*,dat_decoder=None):
     """Check every committed receipt before choosing candidates, even no-op.
 
@@ -214,17 +224,9 @@ def reconcile_receipts(base,state,*,dat_decoder=None):
     """
     records=[]
     from domain_verification_codec import parse
-    binary=dat_decoder or os.environ.get("GEOSITE_INPUT_DELTA")
-    if binary:
-        rows=json.loads(subprocess.check_output([str(binary),"promotion-receipts","list","--base",base,"--prefix",RECEIPT_DIR],text=True,encoding="utf-8"))
-        if not isinstance(rows,list):
-            raise ValueError("invalid receipt inventory")
-        entries=((row["path"],row["commit"],row["content"]) for row in rows)
-    else:
-        entries=((path,git("log","-1","--format=%H",base,"--",path),git("show",base+":"+path))
-                 for path in git("ls-tree","-r","--name-only",base,"--",RECEIPT_DIR).splitlines())
     seen=set()
-    for path,commit,content in entries:
+    for row in receipt_inventory(base,dat_decoder):
+        path,commit,content=row["path"],row["commit"],row["content"]
         if not isinstance(path,str) or not re.fullmatch(re.escape(RECEIPT_DIR)+r"/[0-9a-f]{40}\.json",path) or path in seen:
             raise ValueError("unexpected promotion receipt path; manual reconciliation required")
         if not isinstance(commit,str) or not OID.fullmatch(commit) or not isinstance(content,str):
@@ -266,11 +268,18 @@ def command(args,cwd,env,timeout=300):
 def reusable_delta(root,binary):
     if not binary or not Path(binary).is_file():
         return False
+    # Only the workflow build step can supply the expected binary digest.
+    # Matching source trees alone cannot identify a stale decoder.
+    expected=os.environ.get("GEOSITE_PROMOTION_DELTA_SHA256")
+    if not expected or sha256(Path(binary).read_bytes()).hexdigest()!=expected:
+        return False
     paths=[":(glob)**/*.go", ":(glob)**/go.mod", ":(glob)**/go.sum", "go.mod", "go.sum",
            "data/retired-domains.json", ":(glob)tools/geosite-delta/public_suffix_list_idna2003.dat.gz.b64.*",
            ":(glob)tools/utls-probe/certs/*"]
     try:
         head=subprocess.check_output(["git","rev-parse","HEAD"],cwd=root,text=True).strip()
+        if head!=os.environ.get("GITHUB_SHA"):
+            return False
         for directory in (root,Path.cwd()):
             if subprocess.run(["git","diff","--quiet",head,"--",*paths],cwd=directory).returncode:
                 return False
@@ -284,7 +293,12 @@ def validate_build(root,rolling,floor,manifest,*,require_durable=False,dat_decod
     env=dict(os.environ, GOWORK="off", GOTOOLCHAIN="local")
     binary=dat_decoder or os.environ.get("GEOSITE_INPUT_DELTA")
     if reusable_delta(root,binary):
-        shutil.copy2(binary,root/".promotion-delta")
+        target=root/".promotion-delta"
+        if target.is_symlink() or target.exists():
+            raise ValueError("unexpected validation executable")
+        shutil.copy2(binary,target)
+        if sha256(target.read_bytes()).hexdigest()!=os.environ.get("GEOSITE_PROMOTION_DELTA_SHA256"):
+            raise ValueError("validation executable changed during copy")
     else:
         command(["go","build","-o",".promotion-delta","./tools/geosite-delta"],root,env)
     args=["./.promotion-delta","promotion-validation",str(rolling),str(floor),str(manifest)]
