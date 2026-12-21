@@ -533,7 +533,7 @@
     }
   },
   "encoding": "core-snapshot-sha256-v1",
-  "logical_sha256": "d8011c0e13b776bd23b6014fdba80be8519e01c37a73467a9dba9dd99381a558",
+  "logical_sha256": "d4351a217adfd00010610c511e5308170d8aa941828deb2be7a1913561a8a89d",
   "schema_version": 3,
   "state": {
     "daily_plan": {
@@ -68849,7 +68849,18 @@
         ]
       }
     },
-    "scheduler_first_observation": {},
+    "scheduler_first_observation": {
+      "cdn.svoygame.com": {
+        "first_seen_at": "2026-12-21T21:47:42.365601+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "www.svoygame.com": {
+        "first_seen_at": "2026-12-21T21:47:42.365601+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      }
+    },
     "scheduler_seen": {
       "amediateka.tech": "2026-12-08",
       "amocrm.com": "2026-12-08",
@@ -68858,6 +68869,7 @@
       "avito.io": "2026-12-08",
       "barnaul.org": "2026-12-15",
       "cdek.com": "2026-12-08",
+      "cdn.svoygame.com": "2026-12-21",
       "cloudpayments.com": "2026-12-08",
       "ddos-guard.com": "2026-12-08",
       "dl-ru.hasslecdn.com": "2026-12-08",
@@ -68917,7 +68929,6 @@
       "sinonim.org": "2026-12-07",
       "sobranie.info": "2026-12-07",
       "stormwall.network": "2026-12-07",
-      "svoygame.com": "2026-12-20",
       "t-static-online.com": "2026-12-07",
       "tbank.global": "2026-12-16",
       "tpay.me": "2026-12-07",
@@ -68934,6 +68945,7 @@
       "webform.payselection.com": "2026-12-15",
       "white.volna.top": "2026-12-19",
       "wildberries.tech": "2026-12-07",
+      "www.svoygame.com": "2026-12-21",
       "yadisk.cc": "2026-12-07",
       "yandex.am": "2026-12-07",
       "yandex.ge": "2026-12-07",
@@ -68941,17 +68953,28 @@
       "zsttk.net": "2026-12-07"
     },
     "schema_version": 2,
-    "vpn_pending": {},
+    "vpn_pending": {
+      "cdn.svoygame.com": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-21",
+        "type": "domain"
+      },
+      "www.svoygame.com": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-21",
+        "type": "domain"
+      }
+    },
     "vpn_plan_binding": {
       "attempt": "1",
-      "base": "4e8d3c95e7115b5e3f82c95688773a0a0a719988",
-      "batches": 6,
-      "candidates": 25,
+      "base": "0514f9b773d12634ae6a4ebf1c1f75212c28e49d",
+      "batches": 2,
+      "candidates": 2,
       "cycle_key": "2026-12-21",
-      "hosts": 25,
-      "plan_sha256": "d4585e44a1a34d285df1ffe1cc5832a2c92c4ee76a44617cf8a5458f63201081",
-      "prior_tip": "04a0a52fdc7283311422483b7e20b1f496e39aeb",
-      "run": "50888397546"
+      "hosts": 2,
+      "plan_sha256": "e8cac540ef628ad7e944b09b7237e7f7898667724ccf6bbf2d21fbe9b79bed98",
+      "prior_tip": "af6a0a54cc673aa5fbd5b1b2bb02bcd29553610d",
+      "run": "50905960667"
     }
   }
 }
