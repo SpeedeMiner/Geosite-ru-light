@@ -107,6 +107,10 @@ func readPrefixes(path string) ([]prefix, error) {
 }
 
 type Hop struct {
+	TLSOK            bool     `json:"tls_ok,omitempty"`
+	TLSSANMatch      bool     `json:"tls_san_match,omitempty"`
+	HTTPStatus       int      `json:"http_status,omitempty"`
+	WAFSignature     string   `json:"waf_signature,omitempty"`
 	DNSDiagnosticIPs []string `json:"dns_diagnostic_ips,omitempty"`
 	DNSReason        string   `json:"dns_reason,omitempty"`
 	DNSUpstream      string   `json:"dns_upstream,omitempty"`
@@ -328,6 +332,9 @@ func (e engine) hop(ctx context.Context, u *url.URL) (h Hop) {
 	conn := utls.UClient(raw, &utls.Config{ServerName: u.Hostname(), MinVersion: utls.VersionTLS12,
 		InsecureSkipVerify: true, // Required for the two isolated verification passes below.
 		VerifyConnection: func(st utls.ConnectionState) error {
+			if len(st.PeerCertificates) > 0 {
+				h.TLSSANMatch = st.PeerCertificates[0].VerifyHostname(u.Hostname()) == nil
+			}
 			var verifyErr error
 			store, verifyErr = verifyTLSChain(st.PeerCertificates, u.Hostname(), e.roots, e.russianRoots, time.Now(), e.russianIntermediate)
 			verificationFailed = verifyErr != nil
@@ -344,6 +351,7 @@ func (e engine) hop(ctx context.Context, u *url.URL) (h Hop) {
 	}
 	st := conn.ConnectionState()
 	h.TLS = true
+	h.TLSOK = true
 	h.ALPN = st.NegotiatedProtocol
 	if len(st.PeerCertificates) == 0 || store == "" {
 		h.Error = "tls_cert_invalid"
@@ -391,6 +399,7 @@ func (e engine) hop(ctx context.Context, u *url.URL) (h Hop) {
 	}
 	defer resp.Body.Close()
 	h.Status = resp.StatusCode
+	h.HTTPStatus = resp.StatusCode
 	h.Protocol = resp.Proto
 	h.Headers = map[string]string{}
 	locs := resp.Header.Values("Location")
@@ -414,6 +423,7 @@ func (e engine) hop(ctx context.Context, u *url.URL) (h Hop) {
 	if err == nil {
 		h.Title = title(h.Body)
 	}
+	h.WAFSignature = wafSignature(h.Status, h.Headers, h.Title+"\n"+h.Body)
 	if v := resp.Trailer.Get("Grpc-Status"); v != "" {
 		h.Headers["grpc-status"] = v
 	}

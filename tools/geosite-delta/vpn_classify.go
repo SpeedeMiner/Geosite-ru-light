@@ -287,7 +287,7 @@ func vpnClassifyVerdict(in vpnClassificationInput) (string, string) {
 			return "UNKNOWN", "invalid_redirect_location"
 		}
 		text := title + "\n" + body
-		if vpnCode(h, "http") == 451 || vpnBlockPattern.MatchString(vpnNegativeText(text)) || vpnWAFPattern.MatchString(vpnNegativeText(text)) || vpnChallengeTitle.MatchString(vpnNegativeText(vpnTrim(title))) || strings.EqualFold(vpnText(headers, "cf-mitigated"), "challenge") || vpnBlockPath.MatchString(vpnNegativeText(vpnRawPath(location, u))) {
+		if vpnText(h, "waf_signature") != "" || vpnCode(h, "http") == 451 || vpnBlockPattern.MatchString(vpnNegativeText(text)) || vpnWAFPattern.MatchString(vpnNegativeText(text)) || vpnChallengeTitle.MatchString(vpnNegativeText(vpnTrim(title))) || strings.EqualFold(vpnText(headers, "cf-mitigated"), "challenge") || vpnBlockPath.MatchString(vpnNegativeText(vpnRawPath(location, u))) {
 			return "GEO_OR_WAF_BLOCKED", "explicit_block_or_challenge"
 		}
 		a := in.Parking[i]
