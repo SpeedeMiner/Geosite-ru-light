@@ -2,6 +2,28 @@
 
 ## Current state / resume from
 
+- 2026-12-21 UTC, DoH resolver, F-ID unassigned, R2. Base and initial checked HEAD `c5f0ceb5b4817a9c6e10ebdc9905ca43027b8ae6`. Source changes are being submitted in a dedicated PR; exact source HEAD and final CI belong in the PR record.
+- Added pinned HTTP/2 DoH, RU/global profiles, pre-flight, hedging, NXDOMAIN cross-checks and optional hop diagnostics. Namespace fallback resolvers updated with LF enforcement. IPv4/IPv6 routing and published coverage unchanged. Live VPN reachability remains unverified.
+- Windows Go race and vet, Python JSONL 3/3 and LF checks passed. Namespace shell-fixture tests failed on Windows. Next inspect exact-HEAD CI and the authorized live VPN test; record results in the PR.
+
+### GitHub reconciliation
+
+GitHub API confirms merged PRs #159–#164. Source Build succeeded for each. Publication and coverage remain unverified.
+
+| PR | Source HEAD | Merge SHA | Build |
+|---|---|---|---|
+| [#159](https://github.com/SpeedeMiner/Geosite-ru-light/pull/159) | `cff04994c6e73dddb1abbe9bdb622099d0c73328` | `2a9a167f8d10570e84dccc4fefd24eb9fa135aeb` | [SUCCESS](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/50588659395) |
+| [#160](https://github.com/SpeedeMiner/Geosite-ru-light/pull/160) | `f90b1dd6305cb2f6ee1e50eb6a91191a393a4241` | `6c5fb16f84093c60a0f78d1d7fed13a0a4fce221` | [SUCCESS](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/50602337396) |
+| [#161](https://github.com/SpeedeMiner/Geosite-ru-light/pull/161) | `914741014905e0f004604a0dcbc030bdb56e1ed5` | `a4042ff4a61387dbe53164bad9941b7c91cf50a7` | [SUCCESS](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/50615663109) |
+| [#162](https://github.com/SpeedeMiner/Geosite-ru-light/pull/162) | `ca24f5872b1e65e6bbe4b5bae38672ad6348056a` | `f6df6a759c642546178c727e90986487730a52b1` | [SUCCESS](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/50641887943) |
+| [#163](https://github.com/SpeedeMiner/Geosite-ru-light/pull/163) | `1cf5a8d67a0c288ad247c1c4dce77bb1495be7bf` | `6f9da931b9721bacec0fc77b92835beffaa3fab9` | [SUCCESS](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/50645430990) |
+| [#164](https://github.com/SpeedeMiner/Geosite-ru-light/pull/164) | `0d3d44b380ba4356abee45f27808f9cecbac6495` | `da6b4b6bceceb5d06680659873c7e844a741a3cc` | [SUCCESS](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/50648122655) |
+
+Main [Build](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/50723064787) succeeded at `c5f0ceb5b4817a9c6e10ebdc9905ca43027b8ae6`. Historical checkpoints follow.
+
+## Previous state / resume from
+
+
 - 2026-12-20 UTC, single downloaded VPN shard, F-ID unassigned, R2. Base and verified incident HEAD `6f9da931b9721bacec0fc77b92835beffaa3fab9`; fix is uncommitted, exact candidate HEAD and CI pending. [Run 50646231503](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/50646231503) failed collection: download-artifact v7 flattened the sole matched shard into the results root. Two valid exits existed, but four integrity errors followed from the missing expected shard directory; quarantine and promotion were skipped.
 - Attribute a flattened shard only when its content-addressed exit receipts agree on an in-range batch index. Existing plan, receipt, observation, ASN and strict completeness checks remain mandatory; missing or ambiguous attribution fails closed. Replay of the actual plan and shard: 1/1 complete, zero integrity errors, AS8752 and AS35032; host verdict UNKNOWN due to TCP timeouts. IPv4/IPv6 routing and coverage unchanged. Next run candidate Linux CI and verify a subsequent authorized live cycle; no production publication verified.
 - Windows local evidence-contract suite passed 21 tests with a native executable built from this base using a temporary syscall overlay. The combined 23-test run had one unrelated Windows planner fixture failure (`expected exactly one RU additions section`); Linux CI is pending. No live workflow was dispatched.
