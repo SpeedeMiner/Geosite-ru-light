@@ -38,7 +38,7 @@ func (m ruBlockedMockDNS) LookupNetIP(_ context.Context, _, host string) ([]neti
 	return m.addresses[host], nil
 }
 
-func TestRUBlockedDNSFallback(t *testing.T) {
+func TestRuBlockedDNSFallback(t *testing.T) {
 	ru, _ := ruBlockedIndexFromPrefixes([]netip.Prefix{netip.MustParsePrefix("1.1.1.0/24")})
 	registry := &parkingRegistry{Categories: map[string]map[string][]parkingFingerprint{}}
 	m := ruBlockedMockDNS{addresses: map[string][]netip.Addr{"www.example.org": {netip.MustParseAddr("1.1.1.1")}}}
@@ -53,7 +53,84 @@ func TestRUBlockedDNSFallback(t *testing.T) {
 	}
 }
 
-func TestRUBlockedDNSParking(t *testing.T) {
+func TestRuBlockedReviewStreak(t *testing.T) {
+	obs := ruBlockedObservation{Host: "example.ru", IPs: []netip.Addr{netip.MustParseAddr("1.1.1.1")}, Reason: "https_ok"}
+	first := ruBlockedAdvance(ruBlockedCacheRow{}, obs, "old", time.Now())
+	obs.IPs = []netip.Addr{netip.MustParseAddr("1.1.1.2")}
+	second := ruBlockedAdvance(first, obs, "new", time.Now())
+	if second.OK != 2 || second.Digest != "new" {
+		t.Fatalf("%+v", second)
+	}
+}
+
+func TestRuBlockedReviewSharedNS(t *testing.T) {
+	ru, _ := ruBlockedIndexFromPrefixes([]netip.Prefix{netip.MustParsePrefix("1.1.1.0/24")})
+	dns := ruBlockedMockDNS{
+		ns:        map[string][]*net.NS{"example.ru": {{Host: "ns1.beget.com."}}},
+		addresses: map[string][]netip.Addr{"example.ru": {netip.MustParseAddr("1.1.1.1")}},
+	}
+	got := ruBlockedDNS(context.Background(), dns, "example.ru", &parkingRegistry{}, map[string]bool{"beget.com": true}, ru, ruBlockedIndex{}, ruBlockedIndex{})
+	if got.reason != "" || len(got.ips) != 1 {
+		t.Fatalf("%+v", got)
+	}
+}
+
+func TestRuBlockedReviewContent(t *testing.T) {
+	ru, _ := ruBlockedIndexFromPrefixes([]netip.Prefix{netip.MustParsePrefix("1.1.1.0/24")})
+	dns := ruBlockedMockDNS{addresses: map[string][]netip.Addr{"example.ru": {netip.MustParseAddr("1.1.1.1")}}}
+	body := `<title>News 4040</title><article>` + strings.Repeat("An article about cpanel and web hosting services. ", 4) + `</article><script>window.location.href = "https://t.me/test"</script>`
+	fetch := func(context.Context, *url.URL, []netip.Addr) (ruBlockedPage, error) {
+		return ruBlockedPage{Status: 200, Body: []byte(body)}, nil
+	}
+	got := ruBlockedProbe(context.Background(), "example.ru", dns, fetch, &parkingRegistry{}, nil, ru, ruBlockedIndex{}, ruBlockedIndex{}, nil)
+	if got.Reason != "https_ok" {
+		t.Fatalf("%+v", got)
+	}
+}
+
+func TestRuBlockedReviewRedirectVersusFallback(t *testing.T) {
+	ru, _ := ruBlockedIndexFromPrefixes([]netip.Prefix{netip.MustParsePrefix("1.1.1.0/24")})
+	ip := netip.MustParseAddr("1.1.1.1")
+	for _, fallback := range []bool{false, true} {
+		t.Run(fmt.Sprint(fallback), func(t *testing.T) {
+			addrs := map[string][]netip.Addr{"www.example.ru": {ip}}
+			if !fallback {
+				addrs["example.ru"] = []netip.Addr{ip}
+			}
+			dns := ruBlockedMockDNS{addresses: addrs}
+			fetch := func(_ context.Context, u *url.URL, _ []netip.Addr) (ruBlockedPage, error) {
+				if u.Host == "example.ru" {
+					return ruBlockedPage{Status: 301, Header: http.Header{"Location": {"https://www.example.ru/"}}}, nil
+				}
+				return ruBlockedPage{Status: 200, Body: []byte(strings.Repeat("Useful website content 123. ", 8))}, nil
+			}
+			obs := ruBlockedProbe(context.Background(), "example.ru", dns, fetch, &parkingRegistry{}, nil, ru, ruBlockedIndex{}, ruBlockedIndex{}, nil)
+			if obs.Reason != "https_ok" || obs.FallbackWWW != fallback {
+				t.Fatalf("%+v", obs)
+			}
+			row := ruBlockedAdvance(ruBlockedCacheRow{}, obs, "digest", time.Now())
+			dir := t.TempDir()
+			err := ruBlockedEmit(dir, filepath.Join(dir, "cache.json"), []ruBlockedCandidate{{name: "example.ru", kind: "domain"}}, map[string]ruBlockedCacheRow{"example.ru": row}, 0, 1)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, db, err := decodeWithProto(filepath.Join(dir, "geosite_RU-BLOCKED.dat"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			d := db.Entry[0].Domain[0]
+			wantType, wantName := router.Domain_RootDomain, "example.ru"
+			if fallback {
+				wantType, wantName = router.Domain_Full, "www.example.ru"
+			}
+			if d.Type != wantType || d.Value != wantName {
+				t.Fatalf("%v %s", d.Type, d.Value)
+			}
+		})
+	}
+}
+
+func TestRuBlockedDNSParking(t *testing.T) {
 	reg := &parkingRegistry{Categories: map[string]map[string][]parkingFingerprint{
 		"dns_ns":    {"strong": {{Match: "suffix", Value: "park.example"}}},
 		"dns_cname": {"strong": {{Match: "suffix", Value: "park.example"}}},
@@ -69,7 +146,7 @@ func TestRUBlockedDNSParking(t *testing.T) {
 	}
 }
 
-func TestRUBlockedRedirects(t *testing.T) {
+func TestRuBlockedRedirects(t *testing.T) {
 	ru, _ := ruBlockedIndexFromPrefixes([]netip.Prefix{netip.MustParsePrefix("1.1.1.0/24")})
 	m := ruBlockedMockDNS{addresses: map[string][]netip.Addr{"example.org": {netip.MustParseAddr("1.1.1.1")}, "www.example.org": {netip.MustParseAddr("1.1.1.1")}}}
 	reg := &parkingRegistry{}
@@ -105,7 +182,7 @@ func TestRUBlockedRedirects(t *testing.T) {
 	}
 }
 
-func TestRUBlockedContent(t *testing.T) {
+func TestRuBlockedContent(t *testing.T) {
 	var compressed bytes.Buffer
 	z := gzip.NewWriter(&compressed)
 	z.Write([]byte(strings.Repeat("a", 200000)))
@@ -128,7 +205,7 @@ func TestRUBlockedContent(t *testing.T) {
 	}
 }
 
-func TestRUBlockedClusterAndCache(t *testing.T) {
+func TestRuBlockedClusterAndCache(t *testing.T) {
 	for _, n := range []int{2, 3} {
 		rows := map[string]ruBlockedCacheRow{}
 		for i := 0; i < n; i++ {
@@ -145,15 +222,16 @@ func TestRUBlockedClusterAndCache(t *testing.T) {
 	obs := ruBlockedObservation{Host: "example.org", IPs: []netip.Addr{netip.MustParseAddr("1.1.1.1")}, Reason: "https_ok"}
 	a := ruBlockedAdvance(ruBlockedCacheRow{}, obs, "one", time.Now())
 	b := ruBlockedAdvance(a, obs, "one", time.Now())
-	if b.OK != 2 || ruBlockedAdvance(b, obs, "two", time.Now()).OK != 1 {
+	if b.OK != 2 || ruBlockedAdvance(b, obs, "two", time.Now()).OK != 3 {
 		t.Fatal("streak invalidation")
 	}
 	obs.IPs = []netip.Addr{netip.MustParseAddr("1.1.1.2")}
-	if ruBlockedAdvance(b, obs, "one", time.Now()).OK != 1 {
-		t.Fatal("IP change retained streak")
+	if ruBlockedAdvance(b, obs, "two", time.Now()).OK != 3 {
+		t.Fatal("IP rotation or digest change reset streak")
 	}
 	dir := t.TempDir()
 	b.Host = "www.example.org"
+	b.FallbackWWW = true
 	err := ruBlockedEmit(dir, filepath.Join(dir, "cache.json"), []ruBlockedCandidate{{name: "example.org", kind: "domain"}, {name: "full.example.org", kind: "full"}}, map[string]ruBlockedCacheRow{
 		"example.org": b, "full.example.org": {Alive: true, OK: 2, Reason: "https_ok", Host: "full.example.org"},
 	}, 0, 2)
@@ -177,7 +255,7 @@ func TestRUBlockedClusterAndCache(t *testing.T) {
 	}
 }
 
-func TestRUBlockedBuildOffline(t *testing.T) {
+func TestRuBlockedBuildOffline(t *testing.T) {
 	dir := t.TempDir()
 	write := func(name string, b []byte) string {
 		p := filepath.Join(dir, name)
@@ -234,7 +312,7 @@ func TestRUBlockedBuildOffline(t *testing.T) {
 	}
 }
 
-func TestRUBlockedIndex(t *testing.T) {
+func TestRuBlockedIndex(t *testing.T) {
 	idx, err := ruBlockedIndexFromPrefixes([]netip.Prefix{
 		netip.MustParsePrefix("1.1.2.0/24"), netip.MustParsePrefix("1.1.0.0/23"),
 		netip.MustParsePrefix("2001:4860::/32"), netip.MustParsePrefix("2001:4860:100::/40"),
@@ -258,7 +336,7 @@ func TestRUBlockedIndex(t *testing.T) {
 	}
 }
 
-func TestRUBlockedStrictIPs(t *testing.T) {
+func TestRuBlockedStrictIPs(t *testing.T) {
 	index := func(s ...string) ruBlockedIndex {
 		var p []netip.Prefix
 		for _, v := range s {

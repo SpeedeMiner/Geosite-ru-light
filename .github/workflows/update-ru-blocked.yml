@@ -4,10 +4,8 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/update-ru-blocked.yml'
-      - 'tools/geosite-delta/**'
-      - 'data/**'
-      - 'go.mod'
-      - 'go.sum'
+      - 'tools/geosite-delta/ru_blocked_*.go'
+      - 'data/ru-blocked-exclude.txt'
   workflow_dispatch:
     inputs:
       force_refresh:
@@ -20,6 +18,9 @@ on:
         default: false
   schedule:
     - cron: '25 4 * * 1'
+concurrency:
+  group: ru-blocked-${{ github.ref }}
+  cancel-in-progress: false
 permissions:
   contents: read
   actions: read

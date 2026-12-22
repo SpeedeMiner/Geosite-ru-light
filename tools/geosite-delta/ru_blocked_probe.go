@@ -34,10 +34,11 @@ type ruBlockedResolver interface {
 }
 
 type ruBlockedDNSResult struct {
-	host   string
-	cname  string
-	ips    []netip.Addr
-	reason string
+	FallbackWWW bool
+	host        string
+	cname       string
+	ips         []netip.Addr
+	reason      string
 }
 
 func ruBlockedDNS(ctx context.Context, resolver ruBlockedResolver, host string, parking *parkingRegistry, shared map[string]bool, ru, private, excluded ruBlockedIndex) ruBlockedDNSResult {
@@ -45,6 +46,10 @@ func ruBlockedDNS(ctx context.Context, resolver ruBlockedResolver, host string, 
 		ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
 		defer cancel()
 		out := ruBlockedDNSResult{host: name}
+		if ruBlockedMatch(shared, name) {
+			out.reason = "shared_cdn_cname"
+			return out
+		}
 		// NS records normally exist at the zone apex, not at www.
 		zone := name
 		var ns []*net.NS
@@ -74,10 +79,6 @@ func ruBlockedDNS(ctx context.Context, resolver ruBlockedResolver, host string, 
 		for _, n := range ns {
 			if n != nil && len(parking.matches("dns_ns", []any{n.Host})) > 0 {
 				out.reason = "parked_dns"
-				return out
-			}
-			if n != nil && ruBlockedMatch(shared, strings.TrimSuffix(strings.ToLower(n.Host), ".")) {
-				out.reason = "shared_cdn_cname"
 				return out
 			}
 		}
@@ -120,6 +121,7 @@ func ruBlockedDNS(ctx context.Context, resolver ruBlockedResolver, host string, 
 	result := probe(host)
 	if result.reason == "" && len(result.ips) == 0 {
 		result = probe("www." + host)
+		result.FallbackWWW = result.reason == "" && len(result.ips) > 0
 	}
 	if result.reason == "" && len(result.ips) == 0 {
 		result.reason = "no_ip"
@@ -224,16 +226,18 @@ func ruBlockedReadBody(input io.Reader, encoding string) ([]byte, error) {
 }
 
 type ruBlockedObservation struct {
-	Host    string
-	IPs     []netip.Addr
-	Reason  string
-	Title   string
-	Cluster string
-	Primary netip.Addr
+	FallbackWWW bool
+	Host        string
+	IPs         []netip.Addr
+	Reason      string
+	Title       string
+	Cluster     string
+	Primary     netip.Addr
 }
 
 var ruBlockedJS = regexp.MustCompile("(?i)(?:window\\.)?location(?:\\.replace\\s*\\(\\s*|(?:\\.href)?\\s*=\\s*)[\"']([^\"']+)[\"']")
 var ruBlockedRefresh = regexp.MustCompile("(?i)^\\s*[0-9.]+\\s*;\\s*url\\s*=\\s*['\"]?([^'\"]+)")
+var ruBlocked404 = regexp.MustCompile(`\b404\b`)
 
 func ruBlockedPageText(page ruBlockedPage) (title, visible, redirect, headings, body string) {
 	reader, err := charset.NewReader(bytes.NewReader(page.Body), page.Header.Get("Content-Type"))
@@ -298,19 +302,36 @@ func ruBlockedPageText(page ruBlockedPage) (title, visible, redirect, headings, 
 			}
 		}
 	}
-	if redirect == "" {
+	visible = strings.Join(strings.Fields(words.String()), " ")
+	if redirect == "" && ruBlockedTextCount(visible) < 80 {
 		if m := ruBlockedJS.FindStringSubmatch(body); len(m) > 1 {
 			redirect = m[1]
 		}
 	}
-	return strings.TrimSpace(titles.String()), strings.Join(strings.Fields(words.String()), " "), redirect, heads.String(), body
+	return strings.TrimSpace(titles.String()), visible, redirect, heads.String(), body
+}
+
+func ruBlockedTextCount(text string) int {
+	n := 0
+	for _, r := range text {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			n++
+		}
+	}
+	return n
 }
 
 func ruBlockedContent(page ruBlockedPage, registry *parkingRegistry) (title, key, redirect, reason string) {
 	title, visible, redirect, head, body := ruBlockedPageText(page)
 	lower := strings.ToLower(body + " " + fmt.Sprint(page.Header))
-	for _, s := range []string{"welcome to nginx", "apache2 debian default page", "test page for the http server", "ispmanager", "plesk", "directadmin", "fastpanel", "cpanel", "index of /", "аккаунт заблокирован", "сайт временно недоступен", "хостинг не оплачен", "домен не привязан"} {
+	for _, s := range []string{"welcome to nginx", "apache2 debian default page", "test page for the http server", "index of /", "аккаунт заблокирован", "сайт временно недоступен", "хостинг не оплачен", "домен не привязан"} {
 		if strings.Contains(lower, s) {
+			return title, "", "", "parked_or_stub"
+		}
+	}
+	h := strings.ToLower(title + " " + head)
+	for _, s := range []string{"ispmanager", "plesk", "directadmin", "fastpanel", "cpanel"} {
+		if strings.Contains(h, s) {
 			return title, "", "", "parked_or_stub"
 		}
 	}
@@ -318,8 +339,10 @@ func ruBlockedContent(page ruBlockedPage, registry *parkingRegistry) (title, key
 		return title, "", "", "parked_or_stub"
 	}
 	if page.Status == 200 && redirect == "" {
-		h := strings.ToLower(title + " " + head)
-		for _, s := range []string{"404", "not found", "403 forbidden", "502 bad gateway", "503 service unavailable", "страница не найдена", "сайт закрыт"} {
+		if ruBlocked404.MatchString(h) {
+			return title, "", "", "soft_404_or_closed"
+		}
+		for _, s := range []string{"not found", "403 forbidden", "502 bad gateway", "503 service unavailable", "страница не найдена", "сайт закрыт"} {
 			if strings.Contains(h, s) {
 				return title, "", "", "soft_404_or_closed"
 			}
@@ -330,13 +353,7 @@ func ruBlockedContent(page ruBlockedPage, registry *parkingRegistry) (title, key
 				return title, "", "", "empty_or_trivial"
 			}
 		} else {
-			n := 0
-			for _, r := range visible {
-				if unicode.IsLetter(r) || unicode.IsDigit(r) {
-					n++
-				}
-			}
-			if n < 80 {
+			if ruBlockedTextCount(visible) < 80 {
 				return title, "", "", "empty_or_trivial"
 			}
 		}
@@ -352,6 +369,7 @@ func ruBlockedContent(page ruBlockedPage, registry *parkingRegistry) (title, key
 func ruBlockedProbe(ctx context.Context, host string, resolve ruBlockedResolver, fetch ruBlockedFetch, registry *parkingRegistry, shared map[string]bool, ru, private, excluded ruBlockedIndex, threat map[string]bool) ruBlockedObservation {
 	out := ruBlockedObservation{Host: host}
 	dns := ruBlockedDNS(ctx, resolve, host, registry, shared, ru, private, excluded)
+	out.FallbackWWW = dns.FallbackWWW
 	out.Host = dns.host
 	out.IPs = dns.ips
 	if dns.reason != "" {

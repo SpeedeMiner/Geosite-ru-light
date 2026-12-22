@@ -2,6 +2,10 @@
 
 ## Current state / resume from
 
+- 2026-12-22 UTC, PR #170 review fixes, F-ID unassigned, R2. Main base `0514f9b773d12634ae6a4ebf1c1f75212c28e49d`, reviewed PR head `a5f1b8da3177d466d178a28c9d97f2a5d0f52244`. [RU-BLOCKED run](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/51011775413) and [Build](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/51011775416) succeeded for that head. The isolated artifact was uploaded; production publication was skipped.
+- Review fixes preserve streaks across digest and IP changes, distinguish DNS fallback from HTTPS redirects, allow shared nameservers, and restrict JS and content signatures. PR workflow paths narrowed and runs serialized. Added offline regression tests for each case.
+- Windows `go test -race -run TestRuBlocked ./tools/geosite-delta`, `go vet ./...` and `go build ./tools/geosite-delta` passed on the review changes. CI for the updated head remains pending. Published IPv4/IPv6 coverage is unchanged. Next verify the updated PR workflow and isolated artifact.
+
 - 2026-12-22 UTC, isolated RU-BLOCKED pipeline, F-ID unassigned, R2. Base and checkout HEAD `0514f9b773d12634ae6a4ebf1c1f75212c28e49d`. Implementation and validation cover the uncommitted working tree on this base. No candidate commit or CI run exists.
 - Added strict RU/PRIVATE GeoIP interval checks with blocked exclusions, DNS and pinned HTTPS probes, redirect and content gates, clone detection, streak cache, isolated DAT and audit output. Added weekly/manual artifact-only workflow and support for compiling the isolated category to SRS/MRS. Main routing, blank.yml and module files unchanged.
 - Windows focused RU-BLOCKED race tests PASS, including offline end-to-end fixtures. `go vet ./...` and `go build ./tools/geosite-delta` PASS. Full `go test -race ./...` FAIL with 75 existing Windows fixture failures, including symlinks, invalid filenames, Git pushes and missing bash. Real downloaded GeoIP, exclusions and both threat feeds parsed successfully. Workflow and live coverage remain unverified.

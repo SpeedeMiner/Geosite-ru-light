@@ -151,18 +151,19 @@ func ruBlockedExclusions(path string) (ruBlockedIndex, error) {
 }
 
 type ruBlockedCacheRow struct {
-	Version int       `json:"probe_version"`
-	IPs     []string  `json:"ips"`
-	Direct  []string  `json:"direct_ips"`
-	Alive   bool      `json:"alive"`
-	Reason  string    `json:"reason"`
-	OK      int       `json:"consecutive_ok"`
-	Fail    int       `json:"fail_streak"`
-	Checked time.Time `json:"checked_at"`
-	Digest  string    `json:"threat_digest"`
-	Title   string    `json:"title"`
-	Cluster string    `json:"cluster_key"`
-	Host    string    `json:"probe_host"`
+	FallbackWWW bool      `json:"fallback_www,omitempty"`
+	Version     int       `json:"probe_version"`
+	IPs         []string  `json:"ips"`
+	Direct      []string  `json:"direct_ips"`
+	Alive       bool      `json:"alive"`
+	Reason      string    `json:"reason"`
+	OK          int       `json:"consecutive_ok"`
+	Fail        int       `json:"fail_streak"`
+	Checked     time.Time `json:"checked_at"`
+	Digest      string    `json:"threat_digest"`
+	Title       string    `json:"title"`
+	Cluster     string    `json:"cluster_key"`
+	Host        string    `json:"probe_host"`
 }
 
 func ruBlockedAdvance(old ruBlockedCacheRow, obs ruBlockedObservation, digest string, now time.Time) ruBlockedCacheRow {
@@ -171,7 +172,7 @@ func ruBlockedAdvance(old ruBlockedCacheRow, obs ruBlockedObservation, digest st
 		ips = append(ips, ip.Unmap().String())
 	}
 	sort.Strings(ips)
-	row := ruBlockedCacheRow{Version: ruBlockedVersion, IPs: ips, Reason: obs.Reason, Checked: now.UTC(), Digest: digest, Title: obs.Title, Cluster: obs.Cluster, Host: obs.Host, Alive: obs.Reason == "https_ok"}
+	row := ruBlockedCacheRow{Version: ruBlockedVersion, IPs: ips, Reason: obs.Reason, Checked: now.UTC(), Digest: digest, Title: obs.Title, Cluster: obs.Cluster, Host: obs.Host, FallbackWWW: obs.FallbackWWW, Alive: obs.Reason == "https_ok"}
 	if row.Alive {
 		row.Direct = append([]string(nil), ips...)
 		if obs.Primary.IsValid() {
@@ -184,7 +185,7 @@ func ruBlockedAdvance(old ruBlockedCacheRow, obs ruBlockedObservation, digest st
 			}
 		}
 	}
-	same := old.Version == ruBlockedVersion && old.Digest == digest && old.Host == row.Host && strings.Join(old.IPs, ",") == strings.Join(ips, ",")
+	same := old.Version == ruBlockedVersion && old.Host == row.Host
 	if row.Alive {
 		row.OK = 1
 		if same && old.Alive {
@@ -494,8 +495,8 @@ func ruBlockedEmit(output, cache string, candidates []ruBlockedCandidate, rows m
 				if c.kind == "full" {
 					typ = router.Domain_Full
 				}
-				if row.Host == "www."+c.name {
-					name = row.Host
+				if row.FallbackWWW {
+					name = "www." + c.name
 					typ = router.Domain_Full
 				}
 				key := fmt.Sprintf("%d:%s", typ, name)
