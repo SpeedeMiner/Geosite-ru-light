@@ -1,0 +1,1 @@
+# Manual RU-BLOCKED exclusions, one domain per line.

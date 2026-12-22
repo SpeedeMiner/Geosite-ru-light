@@ -31,6 +31,9 @@ func formatCategories(path string) (map[string]rules, error) {
 	if err != nil {
 		return nil, err
 	}
+	if _, ok := categories["RU-BLOCKED"]; ok && len(categories) == 1 {
+		return categories, nil
+	}
 	for _, name := range []string{"RU", "BLOCK"} {
 		if _, ok := categories[name]; !ok {
 			return nil, fmt.Errorf("GeoSite Light DAT must contain RU and BLOCK")

@@ -43,7 +43,7 @@ class WorkflowConcurrencyTest(unittest.TestCase):
             {"blank.yml", "domain-parking-audit.yml",
              "schedule-watchdog.yml", "source-lock-proposal.yml",
              "publication-guard-regression.yml", "registration-regression.yml",
-             "locked-inputs-cas.yml"},
+             "locked-inputs-cas.yml", "update-ru-blocked.yml"},
         )
         for name in ("schedule-watchdog.yml","source-lock-proposal.yml","publication-guard-regression.yml","registration-regression.yml"):
             observer=(paths/name).read_text(encoding="utf-8")
