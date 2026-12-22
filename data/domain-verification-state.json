@@ -533,7 +533,7 @@
     }
   },
   "encoding": "core-snapshot-sha256-v1",
-  "logical_sha256": "0b72caf71c52fb0f10ee1eb7705e0f9b050a3b85262bcd40292f6f91a3e66d63",
+  "logical_sha256": "7d9476acb87a9eb0ccc0e5ff7d63c7c3b0b2303220970e63d7696c0b99ff9bc3",
   "schema_version": 3,
   "state": {
     "daily_plan": {
@@ -68967,8 +68967,69 @@
         ]
       }
     },
-    "scheduler_first_observation": {},
+    "scheduler_first_observation": {
+      "alfa-lab.com": {
+        "first_seen_at": "2026-12-22T05:19:22.546696+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "published_parking"
+      },
+      "alfabank.sale": {
+        "first_seen_at": "2026-12-22T05:19:22.546696+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "published_parking"
+      },
+      "alkor.group": {
+        "first_seen_at": "2026-12-22T05:19:22.546696+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "published_parking"
+      },
+      "alliance777.com": {
+        "first_seen_at": "2026-12-22T05:19:22.546696+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "published_parking"
+      },
+      "alma.plus": {
+        "first_seen_at": "2026-12-22T05:19:22.546696+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "published_parking"
+      },
+      "alpha-skin.store": {
+        "first_seen_at": "2026-12-22T05:19:22.546696+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "published_parking"
+      },
+      "alrosa.aero": {
+        "first_seen_at": "2026-12-22T05:19:22.546696+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "published_parking"
+      },
+      "altcraft.com": {
+        "first_seen_at": "2026-12-22T05:19:22.546696+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "published_parking"
+      },
+      "altlinux.org": {
+        "first_seen_at": "2026-12-22T05:19:22.546696+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "published_parking"
+      },
+      "altlog.online": {
+        "first_seen_at": "2026-12-22T05:19:22.546696+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "published_parking"
+      }
+    },
     "scheduler_seen": {
+      "alfa-lab.com": "2026-12-22",
+      "alfabank.sale": "2026-12-22",
+      "alkor.group": "2026-12-22",
+      "alliance777.com": "2026-12-22",
+      "alma.plus": "2026-12-22",
+      "alpha-skin.store": "2026-12-22",
+      "alrosa.aero": "2026-12-22",
+      "altcraft.com": "2026-12-22",
+      "altlinux.org": "2026-12-22",
+      "altlog.online": "2026-12-22",
       "amediateka.tech": "2026-12-08",
       "amocrm.com": "2026-12-08",
       "api.beacondb.net": "2026-12-17",
@@ -69064,13 +69125,13 @@
     "vpn_plan_binding": {
       "attempt": "1",
       "base": "0514f9b773d12634ae6a4ebf1c1f75212c28e49d",
-      "batches": 2,
-      "candidates": 2,
-      "cycle_key": "2026-12-21",
-      "hosts": 2,
-      "plan_sha256": "e8cac540ef628ad7e944b09b7237e7f7898667724ccf6bbf2d21fbe9b79bed98",
-      "prior_tip": "af6a0a54cc673aa5fbd5b1b2bb02bcd29553610d",
-      "run": "50905960667"
+      "batches": 6,
+      "candidates": 24,
+      "cycle_key": "2026-12-22",
+      "hosts": 55,
+      "plan_sha256": "74d8e59d67d5e97c396ecb50724ce64680cdc49fd6e129a61fa03520e0fe9487",
+      "prior_tip": "6c38f9809ca49ec6e4d41bcc348981a020a9e85e",
+      "run": "50979464481"
     }
   }
 }
