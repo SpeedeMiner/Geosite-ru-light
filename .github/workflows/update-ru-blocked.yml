@@ -1,0 +1,98 @@
+name: Update isolated RU-BLOCKED
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/update-ru-blocked.yml'
+      - 'tools/geosite-delta/**'
+      - 'data/**'
+      - 'go.mod'
+      - 'go.sum'
+  workflow_dispatch:
+    inputs:
+      force_refresh:
+        description: Discard previous probe streaks
+        type: boolean
+        default: false
+      bootstrap:
+        description: Accept one successful probe
+        type: boolean
+        default: false
+  schedule:
+    - cron: '25 4 * * 1'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Verify Go on PR
+        if: github.event_name == 'pull_request'
+        run: |
+          go test -race ./...
+          go vet ./...
+          go build -o "$RUNNER_TEMP/geosite-delta" ./tools/geosite-delta
+      - uses: actions/cache/restore@v4
+        if: github.event_name != 'pull_request'
+        with:
+          path: .ru-blocked-cache.json
+          key: ru-blocked-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            ru-blocked-v1-
+      - name: Download inputs and compilers
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p inputs dist
+          curl -fsSL --retry 3 https://raw.githubusercontent.com/runetfreedom/russia-blocked-geosite/release/geosite-ru-only.dat -o inputs/source.dat
+          base=https://raw.githubusercontent.com/SpeedeMiner/Geoip-ru-server/release
+          curl -fsSL --retry 3 "$base/geoip_RU.dat" -o inputs/geoip_RU.dat
+          curl -fsSL --retry 3 "$base/geoip_RU.dat.sha256sum" -o inputs/geoip_RU.dat.sha256sum
+          (cd inputs && sha256sum --check --strict geoip_RU.dat.sha256sum)
+          curl -fsSL --retry 3 "$base/geoip_RU_blocked_ip_exclusions.txt" -o inputs/exclusions.txt
+          curl -fsSL --retry 3 https://phishing.army/download/phishing_army_blocklist.txt -o inputs/phishing.txt
+          curl -fsSL --retry 3 https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/tif.medium.txt -o inputs/tif.txt
+          curl -fsSL --retry 3 https://github.com/SpeedeMiner/Geosite-ru-light/releases/download/latest-optimized/geosite_RU.dat -o inputs/existing.dat
+          curl -fsSL --retry 3 https://github.com/SagerNet/sing-box/releases/download/v1.14.9/sing-box-1.14.9-linux-amd64.tar.gz -o inputs/sing.tar.gz
+          echo '24cadd90f6907ea0c5786a7dd61a3bfc1aa6b6fd0c4455fcf8737b57f6018f33  inputs/sing.tar.gz' | sha256sum --check --strict
+          tar -xzf inputs/sing.tar.gz -C inputs sing-box-1.14.9-linux-amd64/sing-box
+          curl -fsSL --retry 3 https://github.com/MetaCubeX/mihomo/releases/download/v1.19.35/mihomo-linux-amd64-v1-v1.19.35.gz -o inputs/mihomo.gz
+          echo '9380a643f794c115f4ac25ee6a78267e88992290222dea2b3e3523ae5e622ccb  inputs/mihomo.gz' | sha256sum --check --strict
+          gzip -dc inputs/mihomo.gz > inputs/mihomo
+          chmod 700 inputs/mihomo
+      - name: Build and probe
+        env:
+          FORCE: ${{ github.event_name == 'pull_request' || inputs.force_refresh || false }}
+          BOOTSTRAP: ${{ github.event_name == 'pull_request' || inputs.bootstrap || false }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          go build -o "$RUNNER_TEMP/geosite-delta" ./tools/geosite-delta
+          "$RUNNER_TEMP/geosite-delta" ru-blocked-build \
+            --source inputs/source.dat --geoip inputs/geoip_RU.dat \
+            --blocked-exclusions inputs/exclusions.txt --existing-ru inputs/existing.dat \
+            --threat-feed inputs/phishing.txt --threat-feed inputs/tif.txt \
+            --cache .ru-blocked-cache.json --output-dir dist \
+            --force-refresh="$FORCE" --bootstrap="$BOOTSTRAP"
+      - name: Save probe state
+        if: ${{ !cancelled() && github.event_name != 'pull_request' && hashFiles('.ru-blocked-cache.json') != '' }}
+        uses: actions/cache/save@v4
+        with:
+          path: .ru-blocked-cache.json
+          key: ru-blocked-v1-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Compile isolated formats
+        run: |
+          "$RUNNER_TEMP/geosite-delta" srs-build --dat dist/geosite_RU-BLOCKED.dat --sing-box inputs/sing-box-1.14.9-linux-amd64/sing-box --output-dir dist
+          "$RUNNER_TEMP/geosite-delta" mrs-build --dat dist/geosite_RU-BLOCKED.dat --mihomo inputs/mihomo --output-dir dist
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && hashFiles('dist/*') != '' }}
+        with:
+          name: ru-blocked-${{ github.run_id }}
+          path: dist/
+          if-no-files-found: error
