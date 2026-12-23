@@ -536,6 +536,9 @@ def maintenance_exclusions():
     return names | {h.encode("idna").decode("ascii") for h in names}
 
 
+REASON = "russian_trusted_ca_verified"
+
+
 def shadow_candidates(state, cycle_key, promotions=()):
     from domain_verification_state import verified_cycle
     from weekly_vpn_plan import compacted, valid_host

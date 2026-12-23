@@ -318,7 +318,7 @@ class PromotionTest(unittest.TestCase):
                  patch("apply_auto_promotion.snapshot",return_value=(state(),TIP)), \
                  patch("apply_auto_promotion.remote_sha",return_value=BASE), \
                  patch("apply_auto_promotion.reconcile_receipts",return_value={}), \
-                 patch("discover_corporate_domains.load_seeds",return_value=[]), \
+                 patch("locked_geosite_inputs.load_seeds",return_value=[]), \
                  patch("apply_auto_promotion.read_reviews",return_value={}), \
                  patch("apply_auto_promotion.excluded_names",return_value=set()), \
                  patch("apply_auto_promotion.traffic_candidates",return_value={}), \

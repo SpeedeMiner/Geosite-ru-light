@@ -49,7 +49,7 @@ class MissingCoreInventoryTest(unittest.TestCase):
                  patch.object(plan, "weekly_report", return_value=False), \
                  patch.object(plan, "traffic_candidates", return_value={}), \
                  patch.object(plan, "augment", side_effect=capture_augment), \
-                 patch("locked_geosite_inputs.native", wraps=__import__("discovery_cursor_artifact").native) as native, \
+                 patch("locked_geosite_inputs.native", wraps=__import__("locked_geosite_inputs").native) as native, \
                  contextlib.redirect_stdout(output):
                 # Avoid writing a plan artifact while exercising the real native intake.
                 original = native._mock_wraps
