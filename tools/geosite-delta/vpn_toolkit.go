@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -9,13 +10,11 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"reflect"
 	"regexp"
 	"runtime"
 	"strconv"
-	"strings"
 )
 
 const (
@@ -94,22 +93,15 @@ func vpnToolkitDefaultDependencies() vpnToolkitDependencies {
 }
 
 func vpnToolkitCanonical(value any) ([]byte, error) {
-	var out bytes.Buffer
-	encoder := json.NewEncoder(&out)
-	encoder.SetEscapeHTML(false)
-	if err := encoder.Encode(value); err != nil {
-		return nil, err
-	}
-	return out.Bytes(), nil
+	return canonicalJSONRawLine(value)
 }
 
 func vpnToolkitGitRevision(path string) (string, error) {
-	command := exec.Command("git", "-C", path, "rev-parse", "HEAD")
-	output, err := command.Output()
+	out, err := runGit(context.Background(), "", nil, nil, "-C", path, "rev-parse", "HEAD")
 	if err != nil {
 		return "", fmt.Errorf("read Git revision for %s: %w", path, err)
 	}
-	return strings.TrimSpace(string(output)), nil
+	return out, nil
 }
 
 func vpnToolkitEnvironment(env map[string]string) (vpnToolkitRunContext, error) {

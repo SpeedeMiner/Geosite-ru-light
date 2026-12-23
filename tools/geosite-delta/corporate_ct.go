@@ -1,8 +1,6 @@
 package main
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -32,7 +30,7 @@ var ctStamp = regexp.MustCompile(`^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:
 var ctLines = regexp.MustCompile(`\r\n|[\n\r\v\f\x1c-\x1e\x{0085}\x{2028}\x{2029}]`)
 
 func ctNormalize(s string) string {
-	s = strings.ToLower(strings.Trim(strings.TrimSpace(s), "."))
+	s = strings.TrimLeft(normalizeHostBase(s), ".")
 	if strings.ContainsAny(s, "* /\\\t\n\r") {
 		return ""
 	}
@@ -132,8 +130,7 @@ func ctInt(v any) (int64, bool) {
 }
 
 func ctDigest(names []string) string {
-	digest := sha256.Sum256([]byte(strings.Join(names, "\n")))
-	return hex.EncodeToString(digest[:])
+	return sha256Hex([]byte(strings.Join(names, "\n")))
 }
 
 func ctIncremental(rows []any, seed string, previous map[string]any, limit int) ([]string, map[string]any, error) {

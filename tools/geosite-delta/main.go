@@ -324,551 +324,190 @@ func reportExternalCandidates(input, path, reviewPath string, categories map[str
 	fmt.Println()
 	return nil
 }
-func main() {
-	if len(os.Args) > 1 && os.Args[1] == "discover-feeds" {
-		if err := discoverFeedsCommand(os.Args[2:]); err != nil {
-			fmt.Fprintln(os.Stderr, "ERROR:", err)
-			os.Exit(1)
-		}
-		return
+type commandHandler func(args []string) error
+
+func runResearchFeed(args []string) error {
+	if len(args) != 2 {
+		return fmt.Errorf("usage: geosite-delta research-feed INPUT OUTPUT")
 	}
-	if len(os.Args) > 1 && os.Args[1] == "discover-crux" {
-		if err := discoverCruxCommand(os.Args[2:]); err != nil {
-			fmt.Fprintln(os.Stderr, "ERROR:", err)
-			os.Exit(1)
-		}
-		return
+	cats, err := decode(args[0])
+	if err != nil {
+		return err
 	}
-	if len(os.Args) > 1 && os.Args[1] == "discover-san" {
-		if err := discoverSanCommand(os.Args[2:]); err != nil {
-			fmt.Fprintln(os.Stderr, "ERROR:", err)
-			os.Exit(1)
-		}
-		return
+	ru, ok := cats["CATEGORY-RU"]
+	if !ok {
+		return fmt.Errorf("research feed missing category-ru")
 	}
-	if len(os.Args) > 1 && os.Args[1] == "discover-deps" {
-		if err := discoverDepsCommand(os.Args[2:]); err != nil {
-			fmt.Fprintln(os.Stderr, "ERROR:", err)
-			os.Exit(1)
+	seen := map[string]bool{}
+	for _, names := range []map[string]bool{ru.roots, ru.full} {
+		for name := range names {
+			if validDiscoveryDomain(name) && !compactDiscoveryTarget(name) && !excludedDiscoveryPolicy(name) {
+				seen[name] = true
+			}
 		}
-		return
 	}
-	if len(os.Args) > 1 && os.Args[1] == "discover-apk" {
-		if err := discoverApkCommand(os.Args[2:]); err != nil {
-			fmt.Fprintln(os.Stderr, "ERROR:", err)
-			os.Exit(1)
-		}
-		return
+	out := make([]string, 0, len(seen))
+	for name := range seen {
+		out = append(out, name)
 	}
-	if len(os.Args) > 1 && os.Args[1] == "discover-ip-leaks" {
-		if err := discoverIpLeaksCommand(os.Args[2:]); err != nil {
-			fmt.Fprintln(os.Stderr, "ERROR:", err)
-			os.Exit(1)
-		}
-		return
+	sort.Strings(out)
+	return os.WriteFile(args[1], []byte(strings.Join(out, "\n")+"\n"), 0644)
+}
+
+func runReleaseCheckCLI(mode string, args []string) {
+	if len(args) != 6 {
+		fmt.Fprintln(os.Stderr, "usage: geosite-delta release-check rolling.dat locked.dat candidate.dat report.md approvals.txt decisions.tsv")
+		os.Exit(2)
 	}
-	if len(os.Args) > 1 && (os.Args[1] == "import-candidates" || os.Args[1] == "passive-probe" || os.Args[1] == "score-candidates") {
-		if err := candidateIntakeCommand(os.Args[1], os.Args[2:]); err != nil {
-			fmt.Fprintln(os.Stderr, "ERROR:", err)
-			os.Exit(1)
-		}
-		return
+	check := checkRelease
+	if mode == "release-check-live" {
+		check = checkLiveRelease
 	}
-	if len(os.Args) > 1 && os.Args[1] == "endpoint-audit" {
-		if err := endpointAuditCommand(os.Args[2:]); err != nil {
-			fmt.Fprintln(os.Stderr, "ERROR:", err)
-			os.Exit(1)
-		}
-		return
+	outcome := gateOutcome(mode, check(args))
+	// Diagnostic only. The existing exit code remains the gate contract.
+	payload, err := json.Marshal(outcome)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "ERROR:", err)
+		os.Exit(1)
 	}
-	if len(os.Args) > 1 && os.Args[1] == "audit-collapse" {
-		if err := auditCollapseCommand(os.Args[2:]); err != nil {
-			fmt.Fprintln(os.Stderr, "ERROR:", err)
-			os.Exit(1)
-		}
-		return
+	fmt.Printf("SEMANTIC_GATE_RESULT %s\n", payload)
+	if outcome.ExitCode != 0 {
+		fmt.Fprintln(os.Stderr, outcome.Prefix, outcome.Reason)
+		os.Exit(outcome.ExitCode)
 	}
-	if len(os.Args) > 1 && os.Args[1] == "audit-dead" {
-		if err := auditDeadCommand(os.Args[2:]); err != nil {
-			fmt.Fprintln(os.Stderr, "ERROR:", err)
-			os.Exit(1)
+}
+
+var subcommands = map[string]commandHandler{
+	"discover-feeds":         discoverFeedsCommand,
+	"discover-crux":          discoverCruxCommand,
+	"discover-san":           discoverSanCommand,
+	"discover-deps":          discoverDepsCommand,
+	"discover-apk":           discoverApkCommand,
+	"discover-ip-leaks":      discoverIpLeaksCommand,
+	"import-candidates":      func(a []string) error { return candidateIntakeCommand("import-candidates", a) },
+	"passive-probe":          func(a []string) error { return candidateIntakeCommand("passive-probe", a) },
+	"score-candidates":       func(a []string) error { return candidateIntakeCommand("score-candidates", a) },
+	"endpoint-audit":         endpointAuditCommand,
+	"audit-collapse":         auditCollapseCommand,
+	"audit-dead":             auditDeadCommand,
+	"vpn-toolkit":            vpnToolkitCommand,
+	"journal-release":        journalReleaseCommand,
+	"state-codec":            stateCodecCommand,
+	"promotion-receipts":     promotionReceiptsCommand,
+	"official-intake":        officialIntakeCommand,
+	"discovery-artifact":     discoveryArtifactCommand,
+	"corporate-discover":     corporateDiscoverCommand,
+	"corporate-audit-report": corporateAuditReportCommand,
+	"discovery-cursor":       discoveryCursorCommand,
+	"corporate-shodan":       corporateShodanCommand,
+	"vpn-evidence":           vpnEvidenceCommand,
+	"vpn-effective-plan":     vpnEffectiveCommand,
+	"vpn-plan":               vpnPlanCommand,
+	"research-queue": func(a []string) error {
+		if len(a) != 2 {
+			return fmt.Errorf("usage: geosite-delta research-queue AUDIT OUTPUT")
 		}
-		return
+		return researchQueue(a[0], a[1])
+	},
+	"paired-benchmark":      pairedBenchmarkCommand,
+	"schedule-watchdog":     scheduleWatchdogCommand,
+	"schedule-incidents":    scheduleIncidentsCommand,
+	"cycle-metrics":         cycleMetricsCommand,
+	"pipeline-metrics":      pipelineMetricsCommand,
+	"parking-audit":         parkingAuditCLICommand,
+	"parking-followup":      parkingFollowupCommand,
+	"registration-check":    registrationCheckCLICommand,
+	"vpn-cycle-date":        vpnCycleDateCommand,
+	"vpn-partition":         vpnPartitionCommand,
+	"vpn-collect-run":       vpnCollectRunCommand,
+	"vpn-replay-incident":   vpnReplayIncidentCommand,
+	"vpn-augment-plan":      vpnAugmentPlanCommand,
+	"vpn-measure":           vpnMeasureCommand,
+	"numbered-recovery":     numberedRecoveryCommand,
+	"category-graph":        categoryGraphCommand,
+	"fingerprint":           fingerprintCommand,
+	"reviewed-tree":         reviewedTreeCommand,
+	"lock-validate":         inputLockCommand,
+	"locked-materialize":    lockedMaterializeCommand,
+	"source-fetch":          liveFetchCommand,
+	"dat-inventory":         datInventoryCommand,
+	"dat-assertions":        datAssertionsCommand,
+	"delivery":              deliveryCommand,
+	"format-verify-assets":  formatVerifyCommand,
+	"attribution":           attributionCommand,
+	"asn-discovery":         asnDiscoveryCommand,
+	"state-persist":         statePersistCLICommand,
+	"p03-state-replay":      p03StateReplayCommand,
+	"publish-weekly-review": publishWeeklyReviewCommand,
+	"auto-promotion":        autoPromotionCLICommand,
+	"maintenance-prs":       maintenancePRsCommand,
+	"maintenance-rehearse":  maintenanceRehearseCommand,
+	"research-feed":         runResearchFeed,
+	"project-release": func(a []string) error {
+		if len(a) != 6 {
+			return fmt.Errorf("usage: geosite-delta project-release rolling.dat research.dat output.dat report.md approvals.txt decisions.tsv")
+		}
+		return projectRelease(a[0], a[1], a[2], a[3], a[4], a[5])
+	},
+	"promotion-check": func(a []string) error {
+		if len(a) != 3 {
+			return fmt.Errorf("usage: geosite-delta promotion-check rolling.dat floor.dat candidate.dat")
+		}
+		return checkPromotion(a[0], a[1], a[2])
+	},
+}
+
+func dispatch(args []string) bool {
+	if len(args) == 0 {
+		return false
 	}
-	if len(os.Args) > 1 && os.Args[1] == "vpn-tunnel" {
-		if err := vpnTunnelCommand(os.Args[2:]); err != nil {
-			fmt.Fprintln(os.Stderr, "ERROR:", err)
-			os.Exit(1)
-		}
-		return
-	}
-	if len(os.Args) > 1 && os.Args[1] == "vpn-toolkit" {
-		if err := vpnToolkitCommand(os.Args[2:]); err != nil {
-			fmt.Fprintln(os.Stderr, "ERROR:", err)
-			os.Exit(1)
-		}
-		return
-	}
-	if len(os.Args) > 1 && os.Args[1] == "journal-release" {
-		if err := journalReleaseCommand(os.Args[2:]); err != nil {
-			fmt.Fprintln(os.Stderr, "ERROR:", err)
-			os.Exit(1)
-		}
-		return
-	}
-	if len(os.Args) > 1 && os.Args[1] == "state-codec" {
-		if err := stateCodecCommand(os.Args[2:]); err != nil {
-			fmt.Fprintln(os.Stderr, "ERROR:", err)
-			os.Exit(1)
-		}
-		return
-	}
-	if len(os.Args) > 1 && os.Args[1] == "promotion-receipts" {
-		if err := promotionReceiptsCommand(os.Args[2:]); err != nil {
-			fmt.Fprintln(os.Stderr, "ERROR:", err)
-			os.Exit(1)
-		}
-		return
-	}
-	if len(os.Args) > 1 && os.Args[1] == "promotion-validation" {
-		if err := promotionValidationCommand(os.Args[2:]); err != nil {
-			fmt.Fprintln(os.Stderr, "ERROR:", err)
-			os.Exit(1)
-		}
-		return
-	}
-	if len(os.Args) > 1 && os.Args[1] == "discovery-graph" {
-		if err := discoveryProducerCommand(os.Args[2:]); err != nil {
-			fmt.Fprintln(os.Stderr, "ERROR:", err)
-			os.Exit(1)
-		}
-		return
-	}
-	if len(os.Args) > 1 && os.Args[1] == "official-intake" {
-		if err := officialIntakeCommand(os.Args[2:]); err != nil {
-			fmt.Fprintln(os.Stderr, "ERROR:", err)
-			os.Exit(1)
-		}
-		return
-	}
-	if len(os.Args) > 1 && os.Args[1] == "discovery-artifact" {
-		if err := discoveryArtifactCommand(os.Args[2:]); err != nil {
-			fmt.Fprintln(os.Stderr, "ERROR:", err)
-			os.Exit(1)
-		}
-		return
-	}
-	if len(os.Args) > 1 && os.Args[1] == "corporate-core" {
-		if err := corporateCoreCommand(os.Args[2:]); err != nil {
-			fmt.Fprintln(os.Stderr, "ERROR:", err)
-			os.Exit(1)
-		}
-		return
-	}
-	if len(os.Args) > 1 && os.Args[1] == "corporate-intake" {
-		if err := corporateIntakeCommand(os.Args[2:]); err != nil {
-			fmt.Fprintln(os.Stderr, "ERROR:", err)
-			os.Exit(1)
-		}
-		return
-	}
-	if len(os.Args) > 1 && os.Args[1] == "corporate-discover" {
-		if err := corporateDiscoverCommand(os.Args[2:]); err != nil {
-			fmt.Fprintln(os.Stderr, "ERROR:", err)
-			os.Exit(1)
-		}
-		return
-	}
-	if len(os.Args) > 1 && os.Args[1] == "corporate-audit-report" {
-		if err := corporateAuditReportCommand(os.Args[2:]); err != nil {
-			fmt.Fprintln(os.Stderr, "ERROR:", err)
-			os.Exit(1)
-		}
-		return
-	}
-	if len(os.Args) > 1 && os.Args[1] == "discovery-cursor" {
-		if err := discoveryCursorCommand(os.Args[2:]); err != nil {
-			fmt.Fprintln(os.Stderr, "ERROR:", err)
-			os.Exit(1)
-		}
-		return
-	}
-	if len(os.Args) > 1 && os.Args[1] == "corporate-source" {
-		if err := corporateSourceCommand(os.Args[2:]); err != nil {
-			fmt.Fprintln(os.Stderr, "ERROR:", err)
-			os.Exit(1)
-		}
-		return
-	}
-	if len(os.Args) > 1 && os.Args[1] == "corporate-ct" {
-		if err := corporateCTCommand(os.Args[2:]); err != nil {
-			fmt.Fprintln(os.Stderr, "ERROR:", err)
-			os.Exit(1)
-		}
-		return
-	}
-	if len(os.Args) > 1 && os.Args[1] == "corporate-shodan" {
-		if err := corporateShodanCommand(os.Args[2:]); err != nil {
-			fmt.Fprintln(os.Stderr, "ERROR:", err)
-			os.Exit(1)
-		}
-		return
-	}
-	if len(os.Args) > 1 && os.Args[1] == "vpn-evidence" {
-		if err := vpnEvidenceCommand(os.Args[2:]); err != nil {
-			fmt.Fprintln(os.Stderr, "ERROR:", err)
-			os.Exit(1)
-		}
-		return
-	}
-	if len(os.Args) > 1 && os.Args[1] == "vpn-effective-plan" {
-		if err := vpnEffectiveCommand(os.Args[2:]); err != nil {
-			fmt.Fprintln(os.Stderr, "ERROR:", err)
-			os.Exit(1)
-		}
-		return
-	}
-	if len(os.Args) > 1 && os.Args[1] == "vpn-plan" {
-		if err := vpnPlanCommand(os.Args[2:]); err != nil {
-			fmt.Fprintln(os.Stderr, "ERROR:", err)
-			os.Exit(1)
-		}
-		return
-	}
-	if len(os.Args) > 1 && os.Args[1] == "research-queue" {
-		if len(os.Args) != 4 {
-			fmt.Fprintln(os.Stderr, "usage: geosite-delta research-queue AUDIT OUTPUT")
-			os.Exit(1)
-		}
-		if err := researchQueue(os.Args[2], os.Args[3]); err != nil {
-			fmt.Fprintln(os.Stderr, "ERROR:", err)
-			os.Exit(1)
-		}
-		return
-	}
-	if len(os.Args) > 1 && os.Args[1] == "paired-benchmark" {
-		if err := pairedBenchmarkCommand(os.Args[2:]); err != nil {
-			fmt.Fprintln(os.Stderr, "ERROR:", err)
-			os.Exit(1)
-		}
-		return
-	}
-	if len(os.Args) > 1 && os.Args[1] == "schedule-watchdog" {
-		if err := scheduleWatchdogCommand(os.Args[2:]); err != nil {
-			fmt.Fprintln(os.Stderr, "ERROR:", err)
-			os.Exit(1)
-		}
-		return
-	}
-	if len(os.Args) > 1 && os.Args[1] == "schedule-incidents" {
-		if err := scheduleIncidentsCommand(os.Args[2:]); err != nil {
-			fmt.Fprintln(os.Stderr, "ERROR:", err)
-			os.Exit(1)
-		}
-		return
-	}
-	if len(os.Args) > 1 && os.Args[1] == "cycle-metrics" {
-		if err := cycleMetricsCommand(os.Args[2:]); err != nil {
-			fmt.Fprintln(os.Stderr, "ERROR:", err)
-			os.Exit(1)
-		}
-		return
-	}
-	if len(os.Args) > 1 && os.Args[1] == "pipeline-metrics" {
-		if err := pipelineMetricsCommand(os.Args[2:]); err != nil {
-			fmt.Fprintln(os.Stderr, "ERROR:", err)
-			os.Exit(1)
-		}
-		return
-	}
-	if len(os.Args) > 1 && os.Args[1] == "parking-audit" {
-		if err := parkingAuditCLICommand(os.Args[2:]); err != nil {
-			fmt.Fprintln(os.Stderr, "ERROR:", err)
-			os.Exit(1)
-		}
-		return
-	}
-	if len(os.Args) > 1 && os.Args[1] == "parking-followup" {
-		if err := parkingFollowupCommand(os.Args[2:]); err != nil {
-			fmt.Fprintln(os.Stderr, "ERROR:", err)
-			os.Exit(1)
-		}
-		return
-	}
-	if len(os.Args) > 1 && os.Args[1] == "registration-check" {
-		if err := registrationCheckCLICommand(os.Args[2:]); err != nil {
-			fmt.Fprintln(os.Stderr, "ERROR:", err)
-			os.Exit(1)
-		}
-		return
-	}
-	if len(os.Args) > 1 && os.Args[1] == "vpn-cycle-date" {
-		if err := vpnCycleDateCommand(os.Args[2:]); err != nil {
-			fmt.Fprintln(os.Stderr, "ERROR:", err)
-			os.Exit(1)
-		}
-		return
-	}
-	if len(os.Args) > 1 && os.Args[1] == "vpn-partition" {
-		if err := vpnPartitionCommand(os.Args[2:]); err != nil {
-			fmt.Fprintln(os.Stderr, "ERROR:", err)
-			os.Exit(1)
-		}
-		return
-	}
-	if len(os.Args) > 1 && os.Args[1] == "vpn-collect-run" {
-		if err := vpnCollectRunCommand(os.Args[2:]); err != nil {
-			fmt.Fprintln(os.Stderr, "ERROR:", err)
-			os.Exit(1)
-		}
-		return
-	}
-	if len(os.Args) > 1 && os.Args[1] == "vpn-replay-incident" {
-		if err := vpnReplayIncidentCommand(os.Args[2:]); err != nil {
-			fmt.Fprintln(os.Stderr, "ERROR:", err)
-			os.Exit(1)
-		}
-		return
-	}
-	if len(os.Args) > 1 && os.Args[1] == "vpn-augment-plan" {
-		if err := vpnAugmentPlanCommand(os.Args[2:]); err != nil {
-			fmt.Fprintln(os.Stderr, "ERROR:", err)
-			os.Exit(1)
-		}
-		return
-	}
-	if len(os.Args) > 1 && os.Args[1] == "vpn-measure" {
-		if err := vpnMeasureCommand(os.Args[2:]); err != nil {
-			fmt.Fprintln(os.Stderr, "ERROR:", err)
-			os.Exit(1)
-		}
-		return
-	}
-	if len(os.Args) > 1 && os.Args[1] == "numbered-recovery" {
-		if err := numberedRecoveryCommand(os.Args[2:]); err != nil {
-			fmt.Fprintln(os.Stderr, "ERROR:", err)
-			os.Exit(1)
-		}
-		return
-	}
-	if len(os.Args) > 1 && os.Args[1] == "category-graph" {
-		if err := categoryGraphCommand(os.Args[2:]); err != nil {
-			fmt.Fprintln(os.Stderr, "ERROR:", err)
-			os.Exit(1)
-		}
-		return
-	}
-	if len(os.Args) > 1 && os.Args[1] == "fingerprint" {
-		if err := fingerprintCommand(os.Args[2:]); err != nil {
-			fmt.Fprintln(os.Stderr, "ERROR:", err)
-			os.Exit(1)
-		}
-		return
-	}
-	if len(os.Args) > 1 && os.Args[1] == "reviewed-tree" {
-		if err := reviewedTreeCommand(os.Args[2:]); err != nil {
-			fmt.Fprintln(os.Stderr, "ERROR:", err)
-			os.Exit(1)
-		}
-		return
-	}
-	if len(os.Args) > 1 && os.Args[1] == "lock-validate" {
-		if err := inputLockCommand(os.Args[2:]); err != nil {
-			fmt.Fprintln(os.Stderr, "ERROR:", err)
-			os.Exit(1)
-		}
-		return
-	}
-	if len(os.Args) > 1 && os.Args[1] == "locked-materialize" {
-		if err := lockedMaterializeCommand(os.Args[2:]); err != nil {
-			fmt.Fprintln(os.Stderr, "ERROR:", err)
-			os.Exit(1)
-		}
-		return
-	}
-	if len(os.Args) > 1 && os.Args[1] == "source-fetch" {
-		if err := liveFetchCommand(os.Args[2:]); err != nil {
-			fmt.Fprintln(os.Stderr, "ERROR:", err)
-			os.Exit(1)
-		}
-		return
-	}
-	if len(os.Args) > 1 && os.Args[1] == "srs-build" {
-		if err := srsCommand(os.Args[2:]); err != nil {
+	cmd, rest := args[0], args[1:]
+	switch cmd {
+	case "srs-build":
+		if err := srsCommand(rest); err != nil {
 			fmt.Fprintln(os.Stderr, "GeoSite SRS:", err)
 			os.Exit(1)
 		}
-		return
-	}
-	if len(os.Args) > 1 && os.Args[1] == "mrs-build" {
-		if err := mrsCommand(os.Args[2:]); err != nil {
+		return true
+	case "mrs-build":
+		if err := mrsCommand(rest); err != nil {
 			fmt.Fprintln(os.Stderr, "GeoSite MRS:", err)
 			os.Exit(1)
 		}
-		return
-	}
-	if len(os.Args) > 1 && os.Args[1] == "dat-inventory" {
-		if err := datInventoryCommand(os.Args[2:]); err != nil {
-			fmt.Fprintln(os.Stderr, "ERROR:", err)
-			os.Exit(1)
-		}
-		return
-	}
-	if len(os.Args) > 1 && os.Args[1] == "dat-assertions" {
-		if err := datAssertionsCommand(os.Args[2:]); err != nil {
-			fmt.Fprintln(os.Stderr, "ERROR:", err)
-			os.Exit(1)
-		}
-		return
-	}
-	if len(os.Args) > 1 && os.Args[1] == "delivery" {
-		if err := deliveryCommand(os.Args[2:]); err != nil {
-			fmt.Fprintln(os.Stderr, "ERROR:", err)
-			os.Exit(1)
-		}
-		return
-	}
-	if len(os.Args) > 1 && os.Args[1] == "format-verify-assets" {
-		if err := formatVerifyCommand(os.Args[2:]); err != nil {
-			fmt.Fprintln(os.Stderr, "ERROR:", err)
-			os.Exit(1)
-		}
-		return
-	}
-	if len(os.Args) > 1 && os.Args[1] == "attribution" {
-		if err := attributionCommand(os.Args[2:]); err != nil {
-			fmt.Fprintln(os.Stderr, "ERROR:", err)
-			os.Exit(1)
-		}
-		return
-	}
-	if len(os.Args) > 1 && os.Args[1] == "asn-discovery" {
-		if err := asnDiscoveryCommand(os.Args[2:]); err != nil {
-			fmt.Fprintln(os.Stderr, "ERROR:", err)
-			os.Exit(1)
-		}
-		return
-	}
-	if len(os.Args) == 8 && os.Args[1] == "project-release" {
-		if err := projectRelease(os.Args[2], os.Args[3], os.Args[4], os.Args[5], os.Args[6], os.Args[7]); err != nil {
-			fmt.Fprintln(os.Stderr, "ERROR:", err)
-			os.Exit(1)
-		}
-		return
-	}
-	if len(os.Args) == 4 && os.Args[1] == "research-feed" {
-		cats, err := decode(os.Args[2])
-		if err != nil {
-			panic(err)
-		}
-		ru, ok := cats["CATEGORY-RU"]
-		if !ok {
-			panic("research feed missing category-ru")
-		}
-		seen := map[string]bool{}
-		for _, names := range []map[string]bool{ru.roots, ru.full} {
-			for name := range names {
-				if validDiscoveryDomain(name) && !compactDiscoveryTarget(name) && !excludedDiscoveryPolicy(name) {
-					seen[name] = true
-				}
-			}
-		}
-		out := make([]string, 0, len(seen))
-		for name := range seen {
-			out = append(out, name)
-		}
-		sort.Strings(out)
-		if err := os.WriteFile(os.Args[3], []byte(strings.Join(out, "\n")+"\n"), 0644); err != nil {
-			panic(err)
-		}
-		return
-	}
-	if len(os.Args) > 1 && os.Args[1] == "state-persist" {
-		if err := statePersistCLICommand(os.Args[2:]); err != nil {
-			fmt.Fprintln(os.Stderr, "ERROR:", err)
-			os.Exit(1)
-		}
-		return
-	}
-	if len(os.Args) > 1 && os.Args[1] == "p03-state-replay" {
-		if err := p03StateReplayCommand(os.Args[2:]); err != nil {
-			fmt.Fprintln(os.Stderr, "ERROR:", err)
-			os.Exit(1)
-		}
-		return
-	}
-	if len(os.Args) > 1 && os.Args[1] == "publish-weekly-review" {
-		if err := publishWeeklyReviewCommand(os.Args[2:]); err != nil {
-			fmt.Fprintln(os.Stderr, "ERROR:", err)
-			os.Exit(1)
-		}
-		return
-	}
-	if len(os.Args) > 1 && os.Args[1] == "auto-promotion" {
-		if err := autoPromotionCLICommand(os.Args[2:]); err != nil {
-			fmt.Fprintln(os.Stderr, "ERROR:", err)
-			os.Exit(1)
-		}
-		return
-	}
-	if len(os.Args) > 1 && os.Args[1] == "maintenance-prs" {
-		if err := maintenancePRsCommand(os.Args[2:]); err != nil {
-			fmt.Fprintln(os.Stderr, "ERROR:", err)
-			os.Exit(1)
-		}
-		return
-	}
-	if len(os.Args) > 1 && os.Args[1] == "maintenance-rehearse" {
-		if err := maintenanceRehearseCommand(os.Args[2:]); err != nil {
-			fmt.Fprintln(os.Stderr, "ERROR:", err)
-			os.Exit(1)
-		}
-		return
-	}
-	if len(os.Args) == 5 && os.Args[1] == "promotion-check" {
-		if err := checkPromotion(os.Args[2], os.Args[3], os.Args[4]); err != nil {
-			fmt.Fprintln(os.Stderr, "ERROR:", err)
-			os.Exit(1)
-		}
-		return
-	}
-	if len(os.Args) > 1 && (os.Args[1] == "release-check" || os.Args[1] == "release-check-live") {
-		if len(os.Args) != 8 {
-			fmt.Fprintln(os.Stderr, "usage: geosite-delta release-check rolling.dat locked.dat candidate.dat report.md approvals.txt decisions.tsv")
-			os.Exit(2)
-		}
-		check := checkRelease
-		if os.Args[1] == "release-check-live" {
-			check = checkLiveRelease
-		}
-		outcome := gateOutcome(os.Args[1], check(os.Args[2:]))
-		// Diagnostic only. The existing exit code remains the gate contract.
-		payload, err := json.Marshal(outcome)
-		if err != nil {
-			fmt.Fprintln(os.Stderr, "ERROR:", err)
-			os.Exit(1)
-		}
-		fmt.Printf("SEMANTIC_GATE_RESULT %s\n", payload)
-		if outcome.ExitCode != 0 {
-			fmt.Fprintln(os.Stderr, outcome.Prefix, outcome.Reason)
-			os.Exit(outcome.ExitCode)
-		}
-		return
-	}
-	if len(os.Args) > 1 && os.Args[1] == "discovery-review" {
-		if len(os.Args) != 6 && len(os.Args) != 7 {
+		return true
+	case "release-check", "release-check-live":
+		runReleaseCheckCLI(cmd, rest)
+		return true
+	case "discovery-review":
+		if len(rest) != 4 && len(rest) != 5 {
 			fmt.Fprintln(os.Stderr, "usage: geosite-delta discovery-review evidence.tsv candidate.dat decisions.tsv report.md [queue.tsv]")
 			os.Exit(2)
 		}
-		if err := discoveryReport(os.Args[2], os.Args[3], os.Args[4], os.Args[5], os.Args[6:]...); err != nil {
+		if err := discoveryReport(rest[0], rest[1], rest[2], rest[3], rest[4:]...); err != nil {
 			panic(err)
 		}
-		return
+		return true
+	case "discovery-inventory":
+		if len(rest) == 4 {
+			if err := pendingDiscoveryInventory(rest[0], rest[1], rest[2], rest[3]); err != nil {
+				panic(err)
+			}
+			return true
+		}
+		return false
 	}
-	if len(os.Args) == 6 && os.Args[1] == "discovery-inventory" {
-		if err := pendingDiscoveryInventory(os.Args[2], os.Args[3], os.Args[4], os.Args[5]); err != nil {
-			panic(err)
+	if handler, ok := subcommands[cmd]; ok {
+		if err := handler(rest); err != nil {
+			fmt.Fprintln(os.Stderr, "ERROR:", err)
+			os.Exit(1)
 		}
+		return true
+	}
+	return false
+}
+
+func main() {
+	if dispatch(os.Args[1:]) {
 		return
 	}
 	if len(os.Args) != 4 && len(os.Args) != 5 && len(os.Args) != 8 {

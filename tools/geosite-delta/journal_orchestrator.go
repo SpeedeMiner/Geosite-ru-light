@@ -3,8 +3,6 @@ package main
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -13,7 +11,6 @@ import (
 	"maps"
 	"net/netip"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"reflect"
 	"regexp"
@@ -89,12 +86,11 @@ func journalParseJSON(raw []byte) (map[string]any, error) {
 }
 
 func journalSHA256(raw []byte) string {
-	sum := sha256.Sum256(raw)
-	return hex.EncodeToString(sum[:])
+	return sha256Hex(raw)
 }
 
 func journalCanonicalBytes(v any) ([]byte, error) {
-	return stateCodecCanonical(v)
+	return canonicalJSONLine(v)
 }
 
 func journalRecordID(record map[string]any) (string, error) {
@@ -194,12 +190,9 @@ func newDefaultJournalOrchestrator() (*journalOrchestrator, error) {
 }
 
 func defaultGHAPI(endpoint string) (map[string]any, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, "gh", "api", endpoint)
-	raw, err := cmd.Output()
+	raw, err := runGHAPI(context.Background(), endpoint)
 	if err != nil {
-		return nil, fmt.Errorf("gh api %s failed: %w", endpoint, err)
+		return nil, err
 	}
 	return journalParseJSON(raw)
 }

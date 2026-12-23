@@ -109,11 +109,7 @@ func loadExcludedNames(root string) (map[string]bool, error) {
 }
 
 func autoPromoDigest(v any) string {
-	raw, err := fingerprintJSON(v)
-	if err != nil {
-		return ""
-	}
-	return fingerprintSHA(raw)
+	return sha256CanonicalJSON(v)
 }
 
 func autoPromoMatches(host string, r rules) bool {

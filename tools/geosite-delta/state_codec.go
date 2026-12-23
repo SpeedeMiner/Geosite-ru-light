@@ -21,11 +21,7 @@ const (
 // rounding in receipt digests. Reject noncanonical input rather than silently
 // accepting duplicate keys, invalid Unicode or an altered logical digest.
 func stateCodecCanonical(value any) ([]byte, error) {
-	raw, err := fingerprintJSON(value)
-	if err != nil {
-		return nil, err
-	}
-	return append(raw, '\n'), nil
+	return canonicalJSONLine(value)
 }
 
 func stateCodecParse(raw []byte) (map[string]any, error) {

@@ -2,9 +2,7 @@ package main
 
 import (
 	"context"
-	"crypto/sha256"
 	"encoding/csv"
-	"encoding/hex"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -35,7 +33,7 @@ var corpSignalWeights = map[string]int{
 }
 
 func corpNormalizeDomain(raw string) string {
-	name := strings.ToLower(strings.Trim(strings.TrimSpace(raw), "."))
+	name := strings.TrimLeft(normalizeHostBase(raw), ".")
 	if name == "" || strings.ContainsAny(name, "* /\\\t\n\r") {
 		return ""
 	}
@@ -82,12 +80,7 @@ func corpLoadSeeds(path string) ([][2]string, error) {
 }
 
 func corpFileSHA256(path string) (string, error) {
-	b, err := os.ReadFile(path)
-	if err != nil {
-		return "", err
-	}
-	sum := sha256.Sum256(b)
-	return hex.EncodeToString(sum[:]), nil
+	return sha256File(path)
 }
 
 func corpLoadDenylist(path string) ([]string, error) {
