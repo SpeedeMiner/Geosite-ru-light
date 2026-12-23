@@ -153,6 +153,9 @@ func asnHost(raw string) string {
 }
 
 func discoverASNs(ctx context.Context, input asnInput, policy map[string][2]string, prefixes []asnPrefix, dns asnDNS, eligible func(string) bool) asnResult {
+	if dns == nil {
+		dns = &net.Resolver{PreferGo: true, StrictErrors: true}
+	}
 	r := asnResult{Observed: map[string][]string{}, Unobserved: []string{}, NoUniqueCorePrefix: []string{}, Sampled: []string{}, Candidates: []asnObservation{}, Cursor: input.Cursor}
 	// Classify the real DNS observations, including shared/multi-origin matches.
 	for host, ips := range input.Observed {

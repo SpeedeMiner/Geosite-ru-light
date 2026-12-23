@@ -237,6 +237,9 @@ func runShodanDiscovery(
 	dns asnDNS,
 	eligible func(string) bool,
 ) (shodanScheduleResult, error) {
+	if dns == nil {
+		dns = &net.Resolver{PreferGo: true, StrictErrors: true}
+	}
 	result := shodanScheduleResult{
 		Candidates: []shodanObservation{},
 		Warnings:   []shodanWarning{},
