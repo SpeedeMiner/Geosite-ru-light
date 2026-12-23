@@ -10,7 +10,7 @@ from pathlib import Path
 import re
 import subprocess
 
-from build_geosite_srs import fields, parse_dat
+from locked_geosite_inputs import fields, parse_dat
 from weekly_vpn_plan import COMPACT_ROOTS, valid_host
 
 EXAMPLES = """xn-----6kc7adj0c9esa.com

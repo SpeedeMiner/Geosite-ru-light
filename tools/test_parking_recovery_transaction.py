@@ -15,7 +15,7 @@ from parking_recovery_transaction import materialize,validate_operation,applied_
 from parking_recovery import shadow_plan,due_hosts
 from apply_auto_promotion import apply_files,mark_applied,mutation_paths,state_commit,digest,reconcile_receipts
 from retired_domains import read,PATH
-from routing_assertions import CATEGORIES
+from locked_geosite_inputs import CATEGORIES
 import promotion_transaction_journal as journal
 
 class RecoveryTransactionTest(unittest.TestCase):

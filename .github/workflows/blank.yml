@@ -277,9 +277,9 @@ jobs:
         continue-on-error: true
         with:
           path: .geosite-source-cache
-          key: geosite-tier2-v1-${{ hashFiles('tools/fetch_geosite_sources.py', 'tools/geosite-delta/source_fetch*.go', 'tools/geosite-delta/source_inventory.go') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: geosite-tier2-v1-${{ hashFiles('tools/geosite-delta/source_fetch*.go', 'tools/geosite-delta/source_inventory.go') }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
-            geosite-tier2-v1-${{ hashFiles('tools/fetch_geosite_sources.py', 'tools/geosite-delta/source_fetch*.go', 'tools/geosite-delta/source_inventory.go') }}-
+            geosite-tier2-v1-${{ hashFiles('tools/geosite-delta/source_fetch*.go', 'tools/geosite-delta/source_inventory.go') }}-
             geosite-tier2-v1-
       - name: Materialize reviewed GeoSite inputs
         if: ${{ !(github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && github.ref == 'refs/heads/main')) }}
@@ -397,7 +397,7 @@ jobs:
           set -euo pipefail
           git rev-parse --verify HEAD^2 >/dev/null
           if [[ "$FORCE_GRAPH_COMPARE" != true ]]; then
-            if git diff --quiet HEAD^1 HEAD -- tools/build_ru_category_manifest.py tools/v2fly_category_graph.py tools/geosite-delta/category_graph.go; then
+            if git diff --quiet HEAD^1 HEAD -- tools/geosite-delta/category_graph.go; then
               echo "No source graph changes; comparison not needed."
               exit 0
             else
@@ -422,9 +422,8 @@ jobs:
           import time
           root=Path.cwd()
           tmp=Path(sys.argv[1])
-          scripts={"legacy":tmp/"original.py","shared":root/"tools/build_ru_category_manifest.py"}
           names=("categories.txt","hydra.txt","v2fly-corporate-extra-domains.txt")
-          timings={key:[] for key in scripts}
+          timings={"legacy":[],"shared":[]}
           baseline=None
           for i in range(3):
               for key in (("legacy","shared") if i%2==0 else ("shared","legacy")):
@@ -434,7 +433,10 @@ jobs:
                   env=dict(os.environ,CATEGORY_FILE="categories.txt",HYDRA_APPEND_FILE="hydra.txt",
                            GEOSITE_CATEGORY_DELTA="/tmp/geosite-delta")
                   start=time.perf_counter()
-                  subprocess.run([sys.executable,str(scripts[key])],cwd=work,env=env,check=True)
+                  if key == "legacy":
+                      subprocess.run([sys.executable,str(tmp/"original.py")],cwd=work,env=env,check=True)
+                  else:
+                      subprocess.run(["/tmp/geosite-delta","category-graph","generate","domain-list-community/data","categories.txt","hydra.txt"],cwd=work,env=env,check=True)
                   timings[key].append(time.perf_counter()-start)
                   result=[(work/name).read_bytes() for name in names]
                   if baseline is None:
@@ -492,10 +494,9 @@ jobs:
           if git diff --quiet HEAD^1 HEAD -- \
             .github/workflows/blank.yml go.mod go.sum internal/ data/ local/ \
             tools/ru-geosite-filter/ tools/build_geosite_dat.sh \
-            tools/build_ru_category_manifest.py tools/geosite-delta/category_graph.go tools/fetch_geosite_sources.py tools/geosite-delta/source_fetch*.go tools/geosite-delta/source_inventory.go \
-            tools/locked_geosite_inputs.py tools/geosite-delta/locked_materialize*.go tools/geosite-delta/input_lock*.go tools/geosite-delta/fingerprint*.go \
-            tools/stage_geosite_rollback.py tools/verify_numbered_geosite_recovery.py tools/geosite-delta/numbered_recovery*.go \
-            tools/test_verify_numbered_geosite_recovery.py tools/test_geosite_recovery.py; then
+            tools/geosite-delta/category_graph.go tools/geosite-delta/source_fetch*.go tools/geosite-delta/source_inventory.go \
+            tools/geosite-delta/locked_materialize*.go tools/geosite-delta/input_lock*.go tools/geosite-delta/fingerprint*.go \
+            tools/geosite-delta/numbered_recovery*.go; then
             echo "No recovery-relevant changes; offline replay not needed."
           else
             result=$?
@@ -828,7 +829,7 @@ jobs:
         run: |
           set -euo pipefail
           args=()
-          if git diff --quiet HEAD^1 HEAD -- tools/audit_source_attribution.py tools/audit_live_source_attribution.sh 'tools/geosite-delta/attribution_*.go'; then
+          if git diff --quiet HEAD^1 HEAD -- tools/audit_live_source_attribution.sh 'tools/geosite-delta/attribution_*.go'; then
             if [[ "$COMPARE_ATTRIBUTION" == true ]]; then args+=(--compare-sequential); fi
           else
             rc=$?
@@ -846,7 +847,7 @@ jobs:
         run: |
           set -euo pipefail
           args=()
-          if git diff --quiet HEAD^1 HEAD -- tools/audit_source_attribution.py tools/audit_live_source_attribution.sh 'tools/geosite-delta/attribution_*.go'; then
+          if git diff --quiet HEAD^1 HEAD -- tools/audit_live_source_attribution.sh 'tools/geosite-delta/attribution_*.go'; then
             if [[ "$COMPARE_ATTRIBUTION" == true ]]; then args+=(--compare-sequential); fi
           else
             rc=$?
@@ -971,7 +972,7 @@ jobs:
         continue-on-error: true
         with:
           path: .geosite-source-cache
-          key: geosite-tier2-v1-${{ hashFiles('tools/fetch_geosite_sources.py', 'tools/geosite-delta/source_fetch*.go', 'tools/geosite-delta/source_inventory.go') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: geosite-tier2-v1-${{ hashFiles('tools/geosite-delta/source_fetch*.go', 'tools/geosite-delta/source_inventory.go') }}-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Seal approved release bundle
         id: release_bundle

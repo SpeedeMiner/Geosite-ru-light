@@ -10,7 +10,7 @@ class ParkingAuditTest(unittest.TestCase):
         from tempfile import TemporaryDirectory
         from audit_domain_parking import inventory, main
         from locked_geosite_inputs import locked_cli
-        from test_build_geosite_srs import site, legacy_parse_dat
+        from geosite_test_support import site, legacy_parse_dat
 
         decoder = locked_cli()[1]
         # Nonalphabetic wire order, mixed match types, shared hosts, IDN and compact roots.

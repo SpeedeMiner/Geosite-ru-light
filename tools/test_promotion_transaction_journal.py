@@ -12,7 +12,7 @@ from unittest.mock import patch
 
 import promotion_transaction_journal as journal
 from apply_auto_promotion import state_commit, apply_files, digest as state_digest, LOCAL, APPROVED
-from routing_assertions import CATEGORIES
+from locked_geosite_inputs import CATEGORIES
 
 
 class JournalFixture:
@@ -127,7 +127,7 @@ class JournalFixture:
                     RECOVERY_TRANSACTION_ID="")
 
     def recovery_fixture(self):
-        from verify_geosite_distribution import CDN, manifest
+        from locked_geosite_inputs import CDN, manifest
         candidate = manifest(self.bundle / journal.SEAL, self.record["bundle_sha256"])
         old = dict(candidate)
         old_dat = b"old rolling DAT"

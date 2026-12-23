@@ -50,8 +50,8 @@ def maintenance_exclusions():
 
 def main():
     from augment_weekly_vpn_plan import read_reviews
-    from build_geosite_srs import parse_dat
-    from routing_assertions import CATEGORIES
+    from locked_geosite_inputs import parse_dat
+    from locked_geosite_inputs import CATEGORIES
     from weekly_vpn_plan import reviewed_weekly_holds
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("rolling",type=Path)
