@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"io"
 	"maps"
 	"os"
 	"sort"
@@ -79,6 +80,13 @@ func changedProtectedCategories(old, now map[string]rules) []string {
 }
 
 func writeSemanticDelta(path string, old, now map[string]rules) (addedRU, lostRU, changed []string, err error) {
+	return writeSemanticDeltaTo(path, old, now, os.Stdout)
+}
+
+func writeSemanticDeltaTo(path string, old, now map[string]rules, out io.Writer) (addedRU, lostRU, changed []string, err error) {
+	if out == nil {
+		out = io.Discard
+	}
 	var b, details strings.Builder
 	fmt.Fprint(&b, "# Semantic comparison: release DAT vs candidate\n\n")
 	fmt.Fprint(&b, "Rules are compared by effective suffix/full-domain coverage. The gate also protects exact typed rule sets outside RU.\n\n")
@@ -99,7 +107,7 @@ func writeSemanticDelta(path string, old, now map[string]rules) (addedRU, lostRU
 		a, z := old[c], now[c]
 		add, lost := differences(z, a), differences(a, z)
 		before, after := len(a.roots)+len(a.full)+len(a.opaque), len(z.roots)+len(z.full)+len(z.opaque)
-		fmt.Printf("DELTA %s: release=%d candidate=%d newly_covered=%d lost=%d\n", c, before, after, len(add), len(lost))
+		fmt.Fprintf(out, "DELTA %s: release=%d candidate=%d newly_covered=%d lost=%d\n", c, before, after, len(add), len(lost))
 		fmt.Fprintf(&b, "| %s | %d | %d | %d | %d |\n", c, before, after, len(add), len(lost))
 		if c == "RU" {
 			addedRU, lostRU = add, lost

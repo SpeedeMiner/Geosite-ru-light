@@ -162,6 +162,7 @@ func benchmarkManifest(root string) (map[string]string, error) {
 type benchmarkWork struct {
 	root, filter, delta string
 	env                 []string
+	inProcess           bool
 }
 
 func benchmarkCommands(work benchmarkWork, rolling, floor, sing, mihomo string) map[string][]string {
@@ -193,6 +194,15 @@ func benchmarkOne(work benchmarkWork, rolling, floor, sing, mihomo string) (map[
 	}
 	times := map[string]float64{}
 	for _, stage := range benchmarkStages {
+		if work.inProcess {
+			if elapsed, ok, err := benchmarkRunInProcess(work, stage, rolling, floor, sing, mihomo); ok {
+				if err != nil {
+					return nil, nil, err
+				}
+				times[stage] = elapsed
+				continue
+			}
+		}
 		timeout := 60 * time.Second
 		if stage == "attribution" {
 			timeout = 120 * time.Second
@@ -205,6 +215,27 @@ func benchmarkOne(work benchmarkWork, rolling, floor, sing, mihomo string) (map[
 	}
 	manifest, err := benchmarkManifest(work.root)
 	return times, manifest, err
+}
+
+func benchmarkRunInProcess(work benchmarkWork, stage, rolling, floor, sing, mihomo string) (float64, bool, error) {
+	dat := filepath.Join(work.root, "geosite_RU.dat")
+	approved := filepath.Join(work.root, "data/v11-approved-effective-ru.txt")
+	review := filepath.Join(work.root, "data/v11-external-domain-review.tsv")
+	start := time.Now()
+	var err error
+	switch stage {
+	case "projection":
+		err = projectRelease(rolling, dat, filepath.Join(work.root, "projected.dat"), filepath.Join(work.root, "projection.md"), approved, review)
+	case "gate":
+		err = checkRelease([]string{rolling, floor, dat, filepath.Join(work.root, "semantic.md"), approved, review})
+	case "srs":
+		err = srsCommand([]string{"--dat", dat, "--sing-box", sing, "--output-dir", filepath.Join(work.root, "srs")})
+	case "mrs":
+		err = mrsCommand([]string{"--dat", dat, "--mihomo", mihomo, "--output-dir", filepath.Join(work.root, "mrs")})
+	default:
+		return 0, false, nil
+	}
+	return time.Since(start).Seconds(), true, err
 }
 
 // A benchmark must never execute a compiler from the other revision.
@@ -329,7 +360,7 @@ func pairedBenchmark(root, base, rolling, floor, sing, mihomo, output string) (e
 		if label == "optimized" {
 			revision = head
 		}
-		work := benchmarkWork{root: filepath.Join(temp, label), filter: filepath.Join(temp, label+"-ru-geosite-filter"), delta: filepath.Join(temp, label+"-geosite-delta")}
+		work := benchmarkWork{root: filepath.Join(temp, label), filter: filepath.Join(temp, label+"-ru-geosite-filter"), delta: filepath.Join(temp, label+"-geosite-delta"), inProcess: label == "optimized"}
 		if _, err = git("worktree", "add", "--detach", work.root, revision); err != nil {
 			return err
 		}

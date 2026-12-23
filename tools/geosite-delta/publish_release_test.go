@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -242,25 +243,38 @@ func (f *publishBoundaryFixture) assertNoRemoteCall() {
 
 func TestPublishBoundaryOriginDoesNotPurgeOrPollCDN(t *testing.T) {
 	t.Parallel()
-	b, err := os.ReadFile(filepath.Join("..", "publish_geosite_release.sh"))
+	shBytes, err := os.ReadFile(filepath.Join("..", "publish_geosite_release.sh"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	source := string(b)
+	shSource := string(shBytes)
 	for _, forbidden := range []string{"purge.jsdelivr.net", "cdn.jsdelivr.net", "promotion_transaction_journal.py"} {
-		if strings.Contains(source, forbidden) {
+		if strings.Contains(shSource, forbidden) {
 			t.Fatalf("unexpected %q in publish_geosite_release.sh", forbidden)
+		}
+	}
+	if !strings.Contains(shSource, "delivery publish") {
+		t.Fatalf("publish_geosite_release.sh must delegate to delivery publish")
+	}
+	goBytes, err := os.ReadFile("release_publish.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	goSource := string(goBytes)
+	for _, forbidden := range []string{"purge.jsdelivr.net", "cdn.jsdelivr.net", "promotion_transaction_journal.py"} {
+		if strings.Contains(goSource, forbidden) {
+			t.Fatalf("unexpected %q in release_publish.go", forbidden)
 		}
 	}
 	for _, required := range []string{
 		"raw.githubusercontent.com",
-		`gh release upload "$rolling" "${changed[@]}"`,
+		`"release", "upload", rolling`,
 		"CDN delivery: pending independent sealed verification",
-		"journal-release authorize-publication",
-		"journal-release recovery-check",
+		"authorizePublication",
+		"recoveryCheck",
 	} {
-		if !strings.Contains(source, required) {
-			t.Fatalf("missing %q in publish_geosite_release.sh", required)
+		if !strings.Contains(goSource, required) {
+			t.Fatalf("missing %q in release_publish.go", required)
 		}
 	}
 }
@@ -401,8 +415,12 @@ esac
 		t.Fatal(err)
 	}
 
-	rc, _, _ := f.run()
-	if rc == 0 {
+	hooks := publishHooks{
+		authorizePublication: func(string) error { return nil },
+		recoveryCheck:        func(string, string) (string, error) { return strings.Repeat("0", 39) + "1", nil },
+	}
+
+	if err := deliveryPublishWithHooks(f.bundle, f.repoRoot, f.env, hooks); err == nil {
 		t.Fatal("ordinary missing DAT must fail")
 	}
 	if strings.Contains(strings.Join(f.calledLines(), "\n"), "auth setup-git") {
@@ -412,9 +430,10 @@ esac
 
 	f.env["GEOSITE_RECOVERY_MODE"] = "true"
 	f.env["GEOSITE_ROLLING_ONLY"] = "true"
-	rc, _, stderr := f.run()
-	if rc != 42 {
-		t.Fatalf("expected recovery to reach auth setup-git (rc=42), got rc=%d stderr=%s", rc, stderr)
+	err := deliveryPublishWithHooks(f.bundle, f.repoRoot, f.env, hooks)
+	var ee *exec.ExitError
+	if err == nil || !errors.As(err, &ee) || ee.ExitCode() != 42 {
+		t.Fatalf("expected recovery to reach auth setup-git (rc=42), got err=%v", err)
 	}
 	if !strings.Contains(strings.Join(f.calledLines(), "\n"), "auth setup-git") {
 		t.Fatalf("expected auth setup-git in %v", f.calledLines())

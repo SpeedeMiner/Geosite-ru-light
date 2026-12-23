@@ -62,7 +62,6 @@ func vpnToolkitFixture(t *testing.T) (string, string, map[string]string, vpnTool
 		"GITHUB_RUN_ATTEMPT": "1",
 		"GITHUB_EVENT_NAME":  "schedule",
 	}
-	python := vpnToolkitPython{ABI: "cpython-313", Implementation: "cpython", Platform: "linux-x86_64", Version: []int{3, 13, 2}}
 	dependencies := vpnToolkitDependencies{
 		revision: func(path string) (string, error) {
 			for pinnedPath, revision := range vpnToolkitPins {
@@ -72,7 +71,6 @@ func vpnToolkitFixture(t *testing.T) (string, string, map[string]string, vpnTool
 			}
 			return env["GITHUB_SHA"], nil
 		},
-		python: func() (vpnToolkitPython, error) { return python, nil },
 	}
 	return root, kit, env, dependencies
 }
@@ -213,8 +211,8 @@ func TestVPNToolkitRuntimeFailuresNeverAdmitDelta(t *testing.T) {
 		{
 			name: "wrong Python ABI",
 			mutate: func(_ string, env map[string]string, dependencies vpnToolkitDependencies) (map[string]string, vpnToolkitDependencies) {
-				dependencies.python = func() (vpnToolkitPython, error) {
-					return vpnToolkitPython{ABI: "cpython-314", Implementation: "cpython", Platform: "linux-x86_64", Version: []int{3, 14, 0}}, nil
+				dependencies.python = func() (*vpnToolkitPython, error) {
+					return &vpnToolkitPython{ABI: "cpython-314", Implementation: "cpython", Platform: "linux-x86_64", Version: []int{3, 14, 0}}, nil
 				}
 				return env, dependencies
 			},
