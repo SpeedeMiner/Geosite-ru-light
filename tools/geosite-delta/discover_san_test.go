@@ -1,0 +1,412 @@
+package main
+
+import (
+	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/json"
+	"fmt"
+	"math/big"
+	"net/http"
+	"net/http/httptest"
+	"net/netip"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	router "github.com/v2fly/v2ray-core/v5/app/router/routercommon"
+	"google.golang.org/protobuf/proto"
+)
+
+func makeSelfSignedCert(t *testing.T, dnsNames []string) tls.Certificate {
+	t.Helper()
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tmpl := &x509.Certificate{
+		SerialNumber: big.NewInt(1),
+		Subject:      pkix.Name{CommonName: "test-san"},
+		NotBefore:    time.Now().Add(-time.Hour),
+		NotAfter:     time.Now().Add(time.Hour),
+		KeyUsage:     x509.KeyUsageDigitalSignature | x509.KeyUsageKeyEncipherment,
+		ExtKeyUsage:  []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+		DNSNames:     dnsNames,
+	}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return tls.Certificate{
+		Certificate: [][]byte{der},
+		PrivateKey:  key,
+	}
+}
+
+type mockSanDNS struct {
+	mu      sync.Mutex
+	records map[string][]netip.Addr
+}
+
+func (m *mockSanDNS) LookupIPs(_ context.Context, host string) ([]netip.Addr, error) {
+	m.mu.Lock()
+	ips, ok := m.records[host]
+	m.mu.Unlock()
+	if !ok {
+		return nil, fmt.Errorf("nxdomain: %s", host)
+	}
+	return append([]netip.Addr(nil), ips...), nil
+}
+
+func TestDiscoverSanLocalTLSServerAndImportCompatibility(t *testing.T) {
+	dir := t.TempDir()
+	p := func(name string) string { return filepath.Join(dir, name) }
+
+	// GeoIP RU fixture (5.255.255.0/24, 77.88.0.0/18, 2a02:6b8::/32).
+	geoipPath := p("geoip_RU.dat")
+	makeTestGeoIPDAT(t, geoipPath)
+	geoIP, err := loadGeoIPDAT(geoipPath, "RU")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// GeoSite DAT fixture with covered RU and BLOCK domains.
+	geositePath := p("geosite_RU.dat")
+	datBytes, err := proto.Marshal(&router.GeoSiteList{
+		Entry: []*router.GeoSite{
+			{
+				CountryCode: "RU",
+				Domain: []*router.Domain{
+					{Type: router.Domain_RootDomain, Value: "covered.org"},
+				},
+			},
+			{
+				CountryCode: "BLOCK",
+				Domain: []*router.Domain{
+					{Type: router.Domain_RootDomain, Value: "blocked.org"},
+				},
+			},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(geositePath, datBytes, 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	// Build in-memory self-signed certificates keyed by SNI ServerName.
+	goodCert := makeSelfSignedCert(t, []string{
+		"seed-good.com",      // self -> skipped
+		"*.sibling-wild.net", // wildcard -> stripped, from_wildcard=true
+		"partner-ru.org",     // direct -> from_wildcard=false
+		"covered.org",        // already in geosite RU -> filtered
+		"blocked.org",        // already in geosite BLOCK -> filtered
+		"regional.ru",        // 18 regional zones -> filtered
+		"bogon-only.net",     // resolves only to bogons -> dropped in DNS phase
+	})
+
+	sharedSANs := make([]string, 0, 55)
+	sharedSANs = append(sharedSANs, "seed-shared.com")
+	for i := 1; i <= 54; i++ {
+		sharedSANs = append(sharedSANs, fmt.Sprintf("tenant-%d.example-cdn.net", i))
+	}
+	sharedCert := makeSelfSignedCert(t, sharedSANs)
+
+	foreignCert := makeSelfSignedCert(t, []string{
+		"seed-foreign.com",
+		"nonru-peer.com",
+	})
+
+	certsBySNI := map[string]*tls.Certificate{
+		"seed-good.com":    &goodCert,
+		"seed-shared.com":  &sharedCert,
+		"seed-foreign.com": &foreignCert,
+	}
+
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+	srv.TLS = &tls.Config{
+		GetCertificate: func(hello *tls.ClientHelloInfo) (*tls.Certificate, error) {
+			if c, ok := certsBySNI[hello.ServerName]; ok {
+				return c, nil
+			}
+			return nil, fmt.Errorf("unknown SNI %q", hello.ServerName)
+		},
+	}
+	srv.StartTLS()
+	defer srv.Close()
+
+	// Seed file in local/ru.txt format (with comments, prefixes, subdomains).
+	seedsPath := p("seeds.txt")
+	seedsContent := strings.Join([]string{
+		"# comment line",
+		"domain:www.seed-good.com",
+		"DOMAIN-SUFFIX,seed-shared.com",
+		"seed-foreign.com",
+		"full:api.seed-good.com", // collapses to seed-good.com
+	}, "\n") + "\n"
+	if err := os.WriteFile(seedsPath, []byte(seedsContent), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	fetcher := &netSanTLSFetcher{
+		dialTimeout: 2 * time.Second,
+		dialHostPort: func(_ string) string {
+			return srv.Listener.Addr().String()
+		},
+	}
+	dns := &mockSanDNS{
+		records: map[string][]netip.Addr{
+			"partner-ru.org":   {netip.MustParseAddr("5.255.255.10")},                                       // 1.00 RU
+			"sibling-wild.net": {netip.MustParseAddr("77.88.55.1"), netip.MustParseAddr("8.8.8.8")},          // 0.50 RU
+			"nonru-peer.com":   {netip.MustParseAddr("8.8.4.4")},                                            // 0.00 RU
+			"bogon-only.net":   {netip.MustParseAddr("127.0.0.1"), netip.MustParseAddr("10.0.0.1")},         // bogons only
+		},
+	}
+
+	outJSONL := p("03_san.jsonl")
+	reportMD := p("03_san.md")
+	summary, err := runDiscoverSan(context.Background(), fetcher, dns, geoIP, discoverSanOptions{
+		SeedsPath:      seedsPath,
+		GeoIPPath:      geoipPath,
+		CurrentGeosite: geositePath,
+		MaxSANPerCert:  50,
+		MaxSeeds:       100,
+		SeedOffset:     0,
+		Concurrency:    4,
+		Timeout:        2 * time.Second,
+		BudgetSeconds:  30,
+		TopN:           50,
+		OutJSONL:       outJSONL,
+		ReportMD:       reportMD,
+	})
+	if err != nil {
+		t.Fatalf("runDiscoverSan failed: %v", err)
+	}
+
+	if summary.TotalUniqueSeeds != 3 || summary.SelectedSeeds != 3 {
+		t.Fatalf("seeds total=%d selected=%d, want 3/3", summary.TotalUniqueSeeds, summary.SelectedSeeds)
+	}
+	if summary.SkippedSharedCert != 1 {
+		t.Fatalf("SkippedSharedCert = %d, want 1", summary.SkippedSharedCert)
+	}
+	if summary.Filtered18TLD != 1 {
+		t.Fatalf("Filtered18TLD = %d, want 1", summary.Filtered18TLD)
+	}
+	if summary.FilteredCovered != 2 {
+		t.Fatalf("FilteredCovered = %d, want 2 (covered.org + blocked.org)", summary.FilteredCovered)
+	}
+	if summary.DNSNoPublicIP != 1 {
+		t.Fatalf("DNSNoPublicIP = %d, want 1 (bogon-only.net)", summary.DNSNoPublicIP)
+	}
+	if summary.FinalSelected != 3 {
+		t.Fatalf("FinalSelected = %d, want 3", summary.FinalSelected)
+	}
+
+	// Read and verify JSONL records strictly match importedCandidate schema.
+	rawJSONL, err := os.ReadFile(outJSONL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimSpace(string(rawJSONL)), "\n")
+	if len(lines) != 3 {
+		t.Fatalf("JSONL lines = %d, want 3:\n%s", len(lines), string(rawJSONL))
+	}
+
+	var recs []importedCandidate
+	for _, line := range lines {
+		var rec importedCandidate
+		if err := json.Unmarshal([]byte(line), &rec); err != nil {
+			t.Fatalf("invalid JSONL line %q: %v", line, err)
+		}
+		if rec.Source != "discover-san" {
+			t.Errorf("rec.Source = %q, want discover-san", rec.Source)
+		}
+		recs = append(recs, rec)
+	}
+
+	// Expected ranking by RUIPRatio DESC: partner-ru.org (1.00), sibling-wild.net (0.50), nonru-peer.com (0.00).
+	if recs[0].Domain != "partner-ru.org" ||
+		!strings.Contains(recs[0].Evidence, "parent=seed-good.com") ||
+		!strings.Contains(recs[0].Evidence, "cert_san_count=7") ||
+		!strings.Contains(recs[0].Evidence, "ru_ip_ratio=1.00") ||
+		!strings.Contains(recs[0].Evidence, "from_wildcard=false") {
+		t.Errorf("unexpected first record: %+v", recs[0])
+	}
+	if recs[1].Domain != "sibling-wild.net" ||
+		!strings.Contains(recs[1].Evidence, "parent=seed-good.com") ||
+		!strings.Contains(recs[1].Evidence, "ru_ip_ratio=0.50") ||
+		!strings.Contains(recs[1].Evidence, "from_wildcard=true") {
+		t.Errorf("unexpected second record: %+v", recs[1])
+	}
+	if recs[2].Domain != "nonru-peer.com" ||
+		!strings.Contains(recs[2].Evidence, "parent=seed-foreign.com") ||
+		!strings.Contains(recs[2].Evidence, "cert_san_count=2") ||
+		!strings.Contains(recs[2].Evidence, "ru_ip_ratio=0.00") ||
+		!strings.Contains(recs[2].Evidence, "from_wildcard=false") {
+		t.Errorf("unexpected third record: %+v", recs[2])
+	}
+
+	// Verify markdown report mentions skipped_shared_cert and candidates.
+	rawReport, err := os.ReadFile(reportMD)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reportStr := string(rawReport)
+	for _, want := range []string{"skipped_shared_cert", "partner-ru.org", "sibling-wild.net", "nonru-peer.com"} {
+		if !strings.Contains(reportStr, want) {
+			t.Errorf("report missing %q", want)
+		}
+	}
+
+	// End-to-end compatibility with `import-candidates`.
+	reviewsPath := p("reviews.tsv")
+	if err := os.WriteFile(reviewsPath, []byte("# domain\tdecision\trationale\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	queuePath := p("queue.tsv")
+	if err := candidateIntakeCommand("import-candidates", []string{
+		"--input", outJSONL,
+		"--queue", queuePath,
+		"--dat", geositePath,
+		"--reviews", reviewsPath,
+	}); err != nil {
+		t.Fatalf("import-candidates failed on discover-san JSONL: %v", err)
+	}
+
+	rows, err := readDiscoveryTSV(queuePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != 3 {
+		t.Fatalf("imported queue rows = %d, want 3", len(rows))
+	}
+}
+
+func TestDiscoverSanSeedRotationAndDeduplication(t *testing.T) {
+	dir := t.TempDir()
+	seedsPath := filepath.Join(dir, "seeds.txt")
+	content := strings.Join([]string{
+		"# header",
+		"domain:sub.alpha.com",
+		"domain:www.alpha.com",
+		"DOMAIN-SUFFIX,beta.net @ru",
+		"gamma.org",
+		"delta.io",
+		"epsilon.dev",
+	}, "\n")
+	if err := os.WriteFile(seedsPath, []byte(content), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	all, err := loadSanSeeds(seedsPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantAll := []string{"alpha.com", "beta.net", "delta.io", "epsilon.dev", "gamma.org"}
+	if !reflect.DeepEqual(all, wantAll) {
+		t.Fatalf("loadSanSeeds = %v, want %v", all, wantAll)
+	}
+
+	// Explicit offset with wrap-around.
+	got, off := selectSanSeeds(all, 2, 4, time.Now())
+	if off != 4 || !reflect.DeepEqual(got, []string{"gamma.org", "alpha.com"}) {
+		t.Fatalf("selectSanSeeds(offset=4) = (%v, %d), want ([gamma.org alpha.com], 4)", got, off)
+	}
+
+	// Automatic weekly rotation produces different slices across consecutive ISO weeks.
+	w1 := time.Date(2026, 1, 5, 12, 0, 0, 0, time.UTC)  // ISO week 2
+	w2 := time.Date(2026, 1, 12, 12, 0, 0, 0, time.UTC) // ISO week 3
+	s1, off1 := selectSanSeeds(all, 2, -1, w1)
+	s2, off2 := selectSanSeeds(all, 2, -1, w2)
+	if off1 == off2 || reflect.DeepEqual(s1, s2) {
+		t.Fatalf("expected different weekly slices: week1=(%v,%d) week2=(%v,%d)", s1, off1, s2, off2)
+	}
+}
+
+func TestDiscoverSanWithoutGeoIPAndBoundaryMaxSAN(t *testing.T) {
+	dir := t.TempDir()
+	p := func(name string) string { return filepath.Join(dir, name) }
+
+	// Boundary test: maxSANPerCert = 2.
+	// exact.com has 2 SANs (allowed), over.com has 3 SANs (skipped).
+	exactCert := makeSelfSignedCert(t, []string{"exact.com", "peer-ok.org"})
+	overCert := makeSelfSignedCert(t, []string{"over.com", "peer-skip1.org", "peer-skip2.org"})
+
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+	srv.TLS = &tls.Config{
+		GetCertificate: func(hello *tls.ClientHelloInfo) (*tls.Certificate, error) {
+			switch hello.ServerName {
+			case "exact.com":
+				return &exactCert, nil
+			case "over.com":
+				return &overCert, nil
+			default:
+				return nil, fmt.Errorf("unexpected SNI %q", hello.ServerName)
+			}
+		},
+	}
+	srv.StartTLS()
+	defer srv.Close()
+
+	seedsPath := p("seeds.txt")
+	if err := os.WriteFile(seedsPath, []byte("exact.com\nover.com\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	fetcher := &netSanTLSFetcher{
+		dialTimeout:  2 * time.Second,
+		dialHostPort: func(_ string) string { return srv.Listener.Addr().String() },
+	}
+	dns := &mockSanDNS{
+		records: map[string][]netip.Addr{
+			"peer-ok.org": {netip.MustParseAddr("1.1.1.1")},
+		},
+	}
+
+	outJSONL := p("san.jsonl")
+	summary, err := runDiscoverSan(context.Background(), fetcher, dns, nil, discoverSanOptions{
+		SeedsPath:     seedsPath,
+		MaxSANPerCert: 2,
+		MaxSeeds:      10,
+		SeedOffset:    0,
+		Concurrency:   2,
+		Timeout:       2 * time.Second,
+		BudgetSeconds: 10,
+		TopN:          10,
+		OutJSONL:      outJSONL,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if summary.SkippedSharedCert != 1 {
+		t.Fatalf("SkippedSharedCert = %d, want 1", summary.SkippedSharedCert)
+	}
+	if summary.FinalSelected != 1 {
+		t.Fatalf("FinalSelected = %d, want 1", summary.FinalSelected)
+	}
+
+	raw, err := os.ReadFile(outJSONL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rec importedCandidate
+	if err := json.Unmarshal([]byte(strings.TrimSpace(string(raw))), &rec); err != nil {
+		t.Fatal(err)
+	}
+	if rec.Domain != "peer-ok.org" || !strings.Contains(rec.Evidence, "ru_ip_ratio=n/a") {
+		t.Fatalf("unexpected record without geoip: %+v", rec)
+	}
+}
