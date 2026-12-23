@@ -426,6 +426,7 @@ func vpnCollectRun(planDir, resultsDir string, requireCurrent, strictAllShards b
 					"source_run":     fmt.Sprint(manifest["source_run"]),
 					"source_sha":     fmt.Sprint(manifest["source_sha"]),
 					"source_attempt": fmt.Sprint(manifest["source_attempt"]),
+					"event":          fmt.Sprint(manifest["event"]),
 				}
 				envErrs = vpnEnvelopeErrors(vpnEnvelopeRequest{
 					Binding:  batchBinding,
@@ -1289,72 +1290,5 @@ func vpnAugmentPlanCommand(args []string) error {
 
 
 func vpnMeasureCommand(args []string) error {
-	fs := flag.NewFlagSet("vpn-measure", flag.ContinueOnError)
-	exitsWanted := fs.Int("exits", 2, "distinct RU ASN exits required")
-	attempts := fs.Int("attempts", 6, "max tunnel attempts")
-	connectTimeout := fs.Int("connect-timeout", 16, "connect timeout seconds")
-	var pos []string
-	var flagArgs []string
-	for i := 0; i < len(args); i++ {
-		a := args[i]
-		if strings.HasPrefix(a, "-") {
-			flagArgs = append(flagArgs, a)
-			if !strings.Contains(a, "=") && i+1 < len(args) {
-				i++
-				flagArgs = append(flagArgs, args[i])
-			}
-		} else {
-			pos = append(pos, a)
-		}
-	}
-	if err := fs.Parse(flagArgs); err != nil {
-		return err
-	}
-	if len(pos) < 4 {
-		return fmt.Errorf("usage: geosite-delta vpn-measure PLAN INVENTORY UPSTREAM OUTPUT [--exits 2] [--attempts 6] [--connect-timeout 16]")
-	}
-	planPath, invPath, _, outDir := pos[0], pos[1], pos[2], pos[3]
-	absPlan, err := filepath.Abs(planPath)
-	if err != nil {
-		return err
-	}
-	planDir := filepath.Dir(absPlan)
-	plan, err := vpnReadEvidencePlan(planDir, true)
-	if err != nil {
-		return err
-	}
-	if os.Getenv("VPN_PLAN_SHA256") != "" && plan.SHA != os.Getenv("VPN_PLAN_SHA256") {
-		return fmt.Errorf("VPN measurement requires same-attempt durable plan binding")
-	}
-	m := vpnBatchFileRe.FindStringSubmatch(filepath.Base(absPlan))
-	if len(m) != 2 {
-		return fmt.Errorf("invalid batch filename")
-	}
-	batchIdx, _ := strconv.Atoi(m[1])
-	if batchIdx < 0 || batchIdx >= len(plan.Batches) {
-		return fmt.Errorf("invalid batch index")
-	}
-	rows := plan.Batches[batchIdx].Rows
-	probeBin := os.Getenv("UTLS_PROBE")
-	prefixesPath := os.Getenv("UTLS_RU_PREFIXES")
-	if probeBin == "" || prefixesPath == "" {
-		return fmt.Errorf("probe binary or prefix snapshot unavailable")
-	}
-	if err := os.MkdirAll(outDir, 0755); err != nil {
-		return err
-	}
-	invRaw, err := os.ReadFile(invPath)
-	if err != nil {
-		return err
-	}
-	servers, err := vpnTunnelCatalog(string(invRaw))
-	if err != nil {
-		return err
-	}
-	_ = exitsWanted
-	_ = attempts
-	_ = connectTimeout
-	_ = rows
-	_ = servers
-	return fmt.Errorf("vpn-measure requires Linux network namespace with openvpn")
+	return vpnMeasureRun(args, defaultVPNMeasureDeps())
 }

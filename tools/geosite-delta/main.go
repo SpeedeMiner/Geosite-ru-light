@@ -452,7 +452,7 @@ var subcommands = map[string]commandHandler{
 	},
 	"promotion-check": func(a []string) error {
 		if len(a) != 3 {
-			return fmt.Errorf("usage: geosite-delta promotion-check rolling.dat floor.dat candidate.dat")
+			return fmt.Errorf("usage: geosite-delta promotion-check rolling.dat candidate.dat manifest.json")
 		}
 		return checkPromotion(a[0], a[1], a[2])
 	},

@@ -1,11 +1,8 @@
 package main
 
 import (
-	"encoding/json"
 	"errors"
-	"io"
 	"net/netip"
-	"os"
 	"regexp"
 	"sort"
 	"strings"
@@ -133,62 +130,4 @@ func vpnTunnelDiagnostics(raw []byte) []string {
 	}
 	sort.Strings(out)
 	return out
-}
-
-func vpnTunnelRuntimeCommand(mode string) error {
-	switch mode {
-	case "complete":
-		data, err := io.ReadAll(io.LimitReader(os.Stdin, (1<<20)+1))
-		if err != nil || len(data) > 1<<20 {
-			return errors.New("VPN completion request too large")
-		}
-		var req vpnCompletionRequest
-		if err = json.Unmarshal(data, &req); err != nil {
-			return err
-		}
-		return json.NewEncoder(os.Stdout).Encode(vpnComplete(req))
-	case "admit":
-		data, err := io.ReadAll(io.LimitReader(os.Stdin, (1<<20)+1))
-		if err != nil || len(data) > 1<<20 {
-			return errors.New("VPN admission request too large")
-		}
-		var req vpnExitAdmissionRequest
-		if err = json.Unmarshal(data, &req); err != nil {
-			return err
-		}
-		action, err := vpnExitAdmission(req)
-		if err != nil {
-			return err
-		}
-		return json.NewEncoder(os.Stdout).Encode(action)
-	case "merge":
-		data, err := io.ReadAll(io.LimitReader(os.Stdin, (8<<20)+1))
-		if err != nil || len(data) > 8<<20 {
-			return errors.New("VPN catalog identities too large")
-		}
-		var rows []vpnCatalogIdentity
-		if err = json.Unmarshal(data, &rows); err != nil {
-			return err
-		}
-		indices, err := vpnCatalogIndices(rows)
-		if err != nil {
-			return err
-		}
-		return json.NewEncoder(os.Stdout).Encode(indices)
-	case "diagnostics":
-		// The caller passes the bounded tail of the log.
-		data, err := io.ReadAll(io.LimitReader(os.Stdin, 65537))
-		if err != nil || len(data) > 65536 {
-			return errors.New("VPN diagnostic tail too large")
-		}
-		return json.NewEncoder(os.Stdout).Encode(vpnTunnelDiagnostics(data))
-	case "route":
-		device := vpnTunnelRouteDevice()
-		if device == "" {
-			return errors.New("VPN tunnel route unavailable")
-		}
-		_, err := io.WriteString(os.Stdout, device)
-		return err
-	}
-	return errors.New("unknown VPN runtime operation")
 }
