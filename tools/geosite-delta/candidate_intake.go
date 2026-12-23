@@ -202,6 +202,21 @@ func appendCandidateEvidence(old, next string) string {
 	return old + "; " + next
 }
 
+type stringListFlag []string
+
+func (s *stringListFlag) String() string {
+	return strings.Join(*s, ",")
+}
+
+func (s *stringListFlag) Set(value string) error {
+	v := strings.TrimSpace(value)
+	if v == "" {
+		return fmt.Errorf("input path cannot be empty")
+	}
+	*s = append(*s, v)
+	return nil
+}
+
 type importedCandidate struct {
 	Domain   string `json:"domain"`
 	Source   string `json:"source"`
@@ -269,6 +284,9 @@ func writeCandidateQueue(path string, rows map[string]discoveredDomainRow) error
 		}
 		return names[i] < names[j]
 	})
+	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+		return err
+	}
 	f, err := os.CreateTemp(filepath.Dir(path), ".candidate-*.tmp")
 	if err != nil {
 		return err
@@ -301,7 +319,8 @@ func writeCandidateQueue(path string, rows map[string]discoveredDomainRow) error
 
 func candidateIntakeCommand(command string, args []string) error {
 	fs := flag.NewFlagSet(command, flag.ContinueOnError)
-	input := fs.String("input", "", "local JSONL input (import-candidates or passive-probe)")
+	var inputs stringListFlag
+	fs.Var(&inputs, "input", "local JSONL input (repeatable for import-candidates or passive-probe)")
 	queue := fs.String("queue", "", "discovery TSV queue to merge")
 	dat := fs.String("dat", "", "published GeoSite DAT for coverage checks")
 	review := fs.String("reviews", "", "existing review decisions TSV")
@@ -310,21 +329,23 @@ func candidateIntakeCommand(command string, args []string) error {
 	policy := fs.String("asn-policy", "", "project ASN policy TSV")
 	prefix := fs.String("asn-prefixes", "", "project corporate prefixes")
 	limit := fs.Int("limit", 200, "maximum DNS-scored candidates")
+	maxNew := fs.Int("max-new", 0, "maximum new domains added to queue in one run (0 = unlimited)")
 	timeout := fs.Duration("timeout", 5*time.Second, "DNS timeout per candidate")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
-	if fs.NArg() != 0 || *queue == "" || *dat == "" || *review == "" || (command != "score-candidates" && *input == "") || (command == "score-candidates" && *input != "") {
-		return fmt.Errorf("usage: %s -queue FILE.tsv -dat FILE.dat -reviews FILE.tsv [-input FILE.jsonl] [options]", command)
+	if fs.NArg() != 0 || *queue == "" || *dat == "" || *review == "" || (command != "score-candidates" && len(inputs) == 0) || (command == "score-candidates" && len(inputs) != 0) {
+		return fmt.Errorf("usage: %s -queue FILE.tsv -dat FILE.dat -reviews FILE.tsv [-input FILE.jsonl ...] [options]", command)
 	}
-	if !strings.EqualFold(filepath.Ext(*queue), ".tsv") || *limit < 1 || *limit > 500 || *timeout < time.Second || *timeout > 30*time.Second {
-		return fmt.Errorf("invalid queue extension or DNS bounds")
+	if !strings.EqualFold(filepath.Ext(*queue), ".tsv") || *limit < 1 || *limit > 500 || *maxNew < 0 || *timeout < time.Second || *timeout > 30*time.Second {
+		return fmt.Errorf("invalid queue extension or bounds")
 	}
 	qabs, err := filepath.Abs(*queue)
 	if err != nil {
 		return err
 	}
-	for _, path := range []string{*input, *dat, *review, *deny, *asn, *policy, *prefix} {
+	checkPaths := append([]string{*dat, *review, *deny, *asn, *policy, *prefix}, inputs...)
+	for _, path := range checkPaths {
 		if path == "" {
 			continue
 		}
@@ -385,10 +406,6 @@ func candidateIntakeCommand(command string, args []string) error {
 	}
 	good, bad, added := 0, 0, 0
 	if command != "score-candidates" {
-		f, err := os.Open(*input)
-		if err != nil {
-			return err
-		}
 		add := func(raw, signal, seed, evidence string) {
 			host := candidateHost(raw)
 			if !eligible(host) || host == seed {
@@ -396,6 +413,9 @@ func candidateIntakeCommand(command string, args []string) error {
 			}
 			row, ok := rows[host]
 			if !ok {
+				if *maxNew > 0 && added >= *maxNew {
+					return
+				}
 				row = discoveredDomainRow{Domain: host, DNSChecked: "no"}
 				added++
 			}
@@ -407,38 +427,46 @@ func candidateIntakeCommand(command string, args []string) error {
 			row.Evidence = appendCandidateEvidence(row.Evidence, evidence)
 			rows[host] = row
 		}
-		good, bad, err = readCandidateLines(f, func(line []byte) bool {
-			if command == "import-candidates" {
-				var item importedCandidate
-				if json.Unmarshal(line, &item) != nil || candidateHost(item.Domain) == "" || strings.TrimSpace(item.Source) == "" || strings.TrimSpace(item.Evidence) == "" {
+		for _, inputPath := range inputs {
+			f, err := os.Open(inputPath)
+			if err != nil {
+				return err
+			}
+			g, b, err := readCandidateLines(f, func(line []byte) bool {
+				if command == "import-candidates" {
+					var item importedCandidate
+					if json.Unmarshal(line, &item) != nil || candidateHost(item.Domain) == "" || strings.TrimSpace(item.Source) == "" || strings.TrimSpace(item.Evidence) == "" {
+						return false
+					}
+					meta, _ := json.Marshal(item)
+					add(item.Domain, "external_import", "", string(meta))
+					return true
+				}
+				var item passiveCandidate
+				if json.Unmarshal(line, &item) != nil || candidateHost(item.Host) == "" {
 					return false
 				}
-				meta, _ := json.Marshal(item)
-				add(item.Domain, "external_import", "", string(meta))
+				seed := candidateHost(item.Host)
+				for _, h := range candidateSANs(item.SANs) {
+					add(h, "TLS_SAN", seed, "passive_probe TLS SAN of "+seed)
+				}
+				for _, h := range item.CNAMEs {
+					add(h, "DNS_CNAME", seed, "passive_probe CNAME of "+seed)
+				}
+				if item.Redirect != "" {
+					add(item.Redirect, "HTTP_REDIRECT", seed, "passive_probe 301/302 of "+seed)
+				}
 				return true
+			})
+			closeErr := f.Close()
+			if err != nil {
+				return err
 			}
-			var item passiveCandidate
-			if json.Unmarshal(line, &item) != nil || candidateHost(item.Host) == "" {
-				return false
+			if closeErr != nil {
+				return closeErr
 			}
-			seed := candidateHost(item.Host)
-			for _, h := range candidateSANs(item.SANs) {
-				add(h, "TLS_SAN", seed, "passive_probe TLS SAN of "+seed)
-			}
-			for _, h := range item.CNAMEs {
-				add(h, "DNS_CNAME", seed, "passive_probe CNAME of "+seed)
-			}
-			if item.Redirect != "" {
-				add(item.Redirect, "HTTP_REDIRECT", seed, "passive_probe 301/302 of "+seed)
-			}
-			return true
-		})
-		closeErr := f.Close()
-		if err != nil {
-			return err
-		}
-		if closeErr != nil {
-			return closeErr
+			good += g
+			bad += b
 		}
 	}
 	scored := 0
