@@ -794,7 +794,11 @@ func parkingFollowupCommand(args []string) error {
 			row["registration_error"] = "KeyError"
 		}
 		if parkingReviewedIDNs[host] {
-			row["expiry_review"] = registry.parkingAuditExpiryReview(row)
+			var norm parkingAuditDNSRow
+			if rb, err := json.Marshal(row); err == nil {
+				_ = json.Unmarshal(rb, &norm)
+			}
+			row["expiry_review"] = registry.parkingAuditExpiryReview(norm)
 		}
 		b, _ := json.Marshal(row)
 		fmt.Println(string(b))

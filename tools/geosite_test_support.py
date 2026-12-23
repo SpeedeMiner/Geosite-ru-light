@@ -186,19 +186,9 @@ def w4_test(name):
         if dep != name and dep not in _W4_TEST_CACHE:
             if f"import {dep}" in _W4_TEST_SOURCES[name] or f"from {dep} import" in _W4_TEST_SOURCES[name]:
                 w4_test(dep)
-    prev = {}
-    for k in list(_W4_SOURCES) + list(_W4_TEST_SOURCES):
-        prev[k] = sys.modules.get(k)
     for k in _W4_SOURCES:
         sys.modules[k] = w4(k)
     for k, m in _W4_TEST_CACHE.items():
         sys.modules[k] = m
-    try:
-        exec(compile(_W4_TEST_SOURCES[name], f"<w4t:{name}>", "exec"), mod.__dict__)
-    finally:
-        for k, v in prev.items():
-            if v is None:
-                sys.modules.pop(k, None)
-            else:
-                sys.modules[k] = v
+    exec(compile(_W4_TEST_SOURCES[name], f"<w4t:{name}>", "exec"), mod.__dict__)
     return mod
