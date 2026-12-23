@@ -251,6 +251,9 @@ func corporateFetchHTTPS(ctx context.Context, raw string, document bool, etag, c
 	return corporateFetchWith(ctx, raw, document, etag, lookup, d.DialContext, nil, func() (*x509.CertPool, *x509.Certificate, error) { return corporateTrust(caDir) }, counts)
 }
 func corporateFetchWith(ctx context.Context, raw string, document bool, etag string, lookup corporateLookup, dial func(context.Context, string, string) (net.Conn, error), system *x509.CertPool, fallback func() (*x509.CertPool, *x509.Certificate, error), counts corporateCounts) (corporateHop, error) {
+	if lookup == nil {
+		lookup = net.DefaultResolver.LookupNetIP
+	}
 	u, err := corporateURL(raw)
 	if err != nil {
 		return corporateHop{}, err

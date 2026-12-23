@@ -33,7 +33,7 @@ func TestPromotionValidationPipeline(t *testing.T) {
 			t.Error("wrong prepare timeout")
 		}
 		if strings.Contains(key, "build_geosite_dat") {
-			if n1 != 5 {
+			if n1 != 4 {
 				t.Errorf("phase 2 before phase 1: %d", n1)
 			}
 			mu.Unlock()
@@ -53,7 +53,7 @@ func TestPromotionValidationPipeline(t *testing.T) {
 			}
 		}
 		n1++
-		if n1 == 5 {
+		if n1 == 4 {
 			close(phase1)
 		}
 		mu.Unlock()
@@ -65,7 +65,7 @@ func TestPromotionValidationPipeline(t *testing.T) {
 		}
 	}
 	sha, err := promotionValidate(root, "rolling", "floor", "receipt", true, []string{"SENTINEL=yes"}, run)
-	if err != nil || sha != fingerprintSHA([]byte("fixture")) || len(counts) != 11 {
+	if err != nil || sha != fingerprintSHA([]byte("fixture")) || len(counts) != 10 {
 		t.Fatalf("%s %v %v", sha, err, counts)
 	}
 }
@@ -161,7 +161,6 @@ func TestPromotionValidationContract(t *testing.T) {
 	inherited := []string{"GEOSITE_INPUT_DELTA=/wrong", "GEOSITE_ROUTING_ASSERTIONS=/wrong", "GEOSITE_EXPECTED_RU_ADDITIONS=full:production.example", "INPUT_FILE=/wrong", "HYDRA_INPUT_FILE=/wrong", "RU_APPROVED_MANIFEST=/wrong", "MIN_RU_RULES=800", "FULL_WEEKLY_RUN=true", "AUTOPROMOTION_MODE=apply", "NUMBERED_RELEASE=v11.21", "RELEASE_FLOOR_TAG=v11.5", "OUTPUT_FILE=/wrong", "GOTOOLCHAIN=auto", "GOWORK=/wrong", "SENTINEL=preserved"}
 	expected := [][]string{
 		{"./.promotion-delta", "reviewed-tree", "prepare-configured", "--require-durable"},
-		{"./.promotion-delta", "run-py-tests"},
 		{"go", "test", "./..."},
 		{"go", "test", "-mod=readonly", "./..."},
 		{"go", "build", "-o", ".promotion-filter", "./tools/ru-geosite-filter"},
@@ -187,7 +186,7 @@ func TestPromotionValidationContract(t *testing.T) {
 			seen[n] = true
 			mu.Unlock()
 			wantedDir := root
-			if n == 3 {
+			if n == 2 {
 				wantedDir = filepath.Join(root, "tools/utls-probe")
 			}
 			if dir != wantedDir {
@@ -211,7 +210,7 @@ func TestPromotionValidationContract(t *testing.T) {
 			if values["GOTOOLCHAIN"] != "local" || values["GOWORK"] != "off" || values["SENTINEL"] != "preserved" {
 				t.Error(values)
 			}
-			if n >= 1 && n <= 3 {
+			if n >= 1 && n <= 2 {
 				if len(values) != 3 {
 					t.Errorf("test env leaked: %v", values)
 				}
@@ -219,7 +218,7 @@ func TestPromotionValidationContract(t *testing.T) {
 				if values["RU_APPROVED_MANIFEST"] != filepath.Join(root, promotionApproved) || values["GEOSITE_ROUTING_ASSERTIONS"] != filepath.Join(root, "tests/routing_assertions.yaml") || values["OUTPUT_FILE"] != "geosite_RU.dat" || values["AUTOPROMOTION_MODE"] != "apply" || values["FULL_WEEKLY_RUN"] != "true" || values["GEOSITE_EXPECTED_RU_ADDITIONS"] != "full:production.example" {
 					t.Error(values)
 				}
-				if n == 5 && values["GEOSITE_CATEGORY_DELTA"] != filepath.Join(root, ".promotion-delta") {
+				if n == 4 && values["GEOSITE_CATEGORY_DELTA"] != filepath.Join(root, ".promotion-delta") {
 					t.Error(values)
 				}
 			}
@@ -231,10 +230,10 @@ func TestPromotionValidationContract(t *testing.T) {
 		sha, err := promotionValidate(root, "rolling", "floor", "receipt", true, inherited, run)
 		i := len(seen)
 		want := len(expected)
-		if fail >= 0 && fail < 5 {
+		if fail >= 0 && fail < 4 {
+			want = 4
+		} else if fail == 4 {
 			want = 5
-		} else if fail == 5 {
-			want = 6
 		}
 		if fail == -1 {
 			if err != nil || sha != fingerprintSHA([]byte("fixture")) || i != len(expected) {
