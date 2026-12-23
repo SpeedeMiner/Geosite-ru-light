@@ -60,8 +60,29 @@ type publishHooks struct {
 	recoveryCheck        func(bundle, metadataPath string) (string, error)
 }
 
+func publishResolveBinary(name string, env []string) string {
+	if filepath.IsAbs(name) || strings.ContainsRune(name, filepath.Separator) {
+		return name
+	}
+	for _, kv := range env {
+		if k, v, ok := strings.Cut(kv, "="); ok && k == "PATH" {
+			for _, dir := range filepath.SplitList(v) {
+				if dir == "" {
+					continue
+				}
+				cand := filepath.Join(dir, name)
+				if info, err := os.Stat(cand); err == nil && !info.IsDir() {
+					return cand
+				}
+			}
+			break
+		}
+	}
+	return name
+}
+
 func publishRunCmd(dir string, env []string, name string, args ...string) ([]byte, error) {
-	cmd := exec.Command(name, args...)
+	cmd := exec.Command(publishResolveBinary(name, env), args...)
 	cmd.Dir = dir
 	cmd.Env = env
 	var stdout, stderr bytes.Buffer
@@ -238,6 +259,7 @@ func deliveryPublishWithHooks(bundle, root string, envMap map[string]string, hoo
 		return fmt.Errorf("release-bundle.sha256sum does not match bundle contents")
 	}
 	if fingerprintSHA(actualManifestBytes) != bundleSHA {
+		fmt.Println("release-bundle.sha256sum: FAILED")
 		return fmt.Errorf("release-bundle.sha256sum digest mismatch")
 	}
 	datSumBytes, err := os.ReadFile(filepath.Join(bundle, "geosite_RU.dat.sha256sum"))
