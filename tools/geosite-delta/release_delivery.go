@@ -361,9 +361,7 @@ func deliveryNumberedReady(entries []deliveryEntry, release deliveryRelease, tag
 }
 
 func deliveryGH(path string, value any) error {
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-	raw, err := exec.CommandContext(ctx, "gh", "api", path).Output()
+	raw, err := runGHAPI(context.Background(), path)
 	if err != nil {
 		return err
 	}

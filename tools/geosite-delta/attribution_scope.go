@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"os/exec"
 	"regexp"
 	"sort"
 	"strings"
@@ -20,7 +19,7 @@ var auditMarkdown = regexp.MustCompile(`^docs/audit/[A-Za-z0-9_.-]+\.md$`)
 func attributionGit(args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, "git", args...).Output()
+	out, err := runCommandContext(ctx, "", nil, nil, "git", args...)
 	if err != nil {
 		return "", fmt.Errorf("git %s: %w", args[0], err)
 	}

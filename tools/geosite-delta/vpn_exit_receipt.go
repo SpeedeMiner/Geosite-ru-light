@@ -16,40 +16,8 @@ import (
 const vpnExitReceiptMax = 4 * 1024 * 1024
 
 // Match the UTF-8, sorted, compact JSON used by existing exit receipts.
-// encoding/json always escapes U+2028 and U+2029, even with HTML escaping off.
 func vpnReceiptCanonical(v any) ([]byte, error) {
-	var buf bytes.Buffer
-	e := json.NewEncoder(&buf)
-	e.SetEscapeHTML(false)
-	if err := e.Encode(v); err != nil {
-		return nil, err
-	}
-	raw := bytes.TrimSuffix(buf.Bytes(), []byte{'\n'})
-	var out bytes.Buffer
-	for i := 0; i < len(raw); {
-		if raw[i] != '\\' {
-			out.WriteByte(raw[i])
-			i++
-			continue
-		}
-		start := i
-		for i < len(raw) && raw[i] == '\\' {
-			i++
-		}
-		count := i - start
-		out.Write(raw[start : i-count%2])
-		if count%2 == 1 && (bytes.HasPrefix(raw[i:], []byte("u2028")) || bytes.HasPrefix(raw[i:], []byte("u2029"))) {
-			if raw[i+4] == '8' {
-				out.WriteRune('\u2028')
-			} else {
-				out.WriteRune('\u2029')
-			}
-			i += 5
-		} else if count%2 == 1 {
-			out.WriteByte('\\')
-		}
-	}
-	return out.Bytes(), nil
+	return canonicalJSONUTF8(v)
 }
 
 func vpnReceiptDecode(raw []byte) (map[string]any, error) {

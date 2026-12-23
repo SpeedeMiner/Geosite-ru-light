@@ -13,7 +13,6 @@ import (
 	"regexp"
 	"strings"
 	"time"
-	"unicode/utf16"
 )
 
 type fingerprintConfig struct {
@@ -23,30 +22,9 @@ type fingerprintConfig struct {
 	ArchivedDigest   string
 }
 
-func fingerprintSHA(b []byte) string { return fmt.Sprintf("%x", sha256.Sum256(b)) }
+func fingerprintSHA(b []byte) string { return sha256Hex(b) }
 
-// Match the original sorted, compact, ensure_ascii=True Python JSON. The
-// observation contains only string-keyed maps, strings, integers and booleans.
-func fingerprintJSON(value any) ([]byte, error) {
-	var buf bytes.Buffer
-	encoder := json.NewEncoder(&buf)
-	encoder.SetEscapeHTML(false)
-	if err := encoder.Encode(value); err != nil {
-		return nil, err
-	}
-	var result strings.Builder
-	for _, r := range strings.TrimSuffix(buf.String(), "\n") {
-		if r < 127 {
-			result.WriteRune(r)
-		} else if r <= 0xffff {
-			fmt.Fprintf(&result, `\u%04x`, r)
-		} else {
-			hi, lo := utf16.EncodeRune(r)
-			fmt.Fprintf(&result, `\u%04x\u%04x`, hi, lo)
-		}
-	}
-	return []byte(result.String()), nil
-}
+func fingerprintJSON(value any) ([]byte, error) { return canonicalJSON(value) }
 
 func fingerprintFile(path string) (map[string]any, error) {
 	info, err := os.Lstat(path)
