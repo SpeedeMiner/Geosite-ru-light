@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"net"
 	"net/netip"
 	"os"
 	"path/filepath"
@@ -335,7 +336,7 @@ func corporateDiscoverCommand(args []string) error {
 			ctx, cancel := context.WithTimeout(context.Background(), timeout+2*time.Second)
 			defer cancel()
 			fetch := func(c context.Context, raw string, doc bool, etag string) (corporateHop, error) {
-				return corporateFetchHTTPS(c, raw, doc, etag, caDir, nil, counts)
+				return corporateFetchHTTPS(c, raw, doc, etag, caDir, net.DefaultResolver.LookupNetIP, counts)
 			}
 			res, err := corporateProbeSeed(ctx, seed, denylist, excludedList, fetch)
 			corpAddCounts(counters, counts)
@@ -408,7 +409,7 @@ func corporateDiscoverCommand(args []string) error {
 			metaMu.Unlock()
 			counts := newCorporateCounts()
 			fetch := func(c context.Context, raw string, doc bool, etag string) (corporateHop, error) {
-				return corporateFetchHTTPS(c, raw, doc, etag, caDir, nil, counts)
+				return corporateFetchHTTPS(c, raw, doc, etag, caDir, net.DefaultResolver.LookupNetIP, counts)
 			}
 			docs := corporateDocuments(ctx, s, timeout, localCache, fetch)
 			corpAddCounts(counters, counts)

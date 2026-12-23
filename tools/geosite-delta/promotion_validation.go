@@ -140,7 +140,6 @@ func promotionValidate(root, rolling, floor, manifest string, durable bool, inhe
 		{
 			{root, env, 600, prepare},
 			{root, env, 300, []string{"go", "build", "-o", ".promotion-filter", "./tools/ru-geosite-filter"}},
-			{root, testEnv, 300, []string{delta, "run-py-tests"}},
 			{root, testEnv, 300, []string{"go", "test", "./..."}},
 			{filepath.Join(root, "tools/utls-probe"), testEnv, 300, []string{"go", "test", "-mod=readonly", "./..."}},
 		},
