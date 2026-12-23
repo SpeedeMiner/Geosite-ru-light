@@ -205,7 +205,7 @@ func TestDiscoverDepsHTTPServerHARAndImportCompatibility(t *testing.T) {
 				IPs: []netip.Addr{netip.MustParseAddr("77.88.55.2"), netip.MustParseAddr("8.8.8.8")}, // 0.50 RU
 			},
 			"cdn.multi-parent.org": {
-				IPs: []netip.Addr{netip.MustParseAddr("8.8.8.8")}, // 0.00 RU, kept via parent_count=3
+				IPs: []netip.Addr{netip.MustParseAddr("8.8.8.8")}, // 0.00 RU, parent_count=3, no RU CDN -> dropped
 			},
 			"ws.ru-edge.com": {
 				IPs:    []netip.Addr{netip.MustParseAddr("8.8.4.4")}, // 0.00 RU, kept via ru_cdn_cname
@@ -249,14 +249,14 @@ func TestDiscoverDepsHTTPServerHARAndImportCompatibility(t *testing.T) {
 	if summary.FilteredTracker < 5 {
 		t.Fatalf("FilteredTracker = %d, want >= 5", summary.FilteredTracker)
 	}
-	if summary.FilteredCriteria != 1 {
-		t.Fatalf("FilteredCriteria = %d, want 1 (foreign-single.com)", summary.FilteredCriteria)
+	if summary.FilteredCriteria != 2 {
+		t.Fatalf("FilteredCriteria = %d, want 2 (foreign-single.com + cdn.multi-parent.org)", summary.FilteredCriteria)
 	}
 	if summary.DNSNoPublicIP != 1 {
 		t.Fatalf("DNSNoPublicIP = %d, want 1 (media.shared-cdn.org)", summary.DNSNoPublicIP)
 	}
-	if summary.FinalSelected != 5 {
-		t.Fatalf("FinalSelected = %d, want 5", summary.FinalSelected)
+	if summary.FinalSelected != 4 {
+		t.Fatalf("FinalSelected = %d, want 4", summary.FinalSelected)
 	}
 
 	rawJSONL, err := os.ReadFile(outJSONL)
@@ -264,8 +264,8 @@ func TestDiscoverDepsHTTPServerHARAndImportCompatibility(t *testing.T) {
 		t.Fatal(err)
 	}
 	lines := strings.Split(strings.TrimSpace(string(rawJSONL)), "\n")
-	if len(lines) != 5 {
-		t.Fatalf("JSONL lines = %d, want 5:\n%s", len(lines), string(rawJSONL))
+	if len(lines) != 4 {
+		t.Fatalf("JSONL lines = %d, want 4:\n%s", len(lines), string(rawJSONL))
 	}
 
 	var recs []importedCandidate
@@ -283,12 +283,11 @@ func TestDiscoverDepsHTTPServerHARAndImportCompatibility(t *testing.T) {
 		recs = append(recs, rec)
 	}
 
-	gotOrder := []string{recs[0].Domain, recs[1].Domain, recs[2].Domain, recs[3].Domain, recs[4].Domain}
+	gotOrder := []string{recs[0].Domain, recs[1].Domain, recs[2].Domain, recs[3].Domain}
 	wantOrder := []string{
 		"api.ru-partner.net",     // ratio=1.00, parent_count=2
 		"har-cdn.example-ru.net", // ratio=1.00, parent_count=1
 		"static.ru-partner.net",  // ratio=0.50, parent_count=1
-		"cdn.multi-parent.org",   // ratio=0.00, parent_count=3
 		"ws.ru-edge.com",         // ratio=0.00, parent_count=1, ru_cdn_cname=true
 	}
 	if !reflect.DeepEqual(gotOrder, wantOrder) {
@@ -301,13 +300,8 @@ func TestDiscoverDepsHTTPServerHARAndImportCompatibility(t *testing.T) {
 		!strings.Contains(recs[0].Evidence, "ru_ip_ratio=1.00") {
 		t.Errorf("unexpected evidence for api.ru-partner.net: %q", recs[0].Evidence)
 	}
-	if !strings.Contains(recs[3].Evidence, "parent_count=3") ||
-		!strings.Contains(recs[3].Evidence, "parents=bank-a.ru,portal-d.kz,shop-b.by") ||
-		!strings.Contains(recs[3].Evidence, "source_kind=har,html") {
-		t.Errorf("unexpected evidence for cdn.multi-parent.org: %q", recs[3].Evidence)
-	}
-	if !strings.Contains(recs[4].Evidence, "ru_cdn_cname=true") {
-		t.Errorf("expected ru_cdn_cname=true for ws.ru-edge.com: %q", recs[4].Evidence)
+	if !strings.Contains(recs[3].Evidence, "ru_cdn_cname=true") {
+		t.Errorf("expected ru_cdn_cname=true for ws.ru-edge.com: %q", recs[3].Evidence)
 	}
 
 	// Verify report markdown was written and contains expected sections.
@@ -338,8 +332,8 @@ func TestDiscoverDepsHTTPServerHARAndImportCompatibility(t *testing.T) {
 	if err != nil {
 		t.Fatalf("readDiscoveryTSV failed: %v", err)
 	}
-	if len(rows) != 5 {
-		t.Fatalf("imported queue rows = %d, want 5", len(rows))
+	if len(rows) != 4 {
+		t.Fatalf("imported queue rows = %d, want 4", len(rows))
 	}
 }
 
@@ -393,6 +387,17 @@ func TestDiscoverDepsExtractorsAndTrackerFilter(t *testing.T) {
 		"connect.facebook.net",
 		"www.w3.org",
 		"schema.org",
+		"wa.me",
+		"t.me",
+		"telegram.me",
+		"telegram.org",
+		"bsky.app",
+		"gmpg.org",
+		"s.w.org",
+		"wordpress.org",
+		"www.slideshare.net",
+		"cdn.slidesharecdn.com",
+		"cdn.gtranslate.net",
 	} {
 		if !isDepsGlobalTrackerOrCDN(tracker) {
 			t.Errorf("expected %q to be filtered as global tracker/CDN", tracker)

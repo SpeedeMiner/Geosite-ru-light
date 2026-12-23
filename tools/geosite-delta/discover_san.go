@@ -244,6 +244,7 @@ type discoverSanSummary struct {
 	TLSErrors         int
 	TLSBudgetSkipped  int
 	SkippedSharedCert int
+	SkippedWWWMirror  int
 	RawSANs           int
 	InvalidOrSelfSANs int
 	Filtered18TLD     int
@@ -465,6 +466,10 @@ func runDiscoverSan(ctx context.Context, fetcher sanTLSFetcher, resolver sanDNSR
 						summary.InvalidOrSelfSANs++
 						continue
 					}
+					if host == "www."+seed {
+						summary.SkippedWWWMirror++
+						continue
+					}
 					if compactDiscoveryTarget(host) {
 						summary.Filtered18TLD++
 						continue
@@ -641,14 +646,16 @@ doneDNSDispatch:
 	dnsWG.Wait()
 
 	sort.Slice(verified, func(i, j int) bool {
+		ci := isSanCrossDomain(verified[i].Domain, verified[i].Parent)
+		cj := isSanCrossDomain(verified[j].Domain, verified[j].Parent)
+		if ci != cj {
+			return ci
+		}
 		if verified[i].RUIPRatio != verified[j].RUIPRatio {
 			return verified[i].RUIPRatio > verified[j].RUIPRatio
 		}
 		if verified[i].CertSANCount != verified[j].CertSANCount {
 			return verified[i].CertSANCount < verified[j].CertSANCount
-		}
-		if verified[i].FromWildcard != verified[j].FromWildcard {
-			return !verified[i].FromWildcard
 		}
 		return verified[i].Domain < verified[j].Domain
 	})
@@ -668,6 +675,18 @@ doneDNSDispatch:
 		}
 	}
 	return summary, nil
+}
+
+func isSanCrossDomain(domain, parent string) bool {
+	if domain == parent || strings.HasSuffix(domain, "."+parent) {
+		return false
+	}
+	b1, err1 := publicsuffix.EffectiveTLDPlusOne(domain)
+	b2, err2 := publicsuffix.EffectiveTLDPlusOne(parent)
+	if err1 == nil && err2 == nil && b1 != "" && b1 == b2 {
+		return false
+	}
+	return true
 }
 
 // --- Output Writers ---
@@ -755,6 +774,7 @@ func writeDiscoverSanReport(path string, summary discoverSanSummary) error {
 	fmt.Fprintf(&b, "- TLS handshakes attempted: **%d** (succeeded: **%d**, errors: **%d**)\n",
 		summary.TLSAttempted, summary.TLSSucceeded, summary.TLSErrors)
 	fmt.Fprintf(&b, "- Skipped shared/CDN certificates (`skipped_shared_cert`): **%d**\n", summary.SkippedSharedCert)
+	fmt.Fprintf(&b, "- Skipped trivial `www.<parent>` mirrors (`skipped_www_mirror`): **%d**\n", summary.SkippedWWWMirror)
 	fmt.Fprintf(&b, "- Raw SAN entries inspected: **%d**\n", summary.RawSANs)
 	fmt.Fprintf(&b, "- Invalid / IP / self SAN entries: **%d**\n", summary.InvalidOrSelfSANs)
 	fmt.Fprintf(&b, "- Filtered by 18 compact RU-family TLDs: **%d**\n", summary.Filtered18TLD)

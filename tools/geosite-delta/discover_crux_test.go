@@ -284,8 +284,8 @@ func TestDiscoverCruxParsingScoringTopNAndImportCompatibility(t *testing.T) {
 		t.Fatalf("runDiscoverCrux failed: %v", err)
 	}
 
-	if summary.PassedScoreFilter != 6 {
-		t.Fatalf("PassedScoreFilter = %d, want 6", summary.PassedScoreFilter)
+	if summary.PassedScoreFilter != 5 {
+		t.Fatalf("PassedScoreFilter = %d, want 5 (ns-only-top.org rejected due to ru_ip_ratio=0 and no ru_cdn_cname)", summary.PassedScoreFilter)
 	}
 	if summary.FinalSelected != 4 {
 		t.Fatalf("FinalSelected = %d, want 4", summary.FinalSelected)
@@ -327,14 +327,13 @@ func TestDiscoverCruxParsingScoringTopNAndImportCompatibility(t *testing.T) {
 	}
 
 	// Expected order:
-	// 1. shop-ru.com (score=8, rank=1200)
-	// 2. ru-ip-top.com (score=5, rank=9000)
-	// 3. mid-ru.org (score=4, rank=15000)
-	// 4. ns-only-top.org (score=3, rank=8000)
-	// (portal-cdn.net score=3 rank=50000 and deep-ru.io score=3 rank=250000 trimmed by top-n=4)
-	// Wait: portal-cdn.net has score 3 (rank 50000), ns-only-top.org has score 3 (rank 8000), deep-ru.io has score 3 (rank 250000) => 6 pass!
-	// Wait: let's check PassedScoreFilter!
-	wantDomains := []string{"shop-ru.com", "ru-ip-top.com", "mid-ru.org", "ns-only-top.org"}
+	// 1. shop-ru.com (score=8, rank=1200, ru_ip_ratio=1.00)
+	// 2. ru-ip-top.com (score=5, rank=9000, ru_ip_ratio=1.00)
+	// 3. mid-ru.org (score=4, rank=15000, ru_ip_ratio=1.00)
+	// 4. portal-cdn.net (score=3, rank=50000, ru_ip_ratio=0.00, ru_cdn_cname=true)
+	// (ns-only-top.org is dropped despite score=3 because ru_ip_ratio==0 and no ru_cdn_cname;
+	//  deep-ru.io score=3 rank=250000 is trimmed by top-n=4)
+	wantDomains := []string{"shop-ru.com", "ru-ip-top.com", "mid-ru.org", "portal-cdn.net"}
 	if !reflect.DeepEqual(gotDomains, wantDomains) {
 		t.Fatalf("ordered domains = %v, want %v", gotDomains, wantDomains)
 	}
@@ -559,5 +558,116 @@ func TestDiscoverCruxDefaultsAndValidation(t *testing.T) {
 	// Output aliasing input
 	if err := discoverCruxCommand([]string{"--geoip", geoipPath, "--source", "s=" + geoipPath, "--out-jsonl", geoipPath}); err == nil {
 		t.Error("expected error when --out-jsonl aliases input")
+	}
+}
+
+func TestDiscoverCruxDenylistFeedAndUnavailableWarning(t *testing.T) {
+	dir := t.TempDir()
+	p := func(name string) string { return filepath.Join(dir, name) }
+
+	geoipPath := p("geoip_RU.dat")
+	makeTestGeoIPDAT(t, geoipPath)
+	geoIP, err := loadGeoIPDAT(geoipPath, "RU")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Local denylist file (inside-raw.lst style).
+	localDeny := p("inside-raw.lst")
+	if err := os.WriteFile(localDeny, []byte("# blocked domains\nrule34video.com\nrule34gen.com\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	// HTTP server serving one valid denylist feed and one unavailable (503) feed.
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/nsfw-ok.txt":
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write([]byte("# nsfw list\nadult-site.org\n"))
+		case "/nsfw-down.txt":
+			w.WriteHeader(http.StatusServiceUnavailable)
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+
+	csvPath := p("ranks.csv")
+	csvContent := strings.Join([]string{
+		"rank,domain",
+		"100,rule34video.com",
+		"200,cdn.rule34gen.com",
+		"300,adult-site.org",
+		"400,clean-ru-service.org",
+	}, "\n") + "\n"
+	if err := os.WriteFile(csvPath, []byte(csvContent), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	dns := &mockCruxDNS{
+		records: map[string]cruxDNSResult{
+			"rule34video.com":      {IPs: []netip.Addr{netip.MustParseAddr("5.255.255.1")}},
+			"cdn.rule34gen.com":    {IPs: []netip.Addr{netip.MustParseAddr("5.255.255.2")}},
+			"adult-site.org":       {IPs: []netip.Addr{netip.MustParseAddr("5.255.255.3")}},
+			"clean-ru-service.org": {IPs: []netip.Addr{netip.MustParseAddr("5.255.255.4")}},
+		},
+	}
+
+	outJSONL := p("crux_deny.jsonl")
+	reportMD := p("crux_deny.md")
+	summary, err := runDiscoverCrux(context.Background(), srv.Client(), dns, geoIP, discoverCruxOptions{
+		Sources: []discoverFeedSpec{{Name: "test", Target: csvPath}},
+		DenylistFeeds: []string{
+			localDeny,
+			srv.URL + "/nsfw-ok.txt",
+			srv.URL + "/nsfw-down.txt",
+		},
+		GeoIPPath:     geoipPath,
+		MaxInputRows:  100,
+		Concurrency:   2,
+		Timeout:       2 * time.Second,
+		BudgetSeconds: 10,
+		TopN:          50,
+		OutJSONL:      outJSONL,
+		ReportMD:      reportMD,
+	})
+	if err != nil {
+		t.Fatalf("expected runDiscoverCrux to succeed despite unavailable denylist feed, got: %v", err)
+	}
+
+	if summary.DenylistDomains != 3 {
+		t.Fatalf("DenylistDomains = %d, want 3", summary.DenylistDomains)
+	}
+	if summary.FilteredDenylist != 3 {
+		t.Fatalf("FilteredDenylist = %d, want 3", summary.FilteredDenylist)
+	}
+	if summary.UniquePreDNS != 1 || summary.FinalSelected != 1 {
+		t.Fatalf("UniquePreDNS=%d FinalSelected=%d, want 1/1", summary.UniquePreDNS, summary.FinalSelected)
+	}
+	if len(summary.Warnings) != 1 || !strings.Contains(summary.Warnings[0], "nsfw-down.txt") {
+		t.Fatalf("expected 1 warning mentioning nsfw-down.txt, got: %v", summary.Warnings)
+	}
+
+	rawJSONL, err := os.ReadFile(outJSONL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rec importedCandidate
+	if err := json.Unmarshal([]byte(strings.TrimSpace(string(rawJSONL))), &rec); err != nil {
+		t.Fatal(err)
+	}
+	if rec.Domain != "clean-ru-service.org" {
+		t.Fatalf("selected domain = %q, want clean-ru-service.org", rec.Domain)
+	}
+
+	repBytes, err := os.ReadFile(reportMD)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rep := string(repBytes)
+	for _, want := range []string{"## Warnings", "nsfw-down.txt", "Filtered by denylist feeds: **3**"} {
+		if !strings.Contains(rep, want) {
+			t.Errorf("report missing %q:\n%s", want, rep)
+		}
 	}
 }

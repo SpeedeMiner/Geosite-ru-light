@@ -410,3 +410,134 @@ func TestDiscoverSanWithoutGeoIPAndBoundaryMaxSAN(t *testing.T) {
 		t.Fatalf("unexpected record without geoip: %+v", rec)
 	}
 }
+
+func TestDiscoverSanSkipsWWWMirrorAndPrioritizesCrossDomain(t *testing.T) {
+	dir := t.TempDir()
+	p := func(name string) string { return filepath.Join(dir, name) }
+
+	geoipPath := p("geoip_RU.dat")
+	makeTestGeoIPDAT(t, geoipPath)
+	geoIP, err := loadGeoIPDAT(geoipPath, "RU")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// alpha.com cert has:
+	// - www.alpha.com (trivial www mirror -> skipped, counted in skipped_www_mirror)
+	// - api.alpha.com (non-www subdomain, RU IP 1.00)
+	// - lk.alpha.com (non-www subdomain, RU IP 1.00)
+	// - cross-low.org (cross-domain, RU IP 0.00 -> still ranked above subdomains!)
+	// - cross-high.org (cross-domain, RU IP 1.00 -> ranked first)
+	alphaCert := makeSelfSignedCert(t, []string{
+		"alpha.com",
+		"www.alpha.com",
+		"api.alpha.com",
+		"lk.alpha.com",
+		"cross-low.org",
+		"cross-high.org",
+	})
+
+	// beta.com cert has a smaller SAN count (3) and a cross-domain with RU IP 1.00
+	// to verify cert_san_count ASC tie-breaking within cross-domain group.
+	betaCert := makeSelfSignedCert(t, []string{
+		"beta.com",
+		"www.beta.com",
+		"cross-tight.org",
+	})
+
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+	srv.TLS = &tls.Config{
+		GetCertificate: func(hello *tls.ClientHelloInfo) (*tls.Certificate, error) {
+			switch hello.ServerName {
+			case "alpha.com":
+				return &alphaCert, nil
+			case "beta.com":
+				return &betaCert, nil
+			default:
+				return nil, fmt.Errorf("unexpected SNI %q", hello.ServerName)
+			}
+		},
+	}
+	srv.StartTLS()
+	defer srv.Close()
+
+	seedsPath := p("seeds.txt")
+	if err := os.WriteFile(seedsPath, []byte("alpha.com\nbeta.com\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	fetcher := &netSanTLSFetcher{
+		dialTimeout:  2 * time.Second,
+		dialHostPort: func(_ string) string { return srv.Listener.Addr().String() },
+	}
+	dns := &mockSanDNS{
+		records: map[string][]netip.Addr{
+			"www.alpha.com":   {netip.MustParseAddr("5.255.255.1")},
+			"www.beta.com":    {netip.MustParseAddr("5.255.255.2")},
+			"api.alpha.com":   {netip.MustParseAddr("5.255.255.3")}, // subdomain, RU 1.00
+			"lk.alpha.com":    {netip.MustParseAddr("5.255.255.4")}, // subdomain, RU 1.00
+			"cross-high.org":  {netip.MustParseAddr("5.255.255.5")}, // cross-domain, RU 1.00, san_count=6
+			"cross-tight.org": {netip.MustParseAddr("5.255.255.6")}, // cross-domain, RU 1.00, san_count=3
+			"cross-low.org":   {netip.MustParseAddr("8.8.8.8")},     // cross-domain, RU 0.00, san_count=6
+		},
+	}
+
+	outJSONL := p("san_priority.jsonl")
+	reportMD := p("san_priority.md")
+	summary, err := runDiscoverSan(context.Background(), fetcher, dns, geoIP, discoverSanOptions{
+		SeedsPath:     seedsPath,
+		GeoIPPath:     geoipPath,
+		MaxSANPerCert: 50,
+		MaxSeeds:      10,
+		SeedOffset:    0,
+		Concurrency:   2,
+		Timeout:       2 * time.Second,
+		BudgetSeconds: 10,
+		TopN:          4, // should keep all 3 cross-domain + first subdomain (api.alpha.com), cutting lk.alpha.com
+		OutJSONL:      outJSONL,
+		ReportMD:      reportMD,
+	})
+	if err != nil {
+		t.Fatalf("runDiscoverSan failed: %v", err)
+	}
+
+	if summary.SkippedWWWMirror != 2 {
+		t.Fatalf("SkippedWWWMirror = %d, want 2", summary.SkippedWWWMirror)
+	}
+	if summary.FinalSelected != 4 {
+		t.Fatalf("FinalSelected = %d, want 4", summary.FinalSelected)
+	}
+
+	rawJSONL, err := os.ReadFile(outJSONL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimSpace(string(rawJSONL)), "\n")
+	var gotDomains []string
+	for _, line := range lines {
+		var rec importedCandidate
+		if err := json.Unmarshal([]byte(line), &rec); err != nil {
+			t.Fatal(err)
+		}
+		gotDomains = append(gotDomains, rec.Domain)
+	}
+	wantDomains := []string{
+		"cross-tight.org", // cross-domain, ratio=1.00, san_count=3
+		"cross-high.org",  // cross-domain, ratio=1.00, san_count=6
+		"cross-low.org",   // cross-domain, ratio=0.00, san_count=6
+		"api.alpha.com",   // non-www subdomain, ratio=1.00, san_count=6, domain ASC
+	}
+	if !reflect.DeepEqual(gotDomains, wantDomains) {
+		t.Fatalf("ordered domains = %v, want %v", gotDomains, wantDomains)
+	}
+
+	reportBytes, err := os.ReadFile(reportMD)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(reportBytes), "skipped_www_mirror") || !strings.Contains(string(reportBytes), "**2**") {
+		t.Errorf("report missing skipped_www_mirror count:\n%s", string(reportBytes))
+	}
+}
