@@ -101,7 +101,22 @@ jobs:
             --out-jsonl /tmp/discovered/02_crux.jsonl \
             --report-md /tmp/discovered/02_crux.md
 
-      # Future discovery modules write to /tmp/discovered/03_*.jsonl ...
+      - name: Run discovery module 03 (TLS SAN expansion)
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/discovered
+          /tmp/geosite-delta discover-san \
+            --seeds local/ru.txt \
+            --geoip /tmp/geoip_RU.dat \
+            --current-geosite /tmp/geosite_RU.dat \
+            --max-seeds 400 \
+            --budget-seconds 180 \
+            --top-n 150 \
+            --out-jsonl /tmp/discovered/03_san.jsonl \
+            --report-md /tmp/discovered/03_san.md
+
+      # Future discovery modules write to /tmp/discovered/04_*.jsonl ...
 
       - name: Publish discovery markdown reports to step summary
         if: always()
