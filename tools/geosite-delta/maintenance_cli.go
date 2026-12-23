@@ -185,7 +185,7 @@ func maintenancePSLResolvers(hosts map[string]bool) (func(string) string, func(s
 	for h := range hosts {
 		list = append(list, h)
 	}
-	rows, err := registrationPSLResolve(list)
+	rows, err := registrationPSLResolveAll(list)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -198,7 +198,7 @@ func maintenancePSLResolvers(hosts map[string]bool) (func(string) string, func(s
 		}
 	}
 	if len(missing) > 0 {
-		extra, err := registrationPSLResolve(missing)
+		extra, err := registrationPSLResolveAll(missing)
 		if err != nil {
 			return nil, nil, err
 		}

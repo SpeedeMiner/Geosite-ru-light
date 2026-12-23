@@ -797,7 +797,7 @@ func autoPromotionCLICommand(args []string) error {
 	for h := range pslHosts {
 		pslList = append(pslList, h)
 	}
-	psl, err := registrationPSLResolve(pslList)
+	psl, err := registrationPSLResolveAll(pslList)
 	if err != nil {
 		return err
 	}
