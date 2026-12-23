@@ -116,7 +116,22 @@ jobs:
             --out-jsonl /tmp/discovered/03_san.jsonl \
             --report-md /tmp/discovered/03_san.md
 
-      # Future discovery modules write to /tmp/discovered/04_*.jsonl ...
+      - name: Run discovery module 04 (CSP/HTML dependency discovery)
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/discovered
+          /tmp/geosite-delta discover-deps \
+            --seeds local/ru.txt \
+            --geoip /tmp/geoip_RU.dat \
+            --current-geosite /tmp/geosite_RU.dat \
+            --max-seeds 400 \
+            --budget-seconds 240 \
+            --top-n 150 \
+            --out-jsonl /tmp/discovered/04_deps.jsonl \
+            --report-md /tmp/discovered/04_deps.md
+
+      # Future discovery modules write to /tmp/discovered/05_*.jsonl ...
 
       - name: Publish discovery markdown reports to step summary
         if: always()
