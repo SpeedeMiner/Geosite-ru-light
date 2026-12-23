@@ -6,7 +6,7 @@ from pathlib import Path
 import subprocess
 import itertools
 from threading import Lock
-from pipeline_telemetry import combine
+from locked_geosite_inputs import combine
 import sys
 from ipaddress import ip_address
 from weekly_vpn_exit_receipt import capture as check, make_receipt, write_receipt

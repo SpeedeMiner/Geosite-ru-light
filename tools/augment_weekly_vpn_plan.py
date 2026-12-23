@@ -228,7 +228,7 @@ def main():
              "seeds":[],"evidence":rationale,"first_seen_at":seen,"first_source":"direct_traffic_candidate","first_seen_quality":"observed","last_seen_at":seen})
     from retired_domains import read as read_registry, PATH as RETIRED_PATH
     registry=read_registry(RETIRED_PATH) if RETIRED_PATH.is_file() else None
-    from pipeline_telemetry import Counters
+    from locked_geosite_inputs import Counters
     prescreen_counts=Counters()
     health={}
     if weekly_report(manifest) and manifest.get("cycle_key") and not a.pilot:

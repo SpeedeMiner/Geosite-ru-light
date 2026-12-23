@@ -138,7 +138,7 @@ class SchedulerTests(unittest.TestCase):
     def test_native_prescreen_counters_and_unknown(self):
         import json
         from unittest.mock import patch
-        from pipeline_telemetry import Counters,FIELDS,NOT
+        from locked_geosite_inputs import Counters,FIELDS,NOT
         from weekly_vpn_scheduler import prescreen
         counts=dict.fromkeys(FIELDS,0)
         counts.update(dns=1,tcp=1,tls=1,http=1)

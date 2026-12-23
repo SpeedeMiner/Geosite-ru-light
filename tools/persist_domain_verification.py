@@ -228,7 +228,7 @@ def prepare(report_path,out,summary,receipt,*,require_current=False,research_onl
     seeds={h for _,h in load_seeds(policy_root/"data/corporate_discovery_seeds.tsv")}
     from retired_domains import read as read_registry, PATH as RETIRED_PATH
     registry=read_registry(policy_root/RETIRED_PATH) if (policy_root/RETIRED_PATH).is_file() else None
-    from pipeline_telemetry import Counters
+    from locked_geosite_inputs import Counters
     counters=Counters()
     next_state,changed=update(previous,report,lambda host:bounded_check(host,counters=counters),
                               registration_batch=lambda hosts,**kw:bounded_batch(hosts,counters=counters,**kw),

@@ -13,7 +13,7 @@ MAX_BATCH_HOSTS=40
 PSL_BATCH_HOSTS=256
 PSL_BATCH_BYTES=96*1024
 
-from pipeline_telemetry import COUNTERS
+from locked_geosite_inputs import COUNTERS
 
 
 def registry_transport(mode, *args, raw=None):

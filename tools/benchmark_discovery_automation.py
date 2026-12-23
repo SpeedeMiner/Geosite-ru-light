@@ -99,8 +99,8 @@ def network_plan(inventory,seed,per_stratum):
                 production_writes=False,execution="external controlled runner; no network calls here")
 
 def network_evaluate(plan,observations):
-    from audit_pipeline_metrics import ratio,wilson
-    from pipeline_telemetry import combine
+    from locked_geosite_inputs import ratio,wilson
+    from locked_geosite_inputs import combine
     sample=plan["sample"]
     if plan.get("read_only") is not True or plan["sample_sha256"]!=sha(canonical(sample)):
         raise ValueError("sample binding mismatch")

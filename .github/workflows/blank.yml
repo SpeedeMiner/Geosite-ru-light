@@ -2162,7 +2162,8 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p metrics-output
-          python3 tools/report_cycle_metrics.py metrics-input metrics-output
+          go build -mod=readonly -o "$RUNNER_TEMP/geosite-delta" ./tools/geosite-delta
+          "$RUNNER_TEMP/geosite-delta" cycle-metrics metrics-input metrics-output
           cat metrics-output/metrics.md >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
