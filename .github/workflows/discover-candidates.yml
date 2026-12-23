@@ -86,7 +86,22 @@ jobs:
             --out-jsonl /tmp/discovered/01_feeds.jsonl \
             --report-md /tmp/discovered/01_feeds.md
 
-      # Future discovery modules write to /tmp/discovered/02_*.jsonl ...
+      - name: Run discovery module 02 (CrUX + Tranco top lists)
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/discovered
+          /tmp/geosite-delta discover-crux \
+            --default-sources \
+            --geoip /tmp/geoip_RU.dat \
+            --current-geosite /tmp/geosite_RU.dat \
+            --max-input-rows 30000 \
+            --budget-seconds 240 \
+            --top-n 250 \
+            --out-jsonl /tmp/discovered/02_crux.jsonl \
+            --report-md /tmp/discovered/02_crux.md
+
+      # Future discovery modules write to /tmp/discovered/03_*.jsonl ...
 
       - name: Publish discovery markdown reports to step summary
         if: always()
