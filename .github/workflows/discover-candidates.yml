@@ -93,9 +93,12 @@ jobs:
           mkdir -p /tmp/discovered
           /tmp/geosite-delta discover-crux \
             --default-sources \
+            --denylist-feed https://raw.githubusercontent.com/itdoginfo/allow-domains/main/Russia/inside-raw.lst \
+            --denylist-feed https://raw.githubusercontent.com/hagezi/dns-blocklists/main/domains/nsfw.txt \
             --geoip /tmp/geoip_RU.dat \
             --current-geosite /tmp/geosite_RU.dat \
-            --max-input-rows 30000 \
+            --max-input-rows 20000 \
+            --concurrency 160 \
             --budget-seconds 240 \
             --top-n 250 \
             --out-jsonl /tmp/discovered/02_crux.jsonl \

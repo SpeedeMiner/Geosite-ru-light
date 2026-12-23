@@ -37,7 +37,8 @@ var depsExtraTrackersAndCDNs = strings.Fields(
 		"bootstrapcdn.com jquery.com fontawesome.com hotjar.com hotjar.io amplitude.com mixpanel.com segment.io segment.com clarity.ms bing.net " +
 		"adnxs.com criteo.com criteo.net taboola.com outbrain.com pubmatic.com rubiconproject.com openx.net adsrvr.org casalemedia.com quantserve.com scorecardresearch.com " +
 		"newrelic.com nr-data.net datadoghq.com bugsnag.com rollbar.com recaptcha.net hcaptcha.com gravatar.com vimeocdn.com stripe.network paypalobjects.com " +
-		"telegram.org t.me gstatic.cn google.co.uk google.de google.fr google.ru doubleclick.com googletagservices.com",
+		"telegram.org t.me telegram.me wa.me bsky.app gmpg.org w.org wordpress.org slideshare.net slidesharecdn.com gtranslate.net " +
+		"gstatic.cn google.co.uk google.de google.fr google.ru doubleclick.com googletagservices.com",
 )
 
 func isDepsGlobalTrackerOrCDN(host string) bool {
@@ -1078,8 +1079,8 @@ func runDiscoverDeps(ctx context.Context, fetcher depsHTTPFetcher, resolver deps
 				}
 				sourceKinds := sortedCandidateSet(item.SourceKinds)
 
-				// Keep only hosts where ru_ip_ratio > 0 OR ru_cdn_cname == true OR parent_count >= 2.
-				if !(ruRatio > 0 || ruCDN || parentCount >= 2) {
+				// Keep only hosts where ru_ip_ratio > 0 OR ru_cdn_cname == true.
+				if !(ruRatio > 0 || ruCDN) {
 					mu.Lock()
 					summary.DNSResolved++
 					summary.FilteredCriteria++
@@ -1264,7 +1265,7 @@ func writeDiscoverDepsReport(path string, summary discoverDepsSummary) error {
 	fmt.Fprintf(&b, "- Already covered by current geosite: **%d**\n", summary.FilteredCovered)
 	fmt.Fprintf(&b, "- Filtered global trackers/CDNs: **%d**\n", summary.FilteredTracker)
 	fmt.Fprintf(&b, "- Unique hosts queued for DNS: **%d**\n", summary.UniquePreDNS)
-	fmt.Fprintf(&b, "- DNS resolved: **%d** (no public IP: **%d**, errors: **%d**, dropped by RU/CDN/parent criteria: **%d**)\n",
+	fmt.Fprintf(&b, "- DNS resolved: **%d** (no public IP: **%d**, errors: **%d**, dropped by RU IP/CDN criteria: **%d**)\n",
 		summary.DNSResolved, summary.DNSNoPublicIP, summary.DNSErrors, summary.FilteredCriteria)
 	if summary.BudgetExceeded {
 		fmt.Fprintf(&b, "- Soft time budget reached (HTTP skipped: **%d**, DNS skipped: **%d**)\n",

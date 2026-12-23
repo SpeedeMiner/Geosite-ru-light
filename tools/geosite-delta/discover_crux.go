@@ -436,6 +436,7 @@ type cruxSourceStats struct {
 	FilteredExcluded  int
 	FilteredCovered   int
 	FilteredGiant     int
+	FilteredDenylist  int
 	DuplicateInSource int
 	UniqueCandidates  int
 }
@@ -456,11 +457,13 @@ type discoverCruxSummary struct {
 	Sources           []cruxSourceStats
 	Warnings          []string
 	GeoIPPrefixes     int
+	DenylistDomains   int
 	TotalInputRows    int
 	Filtered18TLD     int
 	FilteredExcluded  int
 	FilteredCovered   int
 	FilteredGiant     int
+	FilteredDenylist  int
 	UniquePreDNS      int
 	DNSResolved       int
 	DNSErrors         int
@@ -473,6 +476,7 @@ type discoverCruxSummary struct {
 
 type discoverCruxOptions struct {
 	Sources        []discoverFeedSpec
+	DenylistFeeds  []string
 	GeoIPPath      string
 	CurrentGeosite string
 	MaxInputRows   int
@@ -735,12 +739,75 @@ func scoreCruxCandidate(rank int, dnsRes cruxDNSResult, geoIP geoIPMatcher) (sco
 	return score, ruIPRatio, ruIPCount, totalIPs, matchedCNAME, tags
 }
 
+type denylistFeedFlag []string
+
+func (f *denylistFeedFlag) String() string {
+	return strings.Join(*f, ",")
+}
+
+func (f *denylistFeedFlag) Set(value string) error {
+	v := strings.TrimSpace(value)
+	if v == "" {
+		return fmt.Errorf("invalid --denylist-feed: value cannot be empty")
+	}
+	*f = append(*f, v)
+	return nil
+}
+
+type domainSuffixSet map[string]struct{}
+
+func (s domainSuffixSet) Contains(host string) bool {
+	if len(s) == 0 || host == "" {
+		return false
+	}
+	cur := host
+	for {
+		if _, ok := s[cur]; ok {
+			return true
+		}
+		dot := strings.IndexByte(cur, '.')
+		if dot < 0 {
+			return false
+		}
+		cur = cur[dot+1:]
+	}
+}
+
+func loadCruxDenylistFeeds(ctx context.Context, client *http.Client, targets []string) (domainSuffixSet, []string) {
+	if len(targets) == 0 {
+		return nil, nil
+	}
+	deny := make(domainSuffixSet)
+	var warnings []string
+	for _, target := range targets {
+		rc, err := openCruxSourceCSV(ctx, client, target)
+		if err != nil {
+			warnings = append(warnings, fmt.Sprintf("denylist feed `%s` unavailable: %v", target, err))
+			continue
+		}
+		sc := bufio.NewScanner(rc)
+		sc.Buffer(make([]byte, 65536), 4<<20)
+		for sc.Scan() {
+			if host, ok := normalizeFeedHost(sc.Text()); ok {
+				deny[host] = struct{}{}
+			}
+		}
+		if err := sc.Err(); err != nil {
+			warnings = append(warnings, fmt.Sprintf("denylist feed `%s` read error: %v", target, err))
+		}
+		_ = rc.Close()
+	}
+	return deny, warnings
+}
+
 // --- Command Entry Point & Core Runner ---
 
 func discoverCruxCommand(args []string) error {
 	fs := flag.NewFlagSet("discover-crux", flag.ContinueOnError)
 	var sources feedSpecFlag
 	fs.Var(&sources, "source", "repeatable source specification name=url_or_path (.csv, .csv.gz, .zip)")
+	var denylistFeeds denylistFeedFlag
+	fs.Var(&denylistFeeds, "denylist-feed", "optional repeatable denylist feed URL or local path to exclude before scoring")
 	useDefault := fs.Bool("default-sources", false, "include default CrUX Global and Tranco Top 1M sources")
 	geoipPath := fs.String("geoip", "", "path to geoip_RU.dat (required)")
 	currentGeosite := fs.String("current-geosite", "", "path to current GeoSite DAT or text coverage list")
@@ -792,6 +859,12 @@ func discoverCruxCommand(args []string) error {
 	}
 
 	inputs := append([]string{*geoipPath, *currentGeosite}, localFeedTargets(allSources)...)
+	for _, df := range denylistFeeds {
+		lower := strings.ToLower(df)
+		if !strings.HasPrefix(lower, "http://") && !strings.HasPrefix(lower, "https://") {
+			inputs = append(inputs, df)
+		}
+	}
 	if err := ensureOutputsDistinct([]string{*outJSONL, *reportMD}, inputs); err != nil {
 		return err
 	}
@@ -813,6 +886,7 @@ func discoverCruxCommand(args []string) error {
 
 	opts := discoverCruxOptions{
 		Sources:        allSources,
+		DenylistFeeds:  denylistFeeds,
 		GeoIPPath:      *geoipPath,
 		CurrentGeosite: *currentGeosite,
 		MaxInputRows:   *maxInputRows,
@@ -853,6 +927,9 @@ func runDiscoverCrux(ctx context.Context, client *http.Client, resolver cruxDNSR
 	summary := discoverCruxSummary{
 		GeoIPPrefixes: geoIP.PrefixCount(),
 	}
+	denylist, denyWarnings := loadCruxDenylistFeeds(ctx, client, opts.DenylistFeeds)
+	summary.DenylistDomains = len(denylist)
+	summary.Warnings = append(summary.Warnings, denyWarnings...)
 	candidates := make(map[string]*cruxPreCandidate)
 	successSources := 0
 
@@ -915,6 +992,10 @@ func runDiscoverCrux(ctx context.Context, client *http.Client, resolver cruxDNSR
 				st.FilteredGiant++
 				continue
 			}
+			if denylist.Contains(host) {
+				st.FilteredDenylist++
+				continue
+			}
 			if seenInSource[host] {
 				st.DuplicateInSource++
 				if existing := candidates[host]; existing != nil && rank < existing.Rank {
@@ -961,6 +1042,7 @@ func runDiscoverCrux(ctx context.Context, client *http.Client, resolver cruxDNSR
 		summary.FilteredExcluded += st.FilteredExcluded
 		summary.FilteredCovered += st.FilteredCovered
 		summary.FilteredGiant += st.FilteredGiant
+		summary.FilteredDenylist += st.FilteredDenylist
 	}
 
 	if successSources == 0 {
@@ -1032,7 +1114,7 @@ func runDiscoverCrux(ctx context.Context, client *http.Client, resolver cruxDNSR
 				if dnsRes.Err != nil && len(dnsRes.IPs) == 0 {
 					summary.DNSErrors++
 				}
-				if score >= 3 {
+				if score >= 3 && (ratio > 0 || cname != "") {
 					srcs := make([]string, 0, len(item.Sources))
 					for s := range item.Sources {
 						srcs = append(srcs, s)
@@ -1202,6 +1284,10 @@ func writeDiscoverCruxReport(path string, summary discoverCruxSummary) error {
 	fmt.Fprintf(&b, "- Filtered by project exclusions: **%d**\n", summary.FilteredExcluded)
 	fmt.Fprintf(&b, "- Already covered by current geosite: **%d**\n", summary.FilteredCovered)
 	fmt.Fprintf(&b, "- Filtered by global giants stop-list: **%d**\n", summary.FilteredGiant)
+	if summary.DenylistDomains > 0 || summary.FilteredDenylist > 0 {
+		fmt.Fprintf(&b, "- Denylist feed domains loaded: **%d**\n", summary.DenylistDomains)
+		fmt.Fprintf(&b, "- Filtered by denylist feeds: **%d**\n", summary.FilteredDenylist)
+	}
 	fmt.Fprintf(&b, "- Unique domains queued for DNS: **%d**\n", summary.UniquePreDNS)
 	fmt.Fprintf(&b, "- DNS resolved: **%d** (errors: **%d**)\n", summary.DNSResolved, summary.DNSErrors)
 	if summary.BudgetExceeded {
@@ -1213,12 +1299,12 @@ func writeDiscoverCruxReport(path string, summary discoverCruxSummary) error {
 
 	fmt.Fprintln(&b, "## Per-source breakdown")
 	fmt.Fprintln(&b, "")
-	fmt.Fprintln(&b, "| Source | Status | Rows read | Invalid | 18 TLD | Excluded | Covered | Global giants | Unique |")
-	fmt.Fprintln(&b, "|---|---|---:|---:|---:|---:|---:|---:|---:|")
+	fmt.Fprintln(&b, "| Source | Status | Rows read | Invalid | 18 TLD | Excluded | Covered | Global giants | Denylist | Unique |")
+	fmt.Fprintln(&b, "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|")
 	for _, st := range summary.Sources {
-		fmt.Fprintf(&b, "| `%s` | %s | %d | %d | %d | %d | %d | %d | %d |\n",
+		fmt.Fprintf(&b, "| `%s` | %s | %d | %d | %d | %d | %d | %d | %d | %d |\n",
 			safeMarkdown(st.Name), safeMarkdown(st.Status), st.RowsRead, st.Invalid,
-			st.Filtered18TLD, st.FilteredExcluded, st.FilteredCovered, st.FilteredGiant, st.UniqueCandidates)
+			st.Filtered18TLD, st.FilteredExcluded, st.FilteredCovered, st.FilteredGiant, st.FilteredDenylist, st.UniqueCandidates)
 	}
 
 	if len(summary.TopCandidates) > 0 {
