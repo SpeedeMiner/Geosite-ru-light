@@ -659,3 +659,108 @@ func TestDiscoverSanFiltersZeroRUIPAndServicePrefixes(t *testing.T) {
 		t.Fatalf("selected domains = %v, want %v", gotDomains, wantDomains)
 	}
 }
+
+func TestDiscoverSanMultipleSeedsFilesAndDeduplication(t *testing.T) {
+	dir := t.TempDir()
+	p := func(name string) string { return filepath.Join(dir, name) }
+
+	seeds1 := p("local_ru.txt")
+	if err := os.WriteFile(seeds1, []byte(strings.Join([]string{
+		"# local seeds",
+		"domain:www.alpha.ru",
+		"beta.by",
+	}, "\n")+"\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	seeds2 := p("ru_top_seeds.txt")
+	if err := os.WriteFile(seeds2, []byte(strings.Join([]string{
+		"alpha.ru",
+		"sub.beta.by",
+		"gamma.kz",
+		"delta.su",
+	}, "\n")+"\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	loaded, err := loadSanSeedsFiles([]string{seeds1, seeds2})
+	if err != nil {
+		t.Fatalf("loadSanSeedsFiles failed: %v", err)
+	}
+	wantSeeds := []string{"alpha.ru", "beta.by", "delta.su", "gamma.kz"}
+	if !reflect.DeepEqual(loaded, wantSeeds) {
+		t.Fatalf("loadSanSeedsFiles = %v, want %v", loaded, wantSeeds)
+	}
+
+	alphaCert := makeSelfSignedCert(t, []string{"alpha.ru", "peer-alpha.org"})
+	betaCert := makeSelfSignedCert(t, []string{"beta.by", "peer-beta.org"})
+
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+	srv.TLS = &tls.Config{
+		GetCertificate: func(hello *tls.ClientHelloInfo) (*tls.Certificate, error) {
+			switch hello.ServerName {
+			case "alpha.ru":
+				return &alphaCert, nil
+			case "beta.by":
+				return &betaCert, nil
+			default:
+				return nil, fmt.Errorf("unexpected SNI %q", hello.ServerName)
+			}
+		},
+	}
+	srv.StartTLS()
+	defer srv.Close()
+
+	fetcher := &netSanTLSFetcher{
+		dialTimeout:  2 * time.Second,
+		dialHostPort: func(_ string) string { return srv.Listener.Addr().String() },
+	}
+	dns := &mockSanDNS{
+		records: map[string][]netip.Addr{
+			"peer-alpha.org": {netip.MustParseAddr("5.255.255.1")},
+			"peer-beta.org":  {netip.MustParseAddr("5.255.255.2")},
+		},
+	}
+
+	outJSONL := p("san_multi.jsonl")
+	reportMD := p("san_multi.md")
+	summary, err := runDiscoverSan(context.Background(), fetcher, dns, nil, discoverSanOptions{
+		SeedsPaths:    []string{seeds1, seeds2},
+		MaxSANPerCert: 50,
+		MaxSeeds:      2,
+		SeedOffset:    0,
+		Concurrency:   2,
+		Timeout:       2 * time.Second,
+		BudgetSeconds: 10,
+		TopN:          10,
+		OutJSONL:      outJSONL,
+		ReportMD:      reportMD,
+	})
+	if err != nil {
+		t.Fatalf("runDiscoverSan failed: %v", err)
+	}
+	if summary.TotalUniqueSeeds != 4 || summary.SelectedSeeds != 2 {
+		t.Fatalf("TotalUniqueSeeds=%d SelectedSeeds=%d, want 4/2", summary.TotalUniqueSeeds, summary.SelectedSeeds)
+	}
+	if summary.FinalSelected != 2 {
+		t.Fatalf("FinalSelected = %d, want 2", summary.FinalSelected)
+	}
+
+	repBytes, err := os.ReadFile(reportMD)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rep := string(repBytes)
+	for _, want := range []string{
+		"Seed files (2):",
+		seeds1,
+		seeds2,
+		"Unique base seeds loaded from all files: **4** (selected: **2**, offset: **0**)",
+	} {
+		if !strings.Contains(rep, want) {
+			t.Errorf("report missing %q:\n%s", want, rep)
+		}
+	}
+}

@@ -407,3 +407,99 @@ func TestDiscoverDepsExtractorsAndTrackerFilter(t *testing.T) {
 		t.Errorf("did not expect api.ru-partner.net to be filtered as global tracker/CDN")
 	}
 }
+
+func TestDiscoverDepsMultipleSeedsFilesAndDeduplication(t *testing.T) {
+	dir := t.TempDir()
+	p := func(name string) string { return filepath.Join(dir, name) }
+
+	seeds1 := p("local_ru.txt")
+	if err := os.WriteFile(seeds1, []byte(strings.Join([]string{
+		"# local seeds",
+		"domain:alpha.ru",
+		"https://beta.by/home",
+	}, "\n")+"\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	seeds2 := p("ru_top_seeds.txt")
+	if err := os.WriteFile(seeds2, []byte(strings.Join([]string{
+		"beta.by",
+		"gamma.kz",
+		"delta.su",
+	}, "\n")+"\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	loaded, err := loadDepsSeedsFiles([]string{seeds1, seeds2})
+	if err != nil {
+		t.Fatalf("loadDepsSeedsFiles failed: %v", err)
+	}
+	gotHosts := make([]string, len(loaded))
+	for i, s := range loaded {
+		gotHosts[i] = s.Host
+	}
+	wantHosts := []string{"alpha.ru", "beta.by", "delta.su", "gamma.kz"}
+	if !reflect.DeepEqual(gotHosts, wantHosts) {
+		t.Fatalf("loaded hosts = %v, want %v", gotHosts, wantHosts)
+	}
+
+	// Verify runDiscoverDeps merges both files before rotating by MaxSeeds and reports total unique seeds.
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		fmt.Fprint(w, `<html><body><img src="https://cdn.partner-multi.net/logo.png"></body></html>`)
+	}))
+	defer srv.Close()
+
+	targetURL, err := url.Parse(srv.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fetcher := newNetDepsHTTPFetcher(2*time.Second, &rewriteToServerTransport{
+		target: targetURL,
+		base:   srv.Client().Transport,
+	})
+	dns := &mockDepsDNS{
+		records: map[string]depsDNSResult{
+			"cdn.partner-multi.net": {
+				IPs:    []netip.Addr{netip.MustParseAddr("5.255.255.10")},
+				CNAMEs: []string{"edge.ngenix.net"},
+			},
+		},
+	}
+
+	outJSONL := p("deps_multi.jsonl")
+	reportMD := p("deps_multi.md")
+	summary, err := runDiscoverDeps(context.Background(), fetcher, dns, nil, discoverDepsOptions{
+		SeedsPaths:    []string{seeds1, seeds2},
+		MaxSeeds:      2,
+		SeedOffset:    0,
+		Concurrency:   2,
+		Timeout:       2 * time.Second,
+		BudgetSeconds: 10,
+		TopN:          10,
+		OutJSONL:      outJSONL,
+		ReportMD:      reportMD,
+	})
+	if err != nil {
+		t.Fatalf("runDiscoverDeps failed: %v", err)
+	}
+	if summary.TotalUniqueSeeds != 4 || summary.SelectedSeeds != 2 {
+		t.Fatalf("TotalUniqueSeeds=%d SelectedSeeds=%d, want 4/2", summary.TotalUniqueSeeds, summary.SelectedSeeds)
+	}
+
+	repBytes, err := os.ReadFile(reportMD)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rep := string(repBytes)
+	for _, want := range []string{
+		"Seed files (2):",
+		seeds1,
+		seeds2,
+		"Unique seeds loaded from all files: **4** (selected: **2**, offset: **0**)",
+	} {
+		if !strings.Contains(rep, want) {
+			t.Errorf("report missing %q:\n%s", want, rep)
+		}
+	}
+}

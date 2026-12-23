@@ -107,41 +107,89 @@ func (r *netSanDNSResolver) LookupIPs(ctx context.Context, host string) ([]netip
 
 // --- Seed Loading & Deterministic Rotation ---
 
-func loadSanSeeds(path string) ([]string, error) {
-	f, err := os.Open(path)
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
+type seedFileFlag []string
 
-	seen := make(map[string]bool)
-	sc := bufio.NewScanner(f)
-	sc.Buffer(make([]byte, 65536), 4<<20)
-	for sc.Scan() {
-		line := strings.TrimPrefix(sc.Text(), "\uFEFF")
-		if idx := strings.IndexByte(line, '#'); idx >= 0 {
-			line = line[:idx]
-		}
-		line = strings.TrimSpace(line)
-		if line == "" {
-			continue
-		}
-		// Strip optional v2ray attribute markers (e.g. "domain:example.com @cn").
-		if idx := strings.Index(line, " @"); idx >= 0 {
-			line = strings.TrimSpace(line[:idx])
-		}
-		host, ok := normalizeFeedHost(line)
-		if !ok {
-			continue
-		}
-		base, err := publicsuffix.EffectiveTLDPlusOne(host)
-		if err != nil || base == "" {
-			continue
-		}
-		seen[base] = true
+func (f *seedFileFlag) String() string {
+	return strings.Join(*f, ",")
+}
+
+func (f *seedFileFlag) Set(value string) error {
+	v := strings.TrimSpace(value)
+	if v == "" {
+		return fmt.Errorf("invalid --seeds: path cannot be empty")
 	}
-	if err := sc.Err(); err != nil {
-		return nil, err
+	*f = append(*f, v)
+	return nil
+}
+
+func effectiveSeedPaths(single string, list []string) []string {
+	var out []string
+	seen := make(map[string]bool)
+	add := func(p string) {
+		p = strings.TrimSpace(p)
+		if p != "" && !seen[p] {
+			seen[p] = true
+			out = append(out, p)
+		}
+	}
+	for _, p := range list {
+		add(p)
+	}
+	if single != "" {
+		add(single)
+	}
+	return out
+}
+
+func formatSeedPathsMarkdown(paths []string) string {
+	quoted := make([]string, 0, len(paths))
+	for _, p := range paths {
+		quoted = append(quoted, "`"+safeMarkdown(p)+"`")
+	}
+	return strings.Join(quoted, ", ")
+}
+
+func loadSanSeeds(path string) ([]string, error) {
+	return loadSanSeedsFiles([]string{path})
+}
+
+func loadSanSeedsFiles(paths []string) ([]string, error) {
+	seen := make(map[string]bool)
+	for _, path := range paths {
+		f, err := os.Open(path)
+		if err != nil {
+			return nil, err
+		}
+		sc := bufio.NewScanner(f)
+		sc.Buffer(make([]byte, 65536), 4<<20)
+		for sc.Scan() {
+			line := strings.TrimPrefix(sc.Text(), "\uFEFF")
+			if idx := strings.IndexByte(line, '#'); idx >= 0 {
+				line = line[:idx]
+			}
+			line = strings.TrimSpace(line)
+			if line == "" {
+				continue
+			}
+			// Strip optional v2ray attribute markers (e.g. "domain:example.com @cn").
+			if idx := strings.Index(line, " @"); idx >= 0 {
+				line = strings.TrimSpace(line[:idx])
+			}
+			host, ok := normalizeFeedHost(line)
+			if !ok {
+				continue
+			}
+			base, err := publicsuffix.EffectiveTLDPlusOne(host)
+			if err != nil || base == "" {
+				continue
+			}
+			seen[base] = true
+		}
+		scanErr := sc.Err()
+		_ = f.Close()
+		if scanErr != nil {
+			return nil, scanErr
+		}
 	}
 	seeds := make([]string, 0, len(seen))
 	for s := range seen {
@@ -200,6 +248,7 @@ func selectSanSeeds(all []string, maxSeeds, seedOffset int, now time.Time) ([]st
 
 type discoverSanOptions struct {
 	SeedsPath      string
+	SeedsPaths     []string
 	GeoIPPath      string
 	CurrentGeosite string
 	MaxSANPerCert  int
@@ -234,6 +283,7 @@ type sanVerifiedCandidate struct {
 
 type discoverSanSummary struct {
 	SeedsPath         string
+	SeedsPaths        []string
 	TotalUniqueSeeds  int
 	SeedOffset        int
 	SelectedSeeds     int
@@ -266,7 +316,8 @@ type discoverSanSummary struct {
 
 func discoverSanCommand(args []string) error {
 	fs := flag.NewFlagSet("discover-san", flag.ContinueOnError)
-	seedsPath := fs.String("seeds", "local/ru.txt", "path to seed domains file (local/ru.txt format or plain list)")
+	var seedsPaths seedFileFlag
+	fs.Var(&seedsPaths, "seeds", "repeatable path to seed domains file (local/ru.txt format or plain list; default: local/ru.txt)")
 	geoipPath := fs.String("geoip", "", "optional path to geoip_RU.dat for ru_ip_ratio calculation")
 	currentGeosite := fs.String("current-geosite", "", "optional path to current GeoSite DAT or text coverage list")
 	maxSANPerCert := fs.Int("max-san-per-cert", 50, "skip certificates with more than this many DNS SAN entries")
@@ -282,8 +333,11 @@ func discoverSanCommand(args []string) error {
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
-	if fs.NArg() != 0 || *seedsPath == "" || *outJSONL == "" {
-		return fmt.Errorf("usage: discover-san [--seeds FILE] [--geoip PATH] [--current-geosite PATH] --out-jsonl FILE.jsonl [--report-md FILE.md] [options]")
+	if len(seedsPaths) == 0 {
+		seedsPaths = seedFileFlag{"local/ru.txt"}
+	}
+	if fs.NArg() != 0 || *outJSONL == "" {
+		return fmt.Errorf("usage: discover-san [--seeds FILE ...] [--geoip PATH] [--current-geosite PATH] --out-jsonl FILE.jsonl [--report-md FILE.md] [options]")
 	}
 	if *maxSANPerCert < 1 {
 		return fmt.Errorf("max-san-per-cert must be >= 1")
@@ -304,7 +358,8 @@ func discoverSanCommand(args []string) error {
 		return fmt.Errorf("top-n must be >= 1")
 	}
 
-	if err := ensureOutputsDistinct([]string{*outJSONL, *reportMD}, []string{*seedsPath, *geoipPath, *currentGeosite}); err != nil {
+	inputs := append(append([]string(nil), seedsPaths...), *geoipPath, *currentGeosite)
+	if err := ensureOutputsDistinct([]string{*outJSONL, *reportMD}, inputs); err != nil {
 		return err
 	}
 
@@ -318,7 +373,7 @@ func discoverSanCommand(args []string) error {
 	}
 
 	opts := discoverSanOptions{
-		SeedsPath:      *seedsPath,
+		SeedsPaths:     append([]string(nil), seedsPaths...),
 		GeoIPPath:      *geoipPath,
 		CurrentGeosite: *currentGeosite,
 		MaxSANPerCert:  *maxSANPerCert,
@@ -379,7 +434,8 @@ func normalizeSANEntry(raw string) (host string, fromWildcard bool, ok bool) {
 }
 
 func runDiscoverSan(ctx context.Context, fetcher sanTLSFetcher, resolver sanDNSResolver, geoIP geoIPMatcher, opts discoverSanOptions) (discoverSanSummary, error) {
-	allSeeds, err := loadSanSeeds(opts.SeedsPath)
+	seedPaths := effectiveSeedPaths(opts.SeedsPath, opts.SeedsPaths)
+	allSeeds, err := loadSanSeedsFiles(seedPaths)
 	if err != nil {
 		return discoverSanSummary{}, err
 	}
@@ -399,7 +455,8 @@ func runDiscoverSan(ctx context.Context, fetcher sanTLSFetcher, resolver sanDNSR
 	selectedSeeds, offset := selectSanSeeds(allSeeds, opts.MaxSeeds, opts.SeedOffset, nowFn())
 
 	summary := discoverSanSummary{
-		SeedsPath:        opts.SeedsPath,
+		SeedsPath:        strings.Join(seedPaths, ", "),
+		SeedsPaths:       seedPaths,
 		TotalUniqueSeeds: len(allSeeds),
 		SeedOffset:       offset,
 		SelectedSeeds:    len(selectedSeeds),
@@ -794,8 +851,16 @@ func writeDiscoverSanReport(path string, summary discoverSanSummary) error {
 	fmt.Fprintln(&b, "")
 	fmt.Fprintln(&b, "## Totals")
 	fmt.Fprintln(&b, "")
-	fmt.Fprintf(&b, "- Seed file: `%s`\n", safeMarkdown(summary.SeedsPath))
-	fmt.Fprintf(&b, "- Unique base seeds loaded: **%d** (selected: **%d**, offset: **%d**)\n",
+	seedPaths := summary.SeedsPaths
+	if len(seedPaths) == 0 && summary.SeedsPath != "" {
+		seedPaths = []string{summary.SeedsPath}
+	}
+	if len(seedPaths) > 1 {
+		fmt.Fprintf(&b, "- Seed files (%d): %s\n", len(seedPaths), formatSeedPathsMarkdown(seedPaths))
+	} else if len(seedPaths) == 1 {
+		fmt.Fprintf(&b, "- Seed file: `%s`\n", safeMarkdown(seedPaths[0]))
+	}
+	fmt.Fprintf(&b, "- Unique base seeds loaded from all files: **%d** (selected: **%d**, offset: **%d**)\n",
 		summary.TotalUniqueSeeds, summary.SelectedSeeds, summary.SeedOffset)
 	if summary.HasGeoIP {
 		fmt.Fprintf(&b, "- GeoIP RU prefixes loaded: **%d**\n", summary.GeoIPPrefixes)

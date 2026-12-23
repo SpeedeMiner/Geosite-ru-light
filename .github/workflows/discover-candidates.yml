@@ -90,36 +90,6 @@ jobs:
             --out-jsonl /tmp/discovered/01_feeds.jsonl \
             --report-md /tmp/discovered/01_feeds.md
 
-      - name: Run discovery module 02 (CSP/HTML dependency discovery)
-        continue-on-error: true
-        run: |
-          set -euo pipefail
-          mkdir -p /tmp/discovered
-          /tmp/geosite-delta discover-deps \
-            --seeds local/ru.txt \
-            --geoip /tmp/geoip_RU.dat \
-            --current-geosite /tmp/geosite_RU.dat \
-            --max-seeds 400 \
-            --budget-seconds 240 \
-            --top-n 150 \
-            --out-jsonl /tmp/discovered/02_deps.jsonl \
-            --report-md /tmp/discovered/02_deps.md
-
-      - name: Run discovery module 03 (TLS SAN expansion)
-        continue-on-error: true
-        run: |
-          set -euo pipefail
-          mkdir -p /tmp/discovered
-          /tmp/geosite-delta discover-san \
-            --seeds local/ru.txt \
-            --geoip /tmp/geoip_RU.dat \
-            --current-geosite /tmp/geosite_RU.dat \
-            --max-seeds 400 \
-            --budget-seconds 180 \
-            --top-n 150 \
-            --out-jsonl /tmp/discovered/03_san.jsonl \
-            --report-md /tmp/discovered/03_san.md
-
       - name: Run discovery module 04 (CrUX + Tranco top lists)
         continue-on-error: true
         run: |
@@ -135,8 +105,48 @@ jobs:
             --concurrency 160 \
             --budget-seconds 240 \
             --top-n 250 \
+            --out-regional-seeds /tmp/discovered/ru_top_seeds.txt \
+            --max-regional-seeds 2000 \
             --out-jsonl /tmp/discovered/04_crux.jsonl \
             --report-md /tmp/discovered/04_crux.md
+
+      - name: Run discovery module 02 (CSP/HTML dependency discovery)
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/discovered
+          seed_args=(--seeds local/ru.txt)
+          if [[ -s /tmp/discovered/ru_top_seeds.txt ]]; then
+            seed_args+=(--seeds /tmp/discovered/ru_top_seeds.txt)
+          fi
+          /tmp/geosite-delta discover-deps \
+            "${seed_args[@]}" \
+            --geoip /tmp/geoip_RU.dat \
+            --current-geosite /tmp/geosite_RU.dat \
+            --max-seeds 400 \
+            --budget-seconds 240 \
+            --top-n 150 \
+            --out-jsonl /tmp/discovered/02_deps.jsonl \
+            --report-md /tmp/discovered/02_deps.md
+
+      - name: Run discovery module 03 (TLS SAN expansion)
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/discovered
+          seed_args=(--seeds local/ru.txt)
+          if [[ -s /tmp/discovered/ru_top_seeds.txt ]]; then
+            seed_args+=(--seeds /tmp/discovered/ru_top_seeds.txt)
+          fi
+          /tmp/geosite-delta discover-san \
+            "${seed_args[@]}" \
+            --geoip /tmp/geoip_RU.dat \
+            --current-geosite /tmp/geosite_RU.dat \
+            --max-seeds 400 \
+            --budget-seconds 180 \
+            --top-n 150 \
+            --out-jsonl /tmp/discovered/03_san.jsonl \
+            --report-md /tmp/discovered/03_san.md
 
       # Future discovery modules write to /tmp/discovered/05_*.jsonl ...
 
