@@ -1370,6 +1370,8 @@ jobs:
           ARTIFACT_ID: ${{ steps.toolkit_upload.outputs.artifact-id }}
         run: |
           [[ "$ARTIFACT_ID" =~ ^[1-9][0-9]*$ ]]
+          # Allow GitHub Actions artifact index to converge before round-trip download.
+          sleep 5
       - name: Check uploaded toolkit round-trip on offline CI
         id: toolkit_download_first
         if: github.event_name == 'pull_request'
