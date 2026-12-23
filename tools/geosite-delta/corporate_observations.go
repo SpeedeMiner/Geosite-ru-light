@@ -245,6 +245,9 @@ func corporateInventoryIPs(ips []netip.Addr) []string {
 	return out
 }
 func corporateResolveInventory(ctx context.Context, hosts []string, workers int, timeout time.Duration, lookup corporateLookup) map[string][]string {
+	if lookup == nil {
+		lookup = net.DefaultResolver.LookupNetIP
+	}
 	out := make(map[string][]string, len(hosts))
 	jobs := make(chan string)
 	var mu sync.Mutex

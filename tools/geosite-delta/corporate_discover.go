@@ -755,7 +755,7 @@ func corporateDiscoverCommand(args []string) error {
 
 	var ipsByName map[string][]string
 	if len(lookups) > 0 {
-		ipsByName = corporateResolveInventory(context.Background(), lookups, *workers, timeout, nil)
+		ipsByName = corporateResolveInventory(context.Background(), lookups, *workers, timeout, net.DefaultResolver.LookupNetIP)
 		counters.add("dns", int64(len(lookups)))
 	} else {
 		ipsByName = map[string][]string{}
@@ -841,7 +841,7 @@ func corporateDiscoverCommand(args []string) error {
 		}
 		asnCursor, _ := discoveryState["asn_cursor"].(string)
 		ctx, cancel := context.WithTimeout(context.Background(), 50*time.Second)
-		asnRes := discoverASNs(ctx, asnInput{Observed: observed, Cursor: asnCursor, Day: ctDay.Format("2006-01-02")}, asnPol, asnPref, nil, asnEligible)
+		asnRes := discoverASNs(ctx, asnInput{Observed: observed, Cursor: asnCursor, Day: ctDay.Format("2006-01-02")}, asnPol, asnPref, &net.Resolver{PreferGo: true, StrictErrors: true}, asnEligible)
 		cancel()
 		counters.add("dns", int64(asnRes.DNS))
 		admitted := 0
@@ -886,7 +886,7 @@ func corporateDiscoverCommand(args []string) error {
 				BudgetSeconds: corpShodanWallBudget.Seconds(),
 			}, asnPol, asnPref, corpShodanWallBudget, time.Now, func(ip string) ([]string, error) {
 				return fetchShodanInternetDB(context.Background(), sClient, breaker, ip)
-			}, nil, asnEligible)
+			}, &net.Resolver{PreferGo: true, StrictErrors: true}, asnEligible)
 			if sErr != nil {
 				counters.incomplete("shodan")
 				sRes = shodanScheduleResult{
