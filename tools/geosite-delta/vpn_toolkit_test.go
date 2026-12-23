@@ -28,11 +28,11 @@ func vpnToolkitFixture(t *testing.T) (string, string, map[string]string, vpnTool
 		"tools/geosite-delta/public_suffix_list_idna2003.dat.gz.b64.manifest": "psl manifest fixture",
 		"tools/geosite-delta/PUBLIC_SUFFIX_LIST_MPL-2.0.txt":                  "MPL-2.0 fixture",
 		"data/parking-fingerprints.json":                                      "parking registry fixture",
-		"tools/parking_fingerprints.py":                                       "parking matcher fixture",
-		"tools/parking_lifecycle.py":                                          "parking lifecycle fixture",
+		"tools/geosite-delta/parking_fingerprints.go":                         "parking matcher fixture",
+		"tools/geosite-delta/vpn_state_parking.go":                            "parking lifecycle fixture",
 		"data/retired-domains.json":                                           "retirement registry fixture",
-		"tools/parking_monitor.py":                                            "retirement monitor fixture",
-		"tools/parking_recovery.py":                                           "retirement recovery fixture",
+		"tools/geosite-delta/vpn_state_monitor_archive.go":                    "retirement monitor fixture",
+		"tools/geosite-delta/vpn_state_recovery.go":                           "retirement recovery fixture",
 		".vpn-pilot/geoip-release/geoip_RU.dat":                               "geoip dat fixture",
 		".vpn-pilot/geoip-release/geoip_RU.dat.sha256sum":                     "geoip dat sha fixture",
 		".vpn-pilot/geoip-release/geoip_RU_company_asn_core_bgp_prefixes.txt": "core prefixes fixture",
@@ -222,7 +222,7 @@ func TestVPNToolkitRuntimeFailuresNeverAdmitDelta(t *testing.T) {
 		{
 			name: "changed parking matcher",
 			mutate: func(root string, env map[string]string, dependencies vpnToolkitDependencies) (map[string]string, vpnToolkitDependencies) {
-				if err := os.WriteFile(filepath.Join(root, "tools/parking_fingerprints.py"), []byte("changed"), 0o600); err != nil {
+				if err := os.WriteFile(filepath.Join(root, "tools/geosite-delta/parking_fingerprints.go"), []byte("changed"), 0o600); err != nil {
 					panic(err)
 				}
 				return env, dependencies

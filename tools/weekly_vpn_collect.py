@@ -11,14 +11,14 @@ from weekly_vpn_exit_receipt import read_receipt
 from ipaddress import ip_address
 from weekly_vpn_classify import classify, valid_tls_trust, reason_code
 from pathlib import Path
-from parking_lifecycle import observation
-from maintenance_closure import observation as closure_observation
+from locked_geosite_inputs import w4 as _w4_fn; _w4_m = _w4_fn('parking_lifecycle'); observation = _w4_m.observation
+from locked_geosite_inputs import w4 as _w4_fn; _w4_m = _w4_fn('maintenance_closure'); closure_observation = _w4_m.observation
 from weekly_vpn_jsonl import lines as jsonl_lines
 
 def aggregate_rows(evidence, expected, omitted, core, core_ips, strict, event):
     """Aggregate validated observations in bounded native batches."""
     from locked_geosite_inputs import native
-    from parking_fingerprints import REGISTRY_PATH
+    from locked_geosite_inputs import w4 as _w4_fn; _w4_m = _w4_fn('parking_fingerprints'); REGISTRY_PATH = _w4_m.REGISTRY_PATH
     from collections import Counter
     rows, protocols, stores = [], Counter(), Counter()
     header = json.dumps(dict(core=core, core_ips=sorted(core_ips), strict=strict, event=event),

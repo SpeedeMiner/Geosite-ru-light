@@ -91,8 +91,8 @@ class JournalReleaseTests(unittest.TestCase):
 
     def test_receipt_history_reuses_registry_authority(self):
         from apply_auto_promotion import reconcile_receipts, mark_applied, RETIREMENT_PATH
-        from test_parking_transaction import ParkingTransactionTest
-        from test_parking_recovery_transaction import RecoveryTransactionTest
+        from geosite_test_support import w4_test as _w4_fn; _w4_m = _w4_fn('test_parking_transaction'); ParkingTransactionTest = _w4_m.ParkingTransactionTest
+        from geosite_test_support import w4_test as _w4_fn; _w4_m = _w4_fn('test_parking_recovery_transaction'); RecoveryTransactionTest = _w4_m.RecoveryTransactionTest
         state, host, receipt = ParkingTransactionTest().fixture()
         tip, main, next_tip, recovered_main = '1'*40, '2'*40, '3'*40, '4'*40
         def bind(r, tip):
@@ -104,7 +104,7 @@ class JournalReleaseTests(unittest.TestCase):
         op = RecoveryTransactionTest().ready(target, registry, host)
         recovery = bind(dict(cycle_key='2027-01-03', base_main='c'*40, promotions=[op], exclusions=[]), next_tip)
         recovered = mark_applied(target, recovery, recovered_main)
-        from retired_domains import restored
+        from locked_geosite_inputs import w4 as _w4_fn; _w4_m = _w4_fn('retired_domains'); restored = _w4_m.restored
         registry = restored(registry, host, op['recovery_event'])
         # The history reader must be insensitive to path order, and must still
         # compare the independently reconstructed registry before returning usage.
@@ -160,9 +160,9 @@ class JournalReleaseTests(unittest.TestCase):
 
     def test_exact_transition_replays_real_retirement_and_recovery(self):
         from apply_auto_promotion import apply_files, mark_applied, mutation_paths, digest
-        from test_parking_transaction import ParkingTransactionTest
-        from test_parking_recovery_transaction import RecoveryTransactionTest
-        from retired_domains import read, PATH
+        from geosite_test_support import w4_test as _w4_fn; _w4_m = _w4_fn('test_parking_transaction'); ParkingTransactionTest = _w4_m.ParkingTransactionTest
+        from geosite_test_support import w4_test as _w4_fn; _w4_m = _w4_fn('test_parking_recovery_transaction'); RecoveryTransactionTest = _w4_m.RecoveryTransactionTest
+        from locked_geosite_inputs import w4 as _w4_fn; _w4_m = _w4_fn('retired_domains'); read = _w4_m.read; PATH = _w4_m.PATH
         f=ParkingTransactionTest();state,host,retire=f.fixture()
         with tempfile.TemporaryDirectory() as directory:
             root=Path(directory);f.files(root,host)
@@ -214,7 +214,7 @@ class JournalReleaseTests(unittest.TestCase):
                 state=target
 
     def test_transition_native_result_does_not_replace_evidence_authority(self):
-        from test_parking_transaction import ParkingTransactionTest
+        from geosite_test_support import w4_test as _w4_fn; _w4_m = _w4_fn('test_parking_transaction'); ParkingTransactionTest = _w4_m.ParkingTransactionTest
         from apply_auto_promotion import mark_applied
         state,host,receipt=ParkingTransactionTest().fixture()
         original=copy.deepcopy(state)

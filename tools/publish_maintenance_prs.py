@@ -13,12 +13,12 @@ import publish_weekly_review as writer
 from apply_auto_promotion import digest, overlaps, proposals
 from augment_weekly_vpn_plan import read_reviews
 from locked_geosite_inputs import parse_dat
-from check_domain_registration import registration_psl, registry_transport
+from locked_geosite_inputs import w4 as _w4_fn; _w4_m = _w4_fn('check_domain_registration'); registration_psl = _w4_m.registration_psl; registry_transport = _w4_m.registry_transport
 from domain_verification_codec import read_state
 from domain_verification_state import published, streak, validate, verified_cycle
 from locked_geosite_inputs import level0_many, maintenance_exclusions, validate_official_input
-from parking_lifecycle import current_receipts, valid_scope, valid_receipt
-from maintenance_closure import current_streak as closure_streak, valid_receipt as valid_closure
+from locked_geosite_inputs import w4 as _w4_fn; _w4_m = _w4_fn('parking_lifecycle'); current_receipts = _w4_m.current_receipts; valid_scope = _w4_m.valid_scope; valid_receipt = _w4_m.valid_receipt
+from locked_geosite_inputs import w4 as _w4_fn; _w4_m = _w4_fn('maintenance_closure'); closure_streak = _w4_m.current_streak; valid_closure = _w4_m.valid_receipt
 from locked_geosite_inputs import CATEGORIES, matches, load as load_assertions
 from weekly_vpn_classify import SUCCESS
 from weekly_vpn_plan import valid_host, compacted, reviewed_weekly_holds

@@ -272,11 +272,11 @@ func vpnToolkitBuildContext(root string, env map[string]string, dependencies vpn
 		dest *vpnToolkitIdentity
 	}{
 		{"data/parking-fingerprints.json", &result.ParkingRegistry},
-		{"tools/parking_fingerprints.py", &result.ParkingMatcher},
-		{"tools/parking_lifecycle.py", &result.ParkingLifecycle},
+		{"tools/geosite-delta/parking_fingerprints.go", &result.ParkingMatcher},
+		{"tools/geosite-delta/vpn_state_parking.go", &result.ParkingLifecycle},
 		{"data/retired-domains.json", &result.RetirementRegistry},
-		{"tools/parking_monitor.py", &result.RetirementMonitor},
-		{"tools/parking_recovery.py", &result.RetirementRecovery},
+		{"tools/geosite-delta/vpn_state_monitor_archive.go", &result.RetirementMonitor},
+		{"tools/geosite-delta/vpn_state_recovery.go", &result.RetirementRecovery},
 	}
 	for _, item := range identities {
 		identity, err := vpnToolkitFileIdentity(root, item.path)
@@ -507,7 +507,7 @@ func vpnToolkitVerifyRuntime(root, directory, expected string, executeDelta bool
 		if err != nil {
 			return err
 		}
-		parkingMatcher, err := vpnToolkitFileIdentity(root, "tools/parking_fingerprints.py")
+		parkingMatcher, err := vpnToolkitFileIdentity(root, "tools/geosite-delta/parking_fingerprints.go")
 		if err != nil {
 			return err
 		}

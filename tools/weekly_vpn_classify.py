@@ -1,7 +1,7 @@
 """Compatibility API for native bounded evidence classification; no rule authorization."""
 import json
 from functools import lru_cache
-from parking_fingerprints import REGISTRY_PATH
+from locked_geosite_inputs import w4 as _w4_fn; _w4_m = _w4_fn('parking_fingerprints'); REGISTRY_PATH = _w4_m.REGISTRY_PATH
 
 TLS_TRUST_STORES = frozenset(("system", "russian_trusted_ca"))
 SUCCESS = frozenset(("ALIVE_RU", "INFRA_EXPECTED"))

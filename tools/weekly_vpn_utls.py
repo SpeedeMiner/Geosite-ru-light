@@ -17,7 +17,7 @@ from weekly_vpn_jsonl import lines as jsonl_lines, encode as jsonl_encode
 def observation_records(rows, observations, *, binding, identity, asn, address, sources, receipt):
     """Classify and assemble bounded producer envelopes using the native registry."""
     from locked_geosite_inputs import native
-    from parking_fingerprints import REGISTRY_PATH
+    from locked_geosite_inputs import w4 as _w4_fn; _w4_m = _w4_fn('parking_fingerprints'); REGISTRY_PATH = _w4_m.REGISTRY_PATH
     records=[]
     answered=0
     batch=[]
