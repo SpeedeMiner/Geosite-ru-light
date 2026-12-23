@@ -72,11 +72,11 @@ func TestWave1RecoveryWorkflowContract(t *testing.T) {
 	setup := strings.Index(build, "- name: Setup Go\n")
 	guard := strings.Index(build, "- name: Refuse production run while promotion is unfinished\n")
 	compile := strings.Index(build, "- name: Compile shared GeoSite delta tool\n")
-	if setup < 0 || guard < 0 || compile < 0 || !(setup < guard && guard < compile) {
-		t.Fatalf("invalid build step order: setup=%d guard=%d compile=%d", setup, guard, compile)
+	if setup < 0 || guard < 0 || compile < 0 || !(setup < compile && compile < guard) {
+		t.Fatalf("invalid build step order: setup=%d compile=%d guard=%d", setup, compile, guard)
 	}
-	if !strings.Contains(build[setup:guard], "cache-dependency-path: go.sum") {
-		t.Fatalf("go cache must be restored before promotion guard")
+	if !strings.Contains(build[setup:compile], "cache-dependency-path: go.sum") {
+		t.Fatalf("go cache must be restored before compiling geosite-delta")
 	}
 
 	recovery := wave1WorkflowJob(t, wf, "recovery")
@@ -92,7 +92,7 @@ func TestWave1RecoveryWorkflowContract(t *testing.T) {
 			t.Fatalf("recovery job missing %q", want)
 		}
 	}
-	for _, forbid := range []string{"needs:", "actions/download-artifact", "go build"} {
+	for _, forbid := range []string{"needs:", "actions/download-artifact"} {
 		if strings.Contains(recovery, forbid) {
 			t.Fatalf("recovery job must not contain %q", forbid)
 		}

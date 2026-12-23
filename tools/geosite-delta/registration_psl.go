@@ -285,6 +285,34 @@ func registrationPSLResolve(hosts []string) (map[string]registrationPSLRecord, e
 	return out, nil
 }
 
+func registrationPSLResolveAll(hosts []string) (map[string]registrationPSLRecord, error) {
+	seen := make(map[string]bool, len(hosts))
+	unique := make([]string, 0, len(hosts))
+	for _, h := range hosts {
+		h = strings.ToLower(strings.TrimSpace(h))
+		if h == "" || seen[h] {
+			continue
+		}
+		seen[h] = true
+		unique = append(unique, h)
+	}
+	out := make(map[string]registrationPSLRecord, len(unique))
+	for start := 0; start < len(unique); start += registrationPSLMaxHosts {
+		end := start + registrationPSLMaxHosts
+		if end > len(unique) {
+			end = len(unique)
+		}
+		chunk, err := registrationPSLResolve(unique[start:end])
+		if err != nil {
+			return nil, err
+		}
+		for k, v := range chunk {
+			out[k] = v
+		}
+	}
+	return out, nil
+}
+
 func registrationPSLCommand() error {
 	raw, err := io.ReadAll(io.LimitReader(os.Stdin, registrationPSLMaxRaw+1))
 	if err != nil || len(raw) > registrationPSLMaxRaw {
