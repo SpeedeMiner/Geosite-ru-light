@@ -1,0 +1,146 @@
+name: Weekly Local List Health Audit
+
+on:
+  schedule:
+    # Sunday 18:00 UTC.
+    - cron: '0 18 * * 0'
+  workflow_dispatch:
+
+concurrency:
+  group: audit-health
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  audit-health:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      STATE_FILE: data/dead-domain-strikes.json
+      PR_BRANCH: auto/audit-health
+      PR_TITLE: 'chore(audit): update dead-domain strike tracker'
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Setup Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
+        with:
+          go-version-file: go.mod
+          cache: true
+          cache-dependency-path: go.sum
+
+      - name: Build geosite-delta binary
+        run: |
+          set -euo pipefail
+          go build -mod=readonly -o /tmp/geosite-delta ./tools/geosite-delta
+
+      - name: Audit collapse candidates
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/health
+          /tmp/geosite-delta audit-collapse \
+            --input local/ru.txt \
+            --out-json /tmp/health/collapse.json \
+            --report-md /tmp/health/collapse.md
+
+      - name: Audit dead (NXDOMAIN) domains
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/health
+          /tmp/geosite-delta audit-dead \
+            --input local/ru.txt \
+            --state "$STATE_FILE" \
+            --retire-threshold 3 \
+            --budget-seconds 240 \
+            --report-md /tmp/health/dead.md
+
+      - name: Publish health audit reports to step summary
+        if: always()
+        run: |
+          set -euo pipefail
+          for report in /tmp/health/collapse.md /tmp/health/dead.md; do
+            if [[ -s "$report" ]]; then
+              cat "$report" >> "$GITHUB_STEP_SUMMARY"
+              printf '\n---\n\n' >> "$GITHUB_STEP_SUMMARY"
+            fi
+          done
+
+      - name: Upload health audit artifacts
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: audit-health-${{ github.run_id }}-${{ github.run_attempt }}
+          path: /tmp/health/*
+          retention-days: 14
+          if-no-files-found: warn
+
+      - name: Open or update PR if dead-domain strike state changed
+        id: strike_pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_PROMPT_DISABLED: '1'
+          GIT_TERMINAL_PROMPT: '0'
+        run: |
+          set -euo pipefail
+          if [[ -z "$(git status --porcelain -- "$STATE_FILE")" ]]; then
+            echo "No changes to ${STATE_FILE}; no PR needed."
+            echo "### Strike state unchanged: no PR created or updated." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git checkout -B "$PR_BRANCH"
+          git add -- "$STATE_FILE"
+          git commit -m "$PR_TITLE"
+          git -c credential.helper= -c 'credential.helper=!gh auth git-credential' \
+            push --force origin "HEAD:refs/heads/${PR_BRANCH}"
+
+          {
+            echo "Automated weekly health audit update for \`${STATE_FILE}\`."
+            echo ""
+            echo "- \`local/ru.txt\` is **not** modified by this workflow."
+            echo "- Review any domains at or above the strike threshold below before retiring them in \`data/retired-domains.json\`."
+            echo "- Workflow run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+            echo ""
+            if [[ -s /tmp/health/dead.md ]]; then
+              cat /tmp/health/dead.md
+              printf '\n---\n\n'
+            fi
+            if [[ -s /tmp/health/collapse.md ]]; then
+              cat /tmp/health/collapse.md
+            fi
+          } > /tmp/pr-body-raw.md
+
+          if [[ "$(wc -c < /tmp/pr-body-raw.md)" -gt 55000 ]]; then
+            head -c 55000 /tmp/pr-body-raw.md > /tmp/pr-body.md
+            printf '\n\n_Report truncated to fit PR body limit. See workflow artifacts for full output._\n' >> /tmp/pr-body.md
+          else
+            cp /tmp/pr-body-raw.md /tmp/pr-body.md
+          fi
+
+          existing_pr="$(gh pr list --repo "$GITHUB_REPOSITORY" --state open --base main --head "$PR_BRANCH" --json number --jq '.[0].number // empty')"
+          if [[ -n "$existing_pr" ]]; then
+            gh pr edit "$existing_pr" \
+              --repo "$GITHUB_REPOSITORY" \
+              --title "$PR_TITLE" \
+              --body-file /tmp/pr-body.md
+            pr_url="$(gh pr view "$existing_pr" --repo "$GITHUB_REPOSITORY" --json url --jq '.url')"
+            echo "Updated existing PR #${existing_pr}: ${pr_url}"
+          else
+            pr_url="$(gh pr create \
+              --repo "$GITHUB_REPOSITORY" \
+              --base main \
+              --head "$PR_BRANCH" \
+              --title "$PR_TITLE" \
+              --body-file /tmp/pr-body.md | tail -n 1)"
+            echo "Created PR: ${pr_url}"
+          fi
+          echo "pr_url=${pr_url}" >> "$GITHUB_OUTPUT"
