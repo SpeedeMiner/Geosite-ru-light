@@ -14,6 +14,10 @@ on:
         description: 'Maximum new domains added to research_queue in one cycle'
         type: string
         default: '150'
+      auto_merge:
+        description: 'Auto-merge PR if only data/research-queue.tsv changed'
+        type: boolean
+        default: true
 
 concurrency:
   group: discover-candidates
@@ -86,23 +90,20 @@ jobs:
             --out-jsonl /tmp/discovered/01_feeds.jsonl \
             --report-md /tmp/discovered/01_feeds.md
 
-      - name: Run discovery module 02 (CrUX + Tranco top lists)
+      - name: Run discovery module 02 (CSP/HTML dependency discovery)
         continue-on-error: true
         run: |
           set -euo pipefail
           mkdir -p /tmp/discovered
-          /tmp/geosite-delta discover-crux \
-            --default-sources \
-            --denylist-feed https://raw.githubusercontent.com/itdoginfo/allow-domains/main/Russia/inside-raw.lst \
-            --denylist-feed https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/nsfw.txt \
+          /tmp/geosite-delta discover-deps \
+            --seeds local/ru.txt \
             --geoip /tmp/geoip_RU.dat \
             --current-geosite /tmp/geosite_RU.dat \
-            --max-input-rows 20000 \
-            --concurrency 160 \
+            --max-seeds 400 \
             --budget-seconds 240 \
-            --top-n 250 \
-            --out-jsonl /tmp/discovered/02_crux.jsonl \
-            --report-md /tmp/discovered/02_crux.md
+            --top-n 150 \
+            --out-jsonl /tmp/discovered/02_deps.jsonl \
+            --report-md /tmp/discovered/02_deps.md
 
       - name: Run discovery module 03 (TLS SAN expansion)
         continue-on-error: true
@@ -119,20 +120,23 @@ jobs:
             --out-jsonl /tmp/discovered/03_san.jsonl \
             --report-md /tmp/discovered/03_san.md
 
-      - name: Run discovery module 04 (CSP/HTML dependency discovery)
+      - name: Run discovery module 04 (CrUX + Tranco top lists)
         continue-on-error: true
         run: |
           set -euo pipefail
           mkdir -p /tmp/discovered
-          /tmp/geosite-delta discover-deps \
-            --seeds local/ru.txt \
+          /tmp/geosite-delta discover-crux \
+            --default-sources \
+            --denylist-feed https://raw.githubusercontent.com/itdoginfo/allow-domains/main/Russia/inside-raw.lst \
+            --denylist-feed https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/nsfw.txt \
             --geoip /tmp/geoip_RU.dat \
             --current-geosite /tmp/geosite_RU.dat \
-            --max-seeds 400 \
+            --max-input-rows 20000 \
+            --concurrency 160 \
             --budget-seconds 240 \
-            --top-n 150 \
-            --out-jsonl /tmp/discovered/04_deps.jsonl \
-            --report-md /tmp/discovered/04_deps.md
+            --top-n 250 \
+            --out-jsonl /tmp/discovered/04_crux.jsonl \
+            --report-md /tmp/discovered/04_crux.md
 
       # Future discovery modules write to /tmp/discovered/05_*.jsonl ...
 
@@ -161,6 +165,7 @@ jobs:
           if-no-files-found: warn
 
       - name: Import candidates into research queue and open/update PR
+        id: import_pr
         if: ${{ inputs.dry_run != true }}
         env:
           GH_TOKEN: ${{ github.token }}
@@ -237,12 +242,73 @@ jobs:
               --repo "$GITHUB_REPOSITORY" \
               --title "$PR_TITLE" \
               --body-file /tmp/pr-body.md
-            echo "Updated existing PR #${existing_pr}."
+            pr_url="$(gh pr view "$existing_pr" --repo "$GITHUB_REPOSITORY" --json url --jq '.url')"
+            echo "Updated existing PR #${existing_pr}: ${pr_url}"
           else
-            gh pr create \
+            pr_url="$(gh pr create \
               --repo "$GITHUB_REPOSITORY" \
               --base main \
               --head "$PR_BRANCH" \
               --title "$PR_TITLE" \
-              --body-file /tmp/pr-body.md
+              --body-file /tmp/pr-body.md | tail -n 1)"
+            echo "Created PR: ${pr_url}"
+          fi
+          echo "pr_url=${pr_url}" >> "$GITHUB_OUTPUT"
+
+      - name: Auto-merge PR if only research queue changed
+        if: ${{ inputs.dry_run != true && inputs.auto_merge != false && steps.import_pr.outputs.pr_url != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_PROMPT_DISABLED: '1'
+          PR_URL: ${{ steps.import_pr.outputs.pr_url }}
+        run: |
+          set -euo pipefail
+          changed_files="$(gh pr view "$PR_URL" --json files --jq '.files[].path')"
+          if [[ "$changed_files" != "$QUEUE_FILE" ]]; then
+            echo "::warning::Skipping auto-merge for ${PR_URL}: expected only ${QUEUE_FILE}, got:"
+            printf '%s\n' "$changed_files"
+            {
+              echo "### Auto-merge: skipped (safety check)"
+              echo "- PR: ${PR_URL}"
+              echo "- Reason: changed files did not strictly match \`${QUEUE_FILE}\`; PR left open."
+              echo '```'
+              printf '%s\n' "$changed_files"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          if merge_output="$(gh pr merge "$PR_URL" --squash --delete-branch 2>&1)"; then
+            echo "$merge_output"
+            {
+              echo "### Auto-merge: merged"
+              echo "- PR: ${PR_URL}"
+              echo "- Method: squash merge (branch deleted)"
+            } >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::notice::Direct squash merge did not succeed; attempting --auto fallback. Output: ${merge_output}"
+            if auto_output="$(gh pr merge "$PR_URL" --auto --squash --delete-branch 2>&1)"; then
+              echo "$auto_output"
+              {
+                echo "### Auto-merge: enabled (--auto)"
+                echo "- PR: ${PR_URL}"
+                echo "- Method: auto-merge queued (squash, delete branch) once required checks pass"
+              } >> "$GITHUB_STEP_SUMMARY"
+            else
+              echo "::warning::Could not auto-merge ${PR_URL}; leaving PR open."
+              echo "Direct merge output: ${merge_output}"
+              echo "Auto-merge output: ${auto_output}"
+              {
+                echo "### Auto-merge: failed (PR left open)"
+                echo "- PR: ${PR_URL}"
+                echo "- Direct merge output:"
+                echo '```'
+                printf '%s\n' "$merge_output"
+                echo '```'
+                echo "- Auto-merge fallback output:"
+                echo '```'
+                printf '%s\n' "$auto_output"
+                echo '```'
+              } >> "$GITHUB_STEP_SUMMARY"
+            fi
           fi
