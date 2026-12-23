@@ -26,7 +26,7 @@ class MaintenanceWorkflowTests(unittest.TestCase):
         self.assertIn("geosite-arpa-inventory-",job("build"))
 
     def test_remaining_dat_consumers_use_exact_checkout_decoder(self):
-        for name in ("official-endpoints", "weekly-vpn-plan", "maintenance-rehearsal", "maintenance-dossier"):
+        for name in ("weekly-vpn-plan", "maintenance-rehearsal", "maintenance-dossier"):
             body=job(name)
             with self.subTest(job=name):
                 self.assertEqual(body.count('go build -mod=readonly -o "$RUNNER_TEMP/geosite-delta"'),1)

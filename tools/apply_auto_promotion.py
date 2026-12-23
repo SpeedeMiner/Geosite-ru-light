@@ -373,7 +373,7 @@ def execute(rolling,floor,output,apply=False,*,dat_decoder=None):
         raise ValueError("main changed since workflow start")
     usage=reconcile_receipts(base,state,dat_decoder=dat_decoder)
     root=Path.cwd()
-    from discover_corporate_domains import load_seeds
+    from locked_geosite_inputs import load_seeds
     seeds={h for _,h in load_seeds(root/"data/corporate_discovery_seeds.tsv")}
     categories=parse_dat(rolling,go_binary=dat_decoder)
     psl_hosts=set(state["domains"])|set(categories["RU"].get("domain",[]))
@@ -420,7 +420,7 @@ def execute(rolling,floor,output,apply=False,*,dat_decoder=None):
     summary=output/"auto-promotion.md"
     def save():
         from locked_geosite_inputs import Counters
-        from discovery_shadow import shadow_candidates
+        from locked_geosite_inputs import shadow_candidates
         # Deliberately report-only: do not put shadow rows into the receipt
         # used for authorization, transaction hashes, caps or mutation paths.
         shadow = shadow_candidates(state, week, receipt["promotions"])

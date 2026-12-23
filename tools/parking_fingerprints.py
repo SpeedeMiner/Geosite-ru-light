@@ -26,7 +26,7 @@ def entries(category, strength=None):
     return groups[strength] if strength else groups["strong"] + groups["supporting"]
 
 def _execute(raw):
-    from discovery_cursor_artifact import native
+    from locked_geosite_inputs import native
     return json.loads(native("vpn-evidence", "parking", REGISTRY_PATH, raw=raw))
 
 

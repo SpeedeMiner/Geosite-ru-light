@@ -318,7 +318,7 @@ class PromotionTest(unittest.TestCase):
                  patch("apply_auto_promotion.snapshot",return_value=(state(),TIP)), \
                  patch("apply_auto_promotion.remote_sha",return_value=BASE), \
                  patch("apply_auto_promotion.reconcile_receipts",return_value={}), \
-                 patch("discover_corporate_domains.load_seeds",return_value=[]), \
+                 patch("locked_geosite_inputs.load_seeds",return_value=[]), \
                  patch("apply_auto_promotion.read_reviews",return_value={}), \
                  patch("apply_auto_promotion.excluded_names",return_value=set()), \
                  patch("apply_auto_promotion.traffic_candidates",return_value={}), \
@@ -599,7 +599,7 @@ class LegacyStateDryRunTest(unittest.TestCase):
 
 class DiscoveryShadowTest(unittest.TestCase):
     def test_trusted_ca_is_report_only(self):
-        from discovery_shadow import shadow_candidates, REASON
+        from locked_geosite_inputs import shadow_candidates, REASON
         from domain_verification_state import reason_set, ALLOWED_DIRECT_REASONS
         host = "api.example.net"
         saved = daily_state(host)

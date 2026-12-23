@@ -120,7 +120,7 @@ def validate_transition_evidence(state,receipt,*,record=None):
             policy=Path(directory)
             seeds=set(); traffic={}
             if "corporate_san_or_seed" in item["reasons"]:
-                from discover_corporate_domains import load_seeds
+                from locked_geosite_inputs import load_seeds
                 p=policy/"seeds.tsv";p.write_bytes(regular_blob(base,"data/corporate_discovery_seeds.tsv"))
                 seeds={h for _,h in load_seeds(p)}
             if "direct_traffic_candidate" in item["reasons"]:

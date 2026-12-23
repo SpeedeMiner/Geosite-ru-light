@@ -17,7 +17,7 @@ from locked_geosite_inputs import COUNTERS
 
 
 def registry_transport(mode, *args, raw=None):
-    from discovery_cursor_artifact import native
+    from locked_geosite_inputs import native
     fields = {"parent": ("dns",), "expiry": ("dns",), "children": ("dns",),
               "rdap": ("rdap",), "whois": ("dns", "tcp", "whois"),
               **dict.fromkeys(("check", "batch", "review"),
@@ -44,7 +44,7 @@ def registration_psl(hosts):
         return result
     if any(not isinstance(host,str) or not host for host in hosts):
         raise ValueError("invalid PSL host list")
-    from discovery_cursor_artifact import native
+    from locked_geosite_inputs import native
     for offset in range(0,len(hosts),PSL_BATCH_HOSTS):
         chunk=hosts[offset:offset+PSL_BATCH_HOSTS]
         raw=json.dumps({"hosts":chunk},sort_keys=True,separators=(",",":"),ensure_ascii=True).encode()

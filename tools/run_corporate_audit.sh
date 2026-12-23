@@ -47,7 +47,7 @@ fi
 sort -u "$tmp/research-inventory.txt" -o "$tmp/research-inventory.txt"
 inventory=(--inventory "$tmp/research-inventory.txt")
 if [[ "$inventory_complete" != 1 ]]; then inventory+=(--no-advance-inventory); fi
-timeout 265s python3 tools/discover_corporate_domains.py \
+timeout 265s "$GEOSITE_INPUT_DELTA" corporate-discover \
   --seeds data/corporate_discovery_seeds.tsv --core-prefixes "$tmp/core.txt" \
   --asn-discovery "$GEOSITE_INPUT_DELTA" --asn-prefixes "$tmp/company-prefixes.txt" \
   --asn-reviews data/v11-external-domain-review.tsv \
@@ -61,47 +61,4 @@ timeout 265s python3 tools/discover_corporate_domains.py \
   data/v11-external-domain-review.tsv geosite_RU_discovered_candidates.md \
   geosite_RU_discovery_review_queue.tsv
 
-PYTHONPATH=tools python3 - <<'PYCODE'
-import json
-from corporate_core import core_inventory
-from build_domain_research_queue import corporate_candidates, corporate_admission_summary
-from pathlib import Path
-
-status = json.loads(Path("geosite_RU_discovery_status.json").read_text())
-state = status["collection_state"]
-asn = status["asn_discovery"]
-print("ASN_DISCOVERY " + json.dumps({"observed_asns_before_sampling":len(asn["observed_before_sampling"]),
-    "unobserved_asns_before_sampling":len(asn["unobserved"]), "selected_asns":len(asn["selected_asns"]),
-    "admitted":asn["admitted"], "dns":asn["dns"], "errors":asn["errors"]}, sort_keys=True))
-inventory = core_inventory(Path("."))
-if inventory is None:
-    raise ValueError("missing corporate CORE proof")
-proof, policy, _ = inventory
-queue = corporate_candidates(Path("geosite_RU_discovery_review_queue.tsv"),
-                             core_snapshot=proof, policy=policy)
-print("CORPORATE_RESEARCH_ADMISSION " + json.dumps(corporate_admission_summary(queue), sort_keys=True))
-print("CORPORATE_COLLECTION_STATUS " + json.dumps({"state":state,
-    "covered_dns_skipped":status["covered_dns_skipped"],
-    "compact_roots_skipped":status["compact_roots_skipped"],
-    "reviewed_policy_skipped":status["reviewed_policy_skipped"],
-    "errors":status["errors"]}, sort_keys=True))
-report = Path("geosite_RU_discovered_candidates.md")
-title, rest = report.read_text().split("\n", 1)
-rest = (f"**Excluded before candidate ranking/DNS: {status['compact_roots_skipped']} "
-        f"unique compact-root names; {status['covered_dns_skipped']} unique names already in RU/BLOCK; "
-        f"{status['reviewed_policy_skipped']} reviewed exclusions.**\n\n" + rest)
-warnings = status.get("ct_warnings", [])
-if warnings:
-    note = ("**CT unavailable for " + str(len(warnings)) +
-            " seed queries; verified SAN/seed and other observations retained.**")
-    rest = note + "\n\n" + rest
-    for warning in warnings:
-        print("::warning::" + warning["seed"] + ": " + warning["error"])
-if state != "complete":
-    successes = status["seeds_successful"]
-    total = status["seeds_configured"]
-    note = (f"**Collection incomplete. {successes}/{total} curated HTTPS seeds returned "
-            "verified metadata. An empty queue is not evidence of complete coverage.**")
-    rest = note + "\n\n" + rest
-report.write_text(f"{title}\n\n{rest}")
-PYCODE
+"$GEOSITE_INPUT_DELTA" corporate-audit-report

@@ -19,7 +19,7 @@ class PersistenceTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "report.json"
             path.write_text(json.dumps(report_data))
-            with patch("discovery_cursor_artifact.native", return_value=b'{}') as native:
+            with patch("locked_geosite_inputs.native", return_value=b'{}') as native:
                 report_identity(path)
             projected = json.loads(native.call_args.kwargs["raw"])["report"]
             self.assertEqual(projected["status"], "warning")
@@ -302,11 +302,11 @@ class StateGitBoundaryTest(unittest.TestCase):
     def test_lightweight_guard_missing_is_not_malformed_success(self):
         from persist_domain_verification import remote_sha
         for value in (None,'a'*40):
-            with patch('discovery_cursor_artifact.native',return_value=json.dumps(value).encode()) as native:
+            with patch('locked_geosite_inputs.native',return_value=json.dumps(value).encode()) as native:
                 self.assertEqual(remote_sha(REF),value)
                 native.assert_called_once_with('journal-release','remote-ref',raw=json.dumps(
                     dict(ref=REF),sort_keys=True,separators=(",",":"),ensure_ascii=True).encode("ascii")+b"\n")
-        with patch('discovery_cursor_artifact.native',side_effect=ValueError('ERROR: git ls-remote failed (128)')):
+        with patch('locked_geosite_inputs.native',side_effect=ValueError('ERROR: git ls-remote failed (128)')):
             with self.assertRaises(RuntimeError):remote_sha(REF)
 
     def test_state_read_preserves_independent_logical_validation_and_schema_policy(self):

@@ -17,7 +17,7 @@ from weekly_vpn_jsonl import lines as jsonl_lines
 
 def aggregate_rows(evidence, expected, omitted, core, core_ips, strict, event):
     """Aggregate validated observations in bounded native batches."""
-    from discovery_cursor_artifact import native
+    from locked_geosite_inputs import native
     from parking_fingerprints import REGISTRY_PATH
     from collections import Counter
     rows, protocols, stores = [], Counter(), Counter()
@@ -234,7 +234,7 @@ def collect(plan, results, *, require_current=False, strict_all_shards=False):
                     errors.append(f"batch {i}: {e}")
         # Individual records have passed the independent plan, receipt and
         # classification checks. Reconcile identities across the entire shard.
-        from discovery_cursor_artifact import native
+        from locked_geosite_inputs import native
         identities = [dict(host=h, asn=a, ip=r["vpn_exit_ip"] if strict else "",
                            receipt=r.get("exit_receipt_sha256") or "" if strict else "")
                       for h, a, r in candidates]
@@ -268,7 +268,7 @@ def collect(plan, results, *, require_current=False, strict_all_shards=False):
     core=None
     core_ips=set()
     if manifest.get("core_snapshot"):
-        from corporate_core import core_inventory, core_matches_many
+        from locked_geosite_inputs import core_inventory, core_matches_many
         inventory=core_inventory(plan)
         if inventory is None or inventory[0]!=manifest["core_snapshot"]:
             raise ValueError("plan core receipt mismatch")

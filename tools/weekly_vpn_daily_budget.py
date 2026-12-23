@@ -13,7 +13,7 @@ def match(pattern, value):
 
 
 def _native(mode, **request):
-    from discovery_cursor_artifact import native
+    from locked_geosite_inputs import native
     return json.loads(native("vpn-effective-plan", "state-binding-" + mode,
                              raw=json.dumps(request, allow_nan=False).encode()))
 

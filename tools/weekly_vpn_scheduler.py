@@ -8,7 +8,7 @@ SEEN_CAP=4000
 
 
 def history_batch(requests, *, go_binary=None):
-    from discovery_cursor_artifact import native
+    from locked_geosite_inputs import native
     output = []
     for i in range(0, len(requests), 512):
         batch = requests[i:i+512]
@@ -25,7 +25,7 @@ def history_batch(requests, *, go_binary=None):
 
 def finish_state(state, report, *, daily, changed, update_queue, go_binary=None):
     """Apply only scheduler-owned fields returned by the native finalizer."""
-    from discovery_cursor_artifact import native
+    from locked_geosite_inputs import native
     queue = report.get("research_queue", state.get("research_queue", {})) if update_queue else None
     first = state.get("scheduler_first_observation")
     names = set(queue) if isinstance(queue, dict) else set()
@@ -52,7 +52,7 @@ def finish_state(state, report, *, daily, changed, update_queue, go_binary=None)
 
 def begin_state(state, report, missing, *, daily, go_binary=None):
     """Stage the daily plan and pending work without granting evidence credit."""
-    from discovery_cursor_artifact import native
+    from locked_geosite_inputs import native
     if not daily:
         return
     def project(rows):
@@ -131,7 +131,7 @@ def backoff(row, previous, day, proof, *, published):
 
 
 def registration_schedule(rows, day, *, daily, go_binary=None):
-    from discovery_cursor_artifact import native
+    from locked_geosite_inputs import native
     if not rows:
         return {"due": [], "retry": {}}
     result = json.loads(native("vpn-effective-plan", "state-registration",
@@ -147,7 +147,7 @@ def registration_schedule(rows, day, *, daily, go_binary=None):
 
 def validate_history_state(state):
     """Validate scheduler-owned State metadata in one native read-only batch."""
-    from discovery_cursor_artifact import native
+    from locked_geosite_inputs import native
     domains = state.get("domains", {})
     if not isinstance(domains, dict):
         raise ValueError("invalid scheduler State domains")
@@ -167,7 +167,7 @@ def validate_history_state(state):
 
 def validate_logical_state(state):
     """Validate bounded logical State structure natively without receipt bodies."""
-    from discovery_cursor_artifact import native
+    from locked_geosite_inputs import native
     fields = (
         "domain", "rule_type", "source", "quarantine_status", "last_status",
         "last_run_id", "last_asns", "consecutive_success_cycles",
@@ -241,7 +241,7 @@ def scheduling_stamp(value):
 
 def finalize_request(targets, queue, state, manifest, categories, reviews, excluded, facts, holds,
                      recovery, monitor, *, go_binary=None):
-    from discovery_cursor_artifact import native
+    from locked_geosite_inputs import native
     keys = ("cycle_key", "last_week_key", "last_checked_at", "next_check_after",
             "consecutive_success_cycles", "quarantine_status")
     domains = {h: {**{k: p[k] for k in keys if k in p}, "parking_receipts": bool(p.get("parking_receipts"))}
@@ -259,7 +259,7 @@ def finalize_request(targets, queue, state, manifest, categories, reviews, exclu
 
 
 def lifecycle_request(command, registry, state, day, *, limit=10, go_binary=None, **extra):
-    from discovery_cursor_artifact import native
+    from locked_geosite_inputs import native
     from retired_domains import validate
     validate(registry)
     if type(limit) is not int or not 0 <= limit <= 10:
@@ -293,7 +293,7 @@ def lifecycle_request(command, registry, state, day, *, limit=10, go_binary=None
 
 
 def scheduler_request(command, targets, domains, seen, day, *, go_binary=None, **extra):
-    from discovery_cursor_artifact import native
+    from locked_geosite_inputs import native
     # Transfer only scheduling fields, not the State evidence history.
     target_fields = ("direct_reasons", "scheduler_degradation")
     prior_fields = ("cycle_key", "last_week_key", "next_check_after", "last_checked_at")
@@ -325,7 +325,7 @@ def select_candidates(*args, **kwargs):
 
 
 def prescreen(suspended,published,day,*,counters=None,go_binary=None):
-    from discovery_cursor_artifact import native
+    from locked_geosite_inputs import native
     request=dict(suspended=list(suspended),published=list(published),day=day.isoformat())
     rows=json.loads(native("vpn-effective-plan","prescreen",raw=json.dumps(request).encode(),go_binary=go_binary))
     result={}

@@ -57,7 +57,7 @@ def producer_binding(batch_path, env=None):
 
 def read_collector_plan(plan, *, require_current=False):
     """One native read verifies all manifest/TSV bytes and their bindings."""
-    from discovery_cursor_artifact import native
+    from locked_geosite_inputs import native
     args = ("--current",) if require_current else ()
     return json.loads(native("vpn-evidence", "plan", plan, *args))
 
@@ -71,7 +71,7 @@ _RECORD_FIELDS = ("host", "rule", "type", "url", "vpn_country", "asn_conflict",
 
 def validate_records(records, targets, expected_binding, manifest, receipts):
     """Validate one shard in bulk; do not transfer response bodies to Go."""
-    from discovery_cursor_artifact import native
+    from locked_geosite_inputs import native
     # All admissible envelope values are strings, booleans or integers.
     # Invalid containers and floats cannot become valid by coercion.
     def scalar(value):
@@ -105,7 +105,7 @@ def validate_records(records, targets, expected_binding, manifest, receipts):
 
 def collector_omitted_targets(report):
     """Native partial-report accounting; State retains an independent reader."""
-    from discovery_cursor_artifact import native
+    from locked_geosite_inputs import native
     keys = ("evidence_contract", "plan_sha256", "status", "errors", "skipped",
             "targets", "batch_count", "complete", "utls_complete", "incomplete_shards")
     request = {k: report[k] for k in keys if k in report}

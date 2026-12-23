@@ -11,7 +11,7 @@ import re
 from datetime import date
 
 from weekly_vpn_classify import SUCCESS
-from corporate_core import core_snapshot, core_inventory
+from locked_geosite_inputs import core_snapshot, core_inventory
 
 from locked_geosite_inputs import parse_dat
 from locked_geosite_inputs import matches
@@ -27,7 +27,7 @@ ALLOWED_REASONS={"corporate_san_or_seed","trusted_external_ru_feed","direct_traf
 
 # Read the authoritative Go arrays; fail closed on unexpected syntax rather
 # than silently losing exclusions. Retain both reviewed ACE and U-label names.
-from research_exclusions import GO_EXCLUSION_ARRAYS, MANDATORY_BANS, reviewed_exclusions
+from locked_geosite_inputs import GO_EXCLUSION_ARRAYS, MANDATORY_BANS, reviewed_exclusions
 
 def excluded_names(root=Path(".")):
     return set(reviewed_exclusions(root.resolve()))
@@ -59,7 +59,7 @@ def admission_domains(domains):
 
 
 def prior_facts(domains, health=None, *, go_binary=None):
-    from discovery_cursor_artifact import native
+    from locked_geosite_inputs import native
     request = dict(domains=admission_domains(domains), health=health or {})
     return json.loads(native("vpn-effective-plan", "prior-facts", raw=json.dumps(request).encode(), go_binary=go_binary))
 
@@ -99,7 +99,7 @@ def augment(manifest,categories,reviews,excluded,state,new,*,fresh=False,pilot=F
     queue=dict(state.get("research_queue",{}))
     if not isinstance(queue,dict) or len(queue)>MAX_QUEUE:
         raise ValueError("invalid research backlog")
-    from build_domain_research_queue import merge_provenance, weak_diagnostic
+    from locked_geosite_inputs import merge_provenance, weak_diagnostic
     for host, metadata in new.items():
         queue[host] = merge_provenance(queue.get(host, {}), metadata)
     # Validated documentation endpoints are diagnostics, not DIRECT reasons.
@@ -135,7 +135,7 @@ def augment(manifest,categories,reviews,excluded,state,new,*,fresh=False,pilot=F
             if (receipts and all(c.get("manual_hold") is True and c.get("reasons")==[] for c in receipts)
                     and 0<=(date.fromisoformat(cycle_key)-date.fromisoformat(prior["cycle_key"])).days<7):
                 hold_cooldown.append(h)
-    from discovery_cursor_artifact import native
+    from locked_geosite_inputs import native
     retired=(retirement_registry or {}).get("domains",{})
     request=dict(categories=categories,reviews=reviews,excluded=sorted(excluded),manual_holds=sorted(manual_holds),
         retired=sorted(h for h,row in retired.items() if row["status"]=="retired"),retirement_names=sorted(retired),
@@ -192,9 +192,9 @@ def main():
         raise ValueError("weekly mode provenance mismatch")
     state,tip=snapshot() if weekly_report(manifest) else ({"domains":{}},None)
     if weekly_report(manifest) and manifest.get("cycle_key") and not a.pilot:
-        from research_backlog_recovery import recover
+        from locked_geosite_inputs import recover
         state=recover(state,tip,manifest["cycle_key"],go_binary=a.dat_decoder.resolve() if a.dat_decoder else None)
-    from build_domain_research_queue import corporate_candidates
+    from locked_geosite_inputs import corporate_candidates
     new={}
     proof=None
     if a.corporate and (a.corporate/"geosite_RU_discovery_review_queue.tsv").is_file():
@@ -208,8 +208,8 @@ def main():
                                  core_snapshot=proof, policy=policy,
                                  go_binary=a.dat_decoder.resolve() if a.dat_decoder else None)
     if a.official is not None:
-        from build_domain_research_queue import official_candidates, merge_provenance
-        from fetch_official_endpoints import maintenance_exclusions
+        from locked_geosite_inputs import official_candidates, merge_provenance
+        from locked_geosite_inputs import maintenance_exclusions
         official=official_candidates(a.official,base=manifest["source_sha"],
             run=manifest["source_run"],attempt=manifest["source_attempt"],
             event=manifest["event"],rolling_sha=os.environ["OFFICIAL_ROLLING_SHA"],
@@ -220,7 +220,7 @@ def main():
             new[host]=merge_provenance(new.get(host,{}),meta)
         print(f"OFFICIAL_ENDPOINT_INTAKE admitted={len(official)} authorization=false")
     for host,rationale in traffic_candidates().items():
-        from build_domain_research_queue import merge_provenance
+        from locked_geosite_inputs import merge_provenance
         from datetime import datetime, timezone
         seen = datetime.now(timezone.utc).isoformat()
         new[host]=merge_provenance(new.get(host, {}),
@@ -286,7 +286,7 @@ def main():
     redirect_data="".join("full:"+h+"\n" for h in sorted(set(rules.get("domain",[]))))+"".join("domain:"+h+"\n" for h in sorted(set(rules.get("domain_suffix",[]))))
     out["redirect_rules_sha256"]=hashlib.sha256(redirect_data.encode()).hexdigest()
     out["batch_policy"]=POLICY
-    from discovery_cursor_artifact import native
+    from locked_geosite_inputs import native
     request=dict(manifest=json.dumps(out,indent=2,sort_keys=True)+"\n",
                  redirect=redirect_data,core_proof=json.dumps(proof) if proof else "")
     args=[a.output]+([a.corporate] if proof else [])

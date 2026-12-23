@@ -73,7 +73,7 @@ class ExitAdmission:
                 or asn<=0 or info.get("verified_by_sources",0)<2
                 or address.version!=4 or not address.is_global or address.is_multicast):
             raise ValueError("VPN exit verification failed")
-        from discovery_cursor_artifact import native
+        from locked_geosite_inputs import native
         import json
         request=dict(asn=asn,ip=str(address),excluded=sorted(self.excluded),
                      accepted=sorted(self.asns),degraded=sorted(self.degraded),ips=sorted(self.ips))

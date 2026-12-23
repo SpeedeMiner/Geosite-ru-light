@@ -45,7 +45,7 @@ class SchedulerTests(unittest.TestCase):
             "scheduler_seen": {"api.example.net": "2026-12-17"},
             "vpn_pending": {}, "scheduler_first_observation": {},
         }
-        with patch("discovery_cursor_artifact.native", return_value=b"{}\n") as native:
+        with patch("locked_geosite_inputs.native", return_value=b"{}\n") as native:
             validate_logical_state(state)
         self.assertEqual(native.call_args.args, ("vpn-effective-plan", "state-validate"))
         request = json.loads(native.call_args.kwargs["raw"])
@@ -59,7 +59,7 @@ class SchedulerTests(unittest.TestCase):
         self.assertEqual(request["recovery_applied"], {})
 
         state["domains"]["api.example.net"]["prohibited_receipts"] = {"private": "invalid receipt body"}
-        with patch("discovery_cursor_artifact.native", return_value=b"{}\n") as native:
+        with patch("locked_geosite_inputs.native", return_value=b"{}\n") as native:
             validate_logical_state(state)
         projected = json.loads(native.call_args.kwargs["raw"])["domains"]["api.example.net"]
         self.assertEqual(projected["prohibited_receipts"], "invalid-prohibited-receipts")
@@ -82,7 +82,7 @@ class SchedulerTests(unittest.TestCase):
             "scheduler_first_observation": {"api.example.net": {
                 "first_seen_at": "2026-12-10T10:00:00Z", "first_source": "corporate_audit", "first_seen_quality": "observed"}},
         }
-        with patch("discovery_cursor_artifact.native", return_value=b"{}\n") as native:
+        with patch("locked_geosite_inputs.native", return_value=b"{}\n") as native:
             validate_history_state(state)
         self.assertEqual(native.call_args.args, ("vpn-effective-plan", "state-history-validate"))
         request = json.loads(native.call_args.kwargs["raw"])
@@ -91,7 +91,7 @@ class SchedulerTests(unittest.TestCase):
         self.assertEqual(request["vpn_pending"], state["vpn_pending"])
         self.assertEqual(request["scheduler_first_observation"], state["scheduler_first_observation"])
 
-        with patch("discovery_cursor_artifact.native", return_value=b"{}\n") as native:
+        with patch("locked_geosite_inputs.native", return_value=b"{}\n") as native:
             validate_backoff({"cycle_key": "2026-12-10", "vpn_failure_kind": "stable",
                                "vpn_stability": 3, "next_check_after": "2026-12-24"})
         self.assertIn("validation.example.net", json.loads(native.call_args.kwargs["raw"]).get("domains", {}))
@@ -114,10 +114,10 @@ class SchedulerTests(unittest.TestCase):
         result=history_batch([request])[0]
         self.assertEqual(result,dict(first_seen_at="2026-12-11T00:00:00+00:00",first_source="corporate_audit",first_seen_quality="retained_only",vpn_failure_kind="temporary",vpn_stability=1,next_check_after="2026-12-19"))
         # Chunk large State backfills rather than launching one process per host.
-        with patch("discovery_cursor_artifact.native",side_effect=lambda *args,**kw: json.dumps([{}]*len(json.loads(kw["raw"]))).encode()) as native:
+        with patch("locked_geosite_inputs.native",side_effect=lambda *args,**kw: json.dumps([{}]*len(json.loads(kw["raw"]))).encode()) as native:
             self.assertEqual(history_batch([request]*1025),[{}]*1025)
         self.assertEqual(native.call_count,3)
-        with patch("discovery_cursor_artifact.native",return_value=b'[{"quarantine_status":"promoted"}]'):
+        with patch("locked_geosite_inputs.native",return_value=b'[{"quarantine_status":"promoted"}]'):
             with self.assertRaises(ValueError): history_batch([request])
 
     def test_native_registration_schedule_retries_and_cap(self):
@@ -132,7 +132,7 @@ class SchedulerTests(unittest.TestCase):
         rows["waiting.example.net"]["retry"]["next_cycle"]="2027-01-01"
         with self.assertRaises(ValueError): registration_schedule(rows,date(2026,12,17),daily=True)
         from unittest.mock import patch
-        with patch("discovery_cursor_artifact.native",return_value=b'{"due":["off-plan.example.net"],"retry":{}}'):
+        with patch("locked_geosite_inputs.native",return_value=b'{"due":["off-plan.example.net"],"retry":{}}'):
             with self.assertRaises(ValueError): registration_schedule(rows,date(2026,12,17),daily=False)
 
     def test_native_prescreen_counters_and_unknown(self):
@@ -145,7 +145,7 @@ class SchedulerTests(unittest.TestCase):
         rows=[dict(host="good.vendor.net",health=dict(dns=True,tls=True,http=302),operation_counts=counts),
               dict(host="slow.vendor.net",health=None,operation_counts=None)]
         c=Counters()
-        with patch("discovery_cursor_artifact.native",return_value=json.dumps(rows).encode()) as native:
+        with patch("locked_geosite_inputs.native",return_value=json.dumps(rows).encode()) as native:
             out=prescreen(["slow.vendor.net"],["good.vendor.net"],date(2026,12,17),counters=c,go_binary="/trusted/delta")
         self.assertEqual(out,{"good.vendor.net":dict(dns=True,tls=True,http=302),"slow.vendor.net":{}})
         self.assertEqual(c.snapshot(),dict.fromkeys(FIELDS,NOT))
