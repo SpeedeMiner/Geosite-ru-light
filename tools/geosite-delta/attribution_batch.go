@@ -5,11 +5,11 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"reflect"
-	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -18,7 +18,6 @@ import (
 
 var attributionDATs = []string{"runetfreedom", "hydra", "grimbird", "mvrvntn", "yularzhi", "kirill", "digne"}
 var attributionTexts = []string{"davoyan", "w1zardz", "kyoresuas"}
-var attributionDeltaCounts = regexp.MustCompile(`DELTA RU: release=\d+ candidate=\d+ newly_covered=(\d+) lost=(\d+)`)
 
 type attributionBatchConfig struct {
 	Filter, Delta, Baseline, Mode, Manifest, Hydra, Local, Block, V2fly, Approved string
@@ -56,6 +55,10 @@ func attributionBatch(c attributionBatchConfig) (map[string]any, error) {
 		}
 	}
 	baselineBytes, err := os.ReadFile(c.Baseline)
+	if err != nil {
+		return nil, err
+	}
+	baselineRules, err := decode(c.Baseline)
 	if err != nil {
 		return nil, err
 	}
@@ -179,14 +182,19 @@ func attributionBatch(c attributionBatchConfig) (map[string]any, error) {
 		delete(row, "ru_rules")
 		sha := row["sha256"].(string)
 		delete(row, "sha256")
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-		defer cancel()
-		stdout, err := exec.CommandContext(ctx, c.Delta, c.Baseline, output, filepath.Join(dir, "semantic.md")).Output()
-		match := attributionDeltaCounts.FindStringSubmatch(string(stdout))
-		if ctx.Err() != nil || len(match) != 3 || match[1] != fmt.Sprint(row["ru_added"]) || match[2] != fmt.Sprint(row["ru_lost"]) {
+		candidateRules, err := decode(output)
+		if err != nil {
+			return attributionMeasurement{Err: fmt.Errorf("independent coverage decode failed for %s: %w", name, err)}
+		}
+		addedRU, lostRU, changedNonRU, err := writeSemanticDeltaTo(filepath.Join(dir, "semantic.md"), baselineRules, candidateRules, io.Discard)
+		if err != nil {
+			return attributionMeasurement{Err: fmt.Errorf("independent coverage semantic delta failed for %s: %w", name, err)}
+		}
+		if len(addedRU) != row["ru_added"].(int) || len(lostRU) != row["ru_lost"].(int) {
 			return attributionMeasurement{Err: fmt.Errorf("independent coverage disagreement: %s", name)}
 		}
-		if row["protected_identical"] == true && row["ru_lost"] == 0 && row["ru_added"] == 0 && err != nil {
+		gateErr := verifyCategoryTransition(baselineRules, candidateRules, addedRU, lostRU, changedNonRU)
+		if row["protected_identical"] == true && row["ru_lost"] == 0 && row["ru_added"] == 0 && gateErr != nil {
 			return attributionMeasurement{Err: fmt.Errorf("unexpected independent gate failure: %s", name)}
 		}
 		row["source"] = name

@@ -70,7 +70,7 @@ type vpnToolkitRunContext struct {
 	ParkingRegistry    vpnToolkitIdentity            `json:"parking_registry"`
 	Pins               map[string]string             `json:"pins"`
 	Platform           string                        `json:"platform"`
-	Python             vpnToolkitPython              `json:"python"`
+	Python             *vpnToolkitPython             `json:"python,omitempty"`
 	PSLLicense         vpnToolkitIdentity            `json:"psl_license"`
 	PSLSnapshot        vpnToolkitIdentity            `json:"psl_snapshot"`
 	RetirementMonitor  vpnToolkitIdentity            `json:"retirement_monitor"`
@@ -86,11 +86,11 @@ type vpnToolkitManifest struct {
 
 type vpnToolkitDependencies struct {
 	revision func(string) (string, error)
-	python   func() (vpnToolkitPython, error)
+	python   func() (*vpnToolkitPython, error)
 }
 
 func vpnToolkitDefaultDependencies() vpnToolkitDependencies {
-	return vpnToolkitDependencies{revision: vpnToolkitGitRevision, python: vpnToolkitCurrentPython}
+	return vpnToolkitDependencies{revision: vpnToolkitGitRevision}
 }
 
 func vpnToolkitCanonical(value any) ([]byte, error) {
@@ -110,23 +110,6 @@ func vpnToolkitGitRevision(path string) (string, error) {
 		return "", fmt.Errorf("read Git revision for %s: %w", path, err)
 	}
 	return strings.TrimSpace(string(output)), nil
-}
-
-func vpnToolkitCurrentPython() (vpnToolkitPython, error) {
-	const script = `import json,sys,sysconfig; print(json.dumps({"abi":sys.implementation.cache_tag,"implementation":sys.implementation.name,"platform":sysconfig.get_platform(),"version":list(sys.version_info[:3])},separators=(",",":")))`
-	command := exec.Command("python3", "-c", script)
-	output, err := command.Output()
-	if err != nil {
-		return vpnToolkitPython{}, fmt.Errorf("read Python runtime identity: %w", err)
-	}
-	var result vpnToolkitPython
-	if err := json.Unmarshal(bytes.TrimSpace(output), &result); err != nil {
-		return vpnToolkitPython{}, fmt.Errorf("decode Python runtime identity: %w", err)
-	}
-	if result.Implementation == "" || result.ABI == "" || result.Platform == "" || len(result.Version) != 3 {
-		return vpnToolkitPython{}, errors.New("incomplete Python runtime identity")
-	}
-	return result, nil
 }
 
 func vpnToolkitEnvironment(env map[string]string) (vpnToolkitRunContext, error) {
@@ -259,12 +242,16 @@ func vpnToolkitBuildContext(root string, env map[string]string, dependencies vpn
 		}
 		inputs[name] = identity
 	}
-	python, err := dependencies.python()
-	if err != nil {
-		return vpnToolkitRunContext{}, err
-	}
-	if python.Implementation == "" || python.ABI == "" || python.Platform == "" || len(python.Version) != 3 {
-		return vpnToolkitRunContext{}, errors.New("incomplete Python runtime identity")
+	var python *vpnToolkitPython
+	if dependencies.python != nil {
+		var err error
+		python, err = dependencies.python()
+		if err != nil {
+			return vpnToolkitRunContext{}, err
+		}
+		if python != nil && (python.Implementation == "" || python.ABI == "" || python.Platform == "" || len(python.Version) != 3) {
+			return vpnToolkitRunContext{}, errors.New("incomplete Python runtime identity")
+		}
 	}
 
 	identities := []struct {

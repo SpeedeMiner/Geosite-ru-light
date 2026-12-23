@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -944,18 +943,11 @@ func autoPromotionCLICommand(args []string) error {
 	}
 	receipt["validated_dat_sha256"] = valDAT
 
-	// Stage release bundle.
-	exePath, err := os.Executable()
-	if err != nil {
-		return err
-	}
-	stageCmd := exec.Command(exePath, "delivery", "stage", ".", outputDir, valDAT)
-	stageCmd.Dir = work
-	stageOut, err := stageCmd.Output()
+	// Stage release bundle directly in-process.
+	valBundle, err := releaseStageSeal(work, outputDir, valDAT)
 	if err != nil {
 		return fmt.Errorf("delivery stage failed: %w", err)
 	}
-	valBundle := strings.TrimSpace(string(stageOut))
 	receipt["validated_bundle_sha256"] = valBundle
 	receipt["validation"] = "full_build_and_semantic_gate_passed"
 
@@ -1081,22 +1073,21 @@ func autoPromotionCLICommand(args []string) error {
 		return err
 	}
 
-	// Publish validated release bundle.
-	pubEnv := append(os.Environ(),
-		"GITHUB_SHA="+commit,
-		"CANDIDATE_SHA="+valDAT,
-		"BUNDLE_SHA="+valBundle,
-		"ROLLING_SHA="+journalString(receipt["rolling_sha256"]),
-		"GEOSITE_ROLLING_ONLY=true",
-		"GEOSITE_PROMOTION_TRANSACTION="+tx,
-	)
-	pubCmd := exec.Command("bash", "tools/publish_geosite_release.sh", bundleDir)
-	pubCmd.Dir = work
-	pubCmd.Env = pubEnv
-	pubCmd.Stdout = os.Stdout
-	pubCmd.Stderr = os.Stderr
-	if err := pubCmd.Run(); err != nil {
-		return fmt.Errorf("publish_geosite_release.sh failed: %w", err)
+	// Publish validated release bundle directly in-process.
+	pubEnvMap := map[string]string{}
+	for _, kv := range os.Environ() {
+		if k, v, ok := strings.Cut(kv, "="); ok {
+			pubEnvMap[k] = v
+		}
+	}
+	pubEnvMap["GITHUB_SHA"] = commit
+	pubEnvMap["CANDIDATE_SHA"] = valDAT
+	pubEnvMap["BUNDLE_SHA"] = valBundle
+	pubEnvMap["ROLLING_SHA"] = journalString(receipt["rolling_sha256"])
+	pubEnvMap["GEOSITE_ROLLING_ONLY"] = "true"
+	pubEnvMap["GEOSITE_PROMOTION_TRANSACTION"] = tx
+	if err := deliveryPublish(bundleDir, work, pubEnvMap); err != nil {
+		return fmt.Errorf("delivery publish failed: %w", err)
 	}
 
 	doneCommit, err := orch.completeActive(tx, bundleDir)

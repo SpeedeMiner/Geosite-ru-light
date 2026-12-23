@@ -220,12 +220,7 @@ func defaultVerifyDistribution(sealPath, bundleSHA, repo, summary string, repair
 }
 
 func defaultRunPublisher(bundle, root string, env map[string]string) error {
-	cmd := exec.Command("bash", "tools/publish_geosite_release.sh", bundle)
-	cmd.Dir = root
-	cmd.Env = envSliceFromMap(env)
-	cmd.Stdout = os.Stdout
-	cmd.Stderr = os.Stderr
-	return cmd.Run()
+	return deliveryPublish(bundle, root, env)
 }
 
 func (o *journalOrchestrator) gitOut(args ...string) (string, error) {

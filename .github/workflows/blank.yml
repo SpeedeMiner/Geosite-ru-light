@@ -1087,7 +1087,7 @@ jobs:
           chmod +x "$RUNNER_TEMP/geosite-toolchain/geosite-delta"
           cp "$RUNNER_TEMP/geosite-toolchain/geosite-delta" /tmp/geosite-delta
           /tmp/geosite-delta journal-release guard
-          bash tools/publish_geosite_release.sh dist
+          /tmp/geosite-delta delivery publish dist
 
 
   official-endpoints:

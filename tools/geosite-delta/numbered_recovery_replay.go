@@ -63,11 +63,15 @@ func numberedReplayWork(root, snapshot, work string) error {
 		cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
 		return cmd.Run()
 	}
-	delta := filepath.Join(work, "recovery-delta")
-	if err = run(nil, "go", "build", "-mod=readonly", "-o", delta, "./tools/geosite-delta"); err != nil {
+	lockRaw, err := os.ReadFile(filepath.Join(work, numberedLock))
+	if err != nil {
 		return err
 	}
-	if err = run(nil, delta, "reviewed-tree", "materialize-archive", snapshot); err != nil {
+	if err = materializeReviewedExistingInDir(work, lockRaw, snapshot); err != nil {
+		return err
+	}
+	delta := filepath.Join(work, "recovery-delta")
+	if err = run(nil, "go", "build", "-mod=readonly", "-o", delta, "./tools/geosite-delta"); err != nil {
 		return err
 	}
 	if err = run(nil, "go", "build", "-mod=readonly", "-o", "./recovery-filter", "./tools/ru-geosite-filter"); err != nil {

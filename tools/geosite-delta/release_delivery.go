@@ -441,6 +441,9 @@ func deliveryCommand(args []string) error {
 		fmt.Println(sha)
 		return nil
 	}
+	if len(args) > 0 && args[0] == "publish" {
+		return deliveryPublishCommand(args[1:])
+	}
 	if len(args) < 3 {
 		return fmt.Errorf("delivery requires manifest/verify/identity SEAL SHA")
 	}

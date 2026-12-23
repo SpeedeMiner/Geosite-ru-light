@@ -16,8 +16,8 @@ type lockedPayload struct {
 }
 
 type lockedMaterializeConfig struct {
-	Sources                              []lockedPayload
-	Snapshot, Method, Report, ReportJSON string
+	Sources                                       []lockedPayload
+	WorkDir, Snapshot, Method, Report, ReportJSON string
 }
 
 var lockedOutput = regexp.MustCompile(`^[a-z0-9][a-z0-9.-]+\.(dat|txt)$`)
@@ -43,7 +43,11 @@ func lockedMaterialize(c lockedMaterializeConfig, download func(string, string, 
 	if c.Method != "pinned_upstream" && c.Method != "local_snapshot" && c.Method != "durable_storage" {
 		return fmt.Errorf("invalid locked fetch method")
 	}
-	stage, err := os.MkdirTemp(".", ".geosite-locked-")
+	workDir := c.WorkDir
+	if workDir == "" {
+		workDir = "."
+	}
+	stage, err := os.MkdirTemp(workDir, ".geosite-locked-")
 	if err != nil {
 		return err
 	}
@@ -122,11 +126,15 @@ func lockedMaterialize(c lockedMaterializeConfig, download func(string, string, 
 		}
 	}
 	for _, s := range c.Sources {
-		if err := os.Rename(filepath.Join(stage, s.Output), s.Output); err != nil {
+		if err := os.Rename(filepath.Join(stage, s.Output), filepath.Join(workDir, s.Output)); err != nil {
 			return err
 		}
 	}
-	return os.WriteFile(c.Report, []byte(c.ReportJSON), 0644)
+	reportPath := c.Report
+	if !filepath.IsAbs(reportPath) {
+		reportPath = filepath.Join(workDir, reportPath)
+	}
+	return os.WriteFile(reportPath, []byte(c.ReportJSON), 0644)
 }
 
 func lockedMaterializeCommand(args []string) error {
@@ -155,6 +163,10 @@ func reviewedMaterializeConfig(lock map[string]any, report string) lockedMateria
 // Checkout admission and archive replay intentionally do not fall back to
 // another backend, even when a snapshot is missing or corrupt.
 func materializeReviewedExisting(raw []byte, snapshot string) error {
+	return materializeReviewedExistingInDir(".", raw, snapshot)
+}
+
+func materializeReviewedExistingInDir(dir string, raw []byte, snapshot string) error {
 	if err := validateInputLock(bytes.NewReader(raw)); err != nil {
 		return err
 	}
@@ -163,7 +175,7 @@ func materializeReviewedExisting(raw []byte, snapshot string) error {
 		return err
 	}
 	tree := lock["domain_list_community"].(map[string]any)
-	const localTree = "domain-list-community"
+	localTree := filepath.Join(dir, "domain-list-community")
 	if snapshot == "" {
 		if err := verifyReviewedCheckout(localTree, lockString(tree, "revision")); err != nil {
 			return err
@@ -184,6 +196,7 @@ func materializeReviewedExisting(raw []byte, snapshot string) error {
 	}
 	report.WriteByte('\n')
 	c := reviewedMaterializeConfig(lock, report.String())
+	c.WorkDir = dir
 	if snapshot != "" {
 		c.Snapshot = filepath.Join(snapshot, "inputs")
 	}
