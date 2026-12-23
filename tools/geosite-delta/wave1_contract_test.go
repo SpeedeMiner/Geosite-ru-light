@@ -71,16 +71,17 @@ func TestWave1RecoveryWorkflowContract(t *testing.T) {
 	build := wave1WorkflowJob(t, wf, "build")
 	setup := strings.Index(build, "- name: Setup Go\n")
 	guard := strings.Index(build, "- name: Refuse production run while promotion is unfinished\n")
-	compile := strings.Index(build, "- name: Compile shared GeoSite delta tool\n")
-	if setup < 0 || guard < 0 || compile < 0 || !(setup < compile && compile < guard) {
-		t.Fatalf("invalid build step order: setup=%d compile=%d guard=%d", setup, compile, guard)
+	install := strings.Index(build, "- name: Install verified Go toolchain binaries\n")
+	if setup < 0 || guard < 0 || install < 0 || !(setup < install && install < guard) {
+		t.Fatalf("invalid build step order: setup=%d install=%d guard=%d", setup, install, guard)
 	}
-	if !strings.Contains(build[setup:compile], "cache-dependency-path: go.sum") {
-		t.Fatalf("go cache must be restored before compiling geosite-delta")
+	if !strings.Contains(build[setup:install], "cache-dependency-path: go.sum") {
+		t.Fatalf("go cache must be restored before installing geosite-delta")
 	}
 
 	recovery := wave1WorkflowJob(t, wf, "recovery")
 	for _, want := range []string{
+		"needs: build-toolchain",
 		"if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.recovery_transaction != ''))",
 		"recover-scheduled",
 		"id: recover",
@@ -92,10 +93,8 @@ func TestWave1RecoveryWorkflowContract(t *testing.T) {
 			t.Fatalf("recovery job missing %q", want)
 		}
 	}
-	for _, forbid := range []string{"needs:", "actions/download-artifact"} {
-		if strings.Contains(recovery, forbid) {
-			t.Fatalf("recovery job must not contain %q", forbid)
-		}
+	if strings.Contains(recovery, "needs: build\n") || strings.Contains(recovery, "needs: [build") {
+		t.Fatalf("recovery job must not depend on build")
 	}
 
 	reachable := map[string]bool{"build": true}
