@@ -269,7 +269,7 @@ class PromotionTest(unittest.TestCase):
                     from apply_auto_promotion import reconcile_receipts
                     self.assertEqual(reconcile_receipts(main,recorded),
                                      {WEEK.isoformat(): {"promotions": 1, "exclusions": 0}})
-                    from augment_weekly_vpn_plan import snapshot
+                    from locked_geosite_inputs import w4 as _w4_fn; _w4_m = _w4_fn('augment_weekly_vpn_plan'); snapshot = _w4_m.snapshot
                     with patch.dict(os.environ,{"GITHUB_SHA":main,"GITHUB_EVENT_NAME":"workflow_dispatch",
                                                "FULL_WEEKLY_RUN":"false","WEEKLY_CYCLE_DATE":WEEK.isoformat()}), \
                          patch("apply_auto_promotion.datetime") as clock, \

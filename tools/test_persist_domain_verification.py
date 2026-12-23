@@ -10,7 +10,7 @@ from persist_domain_verification import prepare,push,report_identity,REF,STATE
 from test_domain_verification_state import report
 from datetime import date
 from test_daily_cycle import daily
-from weekly_vpn_evidence_contract import VERSION
+from locked_geosite_inputs import w4 as _w4_fn; _w4_m = _w4_fn('weekly_vpn_evidence_contract'); VERSION = _w4_m.VERSION
 
 class PersistenceTest(unittest.TestCase):
     def test_partial_report_identity_preserves_status_for_native_validation(self):
@@ -120,7 +120,7 @@ class PersistenceTest(unittest.TestCase):
                         self.assertEqual(saved["scheduler_seen"],raw["scheduler_seen"])
                         # Restore the real persisted State through the next
                         # day's scheduler without rediscovering this host.
-                        from augment_weekly_vpn_plan import augment
+                        from locked_geosite_inputs import w4 as _w4_fn; _w4_m = _w4_fn('augment_weekly_vpn_plan'); augment = _w4_m.augment
                         from persist_domain_verification import load_state
                         restored=load_state(tip,existing_branch=True)
                         next_plan=augment(dict(cycle_key="2026-12-08",event="schedule",
@@ -145,7 +145,7 @@ class PersistenceTest(unittest.TestCase):
 
                         # Bind an empty plan, then a next-day nonempty plan.
                         # Neither historical spend nor the empty plan blocks it.
-                        from weekly_vpn_daily_budget import KEY
+                        from locked_geosite_inputs import w4 as _w4_fn; _w4_m = _w4_fn('weekly_vpn_daily_budget'); KEY = _w4_m.KEY
                         def reserve_plan():
                             rp.write_text(json.dumps(raw))
                             os.environ["VPN_PLAN_SHA256"]=hash_file(rp)
@@ -330,7 +330,7 @@ class StateGitBoundaryTest(unittest.TestCase):
             with self.assertRaises(ValueError):load_state(tip)
 
     def test_state_snapshot_fetch_authority_precedes_reader(self):
-        from augment_weekly_vpn_plan import snapshot
+        from locked_geosite_inputs import w4 as _w4_fn; _w4_m = _w4_fn('augment_weekly_vpn_plan'); snapshot = _w4_m.snapshot
         import base64
         tip='a'*40;state={'schema_version':1,'domains':{}}
         raw=json.dumps(state).encode()

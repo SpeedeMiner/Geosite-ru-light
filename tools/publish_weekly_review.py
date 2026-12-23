@@ -259,7 +259,7 @@ def finish_draft(repo,base,pr,commit,body):
 
 
 def publish(path):
-    from weekly_run import weekly_context
+    from locked_geosite_inputs import w4 as _w4_fn; _w4_m = _w4_fn('weekly_run'); weekly_context = _w4_m.weekly_context
     repo = os.environ["GITHUB_REPOSITORY"]
     base = os.environ["GITHUB_SHA"]
     server = os.environ["GITHUB_SERVER_URL"].rstrip("/")

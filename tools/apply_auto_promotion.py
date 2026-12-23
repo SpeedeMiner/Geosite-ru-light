@@ -14,7 +14,7 @@ import shutil
 import subprocess
 import tempfile
 
-from augment_weekly_vpn_plan import snapshot, excluded_names, read_reviews, forbidden, traffic_candidates
+from locked_geosite_inputs import w4 as _w4_fn; _w4_m = _w4_fn('augment_weekly_vpn_plan'); snapshot = _w4_m.snapshot; excluded_names = _w4_m.excluded_names; read_reviews = _w4_m.read_reviews; forbidden = _w4_m.forbidden; traffic_candidates = _w4_m.traffic_candidates
 from locked_geosite_inputs import parse_dat
 from locked_geosite_inputs import w4 as _w4_fn; _w4_m = _w4_fn('check_domain_registration'); registration_psl = _w4_m.registration_psl; registrable = _w4_m.registrable
 from domain_verification_state import validate, public, _row_ips
@@ -349,7 +349,7 @@ def validate_saved_state(state, tip, cycle):
 
 
 def execute(rolling,floor,output,apply=False,*,dat_decoder=None):
-    from weekly_run import manual_full
+    from locked_geosite_inputs import w4 as _w4_fn; _w4_m = _w4_fn('weekly_run'); manual_full = _w4_m.manual_full
     selected_parking_mode=parking_mode(os.getenv("AUTOPARKING_MODE"))
     if apply and selected_parking_mode=="validate":
         raise ValueError("parking validation requires an all-operations dry-run")

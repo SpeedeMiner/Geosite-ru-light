@@ -11,7 +11,7 @@ import re
 
 import publish_weekly_review as writer
 from apply_auto_promotion import digest, overlaps, proposals
-from augment_weekly_vpn_plan import read_reviews
+from locked_geosite_inputs import w4 as _w4_fn; _w4_m = _w4_fn('augment_weekly_vpn_plan'); read_reviews = _w4_m.read_reviews
 from locked_geosite_inputs import parse_dat
 from locked_geosite_inputs import w4 as _w4_fn; _w4_m = _w4_fn('check_domain_registration'); registration_psl = _w4_m.registration_psl; registry_transport = _w4_m.registry_transport
 from domain_verification_codec import read_state
@@ -20,8 +20,8 @@ from locked_geosite_inputs import level0_many, maintenance_exclusions, validate_
 from locked_geosite_inputs import w4 as _w4_fn; _w4_m = _w4_fn('parking_lifecycle'); current_receipts = _w4_m.current_receipts; valid_scope = _w4_m.valid_scope; valid_receipt = _w4_m.valid_receipt
 from locked_geosite_inputs import w4 as _w4_fn; _w4_m = _w4_fn('maintenance_closure'); closure_streak = _w4_m.current_streak; valid_closure = _w4_m.valid_receipt
 from locked_geosite_inputs import CATEGORIES, matches, load as load_assertions
-from weekly_vpn_classify import SUCCESS
-from weekly_vpn_plan import valid_host, compacted, reviewed_weekly_holds
+from locked_geosite_inputs import w4 as _w4_fn; _w4_m = _w4_fn('weekly_vpn_classify'); SUCCESS = _w4_m.SUCCESS
+from locked_geosite_inputs import w4 as _w4_fn; _w4_m = _w4_fn('weekly_vpn_plan'); valid_host = _w4_m.valid_host; compacted = _w4_m.compacted; reviewed_weekly_holds = _w4_m.reviewed_weekly_holds
 
 BRANCH="auto/maintenance-review"
 BRANCH_REF="refs/heads/"+BRANCH
@@ -306,7 +306,7 @@ def workflow_identity(env=os.environ):
 def load_bound_dossier(args,*,base,run,attempt,official_rolling_sha,event,dat_decoder=None):
     """Shared read-only loader; production entrypoint checks actual main schedule."""
     from persist_domain_verification import bounded_batch
-    from weekly_vpn_evidence_contract import VERSION
+    from locked_geosite_inputs import w4 as _w4_fn; _w4_m = _w4_fn('weekly_vpn_evidence_contract'); VERSION = _w4_m.VERSION
     receipt=json.loads((args.quarantine/"receipt.json").read_text())
     raw=(args.quarantine/"state.json").read_bytes()
     promotion=json.loads((args.promotion/"auto-promotion.json").read_text())

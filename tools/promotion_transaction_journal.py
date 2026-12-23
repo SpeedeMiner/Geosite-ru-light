@@ -124,7 +124,7 @@ def validate_transition_evidence(state,receipt,*,record=None):
                 p=policy/"seeds.tsv";p.write_bytes(regular_blob(base,"data/corporate_discovery_seeds.tsv"))
                 seeds={h for _,h in load_seeds(p)}
             if "direct_traffic_candidate" in item["reasons"]:
-                from augment_weekly_vpn_plan import traffic_candidates
+                from locked_geosite_inputs import w4 as _w4_fn; _w4_m = _w4_fn('augment_weekly_vpn_plan'); traffic_candidates = _w4_m.traffic_candidates
                 p=policy/"data/auto-direct-traffic-candidates.tsv";p.parent.mkdir();p.write_bytes(regular_blob(base,str(p.relative_to(policy))))
                 traffic=traffic_candidates(policy)
             validate_recovery_operation(item,state,cycle,base_main=base,seeds=seeds,traffic=traffic)
