@@ -432,6 +432,7 @@ var subcommands = map[string]commandHandler{
 	"source-fetch":          liveFetchCommand,
 	"dat-inventory":         datInventoryCommand,
 	"dat-assertions":        datAssertionsCommand,
+	"verify-formats":        verifyFormatsCommand,
 	"delivery":              deliveryCommand,
 	"format-verify-assets":  formatVerifyCommand,
 	"attribution":           attributionCommand,

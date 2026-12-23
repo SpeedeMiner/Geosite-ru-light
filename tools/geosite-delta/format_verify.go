@@ -13,6 +13,14 @@ import (
 // Verify the complete file set and manifest against the strictly decoded DAT.
 // Used by build, promotion, publisher and exact recovery.
 func verifyFormatAssets(dat, folder, format string) ([]string, error) {
+	categories, err := formatCategories(dat)
+	if err != nil {
+		return nil, err
+	}
+	return verifyFormatAssetsWithCategories(categories, folder, format)
+}
+
+func verifyFormatAssetsWithCategories(categories map[string]rules, folder, format string) ([]string, error) {
 	var manifest string
 	switch format {
 	case "srs":
@@ -21,10 +29,6 @@ func verifyFormatAssets(dat, folder, format string) ([]string, error) {
 		manifest = mrsChecksum
 	default:
 		return nil, fmt.Errorf("unsupported format: %s", format)
-	}
-	categories, err := formatCategories(dat)
-	if err != nil {
-		return nil, err
 	}
 	extension := "." + format
 	// Match the exporter and legacy publisher: sort category names before

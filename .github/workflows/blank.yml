@@ -730,30 +730,46 @@ jobs:
           echo "PROJECTION_INDEX exact DAT and semantic report match pinned baseline"
           sha256sum "$tmp/indexed.dat"
 
-      - name: Golden routing assertions for DAT
-        run: /tmp/geosite-delta dat-assertions --dat "$OUTPUT_FILE"
-
-      - name: Build and round-trip verify sing-box rule-sets
-        if: steps.semantic_gate.outputs.publish_allowed == 'true' || steps.semantic_gate.outputs.review_pending == 'true' || env.FULL_WEEKLY_RUN == 'true'
+      - name: Golden routing assertions for DAT and parallel SRS/MRS format bundle
         env:
           GEOSITE_ROUTING_ASSERTIONS: ${{ github.workspace }}/tests/routing_assertions.yaml
+          BUILD_FORMATS: ${{ steps.semantic_gate.outputs.publish_allowed == 'true' || steps.semantic_gate.outputs.review_pending == 'true' || env.FULL_WEEKLY_RUN == 'true' }}
           COMPARE_FORMATS: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && contains(github.event.pull_request.labels.*.name, 'pipeline-regression-test') }}
         run: |
           set -euo pipefail
+          if [[ "$BUILD_FORMATS" != true ]]; then
+            /tmp/geosite-delta verify-formats --dat "$OUTPUT_FILE" --assertions "$GEOSITE_ROUTING_ASSERTIONS"
+            exit 0
+          fi
+          compiler_dir="$(mktemp -d)"
+          trap 'rm -rf "$compiler_dir"' EXIT
+          srs_version=1.14.9
+          srs_archive="sing-box-${srs_version}-linux-amd64.tar.gz"
+          srs_digest=24cadd90f6907ea0c5786a7dd61a3bfc1aa6b6fd0c4455fcf8737b57f6018f33
+          mrs_version=v1.19.35
+          mrs_archive="mihomo-linux-amd64-v1-${mrs_version}.gz"
+          mrs_digest=9380a643f794c115f4ac25ee6a78267e88992290222dea2b3e3523ae5e622ccb
+          curl -fsSL --retry 3 --connect-timeout 15 --max-time 120 \
+            -o "$compiler_dir/$srs_archive" "https://github.com/SagerNet/sing-box/releases/download/v${srs_version}/$srs_archive" &
+          pid_srs=$!
+          curl -fsSL --retry 3 --connect-timeout 15 --max-time 120 \
+            -o "$compiler_dir/$mrs_archive" "https://github.com/MetaCubeX/mihomo/releases/download/${mrs_version}/$mrs_archive" &
+          pid_mrs=$!
+          wait "$pid_srs"
+          wait "$pid_mrs"
+          printf '%s  %s\n' "$srs_digest" "$compiler_dir/$srs_archive" | sha256sum --check --strict
+          printf '%s  %s\n' "$mrs_digest" "$compiler_dir/$mrs_archive" | sha256sum --check --strict
+          tar -xzf "$compiler_dir/$srs_archive" -C "$compiler_dir" "sing-box-${srs_version}-linux-amd64/sing-box"
+          gzip -dc -- "$compiler_dir/$mrs_archive" > "$compiler_dir/mihomo"
+          chmod 700 "$compiler_dir/mihomo"
           args=()
           if [[ "$COMPARE_FORMATS" == true ]]; then args+=(--compare-sequential); fi
-          bash tools/build_geosite_srs.sh --delta /tmp/geosite-delta --dat "$OUTPUT_FILE" "${args[@]}"
-
-      - name: Build and round-trip verify mihomo domain rule-sets
-        if: steps.semantic_gate.outputs.publish_allowed == 'true' || steps.semantic_gate.outputs.review_pending == 'true' || env.FULL_WEEKLY_RUN == 'true'
-        env:
-          GEOSITE_ROUTING_ASSERTIONS: ${{ github.workspace }}/tests/routing_assertions.yaml
-          COMPARE_FORMATS: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && contains(github.event.pull_request.labels.*.name, 'pipeline-regression-test') }}
-        run: |
-          set -euo pipefail
-          args=()
-          if [[ "$COMPARE_FORMATS" == true ]]; then args+=(--compare-sequential); fi
-          bash tools/build_geosite_mrs.sh --delta /tmp/geosite-delta --dat "$OUTPUT_FILE" "${args[@]}"
+          /tmp/geosite-delta verify-formats \
+            --dat "$OUTPUT_FILE" \
+            --assertions "$GEOSITE_ROUTING_ASSERTIONS" \
+            --sing-box "$compiler_dir/sing-box-${srs_version}-linux-amd64/sing-box" \
+            --mihomo "$compiler_dir/mihomo" \
+            "${args[@]}"
 
       # Read-only S07.68 replay. This is deliberately non-blocking: the
       # disposable CAS rehearsal has no publication or State write authority.
