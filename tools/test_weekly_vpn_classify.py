@@ -2,7 +2,7 @@ import unittest
 from weekly_vpn_classify import classify, valid_tls_trust, reason_code, REASON_CODES_15
 from pathlib import Path
 import json
-from parking_fingerprints import CATEGORIES, confirmed_parked, entries
+from locked_geosite_inputs import w4 as _w4_fn; _w4_m = _w4_fn('parking_fingerprints'); CATEGORIES = _w4_m.CATEGORIES; confirmed_parked = _w4_m.confirmed_parked; entries = _w4_m.entries
 
 def evidence(status=200,body="content",title="",headers=None,ru=False,error=""):
     return dict(host="example.com",error=error,hops=[dict(tcp=True,tls=True,tls_verified=True,

@@ -214,7 +214,7 @@ class ResearchQueueTest(unittest.TestCase):
         self.assertEqual(row["research"]["reasons"],["corporate_san_or_seed"])
         rejected=augment(manifest,{"RU":{}},{host:"reject"},set(),{"domains":{}},new,fresh=True,manual_holds=holds)
         self.assertEqual(rejected["targets"],[])
-        from retired_domains import proposal
+        from locked_geosite_inputs import w4 as _w4_fn; _w4_m = _w4_fn('retired_domains'); proposal = _w4_m.proposal
         registry={"schema_version":1,"domains":{host:proposal(host,"full:"+host,"2026-12-09","a"*64,["local/ru.txt"])}}
         retired=augment(manifest,{"RU":{}},{},set(),{"domains":{}},new,fresh=True,manual_holds=holds,
                         retirement_registry=registry)
@@ -269,7 +269,7 @@ class ResearchQueueTest(unittest.TestCase):
         self.assertEqual(len(names),41)
 
     def test_generation_bound_recovery_survives_monitor_suppression(self):
-        from retired_domains import proposal, recovery_event
+        from locked_geosite_inputs import w4 as _w4_fn; _w4_m = _w4_fn('retired_domains'); proposal = _w4_m.proposal; recovery_event = _w4_m.recovery_event
         day="2027-02-01"
         retired="retired.vendor.net"
         restored="restored.vendor.net"

@@ -226,7 +226,7 @@ def main():
         new[host]=merge_provenance(new.get(host, {}),
             {"reasons":["direct_traffic_candidate"],"signals":["DOCUMENTED_DIRECT"],
              "seeds":[],"evidence":rationale,"first_seen_at":seen,"first_source":"direct_traffic_candidate","first_seen_quality":"observed","last_seen_at":seen})
-    from retired_domains import read as read_registry, PATH as RETIRED_PATH
+    from locked_geosite_inputs import w4 as _w4_fn; _w4_m = _w4_fn('retired_domains'); read_registry = _w4_m.read; RETIRED_PATH = _w4_m.PATH
     registry=read_registry(RETIRED_PATH) if RETIRED_PATH.is_file() else None
     from locked_geosite_inputs import Counters
     prescreen_counts=Counters()

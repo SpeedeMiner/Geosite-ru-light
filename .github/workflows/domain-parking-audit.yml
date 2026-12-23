@@ -6,15 +6,13 @@ on:
     branches: [main]
     # Live expiry evidence is relevant to parking changes, not CI-only edits.
     paths:
-      - 'tools/audit_domain_parking.py'
-      - 'tools/test_audit_domain_parking.py'
-      - 'tools/audit_parking_followup.py'
-      - 'tools/check_domain_registration.py'
+      - '.github/workflows/domain-parking-audit.yml'
       - 'tools/geosite-delta/registration_transport*.go'
       - 'tools/geosite-delta/registration_psl*.go'
       - 'tools/geosite-delta/public_suffix_list_idna2003.dat.gz.b64.*'
       - 'tools/geosite-delta/PUBLIC_SUFFIX_LIST_MPL-2.0.txt'
       - 'tools/geosite-delta/parking_audit*.go'
+      - 'tools/geosite-delta/wave4_parking_test.go'
       - 'internal/ruretired/**'
 permissions:
   contents: read
@@ -63,8 +61,8 @@ jobs:
       - name: Test and audit all explicit published hosts and state
         run: |
           set -euo pipefail
-          GEOSITE_INPUT_DELTA="$RUNNER_TEMP/parking-delta" python3 -m unittest discover -s tools -p test_audit_domain_parking.py
-          GEOSITE_INPUT_DELTA="$RUNNER_TEMP/parking-delta" python3 tools/audit_domain_parking.py audit-release.dat parking-evidence --state audit-state.json --locked-sources --dat-decoder "$RUNNER_TEMP/parking-delta"
+          go test -mod=readonly ./tools/geosite-delta -run '^(TestParkingAudit|TestWave4)' -v
+          "$RUNNER_TEMP/parking-delta" parking-audit audit-release.dat parking-evidence --state audit-state.json --locked-sources
           cat parking-evidence/report.md >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         if: always()
@@ -88,12 +86,10 @@ jobs:
       - name: Build native registration tools
         run: |
           command -v dig || (sudo apt-get update && sudo apt-get install -y dnsutils)
-          python3 -m venv "$RUNNER_TEMP/parking-registry"
           go build -mod=readonly -o "$RUNNER_TEMP/parking-delta" ./tools/geosite-delta
-          echo "GEOSITE_INPUT_DELTA=$RUNNER_TEMP/parking-delta" >> "$GITHUB_ENV"
       - name: Confirm expiry candidates independently
         run: |
-          "$RUNNER_TEMP/parking-registry/bin/python" tools/audit_parking_followup.py
+          "$RUNNER_TEMP/parking-delta" parking-followup
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         if: always()
         with:

@@ -27,6 +27,6 @@ def write_receipt(directory, receipt):
 
 def read_receipt(path):
     from locked_geosite_inputs import native
-    from parking_fingerprints import REGISTRY_PATH
+    from locked_geosite_inputs import w4 as _w4_fn; _w4_m = _w4_fn('parking_fingerprints'); REGISTRY_PATH = _w4_m.REGISTRY_PATH
     result = json.loads(native("vpn-evidence", "receipt-read", path, REGISTRY_PATH))
     return result["digest"], result["receipt"]

@@ -8,14 +8,13 @@ import re
 import time
 from pathlib import Path
 from weekly_vpn_classify import PROHIBITED
-from parking_lifecycle import validate_parking, valid_scope, parking_scope_hosts
-from parking_fingerprints import REGISTRY_PATH
+from locked_geosite_inputs import w4 as _w4_fn; _w4_m = _w4_fn('parking_lifecycle'); validate_parking = _w4_m.validate_parking; valid_scope = _w4_m.valid_scope; parking_scope_hosts = _w4_m.parking_scope_hosts
+from locked_geosite_inputs import w4 as _w4_fn; _w4_m = _w4_fn('parking_fingerprints'); REGISTRY_PATH = _w4_m.REGISTRY_PATH
 from weekly_vpn_evidence_contract import VERSION as EVIDENCE_VERSION, omitted_targets
 from weekly_vpn_scheduler import (first_observation, history_request, history_batch,
                                   validate_logical_state)
-from parking_recovery import (COHORT as RECOVERY_COHORT, validate_state as validate_recovery,
-                              recovery_request, apply_recovery)
-from parking_monitor import COHORT as MONITOR_COHORT,monitor_archive_request,apply_monitor_archive
+from locked_geosite_inputs import w4 as _w4_fn; _w4_m = _w4_fn('parking_recovery'); RECOVERY_COHORT = _w4_m.COHORT; validate_recovery = _w4_m.validate_state; recovery_request = _w4_m.recovery_request; apply_recovery = _w4_m.apply_recovery
+from locked_geosite_inputs import w4 as _w4_fn; _w4_m = _w4_fn('parking_monitor'); MONITOR_COHORT = _w4_m.COHORT; monitor_archive_request = _w4_m.monitor_archive_request; apply_monitor_archive = _w4_m.apply_monitor_archive
 
 SOURCE={"weekly_unknown":"unknown_rotation","weekly_delta":"external_candidate",
         "weekly_hold":"external_candidate","corporate_audit":"corporate_audit",MONITOR_COHORT:MONITOR_COHORT}
@@ -193,7 +192,7 @@ def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,cloc
     if any(r.get("cohort") in {RECOVERY_COHORT,MONITOR_COHORT} for r in rows):
         if retirement_registry is None:
             raise ValueError("recovery requires checked-in registry")
-        from retired_domains import validate as validate_registry
+        from locked_geosite_inputs import w4 as _w4_fn; _w4_m = _w4_fn('retired_domains'); validate_registry = _w4_m.validate
         validate_registry(retirement_registry)
     # Reclassify before processing a fresh day's observations, so an already
     # confirmed unpublished absence cannot be accidentally resurrected by a

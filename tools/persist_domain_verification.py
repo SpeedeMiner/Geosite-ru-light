@@ -51,7 +51,8 @@ def bounded_check(host, *, counters=None):
     # GitHub credentials. The caller still has the overall job deadline.
     env={k:v for k,v in os.environ.items() if k not in ("GH_TOKEN","GITHUB_TOKEN","GH_ENTERPRISE_TOKEN","GITHUB_ENTERPRISE_TOKEN")}
     try:
-        result=subprocess.run([sys.executable,str(Path(__file__).with_name("check_domain_registration.py")),host]+(["--operation-metrics"] if counters is not None else []),
+        from locked_geosite_inputs import locked_cli
+        result=subprocess.run([str(locked_cli()[1]),"registration-check",host]+(["--operation-metrics"] if counters is not None else []),
                               capture_output=True,text=True,check=True,timeout=REGISTRATION_DOMAIN_TIMEOUT,env=env)
         merge_worker_metrics(result,counters)
         data=json.loads(result.stdout)
@@ -71,7 +72,8 @@ def bounded_batch(hosts, *, budget=REGISTRATION_BUDGET, parking_scope=False,coun
         raise ValueError("invalid registration batch")
     env={k:v for k,v in os.environ.items() if k not in ("GH_TOKEN","GITHUB_TOKEN","GH_ENTERPRISE_TOKEN","GITHUB_ENTERPRISE_TOKEN")}
     try:
-        result=subprocess.run([sys.executable,str(Path(__file__).with_name("check_domain_registration.py")),
+        from locked_geosite_inputs import locked_cli
+        result=subprocess.run([str(locked_cli()[1]),"registration-check",
                                "--batch","--budget",str(max(0.001,budget-2))]+(["--parking-scope"] if parking_scope else [])+(["--operation-metrics"] if counters is not None else []),
                               input="\n".join(hosts)+"\n",capture_output=True,text=True,check=True,timeout=budget,env=env)
         merge_worker_metrics(result,counters)
@@ -226,7 +228,7 @@ def prepare(report_path,out,summary,receipt,*,require_current=False,research_onl
     from locked_geosite_inputs import load_seeds
     policy_root=Path(__file__).resolve().parent.parent
     seeds={h for _,h in load_seeds(policy_root/"data/corporate_discovery_seeds.tsv")}
-    from retired_domains import read as read_registry, PATH as RETIRED_PATH
+    from locked_geosite_inputs import w4 as _w4_fn; _w4_m = _w4_fn('retired_domains'); read_registry = _w4_m.read; RETIRED_PATH = _w4_m.PATH
     registry=read_registry(policy_root/RETIRED_PATH) if (policy_root/RETIRED_PATH).is_file() else None
     from locked_geosite_inputs import Counters
     counters=Counters()

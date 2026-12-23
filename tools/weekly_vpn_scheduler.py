@@ -260,7 +260,7 @@ def finalize_request(targets, queue, state, manifest, categories, reviews, exclu
 
 def lifecycle_request(command, registry, state, day, *, limit=10, go_binary=None, **extra):
     from locked_geosite_inputs import native
-    from retired_domains import validate
+    from locked_geosite_inputs import w4 as _w4_fn; _w4_m = _w4_fn('retired_domains'); validate = _w4_m.validate
     validate(registry)
     if type(limit) is not int or not 0 <= limit <= 10:
         raise ValueError("invalid lifecycle scheduling cap")

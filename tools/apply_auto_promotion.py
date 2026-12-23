@@ -16,18 +16,16 @@ import tempfile
 
 from augment_weekly_vpn_plan import snapshot, excluded_names, read_reviews, forbidden, traffic_candidates
 from locked_geosite_inputs import parse_dat
-from check_domain_registration import registration_psl, registrable
+from locked_geosite_inputs import w4 as _w4_fn; _w4_m = _w4_fn('check_domain_registration'); registration_psl = _w4_m.registration_psl; registrable = _w4_m.registrable
 from domain_verification_state import validate, public, _row_ips
 from persist_domain_verification import git,remote_sha,REF,load_state,write_state_commit
 from locked_geosite_inputs import matches,load,CATEGORIES
 import promotion_transaction_journal as journal
-from retired_domains import (read as read_retirement_registry, PATH as RETIREMENT_PATH,
-    validate as validate_retirement_registry, unique_pairs, restored as restore_registry_entry, retired_again)
-from parking_retirement_plan import shadow_plan, sources_for
-from parking_recovery import shadow_plan as recovery_shadow_plan
-from parking_recovery_transaction import (KIND as RECOVERY_KIND, split_promotions, materialize as recovery_materialize,
-    validate_operation as validate_recovery_operation)
-from parking_transaction import split_operations, materialize, validate_operation, KIND as PARKING_KIND
+from locked_geosite_inputs import w4 as _w4_fn; _w4_m = _w4_fn('retired_domains'); read_retirement_registry = _w4_m.read; RETIREMENT_PATH = _w4_m.PATH; validate_retirement_registry = _w4_m.validate; unique_pairs = _w4_m.unique_pairs; restore_registry_entry = _w4_m.restored; retired_again = _w4_m.retired_again
+from locked_geosite_inputs import w4 as _w4_fn; _w4_m = _w4_fn('parking_retirement_plan'); shadow_plan = _w4_m.shadow_plan; sources_for = _w4_m.sources_for
+from locked_geosite_inputs import w4 as _w4_fn; _w4_m = _w4_fn('parking_recovery'); recovery_shadow_plan = _w4_m.shadow_plan
+from locked_geosite_inputs import w4 as _w4_fn; _w4_m = _w4_fn('parking_recovery_transaction'); RECOVERY_KIND = _w4_m.KIND; split_promotions = _w4_m.split_promotions; recovery_materialize = _w4_m.materialize; validate_recovery_operation = _w4_m.validate_operation
+from locked_geosite_inputs import w4 as _w4_fn; _w4_m = _w4_fn('parking_transaction'); split_operations = _w4_m.split_operations; materialize = _w4_m.materialize; validate_operation = _w4_m.validate_operation; PARKING_KIND = _w4_m.KIND
 
 PROMOTE_CAP=50
 EXCLUDE_CAP=20

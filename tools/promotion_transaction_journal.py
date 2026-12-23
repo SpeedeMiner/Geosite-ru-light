@@ -103,8 +103,8 @@ def regular_blob(commit,path):
 
 def validate_transition_evidence(state,receipt,*,record=None):
     """Independent parking/recovery proof and immutable relevance authority."""
-    from parking_transaction import validate_operation, split_operations
-    from parking_recovery_transaction import validate_operation as validate_recovery_operation, split_promotions
+    from locked_geosite_inputs import w4 as _w4_fn; _w4_m = _w4_fn('parking_transaction'); validate_operation = _w4_m.validate_operation; split_operations = _w4_m.split_operations
+    from locked_geosite_inputs import w4 as _w4_fn; _w4_m = _w4_fn('parking_recovery_transaction'); validate_recovery_operation = _w4_m.validate_operation; split_promotions = _w4_m.split_promotions
     parking,_=split_operations(receipt["exclusions"])
     recoveries,_=split_promotions(receipt["promotions"])
     cycle=record["cycle"] if record is not None else receipt.get("cycle_key")
@@ -149,7 +149,7 @@ def validate_exact_transition(record,receipt,path):
     """
     from domain_verification_codec import read_state
     from apply_auto_promotion import apply_files,reconcile_receipts,mutation_paths
-    from parking_recovery_transaction import KIND as RECOVERY_KIND
+    from locked_geosite_inputs import w4 as _w4_fn; _w4_m = _w4_fn('parking_recovery_transaction'); RECOVERY_KIND = _w4_m.KIND
     base,main=record["base_main"],record["target_main"]
     before=read_state(regular_blob(record["base_state"],STATE))
     after=read_state(regular_blob(record["target_state"],STATE))
