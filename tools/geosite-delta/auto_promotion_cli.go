@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -67,26 +68,30 @@ func loadRoutingAssertionsFile(path string) (routingAssertionsDoc, error) {
 
 func loadExcludedNames(root string) (map[string]bool, error) {
 	out := map[string]bool{}
-	// Parse excluded domains from local/block.txt and internal/ruunregistered/domains.go + data/retired-domains.json.
-	for _, rel := range []string{"local/block.txt", "data/v11-external-domain-review.tsv"} {
-		if rel == "data/v11-external-domain-review.tsv" {
+	maint, err := loadMaintenanceExclusions(root)
+	if err != nil {
+		return nil, err
+	}
+	for _, name := range maint {
+		out[name] = true
+	}
+	if _, err := os.Stat(filepath.Join(root, "data", "retired-domains.json")); err != nil {
+		return nil, err
+	}
+	blockRaw, err := os.ReadFile(filepath.Join(root, "local", "block.txt"))
+	if err != nil {
+		return nil, err
+	}
+	for _, line := range strings.Split(string(blockRaw), "\n") {
+		line = strings.TrimSpace(strings.SplitN(line, "#", 2)[0])
+		if line == "" {
 			continue
 		}
-		raw, err := os.ReadFile(filepath.Join(root, rel))
-		if err != nil {
-			continue
-		}
-		for _, line := range strings.Split(string(raw), "\n") {
-			line = strings.TrimSpace(strings.SplitN(line, "#", 2)[0])
-			if line == "" {
-				continue
-			}
-			line = strings.TrimPrefix(line, "full:")
-			line = strings.TrimPrefix(line, "domain:")
-			line = strings.ToLower(strings.TrimSuffix(strings.TrimSpace(line), "."))
-			if line != "" {
-				out[line] = true
-			}
+		line = strings.TrimPrefix(line, "full:")
+		line = strings.TrimPrefix(line, "domain:")
+		line = strings.ToLower(strings.TrimSuffix(strings.TrimSpace(line), "."))
+		if line != "" {
+			out[line] = true
 		}
 	}
 	// Also scan Go exclusion slices in internal/ruunregistered and internal/ruretired.
@@ -95,11 +100,10 @@ func loadExcludedNames(root string) (map[string]bool, error) {
 		"internal/ruunregistered/domains.go",
 		"internal/ruretired/parked.go",
 		"internal/ruretired/icq.go",
-		"internal/rupolicy/exclusions.go",
 	} {
 		raw, err := os.ReadFile(filepath.Join(root, rel))
 		if err != nil {
-			continue
+			return nil, err
 		}
 		for _, m := range reQuoted.FindAllStringSubmatch(string(raw), -1) {
 			out[strings.ToLower(m[1])] = true
@@ -933,7 +937,7 @@ func autoPromotionCLICommand(args []string) error {
 		return err
 	}
 
-	valDAT, err := promotionValidate(work, rollingPath, floorPath, rcptWorkPath, false, os.Environ(), promotionRun)
+	valDAT, err := autoPromoValidateWorktree(work, rollingPath, floorPath, rcptWorkPath, os.Environ(), promotionRun)
 	if err != nil {
 		return err
 	}
@@ -1097,4 +1101,11 @@ func autoPromotionCLICommand(args []string) error {
 	}
 	fmt.Println("AUTO_PROMOTION applied and delivered " + commit)
 	return nil
+}
+
+func autoPromoValidateWorktree(work, rollingPath, floorPath, rcptWorkPath string, env []string, run promotionRunner) (string, error) {
+	if err := run(context.Background(), work, promotionBuildEnv(work, env), 300*time.Second, os.Stderr, "go", "build", "-o", ".promotion-delta", "./tools/geosite-delta"); err != nil {
+		return "", err
+	}
+	return promotionValidate(work, rollingPath, floorPath, rcptWorkPath, false, env, run)
 }

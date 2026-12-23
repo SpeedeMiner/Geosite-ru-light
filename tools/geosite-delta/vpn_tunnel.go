@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -195,9 +194,16 @@ func vpnTunnelRouteDevice() string {
 // The caller owns the firewall scope. This process owns OpenVPN until it has
 // exited, including when the caller terminates the supervisor.
 func vpnTunnelSupervise(config, logPath, ready string, timeout time.Duration) error {
+	return vpnTunnelSuperviseContext(context.Background(), config, logPath, ready, timeout, os.Stdout)
+}
+
+func vpnTunnelSuperviseContext(ctx context.Context, config, logPath, ready string, timeout time.Duration, logOut io.Writer) error {
+	if logOut == nil {
+		logOut = os.Stdout
+	}
 	cmd := exec.Command("openvpn", "--config", config, "--verb", "3")
-	cmd.Stdout = os.Stdout
-	cmd.Stderr = os.Stdout
+	cmd.Stdout = logOut
+	cmd.Stderr = logOut
 	vpnTunnelSetDeathSignal(cmd)
 	signals := make(chan os.Signal, 1)
 	signal.Notify(signals, os.Interrupt, syscall.SIGTERM)
@@ -227,6 +233,9 @@ func vpnTunnelSupervise(config, logPath, ready string, timeout time.Duration) er
 		case <-signals:
 			stop()
 			return errors.New("tunnel interrupted")
+		case <-ctx.Done():
+			stop()
+			return ctx.Err()
 		case <-timer.C:
 			stop()
 			return errors.New("tunnel route deadline exceeded")
@@ -256,74 +265,10 @@ func vpnTunnelSupervise(config, logPath, ready string, timeout time.Duration) er
 			case <-signals:
 				stop()
 				return nil
+			case <-ctx.Done():
+				stop()
+				return nil
 			}
 		}
 	}
-}
-
-func vpnTunnelCommand(args []string) error {
-	if len(args) == 1 && (args[0] == "merge" || args[0] == "diagnostics" || args[0] == "route" || args[0] == "admit" || args[0] == "complete") {
-		return vpnTunnelRuntimeCommand(args[0])
-	}
-	if len(args) > 0 && (args[0] == "firewall-enter" || args[0] == "firewall-restore" || args[0] == "supervise") {
-		if err := vpnTunnelRequireNamespace(); err != nil {
-			return err
-		}
-	}
-	if len(args) == 1 && args[0] == "catalog" {
-		data, err := io.ReadAll(io.LimitReader(os.Stdin, (32<<20)+1))
-		if err != nil || len(data) > 32<<20 {
-			return errors.New("VPN catalog too large")
-		}
-		servers, err := vpnTunnelCatalog(string(data))
-		if err != nil {
-			return err
-		}
-		return json.NewEncoder(os.Stdout).Encode(servers)
-	}
-	if len(args) == 1 && args[0] == "inspect" {
-		data, err := io.ReadAll(io.LimitReader(os.Stdin, 64001))
-		if err != nil || len(data) > 64000 {
-			return errors.New("invalid tunnel profile size")
-		}
-		profile, err := vpnTunnelInspect(string(data))
-		if err != nil {
-			return err
-		}
-		return json.NewEncoder(os.Stdout).Encode(profile)
-	}
-	if len(args) == 5 && args[0] == "firewall-enter" {
-		port, err := strconv.Atoi(args[4])
-		if err != nil {
-			return errors.New("invalid tunnel port")
-		}
-		return vpnTunnelFirewallEnter(args[1], args[2], args[3], port, vpnTunnelRun)
-	}
-	if len(args) == 2 && args[0] == "firewall-restore" {
-		return vpnTunnelFirewallRestore(args[1], vpnTunnelRun)
-	}
-	if len(args) == 1 && args[0] == "config" {
-		var request struct {
-			Profile vpnTunnelProfile `json:"profile"`
-			IP      string           `json:"ip"`
-			Auth    string           `json:"auth"`
-		}
-		if err := json.NewDecoder(io.LimitReader(os.Stdin, 256*1024)).Decode(&request); err != nil {
-			return err
-		}
-		config, err := vpnTunnelConfig(request.Profile, request.IP, request.Auth)
-		if err != nil {
-			return err
-		}
-		_, err = io.WriteString(os.Stdout, config)
-		return err
-	}
-	if len(args) == 5 && args[0] == "supervise" {
-		seconds, err := strconv.Atoi(args[4])
-		if err != nil || seconds < 1 || seconds > 300 {
-			return errors.New("invalid tunnel timeout")
-		}
-		return vpnTunnelSupervise(args[1], args[2], args[3], time.Duration(seconds)*time.Second)
-	}
-	return errors.New("usage: vpn-tunnel config | supervise CONFIG LOG READY SECONDS")
 }

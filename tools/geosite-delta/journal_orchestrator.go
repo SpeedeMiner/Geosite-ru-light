@@ -27,9 +27,8 @@ const (
 	journalRecoveryKind  = "parking_recovery"
 	journalParkingKind   = "parking_retirement"
 	journalSeedsPath     = "data/corporate_discovery_seeds.tsv"
-	journalTrafficPath   = "data/auto-direct-traffic-candidates.tsv"
-	journalParkingReg    = "data/parking-fingerprints.json"
-	journalPublicIPsPath = "data/public_ips.txt"
+	journalTrafficPath  = "data/auto-direct-traffic-candidates.tsv"
+	journalParkingReg   = "data/parking-fingerprints.json"
 )
 
 var (

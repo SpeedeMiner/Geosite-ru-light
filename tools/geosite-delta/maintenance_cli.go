@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -52,17 +51,16 @@ func loadApprovedRules(path string) (rules, error) {
 	return r, nil
 }
 
-func loadReviewedWeeklyHolds() map[string]bool {
-	out := map[string]bool{}
-	raw, err := os.ReadFile("internal/rupolicy/weekly_holds.go")
+func loadReviewedWeeklyHolds(root string) (map[string]bool, error) {
+	holds, err := loadReviewedWeeklyHoldsList(root)
 	if err != nil {
-		return out
+		return nil, err
 	}
-	re := regexp.MustCompile(`"([a-z0-9.-]+\.[a-z0-9-]+)"`)
-	for _, m := range re.FindAllStringSubmatch(string(raw), -1) {
-		out[strings.ToLower(m[1])] = true
+	out := make(map[string]bool, len(holds))
+	for _, h := range holds {
+		out[strings.ToLower(h)] = true
 	}
-	return out
+	return out, nil
 }
 
 func maintenanceWorkflowIdentity() (base, runID, attempt, rollingSHA string, err error) {
@@ -731,7 +729,10 @@ func maintenanceLoadBoundDossier(quarantineDir, promotionDir, officialPath, base
 	if err != nil {
 		return nil, err
 	}
-	weeklyHolds := loadReviewedWeeklyHolds()
+	weeklyHolds, err := loadReviewedWeeklyHolds(".")
+	if err != nil {
+		return nil, err
+	}
 
 	names := maintenanceKnownNames(state, cats, approved, reviews, official)
 	for h := range weeklyHolds {
@@ -1192,7 +1193,7 @@ func maintenanceRehearseCommand(args []string) error {
 	}
 	_ = writeJSON(srcPath, official)
 
-	if err := os.Mkdir(pos[2], 0755); err != nil {
+	if err := os.MkdirAll(pos[2], 0755); err != nil {
 		return err
 	}
 	if err := writeJSON(filepath.Join(pos[2], "maintenance-rehearsal.json"), result); err != nil {
