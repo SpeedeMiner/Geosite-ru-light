@@ -472,9 +472,13 @@ func vpnToolkitVerifyRuntime(root, directory, expected string, executeDelta bool
 		manifest.Context.PSLSnapshot != pslSnapshot || manifest.Context.PSLLicense != pslLicense {
 		return errors.New("toolkit pinned PSL snapshot or license mismatch")
 	}
-	python, err := dependencies.python()
-	if err != nil {
-		return err
+	var python *vpnToolkitPython
+	if dependencies.python != nil {
+		var err error
+		python, err = dependencies.python()
+		if err != nil {
+			return err
+		}
 	}
 	if !reflect.DeepEqual(manifest.Context.Python, python) {
 		return errors.New("toolkit Python runtime mismatch")
