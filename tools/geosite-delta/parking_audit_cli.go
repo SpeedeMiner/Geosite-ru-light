@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -796,7 +797,7 @@ func parkingFollowupCommand(args []string) error {
 		if parkingReviewedIDNs[host] {
 			var norm parkingAuditDNSRow
 			if rb, err := json.Marshal(row); err == nil {
-				_ = json.Unmarshal(rb, &norm)
+				_ = ctDecode(bytes.NewReader(rb), &norm)
 			}
 			row["expiry_review"] = registry.parkingAuditExpiryReview(norm)
 		}
