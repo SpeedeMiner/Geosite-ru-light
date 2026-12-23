@@ -9,8 +9,14 @@ from unittest.mock import patch
 from persist_domain_verification import prepare,push,report_identity,REF,STATE
 from test_domain_verification_state import report
 from datetime import date
-from test_daily_cycle import daily
 from locked_geosite_inputs import w4 as _w4_fn; _w4_m = _w4_fn('weekly_vpn_evidence_contract'); VERSION = _w4_m.VERSION
+
+
+def daily(day, run, verdict="ALIVE_RU", cohort="weekly_delta", hour="01:00:00"):
+    r = report(day, run, {"1": verdict, "2": verdict}, cohort)
+    r["cycle_key"] = r.pop("week_key")
+    r["rows"][0]["last_checked_at"] = day.isoformat() + "T" + hour + "Z"
+    return r
 
 class PersistenceTest(unittest.TestCase):
     def test_partial_report_identity_preserves_status_for_native_validation(self):
