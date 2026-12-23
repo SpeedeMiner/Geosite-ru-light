@@ -15,7 +15,7 @@ on:
         type: string
         default: '150'
       auto_merge:
-        description: 'Auto-merge PR if only data/research-queue.tsv changed'
+        description: 'Push directly to main if only data/research-queue.tsv changed (false = open/update PR instead)'
         type: boolean
         default: true
 
@@ -174,7 +174,7 @@ jobs:
           retention-days: 14
           if-no-files-found: warn
 
-      - name: Import candidates into research queue and open/update PR
+      - name: Import candidates into research queue (direct push or PR)
         id: import_pr
         if: ${{ inputs.dry_run != true }}
         env:
@@ -182,6 +182,7 @@ jobs:
           GH_PROMPT_DISABLED: '1'
           GIT_TERMINAL_PROMPT: '0'
           MAX_NEW: ${{ inputs.max_new || '150' }}
+          DIRECT_PUSH: ${{ inputs.auto_merge != false }}
         run: |
           set -euo pipefail
           if [[ ! "$MAX_NEW" =~ ^[0-9]+$ ]]; then
@@ -201,7 +202,7 @@ jobs:
           done
 
           if [[ "$total_lines" -eq 0 || ${#input_args[@]} -eq 0 ]]; then
-            echo "No candidate records found in /tmp/discovered/*.jsonl; skipping import and PR."
+            echo "No candidate records found in /tmp/discovered/*.jsonl; skipping import."
             echo "### Queue import skipped: 0 candidate records discovered." >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
@@ -213,6 +214,48 @@ jobs:
             --reviews "$REVIEWS_FILE" \
             --denylist "$DENYLIST_FILE" \
             --max-new "$MAX_NEW"
+
+          if [[ "$DIRECT_PUSH" == "true" ]]; then
+            status_output="$(git status --porcelain)"
+            if [[ -z "$status_output" ]]; then
+              echo "No changes to $QUEUE_FILE after import; exiting cleanly."
+              echo "### Queue unchanged: no commit pushed to \`main\`." >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+
+            mapfile -t status_lines <<< "$status_output"
+            if [[ ${#status_lines[@]} -ne 1 || "${status_lines[0]:3}" != "$QUEUE_FILE" ]]; then
+              echo "::error::Safety check failed: expected only ${QUEUE_FILE} to be modified, got:"
+              printf '%s\n' "${status_lines[@]}"
+              {
+                echo "### Direct push aborted (safety check failed)"
+                echo "- Expected only \`${QUEUE_FILE}\` to be modified, got:"
+                echo '```'
+                printf '%s\n' "${status_lines[@]}"
+                echo '```'
+              } >> "$GITHUB_STEP_SUMMARY"
+              exit 1
+            fi
+
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git add -- "$QUEUE_FILE"
+            added_lines="$(git diff --cached --numstat -- "$QUEUE_FILE" | awk '{print $1}')"
+            added_lines="${added_lines:-0}"
+            git commit -m 'chore(discovery): refresh candidate research queue [skip ci]'
+            commit_sha="$(git rev-parse HEAD)"
+            git -c credential.helper= -c 'credential.helper=!gh auth git-credential' \
+              push origin HEAD:main
+
+            echo "Pushed ${added_lines} added line(s) to main (${commit_sha})."
+            {
+              echo "### Queue updated directly on \`main\`"
+              echo "- File: \`${QUEUE_FILE}\`"
+              echo "- Added lines: ${added_lines}"
+              echo "- Commit: \`${commit_sha}\` (${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/commit/${commit_sha})"
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
 
           if [[ -z "$(git status --porcelain -- "$QUEUE_FILE")" ]]; then
             echo "No changes to $QUEUE_FILE after import; exiting cleanly."
@@ -264,61 +307,3 @@ jobs:
             echo "Created PR: ${pr_url}"
           fi
           echo "pr_url=${pr_url}" >> "$GITHUB_OUTPUT"
-
-      - name: Auto-merge PR if only research queue changed
-        if: ${{ inputs.dry_run != true && inputs.auto_merge != false && steps.import_pr.outputs.pr_url != '' }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_PROMPT_DISABLED: '1'
-          PR_URL: ${{ steps.import_pr.outputs.pr_url }}
-        run: |
-          set -euo pipefail
-          changed_files="$(gh pr view "$PR_URL" --json files --jq '.files[].path')"
-          if [[ "$changed_files" != "$QUEUE_FILE" ]]; then
-            echo "::warning::Skipping auto-merge for ${PR_URL}: expected only ${QUEUE_FILE}, got:"
-            printf '%s\n' "$changed_files"
-            {
-              echo "### Auto-merge: skipped (safety check)"
-              echo "- PR: ${PR_URL}"
-              echo "- Reason: changed files did not strictly match \`${QUEUE_FILE}\`; PR left open."
-              echo '```'
-              printf '%s\n' "$changed_files"
-              echo '```'
-            } >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-
-          if merge_output="$(gh pr merge "$PR_URL" --squash --delete-branch 2>&1)"; then
-            echo "$merge_output"
-            {
-              echo "### Auto-merge: merged"
-              echo "- PR: ${PR_URL}"
-              echo "- Method: squash merge (branch deleted)"
-            } >> "$GITHUB_STEP_SUMMARY"
-          else
-            echo "::notice::Direct squash merge did not succeed; attempting --auto fallback. Output: ${merge_output}"
-            if auto_output="$(gh pr merge "$PR_URL" --auto --squash --delete-branch 2>&1)"; then
-              echo "$auto_output"
-              {
-                echo "### Auto-merge: enabled (--auto)"
-                echo "- PR: ${PR_URL}"
-                echo "- Method: auto-merge queued (squash, delete branch) once required checks pass"
-              } >> "$GITHUB_STEP_SUMMARY"
-            else
-              echo "::warning::Could not auto-merge ${PR_URL}; leaving PR open."
-              echo "Direct merge output: ${merge_output}"
-              echo "Auto-merge output: ${auto_output}"
-              {
-                echo "### Auto-merge: failed (PR left open)"
-                echo "- PR: ${PR_URL}"
-                echo "- Direct merge output:"
-                echo '```'
-                printf '%s\n' "$merge_output"
-                echo '```'
-                echo "- Auto-merge fallback output:"
-                echo '```'
-                printf '%s\n' "$auto_output"
-                echo '```'
-              } >> "$GITHUB_STEP_SUMMARY"
-            fi
-          fi
