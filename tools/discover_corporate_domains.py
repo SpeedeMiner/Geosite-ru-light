@@ -101,7 +101,7 @@ def load_seeds(path: Path):
     return result
 
 
-from pipeline_telemetry import COUNTERS
+from locked_geosite_inputs import COUNTERS
 
 # CT parsing, transport, PSL/co-tenancy and scheduling live in geosite-delta.
 # Keep only the discovery-facing CLI boundary beside its sole active consumer.

@@ -1,0 +1,110 @@
+package main
+
+import (
+	"os"
+	"path/filepath"
+	"reflect"
+	"regexp"
+	"sort"
+	"strings"
+	"testing"
+)
+
+func TestWorkflowConcurrencyContract(t *testing.T) {
+	root := wave1RepoRoot(t)
+	wfDir := filepath.Join(root, ".github", "workflows")
+	readWF := func(name string) string {
+		t.Helper()
+		raw, err := os.ReadFile(filepath.Join(wfDir, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return strings.ReplaceAll(string(raw), "\r\n", "\n")
+	}
+	blank := readWF("blank.yml")
+	const production = "build-ultimate-light-ru-geosite"
+
+	blockRe := regexp.MustCompile(`(?m)^concurrency:\n((?:  [^\n]+\n)+)`)
+	bm := blockRe.FindStringSubmatch(blank)
+	if len(bm) < 2 {
+		t.Fatal("concurrency block not found in blank.yml")
+	}
+	kvRe := regexp.MustCompile(`(?m)^  ([\w-]+): (.+)$`)
+	settings := map[string]string{}
+	for _, m := range kvRe.FindAllStringSubmatch(bm[1], -1) {
+		settings[m[1]] = m[2]
+	}
+	wantGroup := "${{ github.event_name == 'pull_request' && format('build-ultimate-light-ru-geosite-pr-{0}', github.event.pull_request.number) || 'build-ultimate-light-ru-geosite' }}"
+	if settings["group"] != wantGroup {
+		t.Fatalf("group=%q want=%q", settings["group"], wantGroup)
+	}
+	if settings["queue"] != "max" || settings["cancel-in-progress"] != "false" {
+		t.Fatalf("unexpected concurrency settings: %v", settings)
+	}
+
+	entries, err := os.ReadDir(wfDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, e := range entries {
+		if strings.HasSuffix(e.Name(), ".yml") || strings.HasSuffix(e.Name(), ".yaml") {
+			names = append(names, e.Name())
+		}
+	}
+	sort.Strings(names)
+	wantFiles := []string{
+		"audit-health.yml", "blank.yml", "discover-candidates.yml", "discover-rustore.yml",
+		"domain-parking-audit.yml", "locked-inputs-cas.yml", "publication-guard-regression.yml",
+		"registration-regression.yml", "schedule-watchdog.yml", "source-lock-proposal.yml",
+	}
+	if !reflect.DeepEqual(names, wantFiles) {
+		t.Fatalf("workflows=%v want=%v", names, wantFiles)
+	}
+
+	readOnlyPermRe := regexp.MustCompile(`(?m)^permissions:\n  contents: read$`)
+	writePermRe := regexp.MustCompile(`(?m)^\s+\w[\w-]*: write$`)
+	for _, name := range []string{"schedule-watchdog.yml", "source-lock-proposal.yml", "publication-guard-regression.yml", "registration-regression.yml"} {
+		obs := readWF(name)
+		if !readOnlyPermRe.MatchString(obs) || writePermRe.MatchString(obs) {
+			t.Fatalf("%s must have read-only permissions", name)
+		}
+		for _, forbid := range []string{"gh workflow run", production, "pull_request_target:"} {
+			if strings.Contains(obs, forbid) {
+				t.Fatalf("%s must not contain %q", name, forbid)
+			}
+		}
+	}
+
+	// Watchdog must not invoke Python.
+	watchdog := readWF("schedule-watchdog.yml")
+	if strings.Contains(watchdog, "python3") {
+		t.Fatalf("schedule-watchdog.yml must not invoke python3")
+	}
+
+	// Cycle metrics job is observational.
+	metricsBlock := wave1WorkflowJob(t, blank, "pipeline-metrics")
+	for _, want := range []string{
+		"github.ref == 'refs/heads/main'",
+		"github.event_name == 'schedule'",
+		"needs.weekly-vpn-quarantine.result == 'success'",
+		"needs.auto-promotion.result == 'success'",
+		"continue-on-error: true",
+		"persist-credentials: false",
+		"contents: read",
+		"actions: read",
+		"cycle-metrics metrics-input metrics-output",
+	} {
+		if !strings.Contains(metricsBlock, want) {
+			t.Fatalf("pipeline-metrics missing %q", want)
+		}
+	}
+	if writePermRe.MatchString(metricsBlock) {
+		t.Fatalf("pipeline-metrics must not have write permissions")
+	}
+	for _, forbid := range []string{"git push", "gh workflow run", "--apply", "publish_geosite"} {
+		if strings.Contains(metricsBlock, forbid) {
+			t.Fatalf("pipeline-metrics must not contain %q", forbid)
+		}
+	}
+}

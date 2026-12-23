@@ -5,7 +5,7 @@ import check_domain_registration as reg
 
 class NativeTransportTest(unittest.TestCase):
     def test_native_adapter_and_metrics(self):
-        from pipeline_telemetry import COUNTERS
+        from locked_geosite_inputs import COUNTERS
         from audit_parking_followup import parent_expiry_delegation
         with patch("discovery_cursor_artifact.native", return_value=json.dumps({
                 "value":{"status":"absent","answers":[]},"counts":{"dns":5}}).encode()) as native:

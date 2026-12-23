@@ -217,3 +217,100 @@ def verify_distribution(seal, expected_sha, repo, summary_path, *, repair_cdn=Fa
     if result.returncode:
         raise SystemExit(1)
     return {"release": 43, "cdn": 38}
+
+
+REQUESTS = ("dns", "tcp", "tls", "http", "ct", "shodan", "rdap", "whois", "canary")
+FIELDS = REQUESTS + ("cache_hits", "cache_lookups")
+NOT = "NOT_INSTRUMENTED"
+
+
+class Counters:
+    def __init__(self):
+        self.lock = Lock()
+        self.values = {k: 0 for k in FIELDS}
+        self.missing = set()
+
+    def add(self, key, count=1):
+        if key not in FIELDS or type(count) is not int or count < 0:
+            raise ValueError("invalid telemetry count")
+        with self.lock:
+            self.values[key] += count
+
+    def incomplete(self, keys=FIELDS):
+        with self.lock:
+            self.missing.update(keys)
+
+    def merge(self, report):
+        with self.lock:
+            for k in FIELDS:
+                v = report.get(k) if isinstance(report, dict) else None
+                if type(v) is int and v >= 0:
+                    self.values[k] += v
+                else:
+                    self.missing.add(k)
+
+    def snapshot(self):
+        with self.lock:
+            return {k: NOT if k in self.missing else v for k, v in self.values.items()}
+
+
+def combine(reports):
+    counts = Counters()
+    for report in reports:
+        counts.merge(report)
+    return counts.snapshot()
+
+
+COUNTERS = Counters()
+
+
+def shard_operation_counts(path, manifest):
+    try:
+        files = list(path.rglob("pipeline-operation-counts.jsonl"))
+        if len(files) != 1 or files[0].stat().st_size > 1048576:
+            return None
+        events = [json.loads(line) for line in files[0].read_text().splitlines()]
+        if (not events
+                or events[0] != dict(event="begin", **{k: manifest[k] for k in ("source_run", "source_sha", "source_attempt")})
+                or events[-1] != {"event": "end"}):
+            return None
+        active = set()
+        seen = set()
+        reports = []
+        for row in events[1:-1]:
+            ident = row["id"]
+            if row["event"] == "start" and ident not in seen:
+                active.add(ident)
+                seen.add(ident)
+            elif row["event"] == "finish" and ident in active:
+                active.remove(ident)
+                reports.append(row.get("operation_counts"))
+            else:
+                return None
+        return combine(reports) if not active and reports else None
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def _count(x):
+    return type(x) is int and x >= 0
+
+
+def ratio(n, d, **details):
+    val = n / d if _count(n) and _count(d) and d > 0 else None
+    out = dict(status="measured" if val is not None else NOT, value=val,
+               numerator=n if _count(n) else None, denominator=d if _count(d) else None, **details)
+    if val is None:
+        out["reason"] = "missing evidence or zero denominator"
+    return out
+
+
+def wilson(success, total, z=1.959963984540054):
+    import math
+    if not _count(success) or not _count(total) or success > total or total == 0:
+        return None
+    p = success / total
+    a = 1 + z * z / total
+    center = (p + z * z / (2 * total)) / a
+    half = z * math.sqrt(p * (1 - p) / total + z * z / (4 * total * total)) / a
+    return [max(0.0, center - half), min(1.0, center + half)]

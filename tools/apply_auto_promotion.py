@@ -419,7 +419,7 @@ def execute(rolling,floor,output,apply=False,*,dat_decoder=None):
     report=output/"auto-promotion.json"
     summary=output/"auto-promotion.md"
     def save():
-        from pipeline_telemetry import Counters
+        from locked_geosite_inputs import Counters
         from discovery_shadow import shadow_candidates
         # Deliberately report-only: do not put shadow rows into the receipt
         # used for authorization, transaction hashes, caps or mutation paths.

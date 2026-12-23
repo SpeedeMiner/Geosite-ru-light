@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 import discover_corporate_domains as discovery
 from discovery_graph import DiscoveryGraph
-from pipeline_telemetry import Counters, NOT
+from locked_geosite_inputs import Counters, NOT
 
 
 class ShodanIntegrationTests(unittest.TestCase):

@@ -293,7 +293,7 @@ def collect(plan, results, *, require_current=False, strict_all_shards=False):
         contract["scheduler_seen"]=manifest["scheduler_seen"]
     if "scheduler_first_observation" in manifest:
         contract["scheduler_first_observation"]=manifest["scheduler_first_observation"]
-    from pipeline_telemetry import combine, shard_operation_counts
+    from locked_geosite_inputs import combine, shard_operation_counts
     counts=combine([shard_operation_counts(results if i == flat_batch else results/f"weekly-vpn-shard-{i}",manifest) for i in range(manifest["batch_count"])] or [None])
     previous=manifest.get("previously_credited_this_cycle")
     repeated=sum(r["host"] in previous for r in rows if r["utls_complete"]) if isinstance(previous,list) else None
