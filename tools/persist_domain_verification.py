@@ -10,9 +10,9 @@ import re
 import subprocess
 import sys
 from datetime import date, datetime, timezone
-from weekly_vpn_evidence_contract import VERSION as EVIDENCE_VERSION, omitted_targets, validate_identity
+from locked_geosite_inputs import w4 as _w4_fn; _w4_m = _w4_fn('weekly_vpn_evidence_contract'); EVIDENCE_VERSION = _w4_m.VERSION; omitted_targets = _w4_m.omitted_targets; validate_identity = _w4_m.validate_identity
 from domain_verification_state import update, validate, report_text, empty, REGISTRATION_DOMAIN_TIMEOUT, REGISTRATION_BUDGET
-from weekly_run import weekly_context, manual_full
+from locked_geosite_inputs import w4 as _w4_fn; _w4_m = _w4_fn('weekly_run'); weekly_context = _w4_m.weekly_context; manual_full = _w4_m.manual_full
 from domain_verification_codec import read_state, parse, serialize_configured, configured_storage
 
 REF="refs/heads/automation/domain-verification-state"
@@ -186,7 +186,7 @@ def expected_plan_tip(report, reserved_evidence):
 
 
 def verify_reserved_evidence(previous, report, tip, base):
-    from weekly_vpn_daily_budget import verify_report
+    from locked_geosite_inputs import w4 as _w4_fn; _w4_m = _w4_fn('weekly_vpn_daily_budget'); verify_report = _w4_m.verify_report
     verify_report(previous,report,omitted_targets(report))
 
 
@@ -224,7 +224,7 @@ def prepare(report_path,out,summary,receipt,*,require_current=False,research_onl
         receipt.write_text(json.dumps(dict(identity,tip=tip,sha256=digest(out.read_bytes()),
                                            changed=int(next_state!=previous)),sort_keys=True)+"\n")
         return
-    from augment_weekly_vpn_plan import traffic_candidates
+    from locked_geosite_inputs import w4 as _w4_fn; _w4_m = _w4_fn('augment_weekly_vpn_plan'); traffic_candidates = _w4_m.traffic_candidates
     from locked_geosite_inputs import load_seeds
     policy_root=Path(__file__).resolve().parent.parent
     seeds={h for _,h in load_seeds(policy_root/"data/corporate_discovery_seeds.tsv")}

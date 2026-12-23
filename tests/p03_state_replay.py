@@ -4,7 +4,7 @@ import sys
 from pathlib import Path
 from datetime import date
 from apply_auto_promotion import plan,reconcile_receipts
-from augment_weekly_vpn_plan import excluded_names,read_reviews,traffic_candidates
+from locked_geosite_inputs import w4 as _w4_fn; _w4_m = _w4_fn('augment_weekly_vpn_plan'); excluded_names = _w4_m.excluded_names; read_reviews = _w4_m.read_reviews; traffic_candidates = _w4_m.traffic_candidates
 from locked_geosite_inputs import load_seeds
 from domain_verification_state import update,validate
 from domain_verification_codec import read_state

@@ -7,12 +7,11 @@ import json
 import re
 import time
 from pathlib import Path
-from weekly_vpn_classify import PROHIBITED
+from locked_geosite_inputs import w4 as _w4_fn; _w4_m = _w4_fn('weekly_vpn_classify'); PROHIBITED = _w4_m.PROHIBITED
 from locked_geosite_inputs import w4 as _w4_fn; _w4_m = _w4_fn('parking_lifecycle'); validate_parking = _w4_m.validate_parking; valid_scope = _w4_m.valid_scope; parking_scope_hosts = _w4_m.parking_scope_hosts
 from locked_geosite_inputs import w4 as _w4_fn; _w4_m = _w4_fn('parking_fingerprints'); REGISTRY_PATH = _w4_m.REGISTRY_PATH
-from weekly_vpn_evidence_contract import VERSION as EVIDENCE_VERSION, omitted_targets
-from weekly_vpn_scheduler import (first_observation, history_request, history_batch,
-                                  validate_logical_state)
+from locked_geosite_inputs import w4 as _w4_fn; _w4_m = _w4_fn('weekly_vpn_evidence_contract'); EVIDENCE_VERSION = _w4_m.VERSION; omitted_targets = _w4_m.omitted_targets
+from locked_geosite_inputs import w4 as _w4_fn; _w4_m = _w4_fn('weekly_vpn_scheduler'); first_observation = _w4_m.first_observation; history_request = _w4_m.history_request; history_batch = _w4_m.history_batch; validate_logical_state = _w4_m.validate_logical_state
 from locked_geosite_inputs import w4 as _w4_fn; _w4_m = _w4_fn('parking_recovery'); RECOVERY_COHORT = _w4_m.COHORT; validate_recovery = _w4_m.validate_state; recovery_request = _w4_m.recovery_request; apply_recovery = _w4_m.apply_recovery
 from locked_geosite_inputs import w4 as _w4_fn; _w4_m = _w4_fn('parking_monitor'); MONITOR_COHORT = _w4_m.COHORT; monitor_archive_request = _w4_m.monitor_archive_request; apply_monitor_archive = _w4_m.apply_monitor_archive
 
@@ -143,7 +142,7 @@ def empty():
     return {"schema_version":1,"domains":{}}
 
 def validate(state):
-    from weekly_vpn_daily_budget import validate as validate_plan_binding
+    from locked_geosite_inputs import w4 as _w4_fn; _w4_m = _w4_fn('weekly_vpn_daily_budget'); validate_plan_binding = _w4_m.validate
     validate_plan_binding(state)
     # Structural State and scheduler metadata are one bounded native read-only
     # validation. Receipt bodies stay outside this projection; independent
@@ -182,7 +181,7 @@ def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,cloc
     run=str(report["source_run"])
     rows=report["rows"]
     out=json.loads(json.dumps(state))
-    from weekly_vpn_scheduler import begin_state
+    from locked_geosite_inputs import w4 as _w4_fn; _w4_m = _w4_fn('weekly_vpn_scheduler'); begin_state = _w4_m.begin_state
     begin_state(out, report, missing, daily=daily)
     # An outstanding omitted target remains protected until its next
     # observation actually earns credit (including the 20-hour gate).
@@ -370,7 +369,7 @@ def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,cloc
         requests=[history_request(row,research=out.get("research_queue",{}).get(host)) for host,row in legacy]
         for (_,row),meta in zip(legacy,history_batch(requests)):
             row.update(meta)
-    from weekly_vpn_scheduler import finish_state
+    from locked_geosite_inputs import w4 as _w4_fn; _w4_m = _w4_fn('weekly_vpn_scheduler'); finish_state = _w4_m.finish_state
     finish_state(out, report, daily=daily, changed=bool(changed), update_queue=bool(update_queue))
     validate(out)
     return out,changed
