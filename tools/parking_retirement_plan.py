@@ -4,7 +4,7 @@ from pathlib import Path
 from domain_verification_state import published, verified_cycle
 from parking_lifecycle import current_receipts, retirement_reason, valid_scope
 from retired_domains import canonical, conflicts, proposal, validate
-from routing_assertions import matches
+from locked_geosite_inputs import matches
 
 def sources_for(root,host):
     result=[]

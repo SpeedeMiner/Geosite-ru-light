@@ -256,7 +256,7 @@ def evaluate(state, *, plan=None, discovery=None, vpn=None, quarantine=None, pro
     out["Automation coverage"]=ratio(len(automated),len(all_hosts),manual_review=len(manual),
         unresolved=len(all_hosts-automated-manual),scope="tracked domain snapshot; not lifetime coverage")
     if coverage is not None:
-        from routing_assertions import matches
+        from locked_geosite_inputs import matches
         before=coverage["before"]; after=coverage["after"]; hosts=coverage["hosts"]
         if len(hosts)!=len(set(hosts)):
             raise ValueError("duplicate fixed coverage universe")

@@ -4,7 +4,7 @@ import subprocess
 import sys
 
 from locked_geosite_inputs import locked_cli
-from stage_geosite_rollback import REGISTRY
+from locked_geosite_inputs import REGISTRY
 
 
 if __name__ == "__main__":

@@ -3,7 +3,7 @@ from parking_retirement_plan import shadow_plan
 from test_parking_lifecycle import cycle,row
 from parking_lifecycle import update_parking
 from domain_verification_state import verified_cycle
-from routing_assertions import CATEGORIES
+from locked_geosite_inputs import CATEGORIES
 
 class ParkingPlanTest(unittest.TestCase):
     def fixture(self):

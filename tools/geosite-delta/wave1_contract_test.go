@@ -1,0 +1,225 @@
+package main
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+)
+
+func wave1RepoRoot(t *testing.T) string {
+	t.Helper()
+	wd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return filepath.Clean(filepath.Join(wd, "..", ".."))
+}
+
+func wave1WorkflowJob(t *testing.T, workflow, name string) string {
+	t.Helper()
+	re := regexp.MustCompile(`(?ms)^  ` + regexp.QuoteMeta(name) + `:\n(.*?)(?:^  [\w-]+:|\z)`)
+	m := re.FindStringSubmatch(workflow)
+	if len(m) < 2 {
+		t.Fatalf("job %q not found in blank.yml", name)
+	}
+	return m[1]
+}
+
+func TestWave1WorkflowBundleIdentityOrder(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join(wave1RepoRoot(t), ".github", "workflows", "blank.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	wf := string(raw)
+	golden := strings.Index(wf, "Golden routing assertions for DAT")
+	seal := strings.Index(wf, "Seal approved release bundle")
+	ident := strings.Index(wf, "Check for identical rolling bundle")
+	if golden < 0 || seal < 0 || ident < 0 {
+		t.Fatalf("missing expected workflow steps: golden=%d seal=%d ident=%d", golden, seal, ident)
+	}
+	if golden >= ident || seal >= ident {
+		t.Fatalf("identical check must run after golden assertions and bundle sealing")
+	}
+	for _, want := range []string{
+		`/tmp/geosite-delta delivery identity release-bundle.sha256sum "$BUNDLE_SHA"`,
+		`needs.build.outputs.release_identical == 'false'`,
+		`needs.publication-check.result == 'success'`,
+	} {
+		if !strings.Contains(wf, want) {
+			t.Fatalf("blank.yml missing %q", want)
+		}
+	}
+	alert := wave1WorkflowJob(t, wf, "schedule-alert")
+	header, _, _ := strings.Cut(alert, "    runs-on:")
+	if !strings.Contains(header, "contains(needs.*.result, 'failure')") {
+		t.Fatalf("schedule-alert missing failure check")
+	}
+	if strings.Contains(header, "'skipped'") {
+		t.Fatalf("schedule-alert must not trigger on skipped")
+	}
+}
+
+func TestWave1RecoveryWorkflowContract(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join(wave1RepoRoot(t), ".github", "workflows", "blank.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	wf := string(raw)
+	build := wave1WorkflowJob(t, wf, "build")
+	setup := strings.Index(build, "- name: Setup Go\n")
+	guard := strings.Index(build, "- name: Refuse production run while promotion is unfinished\n")
+	compile := strings.Index(build, "- name: Compile shared GeoSite delta tool\n")
+	if setup < 0 || guard < 0 || compile < 0 || !(setup < guard && guard < compile) {
+		t.Fatalf("invalid build step order: setup=%d guard=%d compile=%d", setup, guard, compile)
+	}
+	if !strings.Contains(build[setup:guard], "cache-dependency-path: go.sum") {
+		t.Fatalf("go cache must be restored before promotion guard")
+	}
+
+	recovery := wave1WorkflowJob(t, wf, "recovery")
+	for _, want := range []string{
+		"if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.recovery_transaction != ''))",
+		"recover-scheduled",
+		"id: recover",
+		"contents: write",
+		"persist-credentials: false",
+		`recover --transaction-id "$RECOVERY_TRANSACTION_ID"`,
+	} {
+		if !strings.Contains(recovery, want) {
+			t.Fatalf("recovery job missing %q", want)
+		}
+	}
+	for _, forbid := range []string{"needs:", "actions/download-artifact", "go build"} {
+		if strings.Contains(recovery, forbid) {
+			t.Fatalf("recovery job must not contain %q", forbid)
+		}
+	}
+
+	reachable := map[string]bool{"build": true}
+	pending := map[string]bool{
+		"publish": true, "post-publish": true, "publication-check": true,
+		"corporate-audit": true, "official-endpoints": true,
+		"weekly-vpn-plan": true, "weekly-vpn-reserve": true, "weekly-vpn-kit": true,
+		"weekly-vpn-measure": true, "weekly-vpn-collect": true, "weekly-vpn-quarantine": true,
+		"weekly-review": true, "auto-promotion": true,
+	}
+	needsRe := regexp.MustCompile(`(?m)^    needs: (.+)$`)
+	tokRe := regexp.MustCompile(`[\w-]+`)
+	for len(pending) > 0 {
+		progressed := false
+		for name := range pending {
+			m := needsRe.FindStringSubmatch(wave1WorkflowJob(t, wf, name))
+			if len(m) < 2 {
+				continue
+			}
+			deps := tokRe.FindAllString(m[1], -1)
+			allOK := len(deps) > 0
+			for _, d := range deps {
+				if !reachable[d] {
+					allOK = false
+					break
+				}
+			}
+			if allOK {
+				reachable[name] = true
+				delete(pending, name)
+				progressed = true
+			}
+		}
+		if !progressed {
+			t.Fatalf("jobs without transitive build dependency: %v", pending)
+		}
+	}
+}
+
+func TestWave1WorkflowPostPublishTargetedRepair(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join(wave1RepoRoot(t), ".github", "workflows", "blank.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	post := wave1WorkflowJob(t, string(raw), "post-publish")
+	if !strings.Contains(post, "needs.publish.result == 'success'") {
+		t.Fatalf("post-publish missing publish success condition")
+	}
+	if strings.Count(post, " delivery verify ") != 1 {
+		t.Fatalf("expected exactly one delivery verify call in post-publish")
+	}
+	if !strings.Contains(post, `delivery verify dist/release-bundle.sha256sum "$BUNDLE_SHA" "$GITHUB_REPOSITORY" "$GITHUB_STEP_SUMMARY" --repair-cdn`) {
+		t.Fatalf("post-publish missing targeted --repair-cdn invocation")
+	}
+}
+
+func TestWave1PublishScriptDelegatesToGo(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join(wave1RepoRoot(t), "tools", "publish_geosite_release.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := string(raw)
+	for _, forbid := range []string{"purge.jsdelivr.net", "cdn.jsdelivr.net", "promotion_transaction_journal.py"} {
+		if strings.Contains(src, forbid) {
+			t.Fatalf("publish_geosite_release.sh must not contain %q", forbid)
+		}
+	}
+	for _, want := range []string{
+		"journal-release authorize-publication",
+		"journal-release recovery-check",
+		"raw.githubusercontent.com",
+	} {
+		if !strings.Contains(src, want) {
+			t.Fatalf("publish_geosite_release.sh missing %q", want)
+		}
+	}
+}
+
+func TestWave1RetiredVPNYashaAbsent(t *testing.T) {
+	root := wave1RepoRoot(t)
+	for _, rel := range []string{
+		".github/workflows/blank.yml",
+		"tools/build_geosite_dat.sh",
+		"tools/ru-geosite-filter/build.go",
+	} {
+		raw, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(rel)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(strings.ToLower(string(raw)), "vpnyasha") {
+			t.Fatalf("retired source vpnyasha found in %s", rel)
+		}
+	}
+}
+
+func TestWave1CheckedInRoutingAssertions(t *testing.T) {
+	path := filepath.Join(wave1RepoRoot(t), "tests", "routing_assertions.yaml")
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cfg struct {
+		MustMatchRU    []string `json:"must_match_ru"`
+		MustNotMatchRU []string `json:"must_not_match_ru"`
+	}
+	if err := json.Unmarshal(raw, &cfg); err != nil {
+		t.Fatal(err)
+	}
+	hasMatch := func(list []string, target string) bool {
+		for _, v := range list {
+			if v == target {
+				return true
+			}
+		}
+		return false
+	}
+	if !hasMatch(cfg.MustMatchRU, "gosuslugi.ru") {
+		t.Fatalf("gosuslugi.ru missing from must_match_ru")
+	}
+	if !hasMatch(cfg.MustNotMatchRU, "habr.com") {
+		t.Fatalf("habr.com missing from must_not_match_ru")
+	}
+	broken := rules{roots: map[string]bool{"com": true}, full: map[string]bool{}, opaque: map[string]bool{}}
+	if err := checkFormatAssertions(path, broken, "broken"); err == nil {
+		t.Fatalf("expected checkFormatAssertions to reject broken RU rules")
+	}
+}

@@ -15,11 +15,11 @@ import subprocess
 import tempfile
 
 from augment_weekly_vpn_plan import snapshot, excluded_names, read_reviews, forbidden, traffic_candidates
-from build_geosite_srs import parse_dat
+from locked_geosite_inputs import parse_dat
 from check_domain_registration import registration_psl, registrable
 from domain_verification_state import validate, public, _row_ips
 from persist_domain_verification import git,remote_sha,REF,load_state,write_state_commit
-from routing_assertions import matches,load,CATEGORIES
+from locked_geosite_inputs import matches,load,CATEGORIES
 import promotion_transaction_journal as journal
 from retired_domains import (read as read_retirement_registry, PATH as RETIREMENT_PATH,
     validate as validate_retirement_registry, unique_pairs, restored as restore_registry_entry, retired_again)
@@ -435,12 +435,12 @@ def execute(rolling,floor,output,apply=False,*,dat_decoder=None):
             publish_promotion_cap(summary,base)
         return
     if not receipt["promotions"] and not receipt["exclusions"]:
-        from fetch_geosite_sources import diagnostic
+        from locked_geosite_inputs import diagnostic
         diagnostic(dict(name="promotion", revision=base), "promotion_plan", "no_eligible_promotion", mode="promotion")
         print("AUTO_PROMOTION no eligible changes; no refs written")
         return
     if not tip:
-        from fetch_geosite_sources import diagnostic
+        from locked_geosite_inputs import diagnostic
         diagnostic(dict(name="promotion", revision=base), "promotion_validation",
                    "eligible_promotion_validation_failed", mode="promotion")
         raise ValueError("nonempty plan without state tip")
@@ -458,7 +458,7 @@ def execute(rolling,floor,output,apply=False,*,dat_decoder=None):
                 receipt["validated_dat_sha256"]=validate_build(work,rolling,floor,path,dat_decoder=dat_decoder)
                 receipt["validated_bundle_sha256"]=seal_bundle(work,output,receipt["validated_dat_sha256"])
             except Exception:
-                from fetch_geosite_sources import diagnostic
+                from locked_geosite_inputs import diagnostic
                 diagnostic(dict(name="promotion", revision=base), "promotion_validation",
                            "eligible_promotion_validation_failed", mode="promotion")
                 raise

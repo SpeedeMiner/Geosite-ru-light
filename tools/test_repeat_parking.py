@@ -12,7 +12,7 @@ from parking_retirement_plan import shadow_plan
 from parking_transaction import materialize
 from apply_auto_promotion import apply_files,mark_applied
 from retired_domains import read,PATH
-from routing_assertions import CATEGORIES
+from locked_geosite_inputs import CATEGORIES
 
 class RepeatParkingTest(unittest.TestCase):
     def observe(self,s,reg,h,day,run,*,source_sha="d"*40,make_cycle=cycle):

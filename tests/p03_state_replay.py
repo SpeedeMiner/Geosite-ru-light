@@ -9,8 +9,8 @@ from discover_corporate_domains import load_seeds
 from domain_verification_state import update,validate
 from domain_verification_codec import read_state
 from persist_domain_verification import git,STATE
-from build_geosite_srs import parse_dat
-from routing_assertions import load
+from locked_geosite_inputs import parse_dat
+from locked_geosite_inputs import load
 
 work=Path(sys.argv[1])
 base,tip=sys.argv[2:]

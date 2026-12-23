@@ -13,7 +13,7 @@ import subprocess
 from tempfile import TemporaryDirectory
 
 from persist_domain_verification import REF, STATE, git, remote_sha as guard_remote_sha
-from verify_geosite_distribution import manifest, verify_distribution
+from locked_geosite_inputs import manifest, verify_distribution
 
 MAIN = "refs/heads/main"
 PREFIX = "refs/heads/automation/promotion-transactions/"

@@ -218,7 +218,7 @@ def collect(plan, results, *, require_current=False, strict_all_shards=False):
                             raise ValueError("invalid uTLS evidence")
                     if r.get("engine")=="utls-chrome" and obs.get("redirect_verified"):
                         from urllib.parse import urlsplit
-                        from routing_assertions import matches
+                        from locked_geosite_inputs import matches
                         target=urlsplit(obs.get("final_url","")).hostname
                         if not target or not matches(target,redirect_rules):
                             raise ValueError("unapproved final redirect target")

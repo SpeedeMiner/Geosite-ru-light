@@ -12,14 +12,14 @@ import re
 import publish_weekly_review as writer
 from apply_auto_promotion import digest, overlaps, proposals
 from augment_weekly_vpn_plan import read_reviews
-from build_geosite_srs import parse_dat
+from locked_geosite_inputs import parse_dat
 from check_domain_registration import registration_psl, registry_transport
 from domain_verification_codec import read_state
 from domain_verification_state import published, streak, validate, verified_cycle
 from fetch_official_endpoints import level0_many, maintenance_exclusions, validate_official_input
 from parking_lifecycle import current_receipts, valid_scope, valid_receipt
 from maintenance_closure import current_streak as closure_streak, valid_receipt as valid_closure
-from routing_assertions import CATEGORIES, matches, load as load_assertions
+from locked_geosite_inputs import CATEGORIES, matches, load as load_assertions
 from weekly_vpn_classify import SUCCESS
 from weekly_vpn_plan import valid_host, compacted, reviewed_weekly_holds
 

@@ -562,8 +562,8 @@ def main() -> int:
     seeds = load_seeds(args.seeds)
     covered = None
     if args.covered_dat:
-        from build_geosite_srs import parse_dat
-        from routing_assertions import matches
+        from locked_geosite_inputs import parse_dat
+        from locked_geosite_inputs import matches
         categories = parse_dat(args.covered_dat, go_binary=args.asn_discovery)
         covered = lambda host: any(matches(host, categories[cat]) for cat in ("RU", "BLOCK"))
     discovery_state = {}

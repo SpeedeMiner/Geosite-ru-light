@@ -3,7 +3,7 @@ from datetime import date,timedelta
 from retired_domains import validate as validate_registry
 from weekly_vpn_classify import DEGRADED
 RECOVERY_SUCCESS={"ALIVE_RU"}
-from routing_assertions import matches
+from locked_geosite_inputs import matches
 
 RECOVERY_CAP=10
 COHORT="retired_recovery"

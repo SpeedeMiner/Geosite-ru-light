@@ -13,8 +13,8 @@ from datetime import date
 from weekly_vpn_classify import SUCCESS
 from corporate_core import core_snapshot, core_inventory
 
-from build_geosite_srs import parse_dat
-from routing_assertions import matches
+from locked_geosite_inputs import parse_dat
+from locked_geosite_inputs import matches
 from weekly_vpn_plan import valid_host, compacted, BATCH_SIZE, RUN_TARGET_CAP, reviewed_weekly_holds
 from weekly_run import weekly_report, manual_full
 from weekly_vpn_partition import POLICY

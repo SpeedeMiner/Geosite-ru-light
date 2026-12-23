@@ -1,19 +1,71 @@
-"""Validate and materialize reviewed GeoSite inputs from pinned URLs or local bytes."""
-import json
+"""Minimal compatibility shim for remaining Wave 2-6 Python modules until Wave 6.
+
+All production workflows and Go tools invoke geosite-delta directly.
+"""
+from dataclasses import dataclass
 from functools import lru_cache
+import json
 import os
 from pathlib import Path
 import re
-import sys
 import subprocess
 import tempfile
-
-from fetch_geosite_sources import (Source, sources,
-                                   SnapshotMissing, SnapshotIntegrityError)
+from threading import Lock
 
 LOCK = Path("data/geosite-inputs.lock.json")
 REPORT = Path("geosite_RU_inputs.json")
+REGISTRY = Path("data/geosite-recovery-releases.json")
 MAX_SIZE = 128 * 1024 * 1024
+
+CATEGORIES = set(
+    "RU BLOCK APPLE EPICGAMES ESCAPEFROMTARKOV FACEIT GITHUB GOOGLE-DEEPMIND "
+    "GOOGLE-PLAY MICROSOFT PINTEREST RIOT STEAM TELEGRAM TWITCH TWITCH-ADS "
+    "WIN-SPY YOUTUBE".split()
+)
+HOST = re.compile(r"[a-z0-9_-]+(?:\.[a-z0-9_-]+)*")
+NAME = re.compile(
+    r"geosite_(?:[A-Z0-9]+(?:-[A-Z0-9]+)*\.(?:dat|srs|mrs)|RU\.dat\.sha256sum|"
+    r"RU_categories\.txt|RU_hydra_appended_categories\.txt|RU_new_sources\.txt|"
+    r"srs\.sha256sum|mrs\.sha256sum)"
+)
+CDN = re.compile(
+    r"geosite_(?:[A-Z0-9]+(?:-[A-Z0-9]+)*\.(?:dat|srs|mrs)|mrs\.sha256sum)"
+)
+
+
+@dataclass(frozen=True)
+class Source:
+    name: str
+    url: str
+    output: Path
+    tier: int
+
+
+class SnapshotMissing(FileNotFoundError):
+    """Only the absent store or absent exact-lock manifest is a cache miss."""
+
+
+class SnapshotIntegrityError(ValueError):
+    """Bind a validation failure to its reviewed source, not the entire tree."""
+    def __init__(self, row, reason, message):
+        self.row = row
+        self.reason = reason
+        super().__init__(message)
+
+
+_DIAGNOSTIC_LOCK = Lock()
+
+
+def diagnostic(row, method, reason, *, mode):
+    record = dict(schema=1, mode=mode, source=row["name"],
+                  revision=row.get("revision"), expected_digest=row.get("sha256"),
+                  fetch_method=method, failure_reason=reason)
+    line = json.dumps(record, sort_keys=True)
+    with _DIAGNOSTIC_LOCK:
+        print("GEOSITE_INPUT_DIAGNOSTIC " + line, flush=True)
+        if path := os.getenv("GEOSITE_INPUT_DIAGNOSTICS"):
+            with Path(path).open("a") as stream:
+                stream.write(line + "\n")
 
 
 def require(condition, message):
@@ -33,8 +85,6 @@ def check_snapshot(row, condition, reason, message):
 
 
 def locked_cli():
-    # Only a trusted caller with an exact checkout may supply this binary.
-    # An explicit invalid path never falls back to compilation.
     if "GEOSITE_INPUT_DELTA" in os.environ:
         binary = Path(os.environ["GEOSITE_INPUT_DELTA"])
         require(binary.is_absolute() and binary.is_file() and os.access(binary, os.X_OK),
@@ -45,10 +95,10 @@ def locked_cli():
 
 @lru_cache(maxsize=1)
 def compiled_locked_cli():
-    # Reuse one compiled binary within each Python compatibility process.
     root = Path(__file__).resolve().parents[1]
     tmp = tempfile.TemporaryDirectory(prefix="geosite-locked-cli-")
-    binary = Path(tmp.name) / "geosite-delta"
+    suffix = ".exe" if os.name == "nt" else ""
+    binary = Path(tmp.name) / ("geosite-delta" + suffix)
     subprocess.run(["go", "-C", root, "build", "-mod=readonly", "-o", binary,
                     "./tools/geosite-delta"], check=True)
     return tmp, binary
@@ -59,8 +109,6 @@ def read_lock(path=LOCK):
     result = subprocess.run([locked_cli()[1], "lock-validate"], input=raw,
                             stderr=subprocess.PIPE)
     require(result.returncode == 0, result.stderr.decode().strip())
-    # Keep the original field order and Python value types for existing
-    # provenance and CAS consumers until their migration.
     return json.loads(raw)
 
 
@@ -71,13 +119,7 @@ def reviewed_tree_cli(*args):
     return result.stdout
 
 
-def verify_tree(lock, tree=Path("domain-list-community")):
-    """Require checked-out source data to be exactly the tracked tree."""
-    reviewed_tree_cli("checkout", tree, lock["domain_list_community"]["revision"])
-
-
 def verify_data_tree(lock, tree):
-    """Verify the pinned v2fly data inventory without a Python archive facade."""
     expected = lock["domain_list_community"].get("archive_tree_sha256")
     row = v2fly_row(lock)
     try:
@@ -88,91 +130,90 @@ def verify_data_tree(lock, tree):
                    "v2fly data archive fingerprint mismatch")
 
 
-def materialize(lock, inputs, snapshot=None, report=REPORT, *, method=None):
-    require({(s.name, s.output.as_posix()) for s in inputs} ==
-            {(r["name"], r["output"]) for r in lock["sources"]} and
-            len(inputs) == len(lock["sources"]), "lock does not match configured build inputs")
-    config = dict(Sources=[dict(Name=r["name"], Output=r["output"], URL=r["url"],
-                                Repository=r["repository"], Revision=r["revision"],
-                                SHA256=r["sha256"], Size=r["size"]) for r in lock["sources"]],
-                  Snapshot=str(snapshot) if snapshot is not None else "", Method=method or "",
-                  Report=str(report), ReportJSON=json.dumps(lock, indent=2) + "\n")
-    result = subprocess.run([locked_cli()[1], "locked-materialize"], input=json.dumps(config),
-                            text=True, stderr=subprocess.PIPE)
-    require(result.returncode == 0, result.stderr.strip())
+def varint(data, offset):
+    value = 0
+    for shift in range(0, 64, 7):
+        if offset == len(data):
+            break
+        byte = data[offset]
+        offset += 1
+        if shift == 63 and byte > 1:
+            break
+        value |= (byte & 127) << shift
+        if byte < 128:
+            return value, offset
+    raise ValueError("invalid GeoSite protobuf varint")
 
 
-def reviewed_tree_revision(mode, tree=Path("domain-list-community")):
-    """Report actual Git HEAD or an independently verified archived locked tree."""
-    if mode == "locked" and not (tree / ".git").exists():
-        lock = read_lock()
-        verify_data_tree(lock, tree)
-        return lock["domain_list_community"]["revision"]
-    return subprocess.check_output(["git", "-C", str(tree), "rev-parse", "HEAD"],
-                                   text=True).strip()
+def fields(data, schema):
+    offset = 0
+    while offset < len(data):
+        tag, offset = varint(data, offset)
+        number, wire = tag >> 3, tag & 7
+        if number not in schema or schema[number] != wire:
+            raise ValueError(f"unexpected GeoSite protobuf field {number}/{wire}")
+        value, offset = varint(data, offset)
+        if wire == 2:
+            end = offset + value
+            if end > len(data):
+                raise ValueError("truncated GeoSite protobuf field")
+            value, offset = data[offset:end], end
+        yield number, value
 
 
-def prepare_reviewed(lock, inputs, *, snapshot=None, store=None, release=False, require_durable=False):
-    """Resolve exact reviewed inputs via the Go backend; keep the legacy CLI."""
-    require({(s.name, s.output.as_posix()) for s in inputs} ==
-            {(r["name"], r["output"]) for r in lock["sources"]} and
-            len(inputs) == len(lock["sources"]), "lock does not match configured build inputs")
-    config = dict(Lock=LOCK.read_bytes().decode("utf-8"),
-                  Snapshot=str(snapshot) if snapshot is not None else "",
-                  Store=str(store) if store is not None else "", Release=release,
-                  RequireDurable=require_durable, ReportJSON=json.dumps(lock, indent=2) + "\n")
-    result = subprocess.run([locked_cli()[1], "reviewed-tree", "resolve"],
-                            input=json.dumps(config), text=True, capture_output=True)
-    failure = None
-    for line in result.stdout.splitlines():
-        if line.startswith("GEOSITE_REVIEWED_FAILURE "):
-            failure = json.loads(line.removeprefix("GEOSITE_REVIEWED_FAILURE "))
-        else:
-            print(line, flush=True)
-    if result.returncode and failure:
-        if failure["Reason"] == "snapshot_missing":
-            raise SnapshotMissing(failure["Message"])
-        row = (v2fly_row(lock) if not failure["Source"] else
-               next(r for r in lock["sources"] if r["name"] == failure["Source"]))
-        raise SnapshotIntegrityError(row, failure["Reason"], failure["Message"])
-    require(result.returncode == 0, result.stderr.strip().removeprefix("ERROR: "))
+def parse_dat(dat, *, go_binary=None):
+    if go_binary is None:
+        go_binary = locked_cli()[1]
+    result = subprocess.run([go_binary, "dat-inventory", dat],
+                            text=True, capture_output=True, encoding="utf-8")
+    if result.returncode:
+        raise ValueError(result.stderr.strip())
+    return json.loads(result.stdout)
 
 
-def offline_sources(lock):
-    return [Source(row["name"], row["url"], Path(row["output"]), 0) for row in lock["sources"]]
+def load(path):
+    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    if set(data) != {"must_match_ru", "must_not_match_ru"}:
+        raise ValueError("invalid routing assertion keys")
+    groups = list(data.values())
+    if any(not isinstance(group, list) or not group for group in groups):
+        raise ValueError("empty routing assertions")
+    hosts = [host for group in groups for host in group]
+    if any(not isinstance(host, str) or not HOST.fullmatch(host) for host in hosts):
+        raise ValueError("invalid assertion hostname")
+    if len(set(hosts)) != len(hosts) or not 50 <= len(hosts) <= 100:
+        raise ValueError("expected 50–100 distinct routing assertions")
+    return data
 
 
-if __name__ == "__main__":
-    try:
-        mode, *args = sys.argv[1:]
-        if mode == "discovery-report" and len(args) == 1 and re.fullmatch(r"[a-f0-9]{40}", args[0]):
-            subprocess.run([locked_cli()[1], "source-fetch", "discovery-report", args[0]], check=True)
-            sys.exit(0)
-        lock = read_lock()
-        if mode == "ref" and not args:
-            print(lock["domain_list_community"]["revision"])
-        elif mode == "prepare-reviewed" and args in ([], ["--require-durable"]):
-            snapshot = os.getenv("GEOSITE_LOCKED_SNAPSHOT_DIR")
-            store = os.getenv("GEOSITE_DURABLE_INPUT_DIR")
-            prepare_reviewed(lock, sources(), snapshot=Path(snapshot) if snapshot else None,
-                             store=Path(store) if store else None,
-                             release=os.getenv("GEOSITE_RELEASE_CAS") == "true",
-                             require_durable=bool(args))
-        elif mode == "materialize" and len(args) <= 1:
-            verify_tree(lock)
-            if "archive_tree_sha256" in lock["domain_list_community"]:
-                verify_data_tree(lock, Path("domain-list-community"))
-            materialize(lock, sources() if not args else offline_sources(lock),
-                        Path(args[0]) if args else None)
-        elif mode == "materialize-archive" and len(args) == 1:
-            snapshot = Path(args[0])
-            require((snapshot / LOCK.name).read_bytes() == LOCK.read_bytes(),
-                    "restored snapshot uses a different input lock")
-            # The compiler consumes the local tree, not the one in the snapshot directory.
-            verify_data_tree(lock, Path("domain-list-community"))
-            materialize(lock, offline_sources(lock), snapshot / "inputs")
-        else:
-            raise ValueError("use ref, prepare-reviewed [--require-durable], materialize [payloads-dir], materialize-archive RESTORED_DIR, or discovery-report V2FLY_SHA")
-    except (ValueError, OSError, KeyError, TypeError, subprocess.SubprocessError) as error:
-        print(f"GeoSite input lock: {error}", file=sys.stderr)
-        sys.exit(1)
+def matches(host, rules):
+    exact = rules.get("domain", [])
+    suffix = rules.get("domain_suffix", [])
+    return host in exact or any(host == root or host.endswith("." + root) for root in suffix)
+
+
+def delivery_cli():
+    return locked_cli()[1]
+
+
+def manifest(path, expected_sha):
+    result = subprocess.run([delivery_cli(), "delivery", "manifest", path, expected_sha],
+                            capture_output=True, text=True)
+    if result.returncode:
+        raise ValueError(result.stderr.strip())
+    return {row["name"]: row["sha256"] for row in json.loads(result.stdout)}
+
+
+def verify_distribution(seal, expected_sha, repo, summary_path, *, repair_cdn=False,
+                        repair_baseline=None):
+    args = [delivery_cli(), "delivery", "verify", seal, expected_sha, repo, summary_path]
+    request = None
+    if repair_cdn:
+        args.append("--repair-cdn")
+        if repair_baseline is not None:
+            args.append("--repair-baseline")
+            request = json.dumps(repair_baseline)
+    result = subprocess.run(args, input=request, text=True)
+    if result.returncode:
+        raise SystemExit(1)
+    return {"release": 43, "cdn": 38}

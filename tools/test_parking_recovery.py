@@ -3,7 +3,7 @@ from copy import deepcopy
 import test_parking_transaction as _tx_mod
 from apply_auto_promotion import mark_applied
 from parking_recovery import due_hosts,record,validate_state,shadow_plan
-from routing_assertions import CATEGORIES
+from locked_geosite_inputs import CATEGORIES
 
 class RecoveryTest(unittest.TestCase):
     def fixture(self):
