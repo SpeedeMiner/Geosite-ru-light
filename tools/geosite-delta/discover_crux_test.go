@@ -706,3 +706,95 @@ func TestDiscoverCruxParseDenylistAdblockSyntax(t *testing.T) {
 		}
 	}
 }
+
+func TestDiscoverCruxOutRegionalSeeds(t *testing.T) {
+	dir := t.TempDir()
+	p := func(name string) string { return filepath.Join(dir, name) }
+
+	geoipPath := p("geoip_RU.dat")
+	makeTestGeoIPDAT(t, geoipPath)
+	geoIP, err := loadGeoIPDAT(geoipPath, "RU")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// CrUX source with www. prefixes, tie ranks, and non-regional domains.
+	cruxCSV := strings.Join([]string{
+		"origin,rank",
+		"https://www.ozon.ru,500",        // overridden by rank 100 in tranco
+		"https://www.wildberries.ru,50",  // rank 50 -> #1
+		"https://zeta.by,200",            // tie rank 200 -> #4 (after alpha.kz)
+		"https://alpha.kz,200",           // tie rank 200 -> #3
+		"https://non-regional.org,10",    // not regional -> excluded from regional seeds
+		"https://late-site.su,900",       // rank 900 -> trimmed by limit
+	}, "\n") + "\n"
+	writeGzipFile(t, p("crux.csv.gz"), cruxCSV)
+
+	// Tranco source improving ozon.ru rank and adding duplicate www.wildberries.ru with worse rank.
+	trancoCSV := strings.Join([]string{
+		"100,ozon.ru",         // improves ozon.ru to rank 100 -> #2
+		"300,wildberries.ru",  // worse than 50 -> stays 50
+		"150,www.ozon.ru",     // worse than 100 -> stays 100
+		"800,extra.xn--p1ai",  // .рф punycode -> trimmed by limit
+	}, "\n") + "\n"
+	writeZipCSVFile(t, p("tranco.csv.zip"), "top-1m.csv", trancoCSV)
+
+	dns := &mockCruxDNS{
+		records: map[string]cruxDNSResult{
+			"non-regional.org": {IPs: []netip.Addr{netip.MustParseAddr("5.255.255.10")}},
+		},
+	}
+
+	outJSONL := p("crux.jsonl")
+	reportMD := p("crux.md")
+	regionalPath := p("ru_top_seeds.txt")
+
+	summary, err := runDiscoverCrux(context.Background(), http.DefaultClient, dns, geoIP, discoverCruxOptions{
+		Sources: []discoverFeedSpec{
+			{Name: "crux_global", Target: p("crux.csv.gz")},
+			{Name: "tranco", Target: p("tranco.csv.zip")},
+		},
+		GeoIPPath:        geoipPath,
+		MaxInputRows:     1000,
+		Concurrency:      2,
+		Timeout:          2 * time.Second,
+		BudgetSeconds:    10,
+		TopN:             50,
+		OutJSONL:         outJSONL,
+		ReportMD:         reportMD,
+		OutRegionalSeeds: regionalPath,
+		MaxRegionalSeeds: 4,
+	})
+	if err != nil {
+		t.Fatalf("runDiscoverCrux failed: %v", err)
+	}
+	if summary.RegionalSeedsExported != 4 {
+		t.Fatalf("RegionalSeedsExported = %d, want 4", summary.RegionalSeedsExported)
+	}
+
+	raw, err := os.ReadFile(regionalPath)
+	if err != nil {
+		t.Fatalf("read regional seeds failed: %v", err)
+	}
+	if bytes.Contains(raw, []byte("\r")) {
+		t.Fatalf("regional seeds file must use LF line endings only, got CR bytes")
+	}
+	gotLines := strings.Split(strings.TrimSuffix(string(raw), "\n"), "\n")
+	wantLines := []string{
+		"wildberries.ru", // rank 50 (deduped from www.wildberries.ru + wildberries.ru)
+		"ozon.ru",        // rank 100 (best rank across crux/tranco, deduped from www.ozon.ru)
+		"alpha.kz",       // rank 200, alpha.kz < zeta.by
+		"zeta.by",        // rank 200
+	}
+	if !reflect.DeepEqual(gotLines, wantLines) {
+		t.Fatalf("regional seeds = %v, want %v", gotLines, wantLines)
+	}
+
+	repBytes, err := os.ReadFile(reportMD)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(repBytes), "Regional (18 TLD) top seeds exported: **4**") {
+		t.Errorf("report missing regional seeds count:\n%s", string(repBytes))
+	}
+}

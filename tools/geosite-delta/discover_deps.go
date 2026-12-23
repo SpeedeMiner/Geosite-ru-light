@@ -218,26 +218,32 @@ func parseDepsSeedLine(raw string) (depsSeed, bool) {
 }
 
 func loadDepsSeeds(path string) ([]depsSeed, error) {
-	f, err := os.Open(path)
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
+	return loadDepsSeedsFiles([]string{path})
+}
 
+func loadDepsSeedsFiles(paths []string) ([]depsSeed, error) {
 	byHost := make(map[string]depsSeed)
-	sc := bufio.NewScanner(f)
-	sc.Buffer(make([]byte, 65536), 4<<20)
-	for sc.Scan() {
-		seed, ok := parseDepsSeedLine(sc.Text())
-		if !ok {
-			continue
+	for _, path := range paths {
+		f, err := os.Open(path)
+		if err != nil {
+			return nil, err
 		}
-		if _, exists := byHost[seed.Host]; !exists {
-			byHost[seed.Host] = seed
+		sc := bufio.NewScanner(f)
+		sc.Buffer(make([]byte, 65536), 4<<20)
+		for sc.Scan() {
+			seed, ok := parseDepsSeedLine(sc.Text())
+			if !ok {
+				continue
+			}
+			if _, exists := byHost[seed.Host]; !exists {
+				byHost[seed.Host] = seed
+			}
 		}
-	}
-	if err := sc.Err(); err != nil {
-		return nil, err
+		scanErr := sc.Err()
+		_ = f.Close()
+		if scanErr != nil {
+			return nil, scanErr
+		}
 	}
 	out := make([]depsSeed, 0, len(byHost))
 	for _, s := range byHost {
@@ -624,6 +630,7 @@ func parseHARFile(path string) (parent string, hosts []string, err error) {
 
 type discoverDepsOptions struct {
 	SeedsPath      string
+	SeedsPaths     []string
 	HARDir         string
 	GeoIPPath      string
 	CurrentGeosite string
@@ -659,6 +666,7 @@ type depsVerifiedCandidate struct {
 
 type discoverDepsSummary struct {
 	SeedsPath        string
+	SeedsPaths       []string
 	HARDir           string
 	TotalUniqueSeeds int
 	SeedOffset       int
@@ -692,7 +700,8 @@ type discoverDepsSummary struct {
 
 func discoverDepsCommand(args []string) error {
 	fs := flag.NewFlagSet("discover-deps", flag.ContinueOnError)
-	seedsPath := fs.String("seeds", "", "path to seed sites file (local/ru.txt format or plain list of domains/URLs)")
+	var seedsPaths seedFileFlag
+	fs.Var(&seedsPaths, "seeds", "repeatable path to seed sites file (local/ru.txt format or plain list of domains/URLs)")
 	harDir := fs.String("har-dir", "", "optional directory containing .har files for local/manual import")
 	geoipPath := fs.String("geoip", "", "optional path to geoip_RU.dat for ru_ip_ratio calculation")
 	currentGeosite := fs.String("current-geosite", "", "optional path to current GeoSite DAT or text coverage list")
@@ -708,8 +717,8 @@ func discoverDepsCommand(args []string) error {
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
-	if fs.NArg() != 0 || (*seedsPath == "" && *harDir == "") || *outJSONL == "" {
-		return fmt.Errorf("usage: discover-deps [--seeds FILE] [--har-dir DIR] [--geoip PATH] [--current-geosite PATH] --out-jsonl FILE.jsonl [--report-md FILE.md] [options]")
+	if fs.NArg() != 0 || (len(seedsPaths) == 0 && *harDir == "") || *outJSONL == "" {
+		return fmt.Errorf("usage: discover-deps [--seeds FILE ...] [--har-dir DIR] [--geoip PATH] [--current-geosite PATH] --out-jsonl FILE.jsonl [--report-md FILE.md] [options]")
 	}
 	if *maxSeeds < 0 {
 		return fmt.Errorf("max-seeds must be >= 0")
@@ -727,7 +736,8 @@ func discoverDepsCommand(args []string) error {
 		return fmt.Errorf("top-n must be >= 1")
 	}
 
-	if err := ensureOutputsDistinct([]string{*outJSONL, *reportMD}, []string{*seedsPath, *harDir, *geoipPath, *currentGeosite}); err != nil {
+	inputs := append(append([]string(nil), seedsPaths...), *harDir, *geoipPath, *currentGeosite)
+	if err := ensureOutputsDistinct([]string{*outJSONL, *reportMD}, inputs); err != nil {
 		return err
 	}
 
@@ -741,7 +751,7 @@ func discoverDepsCommand(args []string) error {
 	}
 
 	opts := discoverDepsOptions{
-		SeedsPath:      *seedsPath,
+		SeedsPaths:     append([]string(nil), seedsPaths...),
 		HARDir:         *harDir,
 		GeoIPPath:      *geoipPath,
 		CurrentGeosite: *currentGeosite,
@@ -784,10 +794,11 @@ func isSameSite(host, parentHost string) bool {
 }
 
 func runDiscoverDeps(ctx context.Context, fetcher depsHTTPFetcher, resolver depsDNSResolver, geoIP geoIPMatcher, opts discoverDepsOptions) (discoverDepsSummary, error) {
+	seedPaths := effectiveSeedPaths(opts.SeedsPath, opts.SeedsPaths)
 	var allSeeds []depsSeed
-	if opts.SeedsPath != "" {
+	if len(seedPaths) > 0 {
 		var err error
-		allSeeds, err = loadDepsSeeds(opts.SeedsPath)
+		allSeeds, err = loadDepsSeedsFiles(seedPaths)
 		if err != nil {
 			return discoverDepsSummary{}, err
 		}
@@ -809,7 +820,8 @@ func runDiscoverDeps(ctx context.Context, fetcher depsHTTPFetcher, resolver deps
 	selectedSeeds, offset := selectDepsSeeds(allSeeds, opts.MaxSeeds, opts.SeedOffset, nowFn())
 
 	summary := discoverDepsSummary{
-		SeedsPath:        opts.SeedsPath,
+		SeedsPath:        strings.Join(seedPaths, ", "),
+		SeedsPaths:       seedPaths,
 		HARDir:           opts.HARDir,
 		TotalUniqueSeeds: len(allSeeds),
 		SeedOffset:       offset,
@@ -1243,9 +1255,17 @@ func writeDiscoverDepsReport(path string, summary discoverDepsSummary) error {
 	fmt.Fprintln(&b, "")
 	fmt.Fprintln(&b, "## Totals")
 	fmt.Fprintln(&b, "")
-	if summary.SeedsPath != "" {
-		fmt.Fprintf(&b, "- Seed file: `%s` (unique: **%d**, selected: **%d**, offset: **%d**)\n",
-			safeMarkdown(summary.SeedsPath), summary.TotalUniqueSeeds, summary.SelectedSeeds, summary.SeedOffset)
+	seedPaths := summary.SeedsPaths
+	if len(seedPaths) == 0 && summary.SeedsPath != "" {
+		seedPaths = []string{summary.SeedsPath}
+	}
+	if len(seedPaths) > 1 {
+		fmt.Fprintf(&b, "- Seed files (%d): %s\n", len(seedPaths), formatSeedPathsMarkdown(seedPaths))
+		fmt.Fprintf(&b, "- Unique seeds loaded from all files: **%d** (selected: **%d**, offset: **%d**)\n",
+			summary.TotalUniqueSeeds, summary.SelectedSeeds, summary.SeedOffset)
+	} else if len(seedPaths) == 1 {
+		fmt.Fprintf(&b, "- Seed file: `%s` (unique loaded from all files: **%d**, selected: **%d**, offset: **%d**)\n",
+			safeMarkdown(seedPaths[0]), summary.TotalUniqueSeeds, summary.SelectedSeeds, summary.SeedOffset)
 	}
 	if summary.HARDir != "" {
 		fmt.Fprintf(&b, "- HAR directory: `%s` (loaded: **%d**, errors: **%d**)\n",

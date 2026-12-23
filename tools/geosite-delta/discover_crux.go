@@ -454,38 +454,41 @@ type cruxScoredCandidate struct {
 }
 
 type discoverCruxSummary struct {
-	Sources           []cruxSourceStats
-	Warnings          []string
-	GeoIPPrefixes     int
-	DenylistDomains   int
-	TotalInputRows    int
-	Filtered18TLD     int
-	FilteredExcluded  int
-	FilteredCovered   int
-	FilteredGiant     int
-	FilteredDenylist  int
-	UniquePreDNS      int
-	DNSResolved       int
-	DNSErrors         int
-	DNSBudgetSkipped  int
-	BudgetExceeded    bool
-	PassedScoreFilter int
-	FinalSelected     int
-	TopCandidates     []cruxScoredCandidate
+	Sources               []cruxSourceStats
+	Warnings              []string
+	GeoIPPrefixes         int
+	DenylistDomains       int
+	TotalInputRows        int
+	Filtered18TLD         int
+	FilteredExcluded      int
+	FilteredCovered       int
+	FilteredGiant         int
+	FilteredDenylist      int
+	UniquePreDNS          int
+	DNSResolved           int
+	DNSErrors             int
+	DNSBudgetSkipped      int
+	BudgetExceeded        bool
+	PassedScoreFilter     int
+	FinalSelected         int
+	RegionalSeedsExported int
+	TopCandidates         []cruxScoredCandidate
 }
 
 type discoverCruxOptions struct {
-	Sources        []discoverFeedSpec
-	DenylistFeeds  []string
-	GeoIPPath      string
-	CurrentGeosite string
-	MaxInputRows   int
-	Concurrency    int
-	Timeout        time.Duration
-	BudgetSeconds  int
-	TopN           int
-	OutJSONL       string
-	ReportMD       string
+	Sources          []discoverFeedSpec
+	DenylistFeeds    []string
+	GeoIPPath        string
+	CurrentGeosite   string
+	MaxInputRows     int
+	Concurrency      int
+	Timeout          time.Duration
+	BudgetSeconds    int
+	TopN             int
+	OutJSONL         string
+	ReportMD         string
+	OutRegionalSeeds string
+	MaxRegionalSeeds int
 }
 
 func sourceTargetExtension(target string) string {
@@ -833,15 +836,20 @@ func discoverCruxCommand(args []string) error {
 	topN := fs.Int("top-n", 300, "maximum top-scoring candidates to emit")
 	outJSONL := fs.String("out-jsonl", "", "path to output candidate JSONL (importedCandidate schema)")
 	reportMD := fs.String("report-md", "", "optional path to markdown summary report")
+	outRegionalSeeds := fs.String("out-regional-seeds", "", "optional path to write top filtered regional (18 TLD) domains sorted by rank")
+	maxRegionalSeeds := fs.Int("max-regional-seeds", 2000, "maximum number of regional seed domains to export (0 = unlimited)")
 
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
 	if fs.NArg() != 0 || *geoipPath == "" || *outJSONL == "" {
-		return fmt.Errorf("usage: discover-crux [--default-sources] [--source name=url_or_path ...] --geoip PATH [--current-geosite PATH] --out-jsonl FILE.jsonl [--report-md FILE.md]")
+		return fmt.Errorf("usage: discover-crux [--default-sources] [--source name=url_or_path ...] --geoip PATH [--current-geosite PATH] --out-jsonl FILE.jsonl [--report-md FILE.md] [--out-regional-seeds FILE.txt]")
 	}
 	if *maxInputRows < 0 {
 		return fmt.Errorf("max-input-rows must be >= 0")
+	}
+	if *maxRegionalSeeds < 0 {
+		return fmt.Errorf("max-regional-seeds must be >= 0")
 	}
 	if *concurrency < 1 || *concurrency > 512 {
 		return fmt.Errorf("concurrency must be between 1 and 512")
@@ -880,7 +888,7 @@ func discoverCruxCommand(args []string) error {
 			inputs = append(inputs, df)
 		}
 	}
-	if err := ensureOutputsDistinct([]string{*outJSONL, *reportMD}, inputs); err != nil {
+	if err := ensureOutputsDistinct([]string{*outJSONL, *reportMD, *outRegionalSeeds}, inputs); err != nil {
 		return err
 	}
 
@@ -900,17 +908,19 @@ func discoverCruxCommand(args []string) error {
 	resolver := newNetCruxDNSResolver()
 
 	opts := discoverCruxOptions{
-		Sources:        allSources,
-		DenylistFeeds:  denylistFeeds,
-		GeoIPPath:      *geoipPath,
-		CurrentGeosite: *currentGeosite,
-		MaxInputRows:   *maxInputRows,
-		Concurrency:    *concurrency,
-		Timeout:        *timeout,
-		BudgetSeconds:  *budgetSeconds,
-		TopN:           *topN,
-		OutJSONL:       *outJSONL,
-		ReportMD:       *reportMD,
+		Sources:          allSources,
+		DenylistFeeds:    denylistFeeds,
+		GeoIPPath:        *geoipPath,
+		CurrentGeosite:   *currentGeosite,
+		MaxInputRows:     *maxInputRows,
+		Concurrency:      *concurrency,
+		Timeout:          *timeout,
+		BudgetSeconds:    *budgetSeconds,
+		TopN:             *topN,
+		OutJSONL:         *outJSONL,
+		ReportMD:         *reportMD,
+		OutRegionalSeeds: *outRegionalSeeds,
+		MaxRegionalSeeds: *maxRegionalSeeds,
 	}
 
 	summary, err := runDiscoverCrux(context.Background(), client, resolver, geoIP, opts)
@@ -946,6 +956,7 @@ func runDiscoverCrux(ctx context.Context, client *http.Client, resolver cruxDNSR
 	summary.DenylistDomains = len(denylist)
 	summary.Warnings = append(summary.Warnings, denyWarnings...)
 	candidates := make(map[string]*cruxPreCandidate)
+	regionalSeeds := make(map[string]int)
 	successSources := 0
 
 	for _, spec := range opts.Sources {
@@ -993,6 +1004,15 @@ func runDiscoverCrux(ctx context.Context, client *http.Client, resolver cruxDNSR
 			}
 			if compactDiscoveryTarget(host) {
 				st.Filtered18TLD++
+				seedHost := host
+				if strings.HasPrefix(seedHost, "www.") {
+					if stripped := strings.TrimPrefix(seedHost, "www."); strings.Contains(stripped, ".") {
+						seedHost = stripped
+					}
+				}
+				if prevRank, exists := regionalSeeds[seedHost]; !exists || rank < prevRank {
+					regionalSeeds[seedHost] = rank
+				}
 				continue
 			}
 			if excludedDiscoveryPolicy(host) {
@@ -1062,6 +1082,14 @@ func runDiscoverCrux(ctx context.Context, client *http.Client, resolver cruxDNSR
 
 	if successSources == 0 {
 		return summary, fmt.Errorf("all %d discover-crux sources failed", len(opts.Sources))
+	}
+
+	if opts.OutRegionalSeeds != "" {
+		exported, err := writeDiscoverCruxRegionalSeeds(opts.OutRegionalSeeds, regionalSeeds, opts.MaxRegionalSeeds)
+		if err != nil {
+			return summary, err
+		}
+		summary.RegionalSeedsExported = exported
 	}
 
 	// Order pre-DNS candidates by rank ASC, host ASC so the highest-ranked
@@ -1220,6 +1248,66 @@ func formatCruxEvidence(c cruxScoredCandidate) string {
 	return strings.Join(parts, " ")
 }
 
+type regionalSeedEntry struct {
+	Domain string
+	Rank   int
+}
+
+func writeDiscoverCruxRegionalSeeds(path string, pool map[string]int, maxSeeds int) (int, error) {
+	items := make([]regionalSeedEntry, 0, len(pool))
+	for domain, rank := range pool {
+		items = append(items, regionalSeedEntry{Domain: domain, Rank: rank})
+	}
+	sort.Slice(items, func(i, j int) bool {
+		if items[i].Rank != items[j].Rank {
+			return items[i].Rank < items[j].Rank
+		}
+		return items[i].Domain < items[j].Domain
+	})
+	if maxSeeds > 0 && len(items) > maxSeeds {
+		items = items[:maxSeeds]
+	}
+
+	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+		return 0, err
+	}
+	f, err := os.CreateTemp(filepath.Dir(path), ".discover-crux-seeds-*.tmp")
+	if err != nil {
+		return 0, err
+	}
+	tmp := f.Name()
+	defer os.Remove(tmp)
+
+	bw := bufio.NewWriter(f)
+	for _, item := range items {
+		if _, err := bw.WriteString(item.Domain); err != nil {
+			f.Close()
+			return 0, err
+		}
+		if err := bw.WriteByte('\n'); err != nil {
+			f.Close()
+			return 0, err
+		}
+	}
+	if err := bw.Flush(); err != nil {
+		f.Close()
+		return 0, err
+	}
+	if err := f.Close(); err != nil {
+		return 0, err
+	}
+	if err := os.Rename(tmp, path); err != nil {
+		if errors.Is(err, os.ErrExist) {
+			if rmErr := os.Remove(path); rmErr != nil {
+				return 0, err
+			}
+			return len(items), os.Rename(tmp, path)
+		}
+		return 0, err
+	}
+	return len(items), nil
+}
+
 func writeDiscoverCruxJSONL(path string, candidates []cruxScoredCandidate) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
 		return err
@@ -1310,6 +1398,9 @@ func writeDiscoverCruxReport(path string, summary discoverCruxSummary) error {
 	}
 	fmt.Fprintf(&b, "- Passed score threshold (>= 3): **%d**\n", summary.PassedScoreFilter)
 	fmt.Fprintf(&b, "- Final selected top-N candidates: **%d**\n", summary.FinalSelected)
+	if summary.RegionalSeedsExported > 0 {
+		fmt.Fprintf(&b, "- Regional (18 TLD) top seeds exported: **%d**\n", summary.RegionalSeedsExported)
+	}
 	fmt.Fprintln(&b, "")
 
 	fmt.Fprintln(&b, "## Per-source breakdown")
