@@ -18,6 +18,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -27,12 +28,19 @@ import (
 )
 
 const (
-	discoverApkDefaultBaseURL      = "https://backapi.rustore.ru"
-	discoverApkDefaultVerCode      = "110802"
-	discoverApkMaxEntryBytes       = 32 << 20 // 32 MiB per file inside ZIP
-	discoverApkCircuitBreakerLimit = 5
-	discoverApkMaxAppsInEvidence   = 5
+	discoverApkDefaultBaseURL        = "https://backapi.rustore.ru"
+	discoverApkDefaultVerCode        = "110802"
+	discoverApkDefaultUserAgent      = "RuStore/1.108.0.2 (Android 14; arm64-v8a)"
+	discoverApkDefaultRequestDelayMS = 500
+	discoverApkMaxEntryBytes         = 32 << 20 // 32 MiB per file inside ZIP
+	discoverApkCircuitBreakerLimit   = 5
+	discoverApkMaxAppsInEvidence     = 5
 )
+
+var discoverApkDefault429Backoffs = []time.Duration{
+	2 * time.Second,
+	5 * time.Second,
+}
 
 var (
 	apkURLRegex = regexp.MustCompile(`https?://([a-zA-Z0-9][a-zA-Z0-9.-]{1,251}\.[a-zA-Z]{2,63})(?:[:/\s"'<>?#\\]|$)`)
@@ -204,9 +212,13 @@ func saveApkScanState(path string, state map[string]int64) error {
 type rustoreHTTPStatusError struct {
 	StatusCode int
 	Endpoint   string
+	Retries    int
 }
 
 func (e *rustoreHTTPStatusError) Error() string {
+	if e.Retries > 0 {
+		return fmt.Sprintf("RuStore API %s returned HTTP %d (after %d retries)", e.Endpoint, e.StatusCode, e.Retries)
+	}
 	return fmt.Sprintf("RuStore API %s returned HTTP %d", e.Endpoint, e.StatusCode)
 }
 
@@ -219,10 +231,51 @@ func isRustoreRateLimitOrForbidden(err error) bool {
 }
 
 type rustoreClient struct {
-	baseURL  string
-	verCode  string
-	client   *http.Client
-	dlClient *http.Client
+	baseURL       string
+	verCode       string
+	userAgent     string
+	requestDelay  time.Duration
+	retryBackoffs []time.Duration
+	sleepFn       func(ctx context.Context, d time.Duration) error
+	client        *http.Client
+	dlClient      *http.Client
+
+	mu           sync.Mutex
+	lastRequest  time.Time
+	totalRetries int
+}
+
+func sleepWithContext(ctx context.Context, d time.Duration) error {
+	if d <= 0 {
+		return ctx.Err()
+	}
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-t.C:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func parseRetryAfterHeader(val string, now time.Time) (time.Duration, bool) {
+	val = strings.TrimSpace(val)
+	if val == "" {
+		return 0, false
+	}
+	if secs, err := strconv.Atoi(val); err == nil {
+		if secs > 0 {
+			return time.Duration(secs) * time.Second, true
+		}
+		return 0, false
+	}
+	if ts, err := http.ParseTime(val); err == nil {
+		if d := ts.Sub(now); d > 0 {
+			return d, true
+		}
+	}
+	return 0, false
 }
 
 func newRustoreClient(baseURL, verCode string, apiTimeout time.Duration, transport http.RoundTripper) *rustoreClient {
@@ -242,47 +295,126 @@ func newRustoreClient(baseURL, verCode string, apiTimeout time.Duration, transpo
 	dlClient := &http.Client{
 		Transport: transport,
 	}
+	backoffs := append([]time.Duration(nil), discoverApkDefault429Backoffs...)
 	return &rustoreClient{
-		baseURL:  base,
-		verCode:  vc,
-		client:   apiClient,
-		dlClient: dlClient,
+		baseURL:       base,
+		verCode:       vc,
+		userAgent:     discoverApkDefaultUserAgent,
+		retryBackoffs: backoffs,
+		sleepFn:       sleepWithContext,
+		client:        apiClient,
+		dlClient:      dlClient,
 	}
 }
 
+func (c *rustoreClient) sleep(ctx context.Context, d time.Duration) error {
+	if c.sleepFn != nil {
+		return c.sleepFn(ctx, d)
+	}
+	return sleepWithContext(ctx, d)
+}
+
+func (c *rustoreClient) pace(ctx context.Context) error {
+	c.mu.Lock()
+	delay := c.requestDelay
+	last := c.lastRequest
+	c.mu.Unlock()
+
+	if delay > 0 && !last.IsZero() {
+		if wait := delay - time.Since(last); wait > 0 {
+			if err := c.sleep(ctx, wait); err != nil {
+				return err
+			}
+		}
+	}
+
+	c.mu.Lock()
+	c.lastRequest = time.Now()
+	c.mu.Unlock()
+	return nil
+}
+
+func (c *rustoreClient) total429Retries() int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.totalRetries
+}
+
 func (c *rustoreClient) setHeaders(req *http.Request) {
+	ua := c.userAgent
+	if ua == "" {
+		ua = discoverApkDefaultUserAgent
+	}
 	req.Header.Set("ruStoreVerCode", c.verCode)
 	req.Header.Set("Content-Type", "application/json; charset=utf-8")
 	req.Header.Set("Accept", "application/json")
-	req.Header.Set("User-Agent", "geosite-delta/discover-apk")
+	req.Header.Set("User-Agent", ua)
 }
 
 func (c *rustoreClient) doJSON(ctx context.Context, method, endpoint string, body any) ([]byte, error) {
-	var reqBody io.Reader
+	var bodyBytes []byte
 	if body != nil {
 		b, err := json.Marshal(body)
 		if err != nil {
 			return nil, err
 		}
-		reqBody = bytes.NewReader(b)
+		bodyBytes = b
 	}
-	req, err := http.NewRequestWithContext(ctx, method, c.baseURL+endpoint, reqBody)
-	if err != nil {
-		return nil, err
-	}
-	c.setHeaders(req)
 
-	resp, err := c.client.Do(req)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
+	backoffs := c.retryBackoffs
+	retries := 0
+	for attempt := 0; ; attempt++ {
+		if err := c.pace(ctx); err != nil {
+			return nil, err
+		}
 
-	if resp.StatusCode != http.StatusOK {
+		var reqBody io.Reader
+		if bodyBytes != nil {
+			reqBody = bytes.NewReader(bodyBytes)
+		}
+		req, err := http.NewRequestWithContext(ctx, method, c.baseURL+endpoint, reqBody)
+		if err != nil {
+			return nil, err
+		}
+		c.setHeaders(req)
+
+		resp, err := c.client.Do(req)
+		if err != nil {
+			return nil, err
+		}
+
+		if resp.StatusCode == http.StatusOK {
+			data, readErr := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+			resp.Body.Close()
+			return data, readErr
+		}
+
+		statusCode := resp.StatusCode
+		retryAfterHeader := resp.Header.Get("Retry-After")
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
-		return nil, &rustoreHTTPStatusError{StatusCode: resp.StatusCode, Endpoint: endpoint}
+		resp.Body.Close()
+
+		if statusCode == http.StatusTooManyRequests && attempt < len(backoffs) {
+			wait := backoffs[attempt]
+			if ra, ok := parseRetryAfterHeader(retryAfterHeader, time.Now()); ok {
+				wait = ra
+			}
+			retries++
+			c.mu.Lock()
+			c.totalRetries++
+			c.mu.Unlock()
+			if err := c.sleep(ctx, wait); err != nil {
+				return nil, err
+			}
+			continue
+		}
+
+		return nil, &rustoreHTTPStatusError{
+			StatusCode: statusCode,
+			Endpoint:   endpoint,
+			Retries:    retries,
+		}
 	}
-	return io.ReadAll(io.LimitReader(resp.Body, 4<<20))
 }
 
 func (c *rustoreClient) searchApps(ctx context.Context, query string, maxResults int) ([]string, error) {
@@ -452,7 +584,11 @@ func (c *rustoreClient) downloadAPKToTemp(ctx context.Context, dlURL string, max
 	if err != nil {
 		return "", err
 	}
-	req.Header.Set("User-Agent", "geosite-delta/discover-apk")
+	ua := c.userAgent
+	if ua == "" {
+		ua = discoverApkDefaultUserAgent
+	}
+	req.Header.Set("User-Agent", ua)
 
 	resp, err := c.dlClient.Do(req)
 	if err != nil {
@@ -461,7 +597,7 @@ func (c *rustoreClient) downloadAPKToTemp(ctx context.Context, dlURL string, max
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("APK download returned HTTP %d", resp.StatusCode)
+		return "", &rustoreHTTPStatusError{StatusCode: resp.StatusCode, Endpoint: "apk-download"}
 	}
 	if maxBytes > 0 && resp.ContentLength > maxBytes {
 		return "", errApkTooLarge
@@ -782,6 +918,7 @@ type discoverApkOptions struct {
 	CurrentGeosite string
 	Concurrency    int
 	APITimeout     time.Duration
+	RequestDelay   time.Duration
 	DNSTimeout     time.Duration
 	BudgetSeconds  int
 	TopN           int
@@ -810,37 +947,48 @@ type apkVerifiedCandidate struct {
 	CNAME       string
 }
 
+type rustoreHTTPErrorSummary struct {
+	Endpoint   string
+	StatusCode int
+	Count      int
+	Retries    int
+}
+
 type discoverApkSummary struct {
-	PackagesLoaded      int
-	QueriesRun          int
-	PackagesFromQueries int
-	TargetPackages      int
-	SkippedAlreadyScan  int
-	SkippedExternalLink int
-	SkippedTooLarge     int
-	SkippedMaxApps      int
-	RustoreAPIErrors    int
-	RustoreAPKsParsed   int
-	LocalAPKsParsed     int
-	LocalAPKErrors      int
-	CircuitBreakerHit   bool
-	CircuitBreakerNote  string
-	BudgetExceeded      bool
-	GeoIPPrefixes       int
-	HasGeoIP            bool
-	RawExtractions      int
-	Filtered18TLD       int
-	FilteredExcluded    int
-	FilteredCovered     int
-	FilteredArtifactSDK int
-	UniquePreDNS        int
-	DNSResolved         int
-	DNSNoPublicIP       int
-	DNSErrors           int
-	DNSBudgetSkipped    int
-	FilteredCriteria    int
-	FinalSelected       int
-	TopCandidates       []apkVerifiedCandidate
+	PackagesLoaded          int
+	QueriesRun              int
+	PackagesFromQueries     int
+	QueriesRateLimited      bool
+	TargetPackages          int
+	SkippedAlreadyScan      int
+	SkippedExternalLink     int
+	SkippedTooLarge         int
+	SkippedMaxApps          int
+	RustoreAPIErrors        int
+	Rustore429Retries       int
+	RustoreHTTPStatusCounts map[int]int
+	RustoreHTTPErrors       []rustoreHTTPErrorSummary
+	RustoreAPKsParsed       int
+	LocalAPKsParsed         int
+	LocalAPKErrors          int
+	CircuitBreakerHit       bool
+	CircuitBreakerNote      string
+	BudgetExceeded          bool
+	GeoIPPrefixes           int
+	HasGeoIP                bool
+	RawExtractions          int
+	Filtered18TLD           int
+	FilteredExcluded        int
+	FilteredCovered         int
+	FilteredArtifactSDK     int
+	UniquePreDNS            int
+	DNSResolved             int
+	DNSNoPublicIP           int
+	DNSErrors               int
+	DNSBudgetSkipped        int
+	FilteredCriteria        int
+	FinalSelected           int
+	TopCandidates           []apkVerifiedCandidate
 }
 
 // --- CLI Entry Point ---
@@ -860,6 +1008,7 @@ func discoverApkCommand(args []string) error {
 	currentGeosite := fs.String("current-geosite", "", "optional path to current GeoSite DAT or text coverage list")
 	concurrency := fs.Int("concurrency", 32, "number of concurrent DNS workers")
 	timeout := fs.Duration("timeout", 20*time.Second, "RuStore API HTTP timeout")
+	requestDelayMs := fs.Int("request-delay-ms", discoverApkDefaultRequestDelayMS, "delay in milliseconds between consecutive RuStore API requests")
 	dnsTimeout := fs.Duration("dns-timeout", 4*time.Second, "per-domain DNS lookup timeout")
 	budgetSeconds := fs.Int("budget-seconds", 300, "soft total time budget in seconds (0 = unlimited)")
 	topN := fs.Int("top-n", 200, "maximum candidates to emit")
@@ -895,6 +1044,9 @@ func discoverApkCommand(args []string) error {
 	}
 	if *timeout < 500*time.Millisecond || *timeout > 5*time.Minute {
 		return fmt.Errorf("timeout must be between 500ms and 5m")
+	}
+	if *requestDelayMs < 0 {
+		return fmt.Errorf("request-delay-ms must be >= 0")
 	}
 	if *dnsTimeout < 200*time.Millisecond || *dnsTimeout > 60*time.Second {
 		return fmt.Errorf("dns-timeout must be between 200ms and 60s")
@@ -934,6 +1086,7 @@ func discoverApkCommand(args []string) error {
 		CurrentGeosite: *currentGeosite,
 		Concurrency:    *concurrency,
 		APITimeout:     *timeout,
+		RequestDelay:   time.Duration(*requestDelayMs) * time.Millisecond,
 		DNSTimeout:     *dnsTimeout,
 		BudgetSeconds:  *budgetSeconds,
 		TopN:           *topN,
@@ -973,7 +1126,11 @@ func runDiscoverApk(ctx context.Context, rsClient *rustoreClient, resolver depsD
 	stateDirty := false
 
 	summary := discoverApkSummary{
-		HasGeoIP: geoIP != nil,
+		HasGeoIP:                geoIP != nil,
+		RustoreHTTPStatusCounts: make(map[int]int),
+	}
+	if rsClient != nil && opts.RequestDelay > 0 {
+		rsClient.requestDelay = opts.RequestDelay
 	}
 	if geoIP != nil {
 		summary.GeoIPPrefixes = geoIP.PrefixCount()
@@ -1065,29 +1222,47 @@ func runDiscoverApk(ctx context.Context, rsClient *rustoreClient, resolver depsD
 		}
 	}
 
-	// Phase 1b: RuStore targeted packages + queries.
-	var targetPackages []string
+	// Phase 1b: RuStore targeted packages first, then --rustore-queries after.
 	seenPkg := make(map[string]bool)
-	addPkg := func(pkg string) bool {
-		pkg = strings.TrimSpace(pkg)
-		if pkg == "" || seenPkg[pkg] {
-			return false
-		}
-		seenPkg[pkg] = true
-		targetPackages = append(targetPackages, pkg)
-		return true
-	}
-
+	var filePackages []string
 	if opts.PackagesPath != "" {
 		pkgs, err := loadApkPackagesFile(opts.PackagesPath)
 		if err != nil {
 			return discoverApkSummary{}, err
 		}
 		for _, p := range pkgs {
-			if addPkg(p) {
-				summary.PackagesLoaded++
+			p = strings.TrimSpace(p)
+			if p == "" || seenPkg[p] {
+				continue
 			}
+			seenPkg[p] = true
+			filePackages = append(filePackages, p)
+			summary.PackagesLoaded++
 		}
+	}
+
+	type httpErrKey struct {
+		endpoint   string
+		statusCode int
+	}
+	httpErrAgg := make(map[httpErrKey]*rustoreHTTPErrorSummary)
+	recordHTTPError := func(err error) {
+		var se *rustoreHTTPStatusError
+		if !errors.As(err, &se) {
+			return
+		}
+		summary.RustoreHTTPStatusCounts[se.StatusCode]++
+		k := httpErrKey{endpoint: se.Endpoint, statusCode: se.StatusCode}
+		rec, ok := httpErrAgg[k]
+		if !ok {
+			rec = &rustoreHTTPErrorSummary{
+				Endpoint:   se.Endpoint,
+				StatusCode: se.StatusCode,
+			}
+			httpErrAgg[k] = rec
+		}
+		rec.Count++
+		rec.Retries += se.Retries
 	}
 
 	consecutiveBlocks := 0
@@ -1096,11 +1271,17 @@ func runDiscoverApk(ctx context.Context, rsClient *rustoreClient, resolver depsD
 			consecutiveBlocks = 0
 			return false
 		}
+		recordHTTPError(err)
 		if isRustoreRateLimitOrForbidden(err) {
 			consecutiveBlocks++
 			if consecutiveBlocks >= discoverApkCircuitBreakerLimit {
 				summary.CircuitBreakerHit = true
-				summary.CircuitBreakerNote = fmt.Sprintf("RuStore API circuit breaker tripped after %d consecutive HTTP 403/429 responses; remaining packages skipped cleanly.", consecutiveBlocks)
+				var se *rustoreHTTPStatusError
+				lastDetail := ""
+				if errors.As(err, &se) {
+					lastDetail = fmt.Sprintf(" (last: HTTP %d on %s)", se.StatusCode, se.Endpoint)
+				}
+				summary.CircuitBreakerNote = fmt.Sprintf("RuStore API circuit breaker tripped after %d consecutive HTTP 403/429 responses%s; remaining packages skipped cleanly.", consecutiveBlocks, lastDetail)
 				return true
 			}
 		} else {
@@ -1109,43 +1290,14 @@ func runDiscoverApk(ctx context.Context, rsClient *rustoreClient, resolver depsD
 		return false
 	}
 
-	if rsClient != nil && len(opts.RustoreQueries) > 0 {
-		maxPerQ := opts.MaxPerQuery
-		if maxPerQ < 1 {
-			maxPerQ = 1
-		}
-		for _, q := range opts.RustoreQueries {
-			if apkBudgetCtx.Err() != nil {
-				summary.BudgetExceeded = true
-				break
-			}
-			if summary.CircuitBreakerHit {
-				break
-			}
-			summary.QueriesRun++
-			pkgs, err := rsClient.searchApps(apkBudgetCtx, q, maxPerQ)
-			if err != nil {
-				summary.RustoreAPIErrors++
-				if recordAPIResult(err) {
-					break
-				}
-				continue
-			}
-			recordAPIResult(nil)
-			for _, p := range pkgs {
-				if addPkg(p) {
-					summary.PackagesFromQueries++
-				}
-			}
-		}
-	}
-
-	summary.TargetPackages = len(targetPackages)
 	maxApkBytes := int64(opts.MaxApkMB) * 1024 * 1024
+	processedNew := 0
 
-	if rsClient != nil && len(targetPackages) > 0 && !summary.CircuitBreakerHit {
-		processedNew := 0
-		for _, pkg := range targetPackages {
+	processPackages := func(pkgs []string) {
+		if rsClient == nil || len(pkgs) == 0 || summary.CircuitBreakerHit {
+			return
+		}
+		for _, pkg := range pkgs {
 			if apkBudgetCtx.Err() != nil {
 				summary.BudgetExceeded = true
 				break
@@ -1214,6 +1366,7 @@ func runDiscoverApk(ctx context.Context, rsClient *rustoreClient, resolver depsD
 					summary.SkippedTooLarge++
 				} else {
 					summary.RustoreAPIErrors++
+					recordHTTPError(dlErr)
 				}
 				continue
 			}
@@ -1226,6 +1379,68 @@ func runDiscoverApk(ctx context.Context, rsClient *rustoreClient, resolver depsD
 				stateDirty = true
 			}
 		}
+	}
+
+	// Process --packages first so --rustore-queries rate limits cannot block them.
+	processPackages(filePackages)
+
+	// Then collect packages from --rustore-queries and process whatever was gathered.
+	var queryPackages []string
+	if rsClient != nil && len(opts.RustoreQueries) > 0 && !summary.CircuitBreakerHit && apkBudgetCtx.Err() == nil && (opts.MaxApps == 0 || processedNew < opts.MaxApps) {
+		maxPerQ := opts.MaxPerQuery
+		if maxPerQ < 1 {
+			maxPerQ = 1
+		}
+		for _, q := range opts.RustoreQueries {
+			if apkBudgetCtx.Err() != nil {
+				summary.BudgetExceeded = true
+				break
+			}
+			summary.QueriesRun++
+			pkgs, err := rsClient.searchApps(apkBudgetCtx, q, maxPerQ)
+			if err != nil {
+				summary.RustoreAPIErrors++
+				recordHTTPError(err)
+				if isRustoreRateLimitOrForbidden(err) {
+					summary.QueriesRateLimited = true
+					break
+				}
+				continue
+			}
+			for _, p := range pkgs {
+				p = strings.TrimSpace(p)
+				if p == "" || seenPkg[p] {
+					continue
+				}
+				seenPkg[p] = true
+				queryPackages = append(queryPackages, p)
+				summary.PackagesFromQueries++
+			}
+		}
+	}
+
+	// Process packages already collected from --rustore-queries even if query collection hit rate-limit.
+	consecutiveBlocks = 0
+	processPackages(queryPackages)
+
+	summary.TargetPackages = summary.PackagesLoaded + summary.PackagesFromQueries
+	if rsClient != nil {
+		summary.Rustore429Retries = rsClient.total429Retries()
+	}
+	if len(httpErrAgg) > 0 {
+		summary.RustoreHTTPErrors = make([]rustoreHTTPErrorSummary, 0, len(httpErrAgg))
+		for _, rec := range httpErrAgg {
+			summary.RustoreHTTPErrors = append(summary.RustoreHTTPErrors, *rec)
+		}
+		sort.Slice(summary.RustoreHTTPErrors, func(i, j int) bool {
+			if summary.RustoreHTTPErrors[i].StatusCode != summary.RustoreHTTPErrors[j].StatusCode {
+				return summary.RustoreHTTPErrors[i].StatusCode < summary.RustoreHTTPErrors[j].StatusCode
+			}
+			if summary.RustoreHTTPErrors[i].Count != summary.RustoreHTTPErrors[j].Count {
+				return summary.RustoreHTTPErrors[i].Count > summary.RustoreHTTPErrors[j].Count
+			}
+			return summary.RustoreHTTPErrors[i].Endpoint < summary.RustoreHTTPErrors[j].Endpoint
+		})
 	}
 
 	if opts.StatePath != "" && stateDirty {
@@ -1523,12 +1738,28 @@ func writeDiscoverApkReport(path string, summary discoverApkSummary) error {
 	if summary.CircuitBreakerHit {
 		fmt.Fprintf(&b, "> **WARNING:** %s\n\n", summary.CircuitBreakerNote)
 	}
+	if summary.QueriesRateLimited {
+		fmt.Fprintln(&b, "> **NOTE:** `--rustore-queries` stopped early due to RuStore HTTP 429/403 rate-limit; already collected packages were still processed.")
+		fmt.Fprintln(&b, "")
+	}
 	fmt.Fprintln(&b, "## Totals")
 	fmt.Fprintln(&b, "")
 	fmt.Fprintf(&b, "- Target packages: **%d** (from `--packages`: **%d**, from `--rustore-queries`: **%d**, queries run: **%d**)\n",
 		summary.TargetPackages, summary.PackagesLoaded, summary.PackagesFromQueries, summary.QueriesRun)
-	fmt.Fprintf(&b, "- RuStore APKs downloaded & parsed: **%d** (skipped already scanned: **%d**, skipped external link: **%d**, skipped too large: **%d**, skipped max-apps: **%d**, API/download errors: **%d**)\n",
-		summary.RustoreAPKsParsed, summary.SkippedAlreadyScan, summary.SkippedExternalLink, summary.SkippedTooLarge, summary.SkippedMaxApps, summary.RustoreAPIErrors)
+	fmt.Fprintf(&b, "- RuStore APKs downloaded & parsed: **%d** (skipped already scanned: **%d**, skipped external link: **%d**, skipped too large: **%d**, skipped max-apps: **%d**, API/download errors: **%d**, HTTP 429 retries: **%d**)\n",
+		summary.RustoreAPKsParsed, summary.SkippedAlreadyScan, summary.SkippedExternalLink, summary.SkippedTooLarge, summary.SkippedMaxApps, summary.RustoreAPIErrors, summary.Rustore429Retries)
+	if len(summary.RustoreHTTPStatusCounts) > 0 {
+		codes := make([]int, 0, len(summary.RustoreHTTPStatusCounts))
+		for code := range summary.RustoreHTTPStatusCounts {
+			codes = append(codes, code)
+		}
+		sort.Ints(codes)
+		parts := make([]string, 0, len(codes))
+		for _, code := range codes {
+			parts = append(parts, fmt.Sprintf("HTTP %d: **%d**", code, summary.RustoreHTTPStatusCounts[code]))
+		}
+		fmt.Fprintf(&b, "- RuStore HTTP error statuses: %s\n", strings.Join(parts, ", "))
+	}
 	if summary.LocalAPKsParsed > 0 || summary.LocalAPKErrors > 0 {
 		fmt.Fprintf(&b, "- Local APKs parsed: **%d** (errors: **%d**)\n", summary.LocalAPKsParsed, summary.LocalAPKErrors)
 	}
@@ -1549,6 +1780,21 @@ func writeDiscoverApkReport(path string, summary discoverApkSummary) error {
 		fmt.Fprintf(&b, "- Soft time budget reached (DNS skipped: **%d**)\n", summary.DNSBudgetSkipped)
 	}
 	fmt.Fprintf(&b, "- Final selected top-N candidates: **%d**\n", summary.FinalSelected)
+
+	if len(summary.RustoreHTTPErrors) > 0 {
+		limit := len(summary.RustoreHTTPErrors)
+		if limit > 50 {
+			limit = 50
+		}
+		fmt.Fprintln(&b, "")
+		fmt.Fprintf(&b, "## RuStore HTTP Errors (showing %d of %d)\n\n", limit, len(summary.RustoreHTTPErrors))
+		fmt.Fprintln(&b, "| HTTP Status | Endpoint | Count | 429 Retries |")
+		fmt.Fprintln(&b, "|---:|---|---:|---:|")
+		for _, e := range summary.RustoreHTTPErrors[:limit] {
+			fmt.Fprintf(&b, "| %d | `%s` | %d | %d |\n",
+				e.StatusCode, safeMarkdown(e.Endpoint), e.Count, e.Retries)
+		}
+	}
 
 	if len(summary.TopCandidates) > 0 {
 		limit := len(summary.TopCandidates)

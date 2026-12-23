@@ -162,6 +162,9 @@ func TestDiscoverApkRuStoreEndToEndAndImportCandidates(t *testing.T) {
 
 	var srv *httptest.Server
 	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if got := r.Header.Get("User-Agent"); got != discoverApkDefaultUserAgent {
+			t.Errorf("wrong User-Agent header: got %q, want %q on %s", got, discoverApkDefaultUserAgent, r.URL.Path)
+		}
 		if strings.HasPrefix(r.URL.Path, "/applicationData/") {
 			if got := r.Header.Get("ruStoreVerCode"); got != "110802" {
 				t.Errorf("missing/wrong ruStoreVerCode header: %q on %s", got, r.URL.Path)
@@ -422,6 +425,7 @@ func TestDiscoverApkCircuitBreakerOn403And429(t *testing.T) {
 	outJSONL := filepath.Join(dir, "out.jsonl")
 	reportMD := filepath.Join(dir, "report.md")
 	client := newRustoreClient(srv.URL, "110802", 5*time.Second, srv.Client().Transport)
+	client.sleepFn = func(context.Context, time.Duration) error { return nil }
 
 	summary, err := runDiscoverApk(context.Background(), client, &apkMockDNSResolver{}, nil, discoverApkOptions{
 		PackagesPath:   pkgFile,
@@ -431,6 +435,7 @@ func TestDiscoverApkCircuitBreakerOn403And429(t *testing.T) {
 		MaxApkMB:       300,
 		Concurrency:    2,
 		APITimeout:     5 * time.Second,
+		RequestDelay:   0,
 		DNSTimeout:     2 * time.Second,
 		BudgetSeconds:  30,
 		TopN:           50,
@@ -443,16 +448,289 @@ func TestDiscoverApkCircuitBreakerOn403And429(t *testing.T) {
 	if !summary.CircuitBreakerHit {
 		t.Fatalf("expected CircuitBreakerHit=true")
 	}
-	if got := atomic.LoadInt32(&hits); got != discoverApkCircuitBreakerLimit {
-		t.Fatalf("expected circuit breaker to stop after %d hits, got %d", discoverApkCircuitBreakerLimit, got)
+	// pkg 1: hit 1 -> 403 (0 retries)
+	// pkg 2..5: even hit -> 429 -> retry -> odd hit -> 403 (1 retry each) => 1 + 4*2 = 9 hits total.
+	if got := atomic.LoadInt32(&hits); got != 9 {
+		t.Fatalf("expected 9 HTTP attempts (5 blocked packages with 4 retries on 429), got %d", got)
+	}
+	if summary.Rustore429Retries != 4 {
+		t.Fatalf("expected Rustore429Retries=4, got %d", summary.Rustore429Retries)
 	}
 
 	mdBytes, err := os.ReadFile(reportMD)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(mdBytes), "WARNING") || !strings.Contains(string(mdBytes), "circuit breaker") {
-		t.Fatalf("expected circuit breaker warning in report.md, got:\n%s", string(mdBytes))
+	md := string(mdBytes)
+	if !strings.Contains(md, "WARNING") || !strings.Contains(md, "circuit breaker") {
+		t.Fatalf("expected circuit breaker warning in report.md, got:\n%s", md)
+	}
+	if !strings.Contains(md, "HTTP 403:") || !strings.Contains(md, "HTTP 429 retries: **4**") {
+		t.Fatalf("expected HTTP status and 429 retry breakdown in report.md, got:\n%s", md)
+	}
+	if !strings.Contains(md, "/applicationData/overallInfo/ru.pkg.one") {
+		t.Fatalf("expected endpoint in report.md, got:\n%s", md)
+	}
+}
+
+func TestDiscoverApkRetry429AndRetryAfter(t *testing.T) {
+	dir := t.TempDir()
+
+	okAPK := buildTestAPKBytes(t, map[string][]byte{
+		"classes.dex": []byte("https://retry-ok.example.org/api"),
+	})
+
+	var pkg1Attempts int32
+	var pkg2Attempts int32
+	var srv *httptest.Server
+	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if got := r.Header.Get("User-Agent"); got != discoverApkDefaultUserAgent {
+			t.Errorf("wrong User-Agent %q on %s", got, r.URL.Path)
+		}
+		switch r.URL.Path {
+		case "/applicationData/overallInfo/ru.retry.ok":
+			n := atomic.AddInt32(&pkg1Attempts, 1)
+			if n == 1 {
+				http.Error(w, "too many requests", http.StatusTooManyRequests)
+				return
+			}
+			if n == 2 {
+				w.Header().Set("Retry-After", "3")
+				http.Error(w, "too many requests", http.StatusTooManyRequests)
+				return
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"code": "OK",
+				"body": map[string]any{"appId": 201, "versionCode": 1, "packageName": "ru.retry.ok"},
+			})
+		case "/applicationData/v2/download-link":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"code": "OK",
+				"body": map[string]any{
+					"downloadUrls": []map[string]any{
+						{"url": srv.URL + "/dl/ok.apk", "size": len(okAPK)},
+					},
+				},
+			})
+		case "/dl/ok.apk":
+			_, _ = w.Write(okAPK)
+		case "/applicationData/overallInfo/ru.retry.fail":
+			atomic.AddInt32(&pkg2Attempts, 1)
+			http.Error(w, "still rate limited", http.StatusTooManyRequests)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+
+	pkgFile := filepath.Join(dir, "packages.txt")
+	if err := os.WriteFile(pkgFile, []byte("ru.retry.ok\nru.retry.fail\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	var recordedSleeps []time.Duration
+	client := newRustoreClient(srv.URL, "110802", 5*time.Second, srv.Client().Transport)
+	client.sleepFn = func(_ context.Context, d time.Duration) error {
+		recordedSleeps = append(recordedSleeps, d)
+		return nil
+	}
+
+	geoIP := newGeoIPPrefixSet([]netip.Prefix{netip.MustParsePrefix("77.88.0.0/16")})
+	resolver := &apkMockDNSResolver{
+		results: map[string]depsDNSResult{
+			"retry-ok.example.org": {IPs: []netip.Addr{netip.MustParseAddr("77.88.1.1")}},
+		},
+	}
+
+	outJSONL := filepath.Join(dir, "out.jsonl")
+	reportMD := filepath.Join(dir, "report.md")
+	summary, err := runDiscoverApk(context.Background(), client, resolver, geoIP, discoverApkOptions{
+		PackagesPath:   pkgFile,
+		RustoreBaseURL: srv.URL,
+		RustoreVerCode: "110802",
+		MaxApps:        10,
+		MaxApkMB:       300,
+		Concurrency:    2,
+		APITimeout:     5 * time.Second,
+		RequestDelay:   0,
+		DNSTimeout:     2 * time.Second,
+		BudgetSeconds:  30,
+		TopN:           50,
+		OutJSONL:       outJSONL,
+		ReportMD:       reportMD,
+	})
+	if err != nil {
+		t.Fatalf("runDiscoverApk: %v", err)
+	}
+	if summary.CircuitBreakerHit {
+		t.Fatalf("CircuitBreakerHit should be false, got true")
+	}
+	if summary.RustoreAPKsParsed != 1 {
+		t.Fatalf("RustoreAPKsParsed = %d, want 1", summary.RustoreAPKsParsed)
+	}
+	if got := atomic.LoadInt32(&pkg1Attempts); got != 3 {
+		t.Fatalf("pkg1Attempts = %d, want 3", got)
+	}
+	if got := atomic.LoadInt32(&pkg2Attempts); got != 3 {
+		t.Fatalf("pkg2Attempts = %d, want 3 (1 initial + 2 retries)", got)
+	}
+	if summary.Rustore429Retries != 4 {
+		t.Fatalf("Rustore429Retries = %d, want 4", summary.Rustore429Retries)
+	}
+	wantSleeps := []time.Duration{2 * time.Second, 3 * time.Second, 2 * time.Second, 5 * time.Second}
+	if len(recordedSleeps) != len(wantSleeps) {
+		t.Fatalf("recordedSleeps = %v, want %v", recordedSleeps, wantSleeps)
+	}
+	for i := range wantSleeps {
+		if recordedSleeps[i] != wantSleeps[i] {
+			t.Fatalf("recordedSleeps[%d] = %v, want %v (all=%v)", i, recordedSleeps[i], wantSleeps[i], recordedSleeps)
+		}
+	}
+
+	mdBytes, err := os.ReadFile(reportMD)
+	if err != nil {
+		t.Fatal(err)
+	}
+	md := string(mdBytes)
+	if !strings.Contains(md, "HTTP 429: **1**") || !strings.Contains(md, "/applicationData/overallInfo/ru.retry.fail") || !strings.Contains(md, "HTTP 429 retries: **4**") {
+		t.Fatalf("expected 429 status, endpoint, and retries in report.md, got:\n%s", md)
+	}
+}
+
+func TestDiscoverApkPackagesBeforeQueriesAndQueryRateLimit(t *testing.T) {
+	dir := t.TempDir()
+
+	pkgAPK := buildTestAPKBytes(t, map[string][]byte{
+		"classes.dex": []byte("https://from-pkg.example.org/api"),
+	})
+	queryAPK := buildTestAPKBytes(t, map[string][]byte{
+		"classes.dex": []byte("https://from-query.example.org/api"),
+	})
+
+	var requestOrder []string
+	var srv *httptest.Server
+	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requestOrder = append(requestOrder, r.URL.Path+"?"+r.URL.RawQuery)
+		switch {
+		case r.URL.Path == "/applicationData/overallInfo/ru.first.pkg":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"code": "OK",
+				"body": map[string]any{"appId": 301, "versionCode": 1, "packageName": "ru.first.pkg"},
+			})
+		case r.URL.Path == "/applicationData/overallInfo/ru.from.q1":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"code": "OK",
+				"body": map[string]any{"appId": 302, "versionCode": 1, "packageName": "ru.from.q1"},
+			})
+		case r.URL.Path == "/applicationData/v2/download-link":
+			var req struct {
+				AppID int64 `json:"appId"`
+			}
+			_ = json.NewDecoder(r.Body).Decode(&req)
+			dlPath := "/dl/pkg.apk"
+			size := len(pkgAPK)
+			if req.AppID == 302 {
+				dlPath = "/dl/q1.apk"
+				size = len(queryAPK)
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"code": "OK",
+				"body": map[string]any{
+					"downloadUrls": []map[string]any{
+						{"url": srv.URL + dlPath, "size": size},
+					},
+				},
+			})
+		case r.URL.Path == "/dl/pkg.apk":
+			_, _ = w.Write(pkgAPK)
+		case r.URL.Path == "/dl/q1.apk":
+			_, _ = w.Write(queryAPK)
+		case r.URL.Path == "/applicationData/apps":
+			q := r.URL.Query().Get("query")
+			switch q {
+			case "FirstQuery":
+				_ = json.NewEncoder(w).Encode(map[string]any{
+					"code": "OK",
+					"body": map[string]any{
+						"content": []map[string]any{{"packageName": "ru.from.q1"}},
+					},
+				})
+			case "RateLimitedQuery":
+				http.Error(w, "rate limited", http.StatusTooManyRequests)
+			case "ShouldNotRun":
+				t.Errorf("query %q should not have been called after rate-limit", q)
+				http.NotFound(w, r)
+			default:
+				http.NotFound(w, r)
+			}
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+
+	pkgFile := filepath.Join(dir, "packages.txt")
+	if err := os.WriteFile(pkgFile, []byte("ru.first.pkg\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	client := newRustoreClient(srv.URL, "110802", 5*time.Second, srv.Client().Transport)
+	client.sleepFn = func(context.Context, time.Duration) error { return nil }
+
+	geoIP := newGeoIPPrefixSet([]netip.Prefix{netip.MustParsePrefix("77.88.0.0/16")})
+	resolver := &apkMockDNSResolver{
+		results: map[string]depsDNSResult{
+			"from-pkg.example.org":   {IPs: []netip.Addr{netip.MustParseAddr("77.88.1.1")}},
+			"from-query.example.org": {IPs: []netip.Addr{netip.MustParseAddr("77.88.1.2")}},
+		},
+	}
+
+	outJSONL := filepath.Join(dir, "out.jsonl")
+	reportMD := filepath.Join(dir, "report.md")
+	summary, err := runDiscoverApk(context.Background(), client, resolver, geoIP, discoverApkOptions{
+		PackagesPath:   pkgFile,
+		RustoreQueries: []string{"FirstQuery", "RateLimitedQuery", "ShouldNotRun"},
+		MaxPerQuery:    1,
+		RustoreBaseURL: srv.URL,
+		RustoreVerCode: "110802",
+		MaxApps:        10,
+		MaxApkMB:       300,
+		Concurrency:    2,
+		APITimeout:     5 * time.Second,
+		RequestDelay:   0,
+		DNSTimeout:     2 * time.Second,
+		BudgetSeconds:  30,
+		TopN:           50,
+		OutJSONL:       outJSONL,
+		ReportMD:       reportMD,
+	})
+	if err != nil {
+		t.Fatalf("runDiscoverApk: %v", err)
+	}
+	if !summary.QueriesRateLimited {
+		t.Fatalf("expected QueriesRateLimited=true")
+	}
+	if summary.QueriesRun != 2 {
+		t.Fatalf("QueriesRun = %d, want 2", summary.QueriesRun)
+	}
+	if summary.RustoreAPKsParsed != 2 {
+		t.Fatalf("RustoreAPKsParsed = %d, want 2 (both --packages and already-collected query package)", summary.RustoreAPKsParsed)
+	}
+	if summary.FinalSelected != 2 {
+		t.Fatalf("FinalSelected = %d, want 2", summary.FinalSelected)
+	}
+	// Verify --packages (ru.first.pkg) was processed BEFORE any /applicationData/apps query.
+	pkgIdx, queryIdx := -1, -1
+	for i, req := range requestOrder {
+		if pkgIdx == -1 && strings.HasPrefix(req, "/applicationData/overallInfo/ru.first.pkg") {
+			pkgIdx = i
+		}
+		if queryIdx == -1 && strings.HasPrefix(req, "/applicationData/apps?") {
+			queryIdx = i
+		}
+	}
+	if pkgIdx == -1 || queryIdx == -1 || pkgIdx > queryIdx {
+		t.Fatalf("expected --packages to be processed before --rustore-queries; order=%v", requestOrder)
 	}
 }
 
