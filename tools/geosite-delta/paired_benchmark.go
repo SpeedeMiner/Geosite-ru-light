@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"sort"
 	"strings"
 	"time"
@@ -165,16 +166,14 @@ type benchmarkWork struct {
 
 func benchmarkCommands(work benchmarkWork, rolling, floor, sing, mihomo string) map[string][]string {
 	dat, approved, review := "geosite_RU.dat", "data/v11-approved-effective-ru.txt", "data/v11-external-domain-review.tsv"
-	commands := map[string][]string{"dat": {"bash", "tools/build_geosite_dat.sh", work.filter}, "projection": {work.delta, "project-release", rolling, dat, "projected.dat", "projection.md", approved, review}, "gate": {work.delta, "release-check", rolling, floor, dat, "semantic.md", approved, review}, "srs": {"python3", "tools/build_geosite_srs.py", "build", "--dat", dat, "--sing-box", sing, "--output-dir", "srs"}, "mrs": {"python3", "tools/build_geosite_mrs.py", "build", "--dat", dat, "--mihomo", mihomo, "--output-dir", "mrs"}, "attribution": {"python3", "tools/audit_source_attribution.py", work.filter, work.delta, dat, "locked", "attribution.json"}}
-	for _, format := range []string{"srs", "mrs"} {
-		if info, err := os.Stat(filepath.Join(work.root, "tools/geosite-delta", format+".go")); err == nil && info.Mode().IsRegular() {
-			commands[format] = append([]string{work.delta, format + "-build"}, commands[format][3:]...)
-		}
+	return map[string][]string{
+		"dat":         {"bash", "tools/build_geosite_dat.sh", work.filter},
+		"projection":  {work.delta, "project-release", rolling, dat, "projected.dat", "projection.md", approved, review},
+		"gate":        {work.delta, "release-check", rolling, floor, dat, "semantic.md", approved, review},
+		"srs":         {work.delta, "srs-build", "--dat", dat, "--sing-box", sing, "--output-dir", "srs"},
+		"mrs":         {work.delta, "mrs-build", "--dat", dat, "--mihomo", mihomo, "--output-dir", "mrs"},
+		"attribution": {work.delta, "attribution", "audit", work.filter, work.delta, dat, "locked", "attribution.json"},
 	}
-	if raw, err := os.ReadFile(filepath.Join(work.root, "tools/geosite-delta/attribution_cli.go")); err == nil && bytes.Contains(raw, []byte("attribution audit FILTER")) {
-		commands["attribution"] = []string{work.delta, "attribution", "audit", work.filter, work.delta, dat, "locked", "attribution.json"}
-	}
-	return commands
 }
 func benchmarkOne(work benchmarkWork, rolling, floor, sing, mihomo string) (map[string]float64, map[string]string, error) {
 	for _, name := range benchmarkOutputs {
@@ -304,14 +303,9 @@ func pairedBenchmark(root, base, rolling, floor, sing, mihomo, output string) (e
 		}
 		context[key+"_sha256"] = sha
 	}
-	// The historical baseline may use Python. Preserve the existing environment metadata.
-	_, meta, err := benchmarkRun(root, nil, 30*time.Second, "python3", "-c", `import json,os,platform; print(json.dumps(dict(python=platform.python_version(),system=platform.platform(),cpus=os.cpu_count())))`)
-	if err != nil {
-		return err
-	}
-	if err = json.Unmarshal(meta, &context); err != nil {
-		return err
-	}
+	context["python"] = "none"
+	context["system"] = runtime.GOOS + "-" + runtime.GOARCH
+	context["cpus"] = runtime.NumCPU()
 	_, goVersion, err := benchmarkRun(root, nil, 30*time.Second, "go", "version")
 	if err != nil {
 		return err

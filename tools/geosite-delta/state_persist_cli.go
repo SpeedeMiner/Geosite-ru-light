@@ -1501,7 +1501,7 @@ func loadTrafficCandidateSet(root string) (map[string]bool, error) {
 	return out, nil
 }
 
-// p03StateReplayCommand is the Go port of tests/p03_state_replay.py.
+// p03StateReplayCommand replays the complete pinned schema-2 snapshot in an isolated mirror.
 func p03StateReplayCommand(args []string) error {
 	if len(args) != 3 {
 		return fmt.Errorf("usage: p03-state-replay <work-dir> <base-sha> <state-tip>")

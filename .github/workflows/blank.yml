@@ -332,7 +332,6 @@ jobs:
         run: |
           set -euo pipefail
 
-          env -u FULL_WEEKLY_RUN -u GEOSITE_ROLLING_ONLY -u WEEKLY_CYCLE_DATE GEOSITE_INPUT_DELTA=/tmp/geosite-delta /tmp/geosite-delta run-py-tests
           go test ./...
           (cd tools/utls-probe && go test -mod=readonly ./...)
           go build -o /tmp/ru-geosite-filter ./tools/ru-geosite-filter

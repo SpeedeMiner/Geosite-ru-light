@@ -2175,7 +2175,7 @@ func journalFlagsFirst(args []string) []string {
 	return append(flags, positional...)
 }
 
-// journalOrchestratorCLI handles direct CLI subcommands matching promotion_transaction_journal.py.
+// journalOrchestratorCLI handles direct CLI subcommands for promotion transaction orchestration.
 func journalOrchestratorCLI(args []string) error {
 	if len(args) == 0 {
 		return fmt.Errorf("usage: journal-release <guard|authorize-publication|recovery-preflight|recovery-check|recover|recover-scheduled> ...")

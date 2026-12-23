@@ -99,14 +99,6 @@ func TestPairedBenchmarkManifestAndCommands(t *testing.T) {
 	}
 	work := benchmarkWork{root: root, filter: "filter", delta: "delta"}
 	commands := benchmarkCommands(work, "rolling", "floor", "sing", "mihomo")
-	if commands["srs"][0] != "python3" || commands["mrs"][0] != "python3" || commands["attribution"][0] != "python3" {
-		t.Fatal(commands)
-	}
-	for _, name := range []string{"srs.go", "mrs.go"} {
-		write("tools/geosite-delta/"+name, "go")
-	}
-	write("tools/geosite-delta/attribution_cli.go", "attribution audit FILTER")
-	commands = benchmarkCommands(work, "rolling", "floor", "sing", "mihomo")
 	if !reflect.DeepEqual(commands["srs"], []string{"delta", "srs-build", "--dat", "geosite_RU.dat", "--sing-box", "sing", "--output-dir", "srs"}) || commands["mrs"][1] != "mrs-build" || commands["attribution"][1] != "attribution" {
 		t.Fatal(commands)
 	}
