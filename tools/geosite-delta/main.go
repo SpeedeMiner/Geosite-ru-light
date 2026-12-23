@@ -353,6 +353,13 @@ func main() {
 		}
 		return
 	}
+	if len(os.Args) > 1 && os.Args[1] == "discover-apk" {
+		if err := discoverApkCommand(os.Args[2:]); err != nil {
+			fmt.Fprintln(os.Stderr, "ERROR:", err)
+			os.Exit(1)
+		}
+		return
+	}
 	if len(os.Args) > 1 && (os.Args[1] == "import-candidates" || os.Args[1] == "passive-probe" || os.Args[1] == "score-candidates") {
 		if err := candidateIntakeCommand(os.Args[1], os.Args[2:]); err != nil {
 			fmt.Fprintln(os.Stderr, "ERROR:", err)

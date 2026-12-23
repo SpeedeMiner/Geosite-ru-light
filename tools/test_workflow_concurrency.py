@@ -41,6 +41,7 @@ class WorkflowConcurrencyTest(unittest.TestCase):
         self.assertEqual(
             {p.name for p in paths.iterdir() if p.suffix in (".yml", ".yaml")},
             {"audit-health.yml", "blank.yml", "discover-candidates.yml",
+             "discover-rustore.yml",
              "domain-parking-audit.yml", "schedule-watchdog.yml",
              "source-lock-proposal.yml", "publication-guard-regression.yml",
              "registration-regression.yml", "locked-inputs-cas.yml"},
@@ -61,6 +62,14 @@ class WorkflowConcurrencyTest(unittest.TestCase):
         self.assertNotIn("pull_request_target:", discover)
         self.assertNotIn("automation/domain-verification-state", discover)
         self.assertNotIn("refs/heads/main", discover)
+        discover_rustore = (paths / "discover-rustore.yml").read_text(encoding="utf-8")
+        self.assertIn("persist-credentials: false", discover_rustore)
+        self.assertIn("group: discover-rustore", discover_rustore)
+        self.assertNotIn("gh workflow run", discover_rustore)
+        self.assertNotIn(PRODUCTION, discover_rustore)
+        self.assertNotIn("pull_request_target:", discover_rustore)
+        self.assertNotIn("automation/domain-verification-state", discover_rustore)
+        self.assertNotIn("refs/heads/main", discover_rustore)
         for name in ("schedule-watchdog.yml","source-lock-proposal.yml","publication-guard-regression.yml","registration-regression.yml"):
             observer=(paths/name).read_text(encoding="utf-8")
             self.assertRegex(observer,r"(?m)^permissions:\n  contents: read$")
