@@ -40,11 +40,19 @@ class WorkflowConcurrencyTest(unittest.TestCase):
         paths = ROOT / ".github/workflows"
         self.assertEqual(
             {p.name for p in paths.iterdir() if p.suffix in (".yml", ".yaml")},
-            {"blank.yml", "discover-candidates.yml", "domain-parking-audit.yml",
-             "schedule-watchdog.yml", "source-lock-proposal.yml",
-             "publication-guard-regression.yml", "registration-regression.yml",
-             "locked-inputs-cas.yml"},
+            {"audit-health.yml", "blank.yml", "discover-candidates.yml",
+             "domain-parking-audit.yml", "schedule-watchdog.yml",
+             "source-lock-proposal.yml", "publication-guard-regression.yml",
+             "registration-regression.yml", "locked-inputs-cas.yml"},
         )
+        audit_health = (paths / "audit-health.yml").read_text(encoding="utf-8")
+        self.assertIn("persist-credentials: false", audit_health)
+        self.assertIn("PR_BRANCH: auto/audit-health", audit_health)
+        self.assertNotIn("gh workflow run", audit_health)
+        self.assertNotIn(PRODUCTION, audit_health)
+        self.assertNotIn("pull_request_target:", audit_health)
+        self.assertNotIn("refs/heads/main", audit_health)
+        self.assertNotIn("HEAD:main", audit_health)
         discover = (paths / "discover-candidates.yml").read_text(encoding="utf-8")
         self.assertIn("persist-credentials: false", discover)
         self.assertIn("PR_BRANCH: auto/discover-candidates", discover)
