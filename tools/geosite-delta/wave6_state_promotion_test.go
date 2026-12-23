@@ -1,9 +1,8 @@
 package main
 
 import (
-	"bytes"
-	"context"
 	"encoding/json"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -125,14 +124,34 @@ func TestWave6ReviewAndMaintenanceFormat(t *testing.T) {
 	if !strings.Contains(md, "READ-ONLY REHEARSAL") {
 		t.Fatalf("expected rehearsal banner in markdown:\n%s", md)
 	}
+}
 
-	// Empty python test dir should succeed cleanly after Wave 6 removes test_*.py.
-	var out, errOut bytes.Buffer
-	err = runPythonTestsParallel(t.TempDir(), "test_*.py", "python3", 2, nil, func(ctx context.Context, py, d, pat string, env []string) ([]byte, error) {
-		return nil, nil
-	}, &out, &errOut)
-	if err != nil || !strings.Contains(out.String(), "PY_TESTS_OK files=0 tests=0") {
-		t.Fatalf("expected empty py test dir to pass, got err=%v out=%q", err, out.String())
+func TestWave7ZeroRepositoryPythonFiles(t *testing.T) {
+	t.Parallel()
+	root := wave1RepoRoot(t)
+	var found []string
+	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			name := d.Name()
+			if name == ".git" || name == "domain-list-community" || name == ".vpn-pilot" {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if strings.HasSuffix(strings.ToLower(d.Name()), ".py") {
+			rel, _ := filepath.Rel(root, path)
+			found = append(found, rel)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(found) > 0 {
+		t.Fatalf("expected 0 repository .py files after Wave 7, found %v", found)
 	}
 }
 
