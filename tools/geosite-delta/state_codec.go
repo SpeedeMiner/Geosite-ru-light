@@ -243,29 +243,294 @@ func stateCodecDecode(envelope map[string]any) (map[string]any, error) {
 }
 
 func stateCodecCommand(args []string) error {
-	if len(args) != 1 || (args[0] != "encode" && args[0] != "decode") {
-		return fmt.Errorf("usage: state-codec encode|decode")
+	if len(args) == 0 {
+		return fmt.Errorf("usage: state-codec encode|decode|compare|convert|verify-roundtrip ...")
 	}
-	raw, err := io.ReadAll(io.LimitReader(os.Stdin, stateCodecMax+1))
-	if err != nil {
+	switch args[0] {
+	case "encode", "decode":
+		if len(args) != 1 {
+			return fmt.Errorf("usage: state-codec encode|decode")
+		}
+		raw, err := io.ReadAll(io.LimitReader(os.Stdin, stateCodecMax+1))
+		if err != nil {
+			return err
+		}
+		value, err := stateCodecParse(raw)
+		if err != nil {
+			return err
+		}
+		if args[0] == "encode" {
+			value, err = stateCodecEncode(value)
+		} else {
+			value, err = stateCodecDecode(value)
+		}
+		if err != nil {
+			return err
+		}
+		result, err := stateCodecCanonical(value)
+		if err != nil {
+			return err
+		}
+		_, err = os.Stdout.Write(result)
 		return err
+	case "compare":
+		if len(args) != 2 {
+			return fmt.Errorf("usage: state-codec compare <state.json>")
+		}
+		raw, err := stateCodecReadFile(args[1])
+		if err != nil {
+			return err
+		}
+		state, err := stateReadLogical(raw)
+		if err != nil {
+			return err
+		}
+		env, err := stateCodecEncode(state)
+		if err != nil {
+			return err
+		}
+		envRaw, err := stateCodecCanonical(env)
+		if err != nil {
+			return err
+		}
+		envParsed, err := stateCodecParse(envRaw)
+		if err != nil {
+			return err
+		}
+		restored, err := stateCodecDecode(envParsed)
+		if err != nil {
+			return err
+		}
+		a, err := stateCodecCanonical(state)
+		if err != nil {
+			return err
+		}
+		b, err := stateCodecCanonical(restored)
+		if err != nil || !bytes.Equal(a, b) {
+			return fmt.Errorf("lossless roundtrip failed")
+		}
+		oldBytes, _ := json.MarshalIndent(state, "", "  ")
+		newBytes, _ := json.MarshalIndent(env, "", "  ")
+		domains, _ := state["domains"].(map[string]any)
+		snaps, _ := env["core_snapshots"].(map[string]any)
+		summary := map[string]any{
+			"domains":               len(domains),
+			"original_bytes":        len(oldBytes) + 1,
+			"encoded_bytes":         len(newBytes) + 1,
+			"saved_bytes":           len(oldBytes) - len(newBytes),
+			"unique_core_snapshots": len(snaps),
+			"logical_sha256":        fingerprintSHA(a),
+			"roundtrip":             true,
+			"authorization":         false,
+		}
+		outBytes, _ := json.Marshal(summary)
+		fmt.Printf("STATE_CODEC %s\n", outBytes)
+		return nil
+	case "convert":
+		compact := false
+		expand := false
+		var srcPath, outPath string
+		for i := 1; i < len(args); i++ {
+			switch args[i] {
+			case "--compact":
+				compact = true
+			case "--expand":
+				expand = true
+			case "--output":
+				if i+1 >= len(args) {
+					return fmt.Errorf("--output requires a path")
+				}
+				i++
+				outPath = args[i]
+			default:
+				if srcPath == "" {
+					srcPath = args[i]
+				} else {
+					return fmt.Errorf("unexpected argument %q", args[i])
+				}
+			}
+		}
+		if srcPath == "" || outPath == "" || compact == expand {
+			return fmt.Errorf("usage: state-codec convert <state.json> --compact|--expand --output <out.json>")
+		}
+		raw, err := stateCodecReadFile(srcPath)
+		if err != nil {
+			return err
+		}
+		state, err := stateReadLogical(raw)
+		if err != nil {
+			return err
+		}
+		ver := 1
+		if n, ok := state["schema_version"].(json.Number); ok && string(n) == "2" {
+			ver = 2
+		}
+		targetVer := ver
+		if compact {
+			targetVer = 3
+		}
+		serialized, err := stateSerializeVersion(state, targetVer)
+		if err != nil {
+			return err
+		}
+		f, err := os.OpenFile(outPath, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0644)
+		if err != nil {
+			return err
+		}
+		if _, err := f.Write(serialized); err != nil {
+			f.Close()
+			return err
+		}
+		if err := f.Close(); err != nil {
+			return err
+		}
+		canon, err := stateCodecCanonical(state)
+		if err != nil {
+			return err
+		}
+		summary := map[string]any{
+			"source_bytes":      len(raw),
+			"destination_bytes": len(serialized),
+			"logical_sha256":    fingerprintSHA(canon),
+			"storage_version":   targetVer,
+		}
+		outBytes, _ := json.Marshal(summary)
+		fmt.Printf("STATE_CONVERSION %s\n", outBytes)
+		return nil
+	case "verify-roundtrip":
+		if len(args) < 3 {
+			return fmt.Errorf("usage: state-codec verify-roundtrip <legacy.json> <other.json> [...]")
+		}
+		var baseCanon []byte
+		for i, p := range args[1:] {
+			raw, err := stateCodecReadFile(p)
+			if err != nil {
+				return err
+			}
+			st, err := stateReadLogical(raw)
+			if err != nil {
+				return err
+			}
+			c, err := stateCodecCanonical(st)
+			if err != nil {
+				return err
+			}
+			if i == 0 {
+				baseCanon = c
+			} else if !bytes.Equal(c, baseCanon) {
+				return fmt.Errorf("historical logical state or promotion digest changed in %s", p)
+			}
+		}
+		fmt.Println("STATE_READER historical conversion and promotion digest verified")
+		return nil
+	default:
+		return fmt.Errorf("usage: state-codec encode|decode|compare|convert|verify-roundtrip ...")
 	}
-	value, err := stateCodecParse(raw)
+}
+
+func stateCodecReadFile(path string) ([]byte, error) {
+	info, err := os.Lstat(path)
+	if err != nil || !info.Mode().IsRegular() || info.Size() <= 0 || info.Size() > stateCodecMax {
+		return nil, fmt.Errorf("invalid state input")
+	}
+	return os.ReadFile(path)
+}
+
+func stateParseRaw(raw []byte) (map[string]any, error) {
+	if len(raw) == 0 || len(raw) > stateCodecMax {
+		return nil, fmt.Errorf("state bytes exceed limit")
+	}
+	d := json.NewDecoder(bytes.NewReader(raw))
+	d.UseNumber()
+	var value map[string]any
+	if err := d.Decode(&value); err != nil || value == nil || d.Decode(new(any)) != io.EOF {
+		return nil, fmt.Errorf("invalid state document")
+	}
+	return value, nil
+}
+
+func stateReadLogical(raw []byte) (map[string]any, error) {
+	value, err := stateParseRaw(raw)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	if args[0] == "encode" {
-		value, err = stateCodecEncode(value)
-	} else {
-		value, err = stateCodecDecode(value)
+	v, ok := value["schema_version"].(json.Number)
+	if !ok {
+		return nil, fmt.Errorf("unsupported state storage version")
 	}
+	switch string(v) {
+	case "1", "2":
+		if err := stateValidateFull(value); err != nil {
+			return nil, err
+		}
+		return value, nil
+	case "3":
+		decoded, err := stateCodecDecode(value)
+		if err != nil {
+			return nil, err
+		}
+		if err := stateValidateFull(decoded); err != nil {
+			return nil, err
+		}
+		return decoded, nil
+	default:
+		return nil, fmt.Errorf("unsupported state storage version")
+	}
+}
+
+func stateConfiguredStorage(state map[string]any) (int, error) {
+	mode := os.Getenv("GEOSITE_STATE_STORAGE")
+	if mode == "" {
+		mode = "expanded"
+	}
+	if mode != "expanded" && mode != "compact" {
+		return 0, fmt.Errorf("GEOSITE_STATE_STORAGE must be expanded or compact")
+	}
+	if mode == "compact" && state["schema_version"] == json.Number("2") {
+		return 3, nil
+	}
+	if state["schema_version"] == json.Number("2") {
+		return 2, nil
+	}
+	return 1, nil
+}
+
+func stateSerializeVersion(state map[string]any, version int) ([]byte, error) {
+	if err := stateValidateFull(state); err != nil {
+		return nil, err
+	}
+	stored := state
+	if version == 3 {
+		var err error
+		stored, err = stateCodecEncode(state)
+		if err != nil {
+			return nil, err
+		}
+	}
+	raw, err := json.MarshalIndent(stored, "", "  ")
 	if err != nil {
-		return err
+		return nil, err
 	}
-	result, err := stateCodecCanonical(value)
+	raw = append(raw, '\n')
+	rt, err := stateReadLogical(raw)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	_, err = os.Stdout.Write(result)
-	return err
+	a, err := stateCodecCanonical(state)
+	if err != nil {
+		return nil, err
+	}
+	b, err := stateCodecCanonical(rt)
+	if err != nil || !bytes.Equal(a, b) {
+		return nil, fmt.Errorf("serialization roundtrip mismatch")
+	}
+	return raw, nil
+}
+
+func stateSerializeConfigured(state map[string]any) ([]byte, error) {
+	ver, err := stateConfiguredStorage(state)
+	if err != nil {
+		return nil, err
+	}
+	return stateSerializeVersion(state, ver)
 }

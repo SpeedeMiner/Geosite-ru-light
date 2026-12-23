@@ -93,10 +93,11 @@ jobs:
           GEOSITE_SCHEDULE_RECOVERY: ${{ github.event_name == 'schedule' }}
         run: |
           set -euo pipefail
+          go build -mod=readonly -o /tmp/geosite-delta ./tools/geosite-delta
           if [[ "$GITHUB_EVENT_NAME" == schedule ]]; then
-            python3 tools/promotion_transaction_journal.py recover-scheduled
+            /tmp/geosite-delta journal-release recover-scheduled
           else
-            python3 tools/promotion_transaction_journal.py recover --transaction-id "$RECOVERY_TRANSACTION_ID"
+            /tmp/geosite-delta journal-release recover --transaction-id "$RECOVERY_TRANSACTION_ID"
           fi
 
   build:
@@ -211,13 +212,16 @@ jobs:
           go-version-file: go.mod
           cache-dependency-path: go.sum
 
+      - name: Compile shared GeoSite delta tool
+        run: go build -mod=readonly -o /tmp/geosite-delta ./tools/geosite-delta
+
       - name: Refuse production run while promotion is unfinished
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_PROMPT_DISABLED: "1"
           GIT_TERMINAL_PROMPT: "0"
-        run: python3 tools/promotion_transaction_journal.py guard
+        run: /tmp/geosite-delta journal-release guard
 
       - name: Select offline VPN toolkit CI
         id: vpn_kit_test
@@ -238,9 +242,6 @@ jobs:
         run: |
           if [[ "$AUTOPROMOTION_MODE" == apply ]]; then echo "AUTOPROMOTION configured=apply"; else echo "AUTOPROMOTION configured=dry-run"; fi
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then echo "AUTOPROMOTION effective=dry-run (PR has no write lane)"; fi
-
-      - name: Compile shared GeoSite delta tool
-        run: go build -mod=readonly -o /tmp/geosite-delta ./tools/geosite-delta
 
       - name: Verify additions to numbered recovery registry
         if: github.event_name == 'pull_request'
@@ -363,20 +364,10 @@ jobs:
           trap 'rm -rf "$tmp"' EXIT
           git show "$pinned:data/domain-verification-state.json" > "$tmp/legacy.json"
           export GEOSITE_INPUT_DELTA=/tmp/geosite-delta
-          python3 tools/domain_verification_codec.py "$tmp/legacy.json"
-          python3 tools/domain_verification_codec.py "$tmp/legacy.json" --compact --output "$tmp/compact.json"
-          python3 tools/domain_verification_codec.py "$tmp/compact.json" --expand --output "$tmp/restored.json"
-          PYTHONPATH=tools python3 - "$tmp" <<'PY'
-          import sys
-          from pathlib import Path
-          from domain_verification_codec import read_state, canonical
-          from apply_auto_promotion import digest
-          root=Path(sys.argv[1])
-          states=[read_state((root/name).read_bytes()) for name in ("legacy.json","compact.json","restored.json")]
-          if any(canonical(s)!=canonical(states[0]) or digest(s)!=digest(states[0]) for s in states[1:]):
-              raise SystemExit("historical logical state or promotion digest changed")
-          print("STATE_READER historical conversion and promotion digest verified")
-          PY
+          /tmp/geosite-delta state-codec compare "$tmp/legacy.json"
+          /tmp/geosite-delta state-codec convert "$tmp/legacy.json" --compact --output "$tmp/compact.json"
+          /tmp/geosite-delta state-codec convert "$tmp/compact.json" --expand --output "$tmp/restored.json"
+          /tmp/geosite-delta state-codec verify-roundtrip "$tmp/legacy.json" "$tmp/compact.json" "$tmp/restored.json"
           git grep -n -E 'domain-verification-state[.]json|load_state\(|state_commit\(' -- tools .github/workflows || test "$?" = 1
 
       - name: Observe actual DAT input fingerprint (not authorization)
@@ -1047,7 +1038,8 @@ jobs:
           GEOSITE_ROLLING_ONLY: ${{ (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && github.ref == 'refs/heads/main')) }}
         run: |
           set -euo pipefail
-          python3 tools/promotion_transaction_journal.py guard
+          go build -mod=readonly -o /tmp/geosite-delta ./tools/geosite-delta
+          /tmp/geosite-delta journal-release guard
           bash tools/publish_geosite_release.sh dist
 
 
@@ -1225,11 +1217,11 @@ jobs:
           set -euo pipefail
           go build -mod=readonly -o "$RUNNER_TEMP/geosite-delta" ./tools/geosite-delta
           export GEOSITE_INPUT_DELTA="$RUNNER_TEMP/geosite-delta"
-          python3 tools/promotion_transaction_journal.py guard
-          python3 tools/persist_domain_verification.py prepare .reservation/plan/manifest.json .reservation/state.json .reservation/receipt.json --summary .reservation/summary.md --reserve
+          "$RUNNER_TEMP/geosite-delta" journal-release guard
+          "$RUNNER_TEMP/geosite-delta" state-persist prepare .reservation/plan/manifest.json .reservation/state.json .reservation/receipt.json --summary .reservation/summary.md --reserve
           export STATE_RECEIPT_SHA256="$(sha256sum .reservation/receipt.json | cut -d' ' -f1)"
-          python3 tools/promotion_transaction_journal.py guard
-          python3 tools/persist_domain_verification.py push .reservation/plan/manifest.json .reservation/state.json .reservation/receipt.json --reserve
+          "$RUNNER_TEMP/geosite-delta" journal-release guard
+          "$RUNNER_TEMP/geosite-delta" state-persist push .reservation/plan/manifest.json .reservation/state.json .reservation/receipt.json --reserve
           cat .reservation/summary.md >> "$GITHUB_STEP_SUMMARY"
 
   weekly-vpn-kit:
@@ -1569,7 +1561,6 @@ jobs:
           set -euo pipefail
           "$RUNNER_TEMP/geosite-delta-verifier" vpn-toolkit verify-runtime "$RUNNER_TEMP/vpn-kit" "$VPN_KIT_SHA256" --execute-delta
           echo "GEOSITE_INPUT_DELTA=$RUNNER_TEMP/vpn-kit/geosite-delta" >> "$GITHUB_ENV"
-          python3 -m venv --without-pip "$RUNNER_TEMP/registration"
       - name: Prepare quarantine state and registration evidence
         id: prepare_state
         timeout-minutes: 10
@@ -1582,8 +1573,8 @@ jobs:
           GIT_TERMINAL_PROMPT: "0"
         run: |
           set -euo pipefail
-          python3 tools/promotion_transaction_journal.py guard
-          "$RUNNER_TEMP/registration/bin/python" tools/persist_domain_verification.py prepare .quarantine/weekly-vpn-report.json .quarantine/state.json .quarantine/receipt.json --summary .quarantine/weekly-quarantine-report.md --reserved-evidence
+          "$GEOSITE_INPUT_DELTA" journal-release guard
+          "$GEOSITE_INPUT_DELTA" state-persist prepare .quarantine/weekly-vpn-report.json .quarantine/state.json .quarantine/receipt.json --summary .quarantine/weekly-quarantine-report.md --reserved-evidence
           echo "receipt_sha256=$(sha256sum .quarantine/receipt.json | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
           cat .quarantine/weekly-quarantine-report.md >> "$GITHUB_STEP_SUMMARY"
       - name: Persist state only
@@ -1598,8 +1589,8 @@ jobs:
           GIT_TERMINAL_PROMPT: "0"
         run: |
           set -euo pipefail
-          python3 tools/promotion_transaction_journal.py guard
-          "$RUNNER_TEMP/registration/bin/python" tools/persist_domain_verification.py push .quarantine/weekly-vpn-report.json .quarantine/state.json .quarantine/receipt.json --reserved-evidence
+          "$GEOSITE_INPUT_DELTA" journal-release guard
+          "$GEOSITE_INPUT_DELTA" state-persist push .quarantine/weekly-vpn-report.json .quarantine/state.json .quarantine/receipt.json --reserved-evidence
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         if: always()
         with:
@@ -1636,6 +1627,11 @@ jobs:
         with:
           name: geosite-ru-main-blocked-update-review
           path: ${{ runner.temp }}/geosite-weekly-review
+      - name: Setup Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
       - name: Open or update the semantic review Draft PR
         env:
           GH_TOKEN: ${{ github.token }}
@@ -1643,9 +1639,10 @@ jobs:
           GIT_TERMINAL_PROMPT: "0"
         run: |
           set -euo pipefail
+          go build -mod=readonly -o /tmp/geosite-delta ./tools/geosite-delta
           report="$RUNNER_TEMP/geosite-weekly-review/geosite_RU_research_delta.md"
           if [[ ! -s "$report" ]]; then report="$RUNNER_TEMP/geosite-weekly-review/geosite_RU_semantic_delta.md"; fi
-          python3 tools/publish_weekly_review.py "$report"
+          /tmp/geosite-delta publish-weekly-review "$report"
 
   corporate-audit:
     # This job consumes an artifact. No build or publishing step depends on it.
@@ -1912,7 +1909,6 @@ jobs:
           VPN_KIT_RUN_ATTEMPT: ${{ needs.weekly-vpn-kit.outputs.toolkit_run_attempt }}
         run: |
           set -euo pipefail
-          python3 -m venv --without-pip "$RUNNER_TEMP/promotion"
           go build -mod=readonly -o "$RUNNER_TEMP/geosite-delta" ./tools/geosite-delta
           echo "GEOSITE_PROMOTION_DELTA_SHA256=$(sha256sum "$RUNNER_TEMP/geosite-delta" | cut -d ' ' -f1)" >> "$GITHUB_ENV"
           if [[ "$VPN_KIT_RESULT" == success ]]; then
@@ -1942,8 +1938,8 @@ jobs:
           PROMOTION_EVIDENCE_READY: ${{ (github.event_name == 'workflow_dispatch' && !inputs.full_weekly_run) || needs.weekly-vpn-quarantine.result == 'success' || (needs.weekly-vpn-plan.result == 'success' && needs.weekly-vpn-plan.outputs.has_targets == 'false' && needs.weekly-vpn-reserve.result == 'skipped' && (needs.weekly-vpn-kit.result == 'success' || needs.weekly-vpn-kit.result == 'skipped') && needs.weekly-vpn-measure.result == 'skipped' && needs.weekly-vpn-collect.result == 'skipped' && needs.weekly-vpn-quarantine.result == 'skipped') }}
         run: |
           set -euo pipefail
-          python3 tools/promotion_transaction_journal.py guard
-          GEOSITE_INPUT_DELTA="$RUNNER_TEMP/geosite-delta" "$RUNNER_TEMP/promotion/bin/python" tools/apply_auto_promotion.py "$RUNNER_TEMP/latest-optimized.dat" "$RUNNER_TEMP/$RELEASE_FLOOR_TAG.dat" promotion-report --dat-decoder "$RUNNER_TEMP/geosite-delta"
+          "$RUNNER_TEMP/geosite-delta" journal-release guard
+          GEOSITE_INPUT_DELTA="$RUNNER_TEMP/geosite-delta" "$RUNNER_TEMP/geosite-delta" auto-promotion "$RUNNER_TEMP/latest-optimized.dat" "$RUNNER_TEMP/$RELEASE_FLOOR_TAG.dat" promotion-report --dat-decoder "$RUNNER_TEMP/geosite-delta"
           cat promotion-report/auto-promotion.md >> "$GITHUB_STEP_SUMMARY"
       - name: Retain exact promotion rolling anchor for read-only maintenance
         if: github.event_name == 'schedule' && github.ref == 'refs/heads/main' && success()
@@ -2006,8 +2002,7 @@ jobs:
         run: |
           set -euo pipefail
           "$RUNNER_TEMP/geosite-delta" vpn-toolkit verify-runtime "$RUNNER_TEMP/vpn-kit" "$VPN_KIT_SHA256"
-          python3 -m venv --without-pip "$RUNNER_TEMP/maintenance"
-          GEOSITE_INPUT_DELTA="$RUNNER_TEMP/geosite-delta" "$RUNNER_TEMP/maintenance/bin/python" tools/rehearse_maintenance_dossier.py anchors/geosite-ru-released.dat official/official-endpoints.json maintenance-rehearsal --dat-decoder "$RUNNER_TEMP/geosite-delta"
+          GEOSITE_INPUT_DELTA="$RUNNER_TEMP/geosite-delta" "$RUNNER_TEMP/geosite-delta" maintenance-rehearse anchors/geosite-ru-released.dat official/official-endpoints.json maintenance-rehearsal --dat-decoder "$RUNNER_TEMP/geosite-delta"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: geosite-maintenance-rehearsal-${{ github.run_attempt }}
@@ -2063,8 +2058,7 @@ jobs:
         run: |
           set -euo pipefail
           "$RUNNER_TEMP/geosite-delta" vpn-toolkit verify-runtime "$RUNNER_TEMP/vpn-kit" "$VPN_KIT_SHA256"
-          python3 -m venv --without-pip "$RUNNER_TEMP/maintenance"
-          GEOSITE_INPUT_DELTA="$RUNNER_TEMP/geosite-delta" "$RUNNER_TEMP/maintenance/bin/python" tools/publish_maintenance_prs.py generate quarantine promotion official/official-endpoints.json maintenance-dossier --dat-decoder "$RUNNER_TEMP/geosite-delta"
+          GEOSITE_INPUT_DELTA="$RUNNER_TEMP/geosite-delta" "$RUNNER_TEMP/geosite-delta" maintenance-prs generate quarantine promotion official/official-endpoints.json maintenance-dossier --dat-decoder "$RUNNER_TEMP/geosite-delta"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         id: dossier_upload
         with:
@@ -2095,6 +2089,11 @@ jobs:
         with:
           name: ${{ needs.maintenance-dossier.outputs.dossier_artifact_name }}
           path: maintenance-dossier
+      - name: Setup Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
       - name: Publish a report-only draft if main has not advanced
         id: publish_draft
         env:
@@ -2108,7 +2107,8 @@ jobs:
             echo "### Maintenance: no actionable candidates; dossier retained, draft unchanged." >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
-          python3 tools/publish_maintenance_prs.py publish maintenance-dossier/maintenance.md
+          go build -mod=readonly -o "$RUNNER_TEMP/geosite-delta" ./tools/geosite-delta
+          "$RUNNER_TEMP/geosite-delta" maintenance-prs publish maintenance-dossier/maintenance.md
 
   pipeline-metrics:
     # Observational only; no authorization, no production write permissions.
