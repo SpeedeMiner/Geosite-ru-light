@@ -243,17 +243,19 @@ type discoverSanSummary struct {
 	TLSSucceeded      int
 	TLSErrors         int
 	TLSBudgetSkipped  int
-	SkippedSharedCert int
-	SkippedWWWMirror  int
-	RawSANs           int
-	InvalidOrSelfSANs int
-	Filtered18TLD     int
-	FilteredExcluded  int
-	FilteredCovered   int
-	UniquePreDNS      int
-	DNSResolved       int
-	DNSNoPublicIP     int
-	DNSErrors         int
+	SkippedSharedCert     int
+	SkippedWWWMirror      int
+	FilteredServicePrefix int
+	RawSANs               int
+	InvalidOrSelfSANs     int
+	Filtered18TLD         int
+	FilteredExcluded      int
+	FilteredCovered       int
+	UniquePreDNS          int
+	DNSResolved           int
+	DNSNoPublicIP         int
+	FilteredZeroRUIP      int
+	DNSErrors             int
 	DNSBudgetSkipped  int
 	BudgetExceeded    bool
 	FinalSelected     int
@@ -345,6 +347,26 @@ func discoverSanCommand(args []string) error {
 }
 
 // --- Core Runner ---
+
+var sanServicePrefixes = []string{
+	"cpanel.",
+	"webdisk.",
+	"webmail.",
+	"cpcalendars.",
+	"cpcontacts.",
+	"autoconfig.",
+	"autodiscover.",
+	"whm.",
+}
+
+func isSanServicePrefix(host string) bool {
+	for _, prefix := range sanServicePrefixes {
+		if strings.HasPrefix(host, prefix) {
+			return true
+		}
+	}
+	return false
+}
 
 func normalizeSANEntry(raw string) (host string, fromWildcard bool, ok bool) {
 	s := strings.TrimSpace(raw)
@@ -468,6 +490,10 @@ func runDiscoverSan(ctx context.Context, fetcher sanTLSFetcher, resolver sanDNSR
 					}
 					if host == "www."+seed {
 						summary.SkippedWWWMirror++
+						continue
+					}
+					if isSanServicePrefix(host) {
+						summary.FilteredServicePrefix++
 						continue
 					}
 					if compactDiscoveryTarget(host) {
@@ -608,6 +634,11 @@ doneTLSDispatch:
 
 				mu.Lock()
 				summary.DNSResolved++
+				if geoIP != nil && ruRatio == 0 {
+					summary.FilteredZeroRUIP++
+					mu.Unlock()
+					continue
+				}
 				verified = append(verified, sanVerifiedCandidate{
 					Domain:       item.Domain,
 					Parent:       item.Parent,
@@ -775,6 +806,7 @@ func writeDiscoverSanReport(path string, summary discoverSanSummary) error {
 		summary.TLSAttempted, summary.TLSSucceeded, summary.TLSErrors)
 	fmt.Fprintf(&b, "- Skipped shared/CDN certificates (`skipped_shared_cert`): **%d**\n", summary.SkippedSharedCert)
 	fmt.Fprintf(&b, "- Skipped trivial `www.<parent>` mirrors (`skipped_www_mirror`): **%d**\n", summary.SkippedWWWMirror)
+	fmt.Fprintf(&b, "- Filtered service prefixes (`cpanel.`, `webmail.`, etc.): **%d**\n", summary.FilteredServicePrefix)
 	fmt.Fprintf(&b, "- Raw SAN entries inspected: **%d**\n", summary.RawSANs)
 	fmt.Fprintf(&b, "- Invalid / IP / self SAN entries: **%d**\n", summary.InvalidOrSelfSANs)
 	fmt.Fprintf(&b, "- Filtered by 18 compact RU-family TLDs: **%d**\n", summary.Filtered18TLD)
@@ -783,6 +815,9 @@ func writeDiscoverSanReport(path string, summary discoverSanSummary) error {
 	fmt.Fprintf(&b, "- Unique SAN candidates queued for DNS: **%d**\n", summary.UniquePreDNS)
 	fmt.Fprintf(&b, "- Forward-DNS verified (public A/AAAA): **%d** (no public IP: **%d**, errors: **%d**)\n",
 		summary.DNSResolved, summary.DNSNoPublicIP, summary.DNSErrors)
+	if summary.HasGeoIP {
+		fmt.Fprintf(&b, "- Filtered by zero RU IP ratio (`ru_ip_ratio == 0`): **%d**\n", summary.FilteredZeroRUIP)
+	}
 	if summary.BudgetExceeded {
 		fmt.Fprintf(&b, "- Soft time budget reached (TLS skipped: **%d**, DNS skipped: **%d**)\n",
 			summary.TLSBudgetSkipped, summary.DNSBudgetSkipped)

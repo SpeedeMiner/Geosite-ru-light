@@ -578,12 +578,19 @@ func TestDiscoverCruxDenylistFeedAndUnavailableWarning(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// HTTP server serving one valid denylist feed and one unavailable (503) feed.
+	// HTTP server serving one valid Adblock denylist feed and one unavailable (503) feed.
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/nsfw-ok.txt":
 			w.WriteHeader(http.StatusOK)
-			_, _ = w.Write([]byte("# nsfw list\nadult-site.org\n"))
+			_, _ = w.Write([]byte(strings.Join([]string{
+				"! Title: HaGeZi NSFW Adblock",
+				"! Comment line",
+				"||example.com^",
+				"||adult-site.org^$third-party",
+				"||adblock-opts.net$important,document",
+				"@@||clean-ru-service.org^",
+			}, "\n") + "\n"))
 		case "/nsfw-down.txt":
 			w.WriteHeader(http.StatusServiceUnavailable)
 		default:
@@ -597,7 +604,9 @@ func TestDiscoverCruxDenylistFeedAndUnavailableWarning(t *testing.T) {
 		"rank,domain",
 		"100,rule34video.com",
 		"200,cdn.rule34gen.com",
+		"250,sub.example.com",
 		"300,adult-site.org",
+		"350,adblock-opts.net",
 		"400,clean-ru-service.org",
 	}, "\n") + "\n"
 	if err := os.WriteFile(csvPath, []byte(csvContent), 0600); err != nil {
@@ -608,7 +617,9 @@ func TestDiscoverCruxDenylistFeedAndUnavailableWarning(t *testing.T) {
 		records: map[string]cruxDNSResult{
 			"rule34video.com":      {IPs: []netip.Addr{netip.MustParseAddr("5.255.255.1")}},
 			"cdn.rule34gen.com":    {IPs: []netip.Addr{netip.MustParseAddr("5.255.255.2")}},
+			"sub.example.com":      {IPs: []netip.Addr{netip.MustParseAddr("5.255.255.5")}},
 			"adult-site.org":       {IPs: []netip.Addr{netip.MustParseAddr("5.255.255.3")}},
+			"adblock-opts.net":     {IPs: []netip.Addr{netip.MustParseAddr("5.255.255.6")}},
 			"clean-ru-service.org": {IPs: []netip.Addr{netip.MustParseAddr("5.255.255.4")}},
 		},
 	}
@@ -635,11 +646,11 @@ func TestDiscoverCruxDenylistFeedAndUnavailableWarning(t *testing.T) {
 		t.Fatalf("expected runDiscoverCrux to succeed despite unavailable denylist feed, got: %v", err)
 	}
 
-	if summary.DenylistDomains != 3 {
-		t.Fatalf("DenylistDomains = %d, want 3", summary.DenylistDomains)
+	if summary.DenylistDomains != 5 {
+		t.Fatalf("DenylistDomains = %d, want 5", summary.DenylistDomains)
 	}
-	if summary.FilteredDenylist != 3 {
-		t.Fatalf("FilteredDenylist = %d, want 3", summary.FilteredDenylist)
+	if summary.FilteredDenylist != 5 {
+		t.Fatalf("FilteredDenylist = %d, want 5", summary.FilteredDenylist)
 	}
 	if summary.UniquePreDNS != 1 || summary.FinalSelected != 1 {
 		t.Fatalf("UniquePreDNS=%d FinalSelected=%d, want 1/1", summary.UniquePreDNS, summary.FinalSelected)
@@ -665,9 +676,33 @@ func TestDiscoverCruxDenylistFeedAndUnavailableWarning(t *testing.T) {
 		t.Fatal(err)
 	}
 	rep := string(repBytes)
-	for _, want := range []string{"## Warnings", "nsfw-down.txt", "Filtered by denylist feeds: **3**"} {
+	for _, want := range []string{"## Warnings", "nsfw-down.txt", "Filtered by denylist feeds: **5**"} {
 		if !strings.Contains(rep, want) {
 			t.Errorf("report missing %q:\n%s", want, rep)
+		}
+	}
+}
+
+func TestDiscoverCruxParseDenylistAdblockSyntax(t *testing.T) {
+	cases := []struct {
+		raw    string
+		want   string
+		wantOK bool
+	}{
+		{"||example.com^", "example.com", true},
+		{"||sub.example.org^$third-party", "sub.example.org", true},
+		{"||tracker.net$important,domain=foo.com", "tracker.net", true},
+		{"  ||UPPER.COM^  ", "upper.com", true},
+		{"! Adblock comment", "", false},
+		{"   ! indented comment", "", false},
+		{"@@||allowed.com^", "", false},
+		{"# hash comment", "", false},
+		{"plain-domain.org", "plain-domain.org", true},
+	}
+	for _, tc := range cases {
+		got, ok := parseDenylistFeedHost(tc.raw)
+		if ok != tc.wantOK || got != tc.want {
+			t.Errorf("parseDenylistFeedHost(%q) = (%q, %v), want (%q, %v)", tc.raw, got, ok, tc.want, tc.wantOK)
 		}
 	}
 }

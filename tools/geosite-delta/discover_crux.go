@@ -773,6 +773,21 @@ func (s domainSuffixSet) Contains(host string) bool {
 	}
 }
 
+func parseDenylistFeedHost(raw string) (string, bool) {
+	s := strings.TrimSpace(strings.TrimPrefix(raw, "\uFEFF"))
+	if s == "" || strings.HasPrefix(s, "!") {
+		return "", false
+	}
+	if strings.HasPrefix(s, "||") {
+		s = strings.TrimPrefix(s, "||")
+	}
+	if idx := strings.IndexByte(s, '$'); idx >= 0 {
+		s = s[:idx]
+	}
+	s = strings.TrimSuffix(strings.TrimSpace(s), "^")
+	return normalizeFeedHost(s)
+}
+
 func loadCruxDenylistFeeds(ctx context.Context, client *http.Client, targets []string) (domainSuffixSet, []string) {
 	if len(targets) == 0 {
 		return nil, nil
@@ -788,7 +803,7 @@ func loadCruxDenylistFeeds(ctx context.Context, client *http.Client, targets []s
 		sc := bufio.NewScanner(rc)
 		sc.Buffer(make([]byte, 65536), 4<<20)
 		for sc.Scan() {
-			if host, ok := normalizeFeedHost(sc.Text()); ok {
+			if host, ok := parseDenylistFeedHost(sc.Text()); ok {
 				deny[host] = struct{}{}
 			}
 		}

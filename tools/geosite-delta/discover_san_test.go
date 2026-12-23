@@ -209,8 +209,11 @@ func TestDiscoverSanLocalTLSServerAndImportCompatibility(t *testing.T) {
 	if summary.DNSNoPublicIP != 1 {
 		t.Fatalf("DNSNoPublicIP = %d, want 1 (bogon-only.net)", summary.DNSNoPublicIP)
 	}
-	if summary.FinalSelected != 3 {
-		t.Fatalf("FinalSelected = %d, want 3", summary.FinalSelected)
+	if summary.FilteredZeroRUIP != 1 {
+		t.Fatalf("FilteredZeroRUIP = %d, want 1 (nonru-peer.com)", summary.FilteredZeroRUIP)
+	}
+	if summary.FinalSelected != 2 {
+		t.Fatalf("FinalSelected = %d, want 2", summary.FinalSelected)
 	}
 
 	// Read and verify JSONL records strictly match importedCandidate schema.
@@ -219,8 +222,8 @@ func TestDiscoverSanLocalTLSServerAndImportCompatibility(t *testing.T) {
 		t.Fatal(err)
 	}
 	lines := strings.Split(strings.TrimSpace(string(rawJSONL)), "\n")
-	if len(lines) != 3 {
-		t.Fatalf("JSONL lines = %d, want 3:\n%s", len(lines), string(rawJSONL))
+	if len(lines) != 2 {
+		t.Fatalf("JSONL lines = %d, want 2:\n%s", len(lines), string(rawJSONL))
 	}
 
 	var recs []importedCandidate
@@ -235,7 +238,8 @@ func TestDiscoverSanLocalTLSServerAndImportCompatibility(t *testing.T) {
 		recs = append(recs, rec)
 	}
 
-	// Expected ranking by RUIPRatio DESC: partner-ru.org (1.00), sibling-wild.net (0.50), nonru-peer.com (0.00).
+	// Expected ranking by RUIPRatio DESC: partner-ru.org (1.00), sibling-wild.net (0.50).
+	// nonru-peer.com (0.00) is filtered out because geoIP is provided.
 	if recs[0].Domain != "partner-ru.org" ||
 		!strings.Contains(recs[0].Evidence, "parent=seed-good.com") ||
 		!strings.Contains(recs[0].Evidence, "cert_san_count=7") ||
@@ -249,13 +253,6 @@ func TestDiscoverSanLocalTLSServerAndImportCompatibility(t *testing.T) {
 		!strings.Contains(recs[1].Evidence, "from_wildcard=true") {
 		t.Errorf("unexpected second record: %+v", recs[1])
 	}
-	if recs[2].Domain != "nonru-peer.com" ||
-		!strings.Contains(recs[2].Evidence, "parent=seed-foreign.com") ||
-		!strings.Contains(recs[2].Evidence, "cert_san_count=2") ||
-		!strings.Contains(recs[2].Evidence, "ru_ip_ratio=0.00") ||
-		!strings.Contains(recs[2].Evidence, "from_wildcard=false") {
-		t.Errorf("unexpected third record: %+v", recs[2])
-	}
 
 	// Verify markdown report mentions skipped_shared_cert and candidates.
 	rawReport, err := os.ReadFile(reportMD)
@@ -263,10 +260,13 @@ func TestDiscoverSanLocalTLSServerAndImportCompatibility(t *testing.T) {
 		t.Fatal(err)
 	}
 	reportStr := string(rawReport)
-	for _, want := range []string{"skipped_shared_cert", "partner-ru.org", "sibling-wild.net", "nonru-peer.com"} {
+	for _, want := range []string{"skipped_shared_cert", "partner-ru.org", "sibling-wild.net"} {
 		if !strings.Contains(reportStr, want) {
 			t.Errorf("report missing %q", want)
 		}
+	}
+	if strings.Contains(reportStr, "nonru-peer.com") {
+		t.Errorf("report should not include filtered zero-RU-IP domain nonru-peer.com")
 	}
 
 	// End-to-end compatibility with `import-candidates`.
@@ -288,8 +288,8 @@ func TestDiscoverSanLocalTLSServerAndImportCompatibility(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(rows) != 3 {
-		t.Fatalf("imported queue rows = %d, want 3", len(rows))
+	if len(rows) != 2 {
+		t.Fatalf("imported queue rows = %d, want 2", len(rows))
 	}
 }
 
@@ -426,7 +426,7 @@ func TestDiscoverSanSkipsWWWMirrorAndPrioritizesCrossDomain(t *testing.T) {
 	// - www.alpha.com (trivial www mirror -> skipped, counted in skipped_www_mirror)
 	// - api.alpha.com (non-www subdomain, RU IP 1.00)
 	// - lk.alpha.com (non-www subdomain, RU IP 1.00)
-	// - cross-low.org (cross-domain, RU IP 0.00 -> still ranked above subdomains!)
+	// - cross-low.org (cross-domain, RU IP 0.50 -> still ranked above subdomains with 1.00!)
 	// - cross-high.org (cross-domain, RU IP 1.00 -> ranked first)
 	alphaCert := makeSelfSignedCert(t, []string{
 		"alpha.com",
@@ -480,7 +480,7 @@ func TestDiscoverSanSkipsWWWMirrorAndPrioritizesCrossDomain(t *testing.T) {
 			"lk.alpha.com":    {netip.MustParseAddr("5.255.255.4")}, // subdomain, RU 1.00
 			"cross-high.org":  {netip.MustParseAddr("5.255.255.5")}, // cross-domain, RU 1.00, san_count=6
 			"cross-tight.org": {netip.MustParseAddr("5.255.255.6")}, // cross-domain, RU 1.00, san_count=3
-			"cross-low.org":   {netip.MustParseAddr("8.8.8.8")},     // cross-domain, RU 0.00, san_count=6
+			"cross-low.org":   {netip.MustParseAddr("5.255.255.7"), netip.MustParseAddr("8.8.8.8")}, // cross-domain, RU 0.50, san_count=6
 		},
 	}
 
@@ -526,7 +526,7 @@ func TestDiscoverSanSkipsWWWMirrorAndPrioritizesCrossDomain(t *testing.T) {
 	wantDomains := []string{
 		"cross-tight.org", // cross-domain, ratio=1.00, san_count=3
 		"cross-high.org",  // cross-domain, ratio=1.00, san_count=6
-		"cross-low.org",   // cross-domain, ratio=0.00, san_count=6
+		"cross-low.org",   // cross-domain, ratio=0.50, san_count=6
 		"api.alpha.com",   // non-www subdomain, ratio=1.00, san_count=6, domain ASC
 	}
 	if !reflect.DeepEqual(gotDomains, wantDomains) {
@@ -539,5 +539,123 @@ func TestDiscoverSanSkipsWWWMirrorAndPrioritizesCrossDomain(t *testing.T) {
 	}
 	if !strings.Contains(string(reportBytes), "skipped_www_mirror") || !strings.Contains(string(reportBytes), "**2**") {
 		t.Errorf("report missing skipped_www_mirror count:\n%s", string(reportBytes))
+	}
+}
+
+func TestDiscoverSanFiltersZeroRUIPAndServicePrefixes(t *testing.T) {
+	dir := t.TempDir()
+	p := func(name string) string { return filepath.Join(dir, name) }
+
+	geoipPath := p("geoip_RU.dat")
+	makeTestGeoIPDAT(t, geoipPath)
+	geoIP, err := loadGeoIPDAT(geoipPath, "RU")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	cert := makeSelfSignedCert(t, []string{
+		"hosting-seed.com",
+		"cpanel.hosting-seed.com",
+		"webdisk.hosting-seed.com",
+		"webmail.hosting-seed.com",
+		"cpcalendars.hosting-seed.com",
+		"cpcontacts.hosting-seed.com",
+		"autoconfig.hosting-seed.com",
+		"autodiscover.hosting-seed.com",
+		"whm.hosting-seed.com",
+		"mycpanel.hosting-seed.com", // not a first-level cpanel. prefix -> allowed
+		"foreign-shared.org",        // ru_ip_ratio == 0 -> dropped when geoIP is set
+		"ru-partial.org",            // ru_ip_ratio == 0.50 -> kept
+		"ru-full.org",               // ru_ip_ratio == 1.00 -> kept
+	})
+
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+	srv.TLS = &tls.Config{
+		GetCertificate: func(hello *tls.ClientHelloInfo) (*tls.Certificate, error) {
+			if hello.ServerName == "hosting-seed.com" {
+				return &cert, nil
+			}
+			return nil, fmt.Errorf("unexpected SNI %q", hello.ServerName)
+		},
+	}
+	srv.StartTLS()
+	defer srv.Close()
+
+	seedsPath := p("seeds.txt")
+	if err := os.WriteFile(seedsPath, []byte("hosting-seed.com\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	fetcher := &netSanTLSFetcher{
+		dialTimeout:  2 * time.Second,
+		dialHostPort: func(_ string) string { return srv.Listener.Addr().String() },
+	}
+	dns := &mockSanDNS{
+		records: map[string][]netip.Addr{
+			"cpanel.hosting-seed.com":       {netip.MustParseAddr("5.255.255.1")},
+			"webdisk.hosting-seed.com":      {netip.MustParseAddr("5.255.255.1")},
+			"webmail.hosting-seed.com":      {netip.MustParseAddr("5.255.255.1")},
+			"cpcalendars.hosting-seed.com":  {netip.MustParseAddr("5.255.255.1")},
+			"cpcontacts.hosting-seed.com":   {netip.MustParseAddr("5.255.255.1")},
+			"autoconfig.hosting-seed.com":   {netip.MustParseAddr("5.255.255.1")},
+			"autodiscover.hosting-seed.com": {netip.MustParseAddr("5.255.255.1")},
+			"whm.hosting-seed.com":          {netip.MustParseAddr("5.255.255.1")},
+			"mycpanel.hosting-seed.com":     {netip.MustParseAddr("5.255.255.2")},
+			"foreign-shared.org":            {netip.MustParseAddr("8.8.8.8")},
+			"ru-partial.org":                {netip.MustParseAddr("5.255.255.3"), netip.MustParseAddr("8.8.4.4")},
+			"ru-full.org":                   {netip.MustParseAddr("77.88.55.1")},
+		},
+	}
+
+	outJSONL := p("san_filters.jsonl")
+	reportMD := p("san_filters.md")
+	summary, err := runDiscoverSan(context.Background(), fetcher, dns, geoIP, discoverSanOptions{
+		SeedsPath:     seedsPath,
+		GeoIPPath:     geoipPath,
+		MaxSANPerCert: 50,
+		MaxSeeds:      10,
+		SeedOffset:    0,
+		Concurrency:   2,
+		Timeout:       2 * time.Second,
+		BudgetSeconds: 10,
+		TopN:          50,
+		OutJSONL:      outJSONL,
+		ReportMD:      reportMD,
+	})
+	if err != nil {
+		t.Fatalf("runDiscoverSan failed: %v", err)
+	}
+
+	if summary.FilteredServicePrefix != 8 {
+		t.Fatalf("FilteredServicePrefix = %d, want 8", summary.FilteredServicePrefix)
+	}
+	if summary.UniquePreDNS != 4 {
+		t.Fatalf("UniquePreDNS = %d, want 4", summary.UniquePreDNS)
+	}
+	if summary.FilteredZeroRUIP != 1 {
+		t.Fatalf("FilteredZeroRUIP = %d, want 1", summary.FilteredZeroRUIP)
+	}
+	if summary.FinalSelected != 3 {
+		t.Fatalf("FinalSelected = %d, want 3", summary.FinalSelected)
+	}
+
+	rawJSONL, err := os.ReadFile(outJSONL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimSpace(string(rawJSONL)), "\n")
+	var gotDomains []string
+	for _, line := range lines {
+		var rec importedCandidate
+		if err := json.Unmarshal([]byte(line), &rec); err != nil {
+			t.Fatal(err)
+		}
+		gotDomains = append(gotDomains, rec.Domain)
+	}
+	wantDomains := []string{"ru-full.org", "ru-partial.org", "mycpanel.hosting-seed.com"}
+	if !reflect.DeepEqual(gotDomains, wantDomains) {
+		t.Fatalf("selected domains = %v, want %v", gotDomains, wantDomains)
 	}
 }
