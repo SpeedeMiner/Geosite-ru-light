@@ -110,7 +110,7 @@ def promotion_eligibility(row, *, seeds=None, traffic=None):
 
 def reclassify_legacy_batch(items, *, seeds=None, traffic=None):
     # Only trusted updates invoke this migration. Skip rows with no work.
-    from discovery_cursor_artifact import native
+    from locked_geosite_inputs import native
     candidates=[]
     for host,row in items:
         status=row["quarantine_status"]
@@ -204,7 +204,7 @@ def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,cloc
                                               seeds=seeds,traffic=traffic))
     # Admit the report and compute credit in one native pass. Registry-backed
     # recovery and terminal archive transitions still require their own proofs.
-    from discovery_cursor_artifact import native
+    from locked_geosite_inputs import native
     def credit_projection(row):
         if not row:
             return None
@@ -325,7 +325,7 @@ def update(state,report,registration,workers=4,*,budget=REGISTRATION_BUDGET,cloc
     def apply_registration(results, *, scope=False):
         if not results:
             return
-        from discovery_cursor_artifact import native
+        from locked_geosite_inputs import native
         request=dict(day=week.isoformat(),run=run,daily=daily,scope=scope,
                      rows={h:out["domains"][h] for h in results},results=results,
                      retry=registry_schedule["retry"] if daily else {})

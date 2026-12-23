@@ -76,7 +76,7 @@ def update_parking(row,previous,cycle,*,eligible,continuous,verify):
 
 def parking_patches(requests):
     """Apply verified shadow receipts in bounded native batches."""
-    from discovery_cursor_artifact import native
+    from locked_geosite_inputs import native
     result=[]
     for start in range(0,len(requests),128):
         batch=requests[start:start+128]
@@ -114,7 +114,7 @@ def validate_parking(row,verify):
 
 def parking_scope_hosts(domains, missing_hosts, pending_hosts, day, run):
     """Select at most ten fresh exact-host scope checks using the Go planner."""
-    from discovery_cursor_artifact import native
+    from locked_geosite_inputs import native
     projected={}
     for host,row in domains.items():
         projected[host]={

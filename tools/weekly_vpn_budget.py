@@ -20,7 +20,7 @@ ASN_HINTS_PATH=Path(".vpn-pilot/geoip-release/geoip_RU_BY_KZ_asn_bgp_prefixes.tx
 
 def discover_combined(catalogs, *, recoverable=(OSError, ValueError)):
     """Merge validated candidates, keeping catalog failures independent."""
-    from discovery_cursor_artifact import native
+    from locked_geosite_inputs import native
     servers = []
     metadata = {}
     for name, discover in catalogs:
@@ -47,7 +47,7 @@ def catalog_group(server):
 
 
 def sanitize_openvpn(raw):
-    from discovery_cursor_artifact import native
+    from locked_geosite_inputs import native
     return json.loads(native("vpn-tunnel", "diagnostics", raw=raw[-65536:]))
 
 
@@ -61,7 +61,7 @@ def sanitize_openvpn_file(path):
 def select_pool(servers, max_servers, *, max_attempts, cycle_date=None, batch_index=0, hints_path=None):
     # Pass only scheduling metadata. VPN profiles and credentials stay in
     # the pinned transport process. Hints never establish an exit identity.
-    from discovery_cursor_artifact import native
+    from locked_geosite_inputs import native
     request=dict(servers=[dict(server_ip=s["server_ip"],hostname=s["hostname"],
                                score=s["score"],source=s.get("source","VPN_GATE")) for s in servers],
                  max_servers=max_servers,max_attempts=max_attempts,day=cycle_date,batch=batch_index,
@@ -95,7 +95,7 @@ class AttemptBudget:
         self.state={"stop":"candidate_pool_exhausted"}
 
     def step(self, operation, servers, **fields):
-        from discovery_cursor_artifact import native
+        from locked_geosite_inputs import native
         projected=[dict(ip=s["server_ip"],hint=s.get("_origin_asn_hint") or 0,
                         catalog=catalog_group(s),score=s["score"]) for s in servers]
         request=dict(operation=operation,state=self.state,servers=projected,limit=self.limit,

@@ -61,7 +61,7 @@ class ParkingLifecycleTest(unittest.TestCase):
             self.assertEqual(set(request["domains"]["a.example.net"]),
                              {"quarantine_status","rule_type","cycle_key","last_run_id","has_scope"})
             return b'["a.example.net"]'
-        with patch("discovery_cursor_artifact.native",side_effect=native):
+        with patch("locked_geosite_inputs.native",side_effect=native):
             self.assertEqual(parking_scope_hosts(domains,{"z.example.net"},{"stale.example.net"},
                                                  "2026-12-19","123"),["a.example.net"])
 

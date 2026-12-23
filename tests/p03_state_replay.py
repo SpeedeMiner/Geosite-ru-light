@@ -5,7 +5,7 @@ from pathlib import Path
 from datetime import date
 from apply_auto_promotion import plan,reconcile_receipts
 from augment_weekly_vpn_plan import excluded_names,read_reviews,traffic_candidates
-from discover_corporate_domains import load_seeds
+from locked_geosite_inputs import load_seeds
 from domain_verification_state import update,validate
 from domain_verification_codec import read_state
 from persist_domain_verification import git,STATE

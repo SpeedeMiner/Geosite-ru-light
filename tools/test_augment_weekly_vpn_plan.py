@@ -49,7 +49,7 @@ class MissingCoreInventoryTest(unittest.TestCase):
                  patch.object(plan, "weekly_report", return_value=False), \
                  patch.object(plan, "traffic_candidates", return_value={}), \
                  patch.object(plan, "augment", side_effect=capture_augment), \
-                 patch("discovery_cursor_artifact.native", wraps=__import__("discovery_cursor_artifact").native) as native, \
+                 patch("locked_geosite_inputs.native", wraps=__import__("discovery_cursor_artifact").native) as native, \
                  contextlib.redirect_stdout(output):
                 # Avoid writing a plan artifact while exercising the real native intake.
                 original = native._mock_wraps
@@ -329,7 +329,7 @@ class PlannedAtAdmissionTest(unittest.TestCase):
     def test_planned_at_enforces_20h_and_absent_timestamp_is_compatible(self):
         import json
         from unittest.mock import patch
-        from discovery_cursor_artifact import native as real_native
+        from locked_geosite_inputs import native as real_native
 
         host = "recent.vendor.net"
         state = {"domains": {host: {
@@ -341,7 +341,7 @@ class PlannedAtAdmissionTest(unittest.TestCase):
         }}}
 
         def run(manifest):
-            with patch("discovery_cursor_artifact.native", wraps=real_native) as native_spy:
+            with patch("locked_geosite_inputs.native", wraps=real_native) as native_spy:
                 result = augment(manifest, {"RU": {}}, {}, set(), state, {}, fresh=True)
             calls = [call for call in native_spy.call_args_list
                      if call.args[:2] == ("vpn-effective-plan", "admit")]

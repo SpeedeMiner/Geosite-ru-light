@@ -20,13 +20,13 @@ def make_receipt(provenance, identity, asn, address, sources, pre, post):
 
 
 def write_receipt(directory, receipt):
-    from discovery_cursor_artifact import native
+    from locked_geosite_inputs import native
     raw = json.dumps(receipt, ensure_ascii=False, allow_nan=False).encode("utf-8")
     return json.loads(native("vpn-evidence", "receipt-write", directory, raw=raw))
 
 
 def read_receipt(path):
-    from discovery_cursor_artifact import native
+    from locked_geosite_inputs import native
     from parking_fingerprints import REGISTRY_PATH
     result = json.loads(native("vpn-evidence", "receipt-read", path, REGISTRY_PATH))
     return result["digest"], result["receipt"]

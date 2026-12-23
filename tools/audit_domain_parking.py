@@ -59,7 +59,7 @@ def alias_candidate(name):
 
 
 def audit_native(mode, **fields):
-    from discovery_cursor_artifact import native
+    from locked_geosite_inputs import native
     from parking_fingerprints import REGISTRY_PATH
     # Network requests must never pass through the matcher result cache.
     return json.loads(native("vpn-evidence", "parking-audit", REGISTRY_PATH, mode,

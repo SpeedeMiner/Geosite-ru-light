@@ -29,7 +29,7 @@ def prepare(evidence, *, registration=None, reviewed_state=None):
 
 
 def native(mode, payload, *, binary=None):
-    from discovery_cursor_artifact import native as execute
+    from locked_geosite_inputs import native as execute
     return json.loads(execute("vpn-evidence", mode, REGISTRY_PATH, raw=payload, go_binary=binary))
 
 

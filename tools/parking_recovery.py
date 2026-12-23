@@ -111,7 +111,7 @@ def apply_recovery(state,h,entry,patch):
 
 def record(state,registry,report,r,*,seeds,traffic):
     import json
-    from discovery_cursor_artifact import native
+    from locked_geosite_inputs import native
     h=r["host"]
     request=recovery_request(state,registry,report,r,seeds=seeds,traffic=traffic)
     patch=json.loads(native("vpn-effective-plan","state-recovery-record",

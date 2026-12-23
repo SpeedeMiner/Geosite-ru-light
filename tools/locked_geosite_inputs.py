@@ -314,3 +314,339 @@ def wilson(success, total, z=1.959963984540054):
     center = (p + z * z / (2 * total)) / a
     half = z * math.sqrt(p * (1 - p) / total + z * z / (4 * total * total)) / a
     return [max(0.0, center - half), min(1.0, center + half)]
+
+
+# Wave 3 compatibility helpers for remaining Wave 4-6 Python modules.
+GO_EXCLUSION_ARRAYS = (
+    ("internal/ruunregistered/domains.go", "domains"),
+    ("internal/ruretired/icq.go", "icqNames"),
+    ("internal/ruretired/parked.go", "parkedNames"),
+    ("internal/ruretired/parked.go", "unicodeAliases"),
+)
+MANDATORY_BANS = {"habr.com", "4pda.to", "stream.kick.com"}
+BANNED = ("habr.com", "4pda.to", "stream.kick.com")
+WEAK_SEED_SIGNALS = {
+    "DNS_CNAME", "DNS_HTTPS", "DNS_SVCB", "HTTPS_REDIRECT",
+    "HTML_CANONICAL", "ASSETLINKS", "MANIFEST",
+}
+
+
+def unique(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("duplicate cursor key")
+        result[key] = value
+    return result
+
+
+def native(command, *args, raw=None, go_binary=None):
+    binary = go_binary if go_binary is not None else locked_cli()[1]
+    result = subprocess.run([binary, command, *map(str, args)], input=raw, capture_output=True)
+    if result.returncode:
+        raise ValueError(result.stderr.decode().strip())
+    return result.stdout
+
+
+def atomic_text(path, text):
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=path.name + ".")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as stream:
+            stream.write(text)
+        os.replace(tmp, path)
+    finally:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
+
+
+@lru_cache(maxsize=8)
+def reviewed_exclusions(root=None):
+    root = Path(__file__).resolve().parents[1] if root is None else Path(root)
+    result = set(MANDATORY_BANS)
+    for filename, name in GO_EXCLUSION_ARRAYS:
+        source = (root / filename).read_text(encoding="utf-8")
+        blocks = re.findall(r"(?m)^var\s+" + re.escape(name) + r"\s*=\s*\[\.\.\.\]string\s*\{([^}]+)\}", source)
+        if len(blocks) != 1:
+            raise ValueError("missing or ambiguous Go exclusion array: " + name)
+        rows = []
+        for raw in blocks[0].splitlines():
+            line = raw.split("//", 1)[0].strip()
+            if not line:
+                continue
+            m = re.fullmatch(r'"([^"\\]+)",', line)
+            if not m:
+                raise ValueError("invalid Go exclusion entry: " + line)
+            rows.append(m[1])
+        if not rows or len(rows) != len(set(rows)):
+            raise ValueError("empty or duplicate Go exclusion array: " + name)
+        result.update(rows)
+    return frozenset(result)
+
+
+@lru_cache(maxsize=8)
+def canonical_exclusions(root=None):
+    root = Path(__file__).resolve().parents[1] if root is None else Path(root)
+    names = set(reviewed_exclusions(root))
+    registry = root / "data/retired-domains.json"
+    if registry.is_file():
+        from retired_domains import read
+        names.update(host for host, row in read(registry)["domains"].items()
+                     if row["status"] == "retired")
+    return frozenset(names | {x.encode("idna").decode("ascii") for x in names})
+
+
+def excluded_target(host, names=None):
+    names = canonical_exclusions() if names is None else names
+    labels = host.lower().rstrip(".").split(".")
+    return any(".".join(labels[i:]) in names for i in range(len(labels)))
+
+
+def load_seeds(path):
+    import ipaddress
+    domain_re = re.compile(r"(?=.{1,253}$)[a-z0-9-]+(?:\.[a-z0-9-]+)+$")
+    nonpublic = {"local", "localhost", "internal", "invalid", "test", "example", "onion", "arpa"}
+    result = []
+    seen = set()
+    for n, raw in enumerate(Path(path).read_text(encoding="utf-8").splitlines(), 1):
+        if not raw.strip() or raw.lstrip().startswith("#"):
+            continue
+        parts = raw.split("\t")
+        if len(parts) != 2 or not parts[0].strip():
+            raise ValueError(f"invalid seed row {n}")
+        name = parts[1].strip().strip(".").lower()
+        try:
+            name = name.encode("idna").decode("ascii")
+            ipaddress.ip_address(name)
+            raise ValueError(f"duplicate/invalid seed host at line {n}")
+        except ValueError as exc:
+            if "duplicate/invalid" in str(exc):
+                raise
+        except UnicodeError:
+            raise ValueError(f"duplicate/invalid seed host at line {n}")
+        if (not domain_re.fullmatch(name) or name.rsplit(".", 1)[-1].isdigit()
+                or name.rsplit(".", 1)[-1] in nonpublic
+                or any(name == x or name.endswith("." + x) for x in BANNED)
+                or name in seen):
+            raise ValueError(f"duplicate/invalid seed host at line {n}")
+        seen.add(name)
+        result.append((parts[0].strip(), name))
+    if not result or len(result) > 42:
+        raise ValueError("expected 1-42 curated seed hosts")
+    return result
+
+
+def core_inventory(folder, *, go_binary=None):
+    import ipaddress
+    if not folder or not (Path(folder) / "geosite_RU_geoip_upstream.json").is_file():
+        return None
+    data = json.loads(native("corporate-core", "receipt", folder, go_binary=go_binary))
+    return (data["proof"], {int(asn): tuple(value) for asn, value in data["policy"].items()},
+            [(ipaddress.ip_network(row["network"]), set(row["origins"])) for row in data["prefixes"]])
+
+
+def core_snapshot(folder, *, go_binary=None):
+    inv = core_inventory(folder, go_binary=go_binary)
+    return inv[0] if inv is not None else None
+
+
+def core_matches_many(queries, prefixes, policy):
+    if not queries:
+        return {}
+    request = dict(policy=policy, prefixes=[dict(network=str(net), origins=sorted(asns))
+                                            for net, asns in prefixes], queries=queries)
+    result = json.loads(native("corporate-core", "match", raw=json.dumps(request).encode()))
+    return {name: (row["asns"], row["groups"]) for name, row in result.items()}
+
+
+def weak_diagnostic(meta):
+    signals = set(meta.get("signals", []))
+    kind = meta.get("diagnostic_kind")
+    return (kind == "seed_dependency" and bool(meta.get("seeds")) and bool(signals & WEAK_SEED_SIGNALS)
+            or kind == "external_inventory" and "EXTERNAL_INVENTORY" in signals
+            and meta.get("dns_checked") == "yes")
+
+
+def corporate_candidates(path, *, core_snapshot=None, policy=None, observed_at=None, go_binary=None):
+    from datetime import datetime, timezone
+    root = Path(__file__).resolve().parents[1]
+    request = dict(path=str(path), seeds=str(Path("data/corporate_discovery_seeds.tsv")),
+                   denylist=str(root / "data/shared-infra-denylist.txt"), core=bool(core_snapshot),
+                   policy=policy or {}, stamp=observed_at or datetime.now(timezone.utc).isoformat())
+    return json.loads(native("corporate-intake", raw=json.dumps(request).encode(), go_binary=go_binary))
+
+
+def official_candidates(path, *, base, run, attempt, event, rolling_sha, categories,
+                        reviews, banned, weekly_holds=(), observed_at=None, go_binary=None):
+    from datetime import datetime, timezone
+    request = dict(path=str(path), registry="data/official-endpoint-sources.json",
+                   source_sha=base, source_run=run, source_attempt=attempt,
+                   event=event, rolling_sha256=rolling_sha, categories=categories,
+                   reviews=reviews, banned=sorted(banned), weekly_holds=sorted(weekly_holds),
+                   stamp=observed_at or datetime.now(timezone.utc).isoformat())
+    return json.loads(native("official-intake", "intake", raw=json.dumps(request).encode(), go_binary=go_binary))
+
+
+def merge_provenance(old, new):
+    merged = dict(old)
+    merged.update(new)
+    for key in ("reasons", "signals", "seeds", "matched_core_asns"):
+        if key in old or key in new:
+            merged[key] = sorted(set(old.get(key, [])) | set(new.get(key, [])))
+    for key, choose in (("first_seen_at", min), ("last_seen_at", max)):
+        values = [v for v in (old.get(key), new.get(key)) if v]
+        if values:
+            merged[key] = choose(values)
+    if old.get("first_seen_at") and (not new.get("first_seen_at") or old["first_seen_at"] <= new["first_seen_at"]):
+        for key in ("first_source", "first_seen_quality"):
+            if key in old:
+                merged[key] = old[key]
+            else:
+                merged.pop(key, None)
+    evidence = list(dict.fromkeys(v for v in (old.get("evidence"), new.get("evidence")) if v))
+    if evidence:
+        merged["evidence"] = "; ".join(evidence)[:2048]
+    return merged
+
+
+def validate_official_input(official, base, run, attempt, event, rolling_sha, *, go_binary=None):
+    request = dict(registry="data/official-endpoint-sources.json", report=official,
+                   source_sha=base, source_run=run, source_attempt=attempt,
+                   event=event, rolling_sha256=rolling_sha)
+    native("official-intake", "validate", raw=json.dumps(request).encode(), go_binary=go_binary)
+
+
+def level0_many(hosts, categories, reviews, banned, weekly_holds=(), *, go_binary=None):
+    hosts = list(hosts)
+    if not hosts:
+        return {}
+    request = dict(hosts=hosts, categories=categories, reviews=reviews,
+                   banned=sorted(banned), weekly_holds=sorted(weekly_holds))
+    result = json.loads(native("official-intake", "level0", raw=json.dumps(request).encode(), go_binary=go_binary))
+    return {host: reason or None for host, reason in result.items()}
+
+
+def maintenance_exclusions():
+    from augment_weekly_vpn_plan import excluded_names
+    from retired_domains import read, PATH
+    names = excluded_names()
+    if PATH.is_file():
+        names = names | {h for h, row in read()["domains"].items() if row["status"] == "retired"}
+    return names | {h.encode("idna").decode("ascii") for h in names}
+
+
+def shadow_candidates(state, cycle_key, promotions=()):
+    from domain_verification_state import verified_cycle
+    from weekly_vpn_plan import compacted, valid_host
+    selected = {operation["host"] for operation in promotions}
+    candidates = []
+    for host, row in sorted(state.get("domains", {}).items()):
+        if not valid_host(host) or compacted(host) or excluded_target(host):
+            continue
+        receipts = row.get("success_receipts") or []
+        if not receipts:
+            continue
+        cycle = receipts[-1]
+        if (cycle.get("cycle_key") != cycle_key or row.get("cycle_key") != cycle_key
+                or str(row.get("last_run_id")) != str(cycle.get("run_id"))
+                or not verified_cycle(cycle, {"ALIVE_RU", "INFRA_EXPECTED"}, True)
+                or set(map(str, row.get("last_asns", []))) != set(cycle["asns"])):
+            continue
+        if not all(proof.get("first_tls_trust_store") == "russian_trusted_ca"
+                   for proof in cycle["asns"].values()):
+            continue
+        candidates.append({"host": host, "reason": "russian_trusted_ca_verified",
+                           "cycle_key": cycle_key, "verdict": cycle["verdict"],
+                           "run_id": str(cycle["run_id"]),
+                           "source_sha": cycle["source_sha"],
+                           "asns": sorted(cycle["asns"]),
+                           "production_selected": host in selected,
+                           "production_authorization": False})
+    return candidates
+
+
+def recover(state, tip, cycle, *, go_binary=None):
+    import hashlib, io, stat, time, zipfile
+    from datetime import date, datetime, timezone
+    from domain_verification_state import validate
+    from weekly_vpn_scheduler import history_request, history_batch
+    from persist_domain_verification import research_backlog
+    from weekly_vpn_evidence_contract import validate_identity
+    from weekly_vpn_daily_budget import plan_row
+    repo = os.environ["GITHUB_REPOSITORY"]
+    current = os.environ["GITHUB_RUN_ID"]
+    base = os.environ["GITHUB_SHA"]
+    deadline = time.monotonic() + 20
+    def trusted_run(run):
+        return (run.get("path") == ".github/workflows/blank.yml"
+                and run.get("head_branch") == "main"
+                and run.get("repository", {}).get("full_name") == repo
+                and run.get("head_repository", {}).get("full_name") == repo
+                and run.get("event") in {"schedule", "workflow_dispatch"}
+                and run.get("status") == "completed"
+                and type(run.get("id")) is int and run["id"] > 0
+                and type(run.get("run_attempt")) is int and run["run_attempt"] > 0
+                and re.fullmatch(r"[0-9a-f]{40}", run.get("head_sha", "")) is not None)
+    def api(path):
+        left = deadline - time.monotonic()
+        if left <= 0:
+            raise TimeoutError("prior plan recovery deadline")
+        return subprocess.run(["gh", "api", path], check=True, stdout=subprocess.PIPE,
+                              stderr=subprocess.DEVNULL, timeout=min(5, left)).stdout
+    def ancestor(sha):
+        return subprocess.run(["git", "merge-base", "--is-ancestor", sha, base],
+                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                              timeout=3).returncode == 0
+    def warn():
+        print("RESEARCH_RECOVERY prior plan unavailable or rejected; retaining durable State")
+    try:
+        runs = json.loads(api(f"repos/{repo}/actions/workflows/blank.yml/runs?branch=main&status=completed&per_page=30"))["workflow_runs"]
+        runs = [x for x in runs if trusted_run(x) and str(x["id"]) != current][:12]
+    except Exception:
+        warn()
+        return state
+    out = state
+    for run in runs:
+        if time.monotonic() >= deadline:
+            warn()
+            break
+        try:
+            if not ancestor(run["head_sha"]):
+                continue
+            artifacts = json.loads(api(f"repos/{repo}/actions/runs/{run['id']}/artifacts?name=weekly-vpn-effective-plan&per_page=100"))["artifacts"]
+            if len(artifacts) != 1:
+                continue
+            a = artifacts[0]
+            if a.get("expired") is not False or type(a.get("id")) is not int or not 0 < a.get("size_in_bytes", 0) <= 8 * 1024 * 1024:
+                continue
+            raw = api(f"repos/{repo}/actions/artifacts/{a['id']}/zip")
+            with zipfile.ZipFile(io.BytesIO(raw)) as archive:
+                files = [x for x in archive.infolist() if x.filename == "manifest.json"]
+                if len(files) != 1 or not 0 < files[0].file_size <= 8 * 1024 * 1024 or stat.S_ISLNK(files[0].external_attr >> 16):
+                    raise ValueError("invalid prior plan manifest member")
+                manifest_raw = archive.read(files[0])
+            plan = json.loads(manifest_raw, object_pairs_hook=unique)
+            validate_identity(plan, dict(GITHUB_RUN_ID=str(run["id"]), GITHUB_RUN_ATTEMPT=str(run["run_attempt"]),
+                                         GITHUB_SHA=run["head_sha"], GITHUB_EVENT_NAME=run["event"]))
+            plan_row(plan, hashlib.sha256(manifest_raw).hexdigest())
+            recovered = research_backlog(out, plan)
+            nxt = dict(out)
+            queue = dict(out.get("research_queue", {}))
+            for host, meta in recovered["research_queue"].items():
+                queue[host] = merge_provenance(meta, queue.get(host, {}))
+            nxt["research_queue"] = queue
+            seen = dict(out.get("scheduler_seen", {}))
+            for host, day in recovered["scheduler_seen"].items():
+                seen[host] = min(day, seen.get(host, day))
+            nxt["scheduler_seen"] = seen
+            first = dict(out.get("scheduler_first_observation", {}))
+            origins = recovered["scheduler_first_observation"]
+            requests = [history_request(first.get(host, {}), research=meta) for host, meta in origins.items()]
+            first.update(zip(origins, history_batch(requests, go_binary=go_binary)))
+            nxt["scheduler_first_observation"] = first
+            validate(nxt)
+            out = nxt
+        except Exception:
+            warn()
+    return out

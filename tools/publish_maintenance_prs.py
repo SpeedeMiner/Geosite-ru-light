@@ -6,7 +6,7 @@ from hashlib import sha256
 import json
 import os
 from pathlib import Path
-from discovery_graph import atomic_text
+from locked_geosite_inputs import atomic_text
 import re
 
 import publish_weekly_review as writer
@@ -16,7 +16,7 @@ from locked_geosite_inputs import parse_dat
 from check_domain_registration import registration_psl, registry_transport
 from domain_verification_codec import read_state
 from domain_verification_state import published, streak, validate, verified_cycle
-from fetch_official_endpoints import level0_many, maintenance_exclusions, validate_official_input
+from locked_geosite_inputs import level0_many, maintenance_exclusions, validate_official_input
 from parking_lifecycle import current_receipts, valid_scope, valid_receipt
 from maintenance_closure import current_streak as closure_streak, valid_receipt as valid_closure
 from locked_geosite_inputs import CATEGORIES, matches, load as load_assertions

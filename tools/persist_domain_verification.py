@@ -27,7 +27,7 @@ def git(*args,env=None,input_text=None):
     return result.stdout.strip()
 
 def remote_sha(ref):
-    from discovery_cursor_artifact import native
+    from locked_geosite_inputs import native
     try:
         raw=json.dumps(dict(ref=ref),sort_keys=True,separators=(",",":"),ensure_ascii=True).encode("ascii")+b"\n"
         return json.loads(native("journal-release","remote-ref",raw=raw))
@@ -117,7 +117,7 @@ def load_state(revision, *, existing_branch=False, allow_compact=True):
     return state
 
 def state_transaction(mode, **request):
-    from discovery_cursor_artifact import native
+    from locked_geosite_inputs import native
     raw=json.dumps(dict(mode=mode,**request),allow_nan=False).encode()
     return json.loads(native("journal-release","state-transaction",raw=raw))
 
@@ -152,7 +152,7 @@ def digest(raw):
 def _research_backlog(previous, plan, *, reservation=False, digest=None):
     # The native transition owns scheduler metadata and the optional binding.
     # Independent logical State validation remains on both sides.
-    from discovery_cursor_artifact import native
+    from locked_geosite_inputs import native
     validate(previous)
     request = dict(state=previous, plan=plan, reserve=reservation,
                    digest=digest, today=utc_day() if reservation else None)
@@ -189,7 +189,7 @@ def verify_reserved_evidence(previous, report, tip, base):
 
 
 def report_identity(report_path, *, require_current=False, research_only=False, reservation=False):
-    from discovery_cursor_artifact import native
+    from locked_geosite_inputs import native
     raw = report_path.read_bytes()
     report = json.loads(raw)
     mode = "reservation" if reservation else "research" if research_only else "report"
@@ -223,7 +223,7 @@ def prepare(report_path,out,summary,receipt,*,require_current=False,research_onl
                                            changed=int(next_state!=previous)),sort_keys=True)+"\n")
         return
     from augment_weekly_vpn_plan import traffic_candidates
-    from discover_corporate_domains import load_seeds
+    from locked_geosite_inputs import load_seeds
     policy_root=Path(__file__).resolve().parent.parent
     seeds={h for _,h in load_seeds(policy_root/"data/corporate_discovery_seeds.tsv")}
     from retired_domains import read as read_registry, PATH as RETIRED_PATH
@@ -254,7 +254,7 @@ def push(report_path,out,receipt,*,require_current=False,research_only=False,res
     candidate=read_state(raw_data)
     if parse(raw_data)["schema_version"] != configured_storage(candidate):
         raise ValueError("prepared State storage configuration changed")
-    from discovery_cursor_artifact import native
+    from locked_geosite_inputs import native
     native("vpn-effective-plan", "state-persist-proof",
            raw=json.dumps(dict(proof=proof, identity=identity, sha=digest(raw_data)),
                           allow_nan=False).encode())

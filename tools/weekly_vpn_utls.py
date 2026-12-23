@@ -16,7 +16,7 @@ from weekly_vpn_jsonl import lines as jsonl_lines, encode as jsonl_encode
 
 def observation_records(rows, observations, *, binding, identity, asn, address, sources, receipt):
     """Classify and assemble bounded producer envelopes using the native registry."""
-    from discovery_cursor_artifact import native
+    from locked_geosite_inputs import native
     from parking_fingerprints import REGISTRY_PATH
     records=[]
     answered=0
@@ -119,7 +119,7 @@ def finish_evidence_code(upstream_status, summary, requested_exits, requested_ur
         request = dict(state=summary.get("upstream_state"), measurements=summary.get("measurements"),
                        attempted=summary.get("attempted_urls"), exits_wanted=requested_exits,
                        urls_wanted=requested_urls, exits=exits)
-        from discovery_cursor_artifact import native
+        from locked_geosite_inputs import native
         result = json.loads(native("vpn-tunnel", "complete", raw=json.dumps(request).encode()))
         return 0 if result is True else 2
     except (KeyError, TypeError, ValueError):

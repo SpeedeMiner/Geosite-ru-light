@@ -278,6 +278,9 @@ func officialLevel0(p officialPolicy) (func(string) string, error) {
 }
 
 func officialIntakeCommand(args []string) error {
+	if len(args) >= 1 && args[0] == "run" {
+		return officialRunCommand(args[1:])
+	}
 	if len(args) != 1 {
 		return fmt.Errorf("expected official intake operation")
 	}

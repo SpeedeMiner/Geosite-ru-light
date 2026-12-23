@@ -599,7 +599,7 @@ class LegacyStateDryRunTest(unittest.TestCase):
 
 class DiscoveryShadowTest(unittest.TestCase):
     def test_trusted_ca_is_report_only(self):
-        from discovery_shadow import shadow_candidates, REASON
+        from locked_geosite_inputs import shadow_candidates, REASON
         from domain_verification_state import reason_set, ALLOWED_DIRECT_REASONS
         host = "api.example.net"
         saved = daily_state(host)

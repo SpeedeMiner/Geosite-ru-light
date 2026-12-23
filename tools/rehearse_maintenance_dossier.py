@@ -13,7 +13,7 @@ from apply_auto_promotion import digest, plan
 from augment_weekly_vpn_plan import read_reviews
 from locked_geosite_inputs import parse_dat
 from domain_verification_codec import canonical, encode
-from fetch_official_endpoints import maintenance_exclusions
+from locked_geosite_inputs import maintenance_exclusions
 from publish_maintenance_prs import load_bound_dossier, load_dossier, markdown, workflow_identity
 from locked_geosite_inputs import load
 from weekly_vpn_evidence_contract import VERSION
