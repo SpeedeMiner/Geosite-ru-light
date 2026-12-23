@@ -112,3 +112,125 @@ func TestCandidateImportAndPassiveQueue(t *testing.T) {
 		t.Fatal("published DAT changed")
 	}
 }
+
+func TestCandidateImportMaxNewAndMultiInputDedup(t *testing.T) {
+	dir := t.TempDir()
+	path := func(s string) string { return filepath.Join(dir, s) }
+	write := func(name string, data []byte) {
+		t.Helper()
+		if err := os.WriteFile(path(name), data, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	dat, err := proto.Marshal(&router.GeoSiteList{Entry: []*router.GeoSite{
+		{CountryCode: "RU", Domain: []*router.Domain{{Type: router.Domain_RootDomain, Value: "covered.net"}}},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	write("published.dat", dat)
+	write("reviews.tsv", []byte("# empty\n"))
+
+	// Seed queue with one pre-existing domain to verify existing entries
+	// do not consume --max-new budget.
+	write("seed.jsonl", []byte(`{"domain":"existing.example.com","source":"seed","evidence":"initial"}`+"\n"))
+	if err := candidateIntakeCommand("import-candidates", []string{
+		"-input", path("seed.jsonl"),
+		"-queue", path("queue.tsv"),
+		"-dat", path("published.dat"),
+		"-reviews", path("reviews.tsv"),
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Negative --max-new must fail.
+	if err := candidateIntakeCommand("import-candidates", []string{
+		"-input", path("seed.jsonl"),
+		"-queue", path("queue.tsv"),
+		"-dat", path("published.dat"),
+		"-reviews", path("reviews.tsv"),
+		"-max-new", "-1",
+	}); err == nil {
+		t.Fatal("expected error for negative --max-new")
+	}
+
+	// Two JSONL files with overlapping domains and arrival order:
+	// existing.example.com (already queued -> merges evidence, 0 new)
+	// z-first.example.com  (new #1)
+	// m-second.example.com (new #2)
+	// a-third.example.com  (new #3 -> skipped when max-new=2)
+	// File 2 repeats z-first.example.com with different casing/URL (dedup + evidence merge)
+	// and adds b-fourth.example.com (skipped when max-new=2).
+	write("01_feeds.jsonl", []byte(
+		`{"domain":"existing.example.com","source":"feed1","evidence":"ev-existing-1"}`+"\n"+
+			`{"domain":"z-first.example.com","source":"feed1","evidence":"ev-first-1"}`+"\n"+
+			`{"domain":"m-second.example.com","source":"feed1","evidence":"ev-second-1"}`+"\n"+
+			`{"domain":"a-third.example.com","source":"feed1","evidence":"ev-third-1"}`+"\n"))
+	write("02_other.jsonl", []byte(
+		`{"domain":"https://Z-FIRST.EXAMPLE.COM:443/path","source":"feed2","evidence":"ev-first-2"}`+"\n"+
+			`{"domain":"b-fourth.example.com","source":"feed2","evidence":"ev-fourth-2"}`+"\n"))
+
+	if err := candidateIntakeCommand("import-candidates", []string{
+		"-input", path("01_feeds.jsonl"),
+		"-input", path("02_other.jsonl"),
+		"-queue", path("queue.tsv"),
+		"-dat", path("published.dat"),
+		"-reviews", path("reviews.tsv"),
+		"-max-new", "2",
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	rows, err := readDiscoveryTSV(path("queue.tsv"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	byDomain := make(map[string]discoveredDomainRow, len(rows))
+	for _, r := range rows {
+		byDomain[r.Domain] = r
+	}
+	if len(byDomain) != 3 {
+		t.Fatalf("expected 3 rows (1 existing + 2 max-new), got %d: %+v", len(byDomain), rows)
+	}
+	if _, ok := byDomain["a-third.example.com"]; ok {
+		t.Fatal("a-third.example.com should have been skipped by --max-new 2")
+	}
+	if _, ok := byDomain["b-fourth.example.com"]; ok {
+		t.Fatal("b-fourth.example.com should have been skipped by --max-new 2")
+	}
+	existingRow, ok := byDomain["existing.example.com"]
+	if !ok || !strings.Contains(existingRow.Evidence, "initial") || !strings.Contains(existingRow.Evidence, "ev-existing-1") {
+		t.Fatalf("existing.example.com evidence not merged: %+v", existingRow)
+	}
+	firstRow, ok := byDomain["z-first.example.com"]
+	if !ok {
+		t.Fatal("z-first.example.com missing")
+	}
+	i1 := strings.Index(firstRow.Evidence, "ev-first-1")
+	i2 := strings.Index(firstRow.Evidence, "ev-first-2")
+	if i1 < 0 || i2 < 0 || i1 >= i2 {
+		t.Fatalf("z-first.example.com evidence not deduplicated/ordered across inputs: %q", firstRow.Evidence)
+	}
+	if _, ok := byDomain["m-second.example.com"]; !ok {
+		t.Fatal("m-second.example.com missing")
+	}
+
+	// Subsequent run with --max-new 0 (unlimited) should admit remaining domains from both files.
+	if err := candidateIntakeCommand("import-candidates", []string{
+		"-input", path("01_feeds.jsonl"),
+		"-input", path("02_other.jsonl"),
+		"-queue", path("queue.tsv"),
+		"-dat", path("published.dat"),
+		"-reviews", path("reviews.tsv"),
+		"-max-new", "0",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	rows, err = readDiscoveryTSV(path("queue.tsv"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != 5 {
+		t.Fatalf("expected 5 total rows after unlimited run, got %d: %+v", len(rows), rows)
+	}
+}
