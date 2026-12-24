@@ -1,4 +1,4 @@
-package main
+package formats
 
 import (
 	"fmt"
@@ -9,7 +9,7 @@ import (
 )
 
 func TestMRSTypedRoundTrip(t *testing.T) {
-	r := rules{full: map[string]bool{"example.org": true}, roots: map[string]bool{"example.org": true, "xn--p1ai": true}}
+	r := rules{Full: map[string]bool{"example.org": true}, Roots: map[string]bool{"example.org": true, "xn--p1ai": true}}
 	lines, err := mrsLines(r)
 	if err != nil || lines != "example.org\n+.example.org\n+.xn--p1ai\n" {
 		t.Fatalf("%q %v", lines, err)
@@ -23,7 +23,7 @@ func TestMRSTypedRoundTrip(t *testing.T) {
 		}
 	}
 	for _, host := range []string{"+.example.com", ".example.com", "*.example.com", "x..com", "x.com\ny.com", "#comment", " x.com"} {
-		if _, err = mrsLines(rules{full: map[string]bool{host: true}}); err == nil {
+		if _, err = mrsLines(rules{Full: map[string]bool{host: true}}); err == nil {
 			t.Fatalf("accepted %q", host)
 		}
 	}
@@ -42,7 +42,7 @@ func TestFormatDecoderRequiresTypedRUAndBlock(t *testing.T) {
 	}
 	write(raw)
 	got, err := formatCategories(path)
-	if err != nil || !got["RU"].full["Example.org"] {
+	if err != nil || !got["RU"].Full["Example.org"] {
 		t.Fatalf("original typed host lost: %v", err)
 	}
 	if _, err = decodeCandidate(path); err == nil {
@@ -70,7 +70,7 @@ esac
 	if err := os.WriteFile(compiler, []byte(script), 0700); err != nil {
 		t.Fatal(err)
 	}
-	cats := map[string]rules{"RU": {full: map[string]bool{"example.org": true}}, "BLOCK": {roots: map[string]bool{"blocked.example": true}}}
+	cats := map[string]rules{"RU": {Full: map[string]bool{"example.org": true}}, "BLOCK": {Roots: map[string]bool{"blocked.example": true}}}
 	out := t.TempDir()
 	for _, workers := range []int{0, 5} {
 		if err := buildMRS(cats, compiler, out, workers, false); err == nil {
@@ -87,7 +87,7 @@ esac
 }
 
 func TestFormatGoldenAssertions(t *testing.T) {
-	r := rules{full: map[string]bool{"exact.example": true}, roots: map[string]bool{"xn--p1ai": true}}
+	r := rules{Full: map[string]bool{"exact.example": true}, Roots: map[string]bool{"xn--p1ai": true}}
 	if !matchesFormatAssertion("exact.example", r) || matchesFormatAssertion("sub.exact.example", r) || !matchesFormatAssertion("foo.xn--p1ai", r) || matchesFormatAssertion("notxn--p1ai", r) {
 		t.Fatal("golden exact/suffix semantics changed")
 	}
@@ -103,12 +103,12 @@ func TestFormatGoldenAssertions(t *testing.T) {
 	if err := checkFormatAssertions(path, r, "fixture"); err != nil {
 		t.Fatal(err)
 	}
-	delete(r.full, "exact.example")
+	delete(r.Full, "exact.example")
 	if err := checkFormatAssertions(path, r, "fixture"); err == nil || !strings.Contains(err.Error(), "missing RU coverage") {
 		t.Fatalf("missing golden match passed: %v", err)
 	}
-	r.full["exact.example"] = true
-	r.roots["example"] = true
+	r.Full["exact.example"] = true
+	r.Roots["example"] = true
 	if err := checkFormatAssertions(path, r, "fixture"); err == nil || !strings.Contains(err.Error(), "forbidden RU coverage") {
 		t.Fatalf("forbidden golden match passed: %v", err)
 	}

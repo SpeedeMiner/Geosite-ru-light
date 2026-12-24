@@ -1,4 +1,4 @@
-package main
+package formats
 
 import (
 	"encoding/json"
@@ -397,3 +397,4 @@ func writeCategoryManifest(graph categoryManifestResult, output, appendOutput, d
 	fmt.Fprintf(stdout, "\n========================================\nRU CATEGORY MANIFEST\n========================================\nManifest entries: %d\nManifest written to: %s\nExcluded v2fly categories: 3 fixed names + negative-name patterns\nExcluded negative external categories: %d\n", len(graph.Manifest), output, len(graph.ExcludedExternal))
 	return nil
 }
+func CategoryGraphCommand(args []string) error { return categoryGraphCommand(args) }

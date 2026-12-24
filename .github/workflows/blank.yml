@@ -433,7 +433,7 @@ jobs:
           set -euo pipefail
           git rev-parse --verify HEAD^2 >/dev/null
           if [[ "$FORCE_GRAPH_COMPARE" != true ]]; then
-            if git diff --quiet HEAD^1 HEAD -- tools/geosite-delta/category_graph.go; then
+            if git diff --quiet HEAD^1 HEAD -- tools/geosite-delta/category_graph.go internal/formats/category_graph.go; then
               echo "No source graph changes; comparison not needed."
               exit 0
             else
@@ -530,7 +530,7 @@ jobs:
           if git diff --quiet HEAD^1 HEAD -- \
             .github/workflows/blank.yml go.mod go.sum internal/ data/ local/ \
             tools/ru-geosite-filter/ tools/build_geosite_dat.sh \
-            tools/geosite-delta/category_graph.go tools/geosite-delta/source_fetch*.go tools/geosite-delta/source_inventory.go \
+            tools/geosite-delta/category_graph.go internal/formats/category_graph.go tools/geosite-delta/source_fetch*.go tools/geosite-delta/source_inventory.go \
             internal/lockcas tools/geosite-delta/locked_materialize*.go tools/geosite-delta/input_lock*.go tools/geosite-delta/fingerprint*.go \
             tools/geosite-delta/numbered_recovery*.go; then
             echo "No recovery-relevant changes; offline replay not needed."

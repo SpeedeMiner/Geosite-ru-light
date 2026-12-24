@@ -1,4 +1,4 @@
-package main
+package formats
 
 import (
 	"flag"
@@ -84,3 +84,4 @@ func verifyFormatsCommand(args []string) error {
 	}
 	return verifyFormatsBundle(*dat, *assertions, *singBox, *mihomo, *output, *workers, *compare)
 }
+func VerifyFormatsCommand(args []string) error { return verifyFormatsCommand(args) }

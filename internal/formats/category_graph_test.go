@@ -1,4 +1,4 @@
-package main
+package formats
 
 import (
 	"os"
@@ -12,7 +12,7 @@ func TestCategoryGraph(t *testing.T) {
 	root := t.TempDir()
 	files := map[string]string{
 		"category-ru": " # comment\ninclude:child # note\ninclude: spaced\ninclude:filtered @ru\nINCLUDE:Mixed\ninclude:private\ninclude:bad-ban-zone\ninclude:blocked-ru\ninclude:../escape\nexample.org @ru\n",
-		"child":       "include:category-ru\ninclude:missing\nchild.example @RU @ru\nfull:no.example @ru\nregexp:.*\nkeyword:no\nno.example @ads\nno.example @ru @ads\nno.example @!ru\nno.example @cn\nno.example @telemetry\n",
+		"child":       "include:category-ru\ninclude:missing\nchild.example @RU @ru\nFull:no.example @ru\nregexp:.*\nkeyword:no\nno.example @ads\nno.example @ru @ads\nno.example @!ru\nno.example @cn\nno.example @telemetry\n",
 		"spaced":      "domain:spaced.example\nDOMAIN:legacy.example\n",
 		"mixed":       "straße.example\r\nsecond.example\u2028third.example\x1c fourth.example # comment\n",
 		"filtered":    "never.example\n", "private": "never.example\n", "blocked-ru": "never.example\n",
@@ -153,7 +153,7 @@ func TestCategoryDynamicRoots(t *testing.T) {
 	got, err := categoryDynamicRoots(root)
 	want := []string{"trim-ru", ".hidden-ru", "extra-ru", "alias-ru", "extra-ru", "i\u0307-ru", "ος-ru"}
 	if err != nil || !reflect.DeepEqual(got, want) {
-		t.Fatalf("roots: %q, want %q, err %v", got, want, err)
+		t.Fatalf("Roots: %q, want %q, err %v", got, want, err)
 	}
 	if _, err := categoryDynamicRoots(filepath.Join(root, "missing")); err == nil {
 		t.Fatal("missing data directory accepted")
