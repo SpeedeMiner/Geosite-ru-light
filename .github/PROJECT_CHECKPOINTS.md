@@ -2,6 +2,12 @@
 
 ## Current state / resume from
 
+- 2026-12-24 UTC, PR #202 item 10, F-ID unassigned, R2. Base main `5941db47f03d96d8a5ab72044f26848ec36f1d9f`, starting HEAD `715ea02ff79a1c2351ff17c79df230c90fbd1f5c`. Item 9 [Build](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/51567935539) and [Registry](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/51567935518) SUCCESS.
+- Compared official, corporate and discovery/audit paths with `8bece09`. Corrected the corporate ASN/Shodan observation map to retain rows with empty DNS, preventing duplicate domains and preserving provenance. DNS, ASN, timeout and artifact checks reviewed with existing targeted tests.
+- Focused race tests and Go vet PASS. Full Windows race FAIL on existing Git push and missing bash fixtures (79 failed tests). Exact new HEAD and CI to be recorded in PR after checks. IPv4/IPv6 coverage unchanged; no production writes or publication. Next verify exact-HEAD CI, then item 11 remains open.
+
+## Previous state / resume from
+
 - 2026-12-24 UTC, PR #202 item 9, F-ID unassigned, R2. Base main `5941db47f03d96d8a5ab72044f26848ec36f1d9f`, starting HEAD `274a53d109cd4d3e431fc75b14b7daf126e600b7`. Main unchanged; item 8 Build and Registry SUCCESS on that HEAD, as recorded in PR.
 - Compared DAT/SRS/MRS verification, delivery, numbered recovery and journal with Python baseline `8bece0911c1aa8e77385154f273a8c91b7a482bc`. A regression reproduced Git diff failure being treated as staged changes. Publication now distinguishes exit 1 from Git errors and rechecks rolling release identity and asset digests before upload. An already uploaded candidate is accepted on retry; a third digest or missing previously observed asset fails closed.
 - Targeted race tests for Git exit status, partial retry, digest mismatch and delivery PASS. Go vet PASS. Full Windows race FAIL on platform-dependent Git, symlink, shell and filesystem fixtures. Exact candidate SHA and CI to be recorded in PR and synchronized at the next permitted journal update.
