@@ -33,6 +33,7 @@ type vpnMeasureExitInfo struct {
 type vpnMeasureDeps struct {
 	requireNamespace func() error
 	fetchCatalog     func(ctx context.Context) (string, error)
+	fetchVPNObratno  func(ctx context.Context, maxUniqueHosts int) ([]vpnTunnelServer, error)
 	firewallEnter    func(dir, ip, proto string, port int) error
 	firewallRestore  func(dir string) error
 	startTunnel      func(ctx context.Context, configPath, logPath, readyPath string, timeout time.Duration) (string, func(), error)
@@ -47,6 +48,7 @@ func defaultVPNMeasureDeps() vpnMeasureDeps {
 	return vpnMeasureDeps{
 		requireNamespace: vpnTunnelRequireNamespace,
 		fetchCatalog:     vpnMeasureFetchCatalog,
+		fetchVPNObratno:  vpnMeasureDiscoverVPNObratno,
 		firewallEnter: func(dir, ip, proto string, port int) error {
 			return vpnTunnelFirewallEnter(dir, ip, proto, port, vpnTunnelRun)
 		},
@@ -592,19 +594,54 @@ func vpnMeasureRun(args []string, deps vpnMeasureDeps) error {
 	if err != nil {
 		return err
 	}
-	catalogText := string(invRaw)
-	if !vpnMeasureHasCatalogHeader(catalogText) {
-		if deps.fetchCatalog == nil {
+	var allServers []vpnTunnelServer
+	if vpnMeasureHasCatalogHeader(string(invRaw)) {
+		allServers, err = vpnTunnelCatalog(string(invRaw))
+		if err != nil {
+			return err
+		}
+	} else {
+		var catErr error
+		vgCount := 0
+		if deps.fetchCatalog != nil {
+			if catalogText, ferr := deps.fetchCatalog(context.Background()); ferr != nil {
+				catErr = fmt.Errorf("fetch VPN catalog: %w", ferr)
+			} else if parsed, perr := vpnTunnelCatalog(catalogText); perr != nil {
+				catErr = perr
+			} else {
+				allServers = append(allServers, parsed...)
+				vgCount = len(parsed)
+			}
+		}
+		targetPool := *attempts * 2
+		if targetPool < 12 {
+			targetPool = 12
+		}
+		voCount := 0
+		if (catErr != nil || len(allServers) < targetPool) && deps.fetchVPNObratno != nil {
+			if extra, verr := deps.fetchVPNObratno(context.Background(), targetPool); verr == nil {
+				seenIP := make(map[string]bool, len(allServers))
+				for _, s := range allServers {
+					seenIP[s.ServerIP] = true
+				}
+				for _, s := range extra {
+					if !seenIP[s.ServerIP] {
+						seenIP[s.ServerIP] = true
+						allServers = append(allServers, s)
+						voCount++
+					}
+				}
+			} else if catErr == nil && len(allServers) == 0 {
+				catErr = fmt.Errorf("fetch VPNObratno catalog: %w", verr)
+			}
+		}
+		if len(allServers) == 0 {
+			if catErr != nil {
+				return catErr
+			}
 			return errors.New("missing VPN catalog header")
 		}
-		catalogText, err = deps.fetchCatalog(context.Background())
-		if err != nil {
-			return fmt.Errorf("fetch VPN catalog: %w", err)
-		}
-	}
-	allServers, err := vpnTunnelCatalog(catalogText)
-	if err != nil {
-		return err
+		fmt.Printf("[vpn-measure] catalog_servers vpngate=%d vpnobratno=%d total=%d\n", vgCount, voCount, len(allServers))
 	}
 	identities := make([]vpnCatalogIdentity, 0, len(allServers))
 	for _, s := range allServers {
