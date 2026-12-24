@@ -20,7 +20,6 @@ import (
 const (
 	statePersistRef            = "refs/heads/automation/domain-verification-state"
 	statePersistFile           = "data/domain-verification-state.json"
-	stateEvidenceVersion       = "vpn-evidence-v2"
 	stateRegistrationTimeout   = 45 * time.Second
 	stateRegistrationBudgetSec = 360.0
 )
