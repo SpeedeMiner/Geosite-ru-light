@@ -1,4 +1,4 @@
-package main
+package common
 
 import (
 	"context"
@@ -6,7 +6,7 @@ import (
 	"net"
 )
 
-func isConfirmedDNSNotFound(err error) bool {
+func IsConfirmedDNSNotFound(err error) bool {
 	if err == nil {
 		return false
 	}

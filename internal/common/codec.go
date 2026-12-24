@@ -1,4 +1,4 @@
-package main
+package common
 
 import (
 	"bytes"
@@ -10,10 +10,10 @@ import (
 	"unicode/utf16"
 )
 
-// canonicalJSON encodes value as sorted, compact, ensure_ascii=True JSON
+// CanonicalJSON encodes value as sorted, compact, ensure_ascii=True JSON
 // matching Python's json.dumps(..., sort_keys=True, separators=(",", ":"))
 // without a trailing newline.
-func canonicalJSON(value any) ([]byte, error) {
+func CanonicalJSON(value any) ([]byte, error) {
 	var buf bytes.Buffer
 	encoder := json.NewEncoder(&buf)
 	encoder.SetEscapeHTML(false)
@@ -34,18 +34,18 @@ func canonicalJSON(value any) ([]byte, error) {
 	return []byte(result.String()), nil
 }
 
-// canonicalJSONLine encodes value via canonicalJSON with a trailing newline.
-func canonicalJSONLine(value any) ([]byte, error) {
-	raw, err := canonicalJSON(value)
+// CanonicalJSONLine encodes value via CanonicalJSON with a trailing newline.
+func CanonicalJSONLine(value any) ([]byte, error) {
+	raw, err := CanonicalJSON(value)
 	if err != nil {
 		return nil, err
 	}
 	return append(raw, '\n'), nil
 }
 
-// canonicalJSONRawLine encodes value with HTML escaping disabled and a trailing
+// CanonicalJSONRawLine encodes value with HTML escaping disabled and a trailing
 // newline, preserving UTF-8 characters as emitted by encoding/json.
-func canonicalJSONRawLine(value any) ([]byte, error) {
+func CanonicalJSONRawLine(value any) ([]byte, error) {
 	var out bytes.Buffer
 	encoder := json.NewEncoder(&out)
 	encoder.SetEscapeHTML(false)
@@ -55,10 +55,10 @@ func canonicalJSONRawLine(value any) ([]byte, error) {
 	return out.Bytes(), nil
 }
 
-// canonicalJSONUTF8 encodes value as compact UTF-8 JSON without a trailing
+// CanonicalJSONUTF8 encodes value as compact UTF-8 JSON without a trailing
 // newline, unescaping U+2028 and U+2029 to match Python ensure_ascii=False.
-func canonicalJSONUTF8(value any) ([]byte, error) {
-	raw, err := canonicalJSONRawLine(value)
+func CanonicalJSONUTF8(value any) ([]byte, error) {
+	raw, err := CanonicalJSONRawLine(value)
 	if err != nil {
 		return nil, err
 	}
@@ -90,24 +90,24 @@ func canonicalJSONUTF8(value any) ([]byte, error) {
 	return out.Bytes(), nil
 }
 
-var errTrailingJSON = errors.New("trailing JSON data")
+var ErrTrailingJSON = errors.New("trailing JSON data")
 
-func newStrictJSONDecoder(raw []byte) *json.Decoder {
+func NewStrictJSONDecoder(raw []byte) *json.Decoder {
 	decoder := json.NewDecoder(bytes.NewReader(raw))
 	decoder.UseNumber()
 	return decoder
 }
 
-func decodeStrictJSON(raw []byte, dst any) error {
-	return decodeStrictJSONFields(raw, dst, false)
+func DecodeStrictJSON(raw []byte, dst any) error {
+	return DecodeStrictJSONFields(raw, dst, false)
 }
 
-func decodeStrictJSONDisallowUnknown(raw []byte, dst any) error {
-	return decodeStrictJSONFields(raw, dst, true)
+func DecodeStrictJSONDisallowUnknown(raw []byte, dst any) error {
+	return DecodeStrictJSONFields(raw, dst, true)
 }
 
-func decodeStrictJSONFields(raw []byte, dst any, disallowUnknown bool) error {
-	decoder := newStrictJSONDecoder(raw)
+func DecodeStrictJSONFields(raw []byte, dst any, disallowUnknown bool) error {
+	decoder := NewStrictJSONDecoder(raw)
 	if disallowUnknown {
 		decoder.DisallowUnknownFields()
 	}
@@ -115,15 +115,15 @@ func decodeStrictJSONFields(raw []byte, dst any, disallowUnknown bool) error {
 		return err
 	}
 	if decoder.Decode(new(any)) != io.EOF {
-		return errTrailingJSON
+		return ErrTrailingJSON
 	}
 	return nil
 }
 
-func decodeStrictJSONReader(reader io.Reader, dst any) error {
+func DecodeStrictJSONReader(reader io.Reader, dst any) error {
 	raw, err := io.ReadAll(reader)
 	if err != nil {
 		return err
 	}
-	return decodeStrictJSON(raw, dst)
+	return DecodeStrictJSON(raw, dst)
 }
