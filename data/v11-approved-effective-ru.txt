@@ -1713,3 +1713,12 @@ full:tomyo.app
 
 # Verified automatic exact additions
 full:svoygame.com
+
+# Verified automatic exact additions
+full:farpost.com
+full:litres.com
+full:start.film
+full:stepic.org
+full:superjob.tech
+full:www.svoygame.com
+full:zvooq.com
