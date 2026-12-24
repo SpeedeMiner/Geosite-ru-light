@@ -1,4 +1,4 @@
-package main
+package corporate
 
 // Bounded ASN-driven research. PTR is a hint, not ownership or routing proof.
 import (
@@ -14,15 +14,17 @@ import (
 	"strings"
 	"time"
 
+	"github.com/SpeedeMiner/Geosite-ru-light/internal/common"
 	"golang.org/x/net/idna"
 )
 
 const asnSampleLimit = 8
 
-type asnPrefix struct {
-	prefix  netip.Prefix
-	origins []string
+type ASNPrefix struct {
+	Prefix  netip.Prefix
+	Origins []string
 }
+type asnPrefix = ASNPrefix
 type asnInput struct {
 	Observed map[string][]string `json:"observed"`
 	Cursor   string              `json:"cursor"`
@@ -103,35 +105,36 @@ func readASNInventory(policyFile, prefixFile string) (map[string][2]string, []as
 		return nil, nil, fmt.Errorf("empty ASN inventory")
 	}
 	sort.Slice(prefixes, func(i, j int) bool {
-		if prefixes[i].prefix.Bits() != prefixes[j].prefix.Bits() {
-			return prefixes[i].prefix.Bits() > prefixes[j].prefix.Bits()
+		if prefixes[i].Prefix.Bits() != prefixes[j].Prefix.Bits() {
+			return prefixes[i].Prefix.Bits() > prefixes[j].Prefix.Bits()
 		}
-		return prefixes[i].prefix.String() < prefixes[j].prefix.String()
+		return prefixes[i].Prefix.String() < prefixes[j].Prefix.String()
 	})
 	return policy, prefixes, nil
 }
 
 func originFor(ip netip.Addr, prefixes []asnPrefix) asnPrefix {
 	for _, p := range prefixes {
-		if p.prefix.Contains(ip.Unmap()) {
+		if p.Prefix.Contains(ip.Unmap()) {
 			return p
 		}
 	}
 	return asnPrefix{}
 }
 
+func publicASNIP(ip netip.Addr) bool {
+	return common.PublicASNIP(ip)
+}
+
 func asnHost(raw string) string {
 	host, err := idna.Lookup.ToASCII(strings.ToLower(strings.TrimSuffix(strings.TrimSpace(raw), ".")))
-	if err != nil || !validDiscoveryDomain(host) {
+	if err != nil || !validDomain(host) {
 		return ""
 	}
 	return host
 }
 
 func discoverASNs(ctx context.Context, input asnInput, policy map[string][2]string, prefixes []asnPrefix, dns asnDNS, eligible func(string) bool) asnResult {
-	if dns == nil {
-		dns = &net.Resolver{PreferGo: true, StrictErrors: true}
-	}
 	r := asnResult{Observed: map[string][]string{}, Unobserved: []string{}, NoUniqueCorePrefix: []string{}, Sampled: []string{}, Candidates: []asnObservation{}, Cursor: input.Cursor}
 	// Classify the real DNS observations, including shared/multi-origin matches.
 	for host, ips := range input.Observed {
@@ -141,7 +144,7 @@ func discoverASNs(ctx context.Context, input asnInput, policy map[string][2]stri
 			if e != nil || !publicASNIP(ip) {
 				continue
 			}
-			for _, asn := range originFor(ip, prefixes).origins {
+			for _, asn := range originFor(ip, prefixes).Origins {
 				matched[asn] = true
 			}
 		}
@@ -154,8 +157,8 @@ func discoverASNs(ctx context.Context, input asnInput, policy map[string][2]stri
 	}
 	byASN := map[string][]asnPrefix{}
 	for _, p := range prefixes {
-		if len(p.origins) == 1 && policy[p.origins[0]][0] == "CORE_CORPORATE" {
-			byASN[p.origins[0]] = append(byASN[p.origins[0]], p)
+		if len(p.Origins) == 1 && policy[p.Origins[0]][0] == "CORE_CORPORATE" {
+			byASN[p.Origins[0]] = append(byASN[p.Origins[0]], p)
 		}
 	}
 	var uncovered, covered []string
@@ -198,7 +201,7 @@ func discoverASNs(ctx context.Context, input asnInput, policy map[string][2]stri
 		// One address in one deterministically rotating prefix per ASN/day. No IP sweep.
 		ps := byASN[asn]
 		h := sha256.Sum256([]byte(input.Day + "/" + asn))
-		p := ps[(int(h[0])*256+int(h[1]))%len(ps)].prefix
+		p := ps[(int(h[0])*256+int(h[1]))%len(ps)].Prefix
 		ip := p.Addr()
 		for range 1 + int(h[2]%8) {
 			next := ip.Next()
@@ -211,7 +214,7 @@ func discoverASNs(ctx context.Context, input asnInput, policy map[string][2]stri
 			continue
 		}
 		origin := originFor(ip, prefixes)
-		if len(origin.origins) != 1 || origin.origins[0] != asn {
+		if len(origin.Origins) != 1 || origin.Origins[0] != asn {
 			continue
 		}
 		q, cancel := context.WithTimeout(ctx, 2*time.Second)
@@ -246,7 +249,7 @@ func discoverASNs(ctx context.Context, input asnInput, policy map[string][2]stri
 			confirmed, unique := false, true
 			for _, a := range ips {
 				match := originFor(a, prefixes)
-				if !publicASNIP(a) || len(match.origins) != 1 || match.origins[0] != asn {
+				if !publicASNIP(a) || len(match.Origins) != 1 || match.Origins[0] != asn {
 					unique = false
 					break
 				}
@@ -258,7 +261,7 @@ func discoverASNs(ctx context.Context, input asnInput, policy map[string][2]stri
 				continue
 			}
 			seen[host] = true
-			r.Candidates = append(r.Candidates, asnObservation{host, asn, ip.String(), policy[asn][1], origin.prefix.String()})
+			r.Candidates = append(r.Candidates, asnObservation{host, asn, ip.String(), policy[asn][1], origin.Prefix.String()})
 		}
 	}
 	return r

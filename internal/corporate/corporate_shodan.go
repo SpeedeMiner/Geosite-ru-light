@@ -1,6 +1,7 @@
-package main
+package corporate
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -159,7 +160,7 @@ func fetchShodanInternetDB(ctx context.Context, client *http.Client, breaker *sh
 		Hostnames []string `json:"hostnames"`
 	}
 	body, readErr := io.ReadAll(io.LimitReader(resp.Body, shodanMaxBodyBytes+1))
-	if readErr != nil || len(body) > shodanMaxBodyBytes || decodeStrictJSON(body, &payload) != nil {
+	if readErr != nil || len(body) > shodanMaxBodyBytes || ctDecode(bytes.NewReader(body), &payload) != nil {
 		if breaker != nil {
 			breaker.Block()
 		}
@@ -191,10 +192,10 @@ func selectShodanCoreIPs(observed map[string][]string, policy map[string][2]stri
 				continue
 			}
 			origin := originFor(addr, prefixes)
-			if len(origin.origins) != 1 {
+			if len(origin.Origins) != 1 {
 				continue
 			}
-			asn := origin.origins[0]
+			asn := origin.Origins[0]
 			role := policy[asn]
 			if role[0] != "CORE_CORPORATE" {
 				continue
@@ -204,7 +205,7 @@ func selectShodanCoreIPs(observed map[string][]string, policy map[string][2]stri
 				ip:     addr,
 				asn:    asn,
 				group:  role[1],
-				prefix: origin.prefix.String(),
+				prefix: origin.Prefix.String(),
 			}
 		}
 	}
@@ -236,9 +237,6 @@ func runShodanDiscovery(
 	dns asnDNS,
 	eligible func(string) bool,
 ) (shodanScheduleResult, error) {
-	if dns == nil {
-		dns = &net.Resolver{PreferGo: true, StrictErrors: true}
-	}
 	result := shodanScheduleResult{
 		Candidates: []shodanObservation{},
 		Warnings:   []shodanWarning{},
@@ -344,7 +342,7 @@ func runShodanDiscovery(
 				confirmed, unique := false, true
 				for _, a := range ips {
 					match := originFor(a, prefixes)
-					if !publicASNIP(a) || len(match.origins) != 1 || match.origins[0] != t.asn {
+					if !publicASNIP(a) || len(match.Origins) != 1 || match.Origins[0] != t.asn {
 						unique = false
 						break
 					}
@@ -417,7 +415,7 @@ func corporateShodanCommand(args []string) error {
 		} `json:"fixtures"`
 		ForwardDNS map[string][]string `json:"forward_dns"`
 	}
-	if err := decodeStrictJSONReader(io.LimitReader(os.Stdin, 4*1024*1024+1), &input); err != nil {
+	if err := ctDecode(io.LimitReader(os.Stdin, 4*1024*1024+1), &input); err != nil {
 		return fmt.Errorf("invalid Shodan request")
 	}
 	if input.Cursor != "" {

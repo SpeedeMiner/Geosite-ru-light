@@ -1,4 +1,4 @@
-package main
+package corporate
 
 import (
 	"context"
@@ -169,7 +169,7 @@ type corporateTestConn struct {
 
 func (c corporateTestConn) RemoteAddr() net.Addr { return c.peer }
 func TestCorporateSourceTLSAndPinnedTransport(t *testing.T) {
-	dir := filepath.Join("..", "utls-probe", "certs")
+	dir := filepath.Join("..", "..", "tools", "utls-probe", "certs")
 	if _, _, err := corporateTrust(dir); err != nil {
 		t.Fatal(err)
 	}

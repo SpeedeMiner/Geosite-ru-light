@@ -105,7 +105,7 @@ func candidateTags(host string, cnames, ns, ips []string, table endpointASNTable
 				tags["non_ru_tld_in_ru_asn"] = true
 			}
 			p := originFor(ip, prefixes)
-			if len(p.origins) == 1 && policy[p.origins[0]][0] == "CORE_CORPORATE" {
+			if len(p.Origins) == 1 && policy[p.Origins[0]][0] == "CORE_CORPORATE" {
 				tags["non_ru_tld_in_ru_asn"] = true
 			}
 		}

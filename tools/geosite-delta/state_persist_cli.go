@@ -1166,7 +1166,7 @@ func statePersistRunRegBatchCounted(hosts []string, parkingScope bool, budgetSec
 	})
 	if counters != nil {
 		for key, count := range reg.counts {
-			counters.add(key, int64(count))
+			counters.Add(key, int64(count))
 		}
 	}
 	for h, row := range rows {
@@ -1333,7 +1333,7 @@ func statePersistCLICommand(args []string) error {
 			"source_run":                 identity["run"],
 			"source_attempt":             identity["attempt"],
 			"source_sha":                 identity["base"],
-			"operation_counts":           counters.snapshot(),
+			"operation_counts":           counters.Snapshot(),
 			"changed_domains":            len(changed),
 			"deferred_queue_age_days":    report["deferred_queue_age_days"],
 			"deferred_queue_age_missing": report["deferred_queue_age_missing"],

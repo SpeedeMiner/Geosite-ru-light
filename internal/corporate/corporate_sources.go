@@ -1,13 +1,11 @@
-package main
+package corporate
 
 // Read-only, bounded first-party HTTPS discovery. Neither the transport nor
 // declared document links authorize a rule or initiate requests to candidates.
 import (
 	"context"
-	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
-	"encoding/hex"
 	"encoding/json"
 	"encoding/pem"
 	"errors"
@@ -25,6 +23,8 @@ import (
 	"sync/atomic"
 	"time"
 	"unicode/utf8"
+
+	"github.com/SpeedeMiner/Geosite-ru-light/internal/common"
 )
 
 const corporateUserAgent = "GeoSiteCorporateAudit/1.0 (review-only; no automatic routing)"
@@ -105,8 +105,7 @@ func corporatePinnedCertificate(path, pin string) (*x509.Certificate, error) {
 	if block == nil || block.Type != "CERTIFICATE" || len(strings.TrimSpace(string(rest))) != 0 {
 		return nil, fmt.Errorf("invalid pinned certificate PEM")
 	}
-	digest := sha256.Sum256(block.Bytes)
-	if hex.EncodeToString(digest[:]) != pin {
+	if common.SHA256Hex(block.Bytes) != pin {
 		return nil, fmt.Errorf("pinned certificate digest mismatch")
 	}
 	return x509.ParseCertificate(block.Bytes)
@@ -251,9 +250,6 @@ func corporateFetchHTTPS(ctx context.Context, raw string, document bool, etag, c
 	return corporateFetchWith(ctx, raw, document, etag, lookup, d.DialContext, nil, func() (*x509.CertPool, *x509.Certificate, error) { return corporateTrust(caDir) }, counts)
 }
 func corporateFetchWith(ctx context.Context, raw string, document bool, etag string, lookup corporateLookup, dial func(context.Context, string, string) (net.Conn, error), system *x509.CertPool, fallback func() (*x509.CertPool, *x509.Certificate, error), counts corporateCounts) (corporateHop, error) {
-	if lookup == nil {
-		lookup = net.DefaultResolver.LookupNetIP
-	}
 	u, err := corporateURL(raw)
 	if err != nil {
 		return corporateHop{}, err
@@ -606,4 +602,51 @@ func corporateDocuments(ctx context.Context, seed string, timeout time.Duration,
 		return false
 	})
 	return out
+}
+
+func corporateSourceCommand(args []string) error {
+	if len(args) != 1 {
+		return fmt.Errorf("usage: corporate-source seed|documents|observe|dependencies|resolve")
+	}
+	switch args[0] {
+	case "observe", "dependencies", "resolve":
+		return corporateObservationCommand(args[0])
+	}
+	var in struct {
+		Host     string         `json:"host"`
+		Timeout  float64        `json:"timeout"`
+		CADir    string         `json:"ca_dir"`
+		Deny     []string       `json:"denylist"`
+		Excluded []string       `json:"excluded"`
+		Cache    map[string]any `json:"cache"`
+	}
+	if err := ctDecode(io.LimitReader(os.Stdin, 2*1024*1024+1), &in); err != nil {
+		return err
+	}
+	if !corporateSeedHost(in.Host) || in.Timeout < 1 || in.Timeout > 10 || in.CADir == "" {
+		return fmt.Errorf("invalid corporate source request")
+	}
+	counts := newCorporateCounts()
+	timeout := time.Duration(in.Timeout * float64(time.Second))
+	fetch := func(ctx context.Context, raw string, doc bool, tag string) (corporateHop, error) {
+		return corporateFetchHTTPS(ctx, raw, doc, tag, in.CADir, net.DefaultResolver.LookupNetIP, counts)
+	}
+	out := map[string]any{}
+	switch args[0] {
+	case "seed":
+		ctx, cancel := context.WithTimeout(context.Background(), 3*timeout)
+		defer cancel()
+		result, err := corporateProbeSeed(ctx, in.Host, in.Deny, in.Excluded, fetch)
+		if err != nil {
+			out["error"] = err.Error()
+		} else {
+			out["result"] = result
+		}
+	case "documents":
+		out["result"] = corporateDocuments(context.Background(), in.Host, timeout, in.Cache, fetch)
+	default:
+		return fmt.Errorf("unknown corporate source operation")
+	}
+	out["counts"] = counts.snapshot()
+	return json.NewEncoder(os.Stdout).Encode(out)
 }

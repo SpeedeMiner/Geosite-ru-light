@@ -1526,7 +1526,7 @@ func vpnAugmentPlanCommand(args []string) error {
 	manifest["core_snapshot"] = coreProof
 	manifest["redirect_rules_sha256"] = hex.EncodeToString(rSum[:])
 	manifest["batch_policy"] = vpnBatchPolicy
-	manifest["operation_counts"] = newCorpOpCounters().snapshot()
+	manifest["operation_counts"] = newCorpOpCounters().Snapshot()
 
 	mOutBytes, err := json.MarshalIndent(manifest, "", "  ")
 	if err != nil {
