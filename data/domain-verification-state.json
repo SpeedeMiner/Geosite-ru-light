@@ -619,7 +619,7 @@
     }
   },
   "encoding": "core-snapshot-sha256-v1",
-  "logical_sha256": "1daefc2162a86b349c092447de060368c5b06f65e645c954a0df23f36c48d822",
+  "logical_sha256": "9eef882a01a32bde07c54c5e89d1d0e534d6e6249d649a1670f0b83f3a4d3bb4",
   "schema_version": 3,
   "state": {
     "daily_plan": {
@@ -24078,6 +24078,8 @@
         "vpn_stability": 1
       },
       "farpost.com": {
+        "applied_at": "2026-12-24T11:57:38Z",
+        "applied_commit": "01e6f09c6505a8ad3c91ffd65be5356cd8ac61e2",
         "consecutive_failure_cycles": 0,
         "consecutive_prohibited_cycles": 0,
         "consecutive_success_cycles": 2,
@@ -24152,7 +24154,7 @@
             }
           ]
         },
-        "quarantine_status": "ready_for_promotion",
+        "quarantine_status": "promoted",
         "rule_type": "domain:",
         "source": "external_candidate",
         "success_receipts": [
@@ -39641,6 +39643,8 @@
         "vpn_stability": 1
       },
       "litres.com": {
+        "applied_at": "2026-12-24T11:57:38Z",
+        "applied_commit": "01e6f09c6505a8ad3c91ffd65be5356cd8ac61e2",
         "consecutive_failure_cycles": 0,
         "consecutive_prohibited_cycles": 0,
         "consecutive_success_cycles": 2,
@@ -39715,7 +39719,7 @@
             }
           ]
         },
-        "quarantine_status": "ready_for_promotion",
+        "quarantine_status": "promoted",
         "rule_type": "domain:",
         "source": "external_candidate",
         "success_receipts": [
@@ -62146,6 +62150,8 @@
         "vpn_stability": 1
       },
       "start.film": {
+        "applied_at": "2026-12-24T11:57:38Z",
+        "applied_commit": "01e6f09c6505a8ad3c91ffd65be5356cd8ac61e2",
         "consecutive_failure_cycles": 0,
         "consecutive_prohibited_cycles": 0,
         "consecutive_success_cycles": 2,
@@ -62221,7 +62227,7 @@
             }
           ]
         },
-        "quarantine_status": "ready_for_promotion",
+        "quarantine_status": "promoted",
         "rule_type": "domain:",
         "source": "external_candidate",
         "success_receipts": [
@@ -62757,6 +62763,8 @@
         "source": "corporate_audit"
       },
       "stepic.org": {
+        "applied_at": "2026-12-24T11:57:38Z",
+        "applied_commit": "01e6f09c6505a8ad3c91ffd65be5356cd8ac61e2",
         "consecutive_failure_cycles": 0,
         "consecutive_prohibited_cycles": 0,
         "consecutive_success_cycles": 2,
@@ -62831,7 +62839,7 @@
             }
           ]
         },
-        "quarantine_status": "ready_for_promotion",
+        "quarantine_status": "promoted",
         "rule_type": "domain:",
         "source": "external_candidate",
         "success_receipts": [
@@ -63129,6 +63137,8 @@
         "vpn_stability": 2
       },
       "superjob.tech": {
+        "applied_at": "2026-12-24T11:57:38Z",
+        "applied_commit": "01e6f09c6505a8ad3c91ffd65be5356cd8ac61e2",
         "consecutive_failure_cycles": 0,
         "consecutive_prohibited_cycles": 0,
         "consecutive_success_cycles": 2,
@@ -63203,7 +63213,7 @@
             }
           ]
         },
-        "quarantine_status": "ready_for_promotion",
+        "quarantine_status": "promoted",
         "rule_type": "domain:",
         "source": "external_candidate",
         "success_receipts": [
@@ -77955,6 +77965,8 @@
         "vpn_stability": 1
       },
       "www.svoygame.com": {
+        "applied_at": "2026-12-24T11:57:38Z",
+        "applied_commit": "01e6f09c6505a8ad3c91ffd65be5356cd8ac61e2",
         "consecutive_failure_cycles": 0,
         "consecutive_prohibited_cycles": 0,
         "consecutive_success_cycles": 2,
@@ -78029,7 +78041,7 @@
             }
           ]
         },
-        "quarantine_status": "ready_for_promotion",
+        "quarantine_status": "promoted",
         "rule_type": "domain:",
         "source": "external_candidate",
         "success_receipts": [
@@ -81287,6 +81299,8 @@
         "vpn_stability": 2
       },
       "zvooq.com": {
+        "applied_at": "2026-12-24T11:57:38Z",
+        "applied_commit": "01e6f09c6505a8ad3c91ffd65be5356cd8ac61e2",
         "consecutive_failure_cycles": 0,
         "consecutive_prohibited_cycles": 0,
         "consecutive_success_cycles": 2,
@@ -81361,7 +81375,7 @@
             }
           ]
         },
-        "quarantine_status": "ready_for_promotion",
+        "quarantine_status": "promoted",
         "rule_type": "domain:",
         "source": "external_candidate",
         "success_receipts": [
