@@ -289,3 +289,23 @@ func vpnCollectCommand(path string) error {
 	}
 	return json.NewEncoder(os.Stdout).Encode(map[string]any{"rows": rows, "protocols": protocols, "stores": stores})
 }
+
+func vpnCollectTrustValid(obs, record map[string]any) bool {
+	hops, ok := obs["hops"].([]any)
+	if !ok && obs["hops"] != nil {
+		return false
+	}
+	var final any
+	for _, raw := range hops {
+		hop, ok := raw.(map[string]any)
+		if !ok || !vpnVerifiedTLS(hop, true) {
+			return false
+		}
+		final = hop["tls_trust_store"]
+	}
+	if final == nil {
+		return record["tls_trust_store"] == nil
+	}
+	store, ok := record["tls_trust_store"].(string)
+	return ok && store == final
+}

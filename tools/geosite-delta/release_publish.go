@@ -545,7 +545,11 @@ func deliveryPublishWithHooks(bundle, root string, envMap map[string]string, hoo
 			return fmt.Errorf("unexpected file in CDN branch: %s", p)
 		}
 	}
-	if _, err := publishRunCmd(rawDir, envSlice, "git", "diff", "--cached", "--quiet"); err != nil {
+	stagedChanges, err := publishStagedChanges(rawDir, envSlice)
+	if err != nil {
+		return err
+	}
+	if stagedChanges {
 		if _, err := publishRunCmd(rawDir, envSlice, "git",
 			"-c", "user.name=github-actions[bot]",
 			"-c", "user.email=41898282+github-actions[bot]@users.noreply.github.com",
@@ -589,11 +593,21 @@ func deliveryPublishWithHooks(bundle, root string, envMap map[string]string, hoo
 		}
 	}
 
+	// Recheck the observed release before overwriting assets. A completed upload
+	// from an earlier attempt is safe to skip; a third version requires a new gate.
+	freshRolling, err := fetchRelease(api+"/releases/tags/"+rolling, releaseJSONPath)
+	if err != nil {
+		return err
+	}
+	if err := publishRollingCAS(rollingRel, freshRolling, files, fileHashes); err != nil {
+		return err
+	}
+
 	// Upload changed assets to latest-optimized.
 	var changed []string
 	for _, f := range files {
 		want := "sha256:" + fileHashes[f]
-		have, _ := rollingRel.assetDigest(f)
+		have, _ := freshRolling.assetDigest(f)
 		if want != have {
 			changed = append(changed, f)
 		}
@@ -738,4 +752,55 @@ func deliveryPublishCommand(args []string) error {
 		}
 	}
 	return err
+}
+
+func publishStagedChanges(dir string, env []string) (bool, error) {
+	_, err := publishRunCmd(dir, env, "git", "diff", "--cached", "--quiet")
+	if err == nil {
+		return false, nil
+	}
+	var exit *exec.ExitError
+	if errors.As(err, &exit) && exit.ExitCode() == 1 {
+		return true, nil
+	}
+	return false, err
+}
+
+func publishRollingCAS(before, current publishReleaseJSON, files []string, hashes map[string]string) error {
+	if before.ID <= 0 || before.ID != current.ID || before.TagName != current.TagName || current.TagName != "latest-optimized" || current.Draft || current.Prerelease {
+		return fmt.Errorf("rolling release identity changed")
+	}
+	unique := func(release publishReleaseJSON) (map[string]string, error) {
+		assets := make(map[string]string, len(release.Assets))
+		for _, asset := range release.Assets {
+			if _, exists := assets[asset.Name]; exists || asset.Name == "" {
+				return nil, fmt.Errorf("duplicate or empty rolling asset")
+			}
+			assets[asset.Name] = asset.Digest
+		}
+		return assets, nil
+	}
+	oldAssets, err := unique(before)
+	if err != nil {
+		return err
+	}
+	newAssets, err := unique(current)
+	if err != nil {
+		return err
+	}
+	for _, name := range files {
+		want, ok := hashes[name]
+		if !ok || !liveSHA.MatchString(want) {
+			return fmt.Errorf("invalid sealed asset: %s", name)
+		}
+		old, hadOld := oldAssets[name]
+		actual, hasActual := newAssets[name]
+		if hasActual && actual == "sha256:"+want {
+			continue
+		}
+		if hadOld != hasActual || old != actual {
+			return fmt.Errorf("rolling asset changed since observation: %s", name)
+		}
+	}
+	return nil
 }

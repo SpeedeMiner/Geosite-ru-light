@@ -145,6 +145,29 @@ func corpAddCounts(c *corpOpCounters, m corporateCounts) {
 	}
 }
 
+type corpDiscoveryRow struct {
+	domain, signals, seeds, evidence, ips, asns, groups, dnsChecked string
+}
+
+// A row remains observed even when its DNS lookup returned no public IPs.
+// Keeping its key prevents ASN and Shodan from adding a duplicate domain.
+func corporateObserved(seedIPs map[string][]string, rows []corpDiscoveryRow) map[string][]string {
+	observed := make(map[string][]string, len(seedIPs)+len(rows))
+	for host, ips := range seedIPs {
+		observed[host] = append([]string(nil), ips...)
+	}
+	for _, row := range rows {
+		if row.ips == "" {
+			if _, ok := observed[row.domain]; !ok {
+				observed[row.domain] = nil
+			}
+		} else {
+			observed[row.domain] = append(observed[row.domain], strings.Split(row.ips, ",")...)
+		}
+	}
+	return observed
+}
+
 func corporateDiscoverCommand(args []string) error {
 	fs := flag.NewFlagSet("corporate-discover", flag.ContinueOnError)
 	seedsPath := fs.String("seeds", "", "curated seed TSV")
@@ -768,9 +791,7 @@ func corporateDiscoverCommand(args []string) error {
 	if err != nil {
 		return err
 	}
-	type tsvRow struct {
-		domain, signals, seeds, evidence, ips, asns, groups, dnsChecked string
-	}
+	type tsvRow = corpDiscoveryRow
 	var rows []tsvRow
 	for _, e := range ordered {
 		ips, checked := ipsByName[e.name]
@@ -830,15 +851,7 @@ func corporateDiscoverCommand(args []string) error {
 			}
 			return true
 		}
-		observed := map[string][]string{}
-		for k, v := range seedIPs {
-			observed[k] = append([]string(nil), v...)
-		}
-		for _, r := range rows {
-			if r.ips != "" {
-				observed[r.domain] = append(observed[r.domain], strings.Split(r.ips, ",")...)
-			}
-		}
+		observed := corporateObserved(seedIPs, rows)
 		asnCursor, _ := discoveryState["asn_cursor"].(string)
 		ctx, cancel := context.WithTimeout(context.Background(), 50*time.Second)
 		asnRes := discoverASNs(ctx, asnInput{Observed: observed, Cursor: asnCursor, Day: ctDay.Format("2006-01-02")}, asnPol, asnPref, &net.Resolver{PreferGo: true, StrictErrors: true}, asnEligible)

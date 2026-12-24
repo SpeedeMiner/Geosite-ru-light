@@ -12,7 +12,6 @@ import (
 	"io/fs"
 	"net/url"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -113,16 +112,33 @@ func vpnMergeQueueProvenance(old, incoming vpnAdmissionRow) vpnAdmissionRow {
 		out[k] = v
 	}
 	for k, v := range incoming {
-		if k != "reasons" && k != "signals" && k != "seeds" && k != "first_seen_at" && k != "first_seen_quality" && k != "first_source" && k != "last_seen_at" {
+		if k != "reasons" && k != "signals" && k != "seeds" && k != "matched_core_asns" && k != "evidence" && k != "first_seen_at" && k != "first_seen_quality" && k != "first_source" && k != "last_seen_at" {
 			out[k] = v
 		}
 	}
-	for _, key := range []string{"reasons", "signals", "seeds"} {
+	for _, key := range []string{"reasons", "signals", "seeds", "matched_core_asns"} {
+		if key == "matched_core_asns" && old[key] == nil && incoming[key] == nil {
+			continue
+		}
 		vals := []string{}
 		for _, src := range []vpnAdmissionRow{old, incoming} {
 			vals = append(vals, vpnStringValues(src[key])...)
 		}
 		out[key] = vpnSortedUnique(vals)
+	}
+	oldEvidence, newEvidence := vpnAdmissionString(old["evidence"]), vpnAdmissionString(incoming["evidence"])
+	if oldEvidence != "" || newEvidence != "" {
+		evidence := oldEvidence
+		if evidence == "" {
+			evidence = newEvidence
+		} else if newEvidence != "" && newEvidence != evidence && !strings.HasSuffix(evidence, "; "+newEvidence) && !strings.HasPrefix(evidence, newEvidence+"; ") && !strings.Contains(evidence, "; "+newEvidence+"; ") {
+			evidence += "; " + newEvidence
+		}
+		runes := []rune(evidence)
+		if len(runes) > 2048 {
+			evidence = string(runes[:2048])
+		}
+		out["evidence"] = evidence
 	}
 	firstAt := vpnAdmissionString(old["first_seen_at"])
 	firstSrc := vpnAdmissionString(old["first_source"])
@@ -586,6 +602,10 @@ func vpnCollectRun(planDir, resultsDir string, requireCurrent, strictAllShards b
 						}
 					}
 					if strict {
+						if !vpnCollectTrustValid(obs, r) {
+							errorsList = append(errorsList, fmt.Sprintf("batch %d: missing or invalid TLS trust store", i))
+							continue
+						}
 						hops, _ := obs["hops"].([]any)
 						var last map[string]any
 						if len(hops) > 0 {
@@ -1197,6 +1217,16 @@ func vpnAugmentPlanCommand(args []string) error {
 		fmt.Printf("OFFICIAL_ENDPOINT_INTAKE admitted=%d authorization=false\n", admitted)
 	}
 
+	traffic, err := vpnTrafficCandidates("data/auto-direct-traffic-candidates.tsv")
+	if err != nil {
+		return err
+	}
+	stamp := time.Now().UTC().Format(time.RFC3339)
+	for h, rationale := range traffic {
+		row := vpnAdmissionRow{"reasons": []string{"direct_traffic_candidate"}, "signals": []string{"DOCUMENTED_DIRECT"}, "seeds": []string{}, "evidence": rationale, "first_seen_at": stamp, "first_source": "direct_traffic_candidate", "first_seen_quality": "observed", "last_seen_at": stamp}
+		newQueue[h] = vpnMergeQueueProvenance(newQueue[h], row)
+	}
+
 	// Merge research queue and run native admission.
 	queue := map[string]vpnAdmissionRow{}
 	if rq, ok := state["research_queue"].(map[string]any); ok {
@@ -1420,16 +1450,7 @@ func vpnAugmentPlanCommand(args []string) error {
 	}
 	var finRes vpnFinalizeResult
 	if daily {
-		queueOrigins := map[string]vpnPlanOrigin{}
-		for h, meta := range admRes.Queue {
-			queueOrigins[h] = vpnPlanOrigin{Meta: meta, Stamp: plannedAt}
-		}
-		priorMeta := map[string]vpnPlanOrigin{}
-		for h, raw := range journalObject(state["scheduler_first_observation"]) {
-			if m := journalObject(raw); m != nil {
-				priorMeta[h] = vpnPlanOrigin{Meta: m}
-			}
-		}
+		queueOrigins, priorMeta := vpnFinalizeOrigins(admRes.Queue, state)
 		priorQueue := vpnMapKeys(journalObject(state["research_queue"]))
 		seen := map[string]string{}
 		for h, v := range journalObject(state["scheduler_seen"]) {
@@ -1463,37 +1484,9 @@ func vpnAugmentPlanCommand(args []string) error {
 	}
 
 	if !*noDNSPrefilter && len(finalTargets) > 0 && *dnsProbe != "" {
-		names := make([]string, len(finalTargets))
-		for i, t := range finalTargets {
-			names[i] = fmt.Sprint(t["host"])
-		}
-		inBytes, _ := json.Marshal(names)
-		cmd := exec.Command(*dnsProbe, "--dns-prefilter", "--timeout", "4s", "--concurrency", "20")
-		cmd.Stdin = bytes.NewReader(inBytes)
-		if outBytes, err := cmd.Output(); err == nil {
-			dead := map[string]bool{}
-			for _, line := range vpnJSONLLines(string(outBytes)) {
-				var row struct {
-					Host   string `json:"host"`
-					Status string `json:"status"`
-				}
-				if json.Unmarshal([]byte(line), &row) == nil && row.Status == "nxdomain" {
-					dead[row.Host] = true
-				}
-			}
-			var kept []vpnAdmissionRow
-			var skipped []string
-			for _, t := range finalTargets {
-				h := fmt.Sprint(t["host"])
-				if dead[h] {
-					skipped = append(skipped, h)
-				} else {
-					kept = append(kept, t)
-				}
-			}
-			finalTargets = kept
-			manifest["dns_prefilter_skipped"] = skipped
-		}
+		var skipped map[string]string
+		finalTargets, skipped = vpnDNSPrefilter(finalTargets, *dnsProbe)
+		manifest["dns_prefilter_skipped"] = skipped
 	}
 
 	batchCount := 0
@@ -1578,4 +1571,3 @@ func vpnAugmentPlanCommand(args []string) error {
 func vpnMeasureCommand(args []string) error {
 	return vpnMeasureRun(args, defaultVPNMeasureDeps())
 }
-

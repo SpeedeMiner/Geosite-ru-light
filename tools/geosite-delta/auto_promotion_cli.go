@@ -15,17 +15,17 @@ import (
 )
 
 const (
-	autoPromoCap       = 50
-	autoExcludeCap     = 20
-	autoPromoLocal     = "local/ru.txt"
-	autoPromoApproved  = "data/v11-approved-effective-ru.txt"
-	autoPromoUnreg     = "internal/ruunregistered/domains.go"
-	autoPromoFullLoss  = "internal/ruunregistered/full_losses.go"
-	autoPromoRetire    = "data/retired-domains.json"
-	autoPromoReceipt   = "data/auto-promotion-receipts"
-	autoPromoMainRef   = "refs/heads/main"
-	autoPromoParkKind  = "parking_retirement"
-	autoPromoRecKind   = "parking_recovery"
+	autoPromoCap      = 50
+	autoExcludeCap    = 20
+	autoPromoLocal    = "local/ru.txt"
+	autoPromoApproved = "data/v11-approved-effective-ru.txt"
+	autoPromoUnreg    = "internal/ruunregistered/domains.go"
+	autoPromoFullLoss = "internal/ruunregistered/full_losses.go"
+	autoPromoRetire   = "data/retired-domains.json"
+	autoPromoReceipt  = "data/auto-promotion-receipts"
+	autoPromoMainRef  = "refs/heads/main"
+	autoPromoParkKind = "parking_retirement"
+	autoPromoRecKind  = "parking_recovery"
 )
 
 type routingAssertionsDoc struct {
@@ -454,6 +454,9 @@ func autoPromotionReconcileReceipts(base string, state map[string]any) (map[stri
 	if err != nil {
 		return nil, err
 	}
+	if err := autoPromotionReconcileRegistry(base, journalObject(histRaw)); err != nil {
+		return nil, err
+	}
 	usageOut := map[string]map[string]int{}
 	histBytes, err := json.Marshal(histRaw)
 	if err != nil {
@@ -821,6 +824,63 @@ func autoPromotionCLICommand(args []string) error {
 		"scheduled_evidence_ready": parkingReady,
 		"production_authorization": false,
 	}
+	// Reconciliation above permits an absent registry only when there is no
+	// historical retirement. Older replay bases predate the registry.
+	registry := map[string]any{"schema_version": json.Number("1"), "domains": map[string]any{}}
+	registryTree, err := orch.gitOut("ls-tree", base, "--", autoPromoRetire)
+	if err != nil {
+		return err
+	}
+	if registryTree != "" {
+		registryRaw, err := orch.regularBlob(base, autoPromoRetire)
+		if err != nil {
+			return err
+		}
+		registry, err = stateParseRaw(registryRaw)
+		if err != nil {
+			return err
+		}
+	}
+	if err := journalMutationRegistry(registry); err != nil {
+		return err
+	}
+	fingerprints, err := readParkingRegistry(journalParkingReg)
+	if err != nil {
+		return err
+	}
+	parkingFiles := map[string]any{}
+	for _, path := range []string{journalLocal, journalApproved} {
+		raw, err := orch.regularBlob(base, path)
+		if err != nil {
+			return err
+		}
+		parkingFiles[path] = string(raw)
+	}
+	rootFor := func(h string) string {
+		if psl[h].Root != nil {
+			return *psl[h].Root
+		}
+		return ""
+	}
+	retireShadow, recoverShadow := autoPromoParkingShadow(state, cats, reviews, banned, seeds, traffic,
+		week, base, rootFor, assertions.MustMatchRU, registry, fingerprints, parkingFiles)
+	receipt["parking_retirement_shadow"] = retireShadow
+	receipt["parking_recovery_shadow"] = recoverShadow
+	if parkingReady && !effectiveApply {
+		if err := parkingValidateShadow(receipt, state, registry, fingerprints, week, base, seeds, traffic); err != nil {
+			return err
+		}
+	}
+	if effectiveApply {
+		for _, key := range []string{"promotions", "exclusions"} {
+			for _, raw := range vpnAdmissionList(receipt[key]) {
+				kind := journalString(journalObject(raw)["kind"])
+				if kind == autoPromoParkKind || kind == autoPromoRecKind {
+					return fmt.Errorf("production parking authorization is disabled")
+				}
+			}
+		}
+	}
 
 	consumed := usage[week]
 	if consumed == nil {
@@ -830,9 +890,7 @@ func autoPromotionCLICommand(args []string) error {
 	promos := vpnAdmissionList(receipt["promotions"])
 	excls := vpnAdmissionList(receipt["exclusions"])
 	blocked, _ := receipt["blocked_by_cap"].(bool)
-	receipt["blocked_by_cap"] = blocked ||
-		len(promos)+consumed["promotions"] > autoPromoCap ||
-		len(excls)+consumed["exclusions"] > autoExcludeCap
+	receipt["blocked_by_cap"] = blocked || autoPromoCapExceeded(len(promos), len(excls), consumed)
 
 	rollingBytes, err := os.ReadFile(rollingPath)
 	if err != nil {
@@ -859,7 +917,7 @@ func autoPromotionCLICommand(args []string) error {
 		for k, v := range receipt {
 			doc[k] = v
 		}
-		doc["shadow_candidates"] = []any{}
+		doc["shadow_candidates"] = autoPromoShadowCandidates(state, week, vpnAdmissionList(receipt["promotions"]), banned)
 		doc["operation_counts"] = map[string]any{}
 		if v := os.Getenv("GITHUB_RUN_ID"); v != "" {
 			doc["source_run"] = v

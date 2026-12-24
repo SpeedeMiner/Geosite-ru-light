@@ -13,6 +13,29 @@ type vpnPlanOrigin struct {
 	Meta  vpnAdmissionRow `json:"meta"`
 	Stamp string          `json:"stamp"`
 }
+
+// Match scheduling_stamp in the legacy planner. A missing or invalid
+// timestamp cannot establish an observation date.
+func vpnFinalizeOrigins(queue map[string]vpnAdmissionRow, state map[string]any) (map[string]vpnPlanOrigin, map[string]vpnPlanOrigin) {
+	current, prior := map[string]vpnPlanOrigin{}, map[string]vpnPlanOrigin{}
+	origin := func(meta vpnAdmissionRow) vpnPlanOrigin {
+		stamp := ""
+		if at, err := time.Parse(time.RFC3339Nano, vpnAdmissionString(meta["first_seen_at"])); err == nil {
+			stamp = at.UTC().Format(time.RFC3339Nano)
+		}
+		return vpnPlanOrigin{Meta: meta, Stamp: stamp}
+	}
+	for h, meta := range queue {
+		current[h] = origin(meta)
+	}
+	for h, raw := range journalObject(state["scheduler_first_observation"]) {
+		if m := journalObject(raw); m != nil {
+			prior[h] = origin(m)
+		}
+	}
+	return current, prior
+}
+
 type vpnFinalizeRequest struct {
 	Day        string                      `json:"day"`
 	Planned    string                      `json:"planned"`

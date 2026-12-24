@@ -622,6 +622,17 @@ func maintenanceMarkdown(dossier map[string]any) (string, error) {
 	return report, nil
 }
 
+func maintenanceReceiptMatchesIdentity(receipt map[string]any, base, runID, attempt, event string) bool {
+	version, valid := vpnEvidenceInt(receipt["evidence_contract"])
+	return receipt["receipt_version"] == json.Number("2") &&
+		valid && version == vpnEvidenceVersion &&
+		journalString(receipt["cycle_kind"]) == "daily" &&
+		journalString(receipt["event"]) == event &&
+		journalString(receipt["base"]) == base &&
+		vpnAdmissionText(receipt["run"]) == runID &&
+		vpnAdmissionText(receipt["attempt"]) == attempt
+}
+
 func maintenanceLoadBoundDossier(quarantineDir, promotionDir, officialPath, base, runID, attempt, officialRollingSHA, event string) (map[string]any, error) {
 	rcptRaw, err := os.ReadFile(filepath.Join(quarantineDir, "receipt.json"))
 	if err != nil {
@@ -665,13 +676,7 @@ func maintenanceLoadBoundDossier(quarantineDir, promotionDir, officialPath, base
 	}
 	cycle := journalString(receipt["cycle"])
 	dayT, dayErr := time.Parse("2006-01-02", cycle)
-	if receipt["receipt_version"] != json.Number("2") ||
-		journalString(receipt["evidence_contract"]) != stateEvidenceVersion ||
-		journalString(receipt["cycle_kind"]) != "daily" ||
-		journalString(receipt["event"]) != event ||
-		journalString(receipt["base"]) != base ||
-		vpnAdmissionText(receipt["run"]) != runID ||
-		vpnAdmissionText(receipt["attempt"]) != attempt ||
+	if !maintenanceReceiptMatchesIdentity(receipt, base, runID, attempt, event) ||
 		hex.EncodeToString(stateSum[:]) != journalString(receipt["sha256"]) ||
 		state["schema_version"] != json.Number("2") ||
 		journalString(journalObject(state["daily_plan"])["cycle_key"]) != cycle ||
@@ -1073,7 +1078,7 @@ func maintenanceRehearseCommand(args []string) error {
 	stSum := sha256.Sum256(rawState)
 	receipt := map[string]any{
 		"receipt_version":   2,
-		"evidence_contract": stateEvidenceVersion,
+		"evidence_contract": vpnEvidenceVersion,
 		"cycle_kind":        "daily",
 		"event":             "pull_request",
 		"base":              base,
