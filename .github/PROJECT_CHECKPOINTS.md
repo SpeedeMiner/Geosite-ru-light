@@ -2,6 +2,12 @@
 
 ## Current state / resume from
 
+- 2026-12-24 UTC, PR 3.1, F-ID не назначен, R1. Base и исходный HEAD `872dd416a5ab2a2a24f0deea9a7e3bbf645781fb`. Перенесены JSON, SHA256, hostname, DNS и exec в stdlib-пакет `internal/common`; прежние вызовы сохранены прокси. Candidate проверен в рабочем дереве, точный SHA и CI фиксируются в PR.
+- Windows Go 1.27.4: vet, common race, целевые CLI race и uTLS race readonly PASS. Полный race FAIL на Windows из-за symlink, имён файлов, Git push и отсутствия bash. IPv4/IPv6 политика и покрытие не менялись, эффект не измерялся. Следующий шаг проверить Linux CI точного HEAD и записать итог в PR.
+- GitHub API подтвердил [#207](https://github.com/SpeedeMiner/Geosite-ru-light/pull/207) merged как `872dd416a5ab2a2a24f0deea9a7e3bbf645781fb`, source `04813d8e4f865d0e383dd06bb7a64a9c67cb81fa`. [Build](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/51612240963), [Registry](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/51612240896), [Lock](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/51612240821), [Watchdog](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/51612240833), [Parking](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/51612240908) SUCCESS на source. Публикация не подтверждена.
+
+## Previous state / resume from
+
 - 2026-12-24 UTC, Wave 2, F-ID не назначен, R1. Ветка `wave-2-common-helpers`, base и HEAD `09e1f2016a27bfdeb7799155fbb4a41b45f266da`. Изменения проверены в рабочем дереве, отдельного candidate SHA и CI нет.
 - Общий строгий JSON-декодер сохраняет json.Number и отклоняет хвостовые данные. Сохранены проверки неизвестных полей, дубликатов ключей и специфичные ошибки существующих контрактов. Вызовы ctDecode вне corporate_ct переведены на общие декодеры. DNS-классификатор перенесён без изменений.
 - fingerprintSHA и journalSHA256 оставлены из-за ссылок в тестах. corpFileSHA256 и autoPromoDigest заменены прямыми вызовами общих хеш-функций.
@@ -272,6 +278,7 @@ Source publication guard also succeeded for each. Publication and coverage gains
 
 | Task | Risk | State | Evidence / next step |
 |---|---|---|---|
+| PR 3.1 internal/common (F-ID не назначен) | R1 | Candidate | Base `872dd416`; focused PASS, Windows full race FAIL on platform fixtures. Verify exact-HEAD CI in PR. |
 | P1-1–P1-3, P2-1–P2-3 (F-ID unassigned) | R2 | Local candidate | Base cad73ce2; focused race and vet PASS, broad Windows race FAIL on Linux toolkit fixtures. Verify exact-HEAD CI in PR; coverage unmeasured. |
 | Five Go regressions (F-ID unassigned) | R2 | Local candidate | Base `0f91134`; focused tests and vet PASS, full Windows delta test FAIL on platform fixtures. Linux CI remains unverified. |
 | Пять исправлений pure Go (F-ID не назначен) | R2 | Merged | [#203](https://github.com/SpeedeMiner/Geosite-ru-light/pull/203) merged as `0f91134`; source CI SUCCESS. Publication unverified. |

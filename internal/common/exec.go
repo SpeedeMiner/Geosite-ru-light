@@ -1,4 +1,4 @@
-package main
+package common
 
 import (
 	"bytes"
@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-func runCommandContext(ctx context.Context, dir string, env []string, stdin []byte, name string, args ...string) ([]byte, error) {
+func RunCommandContext(ctx context.Context, dir string, env []string, stdin []byte, name string, args ...string) ([]byte, error) {
 	cmd := exec.CommandContext(ctx, name, args...)
 	if dir != "" {
 		cmd.Dir = dir
@@ -33,19 +33,19 @@ func runCommandContext(ctx context.Context, dir string, env []string, stdin []by
 	return stdout.Bytes(), nil
 }
 
-func runGit(ctx context.Context, dir string, env []string, stdin []byte, args ...string) (string, error) {
-	out, err := runCommandContext(ctx, dir, env, stdin, "git", args...)
+func RunGit(ctx context.Context, dir string, env []string, stdin []byte, args ...string) (string, error) {
+	out, err := RunCommandContext(ctx, dir, env, stdin, "git", args...)
 	if err != nil {
 		return "", err
 	}
 	return strings.TrimSpace(string(out)), nil
 }
 
-func runGHAPI(ctx context.Context, endpoint string) ([]byte, error) {
+func RunGHAPI(ctx context.Context, endpoint string) ([]byte, error) {
 	if _, hasDeadline := ctx.Deadline(); !hasDeadline {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, 30*time.Second)
 		defer cancel()
 	}
-	return runCommandContext(ctx, "", nil, nil, "gh", "api", endpoint)
+	return RunCommandContext(ctx, "", nil, nil, "gh", "api", endpoint)
 }
