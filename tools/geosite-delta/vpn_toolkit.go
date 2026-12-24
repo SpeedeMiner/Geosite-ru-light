@@ -50,13 +50,6 @@ type vpnToolkitIdentity struct {
 	Size   int64  `json:"size"`
 }
 
-type vpnToolkitPython struct {
-	ABI            string `json:"abi"`
-	Implementation string `json:"implementation"`
-	Platform       string `json:"platform"`
-	Version        []int  `json:"version"`
-}
-
 type vpnToolkitRunContext struct {
 	GitHubEventName    string                        `json:"GITHUB_EVENT_NAME"`
 	GitHubRunAttempt   string                        `json:"GITHUB_RUN_ATTEMPT"`
@@ -69,7 +62,6 @@ type vpnToolkitRunContext struct {
 	ParkingRegistry    vpnToolkitIdentity            `json:"parking_registry"`
 	Pins               map[string]string             `json:"pins"`
 	Platform           string                        `json:"platform"`
-	Python             *vpnToolkitPython             `json:"python,omitempty"`
 	PSLLicense         vpnToolkitIdentity            `json:"psl_license"`
 	PSLSnapshot        vpnToolkitIdentity            `json:"psl_snapshot"`
 	RetirementMonitor  vpnToolkitIdentity            `json:"retirement_monitor"`
@@ -85,7 +77,6 @@ type vpnToolkitManifest struct {
 
 type vpnToolkitDependencies struct {
 	revision func(string) (string, error)
-	python   func() (*vpnToolkitPython, error)
 }
 
 func vpnToolkitDefaultDependencies() vpnToolkitDependencies {
@@ -234,17 +225,6 @@ func vpnToolkitBuildContext(root string, env map[string]string, dependencies vpn
 		}
 		inputs[name] = identity
 	}
-	var python *vpnToolkitPython
-	if dependencies.python != nil {
-		var err error
-		python, err = dependencies.python()
-		if err != nil {
-			return vpnToolkitRunContext{}, err
-		}
-		if python != nil && (python.Implementation == "" || python.ABI == "" || python.Platform == "" || len(python.Version) != 3) {
-			return vpnToolkitRunContext{}, errors.New("incomplete Python runtime identity")
-		}
-	}
 
 	identities := []struct {
 		path string
@@ -269,7 +249,6 @@ func vpnToolkitBuildContext(root string, env map[string]string, dependencies vpn
 	result.Inputs = inputs
 	result.Pins = vpnToolkitPins
 	result.Platform = "linux-amd64"
-	result.Python = python
 	result.PSLLicense = pslLicense
 	result.PSLSnapshot = pslSnapshot
 	return result, nil
@@ -463,17 +442,6 @@ func vpnToolkitVerifyRuntime(root, directory, expected string, executeDelta bool
 		pslLicense.SHA256 != vpnToolkitPSLLicenseSHA256 ||
 		manifest.Context.PSLSnapshot != pslSnapshot || manifest.Context.PSLLicense != pslLicense {
 		return errors.New("toolkit pinned PSL snapshot or license mismatch")
-	}
-	var python *vpnToolkitPython
-	if dependencies.python != nil {
-		var err error
-		python, err = dependencies.python()
-		if err != nil {
-			return err
-		}
-	}
-	if !reflect.DeepEqual(manifest.Context.Python, python) {
-		return errors.New("toolkit Python runtime mismatch")
 	}
 	files, err := vpnToolkitInventory(directory, true)
 	if err != nil {

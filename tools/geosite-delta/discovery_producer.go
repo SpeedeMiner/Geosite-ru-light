@@ -1,10 +1,7 @@
 package main
 
 import (
-	"encoding/json"
 	"fmt"
-	"io"
-	"os"
 	"sort"
 	"strings"
 
@@ -135,31 +132,4 @@ func produceDiscoveryGraph(in graphProducerInput) (graphProducerOutput, error) {
 	sort.Slice(g.Edges, func(i, j int) bool { return discoveryEdgeLess(g.Edges[i], g.Edges[j]) })
 	out.Graph = g
 	return out, nil
-}
-
-func discoveryProducerCommand(args []string) error {
-	if len(args) == 1 && args[0] == "rotate" {
-		var in struct {
-			Names  []string
-			Quota  int
-			Cursor string
-		}
-		if err := ctDecode(os.Stdin, &in); err != nil {
-			return err
-		}
-		names, cursor := rotateDiscoveryInventory(in.Names, in.Quota, in.Cursor)
-		return json.NewEncoder(os.Stdout).Encode([]any{names, cursor})
-	}
-	if len(args) != 0 {
-		return fmt.Errorf("usage: geosite-delta discovery-graph (JSON stdin)")
-	}
-	var in graphProducerInput
-	if err := ctDecode(io.LimitReader(os.Stdin, 16*1024*1024+1), &in); err != nil {
-		return err
-	}
-	out, err := produceDiscoveryGraph(in)
-	if err != nil {
-		return err
-	}
-	return json.NewEncoder(os.Stdout).Encode(out)
 }

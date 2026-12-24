@@ -209,15 +209,6 @@ func TestVPNToolkitRuntimeFailuresNeverAdmitDelta(t *testing.T) {
 			},
 		},
 		{
-			name: "wrong Python ABI",
-			mutate: func(_ string, env map[string]string, dependencies vpnToolkitDependencies) (map[string]string, vpnToolkitDependencies) {
-				dependencies.python = func() (*vpnToolkitPython, error) {
-					return &vpnToolkitPython{ABI: "cpython-314", Implementation: "cpython", Platform: "linux-x86_64", Version: []int{3, 14, 0}}, nil
-				}
-				return env, dependencies
-			},
-		},
-		{
 			name: "changed parking matcher",
 			mutate: func(root string, env map[string]string, dependencies vpnToolkitDependencies) (map[string]string, vpnToolkitDependencies) {
 				if err := os.WriteFile(filepath.Join(root, "tools/geosite-delta/parking_fingerprints.go"), []byte("changed"), 0o600); err != nil {
