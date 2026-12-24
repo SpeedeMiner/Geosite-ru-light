@@ -256,7 +256,7 @@ func TestPublishBoundaryOriginDoesNotPurgeOrPollCDN(t *testing.T) {
 	if !strings.Contains(shSource, "delivery publish") {
 		t.Fatalf("publish_geosite_release.sh must delegate to delivery publish")
 	}
-	goBytes, err := os.ReadFile("release_publish.go")
+	goBytes, err := os.ReadFile(filepath.Join("..", "..", "internal", "release", "release_publish.go"))
 	if err != nil {
 		t.Fatal(err)
 	}

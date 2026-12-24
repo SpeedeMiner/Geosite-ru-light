@@ -165,7 +165,7 @@ func TestWave1PublishScriptDelegatesToGo(t *testing.T) {
 	if !strings.Contains(src, "delivery publish") {
 		t.Fatalf("publish_geosite_release.sh missing %q", "delivery publish")
 	}
-	pubGo, err := os.ReadFile(filepath.Join(wave1RepoRoot(t), "tools", "geosite-delta", "release_publish.go"))
+	pubGo, err := os.ReadFile(filepath.Join(wave1RepoRoot(t), "internal", "release", "release_publish.go"))
 	if err != nil {
 		t.Fatal(err)
 	}

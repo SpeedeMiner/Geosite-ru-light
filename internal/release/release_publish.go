@@ -1,17 +1,18 @@
-package main
+package release
 
 import (
 	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
+
+	"github.com/SpeedeMiner/Geosite-ru-light/internal/common"
 )
 
 var (
@@ -99,63 +100,15 @@ func publishRunCmd(dir string, env []string, name string, args ...string) ([]byt
 }
 
 func publishDefaultHooks(root string, envMap map[string]string) publishHooks {
-	envSlice := envSliceFromMap(envMap)
-	gitFn := func(extraEnv []string, stdin []byte, limit int, args ...string) ([]byte, error) {
-		cmd := exec.Command("git", args...)
-		cmd.Dir = root
-		env := append(append([]string(nil), envSlice...), extraEnv...)
-		cmd.Env = env
-		if stdin != nil {
-			cmd.Stdin = bytes.NewReader(stdin)
-		}
-		var out, errBuf bytes.Buffer
-		cmd.Stdout = &out
-		cmd.Stderr = &errBuf
-		if err := cmd.Run(); err != nil {
-			return nil, fmt.Errorf("git %s: %w: %s", strings.Join(args, " "), err, strings.TrimSpace(errBuf.String()))
-		}
-		if limit > 0 && out.Len() > limit {
-			return nil, fmt.Errorf("git output exceeds limit")
-		}
-		return out.Bytes(), nil
-	}
-	ghFn := func(endpoint string) (map[string]any, error) {
-		raw, err := publishRunCmd(root, envSlice, "gh", "api", endpoint)
-		if err != nil {
-			return nil, err
-		}
-		return journalParseJSON(raw)
-	}
-	makeOrch := func() (*journalOrchestrator, error) {
-		orch, err := newDefaultJournalOrchestrator()
-		if err != nil {
-			return nil, err
-		}
-		orch.root = root
-		orch.env = maps.Clone(envMap)
-		orch.git = gitFn
-		orch.ghAPI = ghFn
-		return orch, nil
-	}
+	d := currentDeps()
 	return publishHooks{
 		authorizePublication: func(bundle string) error {
-			orch, err := makeOrch()
-			if err != nil {
-				return err
-			}
-			_, _, _, _, err = orch.authorizePublication(bundle, nil)
-			return err
+			if d.AuthorizePublication == nil { return fmt.Errorf("publication authorization dependency unavailable") }
+			return d.AuthorizePublication(root, bundle, envMap)
 		},
 		recoveryCheck: func(bundle, metadataPath string) (string, error) {
-			orch, err := makeOrch()
-			if err != nil {
-				return "", err
-			}
-			res, err := orch.recoveryCheck(bundle, metadataPath, nil)
-			if err != nil {
-				return "", err
-			}
-			return journalString(res["release_commit"]), nil
+			if d.RecoveryCheck == nil { return "", fmt.Errorf("recovery dependency unavailable") }
+			return d.RecoveryCheck(root, bundle, metadataPath, envMap)
 		},
 	}
 }
@@ -282,7 +235,9 @@ func deliveryPublishWithHooks(bundle, root string, envMap map[string]string, hoo
 			return fmt.Errorf("invalid NUMBERED_DAT_SHA")
 		}
 		if candidateSHA == numberedDatSHA {
-			if err := verifyNumberedReceipt(
+			d := currentDeps()
+			if d.VerifyNumberedReceipt == nil { return fmt.Errorf("numbered receipt dependency unavailable") }
+			if err := d.VerifyNumberedReceipt(
 				numberedRelease, numberedDatSHA, numberedBaseline, bundle, recoverySHA,
 				filepath.Join(bundle, numberedReceipt),
 				filepath.Join(root, numberedRegistry),
@@ -299,7 +254,7 @@ func deliveryPublishWithHooks(bundle, root string, envMap map[string]string, hoo
 	}
 	defer os.RemoveAll(tmp)
 
-	envSlice := envSliceFromMap(envMap)
+	envSlice := common.EnvSliceFromMap(envMap)
 	repo := "https://github.com/" + githubRepo
 	api := "repos/" + githubRepo
 	const rolling = "latest-optimized"

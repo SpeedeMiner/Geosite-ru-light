@@ -127,3 +127,18 @@ func DecodeStrictJSONReader(reader io.Reader, dst any) error {
 	}
 	return DecodeStrictJSON(raw, dst)
 }
+
+// DecodeJSONObject strictly decodes a non-empty JSON object.
+func DecodeJSONObject(raw []byte) (map[string]any, error) {
+	if len(raw) == 0 {
+		return nil, fmt.Errorf("invalid JSON document")
+	}
+	var value map[string]any
+	if err := DecodeStrictJSON(raw, &value); err != nil || value == nil {
+		return nil, fmt.Errorf("invalid JSON document")
+	}
+	return value, nil
+}
+
+// StringValue returns a string value or the empty string for other types.
+func StringValue(v any) string { s, _ := v.(string); return s }
