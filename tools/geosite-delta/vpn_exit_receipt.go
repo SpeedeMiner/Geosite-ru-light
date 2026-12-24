@@ -22,7 +22,7 @@ func vpnReceiptCanonical(v any) ([]byte, error) {
 
 func vpnReceiptDecode(raw []byte) (map[string]any, error) {
 	var receipt map[string]any
-	if !utf8.Valid(raw) || ctDecode(bytes.NewReader(raw), &receipt) != nil || receipt == nil {
+	if !utf8.Valid(raw) || decodeStrictJSON(raw, &receipt) != nil || receipt == nil {
 		return nil, fmt.Errorf("invalid exit receipt JSON")
 	}
 	return receipt, nil

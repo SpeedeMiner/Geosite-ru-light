@@ -288,7 +288,7 @@ func corporateObservationCommand(operation string) error {
 		Workers int               `json:"workers"`
 		Timeout float64           `json:"timeout"`
 	}
-	if err := ctDecode(io.LimitReader(os.Stdin, 2*1024*1024+1), &in); err != nil {
+	if err := decodeStrictJSONReader(io.LimitReader(os.Stdin, 2*1024*1024+1), &in); err != nil {
 		return err
 	}
 	out := map[string]any{}

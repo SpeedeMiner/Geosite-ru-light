@@ -2,14 +2,13 @@ package main
 
 import (
 	"encoding/json"
-	"strings"
 	"testing"
 )
 
 func vpnClassifyFixture(t *testing.T, raw string) vpnClassificationInput {
 	t.Helper()
 	var in vpnClassificationInput
-	if err := ctDecode(strings.NewReader(raw), &in); err != nil {
+	if err := decodeStrictJSON([]byte(raw), &in); err != nil {
 		t.Fatal(err)
 	}
 	r, err := readParkingRegistry("../../data/parking-fingerprints.json")

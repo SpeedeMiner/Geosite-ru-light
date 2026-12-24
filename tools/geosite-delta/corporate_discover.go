@@ -80,10 +80,6 @@ func corpLoadSeeds(path string) ([][2]string, error) {
 	return result, nil
 }
 
-func corpFileSHA256(path string) (string, error) {
-	return sha256File(path)
-}
-
 func corpLoadDenylist(path string) ([]string, error) {
 	raw, err := os.ReadFile(path)
 	if err != nil {
@@ -1032,9 +1028,9 @@ func corporateDiscoverCommand(args []string) error {
 			}
 		}
 	}
-	corePrefixSHA, _ := corpFileSHA256(*corePrefixesPath)
-	asnPolicySHA, _ := corpFileSHA256(*asnPolicyPath)
-	seedSHA, _ := corpFileSHA256(*seedsPath)
+	corePrefixSHA, _ := sha256File(*corePrefixesPath)
+	asnPolicySHA, _ := sha256File(*asnPolicyPath)
+	seedSHA, _ := sha256File(*seedsPath)
 	envOrNil := func(k string) any {
 		if v, ok := os.LookupEnv(k); ok {
 			return v

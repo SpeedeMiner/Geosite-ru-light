@@ -169,7 +169,7 @@ func officialRunCommand(args []string) error {
 	if info, err := os.Stat(cachePath); err == nil && info.Mode().IsRegular() && info.Size() <= 8*2*1024*1024 {
 		if raw, err := os.ReadFile(cachePath); err == nil {
 			var parsed map[string]officialCacheEntry
-			if err := ctDecode(strings.NewReader(string(raw)), &parsed); err == nil && parsed != nil {
+			if err := decodeStrictJSON(raw, &parsed); err == nil && parsed != nil {
 				cache = parsed
 			}
 		}

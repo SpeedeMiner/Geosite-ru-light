@@ -377,7 +377,7 @@ func vpnWriteEffective(out, corporate string, r vpnEffectiveRequest) (string, er
 			return "", fmt.Errorf("missing corporate snapshot")
 		}
 		var planned, supplied any
-		if ctDecode(bytes.NewReader(m.CoreSnapshot), &planned) != nil || ctDecode(strings.NewReader(r.CoreProof), &supplied) != nil || !reflect.DeepEqual(planned, supplied) {
+		if decodeStrictJSON(m.CoreSnapshot, &planned) != nil || decodeStrictJSON([]byte(r.CoreProof), &supplied) != nil || !reflect.DeepEqual(planned, supplied) {
 			return "", fmt.Errorf("plan core receipt mismatch")
 		}
 		for _, file := range []string{"core.txt", "policy.tsv"} {

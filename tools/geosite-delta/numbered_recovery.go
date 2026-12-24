@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/json"
@@ -40,19 +39,16 @@ type numberedRelease struct {
 
 // Preserve historical fields and exact JSON number values for append-only checks.
 func numberedLogicalJSON(raw []byte, value any) error {
-	decoder := json.NewDecoder(bytes.NewReader(raw))
-	decoder.UseNumber()
+	decoder := newStrictJSONDecoder(raw)
 	return decoder.Decode(value)
 }
 
 func numberedStrictJSON(raw []byte, value any) error {
-	decoder := json.NewDecoder(bytes.NewReader(raw))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(value); err != nil {
+	if err := decodeStrictJSONDisallowUnknown(raw, value); err != nil {
+		if err == errTrailingJSON {
+			return fmt.Errorf("invalid trailing JSON")
+		}
 		return err
-	}
-	if decoder.Decode(new(any)) != io.EOF {
-		return fmt.Errorf("invalid trailing JSON")
 	}
 	canonical, err := json.Marshal(value)
 	if err != nil {

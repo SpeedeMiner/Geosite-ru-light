@@ -49,7 +49,7 @@ func readParkingRegistry(path string) (*parkingRegistry, error) {
 		return nil, fmt.Errorf("invalid parking registry size")
 	}
 	var r parkingRegistry
-	if err = ctDecode(strings.NewReader(string(b)), &r); err != nil {
+	if err = decodeStrictJSON(b, &r); err != nil {
 		return nil, err
 	}
 	if r.Schema != 1 || len(r.Categories) != len(parkingCategories) || len(r.Categories["ip_asn"]["strong"]) != 0 {
@@ -292,7 +292,7 @@ func parkingFingerprintCommand(args []string) error {
 		Host         any             `json:"host"`
 		Signals      []parkingSignal `json:"signals"`
 	}
-	if err = ctDecode(strings.NewReader(string(raw)), &req); err != nil {
+	if err = decodeStrictJSON(raw, &req); err != nil {
 		return err
 	}
 	var out any

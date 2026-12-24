@@ -2,6 +2,15 @@
 
 ## Current state / resume from
 
+- 2026-12-24 UTC, Wave 2, F-ID не назначен, R1. Ветка `wave-2-common-helpers`, base и HEAD `09e1f2016a27bfdeb7799155fbb4a41b45f266da`. Изменения проверены в рабочем дереве, отдельного candidate SHA и CI нет.
+- Общий строгий JSON-декодер сохраняет json.Number и отклоняет хвостовые данные. Сохранены проверки неизвестных полей, дубликатов ключей и специфичные ошибки существующих контрактов. Вызовы ctDecode вне corporate_ct переведены на общие декодеры. DNS-классификатор перенесён без изменений.
+- fingerprintSHA и journalSHA256 оставлены из-за ссылок в тестах. corpFileSHA256 и autoPromoDigest заменены прямыми вызовами общих хеш-функций.
+- Windows Go 1.27.4, go vet PASS, целевые race-тесты JSON/DNS и семь CLI-тестов PASS, uTLS race readonly PASS. Полный go test -race ./... FAIL на Windows: Git push в тестовых репозиториях, bash, symlink и недопустимые имена файлов. Изменённые Go-файлы проверены на LF.
+- [PR #206](https://github.com/SpeedeMiner/Geosite-ru-light/pull/206) смёржен как `09e1f2016a27bfdeb7799155fbb4a41b45f266da`, source `7f84fda8182f3eae4011e381f0dad5f5b5db8581`. [Build](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/51608695601) и [Publication guard](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/51608695610) SUCCESS на source. Публикация не подтверждена.
+- Политика IPv4/IPv6 не менялась, влияние на покрытие не измерялось. Следующий шаг — проверить candidate в Linux CI и записать точный HEAD и итог squash merge в PR.
+
+## Previous state / resume from
+
 - 2026-12-24 UTC, Wave 1 housekeeping, F-ID не назначен, R1. Base и HEAD рабочего дерева `8a551797dbfc0a4f17cd5aba42ffaf1a5713b353`. Изменения не закоммичены; отдельного candidate SHA и CI нет.
 
 - Удалены шесть неиспользуемых Command и их импорты, остатки Python identity в VPN toolkit и тесте. Упрощено эквивалентное условие загрузки corporate audit. main.go и concurrency не изменены.

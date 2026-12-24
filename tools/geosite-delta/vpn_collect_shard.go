@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"strings"
 )
 
 // Shard reconciliation operates on identities from independently validated
@@ -102,7 +101,7 @@ func vpnShardCommand() error {
 		return fmt.Errorf("invalid shard input size")
 	}
 	var req vpnShardRequest
-	if err := ctDecode(strings.NewReader(string(raw)), &req); err != nil {
+	if err := decodeStrictJSON(raw, &req); err != nil {
 		return err
 	}
 	if len(req.Records) > 250000 || len(req.Hosts) > 250000 || len(req.Receipts) > 2 {

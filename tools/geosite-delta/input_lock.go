@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -43,14 +42,11 @@ func validateInputLock(r io.Reader) error {
 	if !utf8.Valid(data) {
 		return fmt.Errorf("invalid UTF-8 input lock")
 	}
-	decoder := json.NewDecoder(bytes.NewReader(data))
-	decoder.UseNumber()
 	var lock map[string]any
-	if err := decoder.Decode(&lock); err != nil {
-		return fmt.Errorf("invalid input lock: %w", err)
-	}
-	if err := decoder.Decode(new(any)); err != io.EOF {
+	if err := decodeStrictJSON(data, &lock); err == errTrailingJSON {
 		return fmt.Errorf("invalid trailing input lock data")
+	} else if err != nil {
+		return fmt.Errorf("invalid input lock: %w", err)
 	}
 	if lockInt(lock, "schema") != 1 {
 		return fmt.Errorf("unsupported input lock")

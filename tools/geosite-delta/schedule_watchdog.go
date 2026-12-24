@@ -109,14 +109,11 @@ func schedulePositiveInt(v any) (int64, bool) {
 }
 
 func scheduleDecodeJSON(raw []byte) (any, error) {
-	dec := json.NewDecoder(bytes.NewReader(raw))
-	dec.UseNumber()
 	var out any
-	if err := dec.Decode(&out); err != nil {
-		return nil, err
-	}
-	if err := dec.Decode(new(any)); err != io.EOF {
+	if err := decodeStrictJSON(raw, &out); err == errTrailingJSON {
 		return nil, fmt.Errorf("trailing JSON data")
+	} else if err != nil {
+		return nil, err
 	}
 	return out, nil
 }

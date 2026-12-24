@@ -3,7 +3,9 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"strings"
 	"unicode/utf16"
 )
@@ -86,4 +88,42 @@ func canonicalJSONUTF8(value any) ([]byte, error) {
 		}
 	}
 	return out.Bytes(), nil
+}
+
+var errTrailingJSON = errors.New("trailing JSON data")
+
+func newStrictJSONDecoder(raw []byte) *json.Decoder {
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.UseNumber()
+	return decoder
+}
+
+func decodeStrictJSON(raw []byte, dst any) error {
+	return decodeStrictJSONFields(raw, dst, false)
+}
+
+func decodeStrictJSONDisallowUnknown(raw []byte, dst any) error {
+	return decodeStrictJSONFields(raw, dst, true)
+}
+
+func decodeStrictJSONFields(raw []byte, dst any, disallowUnknown bool) error {
+	decoder := newStrictJSONDecoder(raw)
+	if disallowUnknown {
+		decoder.DisallowUnknownFields()
+	}
+	if err := decoder.Decode(dst); err != nil {
+		return err
+	}
+	if decoder.Decode(new(any)) != io.EOF {
+		return errTrailingJSON
+	}
+	return nil
+}
+
+func decodeStrictJSONReader(reader io.Reader, dst any) error {
+	raw, err := io.ReadAll(reader)
+	if err != nil {
+		return err
+	}
+	return decodeStrictJSON(raw, dst)
 }
