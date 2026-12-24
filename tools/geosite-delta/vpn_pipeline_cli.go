@@ -19,6 +19,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	retirement "github.com/SpeedeMiner/Geosite-ru-light/data"
 )
 
 const (
@@ -37,6 +39,116 @@ func vpnManualFullEnv() bool {
 func vpnWeeklyContextEnv() bool {
 	return os.Getenv("GITHUB_REF") == "refs/heads/main" &&
 		(os.Getenv("GITHUB_EVENT_NAME") == "schedule" || vpnManualFullEnv())
+}
+
+func vpnSortedUnique(values []string) []string {
+	set := map[string]bool{}
+	for _, v := range values {
+		if v != "" {
+			set[v] = true
+		}
+	}
+	out := make([]string, 0, len(set))
+	for v := range set {
+		out = append(out, v)
+	}
+	sort.Strings(out)
+	return out
+}
+
+func vpnMapKeys(m map[string]any) []string {
+	out := make([]string, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
+}
+func vpnStringValues(v any) []string {
+	switch rows := v.(type) {
+	case []string:
+		return append([]string(nil), rows...)
+	case []any:
+		out := make([]string, 0, len(rows))
+		for _, row := range rows {
+			if s, ok := row.(string); ok {
+				out = append(out, s)
+			}
+		}
+		return out
+	default:
+		return nil
+	}
+}
+func vpnAdmissionRowKeys(m map[string]vpnAdmissionRow) []string {
+	out := make([]string, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
+}
+func vpnFilterRetiredQueue(queue map[string]vpnAdmissionRow, names []string) {
+	for _, host := range names {
+		delete(queue, host)
+	}
+}
+func vpnApplyFinalizeManifest(manifest map[string]any, result vpnFinalizeResult) {
+	manifest["deferred_candidates"] = result.Schedule.Deferred
+	manifest["scheduler_seen"] = result.Seen
+	manifest["scheduler_first_observation"] = result.FirstPending
+	manifest["discovery_cohort"] = result.Discovery
+	lanes := map[string]int{}
+	for lane, rows := range result.Schedule.Lanes {
+		lanes[strconv.Itoa(lane)] = len(rows)
+	}
+	manifest["scheduler_lanes"] = lanes
+	manifest["deferred_queue_age_days"] = result.Schedule.DeferredAgeDays
+	manifest["deferred_queue_age_missing"] = result.Schedule.DeferredAgeMissing
+}
+
+func vpnMergeQueueProvenance(old, incoming vpnAdmissionRow) vpnAdmissionRow {
+	out := vpnAdmissionRow{}
+	for k, v := range old {
+		out[k] = v
+	}
+	for k, v := range incoming {
+		if k != "reasons" && k != "signals" && k != "seeds" && k != "first_seen_at" && k != "first_seen_quality" && k != "first_source" && k != "last_seen_at" {
+			out[k] = v
+		}
+	}
+	for _, key := range []string{"reasons", "signals", "seeds"} {
+		vals := []string{}
+		for _, src := range []vpnAdmissionRow{old, incoming} {
+			vals = append(vals, vpnStringValues(src[key])...)
+		}
+		out[key] = vpnSortedUnique(vals)
+	}
+	firstAt := vpnAdmissionString(old["first_seen_at"])
+	firstSrc := vpnAdmissionString(old["first_source"])
+	quality := vpnAdmissionString(old["first_seen_quality"])
+	if firstAt == "" || (vpnAdmissionString(incoming["first_seen_at"]) != "" && vpnAdmissionString(incoming["first_seen_at"]) < firstAt) {
+		firstAt = vpnAdmissionString(incoming["first_seen_at"])
+		firstSrc = vpnAdmissionString(incoming["first_source"])
+		quality = vpnAdmissionString(incoming["first_seen_quality"])
+	}
+	if firstAt != "" {
+		out["first_seen_at"] = firstAt
+	}
+	if firstSrc != "" {
+		out["first_source"] = firstSrc
+	}
+	if quality != "" {
+		out["first_seen_quality"] = quality
+	}
+	lastAt := vpnAdmissionString(old["last_seen_at"])
+	if v := vpnAdmissionString(incoming["last_seen_at"]); v > lastAt {
+		lastAt = v
+	}
+	if lastAt != "" {
+		out["last_seen_at"] = lastAt
+	}
+	return out
 }
 
 func vpnCycleDateCommand(args []string) error {
@@ -976,6 +1088,8 @@ func vpnAugmentPlanCommand(args []string) error {
 		return err
 	}
 	isWeekly := manifest["event"] == "schedule" || (manifest["event"] == "workflow_dispatch" && manifest["full_weekly_run"] == true)
+	cycleKey, _ := manifest["cycle_key"].(string)
+	daily := cycleKey != "" && !*pilot
 	state := map[string]any{"domains": map[string]any{}}
 	var stateTip any
 	if isWeekly {
@@ -1093,8 +1207,30 @@ func vpnAugmentPlanCommand(args []string) error {
 		}
 	}
 	for h, m := range newQueue {
-		queue[h] = m
+		queue[h] = vpnMergeQueueProvenance(queue[h], m)
 	}
+	var registry map[string]retirement.Entry
+	registryRaw, registryErr := os.ReadFile("data/retired-domains.json")
+	if registryErr == nil {
+		registry, registryErr = retirement.Parse(registryRaw)
+	}
+	if daily && manifest["event"] == "schedule" && registryErr != nil {
+		return fmt.Errorf("load retirement registry: %w", registryErr)
+	}
+	if registryErr != nil {
+		registry = nil
+	}
+	retired, retirementNames := []string{}, []string{}
+	if registry != nil {
+		for h, e := range registry {
+			retirementNames = append(retirementNames, h)
+			if e.Status == "retired" {
+				retired = append(retired, h)
+			}
+		}
+	}
+	retired, retirementNames = vpnSortedUnique(retired), vpnSortedUnique(retirementNames)
+	vpnFilterRetiredQueue(queue, retirementNames)
 	targetsMap := map[string]vpnAdmissionRow{}
 	if tList, ok := manifest["targets"].([]any); ok {
 		for _, t := range tList {
@@ -1103,8 +1239,6 @@ func vpnAugmentPlanCommand(args []string) error {
 			}
 		}
 	}
-	cycleKey, _ := manifest["cycle_key"].(string)
-	daily := cycleKey != "" && !*pilot
 	if daily {
 		if bc, ok := manifest["base_candidates"].([]any); ok {
 			for _, t := range bc {
@@ -1135,6 +1269,51 @@ func vpnAugmentPlanCommand(args []string) error {
 			}
 		}
 	}
+	health := map[string]vpnAdmissionRow{}
+	if daily && isWeekly {
+		day, e := time.Parse(vpnDayLayout, cycleKey)
+		if e != nil {
+			return fmt.Errorf("invalid cycle key for health prescreen")
+		}
+		ru, protected, banned := vpnPlanningCoverage(offCats, excluded)
+		allowed := func(h string) bool { return vpnPlanningAllowed(h, protected, banned, reviews) }
+		suspended, published := []string{}, []string{}
+		for h, row := range domainsMap {
+			if vpnAdmissionTruthy(row["vpn_suspended"]) && vpnAdmissionString(row["next_check_after"]) <= day.Format(vpnDayLayout) && allowed(h) && !covered(ru, h, false) && row["quarantine_status"] != "promoted" && row["quarantine_status"] != "excluded" && row["quarantine_status"] != "evicted" {
+				suspended = append(suspended, h)
+			}
+		}
+		archiveProbe := []string{}
+		if ah, ok := manifest["archive_hosts"].([]any); ok {
+			for _, value := range ah {
+				if host, ok := value.(string); ok {
+					archiveProbe = append(archiveProbe, host)
+				}
+			}
+		}
+		archiveSet := vpnAdmissionSet(archiveProbe)
+		for _, h := range offCats["RU"].Full {
+			row := domainsMap[h]
+			if archiveSet[h] || !allowed(h) || (len(row) > 0 && (row["source"] != vpnMonitorCohort || vpnAdmissionTruthy(row["parking_receipts"]))) {
+				continue
+			}
+			published = append(published, h)
+		}
+		observations, e := vpnPrescreen(vpnPrescreenRequest{Suspended: suspended, Published: published, Day: cycleKey})
+		if e != nil {
+			return e
+		}
+		for _, observation := range observations {
+			if observation.Health == nil {
+				continue
+			}
+			row := vpnAdmissionRow{"dns": observation.Health.DNS, "tls": observation.Health.TLS}
+			if observation.Health.HTTP != nil {
+				row["http"] = json.Number(strconv.Itoa(*observation.Health.HTTP))
+			}
+			health[observation.Host] = row
+		}
+	}
 	var archiveHosts []string
 	if daily {
 		if ah, ok := manifest["archive_hosts"].([]any); ok {
@@ -1146,6 +1325,52 @@ func vpnAugmentPlanCommand(args []string) error {
 		}
 	}
 	plannedAt, _ := manifest["planned_at"].(string)
+	manualContext := daily && isWeekly
+	holdCooldown := []string{}
+	if manualContext {
+		cooldownHosts := append([]string(nil), holds...)
+		for host, status := range reviews {
+			if status == "hold" {
+				cooldownHosts = append(cooldownHosts, host)
+			}
+		}
+		cycleDay, e := time.Parse(vpnDayLayout, cycleKey)
+		if e != nil {
+			return fmt.Errorf("invalid cycle key for hold cooldown")
+		}
+		for _, host := range vpnSortedUnique(cooldownHosts) {
+			prior := domainsMap[host]
+			if pendingMap[host] != nil || !journalSuccess[journalString(prior["last_status"])] {
+				continue
+			}
+			public := map[string]bool{}
+			for _, receipt := range vpnAdmissionList(prior["success_receipts"]) {
+				for _, raw := range journalObject(journalObject(receipt)["asns"]) {
+					a := journalObject(raw)
+					for _, key := range []string{"ip", "exit_ip"} {
+						ip := journalString(a[key])
+						if statePublicIP(ip) {
+							public[ip] = true
+						}
+					}
+				}
+			}
+			if !journalAdmissionStreak(prior, "success_receipts", 2, 1, journalSuccess, public, true, true) {
+				continue
+			}
+			ok := true
+			for _, receipt := range vpnAdmissionList(prior["success_receipts"]) {
+				c := journalObject(receipt)
+				if c["manual_hold"] != true || len(vpnAdmissionList(c["reasons"])) != 0 {
+					ok = false
+				}
+			}
+			priorDay, e := time.Parse(vpnDayLayout, vpnAdmissionString(prior["cycle_key"]))
+			if ok && e == nil && cycleDay.Sub(priorDay) >= 0 && cycleDay.Sub(priorDay) < 7*24*time.Hour {
+				holdCooldown = append(holdCooldown, host)
+			}
+		}
+	}
 	admRes, err := vpnAdmitEffective(vpnAdmissionRequest{
 		Categories:    offCats,
 		Reviews:       reviews,
@@ -1156,16 +1381,75 @@ func vpnAugmentPlanCommand(args []string) error {
 		Queue:         queue,
 		Domains:       domainsMap,
 		Pending:       pendingMap,
-		Health:        map[string]vpnAdmissionRow{},
+		Health:        health,
 		Cycle:         cycleKey,
 		PlannedAt:     plannedAt,
 		Daily:         daily,
-		ManualContext: daily && isWeekly,
-		Pilot:         *pilot,
-		Fresh:         *fresh,
+		ManualContext: manualContext,
+		Retired:       retired, RetirementNames: retirementNames, HoldCooldown: vpnSortedUnique(holdCooldown),
+		Pilot: *pilot,
+		Fresh: *fresh,
 	})
 	if err != nil {
 		return err
+	}
+	recovery, monitor := []string{}, []string{}
+	if daily && manifest["event"] == "schedule" && registry != nil {
+		entries := map[string]vpnLifecycleEntry{}
+		for h, e := range registry {
+			entries[h] = vpnLifecycleEntry{Status: e.Status, Rule: e.Rule, Operation: e.OperationID, Review: e.NextReviewOn, Restored: e.ExcludedOn}
+		}
+		observations := map[string]vpnLifecycleObservation{}
+		for h, raw := range journalObject(state["recovery_observations"]) {
+			m := journalObject(raw)
+			observations[h] = vpnLifecycleObservation{Operation: journalString(m["operation_id"]), Status: journalString(m["status"]), Next: journalString(m["next_check_on"])}
+		}
+		applied := []string{}
+		for oid := range journalObject(state["recovery_applied"]) {
+			applied = append(applied, oid)
+		}
+		archive := []string{}
+		for oid := range journalObject(state["retirement_archive"]) {
+			archive = append(archive, oid)
+		}
+		life, e := vpnLifecycleTargets(vpnLifecycleRequest{Day: cycleKey, Entries: entries, Domains: domainsMap, Observations: observations, Applied: applied, Exact: offCats["RU"].Full, Roots: offCats["RU"].Suffix, Archive: archive, Categories: offCats, Reviews: reviews, Excluded: excluded, Targets: admRes.Targets, New: newQueue, Health: health, Facts: admRes.Facts, Pending: vpnAdmissionRowKeys(pendingMap)})
+		if e != nil {
+			return e
+		}
+		admRes.Targets, recovery, monitor = life.Targets, life.Recovery, life.Monitor
+	}
+	var finRes vpnFinalizeResult
+	if daily {
+		queueOrigins := map[string]vpnPlanOrigin{}
+		for h, meta := range admRes.Queue {
+			queueOrigins[h] = vpnPlanOrigin{Meta: meta, Stamp: plannedAt}
+		}
+		priorMeta := map[string]vpnPlanOrigin{}
+		for h, raw := range journalObject(state["scheduler_first_observation"]) {
+			if m := journalObject(raw); m != nil {
+				priorMeta[h] = vpnPlanOrigin{Meta: m}
+			}
+		}
+		priorQueue := vpnMapKeys(journalObject(state["research_queue"]))
+		seen := map[string]string{}
+		for h, v := range journalObject(state["scheduler_seen"]) {
+			if s, ok := v.(string); ok {
+				seen[h] = s
+			}
+		}
+		pending := map[string]struct {
+			Since string `json:"since"`
+		}{}
+		for h, raw := range pendingMap {
+			pending[h] = struct {
+				Since string `json:"since"`
+			}{Since: journalString(raw["since"])}
+		}
+		finRes, err = vpnFinalizeDaily(vpnFinalizeRequest{Day: cycleKey, Planned: plannedAt, Categories: offCats, Reviews: reviews, Excluded: excluded, Targets: admRes.Targets, Domains: domainsMap, Queue: queueOrigins, PriorMeta: priorMeta, PriorQueue: priorQueue, Seen: seen, Pending: pending, Facts: admRes.Facts, Holds: admRes.Holds, Recovery: recovery, Monitor: monitor})
+		if err != nil {
+			return err
+		}
+		admRes.Targets = finRes.Targets
 	}
 
 	finalTargets := make([]vpnAdmissionRow, 0, len(admRes.Targets))
@@ -1238,6 +1522,9 @@ func vpnAugmentPlanCommand(args []string) error {
 	manifest["targets"] = finalTargets
 	manifest["research_queue"] = admRes.Queue
 	manifest["deferred_candidates"] = []any{}
+	if daily {
+		vpnApplyFinalizeManifest(manifest, finRes)
+	}
 	manifest["batch_count"] = batchCount
 	manifest["evidence_contract"] = vpnEvidenceVersion
 	manifest["canary_required"] = true
@@ -1288,7 +1575,7 @@ func vpnAugmentPlanCommand(args []string) error {
 	return nil
 }
 
-
 func vpnMeasureCommand(args []string) error {
 	return vpnMeasureRun(args, defaultVPNMeasureDeps())
 }
+
