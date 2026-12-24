@@ -251,3 +251,45 @@ func TestVPNMeasurePreAdmissionFailuresAndDuplicateASNDoNotExhaustBudget(t *test
 		t.Fatalf("expected COMPLETE despite pre-admission failures & duplicate ASN: %v", err)
 	}
 }
+
+func TestVPNMeasureVerifyExitUpstreamEndpoints(t *testing.T) {
+	fetch := func(_ context.Context, rawURL string) (map[string]any, error) {
+		switch rawURL {
+		case "https://ipwho.is/":
+			return map[string]any{
+				"ip": "90.154.72.166", "success": true, "country_code": "RU",
+				"connection": map[string]any{"asn": float64(42610), "org": "PJSC Rostelecom"},
+			}, nil
+		case "https://ipapi.co/json/":
+			return nil, errors.New("rate limited")
+		case "https://ipinfo.io/json":
+			return map[string]any{
+				"ip": "90.154.72.166", "country": "RU", "org": "AS42610 OJSC National Cable Networks",
+			}, nil
+		case "https://stat.ripe.net/data/network-info/data.json?resource=90.154.72.166":
+			return map[string]any{
+				"data": map[string]any{"asns": []any{"42610"}, "prefix": "90.154.72.0/23"},
+			}, nil
+		default:
+			return nil, errors.New("unexpected URL: " + rawURL)
+		}
+	}
+	// Note: ctDecode produces json.Number for integers; test with json.Number too.
+	fetchNum := func(ctx context.Context, rawURL string) (map[string]any, error) {
+		m, err := fetch(ctx, rawURL)
+		if err != nil {
+			return nil, err
+		}
+		if conn, ok := m["connection"].(map[string]any); ok {
+			conn["asn"] = "AS42610"
+		}
+		return m, nil
+	}
+	info, err := vpnMeasureVerifyExitWith(context.Background(), fetchNum)
+	if err != nil {
+		t.Fatalf("vpnMeasureVerifyExitWith failed: %v", err)
+	}
+	if info.IP != "90.154.72.166" || info.ASN != 42610 || info.Country != "RU" || info.VerifiedBySources != 3 || info.ASNConflict {
+		t.Fatalf("unexpected exit info: %+v", info)
+	}
+}

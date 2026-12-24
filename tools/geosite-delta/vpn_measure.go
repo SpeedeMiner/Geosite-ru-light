@@ -203,47 +203,112 @@ func vpnMeasureFetchJSON(ctx context.Context, client *http.Client, rawURL string
 	return out, nil
 }
 
-func vpnMeasureVerifyExit(ctx context.Context, tun string) (vpnMeasureExitInfo, error) {
-	client := vpnMeasureHTTPClient(tun)
+func vpnMeasureParseMetadataPayload(m map[string]any) (ip, country string, asn int, org string, ok bool) {
+	if m == nil {
+		return "", "", 0, "", false
+	}
+	if s, exists := m["success"]; exists && s == false {
+		return "", "", 0, "", false
+	}
+	ip = strings.TrimSpace(fmt.Sprint(m["ip"]))
+	if !vpnPublicExit(ip) {
+		return "", "", 0, "", false
+	}
+	for _, key := range []string{"country_code", "country_iso", "country"} {
+		if raw, exists := m[key]; exists && raw != nil {
+			c := strings.ToUpper(strings.TrimSpace(fmt.Sprint(raw)))
+			if len(c) == 2 && c[0] >= 'A' && c[0] <= 'Z' && c[1] >= 'A' && c[1] <= 'Z' {
+				country = c
+				break
+			}
+		}
+	}
+	if country == "" {
+		return "", "", 0, "", false
+	}
+	parseASNVal := func(v any) (int, string) {
+		if v == nil {
+			return 0, ""
+		}
+		if n, ok := vpnEvidenceInt(v); ok && n > 0 {
+			return int(n), ""
+		}
+		return vpnMeasureParseASNString(fmt.Sprint(v))
+	}
+	if conn, ok := m["connection"].(map[string]any); ok {
+		asn, _ = parseASNVal(conn["asn"])
+		for _, k := range []string{"org", "isp"} {
+			if raw, exists := conn[k]; exists && raw != nil {
+				s := strings.TrimSpace(fmt.Sprint(raw))
+				if s != "" && s != "<nil>" {
+					org = s
+					break
+				}
+			}
+		}
+	}
+	if asn == 0 {
+		if a, _ := parseASNVal(m["asn"]); a > 0 {
+			asn = a
+		}
+	}
+	if org == "" {
+		for _, k := range []string{"asn_org", "organization", "org"} {
+			if raw, exists := m[k]; exists && raw != nil {
+				s := strings.TrimSpace(fmt.Sprint(raw))
+				if s != "" && s != "<nil>" {
+					if a, rest := vpnMeasureParseASNString(s); a > 0 {
+						if asn == 0 {
+							asn = a
+						}
+						if rest != "" {
+							org = rest
+						} else {
+							org = s
+						}
+					} else {
+						org = s
+					}
+					break
+				}
+			}
+		}
+	}
+	if asn == 0 && org != "" {
+		if a, rest := vpnMeasureParseASNString(org); a > 0 {
+			asn = a
+			if rest != "" {
+				org = rest
+			}
+		}
+	}
+	return ip, country, asn, org, true
+}
+
+func vpnMeasureVerifyExitWith(ctx context.Context, fetch func(context.Context, string) (map[string]any, error)) (vpnMeasureExitInfo, error) {
 	type obs struct {
 		ip      string
 		country string
 		asn     int
 		org     string
 	}
+	endpoints := []string{
+		"https://ipwho.is/",
+		"https://ipapi.co/json/",
+		"https://ipinfo.io/json",
+		"https://ifconfig.co/json",
+	}
 	var results []obs
-
-	if m, err := vpnMeasureFetchJSON(ctx, client, "https://ipinfo.io/json"); err == nil {
-		ip := strings.TrimSpace(fmt.Sprint(m["ip"]))
-		country := strings.ToUpper(strings.TrimSpace(fmt.Sprint(m["country"])))
-		asn, org := vpnMeasureParseASNString(fmt.Sprint(m["org"]))
-		if vpnPublicExit(ip) && country != "" && asn > 0 {
-			results = append(results, obs{ip: ip, country: country, asn: asn, org: org})
+	for _, ep := range endpoints {
+		if len(results) >= 2 {
+			break
 		}
-	}
-	if m, err := vpnMeasureFetchJSON(ctx, client, "https://ifconfig.co/json"); err == nil {
-		ip := strings.TrimSpace(fmt.Sprint(m["ip"]))
-		country := strings.ToUpper(strings.TrimSpace(fmt.Sprint(m["country_iso"])))
-		asn, _ := vpnMeasureParseASNString(fmt.Sprint(m["asn"]))
-		if asn == 0 {
-			if n, ok := vpnEvidenceInt(m["asn"]); ok && n > 0 {
-				asn = int(n)
-			}
+		m, err := fetch(ctx, ep)
+		if err != nil {
+			continue
 		}
-		org := strings.TrimSpace(fmt.Sprint(m["asn_org"]))
-		if vpnPublicExit(ip) && country != "" && asn > 0 {
-			results = append(results, obs{ip: ip, country: country, asn: asn, org: org})
-		}
-	}
-	if m, err := vpnMeasureFetchJSON(ctx, client, "https://api.ip.sb/geoip"); err == nil {
-		ip := strings.TrimSpace(fmt.Sprint(m["ip"]))
-		country := strings.ToUpper(strings.TrimSpace(fmt.Sprint(m["country_code"])))
-		asn := 0
-		if n, ok := vpnEvidenceInt(m["asn"]); ok && n > 0 {
-			asn = int(n)
-		}
-		org := strings.TrimSpace(fmt.Sprint(m["organization"]))
-		if vpnPublicExit(ip) && country != "" && asn > 0 {
+		ip, country, asn, org, ok := vpnMeasureParseMetadataPayload(m)
+		if ok {
 			results = append(results, obs{ip: ip, country: country, asn: asn, org: org})
 		}
 	}
@@ -267,16 +332,29 @@ func vpnMeasureVerifyExit(ctx context.Context, tun string) (vpnMeasureExitInfo, 
 		return vpnMeasureExitInfo{}, errors.New("VPN exit verification failed: non-public exit IP")
 	}
 
-	// Corroborate ASN via RIPEstat for the observed exit IP.
+	// Corroborate ASN via fast RIPEstat network-info, falling back to prefix-overview.
 	ripeASN := 0
 	ripeOrg := ""
-	if m, err := vpnMeasureFetchJSON(ctx, client, "https://stat.ripe.net/data/prefix-overview/data.json?resource="+bestIP); err == nil {
+	if m, err := fetch(ctx, "https://stat.ripe.net/data/network-info/data.json?resource="+bestIP); err == nil {
 		if data, ok := m["data"].(map[string]any); ok {
 			if asns, ok := data["asns"].([]any); ok && len(asns) == 1 {
-				if first, ok := asns[0].(map[string]any); ok {
-					if n, ok := vpnEvidenceInt(first["asn"]); ok && n > 0 {
-						ripeASN = int(n)
-						ripeOrg = strings.TrimSpace(fmt.Sprint(first["holder"]))
+				if n, ok := vpnEvidenceInt(asns[0]); ok && n > 0 {
+					ripeASN = int(n)
+				} else if n, err := strconv.Atoi(strings.TrimSpace(fmt.Sprint(asns[0]))); err == nil && n > 0 {
+					ripeASN = n
+				}
+			}
+		}
+	}
+	if ripeASN == 0 {
+		if m, err := fetch(ctx, "https://stat.ripe.net/data/prefix-overview/data.json?resource="+bestIP); err == nil {
+			if data, ok := m["data"].(map[string]any); ok {
+				if asns, ok := data["asns"].([]any); ok && len(asns) == 1 {
+					if first, ok := asns[0].(map[string]any); ok {
+						if n, ok := vpnEvidenceInt(first["asn"]); ok && n > 0 {
+							ripeASN = int(n)
+							ripeOrg = strings.TrimSpace(fmt.Sprint(first["holder"]))
+						}
 					}
 				}
 			}
@@ -292,11 +370,13 @@ func vpnMeasureVerifyExit(ctx context.Context, tun string) (vpnMeasureExitInfo, 
 		if r.ip != bestIP {
 			continue
 		}
-		asnSet[r.asn] = true
+		if r.asn > 0 {
+			asnSet[r.asn] = true
+		}
 		if r.country == "RU" {
 			ruVotes++
 			agreedSources++
-			if chosenASN == 0 {
+			if chosenASN == 0 && r.asn > 0 {
 				chosenASN = r.asn
 			}
 			if chosenOrg == "" && r.org != "" && r.org != "<nil>" {
@@ -333,6 +413,13 @@ func vpnMeasureVerifyExit(ctx context.Context, tun string) (vpnMeasureExitInfo, 
 		VerifiedBySources: agreedSources,
 		ASNConflict:       false,
 	}, nil
+}
+
+func vpnMeasureVerifyExit(ctx context.Context, tun string) (vpnMeasureExitInfo, error) {
+	client := vpnMeasureHTTPClient(tun)
+	return vpnMeasureVerifyExitWith(ctx, func(c context.Context, rawURL string) (map[string]any, error) {
+		return vpnMeasureFetchJSON(c, client, rawURL)
+	})
 }
 
 func vpnMeasureProbeHealth(parent context.Context, probeBin, tun string) (bool, map[string]any) {
