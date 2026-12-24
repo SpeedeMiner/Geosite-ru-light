@@ -15,17 +15,17 @@ import (
 )
 
 const (
-	autoPromoCap       = 50
-	autoExcludeCap     = 20
-	autoPromoLocal     = "local/ru.txt"
-	autoPromoApproved  = "data/v11-approved-effective-ru.txt"
-	autoPromoUnreg     = "internal/ruunregistered/domains.go"
-	autoPromoFullLoss  = "internal/ruunregistered/full_losses.go"
-	autoPromoRetire    = "data/retired-domains.json"
-	autoPromoReceipt   = "data/auto-promotion-receipts"
-	autoPromoMainRef   = "refs/heads/main"
-	autoPromoParkKind  = "parking_retirement"
-	autoPromoRecKind   = "parking_recovery"
+	autoPromoCap      = 50
+	autoExcludeCap    = 20
+	autoPromoLocal    = "local/ru.txt"
+	autoPromoApproved = "data/v11-approved-effective-ru.txt"
+	autoPromoUnreg    = "internal/ruunregistered/domains.go"
+	autoPromoFullLoss = "internal/ruunregistered/full_losses.go"
+	autoPromoRetire   = "data/retired-domains.json"
+	autoPromoReceipt  = "data/auto-promotion-receipts"
+	autoPromoMainRef  = "refs/heads/main"
+	autoPromoParkKind = "parking_retirement"
+	autoPromoRecKind  = "parking_recovery"
 )
 
 type routingAssertionsDoc struct {
@@ -452,6 +452,9 @@ func autoPromotionReconcileReceipts(base string, state map[string]any) (map[stri
 		"receipts": records,
 	})
 	if err != nil {
+		return nil, err
+	}
+	if err := autoPromotionReconcileRegistry(base, journalObject(histRaw)); err != nil {
 		return nil, err
 	}
 	usageOut := map[string]map[string]int{}
