@@ -1,4 +1,4 @@
-package main
+package observability
 
 import (
 	"bufio"
@@ -59,16 +59,16 @@ type collapseCandidate struct {
 }
 
 type auditCollapseSummary struct {
-	TotalFullRules         int `json:"total_full_rules"`
-	UniqueFullHosts        int `json:"unique_full_hosts"`
-	ExistingDomainRules    int `json:"existing_domain_rules"`
-	SkippedAlreadyCovered  int `json:"skipped_already_covered"`
-	SkippedRegionalTLD     int `json:"skipped_regional_tld"`
-	SkippedSharedPlatform  int `json:"skipped_shared_platform"`
-	SkippedInvalidPSL      int `json:"skipped_invalid_psl"`
-	CandidateCount         int `json:"candidate_count"`
-	TotalCandidateRules    int `json:"total_candidate_rules"`
-	TotalLinesSaved        int `json:"total_lines_saved"`
+	TotalFullRules        int `json:"total_full_rules"`
+	UniqueFullHosts       int `json:"unique_full_hosts"`
+	ExistingDomainRules   int `json:"existing_domain_rules"`
+	SkippedAlreadyCovered int `json:"skipped_already_covered"`
+	SkippedRegionalTLD    int `json:"skipped_regional_tld"`
+	SkippedSharedPlatform int `json:"skipped_shared_platform"`
+	SkippedInvalidPSL     int `json:"skipped_invalid_psl"`
+	CandidateCount        int `json:"candidate_count"`
+	TotalCandidateRules   int `json:"total_candidate_rules"`
+	TotalLinesSaved       int `json:"total_lines_saved"`
 }
 
 type auditCollapseReport struct {
@@ -79,7 +79,7 @@ type auditCollapseReport struct {
 	Candidates     []collapseCandidate  `json:"candidates"`
 }
 
-func auditCollapseCommand(args []string) error {
+func AuditCollapseCommand(args []string, deps ...Deps) error {
 	fs := flag.NewFlagSet("audit-collapse", flag.ContinueOnError)
 	opts := auditCollapseOptions{}
 	fs.StringVar(&opts.Input, "input", filepath.Join("local", "ru.txt"), "input rule file to audit (read-only)")
@@ -98,7 +98,7 @@ func auditCollapseCommand(args []string) error {
 		return fmt.Errorf("--min-subdomains must be >= 1, got %d", opts.MinSubdomains)
 	}
 
-	report, err := runAuditCollapse(opts)
+	report, err := runAuditCollapse(opts, deps...)
 	if err != nil {
 		return err
 	}
@@ -128,12 +128,13 @@ func auditCollapseCommand(args []string) error {
 	return nil
 }
 
-func runAuditCollapse(opts auditCollapseOptions) (*auditCollapseReport, error) {
+func runAuditCollapse(opts auditCollapseOptions, deps ...Deps) (*auditCollapseReport, error) {
+	d := firstDeps(deps)
 	if opts.MinSubdomains < 1 {
 		return nil, fmt.Errorf("min-subdomains must be >= 1, got %d", opts.MinSubdomains)
 	}
 
-	denylist, err := buildCollapseDenylist(opts.SharedDenylist)
+	denylist, err := buildCollapseDenylist(opts.SharedDenylist, d)
 	if err != nil {
 		return nil, err
 	}
@@ -151,7 +152,7 @@ func runAuditCollapse(opts auditCollapseOptions) (*auditCollapseReport, error) {
 
 	groups := make(map[string][]string)
 	for _, host := range fullHosts {
-		if isCollapseDenied(host, denylist) {
+		if isCollapseDenied(host, denylist, d) {
 			summary.SkippedSharedPlatform++
 			continue
 		}
@@ -163,15 +164,15 @@ func runAuditCollapse(opts auditCollapseOptions) (*auditCollapseReport, error) {
 		}
 		etld1 = strings.ToLower(strings.TrimSuffix(etld1, "."))
 
-		if isCollapseDenied(etld1, denylist) {
+		if isCollapseDenied(etld1, denylist, d) {
 			summary.SkippedSharedPlatform++
 			continue
 		}
-		if compactDiscoveryTarget(etld1) {
+		if d.CompactTarget != nil && d.CompactTarget(etld1) {
 			summary.SkippedRegionalTLD++
 			continue
 		}
-		if covered(domainRules, etld1, true) {
+		if d.Covered != nil && d.Covered(RuleSet{Roots: domainRules.roots, Full: domainRules.full, Opaque: domainRules.opaque}, etld1, true) {
 			summary.SkippedAlreadyCovered++
 			continue
 		}
@@ -219,7 +220,7 @@ func runAuditCollapse(opts auditCollapseOptions) (*auditCollapseReport, error) {
 	}, nil
 }
 
-func buildCollapseDenylist(extraPath string) ([]string, error) {
+func buildCollapseDenylist(extraPath string, deps ...Deps) ([]string, error) {
 	seen := make(map[string]bool, len(defaultCollapseSharedDenylist))
 	out := make([]string, 0, len(defaultCollapseSharedDenylist))
 	add := func(raw string) {
@@ -234,7 +235,10 @@ func buildCollapseDenylist(extraPath string) ([]string, error) {
 		add(d)
 	}
 	if strings.TrimSpace(extraPath) != "" {
-		extra, err := discoveryDeny(extraPath)
+		if len(deps) == 0 || deps[0].DiscoveryDeny == nil {
+			return nil, fmt.Errorf("read shared denylist %s: dependency unavailable", extraPath)
+		}
+		extra, err := deps[0].DiscoveryDeny(extraPath)
 		if err != nil {
 			return nil, fmt.Errorf("read shared denylist %s: %w", extraPath, err)
 		}
@@ -246,8 +250,16 @@ func buildCollapseDenylist(extraPath string) ([]string, error) {
 	return out, nil
 }
 
-func isCollapseDenied(host string, denylist []string) bool {
-	return discoveryShared(host, denylist)
+func isCollapseDenied(host string, denylist []string, deps ...Deps) bool {
+	if len(deps) > 0 && deps[0].DiscoveryShared != nil {
+		return deps[0].DiscoveryShared(host, denylist)
+	}
+	for _, suffix := range denylist {
+		if host == suffix || strings.HasSuffix(host, "."+suffix) {
+			return true
+		}
+	}
+	return false
 }
 
 func normalizeCollapseDomain(raw string) string {
@@ -259,14 +271,16 @@ func normalizeCollapseDomain(raw string) string {
 	return s
 }
 
-func parseCollapseInputFile(path string) (rules, []string, int, error) {
+type collapseRules struct{ roots, full, opaque map[string]bool }
+
+func parseCollapseInputFile(path string) (collapseRules, []string, int, error) {
 	f, err := os.Open(path)
 	if err != nil {
-		return rules{}, nil, 0, fmt.Errorf("open input %s: %w", path, err)
+		return collapseRules{}, nil, 0, fmt.Errorf("open input %s: %w", path, err)
 	}
 	defer f.Close()
 
-	domainRules := rules{
+	domainRules := collapseRules{
 		roots:  make(map[string]bool),
 		full:   make(map[string]bool),
 		opaque: make(map[string]bool),
@@ -324,7 +338,7 @@ func parseCollapseInputFile(path string) (rules, []string, int, error) {
 		}
 	}
 	if err := scanner.Err(); err != nil {
-		return rules{}, nil, 0, fmt.Errorf("read input %s: %w", path, err)
+		return collapseRules{}, nil, 0, fmt.Errorf("read input %s: %w", path, err)
 	}
 
 	fullHosts := make([]string, 0, len(fullSet))

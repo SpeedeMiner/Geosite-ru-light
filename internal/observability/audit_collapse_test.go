@@ -1,4 +1,4 @@
-package main
+package observability
 
 import (
 	"encoding/json"
@@ -187,7 +187,7 @@ func TestAuditCollapseDeterministicSortingAndOutputs(t *testing.T) {
 		t.Fatalf("write input: %v", err)
 	}
 
-	err := auditCollapseCommand([]string{
+	err := AuditCollapseCommand([]string{
 		"--input", input,
 		"--min-subdomains", "5",
 		"--out-json", outJSON,
@@ -248,10 +248,10 @@ func TestAuditCollapseDeterministicSortingAndOutputs(t *testing.T) {
 }
 
 func TestAuditCollapseValidationErrors(t *testing.T) {
-	if err := auditCollapseCommand([]string{"--min-subdomains", "0"}); err == nil {
+	if err := AuditCollapseCommand([]string{"--min-subdomains", "0"}); err == nil {
 		t.Fatal("expected error for --min-subdomains 0")
 	}
-	if err := auditCollapseCommand([]string{"--input", filepath.Join(t.TempDir(), "missing.txt")}); err == nil {
+	if err := AuditCollapseCommand([]string{"--input", filepath.Join(t.TempDir(), "missing.txt")}); err == nil {
 		t.Fatal("expected error for missing --input file")
 	}
 	dir := t.TempDir()
@@ -259,7 +259,7 @@ func TestAuditCollapseValidationErrors(t *testing.T) {
 	if err := os.WriteFile(input, []byte("full:a.example.com\n"), 0o644); err != nil {
 		t.Fatalf("write input: %v", err)
 	}
-	if err := auditCollapseCommand([]string{"--input", input, "--shared-denylist", filepath.Join(dir, "missing-deny.txt")}); err == nil {
+	if err := AuditCollapseCommand([]string{"--input", input, "--shared-denylist", filepath.Join(dir, "missing-deny.txt")}); err == nil {
 		t.Fatal("expected error for missing --shared-denylist file")
 	}
 }
