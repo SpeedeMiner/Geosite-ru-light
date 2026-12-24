@@ -156,17 +156,66 @@ func TestVPNPersistIdentity(t *testing.T) {
 	if err != nil || id["cycle_kind"] != "research_only" {
 		t.Fatal(id, err)
 	}
+	assertPersistIdentityReceiptRoundTrip(t, id)
 	p["targets"] = []any{map[string]any{"host": "test.example.net"}}
 	p["batch_count"] = json.Number("1")
 	if _, err := vpnPersistIdentity(p, sha, "research", true); err == nil {
 		t.Fatal("accepted nonempty research plan")
 	}
-	if _, err := vpnPersistIdentity(p, sha, "reservation", true); err != nil {
+	id, err = vpnPersistIdentity(p, sha, "reservation", true)
+	if err != nil {
 		t.Fatal(err)
 	}
+	assertPersistIdentityReceiptRoundTrip(t, id)
+
+	// Reserved-evidence uses the normal report identity but still serializes
+	// receipt_version through JSON before push reads it back with UseNumber.
+	report := bindingFixture(1)
+	report["targets"] = json.Number("1")
+	report["event"] = "schedule"
+	report["full_weekly_run"] = false
+	report["evidence_contract"] = json.Number("2")
+	report["plan_sha256"] = sha
+	report["errors"] = []any{}
+	report["skipped"] = []any{}
+	report["complete"] = json.Number("1")
+	report["utls_complete"] = json.Number("1")
+	report["status"] = "complete"
+	t.Setenv("VPN_REPORT_SHA256", strings.Repeat("c", 64))
+	id, err = vpnPersistIdentity(report, strings.Repeat("c", 64), "report", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertPersistIdentityReceiptRoundTrip(t, id)
 	t.Setenv("GITHUB_REF", "refs/heads/feature")
 	if _, err := vpnPersistIdentity(p, sha, "reservation", true); err == nil {
 		t.Fatal("accepted feature ref")
+	}
+}
+
+func assertPersistIdentityReceiptRoundTrip(t *testing.T, identity map[string]any) {
+	t.Helper()
+	if identity["receipt_version"] != json.Number("2") {
+		t.Fatalf("identity receipt_version has noncanonical Go type: %T (%v)", identity["receipt_version"], identity["receipt_version"])
+	}
+	encoded, err := json.Marshal(identity)
+	if err != nil {
+		t.Fatal(err)
+	}
+	parsed, err := stateParseRaw(encoded)
+	if err != nil {
+		t.Fatal(err)
+	}
+	proof := map[string]any{}
+	for key, value := range parsed {
+		proof[key] = value
+	}
+	sha := strings.Repeat("d", 64)
+	proof["tip"] = nil
+	proof["sha256"] = sha
+	proof["changed"] = json.Number("0")
+	if err := vpnPersistProof(proof, identity, sha); err != nil {
+		t.Fatalf("serialized identity rejected by push proof validation: %v", err)
 	}
 }
 
@@ -199,3 +248,4 @@ func TestVPNPersistProof(t *testing.T) {
 		t.Fatal("accepted missing tip")
 	}
 }
+
