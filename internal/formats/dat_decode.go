@@ -99,7 +99,7 @@ func Differences(from, to Rules) []string {
 	}
 	for d := range from.Opaque {
 		if !to.Opaque[d] {
-			out = append(out, "Opaque:"+d)
+			out = append(out, "opaque:"+d)
 		}
 	}
 	sort.Strings(out)
