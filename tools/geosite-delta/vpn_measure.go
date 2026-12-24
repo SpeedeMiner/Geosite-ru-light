@@ -32,6 +32,8 @@ type vpnMeasureExitInfo struct {
 
 type vpnMeasureDeps struct {
 	requireNamespace func() error
+	fetchCatalog     func(ctx context.Context) (string, error)
+	fetchVPNObratno  func(ctx context.Context, maxUniqueHosts int) ([]vpnTunnelServer, error)
 	firewallEnter    func(dir, ip, proto string, port int) error
 	firewallRestore  func(dir string) error
 	startTunnel      func(ctx context.Context, configPath, logPath, readyPath string, timeout time.Duration) (string, func(), error)
@@ -39,12 +41,15 @@ type vpnMeasureDeps struct {
 	probeHealth      func(ctx context.Context, probeBin, tun string) (bool, map[string]any)
 	probeNames       func(ctx context.Context, probeBin, prefixesPath, redirectRules, tun string, names []string, canary bool) (map[string]map[string]any, map[string]any, error)
 	parkingRegPath   string
+	hintsPath        string
 	now              func() time.Time
 }
 
 func defaultVPNMeasureDeps() vpnMeasureDeps {
 	return vpnMeasureDeps{
 		requireNamespace: vpnTunnelRequireNamespace,
+		fetchCatalog:     vpnMeasureFetchCatalog,
+		fetchVPNObratno:  vpnMeasureDiscoverVPNObratno,
 		firewallEnter: func(dir, ip, proto string, port int) error {
 			return vpnTunnelFirewallEnter(dir, ip, proto, port, vpnTunnelRun)
 		},
@@ -58,6 +63,41 @@ func defaultVPNMeasureDeps() vpnMeasureDeps {
 		parkingRegPath: "data/parking-fingerprints.json",
 		now:            time.Now,
 	}
+}
+
+const vpnGateCatalogURL = "https://www.vpngate.net/api/iphone/"
+
+func vpnMeasureHasCatalogHeader(text string) bool {
+	for _, line := range strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n") {
+		if strings.HasPrefix(strings.TrimLeft(line, " \t"), "#HostName,") {
+			return true
+		}
+	}
+	return false
+}
+
+func vpnMeasureFetchCatalog(parent context.Context) (string, error) {
+	ctx, cancel := context.WithTimeout(parent, 40*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, vpnGateCatalogURL, nil)
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("User-Agent", "geosite-delta-vpn-measure/1")
+	client := &http.Client{Timeout: 40 * time.Second}
+	resp, err := client.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("VPN catalog HTTP %d", resp.StatusCode)
+	}
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, 8*1024*1024))
+	if err != nil {
+		return "", err
+	}
+	return string(raw), nil
 }
 
 func vpnMeasureStartTunnel(parent context.Context, configPath, logPath, readyPath string, timeout time.Duration) (string, func(), error) {
@@ -163,136 +203,195 @@ func vpnMeasureFetchJSON(ctx context.Context, client *http.Client, rawURL string
 	return out, nil
 }
 
-func vpnMeasureVerifyExit(ctx context.Context, tun string) (vpnMeasureExitInfo, error) {
-	client := vpnMeasureHTTPClient(tun)
+func vpnMeasureParseMetadataPayload(m map[string]any) (ip, country string, asn int, org string, ok bool) {
+	if m == nil {
+		return "", "", 0, "", false
+	}
+	if s, exists := m["success"]; exists && s == false {
+		return "", "", 0, "", false
+	}
+	ip = strings.TrimSpace(fmt.Sprint(m["ip"]))
+	if !vpnPublicExit(ip) {
+		return "", "", 0, "", false
+	}
+	for _, key := range []string{"country_code", "country_iso", "country"} {
+		if raw, exists := m[key]; exists && raw != nil {
+			c := strings.ToUpper(strings.TrimSpace(fmt.Sprint(raw)))
+			if len(c) == 2 && c[0] >= 'A' && c[0] <= 'Z' && c[1] >= 'A' && c[1] <= 'Z' {
+				country = c
+				break
+			}
+		}
+	}
+	if country == "" {
+		return "", "", 0, "", false
+	}
+	parseASNVal := func(v any) (int, string) {
+		if v == nil {
+			return 0, ""
+		}
+		if n, ok := vpnEvidenceInt(v); ok && n > 0 {
+			return int(n), ""
+		}
+		return vpnMeasureParseASNString(fmt.Sprint(v))
+	}
+	if conn, ok := m["connection"].(map[string]any); ok {
+		asn, _ = parseASNVal(conn["asn"])
+		for _, k := range []string{"org", "isp"} {
+			if raw, exists := conn[k]; exists && raw != nil {
+				s := strings.TrimSpace(fmt.Sprint(raw))
+				if s != "" && s != "<nil>" {
+					org = s
+					break
+				}
+			}
+		}
+	}
+	if asn == 0 {
+		if a, _ := parseASNVal(m["asn"]); a > 0 {
+			asn = a
+		}
+	}
+	if org == "" {
+		for _, k := range []string{"asn_org", "organization", "org"} {
+			if raw, exists := m[k]; exists && raw != nil {
+				s := strings.TrimSpace(fmt.Sprint(raw))
+				if s != "" && s != "<nil>" {
+					if a, rest := vpnMeasureParseASNString(s); a > 0 {
+						if asn == 0 {
+							asn = a
+						}
+						if rest != "" {
+							org = rest
+						} else {
+							org = s
+						}
+					} else {
+						org = s
+					}
+					break
+				}
+			}
+		}
+	}
+	if asn == 0 && org != "" {
+		if a, rest := vpnMeasureParseASNString(org); a > 0 {
+			asn = a
+			if rest != "" {
+				org = rest
+			}
+		}
+	}
+	return ip, country, asn, org, true
+}
+
+func vpnMeasureVerifyExitWith(ctx context.Context, fetch func(context.Context, string) (map[string]any, error)) (vpnMeasureExitInfo, error) {
 	type obs struct {
 		ip      string
 		country string
 		asn     int
 		org     string
 	}
+	endpoints := []string{
+		"https://ipwho.is/",
+		"https://ipapi.co/json/",
+		"https://ipinfo.io/json",
+		"https://ifconfig.co/json",
+	}
 	var results []obs
-
-	if m, err := vpnMeasureFetchJSON(ctx, client, "https://ipinfo.io/json"); err == nil {
-		ip := strings.TrimSpace(fmt.Sprint(m["ip"]))
-		country := strings.ToUpper(strings.TrimSpace(fmt.Sprint(m["country"])))
-		asn, org := vpnMeasureParseASNString(fmt.Sprint(m["org"]))
-		if vpnPublicExit(ip) && country != "" && asn > 0 {
-			results = append(results, obs{ip: ip, country: country, asn: asn, org: org})
+	for _, ep := range endpoints {
+		m, err := fetch(ctx, ep)
+		if err != nil {
+			continue
 		}
-	}
-	if m, err := vpnMeasureFetchJSON(ctx, client, "https://ifconfig.co/json"); err == nil {
-		ip := strings.TrimSpace(fmt.Sprint(m["ip"]))
-		country := strings.ToUpper(strings.TrimSpace(fmt.Sprint(m["country_iso"])))
-		asn, _ := vpnMeasureParseASNString(fmt.Sprint(m["asn"]))
-		if asn == 0 {
-			if n, ok := vpnEvidenceInt(m["asn"]); ok && n > 0 {
-				asn = int(n)
-			}
-		}
-		org := strings.TrimSpace(fmt.Sprint(m["asn_org"]))
-		if vpnPublicExit(ip) && country != "" && asn > 0 {
-			results = append(results, obs{ip: ip, country: country, asn: asn, org: org})
-		}
-	}
-	if m, err := vpnMeasureFetchJSON(ctx, client, "https://api.ip.sb/geoip"); err == nil {
-		ip := strings.TrimSpace(fmt.Sprint(m["ip"]))
-		country := strings.ToUpper(strings.TrimSpace(fmt.Sprint(m["country_code"])))
-		asn := 0
-		if n, ok := vpnEvidenceInt(m["asn"]); ok && n > 0 {
-			asn = int(n)
-		}
-		org := strings.TrimSpace(fmt.Sprint(m["organization"]))
-		if vpnPublicExit(ip) && country != "" && asn > 0 {
+		ip, country, asn, org, ok := vpnMeasureParseMetadataPayload(m)
+		if ok {
 			results = append(results, obs{ip: ip, country: country, asn: asn, org: org})
 		}
 	}
 
-	if len(results) == 0 {
-		return vpnMeasureExitInfo{}, errors.New("VPN exit verification failed: no metadata sources responded")
+	if len(results) < 2 {
+		return vpnMeasureExitInfo{}, errors.New("VPN exit verification failed: fewer than two metadata sources")
 	}
 
-	ipCounts := map[string]int{}
+	bestIP := results[0].ip
+	metaASNs := map[int]bool{}
+	chosenOrg := ""
 	for _, r := range results {
-		ipCounts[r.ip]++
-	}
-	bestIP := ""
-	bestCount := 0
-	for ip, c := range ipCounts {
-		if c > bestCount || (c == bestCount && ip < bestIP) {
-			bestIP, bestCount = ip, c
+		if r.ip != bestIP || r.country != "RU" {
+			return vpnMeasureExitInfo{}, errors.New("VPN exit verification failed: metadata IP or country conflict")
+		}
+		if r.asn > 0 {
+			metaASNs[r.asn] = true
+		}
+		if chosenOrg == "" && r.org != "" && r.org != "<nil>" {
+			chosenOrg = r.org
 		}
 	}
-	if !vpnPublicExit(bestIP) {
-		return vpnMeasureExitInfo{}, errors.New("VPN exit verification failed: non-public exit IP")
+	if len(metaASNs) > 1 {
+		return vpnMeasureExitInfo{IP: bestIP, Country: "RU", VerifiedBySources: len(results), ASNConflict: true},
+			errors.New("VPN exit verification failed: metadata ASN conflict")
 	}
 
-	// Corroborate ASN via RIPEstat for the observed exit IP.
+	// Corroborate ASN via fast RIPEstat network-info, falling back to prefix-overview.
 	ripeASN := 0
 	ripeOrg := ""
-	if m, err := vpnMeasureFetchJSON(ctx, client, "https://stat.ripe.net/data/prefix-overview/data.json?resource="+bestIP); err == nil {
+	if m, err := fetch(ctx, "https://stat.ripe.net/data/network-info/data.json?resource="+bestIP); err == nil {
 		if data, ok := m["data"].(map[string]any); ok {
 			if asns, ok := data["asns"].([]any); ok && len(asns) == 1 {
-				if first, ok := asns[0].(map[string]any); ok {
-					if n, ok := vpnEvidenceInt(first["asn"]); ok && n > 0 {
-						ripeASN = int(n)
-						ripeOrg = strings.TrimSpace(fmt.Sprint(first["holder"]))
+				if n, ok := vpnEvidenceInt(asns[0]); ok && n > 0 {
+					ripeASN = int(n)
+				} else if n, err := strconv.Atoi(strings.TrimSpace(fmt.Sprint(asns[0]))); err == nil && n > 0 {
+					ripeASN = n
+				}
+			}
+		}
+	}
+	if ripeASN == 0 {
+		if m, err := fetch(ctx, "https://stat.ripe.net/data/prefix-overview/data.json?resource="+bestIP); err == nil {
+			if data, ok := m["data"].(map[string]any); ok {
+				if asns, ok := data["asns"].([]any); ok && len(asns) == 1 {
+					if first, ok := asns[0].(map[string]any); ok {
+						if n, ok := vpnEvidenceInt(first["asn"]); ok && n > 0 {
+							ripeASN = int(n)
+							ripeOrg = strings.TrimSpace(fmt.Sprint(first["holder"]))
+						}
 					}
 				}
 			}
 		}
 	}
 
-	asnSet := map[int]bool{}
-	ruVotes := 0
-	agreedSources := 0
-	chosenASN := 0
-	chosenOrg := ""
-	for _, r := range results {
-		if r.ip != bestIP {
-			continue
-		}
-		asnSet[r.asn] = true
-		if r.country == "RU" {
-			ruVotes++
-			agreedSources++
-			if chosenASN == 0 {
-				chosenASN = r.asn
-			}
-			if chosenOrg == "" && r.org != "" && r.org != "<nil>" {
-				chosenOrg = r.org
-			}
-		}
-	}
 	if ripeASN > 0 {
-		asnSet[ripeASN] = true
-		if chosenASN == 0 || chosenASN == ripeASN {
-			chosenASN = ripeASN
-			agreedSources++
-		}
+		metaASNs[ripeASN] = true
 		if chosenOrg == "" && ripeOrg != "" && ripeOrg != "<nil>" {
 			chosenOrg = ripeOrg
 		}
 	}
-	conflict := len(asnSet) != 1
-	if ruVotes == 0 || chosenASN <= 0 || conflict || agreedSources < 2 {
+	if len(metaASNs) != 1 {
 		return vpnMeasureExitInfo{
-			IP:                bestIP,
-			ASN:               chosenASN,
-			Country:           "RU",
-			Org:               chosenOrg,
-			VerifiedBySources: agreedSources,
-			ASNConflict:       conflict,
-		}, errors.New("VPN exit verification failed")
+			IP: bestIP, Country: "RU", VerifiedBySources: len(results), ASNConflict: len(metaASNs) > 1,
+		}, errors.New("VPN exit verification failed: missing or conflicting origin ASN")
+	}
+	chosenASN := 0
+	for asn := range metaASNs {
+		chosenASN = asn
 	}
 	return vpnMeasureExitInfo{
 		IP:                bestIP,
 		ASN:               chosenASN,
 		Country:           "RU",
 		Org:               chosenOrg,
-		VerifiedBySources: agreedSources,
+		VerifiedBySources: len(results),
 		ASNConflict:       false,
 	}, nil
+}
+
+func vpnMeasureVerifyExit(ctx context.Context, tun string) (vpnMeasureExitInfo, error) {
+	client := vpnMeasureHTTPClient(tun)
+	return vpnMeasureVerifyExitWith(ctx, func(c context.Context, rawURL string) (map[string]any, error) {
+		return vpnMeasureFetchJSON(c, client, rawURL)
+	})
 }
 
 func vpnMeasureProbeHealth(parent context.Context, probeBin, tun string) (bool, map[string]any) {
@@ -471,6 +570,16 @@ func vpnMeasureCaptureCanary(
 	}, nil
 }
 
+// Match the daily budget window in UTC, including its ten-minute midnight guard.
+func vpnMeasureCheckWindow(cycle any, now time.Time) error {
+	day, ok := cycle.(string)
+	now = now.UTC()
+	if !ok || now.Format(time.DateOnly) != day || now.Add(10*time.Minute).Format(time.DateOnly) != day {
+		return fmt.Errorf("VPN measurement outside planned UTC window")
+	}
+	return nil
+}
+
 func vpnMeasureRun(args []string, deps vpnMeasureDeps) error {
 	fs := flag.NewFlagSet("vpn-measure", flag.ContinueOnError)
 	exitsWanted := fs.Int("exits", 2, "distinct RU ASN exits required")
@@ -496,20 +605,38 @@ func vpnMeasureRun(args []string, deps vpnMeasureDeps) error {
 	if len(pos) < 4 {
 		return fmt.Errorf("usage: geosite-delta vpn-measure PLAN INVENTORY UPSTREAM OUTPUT [--exits 2] [--attempts 6] [--connect-timeout 16]")
 	}
-	if *exitsWanted < 1 || *attempts < 1 || *connectTimeout < 1 {
+	if *exitsWanted < 1 || *exitsWanted > 6 || *attempts < 1 || *attempts > 6 || *connectTimeout < 1 {
 		return fmt.Errorf("invalid vpn-measure flags: exits=%d attempts=%d connect-timeout=%d", *exitsWanted, *attempts, *connectTimeout)
 	}
-	planPath, invPath, _, outDir := pos[0], pos[1], pos[2], pos[3]
+	planPath, outDir := pos[0], pos[3]
 	absPlan, err := filepath.Abs(planPath)
 	if err != nil {
 		return err
 	}
 	planDir := filepath.Dir(absPlan)
+	manifestRaw, err := os.ReadFile(filepath.Join(planDir, "manifest.json"))
+	if err != nil {
+		return err
+	}
+	var manifest map[string]any
+	if err := ctDecode(bytes.NewReader(manifestRaw), &manifest); err != nil || manifest == nil {
+		return fmt.Errorf("invalid VPN manifest")
+	}
 	plan, err := vpnReadEvidencePlan(planDir, true)
 	if err != nil {
 		return err
 	}
-	if os.Getenv("VPN_PLAN_SHA256") != "" && plan.SHA != os.Getenv("VPN_PLAN_SHA256") {
+	if plan.SHA != fingerprintSHA(manifestRaw) {
+		return fmt.Errorf("VPN manifest changed during validation")
+	}
+	if manifest["event"] == "schedule" || manifest["event"] == "workflow_dispatch" {
+		if !vpnCommitID.MatchString(os.Getenv("VPN_RESERVED_STATE_TIP")) || plan.SHA != os.Getenv("VPN_PLAN_SHA256") {
+			return fmt.Errorf("VPN measurement requires same-attempt durable plan binding")
+		}
+		if err := vpnMeasureCheckWindow(manifest["cycle_key"], deps.now()); err != nil {
+			return err
+		}
+	} else if os.Getenv("VPN_PLAN_SHA256") != "" && plan.SHA != os.Getenv("VPN_PLAN_SHA256") {
 		return fmt.Errorf("VPN measurement requires same-attempt durable plan binding")
 	}
 	m := vpnBatchFileRe.FindStringSubmatch(filepath.Base(absPlan))
@@ -517,7 +644,7 @@ func vpnMeasureRun(args []string, deps vpnMeasureDeps) error {
 		return fmt.Errorf("invalid batch filename")
 	}
 	batchIdx, _ := strconv.Atoi(m[1])
-	if batchIdx < 0 || batchIdx >= len(plan.Batches) {
+	if batchIdx < 0 || batchIdx >= 256 || batchIdx >= len(plan.Batches) {
 		return fmt.Errorf("invalid batch index")
 	}
 	batch := plan.Batches[batchIdx]
@@ -551,26 +678,117 @@ func vpnMeasureRun(args []string, deps vpnMeasureDeps) error {
 	if err != nil {
 		return err
 	}
-	invRaw, err := os.ReadFile(invPath)
-	if err != nil {
-		return err
+	runDeadline := deps.now().Add(720 * time.Second)
+	discoveryCtx, cancelDiscovery := context.WithDeadline(context.Background(), runDeadline)
+	defer cancelDiscovery()
+	type vpnMeasureCandidate struct {
+		Server vpnTunnelServer
+		Source string
+		Hint   int
 	}
-	allServers, err := vpnTunnelCatalog(string(invRaw))
-	if err != nil {
-		return err
+	var rawCandidates []vpnMeasureCandidate
+	var catErr error
+	voCount, vgCount := 0, 0
+	poolCap := vpnPoolSkipCap + 6
+	if deps.fetchVPNObratno != nil {
+		if extra, verr := deps.fetchVPNObratno(discoveryCtx, poolCap); verr == nil {
+			for _, s := range extra {
+				rawCandidates = append(rawCandidates, vpnMeasureCandidate{Server: s, Source: "VPNOBRATNO"})
+				voCount++
+			}
+		} else {
+			catErr = fmt.Errorf("fetch VPNObratno catalog: %w", verr)
+			fmt.Printf("[vpn-measure] vpnobratno_unavailable err=%v\n", verr)
+		}
 	}
-	identities := make([]vpnCatalogIdentity, 0, len(allServers))
-	for _, s := range allServers {
-		identities = append(identities, vpnCatalogIdentity{IP: s.ServerIP, Host: s.Hostname})
+	if deps.fetchCatalog != nil {
+		if catalogText, ferr := deps.fetchCatalog(discoveryCtx); ferr != nil {
+			if catErr == nil {
+				catErr = fmt.Errorf("fetch VPN catalog: %w", ferr)
+			}
+			fmt.Printf("[vpn-measure] vpngate_unavailable err=%v\n", ferr)
+		} else if parsed, perr := vpnTunnelCatalog(catalogText); perr != nil {
+			if catErr == nil {
+				catErr = perr
+			}
+			fmt.Printf("[vpn-measure] vpngate_parse_error err=%v\n", perr)
+		} else {
+			for _, s := range parsed {
+				rawCandidates = append(rawCandidates, vpnMeasureCandidate{Server: s, Source: "VPN_GATE"})
+				vgCount++
+			}
+		}
+	}
+	if len(rawCandidates) == 0 {
+		if catErr != nil {
+			return catErr
+		}
+		return errors.New("missing VPN catalog header")
+	}
+	fmt.Printf("[vpn-measure] catalog_servers vpnobratno=%d vpngate=%d total=%d\n", voCount, vgCount, len(rawCandidates))
+	identities := make([]vpnCatalogIdentity, 0, len(rawCandidates))
+	for _, c := range rawCandidates {
+		identities = append(identities, vpnCatalogIdentity{IP: c.Server.ServerIP, Host: c.Server.Hostname})
 	}
 	keepIndices, err := vpnCatalogIndices(identities)
 	if err != nil {
 		return err
 	}
-	servers := make([]vpnTunnelServer, 0, len(keepIndices))
+	deduped := make([]vpnMeasureCandidate, 0, len(keepIndices))
 	for _, idx := range keepIndices {
-		servers = append(servers, allServers[idx])
+		deduped = append(deduped, rawCandidates[idx])
 	}
+
+	budgetLimit := *attempts
+	if budgetLimit < *exitsWanted {
+		budgetLimit = *exitsWanted
+	}
+	var cycleDay *string
+	if ck, ok := manifest["cycle_key"].(string); ok {
+		if _, err := time.Parse(time.DateOnly, ck); err == nil {
+			cycleDay = &ck
+		}
+	}
+	hintsPath := deps.hintsPath
+	if hintsPath == "" {
+		const defaultHintsPath = ".vpn-pilot/geoip-release/geoip_RU_BY_KZ_asn_bgp_prefixes.txt"
+		if info, serr := os.Stat(defaultHintsPath); serr == nil && info.Mode().IsRegular() {
+			hintsPath = defaultHintsPath
+		}
+	}
+	poolIn := make([]vpnPoolServer, 0, len(deduped))
+	for _, c := range deduped {
+		poolIn = append(poolIn, vpnPoolServer{
+			IP:     c.Server.ServerIP,
+			Host:   c.Server.Hostname,
+			Score:  float64(c.Server.Score),
+			Source: c.Source,
+		})
+	}
+	pool := make([]vpnMeasureCandidate, 0, len(deduped))
+	poolRes, perr := vpnSelectPool(vpnPoolRequest{
+		Servers:     poolIn,
+		MaxServers:  *exitsWanted,
+		MaxAttempts: budgetLimit,
+		Day:         cycleDay,
+		Batch:       batchIdx,
+		HintsPath:   hintsPath,
+	})
+	if perr != nil {
+		return perr
+	}
+	hintHits := 0
+	if selected, ok := poolRes["selected"].([]map[string]int); ok {
+		for _, entry := range selected {
+			c := deduped[entry["index"]]
+			c.Hint = entry["hint"]
+			if c.Hint > 0 {
+				hintHits++
+			}
+			pool = append(pool, c)
+		}
+	}
+	fmt.Printf("[vpn-measure] selected_pool count=%d hints=%d hints_file=%t\n", len(pool), hintHits, hintsPath != "")
 	if err := os.MkdirAll(outDir, 0755); err != nil {
 		return err
 	}
@@ -625,7 +843,13 @@ func vpnMeasureRun(args []string, deps vpnMeasureDeps) error {
 		degradedASNs = append(degradedASNs, asn)
 	}
 
-	runAttempt := func(server vpnTunnelServer) {
+	type vpnAttemptResult struct {
+		Outcome   string
+		Connected bool
+		Tested    int
+	}
+
+	runAttempt := func(server vpnTunnelServer) (res vpnAttemptResult) {
 		prov := vpnMeasureProviderRow{
 			Hostname: server.Hostname,
 			ServerIP: server.ServerIP,
@@ -638,41 +862,41 @@ func vpnMeasureRun(args []string, deps vpnMeasureDeps) error {
 		profile, err := vpnTunnelInspect(server.Config)
 		if err != nil {
 			prov.Status = "invalid_profile"
-			return
+			return vpnAttemptResult{}
 		}
 		tmpDir, err := os.MkdirTemp("", "geosite-vpn-attempt-")
 		if err != nil {
 			prov.Status = "tempdir_error"
-			return
+			return vpnAttemptResult{}
 		}
 		defer os.RemoveAll(tmpDir)
 
 		authPath := filepath.Join(tmpDir, "auth.txt")
 		if err := os.WriteFile(authPath, []byte("vpn\nvpn\n"), 0600); err != nil {
 			prov.Status = "auth_write_error"
-			return
+			return vpnAttemptResult{}
 		}
 		renderedCfg, err := vpnTunnelConfig(profile, server.ServerIP, authPath)
 		if err != nil {
 			prov.Status = "invalid_config"
-			return
+			return vpnAttemptResult{}
 		}
 		cfgPath := filepath.Join(tmpDir, "client.ovpn")
 		if err := os.WriteFile(cfgPath, []byte(renderedCfg), 0600); err != nil {
 			prov.Status = "config_write_error"
-			return
+			return vpnAttemptResult{}
 		}
 		fwDir := filepath.Join(tmpDir, "firewall")
 		if err := os.Mkdir(fwDir, 0700); err != nil {
 			prov.Status = "firewall_dir_error"
-			return
+			return vpnAttemptResult{}
 		}
 		if err := deps.firewallEnter(fwDir, server.ServerIP, profile.Proto, profile.Port); err != nil {
 			if _, statErr := os.Stat(filepath.Join(fwDir, "snapshots-ready")); statErr == nil {
 				_ = deps.firewallRestore(fwDir)
 			}
 			prov.Status = "firewall_enter_failed"
-			return
+			return vpnAttemptResult{}
 		}
 		defer func() {
 			_ = deps.firewallRestore(fwDir)
@@ -680,14 +904,19 @@ func vpnMeasureRun(args []string, deps vpnMeasureDeps) error {
 
 		logPath := filepath.Join(tmpDir, "openvpn.log")
 		readyPath := filepath.Join(tmpDir, "openvpn.ready")
-		ctx := context.Background()
+		attemptDeadline := deps.now().Add(120 * time.Second)
+		if runDeadline.Before(attemptDeadline) {
+			attemptDeadline = runDeadline
+		}
+		ctx, cancel := context.WithDeadline(discoveryCtx, attemptDeadline)
+		defer cancel()
 		tun, stopTunnel, err := deps.startTunnel(ctx, cfgPath, logPath, readyPath, time.Duration(*connectTimeout)*time.Second)
 		if err != nil {
 			if logRaw, rerr := os.ReadFile(logPath); rerr == nil {
 				prov.Diagnostics = strings.Join(vpnTunnelDiagnostics(logRaw), ",")
 			}
 			prov.Status = "tunnel_connect_failed"
-			return
+			return vpnAttemptResult{}
 		}
 		defer stopTunnel()
 
@@ -699,7 +928,7 @@ func vpnMeasureRun(args []string, deps vpnMeasureDeps) error {
 		if err != nil || exitInfo.Country != "RU" || exitInfo.ASNConflict || exitInfo.ASN <= 0 ||
 			exitInfo.VerifiedBySources < 2 || !vpnPublicExit(exitInfo.IP) {
 			prov.Status = "exit_verification_failed"
-			return
+			return vpnAttemptResult{}
 		}
 
 		action, err := vpnExitAdmission(vpnExitAdmissionRequest{
@@ -715,7 +944,10 @@ func vpnMeasureRun(args []string, deps vpnMeasureDeps) error {
 			} else {
 				prov.Status = "admission_rejected"
 			}
-			return
+			if action == "already_used_asn" || action == "degraded_asn" {
+				return vpnAttemptResult{Outcome: action, Connected: true}
+			}
+			return vpnAttemptResult{Outcome: "failed", Connected: true}
 		}
 
 		healthy, report := deps.probeHealth(ctx, probeBin, tun)
@@ -725,14 +957,14 @@ func vpnMeasureRun(args []string, deps vpnMeasureDeps) error {
 		if !healthy {
 			addDegraded(int64(exitInfo.ASN))
 			prov.Status = "degraded_health"
-			return
+			return vpnAttemptResult{Outcome: "degraded", Connected: true}
 		}
 
 		preCanary, err := vpnMeasureCaptureCanary(ctx, deps, metrics, registry, probeBin, prefixesPath, tun, exitInfo.ASN, "pre")
 		if err != nil || preCanary["status"] != "HEALTHY" {
 			addDegraded(int64(exitInfo.ASN))
 			prov.Status = "degraded_pre_canary"
-			return
+			return vpnAttemptResult{Outcome: "degraded", Connected: true}
 		}
 
 		scanID := metrics.nextID()
@@ -741,14 +973,14 @@ func vpnMeasureRun(args []string, deps vpnMeasureDeps) error {
 		metrics.writeEvent(map[string]any{"event": "finish", "id": scanID, "operation_counts": opCounts})
 		if err != nil {
 			prov.Status = "probe_failed"
-			return
+			return vpnAttemptResult{Outcome: "failed", Connected: true}
 		}
 
 		postCanary, err := vpnMeasureCaptureCanary(ctx, deps, metrics, registry, probeBin, prefixesPath, tun, exitInfo.ASN, "post")
 		if err != nil || postCanary["status"] != "HEALTHY" {
 			addDegraded(int64(exitInfo.ASN))
 			prov.Status = "degraded_post_canary"
-			return
+			return vpnAttemptResult{Outcome: "degraded", Connected: true}
 		}
 
 		receiptObj := map[string]any{
@@ -769,12 +1001,12 @@ func vpnMeasureRun(args []string, deps vpnMeasureDeps) error {
 		receiptRaw, err := canonicalJSONUTF8(receiptObj)
 		if err != nil {
 			prov.Status = "receipt_encode_failed"
-			return
+			return vpnAttemptResult{Outcome: "failed", Connected: true}
 		}
 		receiptSHA, err := vpnReceiptWrite(outDir, receiptRaw)
 		if err != nil {
 			prov.Status = "receipt_write_failed"
-			return
+			return vpnAttemptResult{Outcome: "failed", Connected: true}
 		}
 
 		orderedObs := make([]vpnAdmissionRow, 0, len(rows))
@@ -793,7 +1025,7 @@ func vpnMeasureRun(args []string, deps vpnMeasureDeps) error {
 		}, registry)
 		if err != nil {
 			prov.Status = "observation_records_failed"
-			return
+			return vpnAttemptResult{Outcome: "failed", Connected: true}
 		}
 		records, _ := recResult["records"].([]vpnAdmissionRow)
 		answered, _ := recResult["answered"].(int)
@@ -801,24 +1033,24 @@ func vpnMeasureRun(args []string, deps vpnMeasureDeps) error {
 		f, err := os.OpenFile(obsPath, os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0644)
 		if err != nil {
 			prov.Status = "observation_write_failed"
-			return
+			return vpnAttemptResult{Outcome: "failed", Connected: true}
 		}
 		for _, rec := range records {
 			line, merr := json.Marshal(rec)
 			if merr != nil {
 				_ = f.Close()
 				prov.Status = "observation_marshal_failed"
-				return
+				return vpnAttemptResult{Outcome: "failed", Connected: true}
 			}
 			if _, werr := f.Write(append(line, '\n')); werr != nil {
 				_ = f.Close()
 				prov.Status = "observation_write_failed"
-				return
+				return vpnAttemptResult{Outcome: "failed", Connected: true}
 			}
 		}
 		if err := f.Close(); err != nil {
 			prov.Status = "observation_close_failed"
-			return
+			return vpnAttemptResult{Outcome: "failed", Connected: true}
 		}
 
 		if logRaw, rerr := os.ReadFile(logPath); rerr == nil {
@@ -863,14 +1095,85 @@ func vpnMeasureRun(args []string, deps vpnMeasureDeps) error {
 		}); err == nil {
 			fmt.Printf("UTLS_BATCH %s\n", string(batchLog))
 		}
+		return vpnAttemptResult{Outcome: "healthy", Connected: true, Tested: len(rows)}
 	}
 
-	for _, server := range servers {
-		if len(verifiedExits) >= *exitsWanted || attemptCount >= *attempts {
+	toInts := func(in []int64) []int {
+		out := make([]int, len(in))
+		for i, v := range in {
+			out[i] = int(v)
+		}
+		return out
+	}
+
+	budgetState := vpnBudgetState{Stop: "candidate_pool_exhausted"}
+	remaining := append([]vpnMeasureCandidate(nil), pool...)
+	for len(verifiedExits) < *exitsWanted {
+		projected := make([]vpnBudgetServer, len(remaining))
+		for i, c := range remaining {
+			projected[i] = vpnBudgetServer{
+				IP:      c.Server.ServerIP,
+				Hint:    c.Hint,
+				Catalog: c.Source,
+				Score:   float64(c.Server.Score),
+			}
+		}
+		nextState, nextIdx, berr := vpnBudgetStep(vpnBudgetRequest{
+			Operation: "next",
+			State:     budgetState,
+			Servers:   projected,
+			Accepted:  toInts(acceptedASNs),
+			Degraded:  toInts(degradedASNs),
+			Limit:     budgetLimit,
+			Required:  *exitsWanted,
+			Expired:   !deps.now().Before(runDeadline),
+		})
+		if berr != nil {
+			return berr
+		}
+		budgetState = nextState
+		if nextIdx < 0 {
 			break
 		}
+		cand := remaining[nextIdx]
+		remaining = append(remaining[:nextIdx], remaining[nextIdx+1:]...)
 		attemptCount++
-		runAttempt(server)
+		res := runAttempt(cand.Server)
+		finState, _, berr := vpnBudgetStep(vpnBudgetRequest{
+			Operation: "finish",
+			State:     budgetState,
+			Servers: []vpnBudgetServer{{
+				IP:      cand.Server.ServerIP,
+				Hint:    cand.Hint,
+				Catalog: cand.Source,
+				Score:   float64(cand.Server.Score),
+			}},
+			Accepted:  toInts(acceptedASNs),
+			Degraded:  toInts(degradedASNs),
+			Limit:     budgetLimit,
+			Required:  *exitsWanted,
+			Outcome:   res.Outcome,
+			Connected: res.Connected,
+			Tested:    res.Tested,
+			Targets:   len(rows),
+		})
+		if berr != nil {
+			return berr
+		}
+		budgetState = finState
+	}
+	if len(verifiedExits) >= *exitsWanted {
+		budgetState.Stop = "complete"
+	}
+	if budgetRaw, err := canonicalJSONUTF8(map[string]any{
+		"charged":             budgetState.Charged,
+		"degraded_skips":      budgetState.DegradedSkips,
+		"healthy":             budgetState.Healthy,
+		"pre_admission_fails": budgetState.PreAdmissionFails,
+		"stop":                budgetState.Stop,
+		"used_skips":          budgetState.UsedSkips,
+	}); err == nil {
+		fmt.Printf("VPN_SELECTION_BUDGET %s\n", string(budgetRaw))
 	}
 
 	state := "INCOMPLETE"
@@ -878,7 +1181,7 @@ func vpnMeasureRun(args []string, deps vpnMeasureDeps) error {
 		state = "COMPLETE"
 	}
 
-	if err := vpnMeasureWriteArtifacts(outDir, batch, state, *exitsWanted, len(rows), attemptCount, connectedRU, totalMeasurements, verifiedExits, providerRows, measurementRows); err != nil {
+	if err := vpnMeasureWriteArtifacts(outDir, batch, state, *exitsWanted, len(rows), attemptCount, connectedRU, totalMeasurements, verifiedExits, providerRows, measurementRows, budgetState, budgetLimit); err != nil {
 		return err
 	}
 
@@ -910,6 +1213,8 @@ func vpnMeasureWriteArtifacts(
 	verifiedExits []vpnMeasureVerifiedExit,
 	providerRows []vpnMeasureProviderRow,
 	measurementRows []map[string]any,
+	budget vpnBudgetState,
+	budgetLimit int,
 ) error {
 	exitsList := make([]map[string]any, 0, len(verifiedExits))
 	for _, ex := range verifiedExits {
@@ -941,11 +1246,23 @@ func vpnMeasureWriteArtifacts(
 		return err
 	}
 	gateSummary := map[string]any{
-		"state":             state,
-		"attempts":          attempts,
-		"connected_ru_exit": connectedRU,
-		"exits_wanted":      exitsWanted,
-		"verified_exits":    exitsList,
+		"state":                          state,
+		"attempts":                       attempts,
+		"connected_ru_exit":              connectedRU,
+		"exits_wanted":                   exitsWanted,
+		"verified_exits":                 exitsList,
+		"attempts_failed":                budget.Failed,
+		"real_attempts_charged":          budget.Charged,
+		"already_used_asn_skips":         budget.UsedSkips,
+		"degraded_asn_skips":             budget.DegradedSkips,
+		"distinct_healthy_asns":          budget.Healthy,
+		"real_attempt_cap":               budgetLimit,
+		"asn_skip_cap":                   vpnPoolSkipCap,
+		"pre_admission_fails":            budget.PreAdmissionFails,
+		"pre_admission_fail_cap":         vpnPreAdmissionCap,
+		"catalog_attempts":               budget.Catalogs,
+		"catalog_pre_admission_failures": budget.Failures,
+		"selection_stop_reason":          budget.Stop,
 	}
 	if err := writeSummaryJSON(filepath.Join(outDir, "vpn_gate_summary.json"), gateSummary); err != nil {
 		return err
