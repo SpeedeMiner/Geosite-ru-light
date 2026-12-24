@@ -659,7 +659,7 @@ jobs:
           retention-days: 2
 
       - name: Upload validated input for corporate audit
-        if: github.event_name == 'pull_request' || (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && github.ref == 'refs/heads/main')) || github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'pull_request' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         continue-on-error: true
         with:

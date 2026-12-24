@@ -2,11 +2,22 @@
 
 ## Current state / resume from
 
+- 2026-12-24 UTC, Wave 1 housekeeping, F-ID не назначен, R1. Base и HEAD рабочего дерева `8a551797dbfc0a4f17cd5aba42ffaf1a5713b353`. Изменения не закоммичены; отдельного candidate SHA и CI нет.
+
+- Удалены шесть неиспользуемых Command и их импорты, остатки Python identity в VPN toolkit и тесте. Упрощено эквивалентное условие загрузки corporate audit. main.go и concurrency не изменены.
+
+- Windows: go vet PASS; запрошенный race FAIL на TestVPNToolkit (Linux и symlink) и TestPromotionCASRehearsal (cleanup skipped). Дополнительный race с исключением этих тестов PASS. Все изменённые Go/YAML имеют LF. IPv4/IPv6 политика неизменна, покрытие не измерялось.
+
+- [PR #205](https://github.com/SpeedeMiner/Geosite-ru-light/pull/205) merged как `8a551797dbfc0a4f17cd5aba42ffaf1a5713b353`; source `bc40f17f248a4366f7d8c825bd02b1869daa2e3c`, [Build](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/51599375478) и [Publication Guard](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/51599375369) SUCCESS на source. Push CI не найден, публикация не подтверждена.
+
+- Следующий шаг проверить Linux toolkit и CAS в разрешённом CI для будущего candidate HEAD. Push, PR и dispatch не выполнялись.
+
+## Previous state / resume from
+
 - 2026-12-24 UTC, six discovery and VPN fixes, F-ID unassigned (P1-1–P1-3, P2-1–P2-3), R2. Base and checked starting HEAD `cad73ce26b315eb041cb2f6096de29f08c4be942`. Candidate changes are in the working tree; candidate SHA and CI to be recorded in the PR.
 - Preserve APK versions on confirmed NXDOMAIN while retrying transient DNS failures. Read restoration dates from retirement history for the one-day cooldown. Make dead-domain strikes idempotent per UTC day and SAN rotation continuous across ISO years. Schedule RuStore at 06:00 UTC, retry direct pushes after fetch/rebase, and cap weekly VPN collection at 15 minutes.
 - Windows `go vet ./...` and new focused race tests PASS. Requested broad race run FAILS on nine existing VPN toolkit tests requiring Linux and symlink privileges. Changed YAML and Go files use LF. IPv4/IPv6 policy unchanged; coverage impact unmeasured. Next verify exact-HEAD Linux CI and record results in the PR.
 - GitHub API confirms [#204](https://github.com/SpeedeMiner/Geosite-ru-light/pull/204) merged as `cad73ce26b315eb041cb2f6096de29f08c4be942`, source `f134d36f27b555ec76e0c4ce9f77aecf79eee06e`; [Build](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/51594070482) SUCCESS on source. Publication and coverage unverified.
-## Previous state / resume from
 
 - 2026-12-24 UTC, PR [#204](https://github.com/SpeedeMiner/Geosite-ru-light/pull/204), F-ID unassigned, R2. Base `0f91134c182747afb6cd62cf1a236e8471841b37`, previous HEAD `f703cfdcc85763aa200dae65754dae5e84903e59`. [Build](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/51593389090) FAILED in two publication boundary fixtures missing the new tag-ref request. Updated both stubs and the expected command sequence. Candidate CI must verify the new HEAD. No production publication or IPv4/IPv6 policy changes; coverage impact unmeasured. Record final CI and squash merge SHA in the PR.
 
@@ -138,6 +149,7 @@ GitHub API confirms these merged PRs. CI is for the source HEAD; merge does not 
 | [#202](https://github.com/SpeedeMiner/Geosite-ru-light/pull/202) | `29e1b3a69e2fcabd6bbd39db92cdf300379f2236` | `498fa431e484073af69a5371b26c52c5499e84bc` | [Build](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/51577432163), [Registry](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/51577432139) SUCCESS |
 | [#203](https://github.com/SpeedeMiner/Geosite-ru-light/pull/203) | `8299fc2c2d82e069556c271ea9be2003ad0f4303` | `0f91134c182747afb6cd62cf1a236e8471841b37` | [Build](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/51584680014), [Registry](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/51584679977) SUCCESS |
 | [#204](https://github.com/SpeedeMiner/Geosite-ru-light/pull/204) | `f134d36f27b555ec76e0c4ce9f77aecf79eee06e` | `cad73ce26b315eb041cb2f6096de29f08c4be942` | [Build](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/51594070482) SUCCESS |
+| [#205](https://github.com/SpeedeMiner/Geosite-ru-light/pull/205) | `bc40f17f248a4366f7d8c825bd02b1869daa2e3c` | `8a551797dbfc0a4f17cd5aba42ffaf1a5713b353` | [Build](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/51599375478), [Publication Guard](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/51599375369) SUCCESS |
 
 
 ## Previous state / resume from

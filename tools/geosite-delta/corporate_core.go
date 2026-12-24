@@ -7,8 +7,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/netip"
-	"os"
-	"path/filepath"
 	"regexp"
 	"sort"
 	"strconv"
@@ -231,83 +229,4 @@ func verifyCorporateCoreReceipt(raw, policy, prefix []byte) (*corporateCoreInven
 		return nil, fmt.Errorf("corporate prefix count mismatch")
 	}
 	return &corporateCoreInventory{json.RawMessage(raw), p, ps}, nil
-}
-func corporateCoreCommand(args []string) error {
-	if len(args) == 0 {
-		return fmt.Errorf("corporate-core requires policy, prefixes, match or receipt")
-	}
-	var out any
-	switch args[0] {
-	case "policy":
-		if len(args) != 2 {
-			return fmt.Errorf("corporate-core policy FILE")
-		}
-		raw, e := os.ReadFile(args[1])
-		if e != nil {
-			return e
-		}
-		p, e := parseCorporatePolicy(raw)
-		if e != nil {
-			return e
-		}
-		out = p
-	case "prefixes":
-		if len(args) != 2 {
-			return fmt.Errorf("corporate-core prefixes FILE")
-		}
-		var p corporatePolicy
-		if e := ctDecode(os.Stdin, &p); e != nil {
-			return e
-		}
-		raw, e := os.ReadFile(args[1])
-		if e != nil {
-			return e
-		}
-		ps, e := parseCorporateCore(raw, p)
-		if e != nil {
-			return e
-		}
-		out = ps
-	case "match":
-		if len(args) != 1 {
-			return fmt.Errorf("corporate-core match")
-		}
-		var req struct {
-			Policy   corporatePolicy       `json:"policy"`
-			Prefixes []corporateCorePrefix `json:"prefixes"`
-			Queries  map[string][]string   `json:"queries"`
-		}
-		if e := ctDecode(os.Stdin, &req); e != nil {
-			return e
-		}
-		m, e := matchCorporateCore(req.Policy, req.Prefixes, req.Queries)
-		if e != nil {
-			return e
-		}
-		out = m
-	case "receipt":
-		if len(args) != 2 {
-			return fmt.Errorf("corporate-core receipt FOLDER")
-		}
-		raw, e := os.ReadFile(filepath.Join(args[1], "geosite_RU_geoip_upstream.json"))
-		if e != nil {
-			return e
-		}
-		p, e := os.ReadFile(filepath.Join(args[1], "policy.tsv"))
-		if e != nil {
-			return e
-		}
-		ps, e := os.ReadFile(filepath.Join(args[1], "core.txt"))
-		if e != nil {
-			return e
-		}
-		proof, e := verifyCorporateCoreReceipt(raw, p, ps)
-		if e != nil {
-			return e
-		}
-		out = proof
-	default:
-		return fmt.Errorf("unknown corporate-core operation")
-	}
-	return json.NewEncoder(os.Stdout).Encode(out)
 }

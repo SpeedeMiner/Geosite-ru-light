@@ -159,15 +159,3 @@ func promotionValidate(root, rolling, floor, manifest string, durable bool, inhe
 	}
 	return liveHash(filepath.Join(root, "geosite_RU.dat"))
 }
-
-func promotionValidationCommand(args []string) error {
-	if len(args) != 3 && (len(args) != 4 || args[3] != "--require-durable") {
-		return fmt.Errorf("usage: geosite-delta promotion-validation ROLLING FLOOR MANIFEST [--require-durable]")
-	}
-	sha, err := promotionValidate(".", args[0], args[1], args[2], len(args) == 4, os.Environ(), promotionRun)
-	if err != nil {
-		return err
-	}
-	fmt.Println(sha)
-	return nil
-}
