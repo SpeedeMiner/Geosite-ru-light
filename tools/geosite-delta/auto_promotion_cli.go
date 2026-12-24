@@ -643,6 +643,21 @@ func autoPromoValidateSavedState(state map[string]any, tip *string, cycle string
 	return nil
 }
 
+func autoPromotionReadState(git journalGit) (stateTransactionSnapshot, error) {
+	obs, err := journalRemoteRead(git, journalStateRef)
+	if err != nil {
+		return stateTransactionSnapshot{}, err
+	}
+	if obs == nil {
+		return stateTransactionSnapshot{}, nil
+	}
+	tip, ok := obs.(string)
+	if !ok {
+		return stateTransactionSnapshot{}, fmt.Errorf("invalid State tip")
+	}
+	return stateTransactionReadTip(git, tip, &tip, "")
+}
+
 func autoPromotionCLICommand(args []string) error {
 	var pos []string
 	dryRun := false
@@ -701,23 +716,9 @@ func autoPromotionCLICommand(args []string) error {
 		return fmt.Errorf("PR and other refs are dry-run only")
 	}
 
-	// Read current State snapshot.
-	snap, err := stateTransactionReadTip(journalGitCommand, "", nil, "")
+	snap, err := autoPromotionReadState(journalGitCommand)
 	if err != nil {
-		// Fallback: query current state directly via stateTransactionCommand logic.
-		obs, rErr := journalRemoteRead(journalGitCommand, journalStateRef)
-		if rErr != nil {
-			return rErr
-		}
-		if obs == nil {
-			snap = stateTransactionSnapshot{}
-		} else {
-			tipStr, _ := obs.(string)
-			snap, err = stateTransactionReadTip(journalGitCommand, tipStr, &tipStr, "")
-			if err != nil {
-				return err
-			}
-		}
+		return err
 	}
 	state := stateEmpty()
 	if len(snap.Data) > 0 {
@@ -918,7 +919,7 @@ func autoPromotionCLICommand(args []string) error {
 			doc[k] = v
 		}
 		doc["shadow_candidates"] = autoPromoShadowCandidates(state, week, vpnAdmissionList(receipt["promotions"]), banned)
-		doc["operation_counts"] = map[string]any{}
+		doc["operation_counts"] = newCorpOpCounters().snapshot()
 		if v := os.Getenv("GITHUB_RUN_ID"); v != "" {
 			doc["source_run"] = v
 		} else {

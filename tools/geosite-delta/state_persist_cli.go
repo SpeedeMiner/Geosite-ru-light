@@ -488,11 +488,11 @@ func stateUpdate(
 	}
 
 	sourceMap := map[string]string{
-		"weekly_unknown":        "unknown_rotation",
-		"weekly_delta":          "external_candidate",
-		"weekly_hold":           "external_candidate",
-		"corporate_audit":       "corporate_audit",
-		"parking_monitor":       "parking_monitor",
+		"weekly_unknown":  "unknown_rotation",
+		"weekly_delta":    "external_candidate",
+		"weekly_hold":     "external_candidate",
+		"corporate_audit": "corporate_audit",
+		"parking_monitor": "parking_monitor",
 	}
 
 	recoveryReqs := map[string]vpnRecoveryRecordRequest{}
@@ -1109,7 +1109,27 @@ func statePersistVerifyReservedEvidence(previous, report map[string]any) error {
 	return vpnVerifyBinding(previous, report, missingAny)
 }
 
+func readOptionalRetirementRegistry[T any](path string, parse func([]byte) (T, error)) (T, error) {
+	var zero T
+	raw, err := os.ReadFile(path)
+	if os.IsNotExist(err) {
+		return zero, nil
+	}
+	if err != nil {
+		return zero, fmt.Errorf("load retirement registry: %w", err)
+	}
+	registry, err := parse(raw)
+	if err != nil {
+		return zero, fmt.Errorf("parse retirement registry: %w", err)
+	}
+	return registry, nil
+}
+
 func statePersistRunRegBatch(hosts []string, parkingScope bool, budgetSec float64) map[string]map[string]any {
+	return statePersistRunRegBatchCounted(hosts, parkingScope, budgetSec, nil)
+}
+
+func statePersistRunRegBatchCounted(hosts []string, parkingScope bool, budgetSec float64, counters *corpOpCounters) map[string]map[string]any {
 	out := map[string]map[string]any{}
 	if len(hosts) == 0 {
 		return out
@@ -1144,6 +1164,11 @@ func statePersistRunRegBatch(hosts []string, parkingScope bool, budgetSec float6
 		DomainTimeout:   45,
 		RequireRegistry: parkingScope,
 	})
+	if counters != nil {
+		for key, count := range reg.counts {
+			counters.add(key, int64(count))
+		}
+	}
 	for h, row := range rows {
 		out[h] = map[string]any(row)
 	}
@@ -1279,14 +1304,15 @@ func statePersistCLICommand(args []string) error {
 		if err != nil {
 			return err
 		}
-		var retReg map[string]any
-		if rawReg, err := os.ReadFile("data/retired-domains.json"); err == nil {
-			retReg, err = stateParseRaw(rawReg)
-			if err != nil {
-				return err
-			}
+		retReg, err := readOptionalRetirementRegistry("data/retired-domains.json", stateParseRaw)
+		if err != nil {
+			return err
 		}
-		nextState, changed, err := stateUpdate(previous, report, statePersistRunRegBatch, retReg, seeds, traffic, "data/parking-fingerprints.json")
+		counters := newCorpOpCounters()
+		regBatch := func(hosts []string, parkingScope bool, budget float64) map[string]map[string]any {
+			return statePersistRunRegBatchCounted(hosts, parkingScope, budget, counters)
+		}
+		nextState, changed, err := stateUpdate(previous, report, regBatch, retReg, seeds, traffic, "data/parking-fingerprints.json")
 		if err != nil {
 			return err
 		}
@@ -1307,7 +1333,7 @@ func statePersistCLICommand(args []string) error {
 			"source_run":                 identity["run"],
 			"source_attempt":             identity["attempt"],
 			"source_sha":                 identity["base"],
-			"operation_counts":           map[string]any{},
+			"operation_counts":           counters.snapshot(),
 			"changed_domains":            len(changed),
 			"deferred_queue_age_days":    report["deferred_queue_age_days"],
 			"deferred_queue_age_missing": report["deferred_queue_age_missing"],
@@ -1476,26 +1502,13 @@ func loadCorporateSeedSet(path string) (map[string]bool, error) {
 }
 
 func loadTrafficCandidateSet(root string) (map[string]bool, error) {
-	raw, err := os.ReadFile(filepath.Join(root, "data", "auto-direct-traffic-candidates.tsv"))
+	candidates, err := vpnTrafficCandidates(filepath.Join(root, "data", "auto-direct-traffic-candidates.tsv"))
 	if err != nil {
-		if os.IsNotExist(err) {
-			return map[string]bool{}, nil
-		}
 		return nil, err
 	}
-	out := map[string]bool{}
-	for _, line := range strings.Split(string(raw), "\n") {
-		line = strings.TrimSpace(line)
-		if line == "" || strings.HasPrefix(line, "#") {
-			continue
-		}
-		fields := strings.Split(line, "\t")
-		if len(fields) > 0 {
-			h := strings.ToLower(strings.TrimSpace(fields[0]))
-			if h != "" {
-				out[h] = true
-			}
-		}
+	out := make(map[string]bool, len(candidates))
+	for host := range candidates {
+		out[host] = true
 	}
 	return out, nil
 }

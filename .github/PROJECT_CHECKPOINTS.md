@@ -2,6 +2,11 @@
 
 ## Current state / resume from
 
+- 2026-12-24 UTC, пять исправлений pure Go, F-ID не назначен, R2. Base и проверенный исходный HEAD `01e6f09c6505a8ad3c91ffd65be5356cd8ac61e2`. Исправления находятся в рабочем дереве без нового commit SHA. GitHub CI для изменений отсутствует.
+- DNS prefilter требует явной настройки или отключения, проверяет вход и сохраняет цели при недоступной пробе. Чтение реестра retirement допускает только отсутствие файла. DIRECT traffic использует общий валидатор. Quarantine и auto-promotion формируют полные operation_counts; State читается после наблюдения remote ref.
+- Windows целевые unit-тесты PASS, `go vet ./...` PASS. Полный `go test ./...` FAIL, 79 верхнеуровневых тестов, включая symlink, Git push в тестовых репозиториях и отсутствующий bash. IPv4/IPv6 правила и опубликованное покрытие не менялись. Следующий шаг проверить полный набор на Linux CI после разрешённого push/PR.
+- GitHub API подтвердил merge [#202](https://github.com/SpeedeMiner/Geosite-ru-light/pull/202) как `498fa431e484073af69a5371b26c52c5499e84bc`, исходный HEAD `29e1b3a69e2fcabd6bbd39db92cdf300379f2236`, [Build](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/51577432163) и [Registry](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/51577432139) SUCCESS. Последующий main `01e6f09` содержит promotion; push CI для него не найден. Публикация и изменение покрытия независимо не подтверждены.
+
 - 2026-12-24 UTC, PR [#202](https://github.com/SpeedeMiner/Geosite-ru-light/pull/202), пункт 13, F-ID не назначен, R2. Base main `5941db47f03d96d8a5ab72044f26848ec36f1d9f`, исходный проверенный HEAD `8e597a90da69300cda3085797824604d8611bb18`. Все завершённые PR до #201 отражены в реестре ниже, main сверён через GitHub.
 - Итоговая матрица восьми контуров в [плане](../docs/go-parity-audit-plan.md). Проверены workflow, CLI, outputs, зависимости, артефакты и оставшиеся Python-вызовы. Целевые race-тесты и vet PASS на Go 1.26.10; полный Windows race FAIL, 75 платформенных тестов.
 - [Build](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/51574991658) и [Registry](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/51574991667) SUCCESS на исходном HEAD. Live VPN, scheduled promotion и публикация SKIPPED. IPv4/IPv6 coverage unchanged. Следующий шаг проверить CI документирующего коммита и записать точный SHA в PR. При следующем разрешённом обновлении журнала синхронизировать итоговый SHA и CI.
@@ -227,6 +232,7 @@ Source publication guard also succeeded for each. Publication and coverage gains
 
 | Task | Risk | State | Evidence / next step |
 |---|---|---|---|
+| Пять исправлений pure Go (F-ID не назначен) | R2 | Локально | Base `01e6f09`, целевые тесты и vet PASS, полный Windows test FAIL на платформенных фикстурах. Linux CI ожидается после разрешения. |
 | PR #202 item 4 (F-ID unassigned) | R2 | Candidate | Parking shadow and validate restored. Verify exact-HEAD CI in PR; production parking remains disabled. |
 | Auto-promotion performance (F-ID unassigned) | R2 | Local candidate; verification incomplete | Focused race and parity checks pass; full Linux CI and production-equivalent rehearsal remain. |
 | PR #202 Go parity plan item 1 (F-ID unassigned) | R2 | Verified | Prepare/push, tampering and CAS focused race tests and vet pass; Build and Registry passed on `aad25756`. |

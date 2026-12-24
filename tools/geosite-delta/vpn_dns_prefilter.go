@@ -6,7 +6,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"os"
 	"os/exec"
+	"strings"
 	"time"
 )
 
@@ -39,22 +41,36 @@ func vpnDNSPrefilterResult(names []string, raw []byte) (map[string]string, error
 	return skipped, nil
 }
 
-func vpnDNSPrefilter(targets []vpnAdmissionRow, binary string) ([]vpnAdmissionRow, map[string]string) {
+func vpnDNSPrefilterLog(status string) {
+	raw, _ := json.Marshal(map[string]string{"status": status})
+	fmt.Fprintln(os.Stderr, "VPN_DNS_PREFILTER "+string(raw))
+}
+
+func vpnRequireDNSProbe(disabled bool, targets []vpnAdmissionRow, probe string) error {
+	if !disabled && len(targets) > 0 && strings.TrimSpace(probe) == "" {
+		return fmt.Errorf("DNS prefilter requires --dns-probe or --no-dns-prefilter")
+	}
+	return nil
+}
+
+func vpnDNSPrefilter(targets []vpnAdmissionRow, binary string) ([]vpnAdmissionRow, map[string]string, error) {
 	names := make([]string, len(targets))
 	seen := map[string]bool{}
 	if len(targets) > 160 {
-		return targets, nil
+		return nil, nil, fmt.Errorf("DNS prefilter exceeds 160 targets")
 	}
 	for i, row := range targets {
-		names[i] = fmt.Sprint(row["host"])
+		names[i], _ = row["host"].(string)
+		names[i] = strings.TrimSpace(names[i])
 		if names[i] == "" || seen[names[i]] {
-			return targets, nil
+			return nil, nil, fmt.Errorf("empty or duplicate DNS prefilter host")
 		}
 		seen[names[i]] = true
 	}
 	input, err := json.Marshal(names)
 	if err != nil {
-		return targets, nil
+		vpnDNSPrefilterLog("unavailable")
+		return targets, map[string]string{}, nil
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
@@ -62,11 +78,13 @@ func vpnDNSPrefilter(targets []vpnAdmissionRow, binary string) ([]vpnAdmissionRo
 	cmd.Stdin = bytes.NewReader(input)
 	raw, err := cmd.Output()
 	if err != nil {
-		return targets, nil
+		vpnDNSPrefilterLog("unavailable")
+		return targets, map[string]string{}, nil
 	}
 	skipped, err := vpnDNSPrefilterResult(names, raw)
 	if err != nil {
-		return targets, nil
+		vpnDNSPrefilterLog("unavailable")
+		return targets, map[string]string{}, nil
 	}
 	kept := make([]vpnAdmissionRow, 0, len(targets))
 	for i, row := range targets {
@@ -74,5 +92,6 @@ func vpnDNSPrefilter(targets []vpnAdmissionRow, binary string) ([]vpnAdmissionRo
 			kept = append(kept, row)
 		}
 	}
-	return kept, skipped
+	vpnDNSPrefilterLog("complete")
+	return kept, skipped, nil
 }
