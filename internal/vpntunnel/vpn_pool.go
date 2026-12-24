@@ -1,4 +1,4 @@
-package main
+package vpntunnel
 
 import (
 	"bufio"
@@ -238,3 +238,6 @@ func vpnPoolCommand(raw []byte) error {
 	}
 	return json.NewEncoder(os.Stdout).Encode(result)
 }
+
+// PoolCommand runs the pool selection JSON command.
+func PoolCommand(raw []byte) error { return vpnPoolCommand(raw) }

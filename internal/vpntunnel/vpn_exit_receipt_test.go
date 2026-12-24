@@ -1,9 +1,10 @@
-package main
+package vpntunnel
 
 import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -22,11 +23,36 @@ func TestVPNReceiptCanonicalUTF8(t *testing.T) {
 	}
 }
 
-func vpnReceiptFixture(t *testing.T, registry *parkingRegistry, passing int) map[string]any {
+var testCanaryHosts = []string{"www.cbr.ru", "www.rambler.ru", "lenta.ru", "www.interfax.ru", "www.nalog.gov.ru"}
+
+func vpnReceiptEvaluate(raw map[string]any) (map[string]any, error) {
+	if len(raw) != len(testCanaryHosts) {
+		return nil, fmt.Errorf("incomplete raw canary partition")
+	}
+	controls := map[string]any{}
+	passed := 0
+	for _, host := range testCanaryHosts {
+		obs, ok := raw[host].(map[string]any)
+		if !ok || obs["host"] != host {
+			return nil, fmt.Errorf("incomplete raw canary partition")
+		}
+		good := obs["error"] == nil
+		if good {
+			passed++
+		}
+		controls[host] = map[string]any{"ok": good, "http": json.Number("200"), "error": obs["error"], "verdict": "ALIVE_RU", "reason": ""}
+	}
+	status := "VPN_EXIT_DEGRADED"
+	if passed >= 3 {
+		status = "HEALTHY"
+	}
+	return map[string]any{"status": status, "passed": passed, "controls": controls}, nil
+}
+
+func vpnReceiptFixture(t *testing.T, passing int) map[string]any {
 	t.Helper()
-	controls := map[string]vpnClassificationInput{}
 	raw := map[string]any{}
-	for i, host := range vpnCanaryHosts {
+	for i, host := range testCanaryHosts {
 		obs := map[string]any{"host": host, "observed_at": "2026-12-08T09:35:00Z", "hops": []any{map[string]any{
 			"tcp": true, "tls": true, "tls_verified": true, "tls_trust_store": "system", "http": json.Number("200"), "body_sample": "content",
 		}}}
@@ -34,10 +60,9 @@ func vpnReceiptFixture(t *testing.T, registry *parkingRegistry, passing int) map
 			obs["error"] = "http_timeout"
 		}
 		raw[host] = obs
-		controls[host] = registry.annotate(vpnClassificationInput{Evidence: obs})
 	}
 	phase := func() map[string]any {
-		report := vpnCanaryEvaluate(controls)
+		report, _ := vpnReceiptEvaluate(raw)
 		report["raw"] = raw
 		report["started"], report["finished"] = 1, 2
 		return report
@@ -46,13 +71,9 @@ func vpnReceiptFixture(t *testing.T, registry *parkingRegistry, passing int) map
 }
 
 func TestVPNReceiptSealAndVerify(t *testing.T) {
-	registry, err := readParkingRegistry("../../data/parking-fingerprints.json")
-	if err != nil {
-		t.Fatal(err)
-	}
 	dir := t.TempDir()
 	for _, passing := range []int{3, 2} {
-		fixture := vpnReceiptFixture(t, registry, passing)
+		fixture := vpnReceiptFixture(t, passing)
 		raw, err := json.Marshal(fixture)
 		if err != nil {
 			t.Fatal(err)
@@ -65,7 +86,7 @@ func TestVPNReceiptSealAndVerify(t *testing.T) {
 			t.Fatal("overwrote an existing receipt")
 		}
 		path := filepath.Join(dir, "vpn-exit-"+digest+".json")
-		got, receipt, err := vpnReceiptRead(path, registry)
+		got, receipt, err := vpnReceiptRead(path, vpnReceiptEvaluate)
 		if passing == 2 {
 			if err == nil || !strings.Contains(err.Error(), "VPN_EXIT_DEGRADED") {
 				t.Fatalf("degraded receipt: %v", err)
@@ -76,8 +97,8 @@ func TestVPNReceiptSealAndVerify(t *testing.T) {
 			t.Fatalf("read %s: %v", got, err)
 		}
 		pre := receipt["pre"].(map[string]any)
-		pre["raw"].(map[string]any)[vpnCanaryHosts[0]].(map[string]any)["error"] = "http_timeout"
-		if err = vpnReceiptVerifyCanary(receipt, registry); err == nil || !strings.Contains(err.Error(), "summary differs") {
+		pre["raw"].(map[string]any)[testCanaryHosts[0]].(map[string]any)["error"] = "http_timeout"
+		if err = vpnReceiptVerifyCanary(receipt, vpnReceiptEvaluate); err == nil || !strings.Contains(err.Error(), "summary differs") {
 			t.Fatalf("forged summary accepted: %v", err)
 		}
 		contents, err := os.ReadFile(path)
@@ -87,7 +108,7 @@ func TestVPNReceiptSealAndVerify(t *testing.T) {
 		if err = os.WriteFile(path, append(contents, ' '), 0600); err != nil {
 			t.Fatal(err)
 		}
-		if _, _, err = vpnReceiptRead(path, registry); err == nil || !strings.Contains(err.Error(), "digest mismatch") {
+		if _, _, err = vpnReceiptRead(path, vpnReceiptEvaluate); err == nil || !strings.Contains(err.Error(), "digest mismatch") {
 			t.Fatalf("tampered receipt accepted: %v", err)
 		}
 		// A matching filename alone cannot make noncanonical JSON valid.
@@ -96,7 +117,7 @@ func TestVPNReceiptSealAndVerify(t *testing.T) {
 		if err = os.WriteFile(noncanonical, append(contents, ' '), 0600); err != nil {
 			t.Fatal(err)
 		}
-		if _, _, err = vpnReceiptRead(noncanonical, registry); err == nil || !strings.Contains(err.Error(), "noncanonical") {
+		if _, _, err = vpnReceiptRead(noncanonical, vpnReceiptEvaluate); err == nil || !strings.Contains(err.Error(), "noncanonical") {
 			t.Fatalf("noncanonical receipt accepted: %v", err)
 		}
 	}

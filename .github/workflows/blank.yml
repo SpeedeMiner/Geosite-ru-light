@@ -275,7 +275,7 @@ jobs:
         if: github.event_name == 'pull_request'
         run: |
           set -euo pipefail
-          if git diff --quiet HEAD^1 HEAD -- tools/weekly_vpn_netns_exec.sh tools/geosite-delta/vpn_*.go tools/geosite-delta/parking_fingerprints*.go tools/geosite-delta/registration_transport*.go tools/geosite-delta/parking_audit*.go data/retired-domains.json data/parking-fingerprints.json tools/utls-probe .github/workflows/blank.yml; then
+          if git diff --quiet HEAD^1 HEAD -- tools/weekly_vpn_netns_exec.sh internal/vpntunnel tools/geosite-delta/vpn_*.go tools/geosite-delta/parking_fingerprints*.go tools/geosite-delta/registration_transport*.go tools/geosite-delta/parking_audit*.go data/retired-domains.json data/parking-fingerprints.json tools/utls-probe .github/workflows/blank.yml; then
             echo "required=false" >> "$GITHUB_OUTPUT"
           else
             rc=$?

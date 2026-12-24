@@ -1,4 +1,4 @@
-package main
+package vpntunnel
 
 import (
 	"bufio"
@@ -12,6 +12,8 @@ import (
 	"sort"
 	"sync"
 	"time"
+
+	"github.com/SpeedeMiner/Geosite-ru-light/internal/common"
 )
 
 // Cheap prescreens are scheduling hints only. No redirects, body, proxy,
@@ -20,6 +22,9 @@ const vpnPrescreenHostLimit = 5 * time.Second
 const vpnPrescreenStageLimit = 2 * time.Second
 
 var vpnPrescreenFields = []string{"dns", "tcp", "tls", "http", "ct", "shodan", "rdap", "whois", "canary", "cache_hits", "cache_lookups"}
+
+// PrescreenFields returns the operation counters included in prescreen results.
+func PrescreenFields() []string { return append([]string(nil), vpnPrescreenFields...) }
 
 type vpnPrescreenRequest struct {
 	Suspended []string `json:"suspended"`
@@ -58,7 +63,7 @@ func vpnPrescreenAddress(ips []netip.Addr) (netip.Addr, bool) {
 	list := []netip.Addr{}
 	for _, ip := range ips {
 		ip = ip.Unmap().WithZone("")
-		if publicASNIP(ip) || ip.String() == "192.0.0.9" || ip.String() == "192.0.0.10" {
+		if common.PublicASNIP(ip) || ip.String() == "192.0.0.9" || ip.String() == "192.0.0.10" {
 			list = append(list, ip)
 		}
 	}
@@ -76,9 +81,19 @@ func vpnPrescreenAddress(ips []netip.Addr) (netip.Addr, bool) {
 
 // A whole-host deadline expiring means no observation, not DNS/TLS failure.
 // Otherwise retain the completed stages, including negative/failed attempts.
-func vpnPrescreenProbe(parent context.Context, host string, lookup func(context.Context, string, string) ([]netip.Addr, error), dial func(context.Context, string, string) (net.Conn, error), config *tls.Config) (out vpnPrescreenObservation) {
+func vpnPrescreenProbe(parent context.Context, host string, lookup func(context.Context, string, string) ([]netip.Addr, error), dial func(context.Context, string, string) (net.Conn, error), config *tls.Config, runtime ...RuntimeDeps) (out vpnPrescreenObservation) {
 	out.Host = host
-	if !vpnValidHost(host) || compactDiscoveryTarget(host) {
+	compact := false
+	valid := vpnValidHost(host)
+	if len(runtime) > 0 {
+		if runtime[0].CompactTarget != nil {
+			compact = runtime[0].CompactTarget(host)
+		}
+		if runtime[0].ValidHost != nil {
+			valid = runtime[0].ValidHost(host)
+		}
+	}
+	if !valid || compact {
 		return out
 	}
 	ctx, cancel := context.WithTimeout(parent, vpnPrescreenHostLimit)
@@ -151,7 +166,7 @@ func vpnPrescreenProbe(parent context.Context, host string, lookup func(context.
 	return out
 }
 
-func vpnPrescreen(r vpnPrescreenRequest) ([]vpnPrescreenObservation, error) {
+func vpnPrescreen(r vpnPrescreenRequest, deps RuntimeDeps) ([]vpnPrescreenObservation, error) {
 	day, err := time.Parse(time.DateOnly, r.Day)
 	if err != nil {
 		return nil, fmt.Errorf("invalid VPN prescreen date: %w", err)
@@ -167,7 +182,7 @@ func vpnPrescreen(r vpnPrescreenRequest) ([]vpnPrescreenObservation, error) {
 		go func() {
 			defer wg.Done()
 			for j := range jobs {
-				out[j] = vpnPrescreenProbe(context.Background(), names[j], net.DefaultResolver.LookupNetIP, dialer.DialContext, cfg)
+				out[j] = vpnPrescreenProbe(context.Background(), names[j], net.DefaultResolver.LookupNetIP, dialer.DialContext, cfg, deps)
 			}
 		}()
 	}
@@ -177,4 +192,9 @@ func vpnPrescreen(r vpnPrescreenRequest) ([]vpnPrescreenObservation, error) {
 	close(jobs)
 	wg.Wait()
 	return out, nil
+}
+
+// Prescreen probes the selected public hosts with the CLI's compact-target rule.
+func Prescreen(r PrescreenRequest, deps RuntimeDeps) ([]PrescreenObservation, error) {
+	return vpnPrescreen(r, deps)
 }

@@ -1,4 +1,4 @@
-package main
+package vpntunnel
 
 import (
 	"bytes"
@@ -94,4 +94,14 @@ func vpnDNSPrefilter(targets []vpnAdmissionRow, binary string) ([]vpnAdmissionRo
 	}
 	vpnDNSPrefilterLog("complete")
 	return kept, skipped, nil
+}
+
+// RequireDNSProbe enforces explicit prefilter configuration when targets exist.
+func RequireDNSProbe(disabled bool, targets []AdmissionRow, probe string) error {
+	return vpnRequireDNSProbe(disabled, targets, probe)
+}
+
+// DNSPrefilter applies the bounded probe and keeps targets on unavailable output.
+func DNSPrefilter(targets []AdmissionRow, binary string) ([]AdmissionRow, map[string]string, error) {
+	return vpnDNSPrefilter(targets, binary)
 }

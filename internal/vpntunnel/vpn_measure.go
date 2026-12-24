@@ -1,4 +1,4 @@
-package main
+package vpntunnel
 
 import (
 	"bytes"
@@ -19,6 +19,9 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/SpeedeMiner/Geosite-ru-light/internal/common"
+	"github.com/SpeedeMiner/Geosite-ru-light/internal/observability"
 )
 
 type vpnMeasureExitInfo struct {
@@ -29,6 +32,21 @@ type vpnMeasureExitInfo struct {
 	VerifiedBySources int
 	ASNConflict       bool
 }
+
+type vpnMeasureBatch struct {
+	Rows    []MeasureTarget
+	Binding EvidenceBinding
+}
+
+type vpnMeasurePlan struct {
+	SHA     string
+	Batches []vpnMeasureBatch
+}
+
+var vpnMeasureCommitID = regexp.MustCompile(`^[0-9a-f]{40}$`)
+var vpnMeasureBatchFile = regexp.MustCompile(`^batch-([0-9]{3})\.tsv$`)
+
+const vpnMeasureBatchSize = 20
 
 type vpnMeasureDeps struct {
 	requireNamespace func() error
@@ -43,6 +61,25 @@ type vpnMeasureDeps struct {
 	parkingRegPath   string
 	hintsPath        string
 	now              func() time.Time
+	runtime          RuntimeDeps
+	readPlan         func(string, bool) (EvidencePlan, error)
+	evaluateCanary   func(map[string]any) (map[string]any, error)
+	buildRecords     func(map[string]any) (map[string]any, error)
+}
+
+// DefaultMeasureDeps returns the platform and network defaults for MeasureRun.
+func DefaultMeasureDeps() MeasureDeps {
+	return MeasureDeps{Runtime: RuntimeDeps{ValidHost: vpnValidHost}}
+}
+
+// MeasureRun executes a VPN measurement using the supplied CLI callbacks.
+func MeasureRun(args []string, deps MeasureDeps) error {
+	base := defaultVPNMeasureDeps()
+	base.runtime = deps.Runtime
+	base.readPlan = deps.ReadEvidencePlan
+	base.evaluateCanary = deps.EvaluateCanary
+	base.buildRecords = deps.BuildObservationRecords
+	return vpnMeasureRun(args, base)
 }
 
 func defaultVPNMeasureDeps() vpnMeasureDeps {
@@ -62,6 +99,7 @@ func defaultVPNMeasureDeps() vpnMeasureDeps {
 		probeNames:     vpnMeasureProbeNames,
 		parkingRegPath: "data/parking-fingerprints.json",
 		now:            time.Now,
+		runtime:        RuntimeDeps{ValidHost: vpnValidHost},
 	}
 }
 
@@ -197,7 +235,7 @@ func vpnMeasureFetchJSON(ctx context.Context, client *http.Client, rawURL string
 		return nil, err
 	}
 	var out map[string]any
-	if err := decodeStrictJSON(raw, &out); err != nil {
+	if err := common.DecodeStrictJSON(raw, &out); err != nil {
 		return nil, err
 	}
 	return out, nil
@@ -402,7 +440,7 @@ func vpnMeasureProbeHealth(parent context.Context, probeBin, tun string) (bool, 
 	report := map[string]any{}
 	healthy := false
 	if len(out) > 0 {
-		if decErr := decodeStrictJSON(out, &report); decErr == nil && err == nil {
+		if decErr := common.DecodeStrictJSON(out, &report); decErr == nil && err == nil {
 			healthy = report["healthy"] == true &&
 				report["ru_https"] == true &&
 				report["global_https"] == true &&
@@ -453,7 +491,7 @@ func vpnParseProbeResults(raw string, names []string) (map[string]map[string]any
 	opReports := make([]any, 0, len(names))
 	for _, line := range lines {
 		var row map[string]any
-		if err := decodeStrictJSON([]byte(line), &row); err != nil || row == nil {
+		if err := common.DecodeStrictJSON([]byte(line), &row); err != nil || row == nil {
 			return nil, nil, fmt.Errorf("invalid Go probe JSONL row")
 		}
 		host, _ := row["host"].(string)
@@ -464,7 +502,12 @@ func vpnParseProbeResults(raw string, names []string) (map[string]map[string]any
 		delete(row, "operation_counts")
 		byHost[host] = row
 	}
-	return byHost, telemetryCombine(opReports), nil
+	return byHost, observability.TelemetryCombine(opReports), nil
+}
+
+// ParseProbeResults validates the exact JSONL partition and combines telemetry.
+func ParseProbeResults(raw string, names []string) (map[string]map[string]any, map[string]any, error) {
+	return vpnParseProbeResults(raw, names)
 }
 
 type vpnMetricsWriter struct {
@@ -479,7 +522,7 @@ func (w *vpnMetricsWriter) writeEvent(fields map[string]any) {
 	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	raw, err := canonicalJSONUTF8(fields)
+	raw, err := common.CanonicalJSONUTF8(fields)
 	if err != nil {
 		return
 	}
@@ -524,15 +567,18 @@ func vpnMeasureCaptureCanary(
 	ctx context.Context,
 	deps vpnMeasureDeps,
 	metrics *vpnMetricsWriter,
-	registry *parkingRegistry,
 	probeBin, prefixesPath, tun string,
 	asn int,
 	phase string,
 ) (map[string]any, error) {
+	hosts := deps.runtime.CanaryHosts
+	if len(hosts) == 0 || deps.evaluateCanary == nil {
+		return nil, errors.New("VPN canary dependencies unavailable")
+	}
 	start := deps.now().UTC().Unix()
 	id := metrics.nextID()
 	metrics.writeEvent(map[string]any{"event": "start", "id": id})
-	rawMap, opCounts, err := deps.probeNames(ctx, probeBin, prefixesPath, "", tun, vpnCanaryHosts, true)
+	rawMap, opCounts, err := deps.probeNames(ctx, probeBin, prefixesPath, "", tun, hosts, true)
 	metrics.writeEvent(map[string]any{"event": "finish", "id": id, "operation_counts": opCounts})
 	end := deps.now().UTC().Unix()
 	if err != nil {
@@ -541,17 +587,18 @@ func vpnMeasureCaptureCanary(
 	if end < start {
 		end = start
 	}
-	rawAny := make(map[string]any, len(vpnCanaryHosts))
-	controls := make(map[string]vpnClassificationInput, len(vpnCanaryHosts))
-	for _, host := range vpnCanaryHosts {
+	rawAny := make(map[string]any, len(hosts))
+	for _, host := range hosts {
 		obs, ok := rawMap[host]
 		if !ok {
 			return nil, fmt.Errorf("incomplete canary probe output for %s", host)
 		}
 		rawAny[host] = obs
-		controls[host] = registry.annotate(vpnClassificationInput{Evidence: obs})
 	}
-	report := vpnCanaryEvaluate(controls)
+	report, err := deps.evaluateCanary(rawAny)
+	if err != nil {
+		return nil, err
+	}
 	logMap := map[string]any{
 		"asn":      asn,
 		"phase":    phase,
@@ -559,7 +606,7 @@ func vpnMeasureCaptureCanary(
 		"passed":   report["passed"],
 		"controls": report["controls"],
 	}
-	if logRaw, err := canonicalJSONUTF8(logMap); err == nil {
+	if logRaw, err := common.CanonicalJSONUTF8(logMap); err == nil {
 		fmt.Printf("VPN_CANARY %s\n", string(logRaw))
 	}
 	return map[string]any{
@@ -621,18 +668,21 @@ func vpnMeasureRun(args []string, deps vpnMeasureDeps) error {
 		return err
 	}
 	var manifest map[string]any
-	if err := decodeStrictJSON(manifestRaw, &manifest); err != nil || manifest == nil {
+	if err := common.DecodeStrictJSON(manifestRaw, &manifest); err != nil || manifest == nil {
 		return fmt.Errorf("invalid VPN manifest")
 	}
-	plan, err := vpnReadEvidencePlan(planDir, true)
+	if deps.readPlan == nil {
+		return fmt.Errorf("VPN evidence-plan callback unavailable")
+	}
+	plan, err := deps.readPlan(planDir, true)
 	if err != nil {
 		return err
 	}
-	if plan.SHA != fingerprintSHA(manifestRaw) {
+	if plan.SHA != common.SHA256Hex(manifestRaw) {
 		return fmt.Errorf("VPN manifest changed during validation")
 	}
 	if manifest["event"] == "schedule" || manifest["event"] == "workflow_dispatch" {
-		if !vpnCommitID.MatchString(os.Getenv("VPN_RESERVED_STATE_TIP")) || plan.SHA != os.Getenv("VPN_PLAN_SHA256") {
+		if !vpnMeasureCommitID.MatchString(os.Getenv("VPN_RESERVED_STATE_TIP")) || plan.SHA != os.Getenv("VPN_PLAN_SHA256") {
 			return fmt.Errorf("VPN measurement requires same-attempt durable plan binding")
 		}
 		if err := vpnMeasureCheckWindow(manifest["cycle_key"], deps.now()); err != nil {
@@ -641,7 +691,7 @@ func vpnMeasureRun(args []string, deps vpnMeasureDeps) error {
 	} else if os.Getenv("VPN_PLAN_SHA256") != "" && plan.SHA != os.Getenv("VPN_PLAN_SHA256") {
 		return fmt.Errorf("VPN measurement requires same-attempt durable plan binding")
 	}
-	m := vpnBatchFileRe.FindStringSubmatch(filepath.Base(absPlan))
+	m := vpnMeasureBatchFile.FindStringSubmatch(filepath.Base(absPlan))
 	if len(m) != 2 {
 		return fmt.Errorf("invalid batch filename")
 	}
@@ -649,15 +699,21 @@ func vpnMeasureRun(args []string, deps vpnMeasureDeps) error {
 	if batchIdx < 0 || batchIdx >= 256 || batchIdx >= len(plan.Batches) {
 		return fmt.Errorf("invalid batch index")
 	}
-	batch := plan.Batches[batchIdx]
+	planned := plan.Batches[batchIdx]
+	batch := vpnMeasureBatch{Rows: planned.Rows, Binding: planned.Binding}
 	rows := batch.Rows
-	if len(rows) == 0 || len(rows) > vpnDefaultBatchSize {
+	if len(rows) == 0 || len(rows) > vpnMeasureBatchSize {
 		return fmt.Errorf("invalid measurement shard size: %d", len(rows))
 	}
 	seenHosts := make(map[string]bool, len(rows))
 	targetNames := make([]string, 0, len(rows))
 	for _, r := range rows {
-		if !vpnValidHost(r.Host) || compactDiscoveryTarget(r.Host) || seenHosts[r.Host] || r.URL != "https://"+r.Host+"/" {
+		validHost := vpnValidHost
+		if deps.runtime.ValidHost != nil {
+			validHost = deps.runtime.ValidHost
+		}
+		compact := deps.runtime.CompactTarget != nil && deps.runtime.CompactTarget(r.Host)
+		if !validHost(r.Host) || compact || seenHosts[r.Host] || r.URL != "https://"+r.Host+"/" {
 			return fmt.Errorf("invalid measurement shard target: %s", r.Host)
 		}
 		seenHosts[r.Host] = true
@@ -672,13 +728,8 @@ func vpnMeasureRun(args []string, deps vpnMeasureDeps) error {
 	if err := deps.requireNamespace(); err != nil {
 		return err
 	}
-	regPath := deps.parkingRegPath
-	if regPath == "" {
-		regPath = "data/parking-fingerprints.json"
-	}
-	registry, err := readParkingRegistry(regPath)
-	if err != nil {
-		return err
+	if deps.evaluateCanary == nil || deps.buildRecords == nil {
+		return fmt.Errorf("VPN domain callbacks unavailable")
 	}
 	runDeadline := deps.now().Add(720 * time.Second)
 	discoveryCtx, cancelDiscovery := context.WithDeadline(context.Background(), runDeadline)
@@ -953,7 +1004,7 @@ func vpnMeasureRun(args []string, deps vpnMeasureDeps) error {
 		}
 
 		healthy, report := deps.probeHealth(ctx, probeBin, tun)
-		if healthRaw, err := canonicalJSONUTF8(map[string]any{"healthy": healthy, "report": report}); err == nil {
+		if healthRaw, err := common.CanonicalJSONUTF8(map[string]any{"healthy": healthy, "report": report}); err == nil {
 			fmt.Printf("VPN_SHARD_CANARY %s\n", string(healthRaw))
 		}
 		if !healthy {
@@ -962,7 +1013,7 @@ func vpnMeasureRun(args []string, deps vpnMeasureDeps) error {
 			return vpnAttemptResult{Outcome: "degraded", Connected: true}
 		}
 
-		preCanary, err := vpnMeasureCaptureCanary(ctx, deps, metrics, registry, probeBin, prefixesPath, tun, exitInfo.ASN, "pre")
+		preCanary, err := vpnMeasureCaptureCanary(ctx, deps, metrics, probeBin, prefixesPath, tun, exitInfo.ASN, "pre")
 		if err != nil || preCanary["status"] != "HEALTHY" {
 			addDegraded(int64(exitInfo.ASN))
 			prov.Status = "degraded_pre_canary"
@@ -978,7 +1029,7 @@ func vpnMeasureRun(args []string, deps vpnMeasureDeps) error {
 			return vpnAttemptResult{Outcome: "failed", Connected: true}
 		}
 
-		postCanary, err := vpnMeasureCaptureCanary(ctx, deps, metrics, registry, probeBin, prefixesPath, tun, exitInfo.ASN, "post")
+		postCanary, err := vpnMeasureCaptureCanary(ctx, deps, metrics, probeBin, prefixesPath, tun, exitInfo.ASN, "post")
 		if err != nil || postCanary["status"] != "HEALTHY" {
 			addDegraded(int64(exitInfo.ASN))
 			prov.Status = "degraded_post_canary"
@@ -1000,7 +1051,7 @@ func vpnMeasureRun(args []string, deps vpnMeasureDeps) error {
 			"pre":                 preCanary,
 			"post":                postCanary,
 		}
-		receiptRaw, err := canonicalJSONUTF8(receiptObj)
+		receiptRaw, err := common.CanonicalJSONUTF8(receiptObj)
 		if err != nil {
 			prov.Status = "receipt_encode_failed"
 			return vpnAttemptResult{Outcome: "failed", Connected: true}
@@ -1015,16 +1066,11 @@ func vpnMeasureRun(args []string, deps vpnMeasureDeps) error {
 		for _, r := range rows {
 			orderedObs = append(orderedObs, obsMap[r.Host])
 		}
-		recResult, err := vpnObservationRecords(vpnObservationRecordRequest{
-			Targets:      targetRows,
-			Observations: orderedObs,
-			Binding:      bindingMap,
-			Identity:     obsIdentity,
-			ASN:          exitInfo.ASN,
-			Address:      exitInfo.IP,
-			Sources:      exitInfo.VerifiedBySources,
-			Receipt:      receiptSHA,
-		}, registry)
+		recResult, err := deps.buildRecords(map[string]any{
+			"targets": targetRows, "observations": orderedObs, "binding": bindingMap,
+			"identity": obsIdentity, "asn": exitInfo.ASN, "address": exitInfo.IP,
+			"sources": exitInfo.VerifiedBySources, "receipt": receiptSHA,
+		})
 		if err != nil {
 			prov.Status = "observation_records_failed"
 			return vpnAttemptResult{Outcome: "failed", Connected: true}
@@ -1089,7 +1135,7 @@ func vpnMeasureRun(args []string, deps vpnMeasureDeps) error {
 			"EXIT_ASN":         exitInfo.ASN,
 			"EXIT_ORG":         exitInfo.Org,
 		})
-		if batchLog, err := canonicalJSONUTF8(map[string]any{
+		if batchLog, err := common.CanonicalJSONUTF8(map[string]any{
 			"requested": len(rows),
 			"completed": len(obsMap),
 			"http":      answered,
@@ -1167,7 +1213,7 @@ func vpnMeasureRun(args []string, deps vpnMeasureDeps) error {
 	if len(verifiedExits) >= *exitsWanted {
 		budgetState.Stop = "complete"
 	}
-	if budgetRaw, err := canonicalJSONUTF8(map[string]any{
+	if budgetRaw, err := common.CanonicalJSONUTF8(map[string]any{
 		"charged":             budgetState.Charged,
 		"degraded_skips":      budgetState.DegradedSkips,
 		"healthy":             budgetState.Healthy,
@@ -1209,7 +1255,7 @@ func vpnMeasureRun(args []string, deps vpnMeasureDeps) error {
 
 func vpnMeasureWriteArtifacts(
 	outDir string,
-	batch vpnEvidenceBatch,
+	batch vpnMeasureBatch,
 	state string,
 	exitsWanted, urlsWanted, attempts, connectedRU, totalMeasurements int,
 	verifiedExits []vpnMeasureVerifiedExit,

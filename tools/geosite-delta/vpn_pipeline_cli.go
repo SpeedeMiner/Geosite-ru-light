@@ -1569,7 +1569,7 @@ func vpnAugmentPlanCommand(args []string) error {
 }
 
 func vpnMeasureCommand(args []string) error {
-	return vpnMeasureRun(args, defaultVPNMeasureDeps())
+	return vpnMeasureRun(args)
 }
 
 func vpnLifecycleFromRetirement(e retirement.Entry) vpnLifecycleEntry {

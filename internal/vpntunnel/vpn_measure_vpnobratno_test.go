@@ -1,4 +1,4 @@
-package main
+package vpntunnel
 
 import (
 	"context"
@@ -146,7 +146,7 @@ func TestVPNMeasureSupplementsAndFallsBackToVPNObratno(t *testing.T) {
 		now:            nextTime,
 	}
 	out1 := filepath.Join(t.TempDir(), "out-supp")
-	if err := vpnMeasureRun([]string{batchPath, invPath, "/unused", out1, "--exits", "2", "--attempts", "4"}, deps); err != nil {
+	if err := vpnMeasureRun([]string{batchPath, invPath, "/unused", out1, "--exits", "2", "--attempts", "4"}, testMeasureDeps(deps)); err != nil {
 		t.Fatalf("supplemented vpnMeasureRun failed: %v", err)
 	}
 
@@ -154,7 +154,7 @@ func TestVPNMeasureSupplementsAndFallsBackToVPNObratno(t *testing.T) {
 	idx = 1
 	deps.fetchCatalog = func(_ context.Context) (string, error) { return "", errors.New("vpngate unavailable") }
 	out2 := filepath.Join(t.TempDir(), "out-fallback")
-	if err := vpnMeasureRun([]string{batchPath, invPath, "/unused", out2, "--exits", "1", "--attempts", "2"}, deps); err != nil {
+	if err := vpnMeasureRun([]string{batchPath, invPath, "/unused", out2, "--exits", "1", "--attempts", "2"}, testMeasureDeps(deps)); err != nil {
 		t.Fatalf("fallback vpnMeasureRun failed: %v", err)
 	}
 }
@@ -247,7 +247,7 @@ func TestVPNMeasurePreAdmissionFailuresAndDuplicateASNDoNotExhaustBudget(t *test
 		now:            nextTime,
 	}
 	outDir := filepath.Join(tmp, "out")
-	if err := vpnMeasureRun([]string{batchPath, invPath, "/unused", outDir, "--exits", "2", "--attempts", "6"}, deps); err != nil {
+	if err := vpnMeasureRun([]string{batchPath, invPath, "/unused", outDir, "--exits", "2", "--attempts", "6"}, testMeasureDeps(deps)); err != nil {
 		t.Fatalf("expected COMPLETE despite pre-admission failures & duplicate ASN: %v", err)
 	}
 }

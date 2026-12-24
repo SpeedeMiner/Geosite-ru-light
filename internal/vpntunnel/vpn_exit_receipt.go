@@ -1,4 +1,4 @@
-package main
+package vpntunnel
 
 import (
 	"bytes"
@@ -11,42 +11,39 @@ import (
 	"path/filepath"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/SpeedeMiner/Geosite-ru-light/internal/common"
 )
 
 const vpnExitReceiptMax = 4 * 1024 * 1024
 
 // Match the UTF-8, sorted, compact JSON used by existing exit receipts.
 func vpnReceiptCanonical(v any) ([]byte, error) {
-	return canonicalJSONUTF8(v)
+	return common.CanonicalJSONUTF8(v)
 }
 
 func vpnReceiptDecode(raw []byte) (map[string]any, error) {
 	var receipt map[string]any
-	if !utf8.Valid(raw) || decodeStrictJSON(raw, &receipt) != nil || receipt == nil {
+	if !utf8.Valid(raw) || common.DecodeStrictJSON(raw, &receipt) != nil || receipt == nil {
 		return nil, fmt.Errorf("invalid exit receipt JSON")
 	}
 	return receipt, nil
 }
 
-func vpnReceiptVerifyCanary(receipt map[string]any, registry *parkingRegistry) error {
+func vpnReceiptVerifyCanary(receipt map[string]any, evaluate func(map[string]any) (map[string]any, error)) error {
 	for _, phase := range []string{"pre", "post"} {
 		row, ok := receipt[phase].(map[string]any)
 		if !ok {
 			return fmt.Errorf("invalid canary phase")
 		}
 		raw, ok := row["raw"].(map[string]any)
-		if !ok || len(raw) != len(vpnCanaryHosts) {
+		if !ok {
 			return fmt.Errorf("incomplete raw canary partition")
 		}
-		controls := make(map[string]vpnClassificationInput, len(vpnCanaryHosts))
-		for _, host := range vpnCanaryHosts {
-			obs, ok := raw[host].(map[string]any)
-			if !ok || obs["host"] != host {
-				return fmt.Errorf("incomplete raw canary partition")
-			}
-			controls[host] = registry.annotate(vpnClassificationInput{Evidence: obs})
+		computed, err := evaluate(raw)
+		if err != nil {
+			return err
 		}
-		computed := vpnCanaryEvaluate(controls)
 		supplied := map[string]any{"status": row["status"], "passed": row["passed"], "controls": row["controls"]}
 		want, err := vpnReceiptCanonical(computed)
 		if err != nil {
@@ -63,7 +60,7 @@ func vpnReceiptVerifyCanary(receipt map[string]any, registry *parkingRegistry) e
 	return nil
 }
 
-func vpnReceiptRead(path string, registry *parkingRegistry) (string, map[string]any, error) {
+func vpnReceiptRead(path string, evaluate func(map[string]any) (map[string]any, error)) (string, map[string]any, error) {
 	info, err := os.Lstat(path)
 	if err != nil || !info.Mode().IsRegular() || info.Size() > vpnExitReceiptMax {
 		return "", nil, fmt.Errorf("invalid exit receipt file")
@@ -90,7 +87,7 @@ func vpnReceiptRead(path string, registry *parkingRegistry) (string, map[string]
 	if err != nil || !bytes.Equal(raw, canonical) {
 		return "", nil, fmt.Errorf("noncanonical exit receipt")
 	}
-	if err := vpnReceiptVerifyCanary(receipt, registry); err != nil {
+	if err := vpnReceiptVerifyCanary(receipt, evaluate); err != nil {
 		return "", nil, err
 	}
 	return digest, receipt, nil
@@ -126,7 +123,7 @@ func vpnReceiptWrite(dir string, raw []byte) (string, error) {
 	return digest, nil
 }
 
-func vpnReceiptCommand(args []string) error {
+func vpnReceiptCommand(args []string, evaluatorForRegistry func(string) (func(map[string]any) (map[string]any, error), error)) error {
 	if len(args) == 2 && args[0] == "receipt-write" {
 		raw, err := io.ReadAll(io.LimitReader(os.Stdin, 6*vpnExitReceiptMax+1))
 		if err != nil || len(raw) > 6*vpnExitReceiptMax {
@@ -139,15 +136,25 @@ func vpnReceiptCommand(args []string) error {
 		return json.NewEncoder(os.Stdout).Encode(digest)
 	}
 	if len(args) == 3 && args[0] == "receipt-read" {
-		registry, err := readParkingRegistry(args[2])
+		evaluate, err := evaluatorForRegistry(args[2])
 		if err != nil {
 			return err
 		}
-		digest, receipt, err := vpnReceiptRead(args[1], registry)
+		digest, receipt, err := vpnReceiptRead(args[1], evaluate)
 		if err != nil {
 			return err
 		}
 		return json.NewEncoder(os.Stdout).Encode(map[string]any{"digest": digest, "receipt": receipt})
 	}
 	return fmt.Errorf("usage: vpn-evidence receipt-write DIR | receipt-read PATH REGISTRY (%s)", strings.Join(args, " "))
+}
+
+// ReceiptRead verifies a content-addressed receipt using the caller's canary rules.
+func ReceiptRead(path string, evaluate func(map[string]any) (map[string]any, error)) (string, map[string]any, error) {
+	return vpnReceiptRead(path, evaluate)
+}
+
+// ReceiptCommand runs receipt operations with an injected registry evaluator.
+func ReceiptCommand(args []string, evaluatorForRegistry func(string) (func(map[string]any) (map[string]any, error), error)) error {
+	return vpnReceiptCommand(args, evaluatorForRegistry)
 }

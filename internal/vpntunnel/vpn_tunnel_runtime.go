@@ -1,4 +1,4 @@
-package main
+package vpntunnel
 
 import (
 	"errors"
@@ -39,6 +39,9 @@ type vpnCompletionRequest struct {
 	} `json:"exits"`
 }
 
+// CompletionRequest is the minimal receipt summary checked by VPNComplete.
+type CompletionRequest = vpnCompletionRequest
+
 // A complete negative scan is valid evidence when every requested target
 // was measured over distinct verified exits. HTTP success is not required.
 func vpnComplete(req vpnCompletionRequest) bool {
@@ -57,6 +60,9 @@ func vpnComplete(req vpnCompletionRequest) bool {
 	}
 	return true
 }
+
+// VPNComplete reports whether the requested distinct exit and URL partition completed.
+func VPNComplete(req CompletionRequest) bool { return vpnComplete(req) }
 
 // Admission only decides whether to run the two canaries. The caller still
 // owns the independent metadata checks and commits a healthy exit after both.
