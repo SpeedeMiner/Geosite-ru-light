@@ -1,4 +1,4 @@
-package main
+package journal
 
 import (
 	"bytes"
@@ -17,14 +17,13 @@ import (
 	"time"
 )
 
-const journalMaxFile = 16 * 1024 * 1024
-const journalMaxBundle = 64 * 1024 * 1024
+const JournalMaxFile = 16 * 1024 * 1024
+const JournalMaxBundle = 64 * 1024 * 1024
 
 // Bounded Git command boundary shared by local journal object handling and
 // the fixed-shape remote transport. Authority and delivery stay independent.
-type journalGit func(env []string, input []byte, limit int, args ...string) ([]byte, error)
 
-func journalGitCommand(env []string, input []byte, limit int, args ...string) ([]byte, error) {
+func JournalGitCommand(env []string, input []byte, limit int, args ...string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "git", args...)
@@ -56,7 +55,7 @@ func journalLocalFile(path string) ([]byte, error) {
 	if err != nil || !before.Mode().IsRegular() {
 		return nil, fmt.Errorf("invalid bundle file")
 	}
-	if before.Size() <= 0 || before.Size() > journalMaxFile {
+	if before.Size() <= 0 || before.Size() > JournalMaxFile {
 		return nil, fmt.Errorf("invalid bundle file size")
 	}
 	f, err := os.Open(path)
@@ -68,7 +67,7 @@ func journalLocalFile(path string) ([]byte, error) {
 	if err != nil || !os.SameFile(before, opened) {
 		return nil, fmt.Errorf("bundle file changed")
 	}
-	raw, err := io.ReadAll(io.LimitReader(f, journalMaxFile+1))
+	raw, err := io.ReadAll(io.LimitReader(f, JournalMaxFile+1))
 	if err != nil {
 		return nil, err
 	}
@@ -79,7 +78,7 @@ func journalLocalFile(path string) ([]byte, error) {
 	return raw, nil
 }
 
-func journalBlob(git journalGit, commit, name string) ([]byte, error) {
+func JournalBlob(git Git, commit, name string) ([]byte, error) {
 	if !officialOID.MatchString(commit) {
 		return nil, fmt.Errorf("invalid transaction identity")
 	}
@@ -89,7 +88,7 @@ func journalBlob(git journalGit, commit, name string) ([]byte, error) {
 		return nil, err
 	}
 	size, err := strconv.Atoi(strings.TrimSpace(string(sizeText)))
-	if err != nil || size <= 0 || size > journalMaxFile {
+	if err != nil || size <= 0 || size > JournalMaxFile {
 		return nil, fmt.Errorf("journal blob exceeds size limit")
 	}
 	raw, err := git(nil, nil, size, "cat-file", "blob", spec)
@@ -104,9 +103,9 @@ func journalBlob(git journalGit, commit, name string) ([]byte, error) {
 
 // NUL-delimited tree output avoids path quoting ambiguities. Every expected
 // path is a fixed inventory member, and only ordinary 100644 blobs are legal.
-var journalTreeMeta = regexp.MustCompile(`^100644 blob [0-9a-f]{40}$`)
+var JournalTreeMeta = regexp.MustCompile(`^100644 blob [0-9a-f]{40}$`)
 
-func journalTree(git journalGit, commit string, expected map[string]bool, label string) error {
+func journalTree(git Git, commit string, expected map[string]bool, label string) error {
 	if !officialOID.MatchString(commit) {
 		return fmt.Errorf("invalid transaction identity")
 	}
@@ -121,7 +120,7 @@ func journalTree(git journalGit, commit string, expected map[string]bool, label 
 	if len(raw) > 0 {
 		for _, row := range strings.Split(string(raw[:len(raw)-1]), "\x00") {
 			meta, name, ok := strings.Cut(row, "\t")
-			if !ok || !journalTreeMeta.MatchString(meta) || !expected[name] || seen[name] {
+			if !ok || !JournalTreeMeta.MatchString(meta) || !expected[name] || seen[name] {
 				return fmt.Errorf("unexpected %s tree", label)
 			}
 			seen[name] = true
@@ -138,7 +137,7 @@ func journalBundle(record map[string]any, read func(string) ([]byte, error), che
 	if err != nil {
 		return nil, err
 	}
-	entries, err := deliveryManifestBytes(seal, journalString(record["bundle_sha256"]))
+	entries, err := deliveryManifestBytes(seal, JournalString(record["bundle_sha256"]))
 	if err != nil {
 		return nil, err
 	}
@@ -153,12 +152,12 @@ func journalBundle(record map[string]any, read func(string) ([]byte, error), che
 			return nil, err
 		}
 		total += len(raw)
-		if total > journalMaxBundle || fingerprintSHA(raw) != entry.SHA {
+		if total > JournalMaxBundle || fingerprintSHA(raw) != entry.SHA {
 			return nil, fmt.Errorf("bundle file hash or size mismatch")
 		}
 		assets[entry.Name] = raw
 	}
-	dat := journalString(record["dat_sha256"])
+	dat := JournalString(record["dat_sha256"])
 	if fingerprintSHA(assets["geosite_RU.dat"]) != dat {
 		return nil, fmt.Errorf("DAT hash mismatch")
 	}
@@ -201,12 +200,12 @@ func journalIdentity(record map[string]any, tx string) ([]byte, error) {
 	}
 	return raw, nil
 }
-func journalReadObjects(git journalGit, record map[string]any, commit, tx string) (map[string][]byte, error) {
+func journalReadObjects(git Git, record map[string]any, commit, tx string) (map[string][]byte, error) {
 	canonical, err := journalIdentity(record, tx)
 	if err != nil {
 		return nil, err
 	}
-	raw, err := journalBlob(git, commit, "transaction.json")
+	raw, err := JournalBlob(git, commit, "transaction.json")
 	if err != nil {
 		return nil, err
 	}
@@ -217,10 +216,10 @@ func journalReadObjects(git journalGit, record map[string]any, commit, tx string
 	if err != nil {
 		return nil, err
 	}
-	if !slices.Equal(strings.Fields(string(parents)), []string{commit, journalString(record["target_main"]), journalString(record["target_state"])}) {
+	if !slices.Equal(strings.Fields(string(parents)), []string{commit, JournalString(record["target_main"]), JournalString(record["target_state"])}) {
 		return nil, fmt.Errorf("journal parent mismatch")
 	}
-	return journalBundle(record, func(name string) ([]byte, error) { return journalBlob(git, commit, "bundle/"+name) }, func(entries []deliveryEntry) error {
+	return journalBundle(record, func(name string) ([]byte, error) { return JournalBlob(git, commit, "bundle/"+name) }, func(entries []deliveryEntry) error {
 		expected := map[string]bool{"transaction.json": true, "bundle/" + releaseSealName: true}
 		for _, entry := range entries {
 			expected["bundle/"+entry.Name] = true
@@ -251,7 +250,7 @@ func journalRestore(assets map[string][]byte, dest string) error {
 	}
 	return os.Rename(stage, dest)
 }
-func journalRawObjects(git journalGit, commit string, entries map[string]string, label string) error {
+func journalRawObjects(git Git, commit string, entries map[string]string, label string) error {
 	expected := map[string]bool{}
 	for n := range entries {
 		if journalCDN.MatchString(n) {
@@ -262,7 +261,7 @@ func journalRawObjects(git journalGit, commit string, entries map[string]string,
 		return err
 	}
 	for n := range expected {
-		raw, err := journalBlob(git, commit, n)
+		raw, err := JournalBlob(git, commit, n)
 		if err != nil {
 			return err
 		}
@@ -275,13 +274,13 @@ func journalRawObjects(git journalGit, commit string, entries map[string]string,
 
 // Construct only local immutable objects with a private index. Publication
 // continues to require independent readback and exact remote CAS in Python.
-func journalWriteObjects(git journalGit, files map[string][]byte, parents []string, message string) (string, error) {
+func journalWriteObjects(git Git, files map[string][]byte, parents []string, message string) (string, error) {
 	return journalWriteObjectsFrom(git, files, parents, message, "")
 }
 
 // State commits seed their private index from the exact parent; journal and
 // completion commits retain the empty-tree construction.
-func journalWriteObjectsFrom(git journalGit, files map[string][]byte, parents []string, message, seed string) (string, error) {
+func journalWriteObjectsFrom(git Git, files map[string][]byte, parents []string, message, seed string) (string, error) {
 	root, err := os.MkdirTemp("", "promotion-journal-index-")
 	if err != nil {
 		return "", err
@@ -360,38 +359,38 @@ func journalCompletion(record, proof map[string]any, tx, commit string) error {
 	if len(proof) == len(required)+2 {
 		required = append(required, "recovery_run_id", "recovery_run_attempt")
 		for _, k := range required[len(required)-2:] {
-			if !journalPositive.MatchString(journalString(proof[k])) {
+			if !journalPositive.MatchString(JournalString(proof[k])) {
 				return fmt.Errorf("invalid transaction identity")
 			}
 		}
 	}
-	if !journalExactFields(proof, required...) {
+	if !JournalExactFields(proof, required...) {
 		return fmt.Errorf("invalid completion fields")
 	}
 	if !journalIsInt(proof["release_id"]) {
 		return fmt.Errorf("invalid completion release ID")
 	}
-	if !officialOID.MatchString(journalString(proof["release_commit"])) {
+	if !officialOID.MatchString(JournalString(proof["release_commit"])) {
 		return fmt.Errorf("invalid transaction identity")
 	}
-	if journalVersion(record["schema_version"], "2") && !reflect.DeepEqual(proof["release_id"], journalObject(record["release_baseline"])["release_id"]) {
+	if journalVersion(record["schema_version"], "2") && !reflect.DeepEqual(proof["release_id"], JournalObject(record["release_baseline"])["release_id"]) {
 		return fmt.Errorf("completion release ID mismatch")
 	}
 	return nil
 }
-func journalObjectRequest(mode string, q map[string]any, git journalGit) (any, error) {
-	r := journalObject(q["record"])
-	tx, commit := journalString(q["tx"]), journalString(q["commit"])
+func journalObjectRequest(mode string, q map[string]any, git Git) (any, error) {
+	r := JournalObject(q["record"])
+	tx, commit := JournalString(q["tx"]), JournalString(q["commit"])
 	switch mode {
 	case "bundle-verify":
-		_, err := journalDirectoryBundle(journalString(q["directory"]), r)
+		_, err := journalDirectoryBundle(JournalString(q["directory"]), r)
 		return true, err
 	case "object-read":
 		assets, err := journalReadObjects(git, r, commit, tx)
 		if err != nil {
 			return nil, err
 		}
-		if dest := journalString(q["destination"]); dest != "" {
+		if dest := JournalString(q["destination"]); dest != "" {
 			err = journalRestore(assets, dest)
 		}
 		return true, err
@@ -400,7 +399,7 @@ func journalObjectRequest(mode string, q map[string]any, git journalGit) (any, e
 		if err != nil {
 			return nil, err
 		}
-		assets, err := journalDirectoryBundle(journalString(q["directory"]), r)
+		assets, err := journalDirectoryBundle(JournalString(q["directory"]), r)
 		if err != nil {
 			return nil, err
 		}
@@ -408,7 +407,7 @@ func journalObjectRequest(mode string, q map[string]any, git journalGit) (any, e
 		for n, b := range assets {
 			files["bundle/"+n] = b
 		}
-		return journalWriteObjects(git, files, []string{journalString(r["target_main"]), journalString(r["target_state"])}, "prepare promotion "+tx)
+		return journalWriteObjects(git, files, []string{JournalString(r["target_main"]), JournalString(r["target_state"])}, "prepare promotion "+tx)
 	case "raw-tree":
 		entries, err := journalInventory(q["entries"])
 		if err != nil {
@@ -420,7 +419,7 @@ func journalObjectRequest(mode string, q map[string]any, git journalGit) (any, e
 		}
 		return true, journalRawObjects(git, commit, entries, label)
 	case "completion-write":
-		proof := journalObject(q["proof"])
+		proof := JournalObject(q["proof"])
 		if err := journalCompletion(r, proof, tx, commit); err != nil {
 			return nil, err
 		}
@@ -430,7 +429,7 @@ func journalObjectRequest(mode string, q map[string]any, git journalGit) (any, e
 		}
 		return journalWriteObjects(git, map[string][]byte{"delivery.json": raw}, []string{commit}, "verify promotion "+tx)
 	case "completion-read":
-		done := journalString(q["done"])
+		done := JournalString(q["done"])
 		if !officialOID.MatchString(done) {
 			return nil, fmt.Errorf("invalid transaction identity")
 		}
@@ -444,7 +443,7 @@ func journalObjectRequest(mode string, q map[string]any, git journalGit) (any, e
 		if err := journalTree(git, done, map[string]bool{"delivery.json": true}, "completion"); err != nil {
 			return nil, err
 		}
-		raw, err := journalBlob(git, done, "delivery.json")
+		raw, err := JournalBlob(git, done, "delivery.json")
 		if err != nil {
 			return nil, err
 		}

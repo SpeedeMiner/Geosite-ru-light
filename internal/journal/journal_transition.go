@@ -1,4 +1,4 @@
-package main
+package journal
 
 import (
 	"crypto/sha256"
@@ -17,7 +17,7 @@ var journalAppliedStamp = regexp.MustCompile(`^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{
 
 // Promotion receipt digests use canonical logical JSON without a newline,
 // unlike the storage-envelope digest. Never hash compact State bytes here.
-func journalLogicalDigest(v any) (string, error) {
+func JournalLogicalDigest(v any) (string, error) {
 	raw, err := fingerprintJSON(v)
 	if err != nil {
 		return "", err
@@ -30,8 +30,8 @@ func journalTransitionUsage(receipt, actual map[string]any) error {
 	if receipt["blocked_by_cap"] != false {
 		return fmt.Errorf("promotion cap blocks transaction")
 	}
-	usage := journalObject(receipt["previous_cycle_usage"])
-	if !journalExactFields(usage, "promotions", "exclusions") {
+	usage := JournalObject(receipt["previous_cycle_usage"])
+	if !JournalExactFields(usage, "promotions", "exclusions") {
 		return fmt.Errorf("invalid previous cycle usage")
 	}
 	for _, key := range []string{"promotions", "exclusions"} {
@@ -54,23 +54,23 @@ func journalTransitionUsage(receipt, actual map[string]any) error {
 // immutable source policy and historical registry. This shared transformation
 // is not an authorization to publish or update refs. Replay uses the timestamps
 // from the target, never the current time or newly measured evidence.
-func journalReceiptTransition(q map[string]any) (any, error) {
-	state, receipt := journalObject(q["state"]), journalObject(q["receipt"])
-	domains, stamps := journalObject(state["domains"]), journalObject(q["stamps"])
-	commit := journalString(q["commit"])
+func JournalReceiptTransition(q map[string]any) (any, error) {
+	state, receipt := JournalObject(q["state"]), JournalObject(q["receipt"])
+	domains, stamps := JournalObject(state["domains"]), JournalObject(q["stamps"])
+	commit := JournalString(q["commit"])
 	if domains == nil || receipt == nil || stamps == nil || !officialOID.MatchString(commit) {
 		return nil, fmt.Errorf("invalid promotion transition request")
 	}
-	record, replay := journalObject(q["record"]), q["record"] != nil
+	record, replay := JournalObject(q["record"]), q["record"] != nil
 	if replay {
 		if record == nil || record["target_main"] != commit {
 			return nil, fmt.Errorf("invalid promotion transition record")
 		}
-		d, err := journalLogicalDigest(state)
+		d, err := JournalLogicalDigest(state)
 		if err != nil || receipt["state_sha256"] != d {
 			return nil, fmt.Errorf("promotion source State digest mismatch")
 		}
-		if err := journalTransitionUsage(receipt, journalObject(q["usage"])); err != nil {
+		if err := journalTransitionUsage(receipt, JournalObject(q["usage"])); err != nil {
 			return nil, err
 		}
 	}
@@ -87,18 +87,18 @@ func journalReceiptTransition(q map[string]any) (any, error) {
 			return nil, fmt.Errorf("invalid promotion operations")
 		}
 		if replay {
-			used, _ := journalObject(receipt["previous_cycle_usage"])[spec.key].(json.Number).Int64()
+			used, _ := JournalObject(receipt["previous_cycle_usage"])[spec.key].(json.Number).Int64()
 			if int64(len(ops)) > spec.cap || used > spec.cap-int64(len(ops)) {
 				return nil, fmt.Errorf("promotion transaction cap exceeded")
 			}
 		}
 		for _, v := range ops {
-			op := journalObject(v)
+			op := JournalObject(v)
 			if op == nil {
 				return nil, fmt.Errorf("invalid promotion operation")
 			}
-			host := journalString(op["host"])
-			row := journalObject(domains[host])
+			host := JournalString(op["host"])
+			row := JournalObject(domains[host])
 			if host == "" || seen[host] || row == nil {
 				return nil, fmt.Errorf("duplicate or missing promotion source row")
 			}
@@ -116,7 +116,7 @@ func journalReceiptTransition(q map[string]any) (any, error) {
 				}
 				return nil, fmt.Errorf("parking transaction requires scheduled evidence")
 			}
-			stamp := journalString(stamps[host])
+			stamp := JournalString(stamps[host])
 			if stamp == "" {
 				return nil, fmt.Errorf("missing applied timestamp")
 			}
@@ -127,7 +127,7 @@ func journalReceiptTransition(q map[string]any) (any, error) {
 			if _, offset := parsed.Zone(); offset != 0 {
 				return nil, fmt.Errorf("invalid applied timestamp")
 			}
-			digest, err := journalLogicalDigest(row)
+			digest, err := JournalLogicalDigest(row)
 			ready := spec.ready
 			if special && spec.key == "exclusions" {
 				ready = "ready_for_parked_exclusion"
@@ -138,7 +138,7 @@ func journalReceiptTransition(q map[string]any) (any, error) {
 			if err != nil || op["state_row_sha256"] != digest || row["quarantine_status"] != ready {
 				return nil, fmt.Errorf("promotion source row digest/status mismatch")
 			}
-			ruleType := journalString(row["rule_type"])
+			ruleType := JournalString(row["rule_type"])
 			if spec.key == "promotions" {
 				ruleType = "full:"
 			}
@@ -146,10 +146,10 @@ func journalReceiptTransition(q map[string]any) (any, error) {
 				return nil, fmt.Errorf("promotion operation rule mismatch")
 			}
 			if special && spec.key == "promotions" {
-				id := journalString(op["operation_id"])
-				observations := journalObject(state["recovery_observations"])
-				obs := journalObject(observations[host])
-				applied := journalObject(state["recovery_applied"])
+				id := JournalString(op["operation_id"])
+				observations := JournalObject(state["recovery_observations"])
+				obs := JournalObject(observations[host])
+				applied := JournalObject(state["recovery_applied"])
 				if applied == nil {
 					if _, exists := state["recovery_applied"]; exists {
 						return nil, fmt.Errorf("invalid recovery history")
@@ -158,7 +158,7 @@ func journalReceiptTransition(q map[string]any) (any, error) {
 					state["recovery_applied"] = applied
 				}
 				_, exists := applied[id]
-				d, e := journalLogicalDigest(obs)
+				d, e := JournalLogicalDigest(obs)
 				if obs == nil || e != nil || !liveSHA.MatchString(id) || exists || row["retirement_operation_id"] != id || obs["operation_id"] != id || op["recovery_state_sha256"] != d {
 					return nil, fmt.Errorf("missing current recovery proof")
 				}
@@ -167,7 +167,7 @@ func journalReceiptTransition(q map[string]any) (any, error) {
 				continue
 			}
 			if special {
-				id := journalString(journalObject(op["registry_entry"])["operation_id"])
+				id := JournalString(JournalObject(op["registry_entry"])["operation_id"])
 				if !liveSHA.MatchString(id) {
 					return nil, fmt.Errorf("invalid retirement operation identity")
 				}

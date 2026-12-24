@@ -1,4 +1,4 @@
-package main
+package journal
 
 import (
 	"bytes"
@@ -181,7 +181,7 @@ func TestJournalObjectsRoundTrip(t *testing.T) {
 			case "descriptor":
 				bad.files["transaction.json"] = append(bytes.Clone(raw), ' ')
 			case "size":
-				bad.files[n] = make([]byte, journalMaxFile+1)
+				bad.files[n] = make([]byte, JournalMaxFile+1)
 			}
 			dest := filepath.Join(t.TempDir(), "bundle")
 			q["destination"] = dest
@@ -290,14 +290,14 @@ func TestJournalObjectsGitCommandBoundary(t *testing.T) {
 	}
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 	input := []byte("fixture\x00\xff\n")
-	got, err := journalGitCommand(nil, input, len(input), "echo")
+	got, err := JournalGitCommand(nil, input, len(input), "echo")
 	if err != nil || !bytes.Equal(got, input) {
 		t.Fatal(got, err)
 	}
-	if _, err := journalGitCommand(nil, input, len(input)-1, "echo"); err == nil {
+	if _, err := JournalGitCommand(nil, input, len(input)-1, "echo"); err == nil {
 		t.Fatal("unbounded Git output")
 	}
-	if _, err := journalGitCommand(nil, nil, 64, "fail"); err == nil {
+	if _, err := JournalGitCommand(nil, nil, 64, "fail"); err == nil {
 		t.Fatal("ignored Git failure")
 	}
 }

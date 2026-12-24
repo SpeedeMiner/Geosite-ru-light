@@ -1,4 +1,4 @@
-package main
+package journal
 
 import (
 	"encoding/json"
@@ -29,29 +29,29 @@ func receiptHistoryFixture() map[string]any {
 }
 func TestJournalReceiptHistory(t *testing.T) {
 	q := receiptHistoryFixture()
-	result, e := journalReceiptHistory(q)
+	result, e := JournalReceiptHistory(q)
 	if e != nil {
 		t.Fatal(e)
 	}
-	out := journalObject(result)
+	out := JournalObject(result)
 	entries := out["generations"].(map[string][]any)["fixture.example"]
-	if len(entries) != 2 || journalObject(entries[0])["excluded_on"] != "2026-12-01" || out["usage"].(map[string]map[string]int)["2026-12-17"]["promotions"] != 1 {
+	if len(entries) != 2 || JournalObject(entries[0])["excluded_on"] != "2026-12-01" || out["usage"].(map[string]map[string]int)["2026-12-17"]["promotions"] != 1 {
 		t.Fatal(out)
 	}
 	for _, name := range []string{"path", "commit", "schema", "cycle", "dry-run", "shadow", "duplicate-recovery", "duplicate-retirement", "duplicate-archived-promotion", "missing-row", "orphan-recovery", "orphan-promotion", "orphan-retirement", "wrong-recovery-reasons", "wrong-recovery-cycles", "wrong-recovery-event", "wrong-recovery-rule", "wrong-retirement-host"} {
 		t.Run(name, func(t *testing.T) {
 			q := receiptHistoryFixture()
-			state := journalObject(q["state"])
+			state := JournalObject(q["state"])
 			rows := q["receipts"].([]any)
-			rec := journalObject(journalObject(rows[0])["receipt"])
-			op := journalObject(rec["promotions"].([]any)[0])
-			ret := journalObject(journalObject(rows[2])["receipt"])["exclusions"].([]any)
+			rec := JournalObject(JournalObject(rows[0])["receipt"])
+			op := JournalObject(rec["promotions"].([]any)[0])
+			ret := JournalObject(JournalObject(rows[2])["receipt"])["exclusions"].([]any)
 			old := strings.Repeat("1", 64)
 			switch name {
 			case "path":
-				journalObject(rows[0])["path"] = "other.json"
+				JournalObject(rows[0])["path"] = "other.json"
 			case "commit":
-				journalObject(rows[0])["commit"] = strings.Repeat("e", 40)
+				JournalObject(rows[0])["commit"] = strings.Repeat("e", 40)
 			case "schema":
 				rec["schema_version"] = true
 			case "cycle":
@@ -63,18 +63,18 @@ func TestJournalReceiptHistory(t *testing.T) {
 			case "duplicate-recovery":
 				rec["promotions"] = []any{op, op}
 			case "duplicate-retirement":
-				journalObject(journalObject(rows[2])["receipt"])["exclusions"] = append(ret, ret[0])
+				JournalObject(JournalObject(rows[2])["receipt"])["exclusions"] = append(ret, ret[0])
 			case "duplicate-archived-promotion":
-				r := journalObject(journalObject(rows[3])["receipt"])
+				r := JournalObject(JournalObject(rows[3])["receipt"])
 				r["promotions"] = append(r["promotions"].([]any), r["promotions"].([]any)[0])
 			case "missing-row":
-				delete(journalObject(state["retirement_archive"]), old)
+				delete(JournalObject(state["retirement_archive"]), old)
 			case "orphan-recovery":
-				journalObject(state["recovery_applied"])["extra"] = map[string]any{}
+				JournalObject(state["recovery_applied"])["extra"] = map[string]any{}
 			case "orphan-promotion":
-				journalObject(state["promotion_archive"])["extra.example"] = map[string]any{}
+				JournalObject(state["promotion_archive"])["extra.example"] = map[string]any{}
 			case "orphan-retirement":
-				journalObject(state["retirement_archive"])["extra"] = map[string]any{}
+				JournalObject(state["retirement_archive"])["extra"] = map[string]any{}
 			case "wrong-recovery-reasons":
 				op["reasons"] = []any{}
 			case "wrong-recovery-cycles":
@@ -84,9 +84,9 @@ func TestJournalReceiptHistory(t *testing.T) {
 			case "wrong-recovery-rule":
 				op["rule"] = "domain:fixture.example"
 			case "wrong-retirement-host":
-				journalObject(journalObject(state["retirement_archive"])[old])["domain"] = "wrong.example"
+				JournalObject(JournalObject(state["retirement_archive"])[old])["domain"] = "wrong.example"
 			}
-			if _, e := journalReceiptHistory(q); e == nil {
+			if _, e := JournalReceiptHistory(q); e == nil {
 				t.Fatal("accepted invalid history")
 			}
 		})
@@ -96,9 +96,9 @@ func TestJournalReceiptTarget(t *testing.T) {
 	for _, fault := range []string{"", "binding", "cycle", "commit", "legacy-recovery", "empty", "missing"} {
 		t.Run(fault, func(t *testing.T) {
 			h := receiptHistoryFixture()
-			state := journalObject(h["state"])
-			item := journalObject(h["receipts"].([]any)[0])
-			receipt := journalObject(item["receipt"])
+			state := JournalObject(h["state"])
+			item := JournalObject(h["receipts"].([]any)[0])
+			receipt := JournalObject(item["receipt"])
 			r, _, _ := journalReleaseFixture()
 			r["target_main"] = item["commit"]
 			r["base_state"] = receipt["state_tip"]
@@ -131,11 +131,11 @@ func TestJournalReceiptTarget(t *testing.T) {
 
 func TestJournalSecondPromotionUsage(t *testing.T) {
 	q := receiptHistoryFixture()
-	result, err := journalReceiptHistory(q)
+	result, err := JournalReceiptHistory(q)
 	if err != nil {
 		t.Fatal(err)
 	}
-	counts := journalObject(result)["usage"].(map[string]map[string]int)
+	counts := JournalObject(result)["usage"].(map[string]map[string]int)
 	day := "2026-12-17"
 	actual := journalUsageNumbers(counts)[day].(map[string]any)
 	receipt := map[string]any{"blocked_by_cap": false, "previous_cycle_usage": map[string]any{"promotions": json.Number("1"), "exclusions": json.Number("0")}}

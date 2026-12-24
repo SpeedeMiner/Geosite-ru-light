@@ -1,4 +1,4 @@
-package main
+package journal
 
 import (
 	"bytes"
@@ -13,11 +13,11 @@ import (
 	retirement "github.com/SpeedeMiner/Geosite-ru-light/data"
 )
 
-const journalLocal = "local/ru.txt"
-const journalApproved = "data/v11-approved-effective-ru.txt"
-const journalUnregistered = "internal/ruunregistered/domains.go"
-const journalFullLosses = "internal/ruunregistered/full_losses.go"
-const journalRegistry = "data/retired-domains.json"
+const JournalLocal = "local/ru.txt"
+const JournalApproved = "data/v11-approved-effective-ru.txt"
+const JournalUnregistered = "internal/ruunregistered/domains.go"
+const JournalFullLosses = "internal/ruunregistered/full_losses.go"
+const JournalRegistry = "data/retired-domains.json"
 
 // Python's historical text reader normalizes CRLF/CR, then splitlines also
 // recognizes the Unicode line separators. Replay must preserve the old bytes.
@@ -92,7 +92,7 @@ func journalAppendNames(text, anchor string, names []string) (string, error) {
 	out.WriteString(after)
 	return out.String(), nil
 }
-func journalMutationRegistry(reg map[string]any) error {
+func JournalMutationRegistry(reg map[string]any) error {
 	raw, e := fingerprintJSON(reg)
 	if e != nil {
 		return e
@@ -100,21 +100,21 @@ func journalMutationRegistry(reg map[string]any) error {
 	_, e = retirement.Parse(raw)
 	return e
 }
-func journalMutationConflicts(reg map[string]any, host string) []string {
+func JournalMutationConflicts(reg map[string]any, host string) []string {
 	var conflicts []string
-	for h, v := range journalObject(reg["domains"]) {
-		row := journalObject(v)
-		if row["status"] == "retired" && (h == host || (strings.HasPrefix(journalString(row["rule"]), "domain:") && strings.HasSuffix(host, "."+h))) {
+	for h, v := range JournalObject(reg["domains"]) {
+		row := JournalObject(v)
+		if row["status"] == "retired" && (h == host || (strings.HasPrefix(JournalString(row["rule"]), "domain:") && strings.HasSuffix(host, "."+h))) {
 			conflicts = append(conflicts, h)
 		}
 	}
 	return conflicts
 }
-func journalMutationSources(files map[string]any, host string) ([]any, bool) {
+func JournalMutationSources(files map[string]any, host string) ([]any, bool) {
 	sources := []any{}
-	for _, path := range []string{journalApproved, journalLocal} {
+	for _, path := range []string{JournalApproved, JournalLocal} {
 		found := false
-		for _, line := range journalLines(journalString(files[path])) {
+		for _, line := range journalLines(JournalString(files[path])) {
 			switch journalRuleLine(line) {
 			case "domain:" + host, "domain-suffix," + host:
 				return nil, false
@@ -126,45 +126,45 @@ func journalMutationSources(files map[string]any, host string) ([]any, bool) {
 			sources = append(sources, path)
 		}
 	}
-	return sources, len(sources) > 0 && sources[0] == journalApproved
+	return sources, len(sources) > 0 && sources[0] == JournalApproved
 }
 func journalRetire(reg, files, op map[string]any, cycle string) error {
-	host := journalString(op["host"])
-	entry := journalObject(op["registry_entry"])
-	sources, ok := journalMutationSources(files, host)
+	host := JournalString(op["host"])
+	entry := JournalObject(op["registry_entry"])
+	sources, ok := JournalMutationSources(files, host)
 	rs, rok := op["cycles"].([]any)
 	day, e := time.Parse("2006-01-02", cycle)
-	if !ok || !rok || len(rs) == 0 || e != nil || day.Year() < 1 || len(journalMutationConflicts(reg, host)) > 0 {
+	if !ok || !rok || len(rs) == 0 || e != nil || day.Year() < 1 || len(JournalMutationConflicts(reg, host)) > 0 {
 		return fmt.Errorf("retirement registry or original source conflict")
 	}
-	evidence, e := journalLogicalDigest(map[string]any{"cycles": rs, "scope": op["scope"]})
+	evidence, e := JournalLogicalDigest(map[string]any{"cycles": rs, "scope": op["scope"]})
 	if e != nil {
 		return e
 	}
 	rule := "full:" + host
-	id, e := journalLogicalDigest(map[string]any{"host": host, "rule": rule, "excluded_on": cycle, "evidence_sha256": evidence})
+	id, e := JournalLogicalDigest(map[string]any{"host": host, "rule": rule, "excluded_on": cycle, "evidence_sha256": evidence})
 	if e != nil {
 		return e
 	}
 	reason := "confirmed_parked"
-	if journalObject(rs[len(rs)-1])["verdict"] == "UNKNOWN" {
+	if JournalObject(rs[len(rs)-1])["verdict"] == "UNKNOWN" {
 		reason = "confirmed_service_closed"
 	}
 	expected := map[string]any{"rule": rule, "reason": reason, "status": "retired", "excluded_on": cycle, "next_review_on": day.AddDate(0, 0, 14).Format("2006-01-02"), "evidence_sha256": evidence, "operation_id": id, "original_sources": sources, "history": []any{}}
 	if !reflect.DeepEqual(entry, expected) || op["rule"] != rule {
 		return fmt.Errorf("retirement registry or original source conflict")
 	}
-	domains := journalObject(reg["domains"])
-	if prior := journalObject(domains[host]); prior != nil {
+	domains := JournalObject(reg["domains"])
+	if prior := JournalObject(domains[host]); prior != nil {
 		history, _ := prior["history"].([]any)
 		if prior["status"] != "restored" || len(history) != 1 {
 			return fmt.Errorf("active retirement conflict")
 		}
-		restored := journalString(journalObject(history[0])["restored_on"])
-		if journalString(journalObject(rs[0])["cycle_key"]) <= restored || cycle <= restored {
+		restored := JournalString(JournalObject(history[0])["restored_on"])
+		if JournalString(JournalObject(rs[0])["cycle_key"]) <= restored || cycle <= restored {
 			return fmt.Errorf("pre-recovery evidence cannot retire restored host")
 		}
-		completed := journalObject(reg["completed"])
+		completed := JournalObject(reg["completed"])
 		if completed == nil {
 			completed = map[string]any{}
 			reg["completed"] = completed
@@ -173,26 +173,26 @@ func journalRetire(reg, files, op map[string]any, cycle string) error {
 		completed[host] = append(rows, prior)
 	}
 	domains[host] = entry
-	return journalMutationRegistry(reg)
+	return JournalMutationRegistry(reg)
 }
 func journalRestoreRegistry(reg, files, op map[string]any, cycle string) error {
-	host := journalString(op["host"])
-	entry := journalObject(journalObject(reg["domains"])[host])
+	host := JournalString(op["host"])
+	entry := JournalObject(JournalObject(reg["domains"])[host])
 	rule := "full:" + host
-	hash, e := journalLogicalDigest(entry)
+	hash, e := JournalLogicalDigest(entry)
 	if e != nil {
 		return e
 	}
-	conflicts := journalMutationConflicts(reg, host)
+	conflicts := JournalMutationConflicts(reg, host)
 	if entry["status"] != "retired" || entry["rule"] != rule || op["rule"] != rule || entry["operation_id"] != op["operation_id"] || op["registry_entry_sha256"] != hash || len(conflicts) != 1 || conflicts[0] != host {
 		return fmt.Errorf("recovery registry identity or scope mismatch")
 	}
-	evidence, e := journalLogicalDigest(map[string]any{"cycles": op["cycles"], "reasons": op["reasons"]})
+	evidence, e := JournalLogicalDigest(map[string]any{"cycles": op["cycles"], "reasons": op["reasons"]})
 	if e != nil {
 		return e
 	}
 	event := map[string]any{"operation_id": entry["operation_id"], "restored_on": cycle, "evidence_sha256": evidence}
-	id, e := journalLogicalDigest(event)
+	id, e := JournalLogicalDigest(event)
 	if e != nil {
 		return e
 	}
@@ -200,8 +200,8 @@ func journalRestoreRegistry(reg, files, op map[string]any, cycle string) error {
 	if !reflect.DeepEqual(event, op["recovery_event"]) {
 		return fmt.Errorf("recovery registry identity or scope mismatch")
 	}
-	for _, path := range []string{journalLocal, journalApproved} {
-		for _, line := range journalLines(journalString(files[path])) {
+	for _, path := range []string{JournalLocal, JournalApproved} {
+		for _, line := range journalLines(JournalString(files[path])) {
 			switch journalRuleLine(line) {
 			case host, "full:" + host, "domain:" + host, "domain-full," + host, "domain-suffix," + host:
 				return fmt.Errorf("recovery source already present")
@@ -210,29 +210,29 @@ func journalRestoreRegistry(reg, files, op map[string]any, cycle string) error {
 	}
 	entry["status"] = "restored"
 	entry["history"] = []any{event}
-	return journalMutationRegistry(reg)
+	return JournalMutationRegistry(reg)
 }
 
 // Pure transformation of the independently admitted files and receipt. No
 // filesystem or ref writes. The caller retains independent State/receipt
 // authorization, exact path inventory, registry validation and replay checks.
-func journalReceiptMutation(q map[string]any) (any, error) {
-	receipt, files := journalObject(q["receipt"]), journalObject(q["files"])
+func JournalReceiptMutation(q map[string]any) (any, error) {
+	receipt, files := JournalObject(q["receipt"]), JournalObject(q["files"])
 	if receipt["blocked_by_cap"] != false || files == nil {
 		return nil, fmt.Errorf("safety cap exceeded or missing mutation files")
 	}
 	names := map[string]bool{}
 	additions, unregistered, fullLosses := []string{}, []string{}, []string{}
 	parking, recoveries := []map[string]any{}, []map[string]any{}
-	paths := []string{journalLocal, journalApproved}
+	paths := []string{JournalLocal, JournalApproved}
 	for _, key := range []string{"promotions", "exclusions"} {
 		ops, ok := receipt[key].([]any)
 		if !ok || (key == "promotions" && len(ops) > 50) || (key == "exclusions" && len(ops) > 20) {
 			return nil, fmt.Errorf("invalid mutation operations or cap exceeded")
 		}
 		for _, v := range ops {
-			op := journalObject(v)
-			host, rule := journalString(op["host"]), journalString(op["rule"])
+			op := JournalObject(v)
+			host, rule := JournalString(op["host"]), JournalString(op["rule"])
 			if !vpnValidHost(host) || names[host] || (rule != "full:"+host && (key != "exclusions" || rule != "domain:"+host)) {
 				return nil, fmt.Errorf("invalid or duplicate transaction operations")
 			}
@@ -263,12 +263,12 @@ func journalReceiptMutation(q map[string]any) (any, error) {
 		}
 	}
 	if len(unregistered) > 0 {
-		paths = append(paths, journalUnregistered, journalFullLosses)
+		paths = append(paths, JournalUnregistered, JournalFullLosses)
 	}
 	if len(parking)+len(recoveries) > 0 {
-		paths = append(paths, journalRegistry)
+		paths = append(paths, JournalRegistry)
 	}
-	if !journalExactFields(files, paths...) {
+	if !JournalExactFields(files, paths...) {
 		return nil, fmt.Errorf("unexpected mutation file inventory")
 	}
 	for _, p := range paths {
@@ -278,21 +278,21 @@ func journalReceiptMutation(q map[string]any) (any, error) {
 	}
 	out := map[string]string{}
 	if len(parking)+len(recoveries) > 0 {
-		reg := journalObject(q["registry"])
-		if e := journalMutationRegistry(reg); e != nil {
+		reg := JournalObject(q["registry"])
+		if e := JournalMutationRegistry(reg); e != nil {
 			return nil, e
 		}
 		// Bind the separately validated logical registry to the original file.
 		var original map[string]any
-		decoder := json.NewDecoder(strings.NewReader(journalString(files[journalRegistry])))
+		decoder := json.NewDecoder(strings.NewReader(JournalString(files[JournalRegistry])))
 		decoder.UseNumber()
 		if e := decoder.Decode(&original); e != nil || !reflect.DeepEqual(original, reg) {
 			return nil, fmt.Errorf("registry input mismatch")
 		}
-		if _, e := retirement.Parse([]byte(journalString(files[journalRegistry]))); e != nil {
+		if _, e := retirement.Parse([]byte(JournalString(files[JournalRegistry]))); e != nil {
 			return nil, e
 		}
-		cycle := journalString(receipt["cycle_key"])
+		cycle := JournalString(receipt["cycle_key"])
 		for _, op := range parking {
 			if e := journalRetire(reg, files, op, cycle); e != nil {
 				return nil, e
@@ -311,17 +311,17 @@ func journalReceiptMutation(q map[string]any) (any, error) {
 		if e = json.Indent(&pretty, raw, "", "  "); e != nil {
 			return nil, e
 		}
-		out[journalRegistry] = pretty.String() + "\n"
+		out[JournalRegistry] = pretty.String() + "\n"
 	}
-	for _, p := range []string{journalLocal, journalApproved} {
-		out[p] = journalEditList(journalString(files[p]), names, additions)
+	for _, p := range []string{JournalLocal, JournalApproved} {
+		out[p] = journalEditList(JournalString(files[p]), names, additions)
 	}
 	if len(unregistered) > 0 {
 		for _, spec := range []struct {
 			path, anchor string
 			names        []string
-		}{{journalUnregistered, "var domains = [...]string{\n", unregistered}, {journalFullLosses, "var autoVerifiedFullLosses = [...]string{\n", fullLosses}} {
-			value, e := journalAppendNames(journalString(files[spec.path]), spec.anchor, spec.names)
+		}{{JournalUnregistered, "var domains = [...]string{\n", unregistered}, {JournalFullLosses, "var autoVerifiedFullLosses = [...]string{\n", fullLosses}} {
+			value, e := journalAppendNames(JournalString(files[spec.path]), spec.anchor, spec.names)
 			if e != nil {
 				return nil, e
 			}

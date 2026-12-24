@@ -4,13 +4,13 @@ import (
 	"bytes"
 	"time"
 	"fmt"
-	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 
 	"github.com/SpeedeMiner/Geosite-ru-light/internal/formats"
+	"github.com/SpeedeMiner/Geosite-ru-light/internal/journal"
 	"github.com/SpeedeMiner/Geosite-ru-light/internal/common"
 	"github.com/SpeedeMiner/Geosite-ru-light/internal/release"
 	"errors"
@@ -65,18 +65,24 @@ func releaseDeps() release.Deps {
 	}
 }
 
-func configuredReleaseOrchestrator(root string, env map[string]string) (*journalOrchestrator,error) {
-	orch,err:=newDefaultJournalOrchestrator(); if err!=nil{return nil,err}
-	orch.root=root; orch.env=maps.Clone(env); orch.git=journalGitInDir(root)
-	envSlice:=common.EnvSliceFromMap(env)
-	orch.ghAPI=func(endpoint string)(map[string]any,error){
-		cmd:=exec.Command(resolveReleaseCommand("gh",env),"api",endpoint); cmd.Dir=root; cmd.Env=envSlice
-		var stdout,stderr bytes.Buffer; cmd.Stdout=&stdout; cmd.Stderr=&stderr
-		if err:=cmd.Run(); err!=nil{return nil,fmt.Errorf("gh api %s: %w: %s",endpoint,err,strings.TrimSpace(stderr.String()))}
-		if len(stdout.Bytes())==0||len(stdout.Bytes())>journalMaxFileBytes{return nil,fmt.Errorf("invalid JSON document")}
+func configuredReleaseOrchestrator(root string, env map[string]string) (*journalOrchestrator, error) {
+	envSlice := common.EnvSliceFromMap(env)
+	ghAPI := func(endpoint string) (map[string]any, error) {
+		cmd := exec.Command(resolveReleaseCommand("gh", env), "api", endpoint)
+		cmd.Dir, cmd.Env = root, envSlice
+		var stdout, stderr bytes.Buffer
+		cmd.Stdout, cmd.Stderr = &stdout, &stderr
+		if err := cmd.Run(); err != nil {
+			return nil, fmt.Errorf("gh api %s: %w: %s", endpoint, err, strings.TrimSpace(stderr.String()))
+		}
+		if stdout.Len() == 0 || stdout.Len() > journalMaxFileBytes {
+			return nil, fmt.Errorf("invalid JSON document")
+		}
 		return common.DecodeJSONObject(stdout.Bytes())
 	}
-	return orch,nil
+	orch, err := journal.NewConfiguredJournalOrchestrator(root, env, journalGitInDir(root), ghAPI)
+	if err != nil { return nil, err }
+	return &journalOrchestrator{Orchestrator: orch, env: cloneEnvMap(env), ghAPI: ghAPI}, nil
 }
 
 func resolveReleaseCommand(name string, env map[string]string) string {

@@ -1,4 +1,4 @@
-package main
+package journal
 
 import (
 	"encoding/json"
@@ -14,15 +14,15 @@ var journalReceiptPath = regexp.MustCompile(`^data/auto-promotion-receipts/([0-9
 
 // Reconcile immutable receipt history before selecting any candidates, including
 // no-op plans. Registry mutation remains with the shared retirement policy API.
-func journalReceiptHistory(q map[string]any) (any, error) {
-	state := journalObject(q["state"])
-	domains := journalObject(state["domains"])
+func JournalReceiptHistory(q map[string]any) (any, error) {
+	state := JournalObject(q["state"])
+	domains := JournalObject(state["domains"])
 	if domains == nil {
 		return nil, fmt.Errorf("invalid receipt State domains")
 	}
-	archive := journalObject(state["retirement_archive"])
-	promotions := journalObject(state["promotion_archive"])
-	applied := journalObject(state["recovery_applied"])
+	archive := JournalObject(state["retirement_archive"])
+	promotions := JournalObject(state["promotion_archive"])
+	applied := JournalObject(state["recovery_applied"])
 	rows, ok := q["receipts"].([]any)
 	if !ok {
 		return nil, fmt.Errorf("invalid receipt inventory")
@@ -32,20 +32,20 @@ func journalReceiptHistory(q map[string]any) (any, error) {
 	events := map[string]any{}
 	seenRetired, seenPromoted, seenPaths := map[string]bool{}, map[string]bool{}, map[string]bool{}
 	for _, v := range rows {
-		item := journalObject(v)
-		path, commit := journalString(item["path"]), journalString(item["commit"])
-		r := journalObject(item["receipt"])
+		item := JournalObject(v)
+		path, commit := JournalString(item["path"]), JournalString(item["commit"])
+		r := JournalObject(item["receipt"])
 		match := journalReceiptPath.FindStringSubmatch(path)
 		if match == nil || seenPaths[path] {
 			return nil, fmt.Errorf("unexpected promotion receipt path; manual reconciliation required")
 		}
 		seenPaths[path] = true
-		if !journalVersion(r["schema_version"], "1") || r["state_tip"] != match[1] || r["dry_run"] != false || r["validation"] != "full_build_and_semantic_gate_passed" || !liveSHA.MatchString(journalString(r["validated_dat_sha256"])) || !officialOID.MatchString(commit) {
+		if !journalVersion(r["schema_version"], "1") || r["state_tip"] != match[1] || r["dry_run"] != false || r["validation"] != "full_build_and_semantic_gate_passed" || !liveSHA.MatchString(JournalString(r["validated_dat_sha256"])) || !officialOID.MatchString(commit) {
 			return nil, fmt.Errorf("invalid main promotion receipt; manual reconciliation required: %s", path)
 		}
-		day := journalString(r["cycle_key"])
+		day := JournalString(r["cycle_key"])
 		if day == "" {
-			day = journalString(r["week_key"])
+			day = JournalString(r["week_key"])
 		}
 		if d, e := time.Parse("2006-01-02", day); e != nil || d.Year() < 1 {
 			return nil, fmt.Errorf("invalid promotion receipt cycle")
@@ -60,8 +60,8 @@ func journalReceiptHistory(q map[string]any) (any, error) {
 			}
 			usage[day][key] += len(ops)
 			for _, value := range ops {
-				op := journalObject(value)
-				host := journalString(op["host"])
+				op := JournalObject(value)
+				host := JournalString(op["host"])
 				if host == "" {
 					return nil, fmt.Errorf("invalid receipt operation host")
 				}
@@ -75,9 +75,9 @@ func journalReceiptHistory(q map[string]any) (any, error) {
 				if kind != special && (hasKind || hasSpecial || hasDecision) {
 					return nil, fmt.Errorf("unrecognized or shadow-only %s operation", key)
 				}
-				row := journalObject(domains[host])
+				row := JournalObject(domains[host])
 				if key == "promotions" && kind == special {
-					id := journalString(op["operation_id"])
+					id := JournalString(op["operation_id"])
 					if _, exists := events[id]; exists || id == "" || !journalRecoveryAppliedMatches(state, op, commit) {
 						return nil, fmt.Errorf("incomplete or duplicate main -> state recovery: %s %s", path, host)
 					}
@@ -90,14 +90,14 @@ func journalReceiptHistory(q map[string]any) (any, error) {
 							return nil, fmt.Errorf("duplicate archived promotion receipt")
 						}
 						seenPromoted[host] = true
-						row = journalObject(archived)
+						row = JournalObject(archived)
 					}
 				}
 				parking := key == "exclusions" && kind == special
-				entry := journalObject(op["registry_entry"])
-				id := journalString(entry["operation_id"])
+				entry := JournalObject(op["registry_entry"])
+				id := JournalString(entry["operation_id"])
 				if parking && row["retirement_operation_id"] != id {
-					row = journalObject(archive[id])
+					row = JournalObject(archive[id])
 				}
 				if row["quarantine_status"] != status || row["applied_commit"] != commit {
 					return nil, fmt.Errorf("incomplete main -> state promotion; manual reconciliation required: %s %s", path, host)
@@ -120,7 +120,7 @@ func journalReceiptHistory(q map[string]any) (any, error) {
 	}
 	observed := map[string]bool{}
 	for _, v := range domains {
-		if id := journalString(journalObject(v)["retirement_operation_id"]); id != "" {
+		if id := JournalString(JournalObject(v)["retirement_operation_id"]); id != "" {
 			observed[id] = true
 		}
 	}
@@ -135,11 +135,11 @@ func journalReceiptHistory(q map[string]any) (any, error) {
 	}
 	for host, entries := range generations {
 		slices.SortStableFunc(entries, func(a, b any) int {
-			return strings.Compare(journalString(journalObject(a)["excluded_on"]), journalString(journalObject(b)["excluded_on"]))
+			return strings.Compare(JournalString(JournalObject(a)["excluded_on"]), JournalString(JournalObject(b)["excluded_on"]))
 		})
 		for _, v := range entries {
-			id := journalString(journalObject(v)["operation_id"])
-			if event, ok := events[id]; ok && journalObject(event)["host"] != host {
+			id := JournalString(JournalObject(v)["operation_id"])
+			if event, ok := events[id]; ok && JournalObject(event)["host"] != host {
 				return nil, fmt.Errorf("recovery host mismatch")
 			}
 		}
@@ -174,33 +174,33 @@ func journalSeenKeys(a map[string]bool, b map[string]any) bool {
 	return true
 }
 func journalRecoveryAppliedMatches(state, op map[string]any, commit string) bool {
-	result := journalObject(journalObject(state["recovery_applied"])[journalString(op["operation_id"])])
+	result := JournalObject(JournalObject(state["recovery_applied"])[JournalString(op["operation_id"])])
 	for _, k := range []string{"host", "rule", "recovery_event", "reasons"} {
 		if !reflect.DeepEqual(result[k], op[k]) {
 			return false
 		}
 	}
-	return result["applied_commit"] == commit && reflect.DeepEqual(journalObject(result["observation"])["receipts"], op["cycles"])
+	return result["applied_commit"] == commit && reflect.DeepEqual(JournalObject(result["observation"])["receipts"], op["cycles"])
 }
 
 // Shared receipt binding and terminal State proof for the journal target. The
 // exact transition replay and immutable policy checks remain independent.
 func journalReceiptTarget(q map[string]any) (any, error) {
-	r, receipt, target := journalObject(q["record"]), journalObject(q["receipt"]), journalObject(q["state"])
+	r, receipt, target := JournalObject(q["record"]), JournalObject(q["receipt"]), JournalObject(q["state"])
 	expected := map[string]any{"schema_version": json.Number("1"), "base_main": r["base_main"], "state_tip": r["base_state"], "dry_run": false, "validation": "full_build_and_semantic_gate_passed", "validated_bundle_sha256": r["bundle_sha256"], "validated_dat_sha256": r["dat_sha256"], "rolling_sha256": r["rolling_sha256"]}
 	for k, v := range expected {
 		if !reflect.DeepEqual(receipt[k], v) {
 			return nil, fmt.Errorf("promotion receipt binding mismatch: %s", k)
 		}
 	}
-	cycle := journalString(receipt["cycle_key"])
+	cycle := JournalString(receipt["cycle_key"])
 	if cycle == "" {
-		cycle = journalString(receipt["week_key"])
+		cycle = JournalString(receipt["week_key"])
 	}
 	if cycle != r["cycle"] {
 		return nil, fmt.Errorf("promotion receipt cycle mismatch")
 	}
-	main := journalString(r["target_main"])
+	main := JournalString(r["target_main"])
 	count := 0
 	for _, key := range []string{"promotions", "exclusions"} {
 		ops, ok := receipt[key].([]any)
@@ -212,9 +212,9 @@ func journalReceiptTarget(q map[string]any) (any, error) {
 			status = "excluded"
 		}
 		for _, v := range ops {
-			op := journalObject(v)
-			host := journalString(op["host"])
-			row := journalObject(journalObject(target["domains"])[host])
+			op := JournalObject(v)
+			host := JournalString(op["host"])
+			row := JournalObject(JournalObject(target["domains"])[host])
 			if row == nil {
 				return nil, fmt.Errorf("target state does not record the exact applied main")
 			}

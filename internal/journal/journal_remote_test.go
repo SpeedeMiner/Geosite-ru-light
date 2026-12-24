@@ -1,4 +1,4 @@
-package main
+package journal
 
 import (
 	"fmt"
@@ -20,16 +20,16 @@ func TestJournalRemoteExactLeaseShapes(t *testing.T) {
 	}
 	tx := fingerprintSHA(canonical)
 	commit, done := strings.Repeat("5", 40), strings.Repeat("6", 40)
-	ref, completed := journalTransactionPrefix+tx, journalCompletedPrefix+tx
+	ref, completed := JournalTransactionPrefix+tx, JournalCompletedPrefix+tx
 	cases := []struct {
 		mode  string
 		extra map[string]any
 		args  []string
 	}{
 		{"remote-prepare", map[string]any{"activate": false}, []string{"push", "--force-with-lease=" + ref + ":", "origin", commit + ":" + ref}},
-		{"remote-prepare", map[string]any{"activate": true}, []string{"push", "--atomic", "--force-with-lease=" + ref + ":", "--force-with-lease=" + journalActiveRef + ":", "origin", commit + ":" + ref, commit + ":" + journalActiveRef}},
-		{"remote-apply", nil, []string{"push", "--atomic", "--force-with-lease=" + journalMainRef + ":" + journalString(r["base_main"]), "--force-with-lease=" + journalStateRef + ":" + journalString(r["base_state"]), "origin", journalString(r["target_main"]) + ":" + journalMainRef, journalString(r["target_state"]) + ":" + journalStateRef}},
-		{"remote-complete", map[string]any{"done": done}, []string{"push", "--atomic", "--force-with-lease=" + completed + ":", "--force-with-lease=" + journalActiveRef + ":" + commit, "origin", done + ":" + completed, ":" + journalActiveRef}},
+		{"remote-prepare", map[string]any{"activate": true}, []string{"push", "--atomic", "--force-with-lease=" + ref + ":", "--force-with-lease=" + JournalActiveRef + ":", "origin", commit + ":" + ref, commit + ":" + JournalActiveRef}},
+		{"remote-apply", nil, []string{"push", "--atomic", "--force-with-lease=" + JournalMainRef + ":" + JournalString(r["base_main"]), "--force-with-lease=" + JournalStateRef + ":" + JournalString(r["base_state"]), "origin", JournalString(r["target_main"]) + ":" + JournalMainRef, JournalString(r["target_state"]) + ":" + JournalStateRef}},
+		{"remote-complete", map[string]any{"done": done}, []string{"push", "--atomic", "--force-with-lease=" + completed + ":", "--force-with-lease=" + JournalActiveRef + ":" + commit, "origin", done + ":" + completed, ":" + JournalActiveRef}},
 	}
 	for _, c := range cases {
 		t.Run(fmt.Sprint(c.mode, c.extra), func(t *testing.T) {
@@ -86,22 +86,22 @@ func TestJournalRemoteRefReadAndPhase(t *testing.T) {
 			t.Fatalf("%v %v: %s %v", c.m, c.s, got, e)
 		}
 	}
-	for _, ref := range []string{"--help", "refs/heads/unrelated", journalTransactionPrefix + "*", journalCompletedPrefix + strings.Repeat("A", 64)} {
-		if _, e := journalRemoteRead(func([]string, []byte, int, ...string) ([]byte, error) {
+	for _, ref := range []string{"--help", "refs/heads/unrelated", JournalTransactionPrefix + "*", JournalCompletedPrefix + strings.Repeat("A", 64)} {
+		if _, e := JournalRemoteRead(func([]string, []byte, int, ...string) ([]byte, error) {
 			t.Fatal("invalid ref reached git")
 			return nil, nil
 		}, ref); e == nil {
 			t.Fatal("invalid ref accepted")
 		}
 	}
-	for _, row := range []string{"", journalString(base) + "\t" + journalMainRef + "\nextra", journalString(base) + "\t" + journalStateRef + "\n", "invalid\t" + journalMainRef + "\n", journalString(base) + "\t" + journalMainRef + "\n" + journalString(target) + "\t" + journalMainRef + "\n"} {
-		if _, e := journalRemoteRead(func([]string, []byte, int, ...string) ([]byte, error) { return []byte(row), nil }, journalMainRef); e == nil {
+	for _, row := range []string{"", JournalString(base) + "\t" + JournalMainRef + "\nextra", JournalString(base) + "\t" + JournalStateRef + "\n", "invalid\t" + JournalMainRef + "\n", JournalString(base) + "\t" + JournalMainRef + "\n" + JournalString(target) + "\t" + JournalMainRef + "\n"} {
+		if _, e := JournalRemoteRead(func([]string, []byte, int, ...string) ([]byte, error) { return []byte(row), nil }, JournalMainRef); e == nil {
 			t.Fatalf("invalid ref response accepted: %q", row)
 		}
 	}
 	calls := 0
 	git := func(_ []string, _ []byte, _ int, args ...string) ([]byte, error) {
-		refs := []string{journalMainRef, journalStateRef}
+		refs := []string{JournalMainRef, JournalStateRef}
 		if calls >= len(refs) {
 			t.Fatal("extra read")
 		}
@@ -110,13 +110,13 @@ func TestJournalRemoteRefReadAndPhase(t *testing.T) {
 		if !reflect.DeepEqual(args[4:], []string{"ls-remote", "--exit-code", "--refs", "origin", ref}) {
 			t.Fatal(args)
 		}
-		return []byte(journalString(target) + "\t" + ref + "\n"), nil
+		return []byte(JournalString(target) + "\t" + ref + "\n"), nil
 	}
-	if got, e := journalRemoteRequest("remote-observe", map[string]any{"record": r}, git); e != nil || got != "BOTH_COMMITTED_UNVERIFIED" || calls != 2 {
+	if got, e := journalRemoteRequest("remote-Observe", map[string]any{"record": r}, git); e != nil || got != "BOTH_COMMITTED_UNVERIFIED" || calls != 2 {
 		t.Fatalf("%v %v %d", got, e, calls)
 	}
-	if _, e := journalRemoteRequest("remote-fetch", map[string]any{"ref": journalReleaseRef}, func(_ []string, _ []byte, _ int, args ...string) ([]byte, error) {
-		if !reflect.DeepEqual(args[4:], []string{"fetch", "--no-tags", "origin", journalReleaseRef}) {
+	if _, e := journalRemoteRequest("remote-fetch", map[string]any{"ref": JournalReleaseRef}, func(_ []string, _ []byte, _ int, args ...string) ([]byte, error) {
+		if !reflect.DeepEqual(args[4:], []string{"fetch", "--no-tags", "origin", JournalReleaseRef}) {
 			t.Fatal(args)
 		}
 		return nil, nil
@@ -139,12 +139,12 @@ func TestJournalRemoteExitCodeBoundary(t *testing.T) {
 		{"exit 2", nil, ""},
 		{"exit 128", nil, "git ls-remote failed (128)"},
 		{"exit 0", nil, "invalid remote ref"},
-		{"printf '%s\\t%s\\n' '" + strings.Repeat("1", 40) + "' '" + journalActiveRef + "'", strings.Repeat("1", 40), ""},
+		{"printf '%s\\t%s\\n' '" + strings.Repeat("1", 40) + "' '" + JournalActiveRef + "'", strings.Repeat("1", 40), ""},
 	} {
 		if e := os.WriteFile(p, []byte("#!/bin/sh\n"+c.script+"\n"), 0755); e != nil {
 			t.Fatal(e)
 		}
-		out, e := journalRemoteRead(journalGitCommand, journalActiveRef)
+		out, e := JournalRemoteRead(JournalGitCommand, JournalActiveRef)
 		if out != c.want || (c.err == "" && e != nil) || (c.err != "" && (e == nil || e.Error() != c.err)) {
 			t.Fatalf("script %s got %v %v", c.script, out, e)
 		}

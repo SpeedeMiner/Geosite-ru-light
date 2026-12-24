@@ -1,4 +1,4 @@
-package main
+package journal
 
 import (
 	"encoding/json"
@@ -22,9 +22,9 @@ func TestJournalAdmissionEvidence(t *testing.T) {
 		t.Run(fault, func(t *testing.T) {
 			row, public := admissionFixture()
 			cs := vpnAdmissionList(row["success_receipts"])
-			first, last := journalObject(cs[0]), journalObject(cs[1])
-			asns := journalObject(last["asns"])
-			a := journalObject(asns["2"])
+			first, last := JournalObject(cs[0]), JournalObject(cs[1])
+			asns := JournalObject(last["asns"])
+			a := JournalObject(asns["2"])
 			switch fault {
 			case "early":
 				last["early_rehearsal"] = true
@@ -58,7 +58,7 @@ func TestJournalAdmissionEvidence(t *testing.T) {
 			case "malformed-reason":
 				last["reasons"] = []any{"trusted_external_ru_feed", map[string]any{}}
 			}
-			reason := journalPromotionEligibility(row, public, []any{}, []any{})
+			reason := JournalPromotionEligibility(row, public, []any{}, []any{})
 			plan := journalPlanEvidence(row, "2026-12-17", true, public, []any{}, []any{})
 			if (reason == "") != (fault == "none") || (plan["hold"] == "") != (fault == "none") {
 				t.Fatalf("eligibility=%s plan=%v", reason, plan)
@@ -68,19 +68,19 @@ func TestJournalAdmissionEvidence(t *testing.T) {
 }
 func TestJournalAdmissionPolicyAndRegistration(t *testing.T) {
 	row, public := admissionFixture()
-	c := journalObject(vpnAdmissionList(row["success_receipts"])[0])
+	c := JournalObject(vpnAdmissionList(row["success_receipts"])[0])
 	c["reasons"] = []any{"corporate_san_or_seed", "ru_asn_ip", "direct_traffic_candidate", "trusted_external_ru_feed"}
 	c["research"] = map[string]any{"seeds": []any{"seed.example.net"}, "signals": []any{"CT_SAN"}}
 	c["core_snapshot"] = map[string]any{"repository": "SpeedeMiner/Geoip-ru-server", "assets": map[string]any{"geoip_RU_company_asn_core_bgp_prefixes.txt": map[string]any{"sha256": strings.Repeat("e", 64)}}}
-	for _, raw := range journalObject(c["asns"]) {
-		journalObject(raw)["ru_core"] = true
+	for _, raw := range JournalObject(c["asns"]) {
+		JournalObject(raw)["ru_core"] = true
 	}
-	reasons := journalReasonSet("api.example.net", c, "corporate_audit", map[string]bool{"seed.example.net": true}, map[string]bool{"api.example.net": true})
+	reasons := JournalReasonSet("api.example.net", c, "corporate_audit", map[string]bool{"seed.example.net": true}, map[string]bool{"api.example.net": true})
 	if len(reasons) != 3 || !reasons["ru_asn_ip"] || !reasons["corporate_san_or_seed"] || !reasons["direct_traffic_candidate"] {
 		t.Fatal(reasons)
 	}
-	journalObject(journalObject(c["asns"])["2"])["ru_core"] = false
-	if len(journalReasonSet("api.example.net", c, "corporate_audit", nil, nil)) != 0 {
+	JournalObject(JournalObject(c["asns"])["2"])["ru_core"] = false
+	if len(JournalReasonSet("api.example.net", c, "corporate_audit", nil, nil)) != 0 {
 		t.Fatal("unproven reasons")
 	}
 	row["registration_checked_cycle"] = "2026-12-17"
@@ -118,7 +118,7 @@ func TestJournalAdmissionPolicyAndRegistration(t *testing.T) {
 	row["last_status"] = "UNREGISTERED"
 	row["registration_pending"] = true
 	row["registration_retry"] = map[string]any{}
-	updated := journalLegacyRow(row, public, nil, nil)
+	updated := JournalLegacyRow(row, public, nil, nil)
 	if updated["quarantine_status"] != "evicted" || updated["candidate_registration_pending"] != false || updated["registration_retry"] != nil || updated["registration_pending"] != nil || row["registration_pending"] != true {
 		t.Fatal(updated)
 	}

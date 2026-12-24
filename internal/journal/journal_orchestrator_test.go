@@ -1,4 +1,4 @@
-package main
+package journal
 
 import (
 	"bytes"
@@ -68,7 +68,7 @@ type journalTestFixture struct {
 	bundle string
 	record map[string]any
 	env    map[string]string
-	orch   *journalOrchestrator
+	orch   *Orchestrator
 }
 
 func newJournalTestFixture(t *testing.T) *journalTestFixture {
@@ -90,11 +90,11 @@ func newJournalTestFixture(t *testing.T) *journalTestFixture {
 	f.mustGit("config", "user.email", "fixture@example.net")
 
 	f.writeFile(filepath.Join(work, "seed"), []byte("base"))
-	f.writeFile(filepath.Join(work, journalStatePath), []byte(`{"schema_version":1,"domains":{}}`))
-	for _, name := range []string{journalLocal, journalApproved} {
+	f.writeFile(filepath.Join(work, JournalStatePath), []byte(`{"schema_version":1,"domains":{}}`))
+	for _, name := range []string{JournalLocal, JournalApproved} {
 		f.writeFile(filepath.Join(work, name), []byte("# seed\n"))
 	}
-	f.mustGit("add", "seed", journalStatePath, journalLocal, journalApproved)
+	f.mustGit("add", "seed", JournalStatePath, JournalLocal, JournalApproved)
 	f.mustGit("commit", "-m", "base")
 	base := f.mustGit("rev-parse", "HEAD")
 	f.mustGit("remote", "add", "origin", remote)
@@ -118,7 +118,7 @@ func newJournalTestFixture(t *testing.T) *journalTestFixture {
 		"domains":        map[string]any{"fixture.example": sourceRow},
 	}
 	tip := f.stateCommit(base, source)
-	f.mustGit("push", "origin", tip+":"+journalStateRef)
+	f.mustGit("push", "origin", tip+":"+JournalStateRef)
 
 	inv := deliveryInventory()
 	names := make([]string, 0, len(inv))
@@ -128,19 +128,19 @@ func newJournalTestFixture(t *testing.T) *journalTestFixture {
 	}
 	slices.Sort(names)
 	datBytes, _ := os.ReadFile(filepath.Join(bundle, "geosite_RU.dat"))
-	datSHA := journalSHA256(datBytes)
+	datSHA := JournalSHA256(datBytes)
 	f.writeFile(filepath.Join(bundle, "geosite_RU.dat.sha256sum"), []byte(datSHA+"  geosite_RU.dat\n"))
 
 	var sealBuf bytes.Buffer
 	for _, n := range names {
 		raw, _ := os.ReadFile(filepath.Join(bundle, n))
-		sealBuf.WriteString(journalSHA256(raw) + "  " + n + "\n")
+		sealBuf.WriteString(JournalSHA256(raw) + "  " + n + "\n")
 	}
 	sealBytes := sealBuf.Bytes()
-	f.writeFile(filepath.Join(bundle, journalSealName), sealBytes)
+	f.writeFile(filepath.Join(bundle, JournalSealName), sealBytes)
 
-	sourceDigest, _ := journalLogicalDigest(source)
-	rowDigest, _ := journalLogicalDigest(sourceRow)
+	sourceDigest, _ := JournalLogicalDigest(source)
+	rowDigest, _ := JournalLogicalDigest(sourceRow)
 	receipt := map[string]any{
 		"schema_version":          1,
 		"base_main":               base,
@@ -148,7 +148,7 @@ func newJournalTestFixture(t *testing.T) *journalTestFixture {
 		"dry_run":                 false,
 		"validation":              "full_build_and_semantic_gate_passed",
 		"validated_dat_sha256":    datSHA,
-		"validated_bundle_sha256": journalSHA256(sealBytes),
+		"validated_bundle_sha256": JournalSHA256(sealBytes),
 		"rolling_sha256":          strings.Repeat("a", 64),
 		"cycle_key":               "2026-12-08",
 		"state_sha256":            sourceDigest,
@@ -161,19 +161,19 @@ func newJournalTestFixture(t *testing.T) *journalTestFixture {
 		}},
 		"exclusions": []any{},
 	}
-	receiptPath := filepath.Join(journalReceiptDir, tip+".json")
+	receiptPath := filepath.Join(JournalReceiptDir, tip+".json")
 	rawReceipt, err := journalCanonicalBytes(receipt)
 	if err != nil {
 		t.Fatal(err)
 	}
 	f.writeFile(filepath.Join(work, receiptPath), rawReceipt)
 	f.applyReceiptFiles(receipt)
-	f.mustGit("add", receiptPath, journalLocal, journalApproved)
+	f.mustGit("add", receiptPath, JournalLocal, JournalApproved)
 	f.mustGit("commit", "-m", "target main")
 	mainCommit := f.mustGit("rev-parse", "HEAD")
 
 	target := deepCopyMap(source)
-	targetRow := journalObject(journalObject(target["domains"])["fixture.example"])
+	targetRow := JournalObject(JournalObject(target["domains"])["fixture.example"])
 	targetRow["quarantine_status"] = "promoted"
 	targetRow["applied_commit"] = mainCommit
 	targetRow["applied_at"] = "2026-12-08T09:40:00+00:00"
@@ -186,18 +186,18 @@ func newJournalTestFixture(t *testing.T) *journalTestFixture {
 		"base_state":     tip,
 		"target_main":    mainCommit,
 		"target_state":   stateCommit,
-		"bundle_sha256":  journalSHA256(sealBytes),
+		"bundle_sha256":  JournalSHA256(sealBytes),
 		"dat_sha256":     datSHA,
 		"rolling_sha256": strings.Repeat("a", 64),
 		"floor_sha256":   strings.Repeat("b", 64),
-		"receipt_sha256": journalSHA256(rawReceipt),
+		"receipt_sha256": JournalSHA256(rawReceipt),
 		"cycle":          "2026-12-08",
 		"run_id":         "123",
 		"run_attempt":    "1",
 		"event":          "schedule",
 	})
 	f.env = map[string]string{
-		"GITHUB_REF":         journalMainRef,
+		"GITHUB_REF":         JournalMainRef,
 		"GITHUB_SHA":         base,
 		"GITHUB_EVENT_NAME":  "schedule",
 		"GITHUB_RUN_ID":      "123",
@@ -207,10 +207,10 @@ func newJournalTestFixture(t *testing.T) *journalTestFixture {
 	return f
 }
 
-func (f *journalTestFixture) newOrch(dir string, env map[string]string) *journalOrchestrator {
-	return &journalOrchestrator{
-		git:    journalGitInDir(dir),
-		env:    cloneEnvMap(env),
+func (f *journalTestFixture) newOrch(dir string, env map[string]string) *Orchestrator {
+	return &Orchestrator{
+		git:    JournalGitInDir(dir),
+		env:    CloneEnvMap(env),
 		cwd:    dir,
 		root:   dir,
 		stdout: &bytes.Buffer{},
@@ -229,7 +229,7 @@ func (f *journalTestFixture) writeFile(path string, data []byte) {
 
 func (f *journalTestFixture) mustGitRoot(args ...string) string {
 	f.t.Helper()
-	out, err := journalGitCommand(nil, nil, 64*1024, args...)
+	out, err := JournalGitCommand(nil, nil, 64*1024, args...)
 	if err != nil {
 		f.t.Fatalf("git %v failed: %v (%s)", args, err, string(out))
 	}
@@ -238,7 +238,7 @@ func (f *journalTestFixture) mustGitRoot(args ...string) string {
 
 func (f *journalTestFixture) mustGit(args ...string) string {
 	f.t.Helper()
-	out, err := journalGitInDir(f.work)(nil, nil, 64*1024, args...)
+	out, err := JournalGitInDir(f.work)(nil, nil, 64*1024, args...)
 	if err != nil {
 		f.t.Fatalf("git %v failed: %v (%s)", args, err, string(out))
 	}
@@ -251,7 +251,7 @@ func (f *journalTestFixture) stateCommit(parent string, state map[string]any) st
 	if err != nil {
 		f.t.Fatal(err)
 	}
-	commit, err := journalStateWrite(journalGitInDir(f.work), parent, journalSHA256(raw), raw)
+	commit, err := JournalStateWrite(JournalGitInDir(f.work), parent, JournalSHA256(raw), raw)
 	if err != nil {
 		f.t.Fatal(err)
 	}
@@ -272,7 +272,7 @@ func (f *journalTestFixture) applyReceiptFiles(receipt map[string]any) {
 		}
 		files[p] = string(raw)
 	}
-	res, err := journalReceiptMutation(map[string]any{"receipt": receipt, "files": files})
+	res, err := JournalReceiptMutation(map[string]any{"receipt": receipt, "files": files})
 	if err != nil {
 		f.t.Fatal(err)
 	}
@@ -302,39 +302,39 @@ func assertErrContains(t *testing.T, err error, substr string) {
 
 func (f *journalTestFixture) assertRefsUnchanged() {
 	f.t.Helper()
-	m, ok, err := f.orch.remoteSHA(journalMainRef)
-	if err != nil || !ok || m != journalString(f.record["base_main"]) {
+	m, ok, err := f.orch.RemoteSHA(JournalMainRef)
+	if err != nil || !ok || m != JournalString(f.record["base_main"]) {
 		f.t.Fatalf("main ref changed: got %q ok=%v err=%v", m, ok, err)
 	}
-	s, ok, err := f.orch.remoteSHA(journalStateRef)
-	if err != nil || !ok || s != journalString(f.record["base_state"]) {
+	s, ok, err := f.orch.RemoteSHA(JournalStateRef)
+	if err != nil || !ok || s != JournalString(f.record["base_state"]) {
 		f.t.Fatalf("state ref changed: got %q ok=%v err=%v", s, ok, err)
 	}
 }
 
 func (f *journalTestFixture) prepare() (string, string, error) {
-	f.orch.env = cloneEnvMap(f.env)
-	return f.orch.persistPrepared(f.record, f.bundle, false)
+	f.orch.env = CloneEnvMap(f.env)
+	return f.orch.PersistPrepared(f.record, f.bundle, false)
 }
 
 func (f *journalTestFixture) activate() (string, string, error) {
-	f.orch.env = cloneEnvMap(f.env)
-	return f.orch.persistPrepared(f.record, f.bundle, true)
+	f.orch.env = CloneEnvMap(f.env)
+	return f.orch.PersistPrepared(f.record, f.bundle, true)
 }
 
-func (f *journalTestFixture) applyActive(tx string) (string, string, error) {
-	f.orch.env = cloneEnvMap(f.env)
-	return f.orch.applyActive(tx)
+func (f *journalTestFixture) ApplyActive(tx string) (string, string, error) {
+	f.orch.env = CloneEnvMap(f.env)
+	return f.orch.ApplyActive(tx)
 }
 
 func (f *journalTestFixture) publicationEnv(tx string) map[string]string {
-	env := cloneEnvMap(f.env)
-	env["GITHUB_SHA"] = journalString(f.record["target_main"])
+	env := CloneEnvMap(f.env)
+	env["GITHUB_SHA"] = JournalString(f.record["target_main"])
 	env["GEOSITE_PROMOTION_TRANSACTION"] = tx
 	env["GEOSITE_ROLLING_ONLY"] = "true"
-	env["BUNDLE_SHA"] = journalString(f.record["bundle_sha256"])
-	env["CANDIDATE_SHA"] = journalString(f.record["dat_sha256"])
-	env["ROLLING_SHA"] = journalString(f.record["rolling_sha256"])
+	env["BUNDLE_SHA"] = JournalString(f.record["bundle_sha256"])
+	env["CANDIDATE_SHA"] = JournalString(f.record["dat_sha256"])
+	env["ROLLING_SHA"] = JournalString(f.record["rolling_sha256"])
 	return env
 }
 
@@ -344,7 +344,7 @@ func (f *journalTestFixture) prepareDelivery() (string, string, string, map[stri
 	if err != nil {
 		f.t.Fatal(err)
 	}
-	if _, _, err := f.applyActive(tx); err != nil {
+	if _, _, err := f.ApplyActive(tx); err != nil {
 		f.t.Fatal(err)
 	}
 	inv := deliveryInventory()
@@ -358,28 +358,28 @@ func (f *journalTestFixture) prepareDelivery() (string, string, string, map[stri
 	f.mustGit("add", ".")
 	f.mustGit("commit", "-m", "fixture delivery")
 	rawCommit := f.mustGit("rev-parse", "HEAD")
-	f.mustGit("push", "origin", rawCommit+":"+journalReleaseRef)
-	f.mustGit("push", "origin", journalString(f.record["target_main"])+":"+journalRollingRef)
+	f.mustGit("push", "origin", rawCommit+":"+JournalReleaseRef)
+	f.mustGit("push", "origin", JournalString(f.record["target_main"])+":"+JournalRollingRef)
 	f.mustGit("switch", "main")
 
 	assets := make([]any, 0, len(inv))
 	for name := range inv {
 		raw, _ := os.ReadFile(filepath.Join(f.bundle, name))
-		assets = append(assets, map[string]any{"name": name, "digest": "sha256:" + journalSHA256(raw)})
+		assets = append(assets, map[string]any{"name": name, "digest": "sha256:" + JournalSHA256(raw)})
 	}
 	metadata := deepCopyMap(map[string]any{
 		"id":         1,
 		"tag_name":   "latest-optimized",
 		"draft":      false,
 		"prerelease": false,
-		"body":       "- Source commit: [`" + journalString(f.record["target_main"]) + "`]\n- DAT SHA-256: `" + journalString(f.record["dat_sha256"]) + "`",
+		"body":       "- Source commit: [`" + JournalString(f.record["target_main"]) + "`]\n- DAT SHA-256: `" + JournalString(f.record["dat_sha256"]) + "`",
 		"assets":     assets,
 	})
 	return tx, commit, rawCommit, metadata
 }
 
 func (f *journalTestFixture) completeFixture(tx string, metadata map[string]any, counts map[string]int) (string, error) {
-	env := cloneEnvMap(f.env)
+	env := CloneEnvMap(f.env)
 	env["GITHUB_REPOSITORY"] = "fixture/repo"
 	env["GITHUB_STEP_SUMMARY"] = filepath.Join(f.root, "summary")
 	f.orch.env = env
@@ -387,21 +387,21 @@ func (f *journalTestFixture) completeFixture(tx string, metadata map[string]any,
 	f.orch.verifyDist = func(string, string, string, string, bool, map[string]string) (map[string]int, error) {
 		return counts, nil
 	}
-	return f.orch.completeActive(tx, f.bundle)
+	return f.orch.CompleteActive(tx, f.bundle)
 }
 
 func (f *journalTestFixture) recoveryFixture() (map[string]string, map[string]any, string, string) {
 	f.t.Helper()
-	candidate, err := journalManifestMap(f.bundle, journalString(f.record["bundle_sha256"]))
+	candidate, err := journalManifestMap(f.bundle, JournalString(f.record["bundle_sha256"]))
 	if err != nil {
 		f.t.Fatal(err)
 	}
 	old := map[string]string{}
 	maps.Copy(old, candidate)
 	oldDAT := []byte("old rolling DAT")
-	old["geosite_RU.dat"] = journalSHA256(oldDAT)
+	old["geosite_RU.dat"] = JournalSHA256(oldDAT)
 	oldChecksum := []byte(old["geosite_RU.dat"] + "  geosite_RU.dat\n")
-	old["geosite_RU.dat.sha256sum"] = journalSHA256(oldChecksum)
+	old["geosite_RU.dat.sha256sum"] = JournalSHA256(oldChecksum)
 
 	inv := deliveryInventory()
 	f.mustGit("switch", "--orphan", "fixture-old-release")
@@ -418,9 +418,9 @@ func (f *journalTestFixture) recoveryFixture() (map[string]string, map[string]an
 	f.mustGit("add", ".")
 	f.mustGit("commit", "-m", "old raw delivery")
 	rawCommit := f.mustGit("rev-parse", "HEAD")
-	f.mustGit("push", "origin", rawCommit+":"+journalReleaseRef)
-	tag := journalString(f.record["base_main"])
-	f.mustGit("push", "origin", tag+":"+journalRollingRef)
+	f.mustGit("push", "origin", rawCommit+":"+JournalReleaseRef)
+	tag := JournalString(f.record["base_main"])
+	f.mustGit("push", "origin", tag+":"+JournalRollingRef)
 	f.mustGit("switch", "main")
 
 	assets := make([]any, 0, len(old))
@@ -431,7 +431,7 @@ func (f *journalTestFixture) recoveryFixture() (map[string]string, map[string]an
 		"id": 123, "tag_name": "latest-optimized", "draft": false, "prerelease": false, "assets": assets,
 	})
 
-	receiptPath := filepath.Join(journalReceiptDir, journalString(f.record["base_state"])+".json")
+	receiptPath := filepath.Join(JournalReceiptDir, JournalString(f.record["base_state"])+".json")
 	rawRec, _ := os.ReadFile(filepath.Join(f.work, receiptPath))
 	receipt, _ := stateCodecParse(rawRec)
 	receipt["rolling_sha256"] = old["geosite_RU.dat"]
@@ -441,19 +441,19 @@ func (f *journalTestFixture) recoveryFixture() (map[string]string, map[string]an
 	f.mustGit("commit", "--amend", "--no-edit")
 	mainCommit := f.mustGit("rev-parse", "HEAD")
 
-	targetRaw, _ := f.orch.blob(journalString(f.record["target_state"]), journalStatePath)
+	targetRaw, _ := f.orch.Blob(JournalString(f.record["target_state"]), JournalStatePath)
 	target, _ := journalDecodeState(targetRaw)
-	journalObject(journalObject(target["domains"])["fixture.example"])["applied_commit"] = mainCommit
-	stateCommit := f.stateCommit(journalString(f.record["base_state"]), target)
+	JournalObject(JournalObject(target["domains"])["fixture.example"])["applied_commit"] = mainCommit
+	stateCommit := f.stateCommit(JournalString(f.record["base_state"]), target)
 
 	f.record["schema_version"] = json.Number("2")
 	f.record["rolling_sha256"] = old["geosite_RU.dat"]
 	f.record["target_main"] = mainCommit
 	f.record["target_state"] = stateCommit
-	f.record["receipt_sha256"] = journalSHA256(newRecRaw)
+	f.record["receipt_sha256"] = JournalSHA256(newRecRaw)
 
 	f.orch.ghAPI = func(string) (map[string]any, error) { return deepCopyMap(metadata), nil }
-	baseline, err := f.orch.captureBaseline(old["geosite_RU.dat"], "fixture/repo")
+	baseline, err := f.orch.CaptureBaseline(old["geosite_RU.dat"], "fixture/repo")
 	if err != nil {
 		f.t.Fatal(err)
 	}
@@ -463,11 +463,11 @@ func (f *journalTestFixture) recoveryFixture() (map[string]string, map[string]an
 
 func (f *journalTestFixture) activateRecoveryFixture(metadata map[string]any) (string, string) {
 	f.t.Helper()
-	env := cloneEnvMap(f.env)
+	env := CloneEnvMap(f.env)
 	env["GITHUB_REPOSITORY"] = "fixture/repo"
 	f.orch.env = env
 	f.orch.ghAPI = func(string) (map[string]any, error) { return deepCopyMap(metadata), nil }
-	tx, commit, err := f.orch.persistPrepared(f.record, f.bundle, true)
+	tx, commit, err := f.orch.PersistPrepared(f.record, f.bundle, true)
 	if err != nil {
 		f.t.Fatal(err)
 	}
@@ -491,7 +491,7 @@ func (f *journalTestFixture) recoveryEnv(tx string) map[string]string {
 func (f *journalTestFixture) scheduledEnv(sha string) map[string]string {
 	eventPath := filepath.Join(f.root, "schedule-event.json")
 	f.writeFile(eventPath, []byte(`{"schedule":"0 0 * * *"}`))
-	env := cloneEnvMap(f.env)
+	env := CloneEnvMap(f.env)
 	env["GITHUB_SHA"] = sha
 	env["GITHUB_EVENT_NAME"] = "schedule"
 	env["GITHUB_RUN_ID"] = "456"
@@ -515,7 +515,7 @@ func TestJournalDurableRoundtripAndIdempotentRetry(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.assertRefsUnchanged()
-	if phase, err := f.orch.observe(f.record, nil); err != nil || phase != "PREPARED" {
+	if phase, err := f.orch.Observe(f.record, nil); err != nil || phase != "PREPARED" {
 		t.Fatalf("unexpected phase: %q %v", phase, err)
 	}
 	tx2, commit2, err := f.prepare()
@@ -532,7 +532,7 @@ func TestJournalDurableRoundtripAndIdempotentRetry(t *testing.T) {
 	entries, _ := os.ReadDir(f.bundle)
 	for _, e := range entries {
 		want, _ := os.ReadFile(filepath.Join(f.bundle, e.Name()))
-		got, err := reader.blob(commit, "bundle/"+e.Name())
+		got, err := reader.Blob(commit, "bundle/"+e.Name())
 		if err != nil || !bytes.Equal(got, want) {
 			t.Fatalf("bundle blob %s mismatch: %v", e.Name(), err)
 		}
@@ -545,16 +545,16 @@ func TestJournalPartialAndConflictingRefStates(t *testing.T) {
 	if _, _, err := f.prepare(); err != nil {
 		t.Fatal(err)
 	}
-	f.mustGit("push", "origin", journalString(f.record["target_main"])+":"+journalMainRef)
-	if p, err := f.orch.observe(f.record, nil); err != nil || p != "MAIN_COMMITTED" {
+	f.mustGit("push", "origin", JournalString(f.record["target_main"])+":"+JournalMainRef)
+	if p, err := f.orch.Observe(f.record, nil); err != nil || p != "MAIN_COMMITTED" {
 		t.Fatalf("expected MAIN_COMMITTED, got %q %v", p, err)
 	}
-	f.mustGit("push", "origin", journalString(f.record["target_state"])+":"+journalStateRef)
-	if p, err := f.orch.observe(f.record, nil); err != nil || p != "BOTH_COMMITTED_UNVERIFIED" {
+	f.mustGit("push", "origin", JournalString(f.record["target_state"])+":"+JournalStateRef)
+	if p, err := f.orch.Observe(f.record, nil); err != nil || p != "BOTH_COMMITTED_UNVERIFIED" {
 		t.Fatalf("expected BOTH_COMMITTED_UNVERIFIED, got %q %v", p, err)
 	}
-	vals := map[string]any{journalMainRef: f.record["base_main"], journalStateRef: f.record["target_state"]}
-	if p, err := f.orch.observe(f.record, func(r string) (any, error) { return vals[r], nil }); err != nil || p != "REF_CONFLICT" {
+	vals := map[string]any{JournalMainRef: f.record["base_main"], JournalStateRef: f.record["target_state"]}
+	if p, err := f.orch.Observe(f.record, func(r string) (any, error) { return vals[r], nil }); err != nil || p != "REF_CONFLICT" {
 		t.Fatalf("expected REF_CONFLICT, got %q %v", p, err)
 	}
 }
@@ -572,7 +572,7 @@ func TestJournalModifiedBundleOrDescriptorCannotPrepare(t *testing.T) {
 	_, _, err = f.prepare()
 	assertErrContains(t, err, "receipt hash")
 	f.assertRefsUnchanged()
-	if out := f.mustGit("ls-remote", "origin", journalTransactionPrefix+"*"); out != "" {
+	if out := f.mustGit("ls-remote", "origin", JournalTransactionPrefix+"*"); out != "" {
 		t.Fatalf("unexpected journal ref created: %s", out)
 	}
 }
@@ -580,15 +580,15 @@ func TestJournalModifiedBundleOrDescriptorCannotPrepare(t *testing.T) {
 func TestJournalUntrustedEventAndStaleRefsCannotPrepare(t *testing.T) {
 	t.Parallel()
 	f := newJournalTestFixture(t)
-	badEnv := cloneEnvMap(f.env)
+	badEnv := CloneEnvMap(f.env)
 	badEnv["GITHUB_EVENT_NAME"] = "pull_request"
 	f.orch.env = badEnv
-	_, _, err := f.orch.persistPrepared(f.record, f.bundle, false)
+	_, _, err := f.orch.PersistPrepared(f.record, f.bundle, false)
 	assertErrContains(t, err, "trusted current main")
-	f.mustGit("push", "origin", journalString(f.record["target_main"])+":"+journalMainRef)
+	f.mustGit("push", "origin", JournalString(f.record["target_main"])+":"+JournalMainRef)
 	_, _, err = f.prepare()
 	assertErrContains(t, err, "source refs moved")
-	if out := f.mustGit("ls-remote", "origin", journalTransactionPrefix+"*"); out != "" {
+	if out := f.mustGit("ls-remote", "origin", JournalTransactionPrefix+"*"); out != "" {
 		t.Fatalf("unexpected journal ref created: %s", out)
 	}
 }
@@ -632,24 +632,24 @@ func TestJournalActiveGuardAndAtomicApply(t *testing.T) {
 		t.Fatalf("idempotent activate mismatch: %q %q %v", tx2, c2, err)
 	}
 	assertErrContains(t, f.orch.requireIdle(), "unfinished promotion")
-	badEnv := cloneEnvMap(f.env)
+	badEnv := CloneEnvMap(f.env)
 	badEnv["GITHUB_RUN_ATTEMPT"] = "2"
 	f.orch.env = badEnv
-	_, _, err = f.orch.applyActive(tx)
+	_, _, err = f.orch.ApplyActive(tx)
 	assertErrContains(t, err, "exact trusted initiating run")
 	f.assertRefsUnchanged()
-	m, s, err := f.applyActive(tx)
-	if err != nil || m != journalString(f.record["target_main"]) || s != journalString(f.record["target_state"]) {
-		t.Fatalf("applyActive mismatch: %q %q %v", m, s, err)
+	m, s, err := f.ApplyActive(tx)
+	if err != nil || m != JournalString(f.record["target_main"]) || s != JournalString(f.record["target_state"]) {
+		t.Fatalf("ApplyActive mismatch: %q %q %v", m, s, err)
 	}
-	if p, err := f.orch.observe(f.record, nil); err != nil || p != "BOTH_COMMITTED_UNVERIFIED" {
+	if p, err := f.orch.Observe(f.record, nil); err != nil || p != "BOTH_COMMITTED_UNVERIFIED" {
 		t.Fatalf("expected BOTH_COMMITTED_UNVERIFIED, got %q %v", p, err)
 	}
-	if a, ok, err := f.orch.remoteSHA(journalActiveRef); err != nil || !ok || a != commit {
+	if a, ok, err := f.orch.RemoteSHA(JournalActiveRef); err != nil || !ok || a != commit {
 		t.Fatalf("expected active=%q, got %q %v %v", commit, a, ok, err)
 	}
 	assertErrContains(t, f.orch.requireIdle(), "unfinished promotion")
-	_, _, err = f.applyActive(tx)
+	_, _, err = f.ApplyActive(tx)
 	assertErrContains(t, err, "no longer match")
 }
 
@@ -661,20 +661,20 @@ func TestJournalAtomicRefUpdateRejectedByOneRefHook(t *testing.T) {
 		t.Fatal(err)
 	}
 	hook := filepath.Join(f.remote, "hooks", "update")
-	f.writeFile(hook, []byte("#!/bin/sh\n[ \"$1\" != '"+journalStateRef+"' ]\n"))
+	f.writeFile(hook, []byte("#!/bin/sh\n[ \"$1\" != '"+JournalStateRef+"' ]\n"))
 	_ = os.Chmod(hook, 0o700)
-	_, _, err = f.applyActive(tx)
+	_, _, err = f.ApplyActive(tx)
 	if !isJournalTransportErr(err) {
 		t.Fatalf("expected transport error, got %v", err)
 	}
 	assertErrContains(t, err, "git push failed")
 	f.assertRefsUnchanged()
-	if a, _, _ := f.orch.remoteSHA(journalActiveRef); a != commit {
+	if a, _, _ := f.orch.RemoteSHA(JournalActiveRef); a != commit {
 		t.Fatalf("active ref changed")
 	}
 	_ = os.Remove(hook)
-	m, s, err := f.applyActive(tx)
-	if err != nil || m != journalString(f.record["target_main"]) || s != journalString(f.record["target_state"]) {
+	m, s, err := f.ApplyActive(tx)
+	if err != nil || m != JournalString(f.record["target_main"]) || s != JournalString(f.record["target_state"]) {
 		t.Fatalf("apply after removing hook failed: %v", err)
 	}
 }
@@ -683,7 +683,7 @@ func TestJournalAtomicActivationFailureDoesNotCreatePartialJournal(t *testing.T)
 	t.Parallel()
 	f := newJournalTestFixture(t)
 	hook := filepath.Join(f.remote, "hooks", "update")
-	f.writeFile(hook, []byte("#!/bin/sh\n[ \"$1\" != '"+journalActiveRef+"' ]\n"))
+	f.writeFile(hook, []byte("#!/bin/sh\n[ \"$1\" != '"+JournalActiveRef+"' ]\n"))
 	_ = os.Chmod(hook, 0o700)
 	_, _, err := f.activate()
 	if !isJournalTransportErr(err) {
@@ -695,7 +695,7 @@ func TestJournalAtomicActivationFailureDoesNotCreatePartialJournal(t *testing.T)
 		t.Fatal(err)
 	}
 	id, _ := journalRecordID(f.record)
-	if _, ok, _ := f.orch.remoteSHA(journalTransactionPrefix + id); ok {
+	if _, ok, _ := f.orch.RemoteSHA(JournalTransactionPrefix + id); ok {
 		t.Fatalf("partial journal ref created")
 	}
 }
@@ -709,19 +709,19 @@ func TestJournalSecondActivationBlockedAndBadPointerFailsClosed(t *testing.T) {
 	}
 	other := deepCopyMap(f.record)
 	other["run_attempt"] = "2"
-	env2 := cloneEnvMap(f.env)
+	env2 := CloneEnvMap(f.env)
 	env2["GITHUB_RUN_ATTEMPT"] = "2"
 	f.orch.env = env2
-	_, _, err = f.orch.persistPrepared(other, f.bundle, true)
+	_, _, err = f.orch.PersistPrepared(other, f.bundle, true)
 	assertErrContains(t, err, "unfinished promotion")
 	otherID, _ := journalRecordID(other)
-	if _, ok, _ := f.orch.remoteSHA(journalTransactionPrefix + otherID); ok {
+	if _, ok, _ := f.orch.RemoteSHA(JournalTransactionPrefix + otherID); ok {
 		t.Fatalf("second journal ref created")
 	}
-	if a, _, _ := f.orch.remoteSHA(journalActiveRef); a != commit {
+	if a, _, _ := f.orch.RemoteSHA(JournalActiveRef); a != commit {
 		t.Fatalf("active ref changed")
 	}
-	f.mustGit("push", "--force", "origin", journalString(f.record["base_main"])+":"+journalActiveRef)
+	f.mustGit("push", "--force", "origin", JournalString(f.record["base_main"])+":"+JournalActiveRef)
 	assertErrContains(t, f.orch.requireIdle(), "unfinished promotion")
 	if _, _, _, err := f.orch.readActive(); err == nil {
 		t.Fatalf("expected error on corrupt active pointer")
@@ -738,7 +738,7 @@ func TestJournalActivationLostConfirmationPreservesLock(t *testing.T) {
 	_, _, err := f.activate()
 	assertErrContains(t, err, "lost confirmation")
 	f.assertRefsUnchanged()
-	if _, ok, _ := f.orch.remoteSHA(journalActiveRef); !ok {
+	if _, ok, _ := f.orch.RemoteSHA(JournalActiveRef); !ok {
 		t.Fatalf("expected active ref preserved")
 	}
 	f.orch.fetchRecordFn = nil
@@ -760,33 +760,33 @@ func TestJournalOnlyExactActiveRollingBundleIsAuthorized(t *testing.T) {
 		t.Fatal(err)
 	}
 	env := f.publicationEnv(tx)
-	_, _, _, _, err = f.orch.authorizePublication(f.bundle, env)
+	_, _, _, _, err = f.orch.AuthorizePublication(f.bundle, env)
 	assertErrContains(t, err, "both exact target refs")
-	if _, _, err := f.applyActive(tx); err != nil {
+	if _, _, err := f.ApplyActive(tx); err != nil {
 		t.Fatal(err)
 	}
-	aTx, aCommit, aRec, ok, err := f.orch.authorizePublication(f.bundle, env)
+	aTx, aCommit, aRec, ok, err := f.orch.AuthorizePublication(f.bundle, env)
 	if err != nil || !ok || aTx != tx || aCommit != commit || !journalCanonicalEqual(aRec, f.record) {
-		t.Fatalf("authorizePublication failed: %v", err)
+		t.Fatalf("AuthorizePublication failed: %v", err)
 	}
 	for _, pair := range [][2]string{
 		{"GITHUB_RUN_ATTEMPT", "2"},
 		{"GEOSITE_ROLLING_ONLY", "false"},
-		{"GITHUB_SHA", journalString(f.record["base_main"])},
+		{"GITHUB_SHA", JournalString(f.record["base_main"])},
 		{"BUNDLE_SHA", strings.Repeat("c", 64)},
 	} {
-		bad := cloneEnvMap(env)
+		bad := CloneEnvMap(env)
 		bad[pair[0]] = pair[1]
-		_, _, _, _, err := f.orch.authorizePublication(f.bundle, bad)
+		_, _, _, _, err := f.orch.AuthorizePublication(f.bundle, bad)
 		assertErrContains(t, err, "publication identity")
 	}
-	_, _, _, _, err = f.orch.authorizePublication(f.bundle, map[string]string{})
+	_, _, _, _, err = f.orch.AuthorizePublication(f.bundle, map[string]string{})
 	assertErrContains(t, err, "unfinished promotion")
 	datPath := filepath.Join(f.bundle, "geosite_RU.dat")
 	orig, _ := os.ReadFile(datPath)
 	f.writeFile(datPath, append(orig, []byte("bad")...))
 	_, _, err2 := func() (string, string, error) {
-		a, b, _, _, e := f.orch.authorizePublication(f.bundle, env)
+		a, b, _, _, e := f.orch.AuthorizePublication(f.bundle, env)
 		return a, b, e
 	}()
 	assertErrContains(t, err2, "bundle file hash")
@@ -798,24 +798,24 @@ func TestJournalDeliveryCompletionRequiresAllChannelsAndIsAtomic(t *testing.T) {
 	tx, commit, raw, metadata := f.prepareDelivery()
 	_, err := f.completeFixture(tx, metadata, map[string]int{"release": 43, "cdn": 37})
 	assertErrContains(t, err, "incomplete delivery")
-	if a, _, _ := f.orch.remoteSHA(journalActiveRef); a != commit {
+	if a, _, _ := f.orch.RemoteSHA(JournalActiveRef); a != commit {
 		t.Fatalf("active ref lost")
 	}
-	if _, ok, _ := f.orch.remoteSHA(journalCompletedPrefix + tx); ok {
+	if _, ok, _ := f.orch.RemoteSHA(JournalCompletedPrefix + tx); ok {
 		t.Fatalf("completed ref created prematurely")
 	}
 	hook := filepath.Join(f.remote, "hooks", "update")
-	f.writeFile(hook, []byte("#!/bin/sh\n[ \"$1\" != '"+journalActiveRef+"' ]\n"))
+	f.writeFile(hook, []byte("#!/bin/sh\n[ \"$1\" != '"+JournalActiveRef+"' ]\n"))
 	_ = os.Chmod(hook, 0o700)
 	_, err = f.completeFixture(tx, metadata, map[string]int{"release": 43, "cdn": 38})
 	if !isJournalTransportErr(err) {
 		t.Fatalf("expected transport err, got %v", err)
 	}
 	assertErrContains(t, err, "git push failed")
-	if a, _, _ := f.orch.remoteSHA(journalActiveRef); a != commit {
+	if a, _, _ := f.orch.RemoteSHA(JournalActiveRef); a != commit {
 		t.Fatalf("active ref lost on hook failure")
 	}
-	if _, ok, _ := f.orch.remoteSHA(journalCompletedPrefix + tx); ok {
+	if _, ok, _ := f.orch.RemoteSHA(JournalCompletedPrefix + tx); ok {
 		t.Fatalf("completed ref created on hook failure")
 	}
 	_ = os.Remove(hook)
@@ -826,21 +826,21 @@ func TestJournalDeliveryCompletionRequiresAllChannelsAndIsAtomic(t *testing.T) {
 	if err := f.orch.requireIdle(); err != nil {
 		t.Fatal(err)
 	}
-	if c, _, _ := f.orch.remoteSHA(journalCompletedPrefix + tx); c != done {
+	if c, _, _ := f.orch.RemoteSHA(JournalCompletedPrefix + tx); c != done {
 		t.Fatalf("completed ref mismatch")
 	}
-	proofRaw, err := f.orch.blob(done, "delivery.json")
+	proofRaw, err := f.orch.Blob(done, "delivery.json")
 	if err != nil {
 		t.Fatal(err)
 	}
 	proof, _ := stateCodecParse(proofRaw)
-	dl := journalObject(proof["downloads"])
+	dl := JournalObject(proof["downloads"])
 	if !journalCanonicalEqual(dl, map[string]any{"release": 43, "cdn": 38}) ||
-		journalString(proof["journal_commit"]) != commit ||
-		journalString(proof["release_commit"]) != raw {
+		JournalString(proof["journal_commit"]) != commit ||
+		JournalString(proof["release_commit"]) != raw {
 		t.Fatalf("unexpected delivery proof: %v", proof)
 	}
-	if p, _, _ := f.orch.remoteSHA(journalTransactionPrefix + tx); p != commit {
+	if p, _, _ := f.orch.RemoteSHA(JournalTransactionPrefix + tx); p != commit {
 		t.Fatalf("journal ref changed")
 	}
 }
@@ -849,13 +849,13 @@ func TestJournalDeliveryMetadataMismatchPreservesLock(t *testing.T) {
 	t.Parallel()
 	f := newJournalTestFixture(t)
 	tx, commit, _, metadata := f.prepareDelivery()
-	journalObject(metadata["assets"].([]any)[0])["digest"] = "sha256:" + strings.Repeat("0", 64)
+	JournalObject(metadata["assets"].([]any)[0])["digest"] = "sha256:" + strings.Repeat("0", 64)
 	_, err := f.completeFixture(tx, metadata, map[string]int{"release": 43, "cdn": 38})
 	assertErrContains(t, err, "rolling asset digest mismatch")
-	if a, _, _ := f.orch.remoteSHA(journalActiveRef); a != commit {
+	if a, _, _ := f.orch.RemoteSHA(JournalActiveRef); a != commit {
 		t.Fatalf("active ref lost")
 	}
-	if _, ok, _ := f.orch.remoteSHA(journalCompletedPrefix + tx); ok {
+	if _, ok, _ := f.orch.RemoteSHA(JournalCompletedPrefix + tx); ok {
 		t.Fatalf("completed ref created")
 	}
 }
@@ -895,7 +895,7 @@ func TestJournalMissingDatAndMixedAssetsAreClassifiedNotPublished(t *testing.T) 
 	f := newJournalTestFixture(t)
 	_, metadata, _, _ := f.recoveryFixture()
 	tx, commit := f.activateRecoveryFixture(metadata)
-	if _, _, err := f.applyActive(tx); err != nil {
+	if _, _, err := f.ApplyActive(tx); err != nil {
 		t.Fatal(err)
 	}
 	f.mustGit("switch", "fixture-old-release")
@@ -904,13 +904,13 @@ func TestJournalMissingDatAndMixedAssetsAreClassifiedNotPublished(t *testing.T) 
 	f.mustGit("add", "geosite_RU.dat")
 	f.mustGit("commit", "-m", "candidate runtime")
 	raw := f.mustGit("rev-parse", "HEAD")
-	f.mustGit("push", "origin", raw+":"+journalReleaseRef)
+	f.mustGit("push", "origin", raw+":"+JournalReleaseRef)
 	f.mustGit("switch", "main")
 
 	partial := deepCopyMap(metadata)
 	filtered := []any{}
 	for _, a := range partial["assets"].([]any) {
-		if journalString(journalObject(a)["name"]) != "geosite_RU.dat" {
+		if JournalString(JournalObject(a)["name"]) != "geosite_RU.dat" {
 			filtered = append(filtered, a)
 		}
 	}
@@ -925,16 +925,16 @@ func TestJournalMissingDatAndMixedAssetsAreClassifiedNotPublished(t *testing.T) 
 	if res["dat_missing"] != true ||
 		!journalCanonicalEqual(res["missing"], []string{"geosite_RU.dat"}) ||
 		!journalCanonicalEqual(res["replace"], []string{"geosite_RU.dat.sha256sum"}) ||
-		journalString(res["release_commit"]) != raw {
+		JournalString(res["release_commit"]) != raw {
 		t.Fatalf("unexpected preflight result: %v", res)
 	}
 	if err := f.orch.verifyBundle(dest, f.record); err != nil {
 		t.Fatal(err)
 	}
-	if a, _, _ := f.orch.remoteSHA(journalActiveRef); a != commit {
+	if a, _, _ := f.orch.RemoteSHA(JournalActiveRef); a != commit {
 		t.Fatalf("active ref changed")
 	}
-	if _, ok, _ := f.orch.remoteSHA(journalCompletedPrefix + tx); ok {
+	if _, ok, _ := f.orch.RemoteSHA(JournalCompletedPrefix + tx); ok {
 		t.Fatalf("completed ref created")
 	}
 }
@@ -948,11 +948,11 @@ func TestJournalThirdVersionWrongTagAndWrongReleaseIDFailClosed(t *testing.T) {
 		assets := bad["assets"].([]any)
 		switch key {
 		case "unknown_digest":
-			journalObject(assets[0])["digest"] = "sha256:" + strings.Repeat("f", 64)
+			JournalObject(assets[0])["digest"] = "sha256:" + strings.Repeat("f", 64)
 		case "duplicate":
 			bad["assets"] = append(assets, assets[0])
 		case "null_digest":
-			journalObject(assets[0])["digest"] = nil
+			JournalObject(assets[0])["digest"] = nil
 		case "unexpected_name":
 			bad["assets"] = append(assets, map[string]any{"name": "unexpected.zip", "digest": "sha256:" + strings.Repeat("a", 64)})
 		case "release_id":
@@ -964,7 +964,7 @@ func TestJournalThirdVersionWrongTagAndWrongReleaseIDFailClosed(t *testing.T) {
 	}
 	_, err := f.orch.classifyRelease(f.record, candidate, metadata, strings.Repeat("f", 40), raw)
 	assertErrContains(t, err, "rolling tag conflict")
-	_, err = f.orch.classifyRelease(f.record, candidate, metadata, tag, journalString(f.record["target_main"]))
+	_, err = f.orch.classifyRelease(f.record, candidate, metadata, tag, JournalString(f.record["target_main"]))
 	assertErrContains(t, err, "does not descend directly")
 	f.assertRefsUnchanged()
 }
@@ -975,14 +975,14 @@ func TestJournalBaselineRecheckedBeforeActiveJournalPush(t *testing.T) {
 	_, metadata, _, _ := f.recoveryFixture()
 	bad := deepCopyMap(metadata)
 	bad["id"] = json.Number("124")
-	env := cloneEnvMap(f.env)
+	env := CloneEnvMap(f.env)
 	env["GITHUB_REPOSITORY"] = "fixture/repo"
 	f.orch.env = env
 	f.orch.ghAPI = func(string) (map[string]any, error) { return deepCopyMap(bad), nil }
-	_, _, err := f.orch.persistPrepared(f.record, f.bundle, true)
+	_, _, err := f.orch.PersistPrepared(f.record, f.bundle, true)
 	assertErrContains(t, err, "release changed before journal push")
 	f.assertRefsUnchanged()
-	if _, ok, _ := f.orch.remoteSHA(journalActiveRef); ok {
+	if _, ok, _ := f.orch.RemoteSHA(JournalActiveRef); ok {
 		t.Fatalf("active ref created")
 	}
 }
@@ -994,12 +994,12 @@ func TestJournalHistoricalJournalCannotAuthorizeRecovery(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := f.applyActive(tx); err != nil {
+	if _, _, err := f.ApplyActive(tx); err != nil {
 		t.Fatal(err)
 	}
 	_, err = f.orch.recoveryPreflight(tx, filepath.Join(f.root, "restored"))
 	assertErrContains(t, err, "baseline mismatch")
-	if a, _, _ := f.orch.remoteSHA(journalActiveRef); a != commit {
+	if a, _, _ := f.orch.RemoteSHA(JournalActiveRef); a != commit {
 		t.Fatalf("active ref changed")
 	}
 }
@@ -1013,7 +1013,7 @@ func TestJournalOriginReadyRequiresExactTagAssetsRuntimeAndNotes(t *testing.T) {
 		"tag_commit":     f.record["target_main"],
 		"release_commit": strings.Repeat("f", 40),
 	}
-	metadata["body"] = "- Source commit: [`" + journalString(f.record["target_main"]) + "`]\n- DAT SHA-256: `" + journalString(f.record["dat_sha256"]) + "`"
+	metadata["body"] = "- Source commit: [`" + JournalString(f.record["target_main"]) + "`]\n- DAT SHA-256: `" + JournalString(f.record["dat_sha256"]) + "`"
 	if ok, err := f.orch.originReady(f.record, candidate, metadata, snapshot); err != nil || !ok {
 		t.Fatalf("expected originReady=true, got %v %v", ok, err)
 	}
@@ -1097,21 +1097,21 @@ func TestJournalRecoveryCrossRunRequiresExactDispatchAndCommittedRefs(t *testing
 	_, metadata, _, raw := f.recoveryFixture()
 	tx, commit := f.activateRecoveryFixture(metadata)
 	env := f.recoveryEnv(tx)
-	_, _, _, _, err := f.orch.authorizePublication(f.bundle, env)
+	_, _, _, _, err := f.orch.AuthorizePublication(f.bundle, env)
 	assertErrContains(t, err, "both exact target refs")
-	if _, _, err := f.applyActive(tx); err != nil {
+	if _, _, err := f.ApplyActive(tx); err != nil {
 		t.Fatal(err)
 	}
 	for _, pair := range [][2]string{
 		{"GITHUB_EVENT_NAME", "pull_request"},
 		{"GITHUB_REF", "refs/heads/topic"},
-		{"GITHUB_SHA", journalString(f.record["base_main"])},
+		{"GITHUB_SHA", JournalString(f.record["base_main"])},
 		{"GEOSITE_RECOVERY_MODE", "false"},
 		{"GITHUB_RUN_ID", "bad"},
 	} {
-		bad := cloneEnvMap(env)
+		bad := CloneEnvMap(env)
 		bad[pair[0]] = pair[1]
-		if _, _, _, _, err := f.orch.authorizePublication(f.bundle, bad); err == nil {
+		if _, _, _, _, err := f.orch.AuthorizePublication(f.bundle, bad); err == nil {
 			t.Fatalf("expected error for %s=%s", pair[0], pair[1])
 		}
 	}
@@ -1122,11 +1122,11 @@ func TestJournalRecoveryCrossRunRequiresExactDispatchAndCommittedRefs(t *testing
 		{"full_weekly_run", "true"},
 		{"promotion_publish_only", "true"},
 	} {
-		ev, _ := journalParseJSON(origEvent)
-		journalObject(ev["inputs"])[pair[0]] = pair[1]
+		ev, _ := JournalParseJSON(origEvent)
+		JournalObject(ev["inputs"])[pair[0]] = pair[1]
 		b, _ := json.Marshal(ev)
 		f.writeFile(eventPath, b)
-		_, _, _, _, err := f.orch.authorizePublication(f.bundle, env)
+		_, _, _, _, err := f.orch.AuthorizePublication(f.bundle, env)
 		assertErrContains(t, err, "exclusive recovery")
 	}
 	f.writeFile(eventPath, origEvent)
@@ -1134,7 +1134,7 @@ func TestJournalRecoveryCrossRunRequiresExactDispatchAndCommittedRefs(t *testing
 	partial := deepCopyMap(metadata)
 	filtered := []any{}
 	for _, a := range partial["assets"].([]any) {
-		if journalString(journalObject(a)["name"]) != "geosite_RU.dat" {
+		if JournalString(JournalObject(a)["name"]) != "geosite_RU.dat" {
 			filtered = append(filtered, a)
 		}
 	}
@@ -1143,15 +1143,15 @@ func TestJournalRecoveryCrossRunRequiresExactDispatchAndCommittedRefs(t *testing
 	b, _ := json.Marshal(partial)
 	f.writeFile(supplied, b)
 	f.orch.ghAPI = func(string) (map[string]any, error) { return deepCopyMap(partial), nil }
-	res, err := f.orch.recoveryCheck(f.bundle, supplied, env)
-	if err != nil || res["dat_missing"] != true || journalString(res["release_commit"]) != raw {
-		t.Fatalf("unexpected recoveryCheck: %v %v", res, err)
+	res, err := f.orch.RecoveryCheck(f.bundle, supplied, env)
+	if err != nil || res["dat_missing"] != true || JournalString(res["release_commit"]) != raw {
+		t.Fatalf("unexpected RecoveryCheck: %v %v", res, err)
 	}
 	b2, _ := json.Marshal(metadata)
 	f.writeFile(supplied, b2)
-	_, err = f.orch.recoveryCheck(f.bundle, supplied, env)
+	_, err = f.orch.RecoveryCheck(f.bundle, supplied, env)
 	assertErrContains(t, err, "publisher release snapshot changed")
-	if a, _, _ := f.orch.remoteSHA(journalActiveRef); a != commit {
+	if a, _, _ := f.orch.RemoteSHA(JournalActiveRef); a != commit {
 		t.Fatalf("active ref changed")
 	}
 }
@@ -1161,11 +1161,11 @@ func TestJournalNormalV2CompletionRepairsChangedCDNAndKeepsLockOnFailure(t *test
 	f := newJournalTestFixture(t)
 	_, metadata, _, raw := f.recoveryFixture()
 	tx, commit := f.activateRecoveryFixture(metadata)
-	if _, _, err := f.applyActive(tx); err != nil {
+	if _, _, err := f.ApplyActive(tx); err != nil {
 		t.Fatal(err)
 	}
 	snap := map[string]any{"release_id": metadata["id"], "release_commit": raw, "tag_commit": f.record["target_main"]}
-	env := cloneEnvMap(f.env)
+	env := CloneEnvMap(f.env)
 	env["GITHUB_REPOSITORY"] = "fixture/repo"
 	env["GITHUB_STEP_SUMMARY"] = filepath.Join(f.root, "summary")
 	env["GEOSITE_RECOVERY_MODE"] = "false"
@@ -1177,16 +1177,16 @@ func TestJournalNormalV2CompletionRepairsChangedCDNAndKeepsLockOnFailure(t *test
 		gotRepair, gotBaseline = repair, baseline
 		return map[string]int{"release": 43, "cdn": 37}, nil
 	}
-	_, err := f.orch.completeActive(tx, f.bundle)
+	_, err := f.orch.CompleteActive(tx, f.bundle)
 	assertErrContains(t, err, "incomplete delivery")
-	wantBaseline, _ := journalInventory(journalObject(f.record["release_baseline"])["assets"])
+	wantBaseline, _ := journalInventory(JournalObject(f.record["release_baseline"])["assets"])
 	if !gotRepair || !maps.Equal(gotBaseline, wantBaseline) {
 		t.Fatalf("expected proactive repair with baseline, got repair=%v baseline=%v", gotRepair, gotBaseline)
 	}
-	if a, _, _ := f.orch.remoteSHA(journalActiveRef); a != commit {
+	if a, _, _ := f.orch.RemoteSHA(JournalActiveRef); a != commit {
 		t.Fatalf("active ref lost")
 	}
-	if _, ok, _ := f.orch.remoteSHA(journalCompletedPrefix + tx); ok {
+	if _, ok, _ := f.orch.RemoteSHA(JournalCompletedPrefix + tx); ok {
 		t.Fatalf("completed ref created")
 	}
 }
@@ -1196,22 +1196,22 @@ func TestJournalRecoveryCompletionRecordsNewRunAndRetainsLockOnFailedDelivery(t 
 	f := newJournalTestFixture(t)
 	_, metadata, _, raw := f.recoveryFixture()
 	tx, commit := f.activateRecoveryFixture(metadata)
-	if _, _, err := f.applyActive(tx); err != nil {
+	if _, _, err := f.ApplyActive(tx); err != nil {
 		t.Fatal(err)
 	}
-	f.mustGit("push", "--force", "origin", journalString(f.record["target_main"])+":"+journalRollingRef)
+	f.mustGit("push", "--force", "origin", JournalString(f.record["target_main"])+":"+JournalRollingRef)
 	snap := map[string]any{"release_id": metadata["id"], "release_commit": raw, "tag_commit": f.record["target_main"]}
 	f.orch.env = f.recoveryEnv(tx)
 	f.orch.deliverySnapshotFn = func(map[string]any, string, string) (map[string]any, error) { return snap, nil }
 	f.orch.verifyDist = func(string, string, string, string, bool, map[string]string) (map[string]int, error) {
 		return map[string]int{"release": 43, "cdn": 37}, nil
 	}
-	_, err := f.orch.completeActive(tx, f.bundle)
+	_, err := f.orch.CompleteActive(tx, f.bundle)
 	assertErrContains(t, err, "incomplete delivery")
-	if a, _, _ := f.orch.remoteSHA(journalActiveRef); a != commit {
+	if a, _, _ := f.orch.RemoteSHA(JournalActiveRef); a != commit {
 		t.Fatalf("active ref lost")
 	}
-	if _, ok, _ := f.orch.remoteSHA(journalCompletedPrefix + tx); ok {
+	if _, ok, _ := f.orch.RemoteSHA(JournalCompletedPrefix + tx); ok {
 		t.Fatalf("completed ref created")
 	}
 	var gotRepair bool
@@ -1220,18 +1220,18 @@ func TestJournalRecoveryCompletionRecordsNewRunAndRetainsLockOnFailedDelivery(t 
 		gotRepair, gotBaseline = repair, baseline
 		return map[string]int{"release": 43, "cdn": 38}, nil
 	}
-	done, err := f.orch.completeActive(tx, f.bundle)
+	done, err := f.orch.CompleteActive(tx, f.bundle)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !gotRepair || gotBaseline != nil {
 		t.Fatalf("expected recovery repair with nil baseline, got repair=%v baseline=%v", gotRepair, gotBaseline)
 	}
-	proofRaw, _ := f.orch.blob(done, "delivery.json")
+	proofRaw, _ := f.orch.Blob(done, "delivery.json")
 	proof, _ := stateCodecParse(proofRaw)
-	if journalString(proof["run_id"]) != journalString(f.record["run_id"]) ||
-		journalString(proof["recovery_run_id"]) != "456" ||
-		journalString(proof["recovery_run_attempt"]) != "2" {
+	if JournalString(proof["run_id"]) != JournalString(f.record["run_id"]) ||
+		JournalString(proof["recovery_run_id"]) != "456" ||
+		JournalString(proof["recovery_run_attempt"]) != "2" {
 		t.Fatalf("unexpected recovery proof: %v", proof)
 	}
 	if err := f.orch.requireIdle(); err != nil {
@@ -1249,9 +1249,9 @@ func TestJournalPreparedRecoveryRequiresBaseDispatchAndUnchangedRelease(t *testi
 	_, _, err := f.orch.resumePrepared(tx, commit, f.record)
 	assertErrContains(t, err, "exact main dispatch")
 
-	env["GITHUB_SHA"] = journalString(f.record["base_main"])
+	env["GITHUB_SHA"] = JournalString(f.record["base_main"])
 	f.orch.env = env
-	changed := deepCopyMap(journalObject(f.record["release_baseline"]))
+	changed := deepCopyMap(JournalObject(f.record["release_baseline"]))
 	changed["release_id"] = json.Number("999")
 	f.orch.captureBaselineFn = func(string, string) (map[string]any, error) { return changed, nil }
 	_, _, err = f.orch.resumePrepared(tx, commit, f.record)
@@ -1261,16 +1261,16 @@ func TestJournalPreparedRecoveryRequiresBaseDispatchAndUnchangedRelease(t *testi
 	f.orch.captureBaselineFn = nil
 	f.orch.ghAPI = func(string) (map[string]any, error) { return deepCopyMap(metadata), nil }
 	m, s, err := f.orch.resumePrepared(tx, commit, f.record)
-	if err != nil || m != journalString(f.record["target_main"]) || s != journalString(f.record["target_state"]) {
+	if err != nil || m != JournalString(f.record["target_main"]) || s != JournalString(f.record["target_state"]) {
 		t.Fatalf("resumePrepared failed: %q %q %v", m, s, err)
 	}
-	if p, _ := f.orch.observe(f.record, nil); p != "BOTH_COMMITTED_UNVERIFIED" {
+	if p, _ := f.orch.Observe(f.record, nil); p != "BOTH_COMMITTED_UNVERIFIED" {
 		t.Fatalf("unexpected phase: %s", p)
 	}
-	if a, _, _ := f.orch.remoteSHA(journalActiveRef); a != commit {
+	if a, _, _ := f.orch.RemoteSHA(JournalActiveRef); a != commit {
 		t.Fatalf("active ref changed")
 	}
-	if _, ok, _ := f.orch.remoteSHA(journalCompletedPrefix + tx); ok {
+	if _, ok, _ := f.orch.RemoteSHA(JournalCompletedPrefix + tx); ok {
 		t.Fatalf("completed ref created")
 	}
 }
@@ -1280,24 +1280,24 @@ func TestJournalCompletedAcknowledgmentIsReadOnlyAndChecksDeliveryAgain(t *testi
 	f := newJournalTestFixture(t)
 	_, metadata, _, raw := f.recoveryFixture()
 	tx, _ := f.activateRecoveryFixture(metadata)
-	if _, _, err := f.applyActive(tx); err != nil {
+	if _, _, err := f.ApplyActive(tx); err != nil {
 		t.Fatal(err)
 	}
-	f.mustGit("push", "--force", "origin", journalString(f.record["target_main"])+":"+journalRollingRef)
+	f.mustGit("push", "--force", "origin", JournalString(f.record["target_main"])+":"+JournalRollingRef)
 	snap := map[string]any{"release_id": metadata["id"], "release_commit": raw, "tag_commit": f.record["target_main"]}
 	f.orch.env = f.recoveryEnv(tx)
 	f.orch.deliverySnapshotFn = func(map[string]any, string, string) (map[string]any, error) { return snap, nil }
 	f.orch.verifyDist = func(string, string, string, string, bool, map[string]string) (map[string]int, error) {
 		return map[string]int{"release": 43, "cdn": 38}, nil
 	}
-	done, err := f.orch.completeActive(tx, f.bundle)
+	done, err := f.orch.CompleteActive(tx, f.bundle)
 	if err != nil {
 		t.Fatal(err)
 	}
 	f.orch.env["GITHUB_RUN_ID"] = "789"
-	gotDone, _, _, err := f.orch.completedRecord(tx)
+	gotDone, _, _, err := f.orch.CompletedRecord(tx)
 	if err != nil || gotDone != done {
-		t.Fatalf("completedRecord failed: %q %v", gotDone, err)
+		t.Fatalf("CompletedRecord failed: %q %v", gotDone, err)
 	}
 	ackDone, _, err := f.orch.recoverActive(tx)
 	if err != nil || ackDone != done {
@@ -1316,10 +1316,10 @@ func TestJournalCompletedAcknowledgmentIsReadOnlyAndChecksDeliveryAgain(t *testi
 	f.orch.deliverySnapshotFn = func(map[string]any, string, string) (map[string]any, error) { return badSnap, nil }
 	_, _, err = f.orch.recoverActive(tx)
 	assertErrContains(t, err, "snapshot changed")
-	if c, _, _ := f.orch.remoteSHA(journalCompletedPrefix + tx); c != done {
+	if c, _, _ := f.orch.RemoteSHA(JournalCompletedPrefix + tx); c != done {
 		t.Fatalf("completed ref changed")
 	}
-	if _, ok, _ := f.orch.remoteSHA(journalActiveRef); ok {
+	if _, ok, _ := f.orch.RemoteSHA(JournalActiveRef); ok {
 		t.Fatalf("active ref reappeared")
 	}
 }
@@ -1329,16 +1329,16 @@ func TestJournalUnknownCompletionAndCorruptCompletionFailClosed(t *testing.T) {
 	f := newJournalTestFixture(t)
 	_, metadata, _, _ := f.recoveryFixture()
 	tx, _ := f.activateRecoveryFixture(metadata)
-	if _, _, err := f.applyActive(tx); err != nil {
+	if _, _, err := f.ApplyActive(tx); err != nil {
 		t.Fatal(err)
 	}
-	_, _, _, err := f.orch.completedRecord(tx)
+	_, _, _, err := f.orch.CompletedRecord(tx)
 	assertErrContains(t, err, "active promotion")
-	f.mustGit("push", "origin", journalString(f.record["target_main"])+":"+journalCompletedPrefix+tx)
-	f.mustGit("push", "origin", ":"+journalActiveRef)
-	_, _, _, err = f.orch.completedRecord(tx)
+	f.mustGit("push", "origin", JournalString(f.record["target_main"])+":"+JournalCompletedPrefix+tx)
+	f.mustGit("push", "origin", ":"+JournalActiveRef)
+	_, _, _, err = f.orch.CompletedRecord(tx)
 	assertErrContains(t, err, "does not descend directly")
-	if c, _, _ := f.orch.remoteSHA(journalCompletedPrefix + tx); c != journalString(f.record["target_main"]) {
+	if c, _, _ := f.orch.RemoteSHA(JournalCompletedPrefix + tx); c != JournalString(f.record["target_main"]) {
 		t.Fatalf("corrupt marker altered")
 	}
 }
@@ -1346,12 +1346,12 @@ func TestJournalUnknownCompletionAndCorruptCompletionFailClosed(t *testing.T) {
 func TestJournalScheduledIdleRequiresExactCurrentMain(t *testing.T) {
 	t.Parallel()
 	f := newJournalTestFixture(t)
-	base := journalString(f.record["base_main"])
+	base := JournalString(f.record["base_main"])
 	f.mustGit("checkout", "--detach", base)
 	recoverCalled := 0
 	f.orch.recoverActiveFn = func(string) (string, bool, error) { recoverCalled++; return "", false, nil }
 	f.orch.env = f.scheduledEnv(base)
-	disp, err := f.orch.recoverScheduled()
+	disp, err := f.orch.RecoverScheduled()
 	if err != nil || disp != "idle" || recoverCalled != 0 {
 		t.Fatalf("expected idle, got %q err=%v calls=%d", disp, err, recoverCalled)
 	}
@@ -1364,7 +1364,7 @@ func TestJournalScheduledIdleRequiresExactCurrentMain(t *testing.T) {
 		bad := f.scheduledEnv(base)
 		bad[pair[0]] = pair[1]
 		f.orch.env = bad
-		if _, err := f.orch.recoverScheduled(); err == nil {
+		if _, err := f.orch.RecoverScheduled(); err == nil {
 			t.Fatalf("expected error for %s=%s", pair[0], pair[1])
 		}
 	}
@@ -1379,30 +1379,30 @@ func TestJournalScheduledPreparedThenNextRunCompletion(t *testing.T) {
 	f := newJournalTestFixture(t)
 	_, metadata, _, raw := f.recoveryFixture()
 	tx, commit := f.activateRecoveryFixture(metadata)
-	base := journalString(f.record["base_main"])
-	target := journalString(f.record["target_main"])
+	base := JournalString(f.record["base_main"])
+	target := JournalString(f.record["target_main"])
 
 	f.mustGit("checkout", "--detach", base)
 	f.orch.env = f.scheduledEnv(base)
 	f.orch.ghAPI = func(string) (map[string]any, error) { return deepCopyMap(metadata), nil }
-	disp, err := f.orch.recoverScheduled()
+	disp, err := f.orch.RecoverScheduled()
 	if err != nil || disp != "refs_committed" {
 		t.Fatalf("expected refs_committed, got %q %v", disp, err)
 	}
-	if p, _ := f.orch.observe(f.record, nil); p != "BOTH_COMMITTED_UNVERIFIED" {
+	if p, _ := f.orch.Observe(f.record, nil); p != "BOTH_COMMITTED_UNVERIFIED" {
 		t.Fatalf("unexpected phase: %s", p)
 	}
-	if a, _, _ := f.orch.remoteSHA(journalActiveRef); a != commit {
+	if a, _, _ := f.orch.RemoteSHA(JournalActiveRef); a != commit {
 		t.Fatalf("active ref changed")
 	}
-	if _, ok, _ := f.orch.remoteSHA(journalCompletedPrefix + tx); ok {
+	if _, ok, _ := f.orch.RemoteSHA(JournalCompletedPrefix + tx); ok {
 		t.Fatalf("completed ref created prematurely")
 	}
-	_, err = f.orch.recoverScheduled()
+	_, err = f.orch.RecoverScheduled()
 	assertErrContains(t, err, "exact current main")
 
 	f.mustGit("checkout", "--detach", target)
-	f.mustGit("push", "--force", "origin", target+":"+journalRollingRef)
+	f.mustGit("push", "--force", "origin", target+":"+JournalRollingRef)
 	snap := map[string]any{"release_id": metadata["id"], "release_commit": raw, "tag_commit": target}
 	f.orch.env = f.scheduledEnv(target)
 	f.orch.deliverySnapshotFn = func(map[string]any, string, string) (map[string]any, error) { return snap, nil }
@@ -1410,29 +1410,29 @@ func TestJournalScheduledPreparedThenNextRunCompletion(t *testing.T) {
 		if transaction != tx {
 			t.Fatalf("unexpected tx %s", transaction)
 		}
-		d, err := f.orch.completeActive(transaction, f.bundle)
+		d, err := f.orch.CompleteActive(transaction, f.bundle)
 		return d, err == nil, err
 	}
 	f.orch.verifyDist = func(string, string, string, string, bool, map[string]string) (map[string]int, error) {
 		return map[string]int{"release": 43, "cdn": 37}, nil
 	}
-	_, err = f.orch.recoverScheduled()
+	_, err = f.orch.RecoverScheduled()
 	assertErrContains(t, err, "incomplete delivery")
-	if a, _, _ := f.orch.remoteSHA(journalActiveRef); a != commit {
+	if a, _, _ := f.orch.RemoteSHA(JournalActiveRef); a != commit {
 		t.Fatalf("active ref lost")
 	}
 	f.orch.verifyDist = func(string, string, string, string, bool, map[string]string) (map[string]int, error) {
 		return map[string]int{"release": 43, "cdn": 38}, nil
 	}
-	disp, err = f.orch.recoverScheduled()
+	disp, err = f.orch.RecoverScheduled()
 	if err != nil || disp != "delivery_verified" {
 		t.Fatalf("expected delivery_verified, got %q %v", disp, err)
 	}
-	_, _, proof, err := f.orch.completedRecord(tx)
-	if err != nil || journalString(proof["recovery_run_id"]) != "456" {
+	_, _, proof, err := f.orch.CompletedRecord(tx)
+	if err != nil || JournalString(proof["recovery_run_id"]) != "456" {
 		t.Fatalf("unexpected completed proof: %v %v", proof, err)
 	}
-	disp, err = f.orch.recoverScheduled()
+	disp, err = f.orch.RecoverScheduled()
 	if err != nil || disp != "idle" {
 		t.Fatalf("expected idle after completion, got %q %v", disp, err)
 	}
@@ -1443,20 +1443,20 @@ func TestJournalScheduledConflictNeverEntersRecoveryWriter(t *testing.T) {
 	f := newJournalTestFixture(t)
 	_, metadata, _, _ := f.recoveryFixture()
 	tx, commit := f.activateRecoveryFixture(metadata)
-	f.mustGit("checkout", "--detach", journalString(f.record["base_main"]))
-	f.mustGit("push", "origin", journalString(f.record["target_state"])+":"+journalStateRef)
+	f.mustGit("checkout", "--detach", JournalString(f.record["base_main"]))
+	f.mustGit("push", "origin", JournalString(f.record["target_state"])+":"+JournalStateRef)
 	recoverCalled := 0
 	f.orch.recoverActiveFn = func(string) (string, bool, error) { recoverCalled++; return "", false, nil }
-	f.orch.env = f.scheduledEnv(journalString(f.record["base_main"]))
-	_, err := f.orch.recoverScheduled()
+	f.orch.env = f.scheduledEnv(JournalString(f.record["base_main"]))
+	_, err := f.orch.RecoverScheduled()
 	assertErrContains(t, err, "conflicting active transaction")
 	if recoverCalled != 0 {
 		t.Fatalf("recoverActive should not be called on conflict")
 	}
-	if a, _, _ := f.orch.remoteSHA(journalActiveRef); a != commit {
+	if a, _, _ := f.orch.RemoteSHA(JournalActiveRef); a != commit {
 		t.Fatalf("active ref changed")
 	}
-	if _, ok, _ := f.orch.remoteSHA(journalCompletedPrefix + tx); ok {
+	if _, ok, _ := f.orch.RemoteSHA(JournalCompletedPrefix + tx); ok {
 		t.Fatalf("completed ref created")
 	}
 }
@@ -1466,7 +1466,7 @@ func TestJournalScheduledContextRequiresTransactionAndActualEvent(t *testing.T) 
 	f := newJournalTestFixture(t)
 	_, metadata, _, _ := f.recoveryFixture()
 	tx, _ := f.activateRecoveryFixture(metadata)
-	env := f.scheduledEnv(journalString(f.record["base_main"]))
+	env := f.scheduledEnv(JournalString(f.record["base_main"]))
 	env["RECOVERY_TRANSACTION_ID"] = tx
 	if ok, err := f.orch.recoveryContext(tx, f.record, env, true); err != nil || !ok {
 		t.Fatalf("expected scheduled context true, got %v %v", ok, err)
@@ -1475,9 +1475,9 @@ func TestJournalScheduledContextRequiresTransactionAndActualEvent(t *testing.T) 
 		{"RECOVERY_TRANSACTION_ID", strings.Repeat("f", 64)},
 		{"GEOSITE_SCHEDULE_RECOVERY", "false"},
 		{"GITHUB_EVENT_NAME", "push"},
-		{"GITHUB_SHA", journalString(f.record["target_main"])},
+		{"GITHUB_SHA", JournalString(f.record["target_main"])},
 	} {
-		bad := cloneEnvMap(env)
+		bad := CloneEnvMap(env)
 		bad[pair[0]] = pair[1]
 		if _, err := f.orch.recoveryContext(tx, f.record, bad, true); err == nil {
 			t.Fatalf("expected error for %s=%s", pair[0], pair[1])
@@ -1492,10 +1492,10 @@ func TestJournalV2TargetStateUnreceiptedMutationRejected(t *testing.T) {
 	t.Parallel()
 	f := newJournalTestFixture(t)
 	f.recoveryFixture()
-	targetRaw, _ := f.orch.blob(journalString(f.record["target_state"]), journalStatePath)
+	targetRaw, _ := f.orch.Blob(JournalString(f.record["target_state"]), JournalStatePath)
 	target, _ := journalDecodeState(targetRaw)
-	journalObject(journalObject(target["domains"])["fixture.example"])["last_asns"] = []any{"12389", "99999"}
-	f.record["target_state"] = f.stateCommit(journalString(f.record["base_state"]), target)
+	JournalObject(JournalObject(target["domains"])["fixture.example"])["last_asns"] = []any{"12389", "99999"}
+	f.record["target_state"] = f.stateCommit(JournalString(f.record["base_state"]), target)
 	err := f.orch.validateTargets(f.record)
 	assertErrContains(t, err, "unreceipted changes")
 	f.assertRefsUnchanged()
@@ -1505,8 +1505,8 @@ func TestJournalV2TargetMainExtraFileOrEditRejected(t *testing.T) {
 	t.Parallel()
 	f := newJournalTestFixture(t)
 	f.recoveryFixture()
-	original := journalString(f.record["target_main"])
-	for _, name := range []string{"seed", journalLocal} {
+	original := JournalString(f.record["target_main"])
+	for _, name := range []string{"seed", JournalLocal} {
 		f.mustGit("reset", "--hard", original)
 		p := filepath.Join(f.work, name)
 		cur, _ := os.ReadFile(p)
@@ -1514,11 +1514,11 @@ func TestJournalV2TargetMainExtraFileOrEditRejected(t *testing.T) {
 		f.mustGit("add", name)
 		f.mustGit("commit", "--amend", "--no-edit")
 		mainCommit := f.mustGit("rev-parse", "HEAD")
-		targetRaw, _ := f.orch.blob(journalString(f.record["target_state"]), journalStatePath)
+		targetRaw, _ := f.orch.Blob(JournalString(f.record["target_state"]), JournalStatePath)
 		target, _ := journalDecodeState(targetRaw)
-		journalObject(journalObject(target["domains"])["fixture.example"])["applied_commit"] = mainCommit
+		JournalObject(JournalObject(target["domains"])["fixture.example"])["applied_commit"] = mainCommit
 		f.record["target_main"] = mainCommit
-		f.record["target_state"] = f.stateCommit(journalString(f.record["base_state"]), target)
+		f.record["target_state"] = f.stateCommit(JournalString(f.record["base_state"]), target)
 		err := f.orch.validateTargets(f.record)
 		assertErrContains(t, err, "target main")
 		f.assertRefsUnchanged()
@@ -1529,21 +1529,21 @@ func TestJournalV2ReceiptWrongSourceRowDigestRejected(t *testing.T) {
 	t.Parallel()
 	f := newJournalTestFixture(t)
 	f.recoveryFixture()
-	receiptPath := filepath.Join(journalReceiptDir, journalString(f.record["base_state"])+".json")
+	receiptPath := filepath.Join(JournalReceiptDir, JournalString(f.record["base_state"])+".json")
 	rawRec, _ := os.ReadFile(filepath.Join(f.work, receiptPath))
 	receipt, _ := stateCodecParse(rawRec)
-	journalObject(receipt["promotions"].([]any)[0])["state_row_sha256"] = strings.Repeat("f", 64)
+	JournalObject(receipt["promotions"].([]any)[0])["state_row_sha256"] = strings.Repeat("f", 64)
 	newRaw, _ := journalCanonicalBytes(receipt)
 	f.writeFile(filepath.Join(f.work, receiptPath), newRaw)
 	f.mustGit("add", receiptPath)
 	f.mustGit("commit", "--amend", "--no-edit")
 	mainCommit := f.mustGit("rev-parse", "HEAD")
-	targetRaw, _ := f.orch.blob(journalString(f.record["target_state"]), journalStatePath)
+	targetRaw, _ := f.orch.Blob(JournalString(f.record["target_state"]), JournalStatePath)
 	target, _ := journalDecodeState(targetRaw)
-	journalObject(journalObject(target["domains"])["fixture.example"])["applied_commit"] = mainCommit
+	JournalObject(JournalObject(target["domains"])["fixture.example"])["applied_commit"] = mainCommit
 	f.record["target_main"] = mainCommit
-	f.record["target_state"] = f.stateCommit(journalString(f.record["base_state"]), target)
-	f.record["receipt_sha256"] = journalSHA256(newRaw)
+	f.record["target_state"] = f.stateCommit(JournalString(f.record["base_state"]), target)
+	f.record["receipt_sha256"] = JournalSHA256(newRaw)
 	err := f.orch.validateTargets(f.record)
 	assertErrContains(t, err, "source row digest")
 	f.assertRefsUnchanged()
@@ -1570,7 +1570,7 @@ func TestJournalAtomicCapabilityAbsentNeverFallsBackToSequential(t *testing.T) {
 		t.Fatal(err)
 	}
 	id, _ := journalRecordID(f.record)
-	if _, ok, _ := f.orch.remoteSHA(journalTransactionPrefix + id); ok {
+	if _, ok, _ := f.orch.RemoteSHA(JournalTransactionPrefix + id); ok {
 		t.Fatalf("journal ref created without atomic")
 	}
 	setAtomic(true)
@@ -1579,18 +1579,18 @@ func TestJournalAtomicCapabilityAbsentNeverFallsBackToSequential(t *testing.T) {
 		t.Fatal(err)
 	}
 	setAtomic(false)
-	_, _, err = f.applyActive(tx)
+	_, _, err = f.ApplyActive(tx)
 	if !isJournalTransportErr(err) {
 		t.Fatalf("expected transport err, got %v", err)
 	}
 	assertErrContains(t, err, "git push failed")
 	f.assertRefsUnchanged()
-	if a, _, _ := f.orch.remoteSHA(journalActiveRef); a != commit {
+	if a, _, _ := f.orch.RemoteSHA(JournalActiveRef); a != commit {
 		t.Fatalf("active ref changed")
 	}
 	setAtomic(true)
-	m, s, err := f.applyActive(tx)
-	if err != nil || m != journalString(f.record["target_main"]) || s != journalString(f.record["target_state"]) {
+	m, s, err := f.ApplyActive(tx)
+	if err != nil || m != JournalString(f.record["target_main"]) || s != JournalString(f.record["target_state"]) {
 		t.Fatalf("apply after re-enabling atomic failed: %v", err)
 	}
 }
@@ -1605,10 +1605,10 @@ func TestJournalAtomicCapabilityAbsentAtCompletionRetainsActive(t *testing.T) {
 		t.Fatalf("expected transport err, got %v", err)
 	}
 	assertErrContains(t, err, "git push failed")
-	if a, _, _ := f.orch.remoteSHA(journalActiveRef); a != commit {
+	if a, _, _ := f.orch.RemoteSHA(JournalActiveRef); a != commit {
 		t.Fatalf("active ref lost")
 	}
-	if _, ok, _ := f.orch.remoteSHA(journalCompletedPrefix + tx); ok {
+	if _, ok, _ := f.orch.RemoteSHA(JournalCompletedPrefix + tx); ok {
 		t.Fatalf("completed ref created")
 	}
 	f.mustGitRoot("--git-dir", f.remote, "config", "receive.advertiseAtomic", "true")
@@ -1616,7 +1616,7 @@ func TestJournalAtomicCapabilityAbsentAtCompletionRetainsActive(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c, _, _ := f.orch.remoteSHA(journalCompletedPrefix + tx); c != done {
+	if c, _, _ := f.orch.RemoteSHA(JournalCompletedPrefix + tx); c != done {
 		t.Fatalf("completed ref mismatch")
 	}
 	if err := f.orch.requireIdle(); err != nil {
@@ -1645,7 +1645,7 @@ func TestExactTransitionReceiptLookupFailsClosed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	digest, err := journalLogicalDigest(decoded)
+	digest, err := JournalLogicalDigest(decoded)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1655,9 +1655,9 @@ func TestExactTransitionReceiptLookupFailsClosed(t *testing.T) {
 		"previous_cycle_usage": map[string]any{"promotions": json.Number("0"), "exclusions": json.Number("0")},
 	}
 	record := map[string]any{"base_main": base, "target_main": target, "base_state": stateID, "target_state": stateID}
-	path := journalReceiptDir + "/receipt.json"
+	path := JournalReceiptDir + "/receipt.json"
 	failed := false
-	orch := &journalOrchestrator{git: func(_ []string, _ []byte, _ int, args ...string) ([]byte, error) {
+	orch := &Orchestrator{git: func(_ []string, _ []byte, _ int, args ...string) ([]byte, error) {
 		switch {
 		case len(args) == 4 && args[0] == "ls-tree" && args[1] == base && args[3] == path:
 			failed = true
@@ -1665,7 +1665,7 @@ func TestExactTransitionReceiptLookupFailsClosed(t *testing.T) {
 		case len(args) == 6 && args[0] == "ls-tree":
 			return nil, nil
 		case len(args) == 4 && args[0] == "ls-tree":
-			return []byte("100644 blob " + stateID + "\t" + journalStatePath), nil
+			return []byte("100644 blob " + stateID + "\t" + JournalStatePath), nil
 		case len(args) == 3 && args[0] == "cat-file" && args[1] == "-s":
 			return []byte(strconv.Itoa(len(raw))), nil
 		case len(args) == 3 && args[0] == "cat-file" && args[1] == "blob":
@@ -1682,13 +1682,13 @@ func TestExactTransitionReceiptLookupFailsClosed(t *testing.T) {
 
 func TestReconcileReceiptsFailsClosedOnListError(t *testing.T) {
 	want := errors.New("ls-tree failed")
-	o := &journalOrchestrator{git: func(_ []string, _ []byte, _ int, args ...string) ([]byte, error) {
+	o := &Orchestrator{git: func(_ []string, _ []byte, _ int, args ...string) ([]byte, error) {
 		if len(args) == 0 || args[0] != "ls-tree" {
 			t.Fatalf("unexpected git call: %v", args)
 		}
 		return nil, want
 	}}
-	got, err := o.reconcileReceipts("base", nil)
+	got, err := o.ReconcileReceipts("base", nil)
 	if got != nil || !errors.Is(err, want) || !strings.Contains(err.Error(), "list promotion receipts") {
 		t.Fatalf("got %v, %v", got, err)
 	}

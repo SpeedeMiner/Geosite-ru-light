@@ -1,4 +1,4 @@
-package main
+package journal
 
 import (
 	"encoding/json"
@@ -25,7 +25,7 @@ func journalReleaseFixture() (map[string]any, map[string]any, map[string]any) {
 func journalFixtureRows(a map[string]any) []any {
 	rows := []any{}
 	for n, h := range a {
-		rows = append(rows, map[string]any{"name": n, "digest": "sha256:" + journalString(h)})
+		rows = append(rows, map[string]any{"name": n, "digest": "sha256:" + JournalString(h)})
 	}
 	return rows
 }
@@ -53,15 +53,15 @@ func TestJournalReleaseDescriptor(t *testing.T) {
 }
 func TestJournalReleaseClassification(t *testing.T) {
 	r, m, c := journalReleaseFixture()
-	b := journalObject(r["release_baseline"])
-	old := journalObject(b["assets"])
+	b := JournalObject(r["release_baseline"])
+	old := JournalObject(b["assets"])
 	m["assets"] = journalFixtureRows(old)
 	q := map[string]any{"record": r, "metadata": m, "candidate": c, "tag": b["tag_commit"], "raw": b["release_commit"]}
 	v, e := journalReleaseRequest("classify", q)
 	if e != nil {
 		t.Fatal(e)
 	}
-	o := journalObject(v)
+	o := JournalObject(v)
 	if strings.Join(o["missing"].([]string), ",") != "geosite_NEW.mrs" || strings.Join(o["replace"].([]string), ",") != "geosite_RU.dat" || strings.Join(o["obsolete"].([]string), ",") != "geosite_OLD.srs" {
 		t.Fatal(o)
 	}
@@ -81,7 +81,7 @@ func TestJournalReleaseClassification(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	snap := journalObject(v) // serialize native output as received by the compatibility adapter
+	snap := JournalObject(v) // serialize native output as received by the compatibility adapter
 	data, _ := json.Marshal(snap)
 	var decoded map[string]any
 	json.Unmarshal(data, &decoded)

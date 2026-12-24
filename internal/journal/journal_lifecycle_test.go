@@ -1,4 +1,4 @@
-package main
+package journal
 
 import (
 	"encoding/json"
@@ -15,23 +15,23 @@ func lifecycleFixtures(t *testing.T, kind string) (map[string]any, *parkingRegis
 	row, _ := admissionFixture()
 	cycles := vpnAdmissionList(row["success_receipts"])
 	for i, raw := range cycles {
-		c := journalObject(raw)
+		c := JournalObject(raw)
 		c["verdict"] = kind
 		if kind != "ALIVE_RU" {
 			day := []string{"2026-12-08", "2026-12-17"}[i]
 			c["cycle_key"] = day
 			c["checked_at"] = day + "T12:00:00Z"
 		}
-		for _, a := range journalObject(c["asns"]) {
-			proof := journalObject(a)
+		for _, a := range JournalObject(c["asns"]) {
+			proof := JournalObject(a)
 			proof["verdict"] = kind
 			switch kind {
 			case "PARKED":
-				proof["parking"] = map[string]any{"registry_sha256": reg.digest, "categories": []any{"dns_ns", "html_content"}, "strong_page": true, "fingerprints": []any{"expired_ru", "registrar_parking_dns"}}
+				proof["parking"] = map[string]any{"registry_sha256": reg.Digest, "categories": []any{"dns_ns", "html_content"}, "strong_page": true, "fingerprints": []any{"expired_ru", "registrar_parking_dns"}}
 			case "UNKNOWN":
 				proof["http"] = json.Number("410")
 				proof["first_tls_trust_store"] = "system"
-				proof["service_closed"] = map[string]any{"registry_sha256": reg.digest, "http_status": json.Number("410"), "markers": []any{"shutdown_ru"}, "dns_categories": []any{"dns_ns"}, "dns_fingerprints": []any{"registrar_parking_dns"}}
+				proof["service_closed"] = map[string]any{"registry_sha256": reg.Digest, "http_status": json.Number("410"), "markers": []any{"shutdown_ru"}, "dns_categories": []any{"dns_ns"}, "dns_fingerprints": []any{"registrar_parking_dns"}}
 			case "ALIVE_RU":
 				proof["http"] = json.Number("200")
 				proof["tls_trust_store"] = "system"
@@ -49,9 +49,9 @@ func TestJournalLifecycleEvidence(t *testing.T) {
 			t.Run(kind+"/"+fault, func(t *testing.T) {
 				q, reg := lifecycleFixtures(t, kind)
 				cs := vpnAdmissionList(q["cycles"])
-				first, last := journalObject(cs[0]), journalObject(cs[1])
-				a := journalObject(journalObject(last["asns"])["2"])
-				row := journalObject(q["row"])
+				first, last := JournalObject(cs[0]), JournalObject(cs[1])
+				a := JournalObject(JournalObject(last["asns"])["2"])
+				row := JournalObject(q["row"])
 				switch fault {
 				case "same-exit":
 					a["exit_ip"] = "1.1.1.1"
@@ -71,7 +71,7 @@ func TestJournalLifecycleEvidence(t *testing.T) {
 				case "typed":
 					switch kind {
 					case "PARKED":
-						journalObject(a["parking"])["fingerprints"] = []any{"shutdown_ru", "registrar_parking_dns"}
+						JournalObject(a["parking"])["fingerprints"] = []any{"shutdown_ru", "registrar_parking_dns"}
 					case "UNKNOWN":
 						a["first_tls_trust_store"] = "unverified"
 					case "ALIVE_RU":
@@ -80,9 +80,9 @@ func TestJournalLifecycleEvidence(t *testing.T) {
 				case "malformed":
 					switch kind {
 					case "PARKED":
-						journalObject(a["parking"])["categories"] = []any{map[string]any{}, "html_content"}
+						JournalObject(a["parking"])["categories"] = []any{map[string]any{}, "html_content"}
 					case "UNKNOWN":
-						journalObject(a["service_closed"])["dns_fingerprints"] = []any{[]any{}}
+						JournalObject(a["service_closed"])["dns_fingerprints"] = []any{[]any{}}
 					case "ALIVE_RU":
 						last["reasons"] = []any{[]any{}}
 					}
@@ -91,7 +91,7 @@ func TestJournalLifecycleEvidence(t *testing.T) {
 				if kind == "ALIVE_RU" {
 					mode = "evidence-recovery"
 				}
-				got := journalLifecycleEvidence(mode, q, reg)
+				got := JournalLifecycleEvidence(mode, q, reg)
 				if got != (fault == "none") {
 					t.Fatalf("got %v", got)
 				}
@@ -103,43 +103,43 @@ func TestJournalLifecycleRegistryAndClosure(t *testing.T) {
 	q, reg := lifecycleFixtures(t, "PARKED")
 	setHash := func(hash string) {
 		for _, raw := range vpnAdmissionList(q["cycles"]) {
-			for _, v := range journalObject(journalObject(raw)["asns"]) {
-				journalObject(journalObject(v)["parking"])["registry_sha256"] = hash
+			for _, v := range JournalObject(JournalObject(raw)["asns"]) {
+				JournalObject(JournalObject(v)["parking"])["registry_sha256"] = hash
 			}
 		}
 	}
 	setHash(strings.Repeat("e", 64))
-	if journalLifecycleEvidence("evidence-parking", q, reg) {
+	if JournalLifecycleEvidence("evidence-parking", q, reg) {
 		t.Fatal("stale registry credited")
 	}
 	q["current"] = false
-	if !journalLifecycleEvidence("evidence-parking", q, reg) {
+	if !JournalLifecycleEvidence("evidence-parking", q, reg) {
 		t.Fatal("historical registry rejected")
 	}
-	a := journalObject(journalObject(journalObject(vpnAdmissionList(q["cycles"])[0])["asns"])["1"])
-	journalObject(a["parking"])["registry_sha256"] = strings.Repeat("f", 64)
-	if journalLifecycleEvidence("evidence-parking", q, reg) {
+	a := JournalObject(JournalObject(JournalObject(vpnAdmissionList(q["cycles"])[0])["asns"])["1"])
+	JournalObject(a["parking"])["registry_sha256"] = strings.Repeat("f", 64)
+	if JournalLifecycleEvidence("evidence-parking", q, reg) {
 		t.Fatal("mixed registry credited")
 	}
 	q, reg = lifecycleFixtures(t, "UNKNOWN")
-	if journalLifecycleEvidence("evidence-closure", q, reg) {
+	if JournalLifecycleEvidence("evidence-closure", q, reg) {
 		t.Fatal("closure must have exactly one current receipt")
 	}
 	q["cycles"] = vpnAdmissionList(q["cycles"])[1:]
-	if !journalLifecycleEvidence("evidence-closure", q, reg) {
+	if !JournalLifecycleEvidence("evidence-closure", q, reg) {
 		t.Fatal("closure rejected")
 	}
 }
 func TestJournalLifecycleRecoveryContinuity(t *testing.T) {
 	q, reg := lifecycleFixtures(t, "ALIVE_RU")
-	last := journalObject(vpnAdmissionList(q["cycles"])[1])
+	last := JournalObject(vpnAdmissionList(q["cycles"])[1])
 	last["checked_at"] = "2026-12-17T01:00:00Z"
-	if journalLifecycleEvidence("evidence-recovery", q, reg) {
+	if JournalLifecycleEvidence("evidence-recovery", q, reg) {
 		t.Fatal("less than 20h credited")
 	}
 	last["checked_at"] = "2026-12-17T12:00:00Z"
 	last["reasons"] = []any{"direct_traffic_candidate"}
-	if journalLifecycleEvidence("evidence-recovery", q, reg) {
+	if JournalLifecycleEvidence("evidence-recovery", q, reg) {
 		t.Fatal("disjoint reasons credited")
 	}
 }
@@ -162,58 +162,58 @@ func lifecycleScopeFixture() (string, string, string, map[string]any) {
 
 func TestJournalParkingScopeEvidence(t *testing.T) {
 	host, cycle, run, scope := lifecycleScopeFixture()
-	if !journalParkingScopeEvidence(host, cycle, run, scope) {
+	if !JournalParkingScopeEvidence(host, cycle, run, scope) {
 		t.Fatal("valid pinned-PSL, delegated-DNS and RDAP scope rejected")
 	}
 	faults := map[string]func(map[string]any){
 		"cycle":        func(s map[string]any) { s["cycle_key"] = "2026-12-18" },
 		"run":          func(s map[string]any) { s["run_id"] = "124" },
-		"unregistered": func(s map[string]any) { journalObject(s["registration"])["status"] = "unknown" },
-		"wrong-root":   func(s map[string]any) { journalObject(s["registration"])["registrable_domain"] = "other.net" },
+		"unregistered": func(s map[string]any) { JournalObject(s["registration"])["status"] = "unknown" },
+		"wrong-root":   func(s map[string]any) { JournalObject(s["registration"])["registrable_domain"] = "other.net" },
 		"nxdomain": func(s map[string]any) {
-			journalObject(journalObject(s["registration"])["dns"])["answers"] = []any{
+			JournalObject(JournalObject(s["registration"])["dns"])["answers"] = []any{
 				map[string]any{"ns": "ns1.example.net", "ip": "1.1.1.1", "rcode": "NXDOMAIN", "ns_referral": true},
 			}
 		},
 		"private-ip": func(s map[string]any) {
-			journalObject(journalObject(s["registration"])["dns"])["answers"] = []any{
+			JournalObject(JournalObject(s["registration"])["dns"])["answers"] = []any{
 				map[string]any{"ns": "ns1.example.net", "ip": "10.0.0.1", "rcode": "NOERROR", "ns_referral": true},
 			}
 		},
 		"no-authority": func(s map[string]any) {
-			journalObject(journalObject(s["registration"])["dns"])["answers"] = []any{
+			JournalObject(JournalObject(s["registration"])["dns"])["answers"] = []any{
 				map[string]any{"ns": "ns1.example.net", "ip": "1.1.1.1", "rcode": "NOERROR"},
 			}
 		},
 		"rdap-http": func(s map[string]any) {
-			journalObject(journalObject(s["registration"])["rdap"])["http"] = json.Number("301")
+			JournalObject(JournalObject(s["registration"])["rdap"])["http"] = json.Number("301")
 		},
 		"rdap-insecure": func(s map[string]any) {
-			journalObject(journalObject(s["registration"])["rdap"])["url"] = "http://rdap.example.net/domain/example.net"
+			JournalObject(JournalObject(s["registration"])["rdap"])["url"] = "http://rdap.example.net/domain/example.net"
 		},
 		"rdap-query": func(s map[string]any) {
-			journalObject(journalObject(s["registration"])["rdap"])["url"] = "https://rdap.example.net/domain/example.net?redirect=1"
+			JournalObject(JournalObject(s["registration"])["rdap"])["url"] = "https://rdap.example.net/domain/example.net?redirect=1"
 		},
 		"rdap-wrong-root": func(s map[string]any) {
-			journalObject(journalObject(s["registration"])["rdap"])["url"] = "https://rdap.example.net/domain/other.net"
+			JournalObject(JournalObject(s["registration"])["rdap"])["url"] = "https://rdap.example.net/domain/other.net"
 		},
 	}
 	for name, mutate := range faults {
 		t.Run(name, func(t *testing.T) {
 			_, _, _, candidate := lifecycleScopeFixture()
 			mutate(candidate)
-			if journalParkingScopeEvidence(host, cycle, run, candidate) {
+			if JournalParkingScopeEvidence(host, cycle, run, candidate) {
 				t.Fatal("invalid registration scope accepted")
 			}
 		})
 	}
-	if journalParkingScopeEvidence("old.example.org", cycle, run, scope) {
+	if JournalParkingScopeEvidence("old.example.org", cycle, run, scope) {
 		t.Fatal("different host accepted")
 	}
-	if journalParkingScopeEvidence(host, "2026-12-18", run, scope) {
+	if JournalParkingScopeEvidence(host, "2026-12-18", run, scope) {
 		t.Fatal("stale scope cycle accepted")
 	}
-	if journalParkingScopeEvidence(host, cycle, "124", scope) {
+	if JournalParkingScopeEvidence(host, cycle, "124", scope) {
 		t.Fatal("stale scope run accepted")
 	}
 }

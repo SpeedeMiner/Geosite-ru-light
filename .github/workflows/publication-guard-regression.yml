@@ -5,6 +5,7 @@ on:
       - '.github/workflows/blank.yml'
       - '.github/workflows/publication-guard-regression.yml'
       - 'tools/geosite-delta/wave1_contract_test.go'
+      - 'internal/release/**'
 permissions:
   contents: read
 jobs:
