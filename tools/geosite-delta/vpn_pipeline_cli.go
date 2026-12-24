@@ -112,16 +112,33 @@ func vpnMergeQueueProvenance(old, incoming vpnAdmissionRow) vpnAdmissionRow {
 		out[k] = v
 	}
 	for k, v := range incoming {
-		if k != "reasons" && k != "signals" && k != "seeds" && k != "first_seen_at" && k != "first_seen_quality" && k != "first_source" && k != "last_seen_at" {
+		if k != "reasons" && k != "signals" && k != "seeds" && k != "matched_core_asns" && k != "evidence" && k != "first_seen_at" && k != "first_seen_quality" && k != "first_source" && k != "last_seen_at" {
 			out[k] = v
 		}
 	}
-	for _, key := range []string{"reasons", "signals", "seeds"} {
+	for _, key := range []string{"reasons", "signals", "seeds", "matched_core_asns"} {
+		if key == "matched_core_asns" && old[key] == nil && incoming[key] == nil {
+			continue
+		}
 		vals := []string{}
 		for _, src := range []vpnAdmissionRow{old, incoming} {
 			vals = append(vals, vpnStringValues(src[key])...)
 		}
 		out[key] = vpnSortedUnique(vals)
+	}
+	oldEvidence, newEvidence := vpnAdmissionString(old["evidence"]), vpnAdmissionString(incoming["evidence"])
+	if oldEvidence != "" || newEvidence != "" {
+		evidence := oldEvidence
+		if evidence == "" {
+			evidence = newEvidence
+		} else if newEvidence != "" && newEvidence != evidence && !strings.HasSuffix(evidence, "; "+newEvidence) && !strings.HasPrefix(evidence, newEvidence+"; ") && !strings.Contains(evidence, "; "+newEvidence+"; ") {
+			evidence += "; " + newEvidence
+		}
+		runes := []rune(evidence)
+		if len(runes) > 2048 {
+			evidence = string(runes[:2048])
+		}
+		out["evidence"] = evidence
 	}
 	firstAt := vpnAdmissionString(old["first_seen_at"])
 	firstSrc := vpnAdmissionString(old["first_source"])
@@ -1194,6 +1211,16 @@ func vpnAugmentPlanCommand(args []string) error {
 			}
 		}
 		fmt.Printf("OFFICIAL_ENDPOINT_INTAKE admitted=%d authorization=false\n", admitted)
+	}
+
+	traffic, err := vpnTrafficCandidates("data/auto-direct-traffic-candidates.tsv")
+	if err != nil {
+		return err
+	}
+	stamp := time.Now().UTC().Format(time.RFC3339)
+	for h, rationale := range traffic {
+		row := vpnAdmissionRow{"reasons": []string{"direct_traffic_candidate"}, "signals": []string{"DOCUMENTED_DIRECT"}, "seeds": []string{}, "evidence": rationale, "first_seen_at": stamp, "first_source": "direct_traffic_candidate", "first_seen_quality": "observed", "last_seen_at": stamp}
+		newQueue[h] = vpnMergeQueueProvenance(newQueue[h], row)
 	}
 
 	// Merge research queue and run native admission.

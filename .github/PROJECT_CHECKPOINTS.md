@@ -2,6 +2,13 @@
 
 ## Current state / resume from
 
+- 2026-12-24 UTC, PR #202 item 8, F-ID unassigned, R1. Base main `5941db47f03d96d8a5ab72044f26848ec36f1d9f`, starting HEAD `e60d67d243d647c176a122970de5ff082f1e06db`. Item 7 Build and Registry SUCCESS on that HEAD.
+- Restored validated documented DIRECT traffic import and provenance union for reasons, signals, seeds and core ASNs, evidence and observation dates. Invalid and duplicate rows fail closed. Traffic remains research input requiring VPN evidence.
+- Regression reproduced evidence replacement before the fix. Focused race tests and go vet PASS. Full Windows race FAIL on existing Git push and missing bash fixtures. No production state writes or IPv4/IPv6 coverage changes.
+- Candidate exact HEAD and CI to be recorded in PR #202 after push and synchronized here at the next permitted update. Item 9 remains open.
+
+## Previous state / resume from
+
 - 2026-12-24 UTC, PR #202 step 7, F-ID unassigned, R1. Base main `5941db47f03d96d8a5ab72044f26848ec36f1d9f`, starting HEAD `57b183cca55b580a97d3121b9cba7ef3d0414bf9`. Step 6 [Build](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/51561006248) and [Registry](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/51561006165) SUCCESS, publication skipped.
 - Restored timestamp projection for queue and prior scheduler observations. Regression reproduced planned-time substitution and missing prior stamps before the fix. Targeted Go race tests and go vet PASS, including historical UTC offsets, invalid timestamps and manifest-to-State round trip. Full Windows race FAIL on platform-dependent Git, symlink, filename and shell fixtures. Production state and IPv4/IPv6 coverage unchanged.
 - Candidate exact-HEAD CI pending after push to PR #202. Final SHA and CI in PR description; synchronize in the next permitted checkpoint update. Next step 8 remains open.
