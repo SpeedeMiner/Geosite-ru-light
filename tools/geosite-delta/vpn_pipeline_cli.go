@@ -602,6 +602,10 @@ func vpnCollectRun(planDir, resultsDir string, requireCurrent, strictAllShards b
 						}
 					}
 					if strict {
+						if !vpnCollectTrustValid(obs, r) {
+							errorsList = append(errorsList, fmt.Sprintf("batch %d: missing or invalid TLS trust store", i))
+							continue
+						}
 						hops, _ := obs["hops"].([]any)
 						var last map[string]any
 						if len(hops) > 0 {

@@ -2,6 +2,11 @@
 
 ## Current state / resume from
 
+- 2026-12-24 UTC, PR #202 item 11, F-ID unassigned, R2. Base main `5941db47f03d96d8a5ab72044f26848ec36f1d9f`, starting HEAD `eea2d4cdaa857000a8e91c76bc948f7469faf185`. Item 10 Build and Registry SUCCESS as recorded in the PR.
+- Compared kit, measurement, collection and quarantine evidence contracts with `8bece09`. Restored independent TLS trust validation for each hop and equality with the record's final trust store. Regression reproduced mismatched trust acceptance before the fix; focused race test and Go vet PASS. Full Windows race FAIL on platform fixtures including Linux-only toolkit, Git and filesystem tests.
+- Existing limits, canary, ASN and receipt binding gates remain unchanged. IPv4/IPv6 coverage unchanged; no production writes or publication. Record exact candidate SHA and CI in PR #202 after checks. Next verify candidate CI; item 12 remains open.
+
+
 - 2026-12-24 UTC, PR #202 item 10, F-ID unassigned, R2. Base main `5941db47f03d96d8a5ab72044f26848ec36f1d9f`, starting HEAD `715ea02ff79a1c2351ff17c79df230c90fbd1f5c`. Item 9 [Build](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/51567935539) and [Registry](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/51567935518) SUCCESS.
 - Compared official, corporate and discovery/audit paths with `8bece09`. Corrected the corporate ASN/Shodan observation map to retain rows with empty DNS, preventing duplicate domains and preserving provenance. DNS, ASN, timeout and artifact checks reviewed with existing targeted tests.
 - Focused race tests and Go vet PASS. Full Windows race FAIL on existing Git push and missing bash fixtures (79 failed tests). Exact new HEAD and CI to be recorded in PR after checks. IPv4/IPv6 coverage unchanged; no production writes or publication. Next verify exact-HEAD CI, then item 11 remains open.
