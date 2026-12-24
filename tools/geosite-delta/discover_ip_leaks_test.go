@@ -302,3 +302,7 @@ func TestDiscoverIpLeaksRuStoreFlowAndState(t *testing.T) {
 		t.Fatalf("second run: skipped=%d parsed=%d, want 1 and 0", summary2.SkippedAlreadyScan, summary2.RustoreAPKsParsed)
 	}
 }
+
+func TestDiscoverIpLeaksDNSState(t *testing.T) {
+	testDiscoverDNSState(t, true)
+}

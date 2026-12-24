@@ -2,8 +2,8 @@ name: Discover RuStore Mincifry APK Candidates
 
 on:
   schedule:
-    # Weekly on Monday at 03:00 UTC.
-    - cron: '0 3 * * 1'
+    # Weekly on Monday at 06:00 UTC.
+    - cron: '0 6 * * 1'
   workflow_dispatch:
     inputs:
       dry_run:
@@ -190,9 +190,18 @@ jobs:
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add -- "${files_to_stage[@]}"
           git commit -m 'chore(discovery): rustore mincifry apk scan [skip ci]'
+          for attempt in 1 2 3; do
+            git fetch origin main
+            if ! git rebase origin/main; then
+              git rebase --abort
+              exit 1
+            fi
+            if git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push origin HEAD:main; then
+              break
+            fi
+            if [[ "$attempt" == 3 ]]; then exit 1; fi
+          done
           commit_sha="$(git rev-parse HEAD)"
-          git -c credential.helper= -c 'credential.helper=!gh auth git-credential' \
-            push origin HEAD:main
 
           echo "Pushed RuStore APK discovery updates to main (${commit_sha})."
           {

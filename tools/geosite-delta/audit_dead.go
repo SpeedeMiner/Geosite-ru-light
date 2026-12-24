@@ -303,12 +303,16 @@ func runAuditDead(ctx context.Context, opts auditDeadOptions, resolver deadDomai
 				if firstSeen == "" {
 					firstSeen = runDate
 				}
+				strikes := prev.Strikes
+				if prev.LastSeen != runDate {
+					strikes++
+					summary.Incremented++
+				}
 				nextState.Domains[domain] = deadDomainStrike{
-					Strikes:   prev.Strikes + 1,
+					Strikes:   strikes,
 					FirstSeen: firstSeen,
 					LastSeen:  runDate,
 				}
-				summary.Incremented++
 			} else {
 				nextState.Domains[domain] = deadDomainStrike{
 					Strikes:   1,

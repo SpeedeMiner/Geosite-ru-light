@@ -1516,7 +1516,7 @@ func runDiscoverApk(ctx context.Context, rsClient *rustoreClient, resolver depsD
 				dnsCtx, cancel := context.WithTimeout(budgetCtx, dnsTimeout)
 				res := resolver.Resolve(dnsCtx, item.Domain)
 				cancel()
-				if res.Err != nil {
+				if res.Err != nil && !isConfirmedDNSNotFound(res.Err) {
 					mu.Lock()
 					for pkg := range item.Apps {
 						failedDNSPackages[pkg] = true

@@ -2,6 +2,12 @@
 
 ## Current state / resume from
 
+- 2026-12-24 UTC, six discovery and VPN fixes, F-ID unassigned (P1-1–P1-3, P2-1–P2-3), R2. Base and checked starting HEAD `cad73ce26b315eb041cb2f6096de29f08c4be942`. Candidate changes are in the working tree; candidate SHA and CI to be recorded in the PR.
+- Preserve APK versions on confirmed NXDOMAIN while retrying transient DNS failures. Read restoration dates from retirement history for the one-day cooldown. Make dead-domain strikes idempotent per UTC day and SAN rotation continuous across ISO years. Schedule RuStore at 06:00 UTC, retry direct pushes after fetch/rebase, and cap weekly VPN collection at 15 minutes.
+- Windows `go vet ./...` and new focused race tests PASS. Requested broad race run FAILS on nine existing VPN toolkit tests requiring Linux and symlink privileges. Changed YAML and Go files use LF. IPv4/IPv6 policy unchanged; coverage impact unmeasured. Next verify exact-HEAD Linux CI and record results in the PR.
+- GitHub API confirms [#204](https://github.com/SpeedeMiner/Geosite-ru-light/pull/204) merged as `cad73ce26b315eb041cb2f6096de29f08c4be942`, source `f134d36f27b555ec76e0c4ce9f77aecf79eee06e`; [Build](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/51594070482) SUCCESS on source. Publication and coverage unverified.
+## Previous state / resume from
+
 - 2026-12-24 UTC, PR [#204](https://github.com/SpeedeMiner/Geosite-ru-light/pull/204), F-ID unassigned, R2. Base `0f91134c182747afb6cd62cf1a236e8471841b37`, previous HEAD `f703cfdcc85763aa200dae65754dae5e84903e59`. [Build](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/51593389090) FAILED in two publication boundary fixtures missing the new tag-ref request. Updated both stubs and the expected command sequence. Candidate CI must verify the new HEAD. No production publication or IPv4/IPv6 policy changes; coverage impact unmeasured. Record final CI and squash merge SHA in the PR.
 
 - 2026-12-24 UTC, five Go regressions, F-ID unassigned, R2. Base and checked HEAD `0f91134c182747afb6cd62cf1a236e8471841b37`, equal to fetched main. Changes are uncommitted; no candidate SHA or CI exists.
@@ -131,6 +137,8 @@ GitHub API confirms these merged PRs. CI is for the source HEAD; merge does not 
 | [#201](https://github.com/SpeedeMiner/Geosite-ru-light/pull/201) | `52929bc15bcc81771ed6bce26bb0e5dc946e54e1` | `5941db47f03d96d8a5ab72044f26848ec36f1d9f` | [success](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/51535377223) |
 | [#202](https://github.com/SpeedeMiner/Geosite-ru-light/pull/202) | `29e1b3a69e2fcabd6bbd39db92cdf300379f2236` | `498fa431e484073af69a5371b26c52c5499e84bc` | [Build](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/51577432163), [Registry](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/51577432139) SUCCESS |
 | [#203](https://github.com/SpeedeMiner/Geosite-ru-light/pull/203) | `8299fc2c2d82e069556c271ea9be2003ad0f4303` | `0f91134c182747afb6cd62cf1a236e8471841b37` | [Build](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/51584680014), [Registry](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/51584679977) SUCCESS |
+| [#204](https://github.com/SpeedeMiner/Geosite-ru-light/pull/204) | `f134d36f27b555ec76e0c4ce9f77aecf79eee06e` | `cad73ce26b315eb041cb2f6096de29f08c4be942` | [Build](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/51594070482) SUCCESS |
+
 
 ## Previous state / resume from
 
@@ -243,6 +251,7 @@ Source publication guard also succeeded for each. Publication and coverage gains
 
 | Task | Risk | State | Evidence / next step |
 |---|---|---|---|
+| P1-1–P1-3, P2-1–P2-3 (F-ID unassigned) | R2 | Local candidate | Base cad73ce2; focused race and vet PASS, broad Windows race FAIL on Linux toolkit fixtures. Verify exact-HEAD CI in PR; coverage unmeasured. |
 | Five Go regressions (F-ID unassigned) | R2 | Local candidate | Base `0f91134`; focused tests and vet PASS, full Windows delta test FAIL on platform fixtures. Linux CI remains unverified. |
 | Пять исправлений pure Go (F-ID не назначен) | R2 | Merged | [#203](https://github.com/SpeedeMiner/Geosite-ru-light/pull/203) merged as `0f91134`; source CI SUCCESS. Publication unverified. |
 | PR #202 item 4 (F-ID unassigned) | R2 | Candidate | Parking shadow and validate restored. Verify exact-HEAD CI in PR; production parking remains disabled. |

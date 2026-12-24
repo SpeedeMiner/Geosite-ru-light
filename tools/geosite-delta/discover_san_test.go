@@ -764,3 +764,12 @@ func TestDiscoverSanMultipleSeedsFilesAndDeduplication(t *testing.T) {
 		}
 	}
 }
+
+func TestDiscoverSanRotationAcross52WeekYear(t *testing.T) {
+	seeds := []string{"a.example", "b.example", "c.example", "d.example", "e.example", "f.example", "g.example"}
+	_, a := selectSanSeeds(seeds, 2, -1, time.Date(2027, 12, 27, 12, 0, 0, 0, time.UTC))
+	_, b := selectSanSeeds(seeds, 2, -1, time.Date(2028, 1, 3, 12, 0, 0, 0, time.UTC))
+	if b != (a+2)%len(seeds) {
+		t.Fatalf("rotation offsets %d -> %d", a, b)
+	}
+}

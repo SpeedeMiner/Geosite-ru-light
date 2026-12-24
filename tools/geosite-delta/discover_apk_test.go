@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/binary"
 	"encoding/json"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -775,5 +776,67 @@ func TestDiscoverApkOfflineXAPKDir(t *testing.T) {
 	}
 	if summary.TopCandidates[0].Domain != "nested-xapk.example.org" || summary.TopCandidates[0].PrimaryApp != "ru.offline.app" {
 		t.Fatalf("unexpected candidate: %#v", summary.TopCandidates[0])
+	}
+}
+
+func TestDiscoverApkDNSState(t *testing.T) {
+	testDiscoverDNSState(t, false)
+}
+
+func testDiscoverDNSState(t *testing.T, leaks bool) {
+	t.Helper()
+	for _, tc := range []struct {
+		name  string
+		err   error
+		saved bool
+	}{
+		{"NXDOMAIN", &net.DNSError{IsNotFound: true}, true},
+		{"timeout", &net.DNSError{IsTimeout: true}, false},
+		{"SERVFAIL", &net.DNSError{Err: "server misbehaving", IsTemporary: true}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			host := "from-pkg.example.org"
+			if leaks {
+				host = "checkip.amazonaws.com"
+			}
+			apk := buildTestAPKBytes(t, map[string][]byte{"classes.dex": []byte("https://" + host + "/")})
+			var srv *httptest.Server
+			srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch r.URL.Path {
+				case "/applicationData/overallInfo/ru.test.app":
+					_, _ = w.Write([]byte(`{"code":"OK","body":{"appId":42,"versionCode":100,"packageName":"ru.test.app"}}`))
+				case "/applicationData/v2/download-link":
+					_ = json.NewEncoder(w).Encode(map[string]any{"code": "OK", "body": map[string]any{"downloadUrls": []map[string]any{{"url": srv.URL + "/dl/app.apk", "size": len(apk)}}}})
+				case "/dl/app.apk":
+					_, _ = w.Write(apk)
+				default:
+					http.NotFound(w, r)
+				}
+			}))
+			defer srv.Close()
+			pkgs, state := filepath.Join(dir, "pkgs.txt"), filepath.Join(dir, "state.json")
+			if err := os.WriteFile(pkgs, []byte("ru.test.app\n"), 0644); err != nil {
+				t.Fatal(err)
+			}
+			client := newRustoreClient(srv.URL, discoverApkDefaultVerCode, 5*time.Second, srv.Client().Transport)
+			resolver := &apkMockDNSResolver{results: map[string]depsDNSResult{host: {Err: tc.err}}}
+			var err error
+			if leaks {
+				_, err = runDiscoverIpLeaks(context.Background(), client, resolver, discoverIpLeaksOptions{PackagesPath: pkgs, StatePath: state, MaxApps: 5, MaxApkMB: 100, TopN: 50, Concurrency: 2, DNSTimeout: 2 * time.Second, OutJSONL: filepath.Join(dir, "out.jsonl")})
+			} else {
+				_, err = runDiscoverApk(context.Background(), client, resolver, nil, discoverApkOptions{PackagesPath: pkgs, StatePath: state, MaxApps: 5, MaxApkMB: 100, TopN: 50, Concurrency: 2, DNSTimeout: 2 * time.Second, OutJSONL: filepath.Join(dir, "out.jsonl")})
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			versions, err := loadApkScanState(state)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := versions["ru.test.app"]; (got == 100) != tc.saved {
+				t.Fatalf("version=%d saved=%v", got, tc.saved)
+			}
+		})
 	}
 }
