@@ -1,4 +1,4 @@
-package main
+package discovery
 
 import (
 	"bufio"
@@ -7,6 +7,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"github.com/SpeedeMiner/Geosite-ru-light/internal/geosite"
 	"io"
 	"net"
 	"net/http"
@@ -228,7 +229,7 @@ func loadCurrentCoverage(path string) (rules, rules, error) {
 		if err != nil {
 			return rules{}, rules{}, err
 		}
-		ru := rules{roots: map[string]bool{}, full: map[string]bool{}, opaque: map[string]bool{}}
+		ru := rules{Roots: map[string]bool{}, Full: map[string]bool{}, Opaque: map[string]bool{}}
 		var files []string
 		for _, e := range entries {
 			if !e.IsDir() && strings.EqualFold(filepath.Ext(e.Name()), ".txt") {
@@ -248,7 +249,7 @@ func loadCurrentCoverage(path string) (rules, rules, error) {
 	}
 
 	if strings.EqualFold(filepath.Ext(path), ".dat") {
-		cats, err := decode(path)
+		cats, err := geosite.Decode(path)
 		if err != nil {
 			return rules{}, rules{}, err
 		}
@@ -259,7 +260,7 @@ func loadCurrentCoverage(path string) (rules, rules, error) {
 		return ru, cats["BLOCK"], nil
 	}
 
-	ru := rules{roots: map[string]bool{}, full: map[string]bool{}, opaque: map[string]bool{}}
+	ru := rules{Roots: map[string]bool{}, Full: map[string]bool{}, Opaque: map[string]bool{}}
 	if err := loadTextCoverageInto(path, &ru); err != nil {
 		return rules{}, rules{}, err
 	}
@@ -326,9 +327,9 @@ func loadTextCoverageInto(path string, target *rules) error {
 			continue
 		}
 		if isFull {
-			target.full[ascii] = true
+			target.Full[ascii] = true
 		} else {
-			target.roots[ascii] = true
+			target.Roots[ascii] = true
 		}
 	}
 	return sc.Err()
@@ -377,7 +378,7 @@ func openFeedReader(ctx context.Context, client *http.Client, target string) (io
 	return newBoundedFeedReader(f, discoverFeedMaxBytes), nil
 }
 
-func discoverFeedsCommand(args []string) error {
+func DiscoverFeedsCommand(args []string, deps Deps) error {
 	fs := flag.NewFlagSet("discover-feeds", flag.ContinueOnError)
 	var feeds feedSpecFlag
 	fs.Var(&feeds, "feed", "repeatable feed specification name=url_or_path")
@@ -419,7 +420,7 @@ func discoverFeedsCommand(args []string) error {
 	}
 
 	client := &http.Client{Timeout: *timeout}
-	summary, err := runDiscoverFeeds(context.Background(), client, allFeeds, *currentGeosite, *outJSONL, *reportMD)
+	summary, err := runDiscoverFeeds(deps, context.Background(), client, allFeeds, *currentGeosite, *outJSONL, *reportMD)
 	if err != nil {
 		return err
 	}
@@ -470,7 +471,7 @@ func ensureOutputsDistinct(outputs, inputs []string) error {
 	return nil
 }
 
-func runDiscoverFeeds(ctx context.Context, client *http.Client, feeds []discoverFeedSpec, currentGeosite, outJSONL, reportMD string) (discoverFeedsSummary, error) {
+func runDiscoverFeeds(deps Deps, ctx context.Context, client *http.Client, feeds []discoverFeedSpec, currentGeosite, outJSONL, reportMD string) (discoverFeedsSummary, error) {
 	ru, block, err := loadCurrentCoverage(currentGeosite)
 	if err != nil {
 		return discoverFeedsSummary{}, err
@@ -506,11 +507,11 @@ func runDiscoverFeeds(ctx context.Context, client *http.Client, feeds []discover
 				st.Filtered18TLD++
 				continue
 			}
-			if excludedDiscoveryPolicy(host) {
+			if deps.Excluded(host) {
 				st.FilteredExcluded++
 				continue
 			}
-			if covered(ru, host, false) || covered(block, host, false) {
+			if geosite.Covered(ru, host, false) || geosite.Covered(block, host, false) {
 				st.FilteredCovered++
 				continue
 			}

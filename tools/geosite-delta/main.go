@@ -10,8 +10,8 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/SpeedeMiner/Geosite-ru-light/internal/geosite"
 	router "github.com/v2fly/v2ray-core/v5/app/router/routercommon"
-	"google.golang.org/protobuf/proto"
 )
 
 type rules struct {
@@ -20,68 +20,23 @@ type rules struct {
 	opaque map[string]bool
 }
 
-// decodeWithProto returns both views from the same immutable input bytes.
 func decodeWithProto(path string) (map[string]rules, *router.GeoSiteList, error) {
-	data, err := os.ReadFile(path)
+	indexed, db, err := geosite.DecodeWithProto(path)
 	if err != nil {
 		return nil, nil, err
 	}
-	var db router.GeoSiteList
-	if err = proto.Unmarshal(data, &db); err != nil {
-		return nil, nil, err
+	out := make(map[string]rules, len(indexed))
+	for name, r := range indexed {
+		out[name] = rules{roots: r.Roots, full: r.Full, opaque: r.Opaque}
 	}
-	out := make(map[string]rules)
-	for _, site := range db.Entry {
-		if site == nil {
-			continue
-		}
-		cat := strings.ToUpper(strings.TrimSpace(site.CountryCode))
-		if cat == "" {
-			return nil, nil, fmt.Errorf("empty category in %s", path)
-		}
-		if _, duplicate := out[cat]; duplicate {
-			return nil, nil, fmt.Errorf("duplicate category %s in %s", cat, path)
-		}
-		r := rules{roots: make(map[string]bool), full: make(map[string]bool), opaque: make(map[string]bool)}
-		for _, d := range site.Domain {
-			if d == nil {
-				continue
-			}
-			name := strings.TrimSuffix(strings.ToLower(strings.TrimSpace(d.Value)), ".")
-			switch d.Type {
-			case router.Domain_RootDomain:
-				r.roots[name] = true
-			case router.Domain_Full:
-				r.full[name] = true
-			default:
-				// Regex / Plain / future types cannot be reduced to suffix semantics.
-				// Preserve their exact original encoding as a conservative regression gate.
-				r.opaque[fmt.Sprintf("%v:%s", d.Type, strings.TrimSpace(d.Value))] = true
-			}
-		}
-		out[cat] = r
-	}
-	return out, &db, nil
+	return out, db, nil
 }
 func decode(path string) (map[string]rules, error) {
 	indexed, _, err := decodeWithProto(path)
 	return indexed, err
 }
 func covered(r rules, domain string, isRoot bool) bool {
-	if !isRoot && r.full[domain] {
-		return true
-	}
-	v := domain
-	for {
-		if r.roots[v] {
-			return true
-		}
-		ix := strings.IndexByte(v, '.')
-		if ix < 0 {
-			return false
-		}
-		v = v[ix+1:]
-	}
+	return geosite.Covered(geosite.Rules{Roots: r.roots, Full: r.full, Opaque: r.opaque}, domain, isRoot)
 }
 func differences(from, to rules) []string {
 	var out []string
@@ -324,6 +279,7 @@ func reportExternalCandidates(input, path, reviewPath string, categories map[str
 	fmt.Println()
 	return nil
 }
+
 type commandHandler func(args []string) error
 
 func runResearchFeed(args []string) error {

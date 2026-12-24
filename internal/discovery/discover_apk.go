@@ -1,4 +1,4 @@
-package main
+package discovery
 
 import (
 	"archive/zip"
@@ -10,6 +10,8 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"github.com/SpeedeMiner/Geosite-ru-light/internal/common"
+	"github.com/SpeedeMiner/Geosite-ru-light/internal/geosite"
 	"io"
 	"net/http"
 	"net/netip"
@@ -1017,7 +1019,7 @@ type discoverApkSummary struct {
 
 // --- CLI Entry Point ---
 
-func discoverApkCommand(args []string) error {
+func DiscoverApkCommand(args []string, deps Deps) error {
 	fs := flag.NewFlagSet("discover-apk", flag.ContinueOnError)
 	packagesPath := fs.String("packages", "", "path to file with RuStore packageName list (one per line, # comments supported)")
 	rustoreQueriesRaw := fs.String("rustore-queries", "", "optional comma-separated list of app names to query in RuStore")
@@ -1121,7 +1123,7 @@ func discoverApkCommand(args []string) error {
 	client := newRustoreClient(opts.RustoreBaseURL, opts.RustoreVerCode, opts.APITimeout, nil)
 	resolver := newNetDepsDNSResolver()
 
-	summary, err := runDiscoverApk(context.Background(), client, resolver, geoIP, opts)
+	summary, err := runDiscoverApk(deps, context.Background(), client, resolver, geoIP, opts)
 	if err != nil {
 		return err
 	}
@@ -1133,7 +1135,7 @@ func discoverApkCommand(args []string) error {
 
 // --- Core Runner ---
 
-func runDiscoverApk(ctx context.Context, rsClient *rustoreClient, resolver depsDNSResolver, geoIP geoIPMatcher, opts discoverApkOptions) (discoverApkSummary, error) {
+func runDiscoverApk(deps Deps, ctx context.Context, rsClient *rustoreClient, resolver depsDNSResolver, geoIP geoIPMatcher, opts discoverApkOptions) (discoverApkSummary, error) {
 	var ru, block rules
 	if opts.CurrentGeosite != "" {
 		var err error
@@ -1189,11 +1191,11 @@ func runDiscoverApk(ctx context.Context, rsClient *rustoreClient, resolver depsD
 				summary.Filtered18TLD++
 				continue
 			}
-			if excludedDiscoveryPolicy(host) {
+			if deps.Excluded(host) {
 				summary.FilteredExcluded++
 				continue
 			}
-			if covered(ru, host, false) || covered(block, host, false) {
+			if geosite.Covered(ru, host, false) || geosite.Covered(block, host, false) {
 				summary.FilteredCovered++
 				continue
 			}
@@ -1516,7 +1518,7 @@ func runDiscoverApk(ctx context.Context, rsClient *rustoreClient, resolver depsD
 				dnsCtx, cancel := context.WithTimeout(budgetCtx, dnsTimeout)
 				res := resolver.Resolve(dnsCtx, item.Domain)
 				cancel()
-				if res.Err != nil && !isConfirmedDNSNotFound(res.Err) {
+				if res.Err != nil && !common.IsConfirmedDNSNotFound(res.Err) {
 					mu.Lock()
 					for pkg := range item.Apps {
 						failedDNSPackages[pkg] = true
@@ -1528,7 +1530,7 @@ func runDiscoverApk(ctx context.Context, rsClient *rustoreClient, resolver depsD
 				publicIPs := make([]netip.Addr, 0, len(res.IPs))
 				for _, ip := range res.IPs {
 					u := ip.Unmap()
-					if publicASNIP(u) && !seenIP[u] {
+					if common.PublicASNIP(u) && !seenIP[u] {
 						seenIP[u] = true
 						publicIPs = append(publicIPs, u)
 					}

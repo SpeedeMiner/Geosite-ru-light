@@ -1,6 +1,13 @@
 # Project checkpoints
 
 ## Current state / resume from
+- 2026-12-24 UTC, PR 3.3 discovery, F-ID не назначен, R2. Base `3fabccab576bc385111404a87851230ef463e92e` после #209. Шесть сканеров и тесты перенесены в `internal/discovery`, исключения передаются через Deps, DAT-декодер выделен в `internal/geosite`, IP-проверка перенесена в common. CLI сохранён через мост.
+- Windows Go vet, race common/discovery, uTLS race readonly и CLI smoke PASS. Полный Windows race FAIL на Linux-only lockcas, bash, Git и файловых фикстурах. Проверен исходный base; точный candidate HEAD и CI фиксируются в PR. Политика IPv4/IPv6 неизменна, влияние на покрытие не измерялось. Публикация не выполнялась.
+- Следующий шаг проверить CI точного HEAD и записать результат в PR. Squash разрешён после прохождения всех запрошенных тестов.
+## Previous state / resume from
+
+- GitHub API подтвердил [#209](https://github.com/SpeedeMiner/Geosite-ru-light/pull/209) merged как `3fabccab576bc385111404a87851230ef463e92e`, source `19c9b7aaee015c1db7c0f58bf921a189be060339`. [Build](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/51619235582), [Source lock](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/51619235473), [Publication guard](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/51619235376) SUCCESS на source. Публикация и изменение покрытия не подтверждены.
+
 
 - 2026-12-24 UTC, PR 3.2 lock/CAS, F-ID не назначен, R2. Base и исходный HEAD `03269f3c8cbd80285c68a108500ebae5890e5c7f`. Перенесены lock/CAS, материализация, fingerprint и тесты в `internal/lockcas`; CLI сохранён через мост. Обновлены два фильтра workflow. Политика IPv4/IPv6 неизменна, влияние на покрытие не измерялось.
 - Windows: vet PASS, uTLS race readonly PASS, CLI smoke PASS, LF PASS. Полные race и lockcas race FAIL на Windows из-за symlink, Linux-only protected store, Git/bash и имён файлов. Проверить точный candidate HEAD в Linux CI; результаты и SHA записать в PR. Публикация не выполнялась.

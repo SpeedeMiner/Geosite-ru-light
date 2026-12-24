@@ -1,4 +1,4 @@
-package main
+package discovery
 
 import (
 	"bytes"
@@ -107,9 +107,9 @@ func TestDiscoverFeedsDATAndDeduplication(t *testing.T) {
 		"",
 		"zeta.example.org",
 		"https://SHARED.NET:443/path # dup across feeds",
-		"shared.net", // intra-feed duplicate
-		"sub.exact.org", // NOT covered by full:exact.org
-		"exact.org",     // covered by full:exact.org
+		"shared.net",      // intra-feed duplicate
+		"sub.exact.org",   // NOT covered by full:exact.org
+		"exact.org",       // covered by full:exact.org
 		"sub.covered.net", // covered by domain:covered.net
 		"sub.blocked.org", // covered by BLOCK
 		"4pda.to",
@@ -159,7 +159,7 @@ func TestDiscoverFeedsDATAndDeduplication(t *testing.T) {
 		"--out-jsonl", outJSONL,
 		"--report-md", reportMD,
 	}
-	if err := discoverFeedsCommand(args); err != nil {
+	if err := testDiscoverFeedsCommand(args); err != nil {
 		t.Fatalf("discoverFeedsCommand failed: %v", err)
 	}
 
@@ -262,7 +262,7 @@ func TestDiscoverFeedsTextCoverage(t *testing.T) {
 	}, "\n")+"\n")
 
 	outJSONL := p("out.jsonl")
-	err := discoverFeedsCommand([]string{
+	err := testDiscoverFeedsCommand([]string{
 		"--feed", "local_feed=" + p("feed.txt"),
 		"--current-geosite", p("ru.txt"),
 		"--out-jsonl", outJSONL,
@@ -313,19 +313,19 @@ func TestDiscoverFeedsDefaultsAndValidation(t *testing.T) {
 	outPath := filepath.Join(dir, "out.jsonl")
 
 	// Missing feeds
-	if err := discoverFeedsCommand([]string{"--current-geosite", ruPath, "--out-jsonl", outPath}); err == nil {
+	if err := testDiscoverFeedsCommand([]string{"--current-geosite", ruPath, "--out-jsonl", outPath}); err == nil {
 		t.Error("expected error when no feeds supplied")
 	}
 	// Malformed --feed
-	if err := discoverFeedsCommand([]string{"--feed", "missing_equals", "--current-geosite", ruPath, "--out-jsonl", outPath}); err == nil {
+	if err := testDiscoverFeedsCommand([]string{"--feed", "missing_equals", "--current-geosite", ruPath, "--out-jsonl", outPath}); err == nil {
 		t.Error("expected error for malformed --feed")
 	}
 	// Duplicate feed names
-	if err := discoverFeedsCommand([]string{"--feed", "dup=" + ruPath, "--feed", "dup=" + ruPath, "--current-geosite", ruPath, "--out-jsonl", outPath}); err == nil {
+	if err := testDiscoverFeedsCommand([]string{"--feed", "dup=" + ruPath, "--feed", "dup=" + ruPath, "--current-geosite", ruPath, "--out-jsonl", outPath}); err == nil {
 		t.Error("expected error for duplicate feed name")
 	}
 	// Output aliasing input
-	if err := discoverFeedsCommand([]string{"--feed", "f=" + ruPath, "--current-geosite", ruPath, "--out-jsonl", ruPath}); err == nil {
+	if err := testDiscoverFeedsCommand([]string{"--feed", "f=" + ruPath, "--current-geosite", ruPath, "--out-jsonl", ruPath}); err == nil {
 		t.Error("expected error when --out-jsonl aliases input")
 	}
 }

@@ -1,4 +1,4 @@
-package main
+package discovery
 
 import (
 	"archive/zip"
@@ -12,6 +12,8 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"github.com/SpeedeMiner/Geosite-ru-light/internal/common"
+	"github.com/SpeedeMiner/Geosite-ru-light/internal/geosite"
 	"io"
 	"net"
 	"net/http"
@@ -397,7 +399,7 @@ func (r *netCruxDNSResolver) Resolve(ctx context.Context, host string) cruxDNSRe
 		seen := make(map[netip.Addr]bool, len(ips))
 		for _, ip := range ips {
 			u := ip.Unmap()
-			if publicASNIP(u) && !seen[u] {
+			if common.PublicASNIP(u) && !seen[u] {
 				seen[u] = true
 				res.IPs = append(res.IPs, u)
 			}
@@ -694,7 +696,7 @@ func scoreCruxCandidate(rank int, dnsRes cruxDNSResult, geoIP geoIPMatcher) (sco
 	seenIP := make(map[netip.Addr]bool, len(dnsRes.IPs))
 	for _, ip := range dnsRes.IPs {
 		u := ip.Unmap()
-		if !publicASNIP(u) || seenIP[u] {
+		if !common.PublicASNIP(u) || seenIP[u] {
 			continue
 		}
 		seenIP[u] = true
@@ -820,7 +822,7 @@ func loadCruxDenylistFeeds(ctx context.Context, client *http.Client, targets []s
 
 // --- Command Entry Point & Core Runner ---
 
-func discoverCruxCommand(args []string) error {
+func DiscoverCruxCommand(args []string, deps Deps) error {
 	fs := flag.NewFlagSet("discover-crux", flag.ContinueOnError)
 	var sources feedSpecFlag
 	fs.Var(&sources, "source", "repeatable source specification name=url_or_path (.csv, .csv.gz, .zip)")
@@ -923,7 +925,7 @@ func discoverCruxCommand(args []string) error {
 		MaxRegionalSeeds: *maxRegionalSeeds,
 	}
 
-	summary, err := runDiscoverCrux(context.Background(), client, resolver, geoIP, opts)
+	summary, err := runDiscoverCrux(deps, context.Background(), client, resolver, geoIP, opts)
 	if err != nil {
 		return err
 	}
@@ -939,7 +941,7 @@ type cruxPreCandidate struct {
 	Sources map[string]bool
 }
 
-func runDiscoverCrux(ctx context.Context, client *http.Client, resolver cruxDNSResolver, geoIP geoIPMatcher, opts discoverCruxOptions) (discoverCruxSummary, error) {
+func runDiscoverCrux(deps Deps, ctx context.Context, client *http.Client, resolver cruxDNSResolver, geoIP geoIPMatcher, opts discoverCruxOptions) (discoverCruxSummary, error) {
 	var ru, block rules
 	if opts.CurrentGeosite != "" {
 		var err error
@@ -1015,11 +1017,11 @@ func runDiscoverCrux(ctx context.Context, client *http.Client, resolver cruxDNSR
 				}
 				continue
 			}
-			if excludedDiscoveryPolicy(host) {
+			if deps.Excluded(host) {
 				st.FilteredExcluded++
 				continue
 			}
-			if covered(ru, host, false) || covered(block, host, false) {
+			if geosite.Covered(ru, host, false) || geosite.Covered(block, host, false) {
 				st.FilteredCovered++
 				continue
 			}

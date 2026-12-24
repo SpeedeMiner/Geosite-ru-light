@@ -1,4 +1,4 @@
-package main
+package discovery
 
 import (
 	"archive/zip"
@@ -144,8 +144,8 @@ func TestDiscoverCruxGeoIPDATAndLookup(t *testing.T) {
 		{"77.88.55.242", true},
 		{"::ffff:5.255.255.10", true}, // 4-in-6 unmapped
 		{"2a02:6b8::2:242", true},
-		{"8.8.8.8", false},    // US
-		{"1.1.1.1", false},    // InverseMatch ignored
+		{"8.8.8.8", false}, // US
+		{"1.1.1.1", false}, // InverseMatch ignored
 		{"2001:4860::1", false},
 	}
 	for _, tc := range cases {
@@ -196,16 +196,16 @@ func TestDiscoverCruxParsingScoringTopNAndImportCompatibility(t *testing.T) {
 	// 1. CrUX .csv.gz (origin,rank)
 	cruxCSV := strings.Join([]string{
 		"origin,rank",
-		"https://shop-ru.com,5000",          // rank<=10k (+2), all RU IP (+3), RU CDN (+2), RU NS (+1) => score 8
-		"https://portal-cdn.net,50000",      // rank<=100k (+1), RU CDN (+2), non-RU IP => score 3
-		"https://mixed-ip.org,5000",         // rank<=10k (+2), 1 RU + 1 foreign IP (ratio 0.5 -> +0), no CDN/NS => score 2 (dropped)
-		"https://foreign-only.com,100",      // rank<=10k (+2), foreign IP => score 2 (dropped)
-		"https://google.com,1",              // global giant (filtered pre-DNS)
-		"https://sub.cloudflare.com,10",     // global giant (filtered pre-DNS)
-		"https://covered.org,200",           // already covered (filtered pre-DNS)
-		"https://habr.com,300",              // project exclusion (filtered pre-DNS)
-		"https://example.ru,400",            // 18 TLD (filtered pre-DNS)
-		"https://deep-ru.io,250000",         // rank>100k (+0), all RU IP (+3, plus bogon filtered) => score 3
+		"https://shop-ru.com,5000",      // rank<=10k (+2), all RU IP (+3), RU CDN (+2), RU NS (+1) => score 8
+		"https://portal-cdn.net,50000",  // rank<=100k (+1), RU CDN (+2), non-RU IP => score 3
+		"https://mixed-ip.org,5000",     // rank<=10k (+2), 1 RU + 1 foreign IP (ratio 0.5 -> +0), no CDN/NS => score 2 (dropped)
+		"https://foreign-only.com,100",  // rank<=10k (+2), foreign IP => score 2 (dropped)
+		"https://google.com,1",          // global giant (filtered pre-DNS)
+		"https://sub.cloudflare.com,10", // global giant (filtered pre-DNS)
+		"https://covered.org,200",       // already covered (filtered pre-DNS)
+		"https://habr.com,300",          // project exclusion (filtered pre-DNS)
+		"https://example.ru,400",        // 18 TLD (filtered pre-DNS)
+		"https://deep-ru.io,250000",     // rank>100k (+0), all RU IP (+3, plus bogon filtered) => score 3
 	}, "\n") + "\n"
 	writeGzipFile(t, p("crux.csv.gz"), cruxCSV)
 
@@ -279,7 +279,7 @@ func TestDiscoverCruxParsingScoringTopNAndImportCompatibility(t *testing.T) {
 		ReportMD:       reportMD,
 	}
 
-	summary, err := runDiscoverCrux(context.Background(), http.DefaultClient, dns, geoIP, opts)
+	summary, err := runDiscoverCrux(testDeps(), context.Background(), http.DefaultClient, dns, geoIP, opts)
 	if err != nil {
 		t.Fatalf("runDiscoverCrux failed: %v", err)
 	}
@@ -411,7 +411,7 @@ func TestDiscoverCruxBudgetSecondsSoftStop(t *testing.T) {
 
 	outJSONL := p("budget.jsonl")
 	reportMD := p("budget.md")
-	summary, err := runDiscoverCrux(context.Background(), http.DefaultClient, dns, geoIP, discoverCruxOptions{
+	summary, err := runDiscoverCrux(testDeps(), context.Background(), http.DefaultClient, dns, geoIP, discoverCruxOptions{
 		Sources:       []discoverFeedSpec{{Name: "slow", Target: csvPath}},
 		GeoIPPath:     geoipPath,
 		MaxInputRows:  100,
@@ -481,7 +481,7 @@ func TestDiscoverCruxRemotePartialFailure(t *testing.T) {
 
 	outJSONL := p("partial.jsonl")
 	reportMD := p("partial.md")
-	summary, err := runDiscoverCrux(context.Background(), srv.Client(), dns, geoIP, discoverCruxOptions{
+	summary, err := runDiscoverCrux(testDeps(), context.Background(), srv.Client(), dns, geoIP, discoverCruxOptions{
 		Sources: []discoverFeedSpec{
 			{Name: "broken_src", Target: srv.URL + "/broken.csv.zip"},
 			{Name: "ok_src", Target: srv.URL + "/ok.csv.gz"},
@@ -507,7 +507,7 @@ func TestDiscoverCruxRemotePartialFailure(t *testing.T) {
 	}
 
 	// If ALL sources fail, must return error.
-	_, err = runDiscoverCrux(context.Background(), srv.Client(), dns, geoIP, discoverCruxOptions{
+	_, err = runDiscoverCrux(testDeps(), context.Background(), srv.Client(), dns, geoIP, discoverCruxOptions{
 		Sources: []discoverFeedSpec{
 			{Name: "broken_only", Target: srv.URL + "/broken.csv.zip"},
 		},
@@ -544,19 +544,19 @@ func TestDiscoverCruxDefaultsAndValidation(t *testing.T) {
 	outPath := filepath.Join(dir, "out.jsonl")
 
 	// Missing --geoip
-	if err := discoverCruxCommand([]string{"--default-sources", "--out-jsonl", outPath}); err == nil {
+	if err := testDiscoverCruxCommand([]string{"--default-sources", "--out-jsonl", outPath}); err == nil {
 		t.Error("expected error when --geoip is missing")
 	}
 	// Missing sources
-	if err := discoverCruxCommand([]string{"--geoip", geoipPath, "--out-jsonl", outPath}); err == nil {
+	if err := testDiscoverCruxCommand([]string{"--geoip", geoipPath, "--out-jsonl", outPath}); err == nil {
 		t.Error("expected error when no sources provided")
 	}
 	// Duplicate source names
-	if err := discoverCruxCommand([]string{"--geoip", geoipPath, "--source", "dup=" + geoipPath, "--source", "dup=" + geoipPath, "--out-jsonl", outPath}); err == nil {
+	if err := testDiscoverCruxCommand([]string{"--geoip", geoipPath, "--source", "dup=" + geoipPath, "--source", "dup=" + geoipPath, "--out-jsonl", outPath}); err == nil {
 		t.Error("expected error for duplicate source name")
 	}
 	// Output aliasing input
-	if err := discoverCruxCommand([]string{"--geoip", geoipPath, "--source", "s=" + geoipPath, "--out-jsonl", geoipPath}); err == nil {
+	if err := testDiscoverCruxCommand([]string{"--geoip", geoipPath, "--source", "s=" + geoipPath, "--out-jsonl", geoipPath}); err == nil {
 		t.Error("expected error when --out-jsonl aliases input")
 	}
 }
@@ -626,7 +626,7 @@ func TestDiscoverCruxDenylistFeedAndUnavailableWarning(t *testing.T) {
 
 	outJSONL := p("crux_deny.jsonl")
 	reportMD := p("crux_deny.md")
-	summary, err := runDiscoverCrux(context.Background(), srv.Client(), dns, geoIP, discoverCruxOptions{
+	summary, err := runDiscoverCrux(testDeps(), context.Background(), srv.Client(), dns, geoIP, discoverCruxOptions{
 		Sources: []discoverFeedSpec{{Name: "test", Target: csvPath}},
 		DenylistFeeds: []string{
 			localDeny,
@@ -721,21 +721,21 @@ func TestDiscoverCruxOutRegionalSeeds(t *testing.T) {
 	// CrUX source with www. prefixes, tie ranks, and non-regional domains.
 	cruxCSV := strings.Join([]string{
 		"origin,rank",
-		"https://www.ozon.ru,500",        // overridden by rank 100 in tranco
-		"https://www.wildberries.ru,50",  // rank 50 -> #1
-		"https://zeta.by,200",            // tie rank 200 -> #4 (after alpha.kz)
-		"https://alpha.kz,200",           // tie rank 200 -> #3
-		"https://non-regional.org,10",    // not regional -> excluded from regional seeds
-		"https://late-site.su,900",       // rank 900 -> trimmed by limit
+		"https://www.ozon.ru,500",       // overridden by rank 100 in tranco
+		"https://www.wildberries.ru,50", // rank 50 -> #1
+		"https://zeta.by,200",           // tie rank 200 -> #4 (after alpha.kz)
+		"https://alpha.kz,200",          // tie rank 200 -> #3
+		"https://non-regional.org,10",   // not regional -> excluded from regional seeds
+		"https://late-site.su,900",      // rank 900 -> trimmed by limit
 	}, "\n") + "\n"
 	writeGzipFile(t, p("crux.csv.gz"), cruxCSV)
 
 	// Tranco source improving ozon.ru rank and adding duplicate www.wildberries.ru with worse rank.
 	trancoCSV := strings.Join([]string{
-		"100,ozon.ru",         // improves ozon.ru to rank 100 -> #2
-		"300,wildberries.ru",  // worse than 50 -> stays 50
-		"150,www.ozon.ru",     // worse than 100 -> stays 100
-		"800,extra.xn--p1ai",  // .рф punycode -> trimmed by limit
+		"100,ozon.ru",        // improves ozon.ru to rank 100 -> #2
+		"300,wildberries.ru", // worse than 50 -> stays 50
+		"150,www.ozon.ru",    // worse than 100 -> stays 100
+		"800,extra.xn--p1ai", // .рф punycode -> trimmed by limit
 	}, "\n") + "\n"
 	writeZipCSVFile(t, p("tranco.csv.zip"), "top-1m.csv", trancoCSV)
 
@@ -749,7 +749,7 @@ func TestDiscoverCruxOutRegionalSeeds(t *testing.T) {
 	reportMD := p("crux.md")
 	regionalPath := p("ru_top_seeds.txt")
 
-	summary, err := runDiscoverCrux(context.Background(), http.DefaultClient, dns, geoIP, discoverCruxOptions{
+	summary, err := runDiscoverCrux(testDeps(), context.Background(), http.DefaultClient, dns, geoIP, discoverCruxOptions{
 		Sources: []discoverFeedSpec{
 			{Name: "crux_global", Target: p("crux.csv.gz")},
 			{Name: "tranco", Target: p("tranco.csv.zip")},

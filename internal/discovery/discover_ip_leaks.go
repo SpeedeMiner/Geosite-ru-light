@@ -1,4 +1,4 @@
-package main
+package discovery
 
 import (
 	"archive/zip"
@@ -8,6 +8,8 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"github.com/SpeedeMiner/Geosite-ru-light/internal/common"
+	"github.com/SpeedeMiner/Geosite-ru-light/internal/geosite"
 	"io"
 	"net/http"
 	"net/netip"
@@ -40,9 +42,9 @@ var (
 	ipLeakHTTPURLRe = regexp.MustCompile(`https?://[A-Za-z0-9._-]+(?::[0-9]{1,5})?(?:/[A-Za-z0-9._~:/?#\[\]@!$&'()*+,;=%-]*)?`)
 	ipLeakSTUNRe    = regexp.MustCompile(`(?i)(?:stuns?|turns?):(?://)?([A-Za-z0-9._-]+)(?::([0-9]{1,5}))?`)
 
-	ipLeakEchoHostRe = regexp.MustCompile(`(?i)(?:^|\.)(?:ipify\.org|ipinfo\.io|ip-api\.com|icanhazip\.com|ifconfig\.me|ifconfig\.co|ifconfig\.io|checkip\.amazonaws\.com|myip\.com|whatismyip\.com|whatismyipaddress\.com|ident\.me|ip\.sb|seeip\.org|ipapi\.co|ipapi\.com|ipwhois\.[a-z]{2,10}|ipgeolocation\.io|ipregistry\.co|ipdata\.co|geoplugin\.net|bigdatacloud\.net|ip-score\.com|2ip\.io|2ip\.me|ip2location\.io|extreme-ip-lookup\.com|abstractapi\.com|ipstack\.com|ipfind\.com|db-ip\.com|maxmind\.com)$`)
-	ipLeakEchoSubRe  = regexp.MustCompile(`(?i)^(?:ip|myip|checkip|getip|geo|geoip|whoami|clientip|client-ip|ipcheck|ipinfo)\d*\.`)
-	ipLeakEchoPathRe = regexp.MustCompile(`(?i)(?:/cdn-cgi/trace|/(?:get|my|check|client[-_]?)?ip(?:/|$|\?)|/geoip(?:/|$|\?)|/ipinfo(?:/|$|\?)|/whoami(?:/|$|\?)|/detect[-_]?vpn|/vpn[-_]?check)`)
+	ipLeakEchoHostRe  = regexp.MustCompile(`(?i)(?:^|\.)(?:ipify\.org|ipinfo\.io|ip-api\.com|icanhazip\.com|ifconfig\.me|ifconfig\.co|ifconfig\.io|checkip\.amazonaws\.com|myip\.com|whatismyip\.com|whatismyipaddress\.com|ident\.me|ip\.sb|seeip\.org|ipapi\.co|ipapi\.com|ipwhois\.[a-z]{2,10}|ipgeolocation\.io|ipregistry\.co|ipdata\.co|geoplugin\.net|bigdatacloud\.net|ip-score\.com|2ip\.io|2ip\.me|ip2location\.io|extreme-ip-lookup\.com|abstractapi\.com|ipstack\.com|ipfind\.com|db-ip\.com|maxmind\.com)$`)
+	ipLeakEchoSubRe   = regexp.MustCompile(`(?i)^(?:ip|myip|checkip|getip|geo|geoip|whoami|clientip|client-ip|ipcheck|ipinfo)\d*\.`)
+	ipLeakEchoPathRe  = regexp.MustCompile(`(?i)(?:/cdn-cgi/trace|/(?:get|my|check|client[-_]?)?ip(?:/|$|\?)|/geoip(?:/|$|\?)|/ipinfo(?:/|$|\?)|/whoami(?:/|$|\?)|/detect[-_]?vpn|/vpn[-_]?check)`)
 	ipLeakAntiFraudRe = regexp.MustCompile(`(?i)(?:juicyscore|online-metrix|threatmetrix|facct|group-ib|bizone|bi\.zone|antifraud|anti-fraud|fingerprint|fpjs|smartcaptcha|botdetect|appmetrica|mytracker)`)
 	ipLeakVPNMarkerRe = regexp.MustCompile(`TRANSPORT_VPN|tun0|ppp0|http\.proxyHost`)
 )
@@ -375,7 +377,7 @@ type discoverIpLeaksSummary struct {
 
 // --- CLI Entry Point ---
 
-func discoverIpLeaksCommand(args []string) error {
+func DiscoverIpLeaksCommand(args []string, deps Deps) error {
 	fs := flag.NewFlagSet("discover-ip-leaks", flag.ContinueOnError)
 	packagesPath := fs.String("packages", "data/rustore-mincifry-packages.txt", "path to file with RuStore packageName list (one per line, # comments supported)")
 	rustoreQueriesRaw := fs.String("rustore-queries", "", "optional comma-separated list of app names to query in RuStore")
@@ -470,7 +472,7 @@ func discoverIpLeaksCommand(args []string) error {
 	client := newRustoreClient(opts.RustoreBaseURL, opts.RustoreVerCode, opts.APITimeout, nil)
 	resolver := newNetDepsDNSResolver()
 
-	summary, err := runDiscoverIpLeaks(context.Background(), client, resolver, opts)
+	summary, err := runDiscoverIpLeaks(deps, context.Background(), client, resolver, opts)
 	if err != nil {
 		return err
 	}
@@ -506,7 +508,7 @@ func detectExternalIPForIpLeaks(ctx context.Context, client *http.Client, endpoi
 		resp.Body.Close()
 		cancel()
 		ipStr := strings.TrimSpace(string(b))
-		if addr, err := netip.ParseAddr(ipStr); err == nil && publicASNIP(addr.Unmap()) {
+		if addr, err := netip.ParseAddr(ipStr); err == nil && common.PublicASNIP(addr.Unmap()) {
 			return addr.Unmap().String()
 		}
 	}
@@ -545,7 +547,7 @@ func probeIpLeakURL(ctx context.Context, client *http.Client, rawURL, myIP strin
 
 // --- Core Runner ---
 
-func runDiscoverIpLeaks(ctx context.Context, rsClient *rustoreClient, resolver depsDNSResolver, opts discoverIpLeaksOptions) (discoverIpLeaksSummary, error) {
+func runDiscoverIpLeaks(deps Deps, ctx context.Context, rsClient *rustoreClient, resolver depsDNSResolver, opts discoverIpLeaksOptions) (discoverIpLeaksSummary, error) {
 	var ru, block rules
 	if opts.CurrentGeosite != "" {
 		var err error
@@ -605,11 +607,11 @@ func runDiscoverIpLeaks(ctx context.Context, rsClient *rustoreClient, resolver d
 				summary.Filtered18TLD++
 				continue
 			}
-			if excludedDiscoveryPolicy(host) {
+			if deps.Excluded(host) {
 				summary.FilteredExcluded++
 				continue
 			}
-			if covered(ru, host, false) || covered(block, host, false) {
+			if geosite.Covered(ru, host, false) || geosite.Covered(block, host, false) {
 				summary.FilteredCovered++
 				continue
 			}
@@ -939,7 +941,7 @@ func runDiscoverIpLeaks(ctx context.Context, rsClient *rustoreClient, resolver d
 				dnsCtx, cancel := context.WithTimeout(budgetCtx, dnsTimeout)
 				res := resolver.Resolve(dnsCtx, item.Domain)
 				cancel()
-				if res.Err != nil && !isConfirmedDNSNotFound(res.Err) {
+				if res.Err != nil && !common.IsConfirmedDNSNotFound(res.Err) {
 					mu.Lock()
 					for pkg := range item.Apps {
 						failedDNSPackages[pkg] = true
@@ -951,7 +953,7 @@ func runDiscoverIpLeaks(ctx context.Context, rsClient *rustoreClient, resolver d
 				publicIPs := make([]string, 0, len(res.IPs))
 				for _, ip := range res.IPs {
 					u := ip.Unmap()
-					if publicASNIP(u) && !seenIP[u] {
+					if common.PublicASNIP(u) && !seenIP[u] {
 						seenIP[u] = true
 						publicIPs = append(publicIPs, u.String())
 					}

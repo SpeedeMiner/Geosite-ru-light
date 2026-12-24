@@ -1,4 +1,4 @@
-package main
+package discovery
 
 import (
 	"bufio"
@@ -8,6 +8,8 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"github.com/SpeedeMiner/Geosite-ru-light/internal/common"
+	"github.com/SpeedeMiner/Geosite-ru-light/internal/geosite"
 	"net"
 	"net/netip"
 	"os"
@@ -97,7 +99,7 @@ func (r *netSanDNSResolver) LookupIPs(ctx context.Context, host string) ([]netip
 	out := make([]netip.Addr, 0, len(ips))
 	for _, ip := range ips {
 		u := ip.Unmap()
-		if publicASNIP(u) && !seen[u] {
+		if common.PublicASNIP(u) && !seen[u] {
 			seen[u] = true
 			out = append(out, u)
 		}
@@ -281,17 +283,17 @@ type sanVerifiedCandidate struct {
 }
 
 type discoverSanSummary struct {
-	SeedsPath         string
-	SeedsPaths        []string
-	TotalUniqueSeeds  int
-	SeedOffset        int
-	SelectedSeeds     int
-	GeoIPPrefixes     int
-	HasGeoIP          bool
-	TLSAttempted      int
-	TLSSucceeded      int
-	TLSErrors         int
-	TLSBudgetSkipped  int
+	SeedsPath             string
+	SeedsPaths            []string
+	TotalUniqueSeeds      int
+	SeedOffset            int
+	SelectedSeeds         int
+	GeoIPPrefixes         int
+	HasGeoIP              bool
+	TLSAttempted          int
+	TLSSucceeded          int
+	TLSErrors             int
+	TLSBudgetSkipped      int
 	SkippedSharedCert     int
 	SkippedWWWMirror      int
 	FilteredServicePrefix int
@@ -305,15 +307,15 @@ type discoverSanSummary struct {
 	DNSNoPublicIP         int
 	FilteredZeroRUIP      int
 	DNSErrors             int
-	DNSBudgetSkipped  int
-	BudgetExceeded    bool
-	FinalSelected     int
-	TopCandidates     []sanVerifiedCandidate
+	DNSBudgetSkipped      int
+	BudgetExceeded        bool
+	FinalSelected         int
+	TopCandidates         []sanVerifiedCandidate
 }
 
 // --- CLI Entry Point ---
 
-func discoverSanCommand(args []string) error {
+func DiscoverSanCommand(args []string, deps Deps) error {
 	fs := flag.NewFlagSet("discover-san", flag.ContinueOnError)
 	var seedsPaths seedFileFlag
 	fs.Var(&seedsPaths, "seeds", "repeatable path to seed domains file (local/ru.txt format or plain list; default: local/ru.txt)")
@@ -390,7 +392,7 @@ func discoverSanCommand(args []string) error {
 	fetcher := newNetSanTLSFetcher(*timeout)
 	resolver := newNetSanDNSResolver()
 
-	summary, err := runDiscoverSan(context.Background(), fetcher, resolver, geoIP, opts)
+	summary, err := runDiscoverSan(deps, context.Background(), fetcher, resolver, geoIP, opts)
 	if err != nil {
 		return err
 	}
@@ -432,7 +434,7 @@ func normalizeSANEntry(raw string) (host string, fromWildcard bool, ok bool) {
 	return host, fromWildcard, ok
 }
 
-func runDiscoverSan(ctx context.Context, fetcher sanTLSFetcher, resolver sanDNSResolver, geoIP geoIPMatcher, opts discoverSanOptions) (discoverSanSummary, error) {
+func runDiscoverSan(deps Deps, ctx context.Context, fetcher sanTLSFetcher, resolver sanDNSResolver, geoIP geoIPMatcher, opts discoverSanOptions) (discoverSanSummary, error) {
 	seedPaths := effectiveSeedPaths(opts.SeedsPath, opts.SeedsPaths)
 	allSeeds, err := loadSanSeedsFiles(seedPaths)
 	if err != nil {
@@ -556,11 +558,11 @@ func runDiscoverSan(ctx context.Context, fetcher sanTLSFetcher, resolver sanDNSR
 						summary.Filtered18TLD++
 						continue
 					}
-					if excludedDiscoveryPolicy(host) {
+					if deps.Excluded(host) {
 						summary.FilteredExcluded++
 						continue
 					}
-					if covered(ru, host, false) || covered(block, host, false) {
+					if geosite.Covered(ru, host, false) || geosite.Covered(block, host, false) {
 						summary.FilteredCovered++
 						continue
 					}
@@ -665,7 +667,7 @@ doneTLSDispatch:
 				publicIPs := make([]netip.Addr, 0, len(ips))
 				for _, ip := range ips {
 					u := ip.Unmap()
-					if publicASNIP(u) && !seenIP[u] {
+					if common.PublicASNIP(u) && !seenIP[u] {
 						seenIP[u] = true
 						publicIPs = append(publicIPs, u)
 					}

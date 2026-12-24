@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"net/netip"
 
 	"github.com/SpeedeMiner/Geosite-ru-light/internal/common"
 )
@@ -43,3 +44,7 @@ func runGHAPI(ctx context.Context, endpoint string) ([]byte, error) {
 
 func fingerprintSHA(b []byte) string        { return common.SHA256Hex(b) }
 func fingerprintJSON(v any) ([]byte, error) { return common.CanonicalJSON(v) }
+
+func publicASNIP(ip netip.Addr) bool { return common.PublicASNIP(ip) }
+
+var nonPublicASNPrefixes = common.NonPublicASNPrefixes

@@ -1,4 +1,4 @@
-package main
+package discovery
 
 import (
 	"context"
@@ -167,16 +167,16 @@ func TestDiscoverSanLocalTLSServerAndImportCompatibility(t *testing.T) {
 	}
 	dns := &mockSanDNS{
 		records: map[string][]netip.Addr{
-			"partner-ru.org":   {netip.MustParseAddr("5.255.255.10")},                                       // 1.00 RU
-			"sibling-wild.net": {netip.MustParseAddr("77.88.55.1"), netip.MustParseAddr("8.8.8.8")},          // 0.50 RU
-			"nonru-peer.com":   {netip.MustParseAddr("8.8.4.4")},                                            // 0.00 RU
-			"bogon-only.net":   {netip.MustParseAddr("127.0.0.1"), netip.MustParseAddr("10.0.0.1")},         // bogons only
+			"partner-ru.org":   {netip.MustParseAddr("5.255.255.10")},                               // 1.00 RU
+			"sibling-wild.net": {netip.MustParseAddr("77.88.55.1"), netip.MustParseAddr("8.8.8.8")}, // 0.50 RU
+			"nonru-peer.com":   {netip.MustParseAddr("8.8.4.4")},                                    // 0.00 RU
+			"bogon-only.net":   {netip.MustParseAddr("127.0.0.1"), netip.MustParseAddr("10.0.0.1")}, // bogons only
 		},
 	}
 
 	outJSONL := p("03_san.jsonl")
 	reportMD := p("03_san.md")
-	summary, err := runDiscoverSan(context.Background(), fetcher, dns, geoIP, discoverSanOptions{
+	summary, err := runDiscoverSan(testDeps(), context.Background(), fetcher, dns, geoIP, discoverSanOptions{
 		SeedsPath:      seedsPath,
 		GeoIPPath:      geoipPath,
 		CurrentGeosite: geositePath,
@@ -377,7 +377,7 @@ func TestDiscoverSanWithoutGeoIPAndBoundaryMaxSAN(t *testing.T) {
 	}
 
 	outJSONL := p("san.jsonl")
-	summary, err := runDiscoverSan(context.Background(), fetcher, dns, nil, discoverSanOptions{
+	summary, err := runDiscoverSan(testDeps(), context.Background(), fetcher, dns, nil, discoverSanOptions{
 		SeedsPath:     seedsPath,
 		MaxSANPerCert: 2,
 		MaxSeeds:      10,
@@ -476,17 +476,17 @@ func TestDiscoverSanSkipsWWWMirrorAndPrioritizesCrossDomain(t *testing.T) {
 		records: map[string][]netip.Addr{
 			"www.alpha.com":   {netip.MustParseAddr("5.255.255.1")},
 			"www.beta.com":    {netip.MustParseAddr("5.255.255.2")},
-			"api.alpha.com":   {netip.MustParseAddr("5.255.255.3")}, // subdomain, RU 1.00
-			"lk.alpha.com":    {netip.MustParseAddr("5.255.255.4")}, // subdomain, RU 1.00
-			"cross-high.org":  {netip.MustParseAddr("5.255.255.5")}, // cross-domain, RU 1.00, san_count=6
-			"cross-tight.org": {netip.MustParseAddr("5.255.255.6")}, // cross-domain, RU 1.00, san_count=3
+			"api.alpha.com":   {netip.MustParseAddr("5.255.255.3")},                                 // subdomain, RU 1.00
+			"lk.alpha.com":    {netip.MustParseAddr("5.255.255.4")},                                 // subdomain, RU 1.00
+			"cross-high.org":  {netip.MustParseAddr("5.255.255.5")},                                 // cross-domain, RU 1.00, san_count=6
+			"cross-tight.org": {netip.MustParseAddr("5.255.255.6")},                                 // cross-domain, RU 1.00, san_count=3
 			"cross-low.org":   {netip.MustParseAddr("5.255.255.7"), netip.MustParseAddr("8.8.8.8")}, // cross-domain, RU 0.50, san_count=6
 		},
 	}
 
 	outJSONL := p("san_priority.jsonl")
 	reportMD := p("san_priority.md")
-	summary, err := runDiscoverSan(context.Background(), fetcher, dns, geoIP, discoverSanOptions{
+	summary, err := runDiscoverSan(testDeps(), context.Background(), fetcher, dns, geoIP, discoverSanOptions{
 		SeedsPath:     seedsPath,
 		GeoIPPath:     geoipPath,
 		MaxSANPerCert: 50,
@@ -611,7 +611,7 @@ func TestDiscoverSanFiltersZeroRUIPAndServicePrefixes(t *testing.T) {
 
 	outJSONL := p("san_filters.jsonl")
 	reportMD := p("san_filters.md")
-	summary, err := runDiscoverSan(context.Background(), fetcher, dns, geoIP, discoverSanOptions{
+	summary, err := runDiscoverSan(testDeps(), context.Background(), fetcher, dns, geoIP, discoverSanOptions{
 		SeedsPath:     seedsPath,
 		GeoIPPath:     geoipPath,
 		MaxSANPerCert: 50,
@@ -726,7 +726,7 @@ func TestDiscoverSanMultipleSeedsFilesAndDeduplication(t *testing.T) {
 
 	outJSONL := p("san_multi.jsonl")
 	reportMD := p("san_multi.md")
-	summary, err := runDiscoverSan(context.Background(), fetcher, dns, nil, discoverSanOptions{
+	summary, err := runDiscoverSan(testDeps(), context.Background(), fetcher, dns, nil, discoverSanOptions{
 		SeedsPaths:    []string{seeds1, seeds2},
 		MaxSANPerCert: 50,
 		MaxSeeds:      2,
