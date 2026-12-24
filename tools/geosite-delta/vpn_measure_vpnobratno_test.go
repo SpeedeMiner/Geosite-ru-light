@@ -289,7 +289,7 @@ func TestVPNMeasureVerifyExitUpstreamEndpoints(t *testing.T) {
 	if err != nil {
 		t.Fatalf("vpnMeasureVerifyExitWith failed: %v", err)
 	}
-	if info.IP != "90.154.72.166" || info.ASN != 42610 || info.Country != "RU" || info.VerifiedBySources != 3 || info.ASNConflict {
+	if info.IP != "90.154.72.166" || info.ASN != 42610 || info.Country != "RU" || info.VerifiedBySources != 2 || info.ASNConflict {
 		t.Fatalf("unexpected exit info: %+v", info)
 	}
 }

@@ -895,21 +895,7 @@ func renderPipelineMetricsMarkdown(report map[string]any) (string, error) {
 }
 
 func readLogicalStateBytes(raw []byte) (map[string]any, error) {
-	if len(raw) == 0 || len(raw) > stateCodecMax {
-		return nil, fmt.Errorf("state bytes exceed limit")
-	}
-	v, err := scheduleDecodeJSON(raw)
-	if err != nil {
-		return nil, fmt.Errorf("invalid state document")
-	}
-	m, ok := v.(map[string]any)
-	if !ok || m == nil {
-		return nil, fmt.Errorf("invalid state document")
-	}
-	if sv, ok := scheduleJSONInt64(m["schema_version"]); ok && sv == 3 {
-		return stateCodecDecode(m)
-	}
-	return m, nil
+	return stateReadLogical(raw)
 }
 
 func writeExclusiveCompactJSON(path string, value any) error {
