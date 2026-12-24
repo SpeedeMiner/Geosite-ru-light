@@ -11,6 +11,7 @@ on:
       - ".github/workflows/source-lock-proposal.yml"
       - "tools/geosite-delta/input_lock*.go"
       - "tools/geosite-delta/fingerprint*.go"
+      - "internal/lockcas/**"
       - "data/geosite-inputs.lock.json"
 
 permissions:
@@ -35,7 +36,7 @@ jobs:
           cache: true
           cache-dependency-path: go.sum
       - name: Offline proposal regression tests
-        run: go test -mod=readonly ./tools/geosite-delta -run '^TestLockProposal' -v
+        run: go test -mod=readonly ./internal/lockcas -run '^TestLockProposal' -v
       - name: Checkout v2fly observation
         if: github.event_name != 'pull_request'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
