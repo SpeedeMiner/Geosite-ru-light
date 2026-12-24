@@ -907,11 +907,7 @@ func readLogicalStateBytes(raw []byte) (map[string]any, error) {
 		return nil, fmt.Errorf("invalid state document")
 	}
 	if sv, ok := scheduleJSONInt64(m["schema_version"]); ok && sv == 3 {
-		parsed, err := stateCodecParse(raw)
-		if err != nil {
-			return nil, err
-		}
-		return stateCodecDecode(parsed)
+		return stateCodecDecode(m)
 	}
 	return m, nil
 }
