@@ -330,6 +330,7 @@ printf '%%s\n' "$*" >> '%s'
 case "$1 $2" in
   'api repos/Owner/Repo/git/ref/heads/main') echo '%s' ;;
   'api repos/Owner/Repo/releases/tags/latest-optimized') echo '{"assets":[{"name":"geosite_RU.dat","digest":"sha256:%s"}]}' ;;
+  'api repos/Owner/Repo/git/matching-refs/tags/latest-optimized') printf '%%040d\n' 1 ;;
   *) exit 42 ;;
 esac
 `, f.called, f.env["GITHUB_SHA"], f.candidateSHA)
@@ -343,6 +344,7 @@ esac
 	want := []string{
 		"api repos/Owner/Repo/git/ref/heads/main --jq .object.sha",
 		"api repos/Owner/Repo/releases/tags/latest-optimized",
+		`api repos/Owner/Repo/git/matching-refs/tags/latest-optimized --jq .[] | select(.ref == "refs/tags/latest-optimized") | .object.sha`,
 		"auth setup-git --hostname github.com",
 	}
 	if got := f.calledLines(); !reflect.DeepEqual(got, want) {
@@ -408,6 +410,7 @@ printf '%%s\n' "$*" >> '%s'
 case "$1 $2" in
   'api repos/Owner/Repo/git/ref/heads/main') echo '%s' ;;
   'api repos/Owner/Repo/releases/tags/latest-optimized') echo '{"assets":[]}' ;;
+  'api repos/Owner/Repo/git/matching-refs/tags/latest-optimized') printf '%%040d\n' 1 ;;
   *) exit 42 ;;
 esac
 `, f.called, f.env["GITHUB_SHA"])

@@ -2,6 +2,8 @@
 
 ## Current state / resume from
 
+- 2026-12-24 UTC, PR [#204](https://github.com/SpeedeMiner/Geosite-ru-light/pull/204), F-ID unassigned, R2. Base `0f91134c182747afb6cd62cf1a236e8471841b37`, previous HEAD `f703cfdcc85763aa200dae65754dae5e84903e59`. [Build](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/51593389090) FAILED in two publication boundary fixtures missing the new tag-ref request. Updated both stubs and the expected command sequence. Candidate CI must verify the new HEAD. No production publication or IPv4/IPv6 policy changes; coverage impact unmeasured. Record final CI and squash merge SHA in the PR.
+
 - 2026-12-24 UTC, five Go regressions, F-ID unassigned, R2. Base and checked HEAD `0f91134c182747afb6cd62cf1a236e8471841b37`, equal to fetched main. Changes are uncommitted; no candidate SHA or CI exists.
 - Added rolling tag OID observation and pre-update check, complete probe/prescreen counters and missing-report detection, strict retirement read errors, post-JSONL APK state commit, and explicit 64 MiB feed overflow errors. DNS failures retain affected package versions for retry; budget exhaustion prevents state advancement.
 - Windows native delta focused tests and vet PASS. Full delta `go test ./...` FAIL, 79 top-level failures on Windows Git, missing bash, symlink and filesystem fixtures. uTLS `go test ./...` and `go vet ./...` PASS. IPv4/IPv6 policy and published coverage unchanged; coverage impact unmeasured. No publication, push or PR created. Next verify the candidate on Linux CI when authorized.
