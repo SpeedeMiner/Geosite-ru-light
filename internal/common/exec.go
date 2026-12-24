@@ -9,6 +9,13 @@ import (
 	"time"
 )
 
+// EnvSliceFromMap converts an environment map to the form expected by exec.Cmd.
+func EnvSliceFromMap(m map[string]string) []string {
+	out := make([]string, 0, len(m))
+	for k, v := range m { out = append(out, k+"="+v) }
+	return out
+}
+
 func RunCommandContext(ctx context.Context, dir string, env []string, stdin []byte, name string, args ...string) ([]byte, error) {
 	cmd := exec.CommandContext(ctx, name, args...)
 	if dir != "" {

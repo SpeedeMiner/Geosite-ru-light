@@ -1,7 +1,6 @@
-package main
+package release
 
 import (
-	"errors"
 	"fmt"
 	"io"
 	"maps"
@@ -195,7 +194,9 @@ func verifyRetiredServices(ru rules) error {
 			return fmt.Errorf("retired or parked RU exclusion %s violated: %s", apex, conflict)
 		}
 	}
-	return dynamicConflict(ru,dynamicRetirement)
+	d := currentDeps()
+	if d.DynamicConflict != nil { return d.DynamicConflict(formatRules(ru)) }
+	return nil
 }
 
 // Incident #129 / PR #133: owner-approved removal of exactly eight RU
@@ -246,7 +247,9 @@ func verifyCategoryTransition(old, now map[string]rules, addedRU, lostRU, change
 		}
 	}
 	for _, rule := range lostRU {
-		allowed := rule == "domain:"+excludedHabrApex || approvedSteamRUSuffixLoss(rule) || ruretired.SuffixLossAllowed(rule) || dynamicLossAllowed(rule) ||
+		d := currentDeps()
+		dynamicAllowed := d.DynamicLossAllowed != nil && d.DynamicLossAllowed(rule)
+		allowed := rule == "domain:"+excludedHabrApex || approvedSteamRUSuffixLoss(rule) || ruretired.SuffixLossAllowed(rule) || dynamicAllowed ||
 			(strings.HasPrefix(rule, "domain:") && ruunregistered.Contains(strings.TrimPrefix(rule, "domain:"))) ||
 			(strings.HasPrefix(rule, "full:") && ruunregistered.FullLossAllowed(strings.TrimPrefix(rule, "full:")))
 		if !allowed || (rule == "domain:"+excludedHabrApex && rejectedSubtreeConflict(now["RU"], excludedHabrApex) != "") {
@@ -309,13 +312,15 @@ func checkReleaseMode(paths []string, strictCandidate bool) error {
 			return fmt.Errorf("candidate matches rolling coverage but is inconsistent with locked release policy: %v", err)
 		}
 		// Only a delta absent from rolling may become the weekly review queue.
-		var pending *pendingRUReview
-		if errors.As(err, &pending) {
+		d := currentDeps()
+		pendingRules, isPending := []string(nil), false
+		if d.PendingReviewRules != nil { pendingRules, isPending = d.PendingReviewRules(err) }
+		if isPending {
 			rollingAdds := make(map[string]bool, len(added))
 			for _, rule := range added {
 				rollingAdds[rule] = true
 			}
-			for _, rule := range pending.rules {
+			for _, rule := range pendingRules {
 				if !rollingAdds[rule] {
 					return fmt.Errorf("rolling baseline contains unapproved RU rule %s", rule)
 				}
