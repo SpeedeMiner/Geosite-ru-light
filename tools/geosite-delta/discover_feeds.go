@@ -334,6 +334,24 @@ func loadTextCoverageInto(path string, target *rules) error {
 	return sc.Err()
 }
 
+type boundedFeedReader struct {
+	*io.LimitedReader
+	io.Closer
+	limit int64
+}
+
+func newBoundedFeedReader(r io.ReadCloser, limit int64) *boundedFeedReader {
+	return &boundedFeedReader{LimitedReader: &io.LimitedReader{R: r, N: limit + 1}, Closer: r, limit: limit}
+}
+
+func (r *boundedFeedReader) Read(p []byte) (int, error) {
+	n, err := r.LimitedReader.Read(p)
+	if r.N == 0 {
+		return n, fmt.Errorf("feed exceeds %d bytes", r.limit)
+	}
+	return n, err
+}
+
 func openFeedReader(ctx context.Context, client *http.Client, target string) (io.ReadCloser, error) {
 	lower := strings.ToLower(target)
 	if strings.HasPrefix(lower, "http://") || strings.HasPrefix(lower, "https://") {
@@ -350,19 +368,13 @@ func openFeedReader(ctx context.Context, client *http.Client, target string) (io
 			resp.Body.Close()
 			return nil, fmt.Errorf("HTTP %d fetching %s", resp.StatusCode, target)
 		}
-		return struct {
-			io.Reader
-			io.Closer
-		}{io.LimitReader(resp.Body, discoverFeedMaxBytes), resp.Body}, nil
+		return newBoundedFeedReader(resp.Body, discoverFeedMaxBytes), nil
 	}
 	f, err := os.Open(target)
 	if err != nil {
 		return nil, err
 	}
-	return struct {
-		io.Reader
-		io.Closer
-	}{io.LimitReader(f, discoverFeedMaxBytes), f}, nil
+	return newBoundedFeedReader(f, discoverFeedMaxBytes), nil
 }
 
 func discoverFeedsCommand(args []string) error {

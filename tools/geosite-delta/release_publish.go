@@ -337,6 +337,16 @@ func deliveryPublishWithHooks(bundle, root string, envMap map[string]string, hoo
 	if err != nil {
 		return err
 	}
+	// Matching refs returns an empty result for a missing bootstrap tag.
+	readRollingTag := func() (string, error) {
+		filter := fmt.Sprintf(`.[] | select(.ref == "refs/tags/%s") | .object.sha`, rolling)
+		raw, err := publishRunCmd(bundle, envSlice, "gh", "api", api+"/git/matching-refs/tags/"+rolling, "--jq", filter)
+		return strings.TrimSpace(string(raw)), err
+	}
+	observedTag, err := readRollingTag()
+	if err != nil {
+		return err
+	}
 
 	recoveryRaw := ""
 	if recoveryMode {
@@ -653,16 +663,26 @@ func deliveryPublishWithHooks(bundle, root string, envMap map[string]string, hoo
 		}
 	}
 
-	tagOut, err := publishRunCmd(bundle, envSlice, "gh", "api", api+"/git/ref/tags/"+rolling, "--jq", ".object.sha")
+	currentTag, err := readRollingTag()
 	if err != nil {
 		return err
 	}
-	if strings.TrimSpace(string(tagOut)) != githubSHA {
-		if _, err := publishRunCmd(bundle, envSlice, "gh", "api", "--method", "PATCH", api+"/git/refs/tags/"+rolling, "-f", "sha="+githubSHA, "-F", "force=true"); err != nil {
+	needsPatch, err := publishRollingTagCAS(observedTag, currentTag, githubSHA)
+	if err != nil {
+		return err
+	}
+	if needsPatch {
+		var args []string
+		if currentTag == "" {
+			args = []string{"api", "--method", "POST", api + "/git/refs", "-f", "ref=refs/tags/" + rolling, "-f", "sha=" + githubSHA}
+		} else {
+			args = []string{"api", "--method", "PATCH", api + "/git/refs/tags/" + rolling, "-f", "sha=" + githubSHA, "-F", "force=true"}
+		}
+		if _, err := publishRunCmd(bundle, envSlice, "gh", args...); err != nil {
 			return err
 		}
 	}
-	tagOut, err = publishRunCmd(bundle, envSlice, "gh", "api", api+"/git/ref/tags/"+rolling, "--jq", ".object.sha")
+	tagOut, err := publishRunCmd(bundle, envSlice, "gh", "api", api+"/git/ref/tags/"+rolling, "--jq", ".object.sha")
 	if err != nil {
 		return err
 	}
@@ -764,6 +784,16 @@ func publishStagedChanges(dir string, env []string) (bool, error) {
 		return true, nil
 	}
 	return false, err
+}
+
+func publishRollingTagCAS(observed, current, target string) (bool, error) {
+	if current == target {
+		return false, nil
+	}
+	if observed != "" && current != observed {
+		return false, fmt.Errorf("rolling tag changed since observation")
+	}
+	return true, nil
 }
 
 func publishRollingCAS(before, current publishReleaseJSON, files []string, hashes map[string]string) error {

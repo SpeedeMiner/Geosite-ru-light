@@ -496,7 +496,7 @@ func (e engine) probe(ctx context.Context, host string) Result {
 	if e.discover {
 		ctx = context.WithValue(ctx, passiveKey{}, &passiveDNS{})
 	}
-	counts := map[string]int{"dns": 0, "tcp": 0, "tls": 0, "http": 0, "ct": 0, "rdap": 0, "whois": 0, "canary": 0, "cache_hits": 0, "cache_lookups": 0}
+	counts := map[string]int{"dns": 0, "tcp": 0, "tls": 0, "http": 0, "ct": 0, "shodan": 0, "rdap": 0, "whois": 0, "canary": 0, "cache_hits": 0, "cache_lookups": 0}
 	if e.canary {
 		counts["canary"] = 1
 	}

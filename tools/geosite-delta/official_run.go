@@ -41,6 +41,8 @@ func loadMaintenanceExclusions(root string) ([]string, error) {
 				add(host)
 			}
 		}
+	} else if !os.IsNotExist(err) {
+		return nil, err
 	}
 	out := make([]string, 0, len(seen))
 	for name := range seen {

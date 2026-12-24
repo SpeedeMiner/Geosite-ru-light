@@ -19,7 +19,7 @@ import (
 const vpnPrescreenHostLimit = 5 * time.Second
 const vpnPrescreenStageLimit = 2 * time.Second
 
-var vpnPrescreenFields = []string{"dns", "tcp", "tls", "http", "ct", "rdap", "whois", "canary", "cache_hits", "cache_lookups"}
+var vpnPrescreenFields = []string{"dns", "tcp", "tls", "http", "ct", "shodan", "rdap", "whois", "canary", "cache_hits", "cache_lookups"}
 
 type vpnPrescreenRequest struct {
 	Suspended []string `json:"suspended"`

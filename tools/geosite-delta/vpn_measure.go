@@ -437,7 +437,11 @@ func vpnMeasureProbeNames(parent context.Context, probeBin, prefixesPath, redire
 	if err := cmd.Run(); err != nil {
 		return nil, nil, fmt.Errorf("utls-probe failed: %w (%s)", err, strings.TrimSpace(stderr.String()))
 	}
-	lines := vpnJSONLLines(stdout.String())
+	return vpnParseProbeResults(stdout.String(), names)
+}
+
+func vpnParseProbeResults(raw string, names []string) (map[string]map[string]any, map[string]any, error) {
+	lines := vpnJSONLLines(raw)
 	if len(lines) != len(names) {
 		return nil, nil, fmt.Errorf("Go probe result partition mismatch: got %d want %d", len(lines), len(names))
 	}
@@ -456,10 +460,8 @@ func vpnMeasureProbeNames(parent context.Context, probeBin, prefixesPath, redire
 		if !want[host] || byHost[host] != nil {
 			return nil, nil, fmt.Errorf("Go probe result partition mismatch")
 		}
-		if oc, ok := row["operation_counts"]; ok {
-			opReports = append(opReports, oc)
-			delete(row, "operation_counts")
-		}
+		opReports = append(opReports, row["operation_counts"])
+		delete(row, "operation_counts")
 		byHost[host] = row
 	}
 	return byHost, telemetryCombine(opReports), nil

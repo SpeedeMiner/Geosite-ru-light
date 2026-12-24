@@ -65,3 +65,22 @@ func TestPublishRollingCASPartialRetry(t *testing.T) {
 		t.Fatal("replaced release accepted")
 	}
 }
+
+func TestPublishRollingTagCAS(t *testing.T) {
+	for _, tc := range []struct {
+		name, observed, current, target string
+		patch, fail                     bool
+	}{
+		{"already published", "old", "target", "target", false, false},
+		{"unchanged", "old", "old", "target", true, false},
+		{"external change", "old", "other", "target", false, true},
+		{"bootstrap", "", "", "target", true, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			patch, err := publishRollingTagCAS(tc.observed, tc.current, tc.target)
+			if patch != tc.patch || (err != nil) != tc.fail || (err != nil && !strings.Contains(err.Error(), "rolling tag changed since observation")) {
+				t.Fatalf("patch=%v err=%v", patch, err)
+			}
+		})
+	}
+}
