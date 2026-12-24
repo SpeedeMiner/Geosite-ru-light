@@ -41,6 +41,7 @@ type vpnMeasureDeps struct {
 	probeHealth      func(ctx context.Context, probeBin, tun string) (bool, map[string]any)
 	probeNames       func(ctx context.Context, probeBin, prefixesPath, redirectRules, tun string, names []string, canary bool) (map[string]map[string]any, map[string]any, error)
 	parkingRegPath   string
+	hintsPath        string
 	now              func() time.Time
 }
 
@@ -594,66 +595,137 @@ func vpnMeasureRun(args []string, deps vpnMeasureDeps) error {
 	if err != nil {
 		return err
 	}
-	var allServers []vpnTunnelServer
+	type vpnMeasureCandidate struct {
+		Server vpnTunnelServer
+		Source string
+		Hint   int
+	}
+	var rawCandidates []vpnMeasureCandidate
 	if vpnMeasureHasCatalogHeader(string(invRaw)) {
-		allServers, err = vpnTunnelCatalog(string(invRaw))
-		if err != nil {
-			return err
+		parsed, perr := vpnTunnelCatalog(string(invRaw))
+		if perr != nil {
+			return perr
+		}
+		for _, s := range parsed {
+			rawCandidates = append(rawCandidates, vpnMeasureCandidate{Server: s, Source: "VPN_GATE"})
 		}
 	} else {
 		var catErr error
-		vgCount := 0
+		voCount, vgCount := 0, 0
+		poolCap := vpnPoolSkipCap + 6
+		if deps.fetchVPNObratno != nil {
+			if extra, verr := deps.fetchVPNObratno(context.Background(), poolCap); verr == nil {
+				for _, s := range extra {
+					rawCandidates = append(rawCandidates, vpnMeasureCandidate{Server: s, Source: "VPNOBRATNO"})
+					voCount++
+				}
+			} else {
+				catErr = fmt.Errorf("fetch VPNObratno catalog: %w", verr)
+				fmt.Printf("[vpn-measure] vpnobratno_unavailable err=%v\n", verr)
+			}
+		}
 		if deps.fetchCatalog != nil {
 			if catalogText, ferr := deps.fetchCatalog(context.Background()); ferr != nil {
-				catErr = fmt.Errorf("fetch VPN catalog: %w", ferr)
+				if catErr == nil {
+					catErr = fmt.Errorf("fetch VPN catalog: %w", ferr)
+				}
+				fmt.Printf("[vpn-measure] vpngate_unavailable err=%v\n", ferr)
 			} else if parsed, perr := vpnTunnelCatalog(catalogText); perr != nil {
-				catErr = perr
+				if catErr == nil {
+					catErr = perr
+				}
+				fmt.Printf("[vpn-measure] vpngate_parse_error err=%v\n", perr)
 			} else {
-				allServers = append(allServers, parsed...)
-				vgCount = len(parsed)
+				for _, s := range parsed {
+					rawCandidates = append(rawCandidates, vpnMeasureCandidate{Server: s, Source: "VPN_GATE"})
+					vgCount++
+				}
 			}
 		}
-		targetPool := *attempts * 2
-		if targetPool < 12 {
-			targetPool = 12
-		}
-		voCount := 0
-		if (catErr != nil || len(allServers) < targetPool) && deps.fetchVPNObratno != nil {
-			if extra, verr := deps.fetchVPNObratno(context.Background(), targetPool); verr == nil {
-				seenIP := make(map[string]bool, len(allServers))
-				for _, s := range allServers {
-					seenIP[s.ServerIP] = true
-				}
-				for _, s := range extra {
-					if !seenIP[s.ServerIP] {
-						seenIP[s.ServerIP] = true
-						allServers = append(allServers, s)
-						voCount++
-					}
-				}
-			} else if catErr == nil && len(allServers) == 0 {
-				catErr = fmt.Errorf("fetch VPNObratno catalog: %w", verr)
-			}
-		}
-		if len(allServers) == 0 {
+		if len(rawCandidates) == 0 {
 			if catErr != nil {
 				return catErr
 			}
 			return errors.New("missing VPN catalog header")
 		}
-		fmt.Printf("[vpn-measure] catalog_servers vpngate=%d vpnobratno=%d total=%d\n", vgCount, voCount, len(allServers))
+		fmt.Printf("[vpn-measure] catalog_servers vpnobratno=%d vpngate=%d total=%d\n", voCount, vgCount, len(rawCandidates))
 	}
-	identities := make([]vpnCatalogIdentity, 0, len(allServers))
-	for _, s := range allServers {
-		identities = append(identities, vpnCatalogIdentity{IP: s.ServerIP, Host: s.Hostname})
+	identities := make([]vpnCatalogIdentity, 0, len(rawCandidates))
+	for _, c := range rawCandidates {
+		identities = append(identities, vpnCatalogIdentity{IP: c.Server.ServerIP, Host: c.Server.Hostname})
 	}
 	keepIndices, err := vpnCatalogIndices(identities)
 	if err != nil {
 		return err
 	}
-	servers := make([]vpnTunnelServer, 0, len(keepIndices))
+	deduped := make([]vpnMeasureCandidate, 0, len(keepIndices))
 	for _, idx := range keepIndices {
-		servers = append(servers, allServers[idx])
+		deduped = append(deduped, rawCandidates[idx])
+	}
+
+	budgetLimit := *attempts
+	if budgetLimit > 6 {
+		budgetLimit = 6
+	}
+	if budgetLimit < *exitsWanted {
+		budgetLimit = *exitsWanted
+	}
+	var cycleDay *string
+	if mRaw, rerr := os.ReadFile(filepath.Join(planDir, "manifest.json")); rerr == nil {
+		if mVal, derr := scheduleDecodeJSON(mRaw); derr == nil {
+			if mm, ok := mVal.(map[string]any); ok {
+				if ck, ok := mm["cycle_key"].(string); ok && len(ck) == 10 {
+					if _, terr := time.Parse(time.DateOnly, ck); terr == nil {
+						day := ck
+						cycleDay = &day
+					}
+				}
+			}
+		}
+	}
+	hintsPath := deps.hintsPath
+	if hintsPath == "" {
+		const defaultHintsPath = ".vpn-pilot/geoip-release/geoip_RU_BY_KZ_asn_bgp_prefixes.txt"
+		if info, serr := os.Stat(defaultHintsPath); serr == nil && info.Mode().IsRegular() {
+			hintsPath = defaultHintsPath
+		}
+	}
+	poolIn := make([]vpnPoolServer, 0, len(deduped))
+	for _, c := range deduped {
+		poolIn = append(poolIn, vpnPoolServer{
+			IP:     c.Server.ServerIP,
+			Host:   c.Server.Hostname,
+			Score:  float64(c.Server.Score),
+			Source: c.Source,
+		})
+	}
+	pool := make([]vpnMeasureCandidate, 0, len(deduped))
+	if budgetLimit <= 6 && *exitsWanted <= 6 && batchIdx < 256 {
+		poolRes, perr := vpnSelectPool(vpnPoolRequest{
+			Servers:     poolIn,
+			MaxServers:  *exitsWanted,
+			MaxAttempts: budgetLimit,
+			Day:         cycleDay,
+			Batch:       batchIdx,
+			HintsPath:   hintsPath,
+		})
+		if perr != nil {
+			return perr
+		}
+		hintHits := 0
+		if selected, ok := poolRes["selected"].([]map[string]int); ok {
+			for _, entry := range selected {
+				c := deduped[entry["index"]]
+				c.Hint = entry["hint"]
+				if c.Hint > 0 {
+					hintHits++
+				}
+				pool = append(pool, c)
+			}
+		}
+		fmt.Printf("[vpn-measure] selected_pool count=%d hints=%d hints_file=%t\n", len(pool), hintHits, hintsPath != "")
+	} else {
+		pool = deduped
 	}
 	if err := os.MkdirAll(outDir, 0755); err != nil {
 		return err
@@ -709,7 +781,13 @@ func vpnMeasureRun(args []string, deps vpnMeasureDeps) error {
 		degradedASNs = append(degradedASNs, asn)
 	}
 
-	runAttempt := func(server vpnTunnelServer) {
+	type vpnAttemptResult struct {
+		Outcome   string
+		Connected bool
+		Tested    int
+	}
+
+	runAttempt := func(server vpnTunnelServer) (res vpnAttemptResult) {
 		prov := vpnMeasureProviderRow{
 			Hostname: server.Hostname,
 			ServerIP: server.ServerIP,
@@ -722,41 +800,41 @@ func vpnMeasureRun(args []string, deps vpnMeasureDeps) error {
 		profile, err := vpnTunnelInspect(server.Config)
 		if err != nil {
 			prov.Status = "invalid_profile"
-			return
+			return vpnAttemptResult{}
 		}
 		tmpDir, err := os.MkdirTemp("", "geosite-vpn-attempt-")
 		if err != nil {
 			prov.Status = "tempdir_error"
-			return
+			return vpnAttemptResult{}
 		}
 		defer os.RemoveAll(tmpDir)
 
 		authPath := filepath.Join(tmpDir, "auth.txt")
 		if err := os.WriteFile(authPath, []byte("vpn\nvpn\n"), 0600); err != nil {
 			prov.Status = "auth_write_error"
-			return
+			return vpnAttemptResult{}
 		}
 		renderedCfg, err := vpnTunnelConfig(profile, server.ServerIP, authPath)
 		if err != nil {
 			prov.Status = "invalid_config"
-			return
+			return vpnAttemptResult{}
 		}
 		cfgPath := filepath.Join(tmpDir, "client.ovpn")
 		if err := os.WriteFile(cfgPath, []byte(renderedCfg), 0600); err != nil {
 			prov.Status = "config_write_error"
-			return
+			return vpnAttemptResult{}
 		}
 		fwDir := filepath.Join(tmpDir, "firewall")
 		if err := os.Mkdir(fwDir, 0700); err != nil {
 			prov.Status = "firewall_dir_error"
-			return
+			return vpnAttemptResult{}
 		}
 		if err := deps.firewallEnter(fwDir, server.ServerIP, profile.Proto, profile.Port); err != nil {
 			if _, statErr := os.Stat(filepath.Join(fwDir, "snapshots-ready")); statErr == nil {
 				_ = deps.firewallRestore(fwDir)
 			}
 			prov.Status = "firewall_enter_failed"
-			return
+			return vpnAttemptResult{}
 		}
 		defer func() {
 			_ = deps.firewallRestore(fwDir)
@@ -771,7 +849,7 @@ func vpnMeasureRun(args []string, deps vpnMeasureDeps) error {
 				prov.Diagnostics = strings.Join(vpnTunnelDiagnostics(logRaw), ",")
 			}
 			prov.Status = "tunnel_connect_failed"
-			return
+			return vpnAttemptResult{}
 		}
 		defer stopTunnel()
 
@@ -783,7 +861,7 @@ func vpnMeasureRun(args []string, deps vpnMeasureDeps) error {
 		if err != nil || exitInfo.Country != "RU" || exitInfo.ASNConflict || exitInfo.ASN <= 0 ||
 			exitInfo.VerifiedBySources < 2 || !vpnPublicExit(exitInfo.IP) {
 			prov.Status = "exit_verification_failed"
-			return
+			return vpnAttemptResult{}
 		}
 
 		action, err := vpnExitAdmission(vpnExitAdmissionRequest{
@@ -799,7 +877,10 @@ func vpnMeasureRun(args []string, deps vpnMeasureDeps) error {
 			} else {
 				prov.Status = "admission_rejected"
 			}
-			return
+			if action == "already_used_asn" || action == "degraded_asn" {
+				return vpnAttemptResult{Outcome: action, Connected: true}
+			}
+			return vpnAttemptResult{Outcome: "failed", Connected: true}
 		}
 
 		healthy, report := deps.probeHealth(ctx, probeBin, tun)
@@ -809,14 +890,14 @@ func vpnMeasureRun(args []string, deps vpnMeasureDeps) error {
 		if !healthy {
 			addDegraded(int64(exitInfo.ASN))
 			prov.Status = "degraded_health"
-			return
+			return vpnAttemptResult{Outcome: "degraded", Connected: true}
 		}
 
 		preCanary, err := vpnMeasureCaptureCanary(ctx, deps, metrics, registry, probeBin, prefixesPath, tun, exitInfo.ASN, "pre")
 		if err != nil || preCanary["status"] != "HEALTHY" {
 			addDegraded(int64(exitInfo.ASN))
 			prov.Status = "degraded_pre_canary"
-			return
+			return vpnAttemptResult{Outcome: "degraded", Connected: true}
 		}
 
 		scanID := metrics.nextID()
@@ -825,14 +906,14 @@ func vpnMeasureRun(args []string, deps vpnMeasureDeps) error {
 		metrics.writeEvent(map[string]any{"event": "finish", "id": scanID, "operation_counts": opCounts})
 		if err != nil {
 			prov.Status = "probe_failed"
-			return
+			return vpnAttemptResult{Outcome: "failed", Connected: true}
 		}
 
 		postCanary, err := vpnMeasureCaptureCanary(ctx, deps, metrics, registry, probeBin, prefixesPath, tun, exitInfo.ASN, "post")
 		if err != nil || postCanary["status"] != "HEALTHY" {
 			addDegraded(int64(exitInfo.ASN))
 			prov.Status = "degraded_post_canary"
-			return
+			return vpnAttemptResult{Outcome: "degraded", Connected: true}
 		}
 
 		receiptObj := map[string]any{
@@ -853,12 +934,12 @@ func vpnMeasureRun(args []string, deps vpnMeasureDeps) error {
 		receiptRaw, err := canonicalJSONUTF8(receiptObj)
 		if err != nil {
 			prov.Status = "receipt_encode_failed"
-			return
+			return vpnAttemptResult{Outcome: "failed", Connected: true}
 		}
 		receiptSHA, err := vpnReceiptWrite(outDir, receiptRaw)
 		if err != nil {
 			prov.Status = "receipt_write_failed"
-			return
+			return vpnAttemptResult{Outcome: "failed", Connected: true}
 		}
 
 		orderedObs := make([]vpnAdmissionRow, 0, len(rows))
@@ -877,7 +958,7 @@ func vpnMeasureRun(args []string, deps vpnMeasureDeps) error {
 		}, registry)
 		if err != nil {
 			prov.Status = "observation_records_failed"
-			return
+			return vpnAttemptResult{Outcome: "failed", Connected: true}
 		}
 		records, _ := recResult["records"].([]vpnAdmissionRow)
 		answered, _ := recResult["answered"].(int)
@@ -885,24 +966,24 @@ func vpnMeasureRun(args []string, deps vpnMeasureDeps) error {
 		f, err := os.OpenFile(obsPath, os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0644)
 		if err != nil {
 			prov.Status = "observation_write_failed"
-			return
+			return vpnAttemptResult{Outcome: "failed", Connected: true}
 		}
 		for _, rec := range records {
 			line, merr := json.Marshal(rec)
 			if merr != nil {
 				_ = f.Close()
 				prov.Status = "observation_marshal_failed"
-				return
+				return vpnAttemptResult{Outcome: "failed", Connected: true}
 			}
 			if _, werr := f.Write(append(line, '\n')); werr != nil {
 				_ = f.Close()
 				prov.Status = "observation_write_failed"
-				return
+				return vpnAttemptResult{Outcome: "failed", Connected: true}
 			}
 		}
 		if err := f.Close(); err != nil {
 			prov.Status = "observation_close_failed"
-			return
+			return vpnAttemptResult{Outcome: "failed", Connected: true}
 		}
 
 		if logRaw, rerr := os.ReadFile(logPath); rerr == nil {
@@ -947,14 +1028,96 @@ func vpnMeasureRun(args []string, deps vpnMeasureDeps) error {
 		}); err == nil {
 			fmt.Printf("UTLS_BATCH %s\n", string(batchLog))
 		}
+		return vpnAttemptResult{Outcome: "healthy", Connected: true, Tested: len(rows)}
 	}
 
-	for _, server := range servers {
-		if len(verifiedExits) >= *exitsWanted || attemptCount >= *attempts {
-			break
+	toInts := func(in []int64) []int {
+		out := make([]int, len(in))
+		for i, v := range in {
+			out[i] = int(v)
 		}
-		attemptCount++
-		runAttempt(server)
+		return out
+	}
+
+	budgetState := vpnBudgetState{Stop: "candidate_pool_exhausted"}
+	runDeadline := time.Now().Add(720 * time.Second)
+	remaining := append([]vpnMeasureCandidate(nil), pool...)
+	for len(verifiedExits) < *exitsWanted {
+		if budgetLimit <= 6 && *exitsWanted <= 6 && len(remaining) <= vpnPoolSkipCap+6 {
+			projected := make([]vpnBudgetServer, len(remaining))
+			for i, c := range remaining {
+				projected[i] = vpnBudgetServer{
+					IP:      c.Server.ServerIP,
+					Hint:    c.Hint,
+					Catalog: c.Source,
+					Score:   float64(c.Server.Score),
+				}
+			}
+			nextState, nextIdx, berr := vpnBudgetStep(vpnBudgetRequest{
+				Operation: "next",
+				State:     budgetState,
+				Servers:   projected,
+				Accepted:  toInts(acceptedASNs),
+				Degraded:  toInts(degradedASNs),
+				Limit:     budgetLimit,
+				Required:  *exitsWanted,
+				Expired:   time.Now().After(runDeadline),
+			})
+			if berr != nil {
+				return berr
+			}
+			budgetState = nextState
+			if nextIdx < 0 {
+				break
+			}
+			cand := remaining[nextIdx]
+			remaining = append(remaining[:nextIdx], remaining[nextIdx+1:]...)
+			attemptCount++
+			res := runAttempt(cand.Server)
+			finState, _, berr := vpnBudgetStep(vpnBudgetRequest{
+				Operation: "finish",
+				State:     budgetState,
+				Servers: []vpnBudgetServer{{
+					IP:      cand.Server.ServerIP,
+					Hint:    cand.Hint,
+					Catalog: cand.Source,
+					Score:   float64(cand.Server.Score),
+				}},
+				Accepted:  toInts(acceptedASNs),
+				Degraded:  toInts(degradedASNs),
+				Limit:     budgetLimit,
+				Required:  *exitsWanted,
+				Outcome:   res.Outcome,
+				Connected: res.Connected,
+				Tested:    res.Tested,
+				Targets:   len(rows),
+			})
+			if berr != nil {
+				return berr
+			}
+			budgetState = finState
+		} else {
+			if len(remaining) == 0 || attemptCount >= *attempts {
+				break
+			}
+			cand := remaining[0]
+			remaining = remaining[1:]
+			attemptCount++
+			_ = runAttempt(cand.Server)
+		}
+	}
+	if len(verifiedExits) >= *exitsWanted {
+		budgetState.Stop = "complete"
+	}
+	if budgetRaw, err := canonicalJSONUTF8(map[string]any{
+		"charged":             budgetState.Charged,
+		"degraded_skips":      budgetState.DegradedSkips,
+		"healthy":             budgetState.Healthy,
+		"pre_admission_fails": budgetState.PreAdmissionFails,
+		"stop":                budgetState.Stop,
+		"used_skips":          budgetState.UsedSkips,
+	}); err == nil {
+		fmt.Printf("VPN_SELECTION_BUDGET %s\n", string(budgetRaw))
 	}
 
 	state := "INCOMPLETE"

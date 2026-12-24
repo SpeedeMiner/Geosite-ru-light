@@ -158,3 +158,96 @@ func TestVPNMeasureSupplementsAndFallsBackToVPNObratno(t *testing.T) {
 		t.Fatalf("fallback vpnMeasureRun failed: %v", err)
 	}
 }
+
+func TestVPNMeasurePreAdmissionFailuresAndDuplicateASNDoNotExhaustBudget(t *testing.T) {
+	root := wave1RepoRoot(t)
+	_, batchPath, _ := vpnMeasureTestPlan(t, []string{"service-one.example.com"})
+	tmp := t.TempDir()
+	invPath := filepath.Join(tmp, "inventory.tsv")
+	if err := os.WriteFile(invPath, []byte("category\tprefix\nru\t91.200.12.0/24\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	hintsPath := filepath.Join(tmp, "hints.txt")
+	hintsBody := "91.200.11.0/24 # AS12389\n91.200.12.0/24 # AS12389\n91.200.13.0/24 # AS25591\n"
+	if err := os.WriteFile(hintsPath, []byte(hintsBody), 0600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("UTLS_PROBE", "/mock/utls-probe")
+	t.Setenv("UTLS_RU_PREFIXES", "/mock/prefixes.txt")
+
+	// 6 dead VPN Gate servers + 1 Rostelecom VPN Gate + 1 duplicate Rostelecom VPNObratno + 1 BCLan VPNObratno.
+	vgCSV := vpnMeasureTestCatalog(t, [][2]string{
+		{"vpn1", "91.201.1.1"},
+		{"vpn2", "91.202.1.1"},
+		{"vpn3", "91.203.1.1"},
+		{"vpn4", "91.204.1.1"},
+		{"vpn5", "91.205.1.1"},
+		{"vpn6", "91.206.1.1"},
+		{"vpn7", "91.200.11.1"},
+	})
+	makeVO := func(host, ip string) vpnTunnelServer {
+		ovpn := vpnObratnoTestOVPN(ip, "udp", 1194)
+		prof, err := vpnTunnelInspect(ovpn)
+		if err != nil {
+			t.Fatalf("inspect %s: %v", host, err)
+		}
+		return vpnTunnelServer{
+			Hostname: host, ServerIP: ip,
+			CountryLong: "Russian Federation", CountryShort: "RU",
+			Config: ovpn, Profile: prof,
+		}
+	}
+	voServers := []vpnTunnelServer{
+		makeVO("vpn101.opengw.net", "91.200.12.1"), // AS12389 (duplicate if 91.200.11.1 succeeded)
+		makeVO("vpn102.opengw.net", "91.200.13.1"), // AS25591 (distinct!)
+	}
+
+	baseTime := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
+	var tick int64
+	nextTime := func() time.Time {
+		n := atomic.AddInt64(&tick, 1)
+		return baseTime.Add(time.Duration(n) * time.Second)
+	}
+	var currentIP string
+	deps := vpnMeasureDeps{
+		requireNamespace: func() error { return nil },
+		fetchCatalog:     func(_ context.Context) (string, error) { return vgCSV, nil },
+		fetchVPNObratno:  func(_ context.Context, _ int) ([]vpnTunnelServer, error) { return voServers, nil },
+		firewallEnter: func(_, ip, _ string, _ int) error {
+			currentIP = ip
+			return nil
+		},
+		firewallRestore: func(_ string) error { return nil },
+		startTunnel: func(_ context.Context, _, _, _ string, _ time.Duration) (string, func(), error) {
+			// All 91.201..91.206 VPN Gate nodes fail pre-admission tunnel connect.
+			if currentIP != "91.200.11.1" && currentIP != "91.200.12.1" && currentIP != "91.200.13.1" {
+				return "", nil, errors.New("tunnel timeout")
+			}
+			return "tun0", func() {}, nil
+		},
+		verifyExit: func(_ context.Context, _ string) (vpnMeasureExitInfo, error) {
+			if currentIP == "91.200.13.1" {
+				return vpnMeasureExitInfo{IP: currentIP, ASN: 25591, Country: "RU", Org: "BCLan LLC", VerifiedBySources: 2}, nil
+			}
+			return vpnMeasureExitInfo{IP: currentIP, ASN: 12389, Country: "RU", Org: "PJSC Rostelecom", VerifiedBySources: 2}, nil
+		},
+		probeHealth: func(_ context.Context, _, _ string) (bool, map[string]any) {
+			return true, map[string]any{"healthy": true, "ru_https": true, "global_https": true, "doh": true}
+		},
+		probeNames: func(_ context.Context, _, _, _, _ string, names []string, _ bool) (map[string]map[string]any, map[string]any, error) {
+			ts := nextTime()
+			out := make(map[string]map[string]any, len(names))
+			for _, n := range names {
+				out[n] = vpnMeasureMockObs(n, ts)
+			}
+			return out, nil, nil
+		},
+		parkingRegPath: filepath.Join(root, "data", "parking-fingerprints.json"),
+		hintsPath:      hintsPath,
+		now:            nextTime,
+	}
+	outDir := filepath.Join(tmp, "out")
+	if err := vpnMeasureRun([]string{batchPath, invPath, "/unused", outDir, "--exits", "2", "--attempts", "6"}, deps); err != nil {
+		t.Fatalf("expected COMPLETE despite pre-admission failures & duplicate ASN: %v", err)
+	}
+}

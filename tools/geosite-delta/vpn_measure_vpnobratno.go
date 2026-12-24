@@ -243,7 +243,7 @@ func vpnMeasureDiscoverVPNObratnoWith(
 	if maxUniqueHosts < 1 {
 		maxUniqueHosts = 12
 	}
-	ctx, cancel := context.WithTimeout(parent, 35*time.Second)
+	ctx, cancel := context.WithTimeout(parent, 45*time.Second)
 	defer cancel()
 
 	listRaw, err := fetch(ctx, vpnObratnoListURL, vpnObratnoListMaxBytes)
