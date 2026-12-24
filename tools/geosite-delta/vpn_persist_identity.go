@@ -55,7 +55,7 @@ func vpnPersistIdentity(report map[string]any, sha any, mode string, current boo
 		if mode == "reservation" {
 			kind = "reservation"
 		}
-		return map[string]any{"receipt_version": 2, "base": base, "run": report["source_run"], "attempt": report["source_attempt"],
+		return map[string]any{"receipt_version": json.Number("2"), "base": base, "run": report["source_run"], "attempt": report["source_attempt"],
 			"event": event, "full_weekly_run": full, "cycle": report["cycle_key"], "cycle_kind": kind,
 			"report_sha256": nil, "plan_sha256": sha, "evidence_contract": report["evidence_contract"]}, nil
 	}
@@ -102,7 +102,7 @@ func vpnPersistIdentity(report map[string]any, sha any, mode string, current boo
 	if current && day.Format(vpnDayLayout) != os.Getenv("VPN_CYCLE_KEY") {
 		return nil, fmt.Errorf("report cycle differs from current CI plan")
 	}
-	return map[string]any{"receipt_version": 2, "base": base, "run": report["source_run"], "attempt": report["source_attempt"],
+	return map[string]any{"receipt_version": json.Number("2"), "base": base, "run": report["source_run"], "attempt": report["source_attempt"],
 		"event": event, "full_weekly_run": full, "cycle": cycle, "cycle_kind": kind, "report_sha256": sha,
 		"plan_sha256": report["plan_sha256"], "evidence_contract": report["evidence_contract"]}, nil
 }
@@ -150,3 +150,4 @@ func vpnPersistProof(proof, identity map[string]any, sha any) error {
 	}
 	return nil
 }
+
