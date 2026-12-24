@@ -2,6 +2,10 @@
 
 ## Current state / resume from
 
+- 2026-12-24 UTC, PR [#202](https://github.com/SpeedeMiner/Geosite-ru-light/pull/202), пункт 13, F-ID не назначен, R2. Base main `5941db47f03d96d8a5ab72044f26848ec36f1d9f`, исходный проверенный HEAD `8e597a90da69300cda3085797824604d8611bb18`. Все завершённые PR до #201 отражены в реестре ниже, main сверён через GitHub.
+- Итоговая матрица восьми контуров в [плане](../docs/go-parity-audit-plan.md). Проверены workflow, CLI, outputs, зависимости, артефакты и оставшиеся Python-вызовы. Целевые race-тесты и vet PASS на Go 1.26.10; полный Windows race FAIL, 75 платформенных тестов.
+- [Build](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/51574991658) и [Registry](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/51574991667) SUCCESS на исходном HEAD. Live VPN, scheduled promotion и публикация SKIPPED. IPv4/IPv6 coverage unchanged. Следующий шаг проверить CI документирующего коммита и записать точный SHA в PR. При следующем разрешённом обновлении журнала синхронизировать итоговый SHA и CI.
+
 - 2026-12-24 UTC, PR [#202](https://github.com/SpeedeMiner/Geosite-ru-light/pull/202), пункт 12, F-ID не назначен, R2. Base main `5941db47f03d96d8a5ab72044f26848ec36f1d9f`, исходный HEAD `427725545945f25214c95eb7b092b56f60c31d61`. Предыдущий HEAD: [Build](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/51572878402) и [Registry](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/51572878295) SUCCESS.
 - Сверены auto-promotion, maintenance, registration, metrics и review с `8bece09`. Восстановлен отчётный `shadow_candidates` для подтверждённого российского TLS CA, без изменения authorization. Проверены stale/run/ASN/trust/ban/compact случаи. Pretty v3, канонические хеши и контракты provenance/recovery покрыты целевыми тестами.
 - Целевые Go race-тесты и `go vet ./tools/geosite-delta/...` PASS. Полный Windows `go test -race ./tools/geosite-delta/...` FAIL: 79 существующих ошибок Git push, bash и файловых фикстур. CI нового HEAD и окончательный SHA указать в PR после проверки. IPv4/IPv6 coverage unchanged, production state и публикация не менялись. Следующий пункт 13 не выполнялся.

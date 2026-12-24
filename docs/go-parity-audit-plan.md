@@ -19,3 +19,24 @@
 ## Правила каждого шага
 
 Прочитай PROJECT_CHECKPOINTS и PR, сверь main, HEAD, CI и предыдущие отметки. Сопоставь git show 8bece09 с текущим кодом. Сначала докажи расхождение, затем исправь только свой пункт и проверь негативные случаи. Windows PowerShell, чистый Go, без WSL и локального bash. Выполни целевые проверки, go test -race ./tools/geosite-delta/... и go vet ./tools/geosite-delta/..., укажи реальные ограничения. Сохраняй fail-closed, пороги и CAS. Обнови .github/PROJECT_CHECKPOINTS.md вместе с изменениями по правилам проекта. Пуш только в ветку этого PR. Отметь [x] после проверки результата на текущем SHA, приведи доказательства в PR. При блокировке оставь [ ] и причину. Не запускай workflow_dispatch, не меняй production state, не сливай PR. Остановись после одного шага.
+
+## Пункт 13. Итоговая матрица аудита, 2026-12-24 UTC
+
+Исходный проверенный HEAD `8e597a90da69300cda3085797824604d8611bb18`, main `5941db47f03d96d8a5ab72044f26848ec36f1d9f`, Python `8bece0911c1aa8e77385154f273a8c91b7a482bc`. F-ID не назначен, R2. Статическая сверка всех восьми контуров и целевые тесты. Результаты предыдущих пунктов сохранены.
+
+| Контур | CLI, outputs и артефакты | Проверка и ограничения |
+|---|---|---|
+| 1. Сборка и источники | `reviewed-tree`, `source-fetch`, `category-graph`, `fingerprint`, `project-release`, `verify-formats`; DAT/SRS/MRS и checksum | Build SUCCESS, проверки графа и manifest PASS. Полная публикация не выполнялась. |
+| 2. Discovery и official | `discover-*`, `import-candidates`, `corporate-discover`, `official-intake`; corporate discovery и official endpoints | Build, corporate-audit, official-endpoints SUCCESS; тесты фильтра и cursor PASS. Внешние источники изменяемы. |
+| 3. VPN | `vpn-plan`, `vpn-augment-plan`, `vpn-toolkit`, `vpn-measure`, `vpn-collect-run`, `vpn-evidence`; toolkit, plan, shards, quarantine | Toolkit SUCCESS, проверены identity, DNS и trust. Measure/collect/quarantine SKIPPED в PR CI, live VPN не проверен. |
+| 4. State и promotion | `state-codec`, `state-persist`, `auto-promotion`, `promotion-receipts`; receipts, journal и promotion report | Maintenance rehearsal SUCCESS, целевые receipt и registry проверки PASS. Scheduled promotion SKIPPED. |
+| 5. Registration и parking | `registration-check`, `parking-audit`, `parking-followup`; registry и shadow reports | Registry integration SUCCESS на исходном HEAD, целевые registry тесты PASS. Живой аудит по расписанию не запускался. |
+| 6. Maintenance, review и метрики | `maintenance-rehearse`, `maintenance-prs`, `publish-weekly-review`, `cycle-metrics`; dossier и metrics | Rehearsal SUCCESS, тесты метрик PASS. Dossier, draft, weekly-review и metrics SKIPPED в PR CI. |
+| 7. Delivery и recovery | `delivery`, `numbered-recovery`, `journal-release`; bundle identity, digest, CAS и recovery receipt | Целевые delivery и journal тесты PASS. Publish, post-publish, publication-check и recovery SKIPPED. |
+| 8. Аудит и наблюдение | `attribution`, `audit-collapse`, `audit-dead`, `schedule-watchdog`, `schedule-incidents`; отчёты и watchdog inventory | Целевые audit/watchdog тесты PASS. Расписания и production-записи не запускались. |
+
+Проверены ссылки `needs.*.outputs`, объявления прямых dependencies и `steps.*.outputs` в основном workflow, имена загрузок и скачиваний, CLI dispatch и остальные workflow. В CI исходного HEAD доступны `geosite-toolchain`, `weekly-vpn-toolkit-1`, `geosite-official-endpoints-1`, `geosite-maintenance-rehearsal-1` и другие артефакты [Build](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/51574991658). Отсутствие артефактов пропущенных jobs ожидаемо и не подтверждает их live-контракты.
+
+Оставшиеся Python-вызовы в `blank.yml` получают версию для fingerprint, сравнивают закреплённую историческую реализацию графа и запускают тесты закреплённого внешнего VPN toolkit. В текущем Go-коде запуск Python не обнаружен. Shell-обёртки сборки, публикации и network namespace остаются инфраструктурой Linux CI.
+
+На Windows с Go 1.26.10 целевые race-тесты восьми контуров и `go vet ./tools/geosite-delta/...` PASS. Полный `go test -race ./tools/geosite-delta/...` FAIL, 75 тестов с платформенными ограничениями Git, symlink, имён файлов и отсутствием bash. [Build](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/51574991658) и [Registry](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/51574991667) SUCCESS на исходном HEAD. Публикация SKIPPED, текущая публикация не проверена. Полный прогон выполнен в чистом checkout с LF и внешними кэшами. Дополнительно workflow contract и отсутствие Python в репозитории проверены с race, PASS. Покрытие IPv4/IPv6 не менялось. Production state не изменялся.
