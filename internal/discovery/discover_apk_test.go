@@ -1,4 +1,4 @@
-package main
+package discovery
 
 import (
 	"archive/zip"
@@ -281,17 +281,17 @@ func TestDiscoverApkRuStoreEndToEndAndImportCandidates(t *testing.T) {
 	})
 	resolver := &apkMockDNSResolver{
 		results: map[string]depsDNSResult{
-			"nsc-bank.example.org":    {IPs: []netip.Addr{netip.MustParseAddr("77.88.1.1")}},
-			"axml-nsc.example.org":    {IPs: []netip.Addr{netip.MustParseAddr("77.88.1.2"), netip.MustParseAddr("1.1.1.1")}},
-			"api-bank.example.net":    {IPs: []netip.Addr{netip.MustParseAddr("77.88.2.2")}},
-			"cdn-ru.example.net":      {IPs: []netip.Addr{netip.MustParseAddr("8.8.8.8")}, CNAMEs: []string{"edge.qrator.net"}},
-			"asset-cfg.example.org":   {IPs: []netip.Addr{netip.MustParseAddr("77.88.3.3")}},
+			"nsc-bank.example.org":     {IPs: []netip.Addr{netip.MustParseAddr("77.88.1.1")}},
+			"axml-nsc.example.org":     {IPs: []netip.Addr{netip.MustParseAddr("77.88.1.2"), netip.MustParseAddr("1.1.1.1")}},
+			"api-bank.example.net":     {IPs: []netip.Addr{netip.MustParseAddr("77.88.2.2")}},
+			"cdn-ru.example.net":       {IPs: []netip.Addr{netip.MustParseAddr("8.8.8.8")}, CNAMEs: []string{"edge.qrator.net"}},
+			"asset-cfg.example.org":    {IPs: []netip.Addr{netip.MustParseAddr("77.88.3.3")}},
 			"foreign-only.example.net": {IPs: []netip.Addr{netip.MustParseAddr("8.8.4.4")}},
 		},
 	}
 
 	client := newRustoreClient(srv.URL, "110802", 5*time.Second, srv.Client().Transport)
-	summary, err := runDiscoverApk(context.Background(), client, resolver, geoIP, discoverApkOptions{
+	summary, err := runDiscoverApk(testDeps(), context.Background(), client, resolver, geoIP, discoverApkOptions{
 		PackagesPath:   pkgFile,
 		RustoreQueries: []string{"TestQuery"},
 		MaxPerQuery:    1,
@@ -428,7 +428,7 @@ func TestDiscoverApkCircuitBreakerOn403And429(t *testing.T) {
 	client := newRustoreClient(srv.URL, "110802", 5*time.Second, srv.Client().Transport)
 	client.sleepFn = func(context.Context, time.Duration) error { return nil }
 
-	summary, err := runDiscoverApk(context.Background(), client, &apkMockDNSResolver{}, nil, discoverApkOptions{
+	summary, err := runDiscoverApk(testDeps(), context.Background(), client, &apkMockDNSResolver{}, nil, discoverApkOptions{
 		PackagesPath:   pkgFile,
 		RustoreBaseURL: srv.URL,
 		RustoreVerCode: "110802",
@@ -545,7 +545,7 @@ func TestDiscoverApkRetry429AndRetryAfter(t *testing.T) {
 
 	outJSONL := filepath.Join(dir, "out.jsonl")
 	reportMD := filepath.Join(dir, "report.md")
-	summary, err := runDiscoverApk(context.Background(), client, resolver, geoIP, discoverApkOptions{
+	summary, err := runDiscoverApk(testDeps(), context.Background(), client, resolver, geoIP, discoverApkOptions{
 		PackagesPath:   pkgFile,
 		RustoreBaseURL: srv.URL,
 		RustoreVerCode: "110802",
@@ -688,7 +688,7 @@ func TestDiscoverApkPackagesBeforeQueriesAndQueryRateLimit(t *testing.T) {
 
 	outJSONL := filepath.Join(dir, "out.jsonl")
 	reportMD := filepath.Join(dir, "report.md")
-	summary, err := runDiscoverApk(context.Background(), client, resolver, geoIP, discoverApkOptions{
+	summary, err := runDiscoverApk(testDeps(), context.Background(), client, resolver, geoIP, discoverApkOptions{
 		PackagesPath:   pkgFile,
 		RustoreQueries: []string{"FirstQuery", "RateLimitedQuery", "ShouldNotRun"},
 		MaxPerQuery:    1,
@@ -760,7 +760,7 @@ func TestDiscoverApkOfflineXAPKDir(t *testing.T) {
 		},
 	}
 
-	summary, err := runDiscoverApk(context.Background(), nil, resolver, geoIP, discoverApkOptions{
+	summary, err := runDiscoverApk(testDeps(), context.Background(), nil, resolver, geoIP, discoverApkOptions{
 		ApkDir:        apkDir,
 		Concurrency:   2,
 		DNSTimeout:    2 * time.Second,
@@ -823,9 +823,9 @@ func testDiscoverDNSState(t *testing.T, leaks bool) {
 			resolver := &apkMockDNSResolver{results: map[string]depsDNSResult{host: {Err: tc.err}}}
 			var err error
 			if leaks {
-				_, err = runDiscoverIpLeaks(context.Background(), client, resolver, discoverIpLeaksOptions{PackagesPath: pkgs, StatePath: state, MaxApps: 5, MaxApkMB: 100, TopN: 50, Concurrency: 2, DNSTimeout: 2 * time.Second, OutJSONL: filepath.Join(dir, "out.jsonl")})
+				_, err = runDiscoverIpLeaks(testDeps(), context.Background(), client, resolver, discoverIpLeaksOptions{PackagesPath: pkgs, StatePath: state, MaxApps: 5, MaxApkMB: 100, TopN: 50, Concurrency: 2, DNSTimeout: 2 * time.Second, OutJSONL: filepath.Join(dir, "out.jsonl")})
 			} else {
-				_, err = runDiscoverApk(context.Background(), client, resolver, nil, discoverApkOptions{PackagesPath: pkgs, StatePath: state, MaxApps: 5, MaxApkMB: 100, TopN: 50, Concurrency: 2, DNSTimeout: 2 * time.Second, OutJSONL: filepath.Join(dir, "out.jsonl")})
+				_, err = runDiscoverApk(testDeps(), context.Background(), client, resolver, nil, discoverApkOptions{PackagesPath: pkgs, StatePath: state, MaxApps: 5, MaxApkMB: 100, TopN: 50, Concurrency: 2, DNSTimeout: 2 * time.Second, OutJSONL: filepath.Join(dir, "out.jsonl")})
 			}
 			if err != nil {
 				t.Fatal(err)

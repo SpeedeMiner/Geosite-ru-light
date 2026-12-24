@@ -1,4 +1,4 @@
-package main
+package discovery
 
 import (
 	"bufio"
@@ -134,7 +134,7 @@ func TestDiscoverIpLeaksEndToEndAndImportCandidates(t *testing.T) {
 		ProbeClient:    probeClient,
 	}
 
-	summary, err := runDiscoverIpLeaks(context.Background(), nil, resolver, opts)
+	summary, err := runDiscoverIpLeaks(testDeps(), context.Background(), nil, resolver, opts)
 	if err != nil {
 		t.Fatalf("runDiscoverIpLeaks: %v", err)
 	}
@@ -285,7 +285,7 @@ func TestDiscoverIpLeaksRuStoreFlowAndState(t *testing.T) {
 		OutJSONL:     outJSONL,
 	}
 
-	summary, err := runDiscoverIpLeaks(context.Background(), rsClient, resolver, opts)
+	summary, err := runDiscoverIpLeaks(testDeps(), context.Background(), rsClient, resolver, opts)
 	if err != nil {
 		t.Fatalf("first runDiscoverIpLeaks: %v", err)
 	}
@@ -294,7 +294,7 @@ func TestDiscoverIpLeaksRuStoreFlowAndState(t *testing.T) {
 	}
 
 	// Second run with same state file must skip already scanned version.
-	summary2, err := runDiscoverIpLeaks(context.Background(), rsClient, resolver, opts)
+	summary2, err := runDiscoverIpLeaks(testDeps(), context.Background(), rsClient, resolver, opts)
 	if err != nil {
 		t.Fatalf("second runDiscoverIpLeaks: %v", err)
 	}

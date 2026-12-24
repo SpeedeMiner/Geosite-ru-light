@@ -1,4 +1,4 @@
-package main
+package discovery
 
 import (
 	"context"
@@ -222,7 +222,7 @@ func TestDiscoverDepsHTTPServerHARAndImportCompatibility(t *testing.T) {
 
 	outJSONL := p("04_deps.jsonl")
 	reportMD := p("04_deps.md")
-	summary, err := runDiscoverDeps(context.Background(), fetcher, dns, geoIP, discoverDepsOptions{
+	summary, err := runDiscoverDeps(testDeps(), context.Background(), fetcher, dns, geoIP, discoverDepsOptions{
 		SeedsPath:      seedsPath,
 		HARDir:         harDir,
 		GeoIPPath:      geoipPath,
@@ -469,7 +469,7 @@ func TestDiscoverDepsMultipleSeedsFilesAndDeduplication(t *testing.T) {
 
 	outJSONL := p("deps_multi.jsonl")
 	reportMD := p("deps_multi.md")
-	summary, err := runDiscoverDeps(context.Background(), fetcher, dns, nil, discoverDepsOptions{
+	summary, err := runDiscoverDeps(testDeps(), context.Background(), fetcher, dns, nil, discoverDepsOptions{
 		SeedsPaths:    []string{seeds1, seeds2},
 		MaxSeeds:      2,
 		SeedOffset:    0,

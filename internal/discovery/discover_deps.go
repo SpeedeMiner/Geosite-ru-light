@@ -1,4 +1,4 @@
-package main
+package discovery
 
 import (
 	"bufio"
@@ -8,6 +8,8 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"github.com/SpeedeMiner/Geosite-ru-light/internal/common"
+	"github.com/SpeedeMiner/Geosite-ru-light/internal/geosite"
 	"io"
 	"net"
 	"net/http"
@@ -160,7 +162,7 @@ func (r *netDepsDNSResolver) Resolve(ctx context.Context, host string) depsDNSRe
 		seen := make(map[netip.Addr]bool, len(ips))
 		for _, ip := range ips {
 			u := ip.Unmap()
-			if publicASNIP(u) && !seen[u] {
+			if common.PublicASNIP(u) && !seen[u] {
 				seen[u] = true
 				res.IPs = append(res.IPs, u)
 			}
@@ -698,7 +700,7 @@ type discoverDepsSummary struct {
 
 // --- CLI Entry Point ---
 
-func discoverDepsCommand(args []string) error {
+func DiscoverDepsCommand(args []string, deps Deps) error {
 	fs := flag.NewFlagSet("discover-deps", flag.ContinueOnError)
 	var seedsPaths seedFileFlag
 	fs.Var(&seedsPaths, "seeds", "repeatable path to seed sites file (local/ru.txt format or plain list of domains/URLs)")
@@ -769,7 +771,7 @@ func discoverDepsCommand(args []string) error {
 	fetcher := newNetDepsHTTPFetcher(*timeout, nil)
 	resolver := newNetDepsDNSResolver()
 
-	summary, err := runDiscoverDeps(context.Background(), fetcher, resolver, geoIP, opts)
+	summary, err := runDiscoverDeps(deps, context.Background(), fetcher, resolver, geoIP, opts)
 	if err != nil {
 		return err
 	}
@@ -793,7 +795,7 @@ func isSameSite(host, parentHost string) bool {
 	return err1 == nil && err2 == nil && b1 != "" && b1 == b2
 }
 
-func runDiscoverDeps(ctx context.Context, fetcher depsHTTPFetcher, resolver depsDNSResolver, geoIP geoIPMatcher, opts discoverDepsOptions) (discoverDepsSummary, error) {
+func runDiscoverDeps(deps Deps, ctx context.Context, fetcher depsHTTPFetcher, resolver depsDNSResolver, geoIP geoIPMatcher, opts discoverDepsOptions) (discoverDepsSummary, error) {
 	seedPaths := effectiveSeedPaths(opts.SeedsPath, opts.SeedsPaths)
 	var allSeeds []depsSeed
 	if len(seedPaths) > 0 {
@@ -864,11 +866,11 @@ func runDiscoverDeps(ctx context.Context, fetcher depsHTTPFetcher, resolver deps
 			summary.Filtered18TLD++
 			return
 		}
-		if excludedDiscoveryPolicy(host) {
+		if deps.Excluded(host) {
 			summary.FilteredExcluded++
 			return
 		}
-		if covered(ru, host, false) || covered(block, host, false) {
+		if geosite.Covered(ru, host, false) || geosite.Covered(block, host, false) {
 			summary.FilteredCovered++
 			return
 		}
@@ -1042,7 +1044,7 @@ func runDiscoverDeps(ctx context.Context, fetcher depsHTTPFetcher, resolver deps
 				publicIPs := make([]netip.Addr, 0, len(res.IPs))
 				for _, ip := range res.IPs {
 					u := ip.Unmap()
-					if publicASNIP(u) && !seenIP[u] {
+					if common.PublicASNIP(u) && !seenIP[u] {
 						seenIP[u] = true
 						publicIPs = append(publicIPs, u)
 					}
