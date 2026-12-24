@@ -1419,16 +1419,7 @@ func vpnAugmentPlanCommand(args []string) error {
 	}
 	var finRes vpnFinalizeResult
 	if daily {
-		queueOrigins := map[string]vpnPlanOrigin{}
-		for h, meta := range admRes.Queue {
-			queueOrigins[h] = vpnPlanOrigin{Meta: meta, Stamp: plannedAt}
-		}
-		priorMeta := map[string]vpnPlanOrigin{}
-		for h, raw := range journalObject(state["scheduler_first_observation"]) {
-			if m := journalObject(raw); m != nil {
-				priorMeta[h] = vpnPlanOrigin{Meta: m}
-			}
-		}
+		queueOrigins, priorMeta := vpnFinalizeOrigins(admRes.Queue, state)
 		priorQueue := vpnMapKeys(journalObject(state["research_queue"]))
 		seen := map[string]string{}
 		for h, v := range journalObject(state["scheduler_seen"]) {

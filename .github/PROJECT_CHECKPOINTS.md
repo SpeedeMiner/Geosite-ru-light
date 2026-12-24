@@ -2,6 +2,13 @@
 
 ## Current state / resume from
 
+- 2026-12-24 UTC, PR #202 step 7, F-ID unassigned, R1. Base main `5941db47f03d96d8a5ab72044f26848ec36f1d9f`, starting HEAD `57b183cca55b580a97d3121b9cba7ef3d0414bf9`. Step 6 [Build](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/51561006248) and [Registry](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/51561006165) SUCCESS, publication skipped.
+- Restored timestamp projection for queue and prior scheduler observations. Regression reproduced planned-time substitution and missing prior stamps before the fix. Targeted Go race tests and go vet PASS, including historical UTC offsets, invalid timestamps and manifest-to-State round trip. Full Windows race FAIL on platform-dependent Git, symlink, filename and shell fixtures. Production state and IPv4/IPv6 coverage unchanged.
+- Candidate exact-HEAD CI pending after push to PR #202. Final SHA and CI in PR description; synchronize in the next permitted checkpoint update. Next step 8 remains open.
+
+## Previous state / resume from
+
+
 - 2026-12-24 UTC, PR #202 item 6, F-ID unassigned, R1. Base main 5941db47f03d96d8a5ab72044f26848ec36f1d9f, starting HEAD 2923559929df358a1b0270ed1bc006c5fb093007. Restored global DNS probe invocation and ordered dns_reason array validation; incomplete, unknown and failed responses retain targets. Focused race and vet results and exact HEAD CI to be recorded in PR. IPv4/IPv6 coverage unchanged. No production writes. Next verify CI for the new HEAD; item 7 remains open.
 
 - 2026-12-24 UTC, [PR #202](https://github.com/SpeedeMiner/Geosite-ru-light/pull/202) item 5, F-ID unassigned, R1. Base main `5941db47f03d96d8a5ab72044f26848ec36f1d9f`, starting HEAD `533c7d29ece3400c6eac313318c019da25310adb`. Restored the Python 8bece09 research queue filter in Go. Supported reasons are deduplicated; official endpoints and qualified weak diagnostics remain measurement-only. Unsupported reasons, CSP-only, missing seed/DNS and unmarked diagnostics are rejected.
