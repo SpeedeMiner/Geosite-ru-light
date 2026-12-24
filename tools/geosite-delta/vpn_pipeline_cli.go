@@ -1239,16 +1239,9 @@ func vpnAugmentPlanCommand(args []string) error {
 	for h, m := range newQueue {
 		queue[h] = vpnMergeQueueProvenance(queue[h], m)
 	}
-	var registry map[string]retirement.Entry
-	registryRaw, registryErr := os.ReadFile("data/retired-domains.json")
-	if registryErr == nil {
-		registry, registryErr = retirement.Parse(registryRaw)
-	}
-	if daily && manifest["event"] == "schedule" && registryErr != nil {
-		return fmt.Errorf("load retirement registry: %w", registryErr)
-	}
-	if registryErr != nil {
-		registry = nil
+	registry, err := readOptionalRetirementRegistry("data/retired-domains.json", retirement.Parse)
+	if err != nil {
+		return err
 	}
 	retired, retirementNames := []string{}, []string{}
 	if registry != nil {
@@ -1483,9 +1476,16 @@ func vpnAugmentPlanCommand(args []string) error {
 		finalTargets = append(finalTargets, admRes.Targets[h])
 	}
 
-	if !*noDNSPrefilter && len(finalTargets) > 0 && *dnsProbe != "" {
+	manifest["dns_prefilter_skipped"] = map[string]string{}
+	if err := vpnRequireDNSProbe(*noDNSPrefilter, finalTargets, *dnsProbe); err != nil {
+		return err
+	}
+	if !*noDNSPrefilter && len(finalTargets) > 0 {
 		var skipped map[string]string
-		finalTargets, skipped = vpnDNSPrefilter(finalTargets, *dnsProbe)
+		finalTargets, skipped, err = vpnDNSPrefilter(finalTargets, *dnsProbe)
+		if err != nil {
+			return err
+		}
 		manifest["dns_prefilter_skipped"] = skipped
 	}
 
