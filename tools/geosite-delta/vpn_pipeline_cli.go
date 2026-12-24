@@ -12,7 +12,6 @@ import (
 	"io/fs"
 	"net/url"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -1463,37 +1462,9 @@ func vpnAugmentPlanCommand(args []string) error {
 	}
 
 	if !*noDNSPrefilter && len(finalTargets) > 0 && *dnsProbe != "" {
-		names := make([]string, len(finalTargets))
-		for i, t := range finalTargets {
-			names[i] = fmt.Sprint(t["host"])
-		}
-		inBytes, _ := json.Marshal(names)
-		cmd := exec.Command(*dnsProbe, "--dns-prefilter", "--timeout", "4s", "--concurrency", "20")
-		cmd.Stdin = bytes.NewReader(inBytes)
-		if outBytes, err := cmd.Output(); err == nil {
-			dead := map[string]bool{}
-			for _, line := range vpnJSONLLines(string(outBytes)) {
-				var row struct {
-					Host   string `json:"host"`
-					Status string `json:"status"`
-				}
-				if json.Unmarshal([]byte(line), &row) == nil && row.Status == "nxdomain" {
-					dead[row.Host] = true
-				}
-			}
-			var kept []vpnAdmissionRow
-			var skipped []string
-			for _, t := range finalTargets {
-				h := fmt.Sprint(t["host"])
-				if dead[h] {
-					skipped = append(skipped, h)
-				} else {
-					kept = append(kept, t)
-				}
-			}
-			finalTargets = kept
-			manifest["dns_prefilter_skipped"] = skipped
-		}
+		var skipped map[string]string
+		finalTargets, skipped = vpnDNSPrefilter(finalTargets, *dnsProbe)
+		manifest["dns_prefilter_skipped"] = skipped
 	}
 
 	batchCount := 0
@@ -1578,4 +1549,3 @@ func vpnAugmentPlanCommand(args []string) error {
 func vpnMeasureCommand(args []string) error {
 	return vpnMeasureRun(args, defaultVPNMeasureDeps())
 }
-
