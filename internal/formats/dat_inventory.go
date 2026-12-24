@@ -1,4 +1,4 @@
-package main
+package formats
 
 import (
 	"encoding/json"
@@ -23,7 +23,7 @@ func datInventoryCommand(args []string) error {
 		for _, group := range []struct {
 			field string
 			hosts map[string]bool
-		}{{"domain", r.full}, {"domain_suffix", r.roots}} {
+		}{{"domain", r.Full}, {"domain_suffix", r.Roots}} {
 			if len(group.hosts) == 0 {
 				continue
 			}
@@ -38,3 +38,4 @@ func datInventoryCommand(args []string) error {
 	}
 	return json.NewEncoder(os.Stdout).Encode(out)
 }
+func DatInventoryCommand(args []string) error { return datInventoryCommand(args) }

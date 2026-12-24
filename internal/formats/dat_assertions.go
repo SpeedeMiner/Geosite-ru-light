@@ -1,4 +1,4 @@
-package main
+package formats
 
 import (
 	"flag"
@@ -47,3 +47,10 @@ func datAssertionsCommand(args []string) error {
 	}
 	return datAssertions(*dat, *assertions)
 }
+
+func CheckPublishedCategories(categories map[string]Rules) error {
+	return checkPublishedCategories(categories)
+}
+func DatAssertionsCommand(args []string) error { return datAssertionsCommand(args) }
+
+var PublishedCategoryNames = publishedCategoryNames

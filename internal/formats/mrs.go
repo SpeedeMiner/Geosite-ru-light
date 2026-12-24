@@ -1,4 +1,4 @@
-package main
+package formats
 
 import (
 	"context"
@@ -58,7 +58,7 @@ func mrsLines(r rules) (string, error) {
 	for _, group := range []struct {
 		hosts  map[string]bool
 		prefix string
-	}{{r.full, ""}, {r.roots, "+."}} {
+	}{{r.Full, ""}, {r.Roots, "+."}} {
 		names := make([]string, 0, len(group.hosts))
 		for host := range group.hosts {
 			if err := mrsHost(host); err != nil {
@@ -79,7 +79,7 @@ func mrsLines(r rules) (string, error) {
 var formatLineBreaks = strings.NewReplacer("\r\n", "\n", "\r", "\n", "\v", "\n", "\f", "\n", "\x1c", "\n", "\x1d", "\n", "\x1e", "\n", "\u0085", "\n", "\u2028", "\n", "\u2029", "\n")
 
 func mrsRoundTrip(name string, expected rules, decoded string) (rules, error) {
-	actual := rules{full: map[string]bool{}, roots: map[string]bool{}}
+	actual := rules{Full: map[string]bool{}, Roots: map[string]bool{}}
 	if !utf8.ValidString(decoded) {
 		return actual, fmt.Errorf("invalid MRS decoded UTF-8")
 	}
@@ -87,10 +87,10 @@ func mrsRoundTrip(name string, expected rules, decoded string) (rules, error) {
 	if normalized != "" {
 		for _, line := range strings.Split(strings.TrimSuffix(normalized, "\n"), "\n") {
 			host := line
-			target, kind := actual.full, "domain"
+			target, kind := actual.Full, "domain"
 			if strings.HasPrefix(line, "+.") {
 				host = line[2:]
-				target, kind = actual.roots, "domain_suffix"
+				target, kind = actual.Roots, "domain_suffix"
 			}
 			if err := mrsHost(host); err != nil {
 				return actual, err
@@ -102,7 +102,7 @@ func mrsRoundTrip(name string, expected rules, decoded string) (rules, error) {
 		}
 	}
 	missing, extra := 0, 0
-	for _, pair := range [][2]map[string]bool{{expected.full, actual.full}, {expected.roots, actual.roots}} {
+	for _, pair := range [][2]map[string]bool{{expected.Full, actual.Full}, {expected.Roots, actual.Roots}} {
 		for host := range pair[0] {
 			if !pair[1][host] {
 				missing++
@@ -124,10 +124,10 @@ var assertionHost = regexp.MustCompile(`^[a-z0-9_-]+(\.[a-z0-9_-]+)*$`)
 
 // Golden matching is deliberately independent of the semantic gate's index.
 func matchesFormatAssertion(host string, r rules) bool {
-	if r.full[host] {
+	if r.Full[host] {
 		return true
 	}
-	for root := range r.roots {
+	for root := range r.Roots {
 		if host == root || strings.HasSuffix(host, "."+root) {
 			return true
 		}
@@ -235,7 +235,7 @@ func compileMRS(compiler, work, category string, expected rules) error {
 	if err = os.Remove(decoded); err != nil {
 		return err
 	}
-	fmt.Printf("%s: %d exact, %d suffix\n", name, len(expected.full), len(expected.roots))
+	fmt.Printf("%s: %d exact, %d suffix\n", name, len(expected.Full), len(expected.Roots))
 	return nil
 }
 
@@ -380,4 +380,14 @@ func mrsCommand(args []string) error {
 		return err
 	}
 	return buildMRS(categories, *compiler, *output, *workers, *compare)
+}
+
+func FormatCategories(path string) (map[string]Rules, error) { return formatCategories(path) }
+
+var FormatLineBreaks = formatLineBreaks
+
+func MRSCommand(args []string) error           { return mrsCommand(args) }
+func FormatBinary(path string) ([]byte, error) { return formatBinary(path) }
+func CheckFormatAssertions(path string, r Rules, label string) error {
+	return checkFormatAssertions(path, r, label)
 }

@@ -9,78 +9,8 @@ import (
 	"os"
 	"sort"
 	"strings"
-
-	"github.com/SpeedeMiner/Geosite-ru-light/internal/geosite"
-	router "github.com/v2fly/v2ray-core/v5/app/router/routercommon"
 )
 
-type rules struct {
-	roots  map[string]bool
-	full   map[string]bool
-	opaque map[string]bool
-}
-
-func decodeWithProto(path string) (map[string]rules, *router.GeoSiteList, error) {
-	indexed, db, err := geosite.DecodeWithProto(path)
-	if err != nil {
-		return nil, nil, err
-	}
-	out := make(map[string]rules, len(indexed))
-	for name, r := range indexed {
-		out[name] = rules{roots: r.Roots, full: r.Full, opaque: r.Opaque}
-	}
-	return out, db, nil
-}
-func decode(path string) (map[string]rules, error) {
-	indexed, _, err := decodeWithProto(path)
-	return indexed, err
-}
-func covered(r rules, domain string, isRoot bool) bool {
-	return geosite.Covered(geosite.Rules{Roots: r.roots, Full: r.full, Opaque: r.opaque}, domain, isRoot)
-}
-func differences(from, to rules) []string {
-	var out []string
-	for d := range from.roots {
-		if !covered(to, d, true) {
-			out = append(out, "domain:"+d)
-		}
-	}
-	for d := range from.full {
-		if !covered(to, d, false) {
-			out = append(out, "full:"+d)
-		}
-	}
-	for d := range from.opaque {
-		if !to.opaque[d] {
-			out = append(out, "opaque:"+d)
-		}
-	}
-	sort.Strings(out)
-	return out
-}
-
-// rejectedSubtreeConflict catches any RU rule under a specifically forbidden
-// apex (e.g. forum.4pda.to). Do not apply it to generic foreign CDN roots:
-// independently approved RU services can use foreign shared CDN domains.
-func rejectedSubtreeConflict(r rules, zone string) string {
-	if covered(r, zone, false) {
-		return "parent or apex covers " + zone
-	}
-	suffix := "." + zone
-	for root := range r.roots {
-		if strings.HasSuffix(root, suffix) {
-			return "domain:" + root
-		}
-	}
-	for full := range r.full {
-		if strings.HasSuffix(full, suffix) {
-			return "full:" + full
-		}
-	}
-	return ""
-}
-
-// A pinned manifest is not an exact delta against the floating release.
 // Every newly added effective RU rule must be pinned, while a previously
 // approved rule may already be in latest-optimized. It must nevertheless
 // remain covered by the candidate (and RootDomain may not degrade to Full).

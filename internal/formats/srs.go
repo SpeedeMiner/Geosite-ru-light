@@ -1,4 +1,4 @@
-package main
+package formats
 
 import (
 	"encoding/json"
@@ -16,7 +16,7 @@ func srsName(category string) string { return "geosite_" + category + ".srs" }
 
 func srsFields(r rules) map[string][]string {
 	out := map[string][]string{}
-	for field, hosts := range map[string]map[string]bool{"domain": r.full, "domain_suffix": r.roots} {
+	for field, hosts := range map[string]map[string]bool{"domain": r.Full, "domain_suffix": r.Roots} {
 		for host := range hosts {
 			out[field] = append(out[field], host)
 		}
@@ -26,7 +26,7 @@ func srsFields(r rules) map[string][]string {
 }
 
 func srsRoundTrip(name string, expected rules, decoded []byte) (rules, error) {
-	actual := rules{full: map[string]bool{}, roots: map[string]bool{}}
+	actual := rules{Full: map[string]bool{}, Roots: map[string]bool{}}
 	var doc struct {
 		Version int                          `json:"version"`
 		Rules   []map[string]json.RawMessage `json:"rules"`
@@ -57,9 +57,9 @@ func srsRoundTrip(name string, expected rules, decoded []byte) (rules, error) {
 		if len(observed) != len(hosts) {
 			return actual, fmt.Errorf("%s: %s changed after decompilation", name, field)
 		}
-		target := actual.full
+		target := actual.Full
 		if field == "domain_suffix" {
-			target = actual.roots
+			target = actual.Roots
 		}
 		for i, host := range observed {
 			if host != hosts[i] {
@@ -103,7 +103,7 @@ func compileSRS(compiler, work, category string, expected rules) error {
 			return err
 		}
 	}
-	fmt.Printf("%s: %d exact, %d suffix\n", name, len(expected.full), len(expected.roots))
+	fmt.Printf("%s: %d exact, %d suffix\n", name, len(expected.Full), len(expected.Roots))
 	return nil
 }
 
@@ -126,3 +126,5 @@ func srsCommand(args []string) error {
 	}
 	return buildFormat(categories, *compiler, *output, *workers, *compare, ".srs", srsChecksum, compileSRS)
 }
+
+func SRSCommand(args []string) error { return srsCommand(args) }

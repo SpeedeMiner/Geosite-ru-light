@@ -1,4 +1,4 @@
-package main
+package formats
 
 import (
 	"fmt"
@@ -10,7 +10,7 @@ import (
 )
 
 func TestSRSTypedRoundTrip(t *testing.T) {
-	r := rules{full: map[string]bool{"api.xn--bcher-kva.example": true}, roots: map[string]bool{"xn--e1afmkfd.example": true, "example.net": true}}
+	r := rules{Full: map[string]bool{"api.xn--bcher-kva.example": true}, Roots: map[string]bool{"xn--e1afmkfd.example": true, "example.net": true}}
 	valid := `{"version":1,"rules":[{"domain":"api.xn--bcher-kva.example","domain_suffix":["xn--e1afmkfd.example","example.net"]}]}`
 	got, err := srsRoundTrip("RU", r, []byte(valid))
 	if err != nil || !matchesFormatAssertion("a.xn--e1afmkfd.example", got) || matchesFormatAssertion("a.api.xn--bcher-kva.example", got) {

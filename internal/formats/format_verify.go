@@ -1,4 +1,4 @@
-package main
+package formats
 
 import (
 	"crypto/sha256"
@@ -104,4 +104,12 @@ func formatVerifyCommand(args []string) error {
 		fmt.Println(name)
 	}
 	return nil
+}
+func FormatVerifyCommand(args []string) error { return formatVerifyCommand(args) }
+
+func VerifyFormatAssets(dat, folder, format string) ([]string, error) {
+	return verifyFormatAssets(dat, folder, format)
+}
+func VerifyFormatAssetsWithCategories(categories map[string]Rules, folder, format string) ([]string, error) {
+	return verifyFormatAssetsWithCategories(categories, folder, format)
 }
