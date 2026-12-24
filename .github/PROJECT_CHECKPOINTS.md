@@ -2,6 +2,13 @@
 
 ## Current state / resume from
 
+- 2026-12-24 UTC, PR #202 item 9, F-ID unassigned, R2. Base main `5941db47f03d96d8a5ab72044f26848ec36f1d9f`, starting HEAD `274a53d109cd4d3e431fc75b14b7daf126e600b7`. Main unchanged; item 8 Build and Registry SUCCESS on that HEAD, as recorded in PR.
+- Compared DAT/SRS/MRS verification, delivery, numbered recovery and journal with Python baseline `8bece0911c1aa8e77385154f273a8c91b7a482bc`. A regression reproduced Git diff failure being treated as staged changes. Publication now distinguishes exit 1 from Git errors and rechecks rolling release identity and asset digests before upload. An already uploaded candidate is accepted on retry; a third digest or missing previously observed asset fails closed.
+- Targeted race tests for Git exit status, partial retry, digest mismatch and delivery PASS. Go vet PASS. Full Windows race FAIL on platform-dependent Git, symlink, shell and filesystem fixtures. Exact candidate SHA and CI to be recorded in PR and synchronized at the next permitted journal update.
+- IPv4/IPv6 coverage unchanged. No production publication or state writes. Item 10 remains open.
+
+## Previous state / resume from
+
 - 2026-12-24 UTC, PR #202 item 8, F-ID unassigned, R1. Base main `5941db47f03d96d8a5ab72044f26848ec36f1d9f`, starting HEAD `e60d67d243d647c176a122970de5ff082f1e06db`. Item 7 Build and Registry SUCCESS on that HEAD.
 - Restored validated documented DIRECT traffic import and provenance union for reasons, signals, seeds and core ASNs, evidence and observation dates. Invalid and duplicate rows fail closed. Traffic remains research input requiring VPN evidence.
 - Regression reproduced evidence replacement before the fix. Focused race tests and go vet PASS. Full Windows race FAIL on existing Git push and missing bash fixtures. No production state writes or IPv4/IPv6 coverage changes.
