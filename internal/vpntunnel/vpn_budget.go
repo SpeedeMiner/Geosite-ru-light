@@ -1,4 +1,4 @@
-package main
+package vpntunnel
 
 import (
 	"bytes"
@@ -219,3 +219,6 @@ func vpnBudgetCommand(raw []byte) error {
 	}
 	return json.NewEncoder(os.Stdout).Encode(map[string]any{"state": state, "index": index})
 }
+
+// BudgetCommand runs the budget transition JSON command.
+func BudgetCommand(raw []byte) error { return vpnBudgetCommand(raw) }

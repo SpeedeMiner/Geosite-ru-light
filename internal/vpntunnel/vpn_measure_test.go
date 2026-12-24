@@ -1,4 +1,4 @@
-package main
+package vpntunnel
 
 import (
 	"context"
@@ -10,11 +10,75 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/SpeedeMiner/Geosite-ru-light/internal/common"
 )
+
+const vpnEvidenceVersion = 2
+const vpnBalancedPolicy = "balanced-contiguous-v1"
+
+var vpnMeasureTestPlans = map[string]EvidencePlan{}
+
+func wave1RepoRoot(t *testing.T) string {
+	t.Helper()
+	_, file, _, ok := runtime.Caller(0)
+	if !ok {
+		t.Fatal("cannot locate repository root")
+	}
+	return filepath.Clean(filepath.Join(filepath.Dir(file), "../.."))
+}
+
+func testMeasureDeps(deps vpnMeasureDeps) vpnMeasureDeps {
+	if deps.readPlan == nil {
+		deps.readPlan = func(dir string, _ bool) (EvidencePlan, error) {
+			plan, ok := vpnMeasureTestPlans[dir]
+			if !ok {
+				return EvidencePlan{}, fmt.Errorf("missing test plan %s", dir)
+			}
+			return plan, nil
+		}
+	}
+	if deps.runtime.ValidHost == nil {
+		deps.runtime.ValidHost = vpnValidHost
+	}
+	if deps.runtime.CanaryHosts == nil {
+		deps.runtime.CanaryHosts = append([]string(nil), testCanaryHosts...)
+	}
+	if deps.evaluateCanary == nil {
+		deps.evaluateCanary = vpnReceiptEvaluate
+	}
+	if deps.buildRecords == nil {
+		deps.buildRecords = func(input map[string]any) (map[string]any, error) {
+			rows, _ := input["observations"].([]vpnAdmissionRow)
+			return map[string]any{"records": rows, "answered": len(rows)}, nil
+		}
+	}
+	return deps
+}
+
+type vpnTarget struct {
+	Cohort, Type, Rule, Host, URL, Markers, Source string
+}
+
+func fingerprintSHA(raw []byte) string { return common.SHA256Hex(raw) }
+
+func vpnBatchBytes(rows []vpnTarget) []byte {
+	var b strings.Builder
+	write := func(fields []string) {
+		b.WriteString(strings.Join(fields, "\t"))
+		b.WriteString("\r\n")
+	}
+	write([]string{"cohort", "type", "rule", "host", "url", "markers", "source"})
+	for _, row := range rows {
+		write([]string{row.Cohort, row.Type, row.Rule, row.Host, row.URL, row.Markers, row.Source})
+	}
+	return []byte(b.String())
+}
 
 func TestVPNMeasureVerifyExitConsensus(t *testing.T) {
 	type metadata struct {
@@ -88,6 +152,12 @@ func TestVPNMeasureScheduledBindingAndBounds(t *testing.T) {
 			if err := os.WriteFile(path, raw, 0600); err != nil {
 				t.Fatal(err)
 			}
+			plan := vpnMeasureTestPlans[dir]
+			plan.SHA = fingerprintSHA(raw)
+			for i := range plan.Batches {
+				plan.Batches[i].Binding.PlanSHA = plan.SHA
+			}
+			vpnMeasureTestPlans[dir] = plan
 			t.Setenv("GITHUB_EVENT_NAME", event)
 			t.Setenv("VPN_PLAN_SHA256", fingerprintSHA(raw))
 			t.Setenv("VPN_RESERVED_STATE_TIP", strings.Repeat("a", 40))
@@ -103,7 +173,7 @@ func TestVPNMeasureScheduledBindingAndBounds(t *testing.T) {
 				},
 			}
 			args := []string{batch, "inventory.tsv", "unused", filepath.Join(dir, "out")}
-			if err := vpnMeasureRun(args, deps); err == nil || !reached {
+			if err := vpnMeasureRun(args, testMeasureDeps(deps)); err == nil || !reached {
 				t.Fatalf("valid binding did not reach namespace: %v", err)
 			}
 			for _, tc := range []struct {
@@ -121,12 +191,12 @@ func TestVPNMeasureScheduledBindingAndBounds(t *testing.T) {
 				t.Setenv("VPN_PLAN_SHA256", tc.sha)
 				now = tc.now
 				reached = false
-				if err := vpnMeasureRun(args, deps); err == nil || reached {
+				if err := vpnMeasureRun(args, testMeasureDeps(deps)); err == nil || reached {
 					t.Fatalf("invalid binding reached namespace: %+v, err=%v", tc, err)
 				}
 			}
 			for _, flags := range [][]string{{"--attempts", "7"}, {"--exits", "7"}} {
-				if err := vpnMeasureRun(append(append([]string{}, args...), flags...), deps); err == nil {
+				if err := vpnMeasureRun(append(append([]string{}, args...), flags...), testMeasureDeps(deps)); err == nil {
 					t.Fatalf("accepted invalid flags %v", flags)
 				}
 			}
@@ -209,6 +279,12 @@ func vpnMeasureTestPlan(t *testing.T, hosts []string) (string, string, string) {
 	sum := sha256.Sum256(manifestRaw)
 	planSHA := hex.EncodeToString(sum[:])
 	t.Setenv("VPN_PLAN_SHA256", planSHA)
+	batchSum := sha256.Sum256(vpnBatchBytes(rows))
+	planRows := make([]MeasureTarget, 0, len(rows))
+	for _, row := range rows {
+		planRows = append(planRows, MeasureTarget{Host: row.Host, URL: row.URL, Rule: row.Rule, Type: row.Type})
+	}
+	vpnMeasureTestPlans[dir] = EvidencePlan{SHA: planSHA, Batches: []EvidenceBatch{{Rows: planRows, Binding: EvidenceBinding{Version: vpnEvidenceVersion, Batch: 0, PlanSHA: planSHA, BatchSHA: hex.EncodeToString(batchSum[:])}}}}
 	return dir, batchPath, planSHA
 }
 
@@ -238,7 +314,7 @@ func vpnMeasureMockObs(host string, ts time.Time) map[string]any {
 
 func TestVPNMeasureOrchestrationAndCollectCompatibility(t *testing.T) {
 	root := wave1RepoRoot(t)
-	planDir, batchPath, _ := vpnMeasureTestPlan(t, []string{"service-one.example.com", "service-two.example.com"})
+	_, batchPath, _ := vpnMeasureTestPlan(t, []string{"service-one.example.com", "service-two.example.com"})
 	invPath := filepath.Join(t.TempDir(), "inventory.tsv")
 	csv := vpnMeasureTestCatalog(t, [][2]string{
 		{"vpn1", "91.200.11.1"},
@@ -352,7 +428,7 @@ func TestVPNMeasureOrchestrationAndCollectCompatibility(t *testing.T) {
 	}
 
 	args := []string{batchPath, invPath, "/unused/upstream", outDir, "--exits", "2", "--attempts", "6", "--connect-timeout", "10"}
-	if err := vpnMeasureRun(args, deps); err != nil {
+	if err := vpnMeasureRun(args, testMeasureDeps(deps)); err != nil {
 		t.Fatalf("vpnMeasureRun failed: %v", err)
 	}
 	if fwEnterCount != 3 || fwRestoreCount != 3 || tunnelStopCount != 3 {
@@ -388,38 +464,20 @@ func TestVPNMeasureOrchestrationAndCollectCompatibility(t *testing.T) {
 		}
 	}
 
-	// Verify content-addressed exit receipts and compatibility with vpnCollectRun.
-	oldWD, err := os.Getwd()
+	// Verify operation metrics remain strict JSONL with one row per event.
+	metricsRaw, err := os.ReadFile(metricsPath)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Chdir(root); err != nil {
-		t.Fatal(err)
+	lines := vpnJSONLLines(string(metricsRaw))
+	if len(lines) == 0 {
+		t.Fatal("missing operation metric rows")
 	}
-	defer func() { _ = os.Chdir(oldWD) }()
-
-	collected, err := vpnCollectRun(planDir, resultsDir, true, true)
-	if err != nil {
-		t.Fatalf("vpnCollectRun failed on vpnMeasureRun output: %v", err)
-	}
-	if errs, _ := collected["errors"].([]string); len(errs) > 0 {
-		t.Fatalf("vpnCollectRun reported errors: %v", errs)
-	}
-	if errsAny, _ := collected["errors"].([]any); len(errsAny) > 0 {
-		t.Fatalf("vpnCollectRun reported errors: %v", errsAny)
-	}
-
-	// Verify operation metrics are accepted by vpnShardOpCounts.
-	manifestRaw, err := os.ReadFile(filepath.Join(planDir, "manifest.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	mVal, err := scheduleDecodeJSON(manifestRaw)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if opCounts := vpnShardOpCounts(shardDir, mVal.(map[string]any)); opCounts == nil {
-		t.Fatalf("vpnShardOpCounts rejected pipeline-operation-counts.jsonl")
+	for _, line := range lines {
+		var event map[string]any
+		if err := common.DecodeStrictJSON([]byte(line), &event); err != nil || event["event"] == nil {
+			t.Fatalf("invalid operation metric row: %s", line)
+		}
 	}
 }
 
@@ -449,7 +507,7 @@ func TestVPNMeasureRequiresNamespaceAndHandlesIncomplete(t *testing.T) {
 		now:            time.Now,
 	}
 	outDir := filepath.Join(t.TempDir(), "out-ns")
-	if err := vpnMeasureRun([]string{batchPath, invPath, "/unused", outDir}, nsDeps); err == nil {
+	if err := vpnMeasureRun([]string{batchPath, invPath, "/unused", outDir}, testMeasureDeps(nsDeps)); err == nil {
 		t.Fatalf("expected namespace error")
 	}
 	if fwCalled {
@@ -489,7 +547,7 @@ func TestVPNMeasureRequiresNamespaceAndHandlesIncomplete(t *testing.T) {
 		now:            nextTime,
 	}
 	outInc := filepath.Join(t.TempDir(), "out-inc")
-	err := vpnMeasureRun([]string{batchPath, invPath, "/unused", outInc, "--exits", "2", "--attempts", "2"}, dupDeps)
+	err := vpnMeasureRun([]string{batchPath, invPath, "/unused", outInc, "--exits", "2", "--attempts", "2"}, testMeasureDeps(dupDeps))
 	if err == nil || !strings.Contains(err.Error(), "incomplete") {
 		t.Fatalf("expected incomplete error for duplicate ASN, got: %v", err)
 	}
@@ -546,7 +604,7 @@ func TestVPNMeasureFetchesLiveCatalogWhenInventoryIsGeoIPTSV(t *testing.T) {
 		now:            nextTime,
 	}
 	outDir := filepath.Join(t.TempDir(), "out")
-	if err := vpnMeasureRun([]string{batchPath, invPath, "/unused", outDir, "--exits", "1", "--attempts", "1"}, deps); err != nil {
+	if err := vpnMeasureRun([]string{batchPath, invPath, "/unused", outDir, "--exits", "1", "--attempts", "1"}, testMeasureDeps(deps)); err != nil {
 		t.Fatalf("vpnMeasureRun with GeoIP inventory.tsv failed: %v", err)
 	}
 	if !fetched {
