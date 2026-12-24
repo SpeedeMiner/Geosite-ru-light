@@ -1,4 +1,4 @@
-package main
+package observability
 
 import (
 	"bufio"
@@ -14,6 +14,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/SpeedeMiner/Geosite-ru-light/internal/common"
 )
 
 const deadDomainStateSchemaVersion = 1
@@ -120,7 +122,7 @@ func ensureFQDN(host string) string {
 	return host + "."
 }
 
-func auditDeadCommand(args []string) error {
+func AuditDeadCommand(args []string) error {
 	fs := flag.NewFlagSet("audit-dead", flag.ContinueOnError)
 	opts := auditDeadOptions{}
 	fs.StringVar(&opts.Input, "input", filepath.Join("local", "ru.txt"), "input rule file to audit (read-only)")
@@ -412,10 +414,10 @@ func checkDeadDomain(runCtx context.Context, resolver deadDomainDNSResolver, hos
 	// Conservative NXDOMAIN confirmation:
 	// Both A/AAAA and NS must return confirmed NotFound (not timeout/SERVFAIL/temporary).
 	// If CNAME returned a non-NotFound error (e.g., timeout/SERVFAIL), treat as transient.
-	if !isConfirmedDNSNotFound(ipErr) || !isConfirmedDNSNotFound(nsErr) {
+	if !common.IsConfirmedDNSNotFound(ipErr) || !common.IsConfirmedDNSNotFound(nsErr) {
 		return deadCheckTransient
 	}
-	if cnameErr != nil && !isConfirmedDNSNotFound(cnameErr) {
+	if cnameErr != nil && !common.IsConfirmedDNSNotFound(cnameErr) {
 		return deadCheckTransient
 	}
 

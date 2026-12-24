@@ -9,6 +9,7 @@ on:
     paths:
       - ".github/workflows/schedule-watchdog.yml"
       - "tools/geosite-delta/schedule_watchdog*.go"
+      - "internal/observability/**"
       - "tests/fixtures/schedule-incidents-2026-12-09.json"
 
 permissions:
@@ -34,7 +35,7 @@ jobs:
           cache: true
           cache-dependency-path: go.sum
       - name: Test schedule classification offline
-        run: go test -mod=readonly ./tools/geosite-delta -run '^TestSchedule' -v
+        run: go test -mod=readonly ./internal/observability ./tools/geosite-delta -run '^TestSchedule' -v
       - name: Observe production schedule
         if: github.event_name != 'pull_request'
         env:

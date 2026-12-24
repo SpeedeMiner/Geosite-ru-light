@@ -1,4 +1,4 @@
-package main
+package observability
 
 import (
 	"archive/zip"
@@ -193,11 +193,11 @@ func TestScheduleWatchdogValidationAndOverdue(t *testing.T) {
 
 func TestScheduleIncidentsProposalsCompareAndFixture(t *testing.T) {
 	// Historical fixture test.
-	raw, err := os.ReadFile(filepath.Join(wave1RepoRoot(t), "tests", "fixtures", "schedule-incidents-2026-12-09.json"))
+	raw, err := os.ReadFile(filepath.Join(filepath.Join("..", ".."), "tests", "fixtures", "schedule-incidents-2026-12-09.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	val, err := scheduleDecodeJSON(raw)
+	val, err := ScheduleDecodeJSON(raw)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -262,7 +262,7 @@ func TestScheduleIncidentsProposalsCompareAndFixture(t *testing.T) {
 	// Tampered fingerprint rejected.
 	rawOld, _ := json.Marshal(oldRep)
 	var tampered any
-	tampered, _ = scheduleDecodeJSON(rawOld)
+	tampered, _ = ScheduleDecodeJSON(rawOld)
 	tm := tampered.(map[string]any)
 	tm["incidents"].([]any)[0].(map[string]any)["fingerprint"] = strings.Repeat("f", 64)
 	if _, err := scheduleCompare(tm, oldRep); err == nil {
@@ -314,10 +314,10 @@ func TestScheduleCLIAndSummary(t *testing.T) {
 	if err := os.WriteFile(jobsPath, bJobs, 0644); err != nil {
 		t.Fatal(err)
 	}
-	if err := scheduleWatchdogCommand([]string{invPath, "--now", "2026-12-09T13:47:00Z", "--output", outWatch, "--summary", summaryPath}); err != nil {
+	if err := ScheduleWatchdogCommand([]string{invPath, "--now", "2026-12-09T13:47:00Z", "--output", outWatch, "--summary", summaryPath}); err != nil {
 		t.Fatal(err)
 	}
-	if err := scheduleIncidentsCommand([]string{invPath, "--now", "2026-12-09T13:47:00Z", "--jobs", jobsPath, "--output", outInc, "--summary", summaryPath}); err != nil {
+	if err := ScheduleIncidentsCommand([]string{invPath, "--now", "2026-12-09T13:47:00Z", "--jobs", jobsPath, "--output", outInc, "--summary", summaryPath}); err != nil {
 		t.Fatal(err)
 	}
 	sumRaw, err := os.ReadFile(summaryPath)

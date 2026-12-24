@@ -1,4 +1,4 @@
-package main
+package observability
 
 import (
 	"archive/zip"
@@ -17,6 +17,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/SpeedeMiner/Geosite-ru-light/internal/common"
 )
 
 const (
@@ -80,7 +82,7 @@ func scheduleFormatISO(t time.Time) string {
 	return t.UTC().Format("2006-01-02T15:04:05+00:00")
 }
 
-func scheduleJSONInt64(v any) (int64, bool) {
+func ScheduleJSONInt64(v any) (int64, bool) {
 	switch n := v.(type) {
 	case json.Number:
 		s := n.String()
@@ -104,13 +106,13 @@ func scheduleJSONInt64(v any) (int64, bool) {
 }
 
 func schedulePositiveInt(v any) (int64, bool) {
-	n, ok := scheduleJSONInt64(v)
+	n, ok := ScheduleJSONInt64(v)
 	return n, ok && n > 0
 }
 
-func scheduleDecodeJSON(raw []byte) (any, error) {
+func ScheduleDecodeJSON(raw []byte) (any, error) {
 	var out any
-	if err := decodeStrictJSON(raw, &out); err == errTrailingJSON {
+	if err := common.DecodeStrictJSON(raw, &out); err == common.ErrTrailingJSON {
 		return nil, fmt.Errorf("trailing JSON data")
 	} else if err != nil {
 		return nil, err
@@ -142,7 +144,7 @@ func scheduleInspectRun(raw any, now time.Time, firstDay time.Time) (map[string]
 	if createdDay.Before(firstDay) || createdDay.After(nowDay) || created.After(now) {
 		return nil, fmt.Errorf("run outside requested observation window")
 	}
-	wfID, wfOK := scheduleJSONInt64(run["workflow_id"])
+	wfID, wfOK := ScheduleJSONInt64(run["workflow_id"])
 	pathStr, _ := run["path"].(string)
 	if !wfOK || wfID != scheduleWorkflowID {
 		if pathStr == scheduleWorkflowPath {
@@ -273,7 +275,7 @@ func scheduleObserve(payload map[string]any, now time.Time) (map[string]any, err
 	}
 	now = now.UTC()
 	runsRaw, runsOK := payload["workflow_runs"].([]any)
-	total, totalOK := scheduleJSONInt64(payload["total_count"])
+	total, totalOK := ScheduleJSONInt64(payload["total_count"])
 	if !runsOK || !totalOK || total < 0 || int(total) != len(runsRaw) || len(runsRaw) > scheduleMaxRuns {
 		return nil, fmt.Errorf("incomplete or oversized run inventory")
 	}
@@ -383,7 +385,7 @@ func scheduleDecodeDiagnostics(raw []byte, modes map[string]bool) ([]map[string]
 		if len(line) == 0 {
 			continue
 		}
-		val, err := scheduleDecodeJSON(line)
+		val, err := ScheduleDecodeJSON(line)
 		if err != nil {
 			return nil, err
 		}
@@ -396,7 +398,7 @@ func scheduleDecodeDiagnostics(raw []byte, modes map[string]bool) ([]map[string]
 				return nil, fmt.Errorf("invalid diagnostic receipt fields")
 			}
 		}
-		schemaNum, schemaOK := scheduleJSONInt64(row["schema"])
+		schemaNum, schemaOK := ScheduleJSONInt64(row["schema"])
 		modeStr, _ := row["mode"].(string)
 		methodStr, _ := row["fetch_method"].(string)
 		reasonStr, _ := row["failure_reason"].(string)
@@ -427,12 +429,12 @@ func scheduleDecodeDiagnostics(raw []byte, modes map[string]bool) ([]map[string]
 func scheduleReadDiagnosticZip(raw []byte, asset map[string]any, run map[string]any, filename string, modes map[string]bool) ([]map[string]any, error) {
 	sum := sha256.Sum256(raw)
 	digest, _ := asset["digest"].(string)
-	size, sizeOK := scheduleJSONInt64(asset["size_in_bytes"])
+	size, sizeOK := ScheduleJSONInt64(asset["size_in_bytes"])
 	if digest != "sha256:"+hex.EncodeToString(sum[:]) || !sizeOK || size != int64(len(raw)) || len(raw) > scheduleMaxDiagnosticsSize {
 		return nil, fmt.Errorf("diagnostic artifact digest/size mismatch")
 	}
 	ident, _ := asset["workflow_run"].(map[string]any)
-	identID, _ := scheduleJSONInt64(ident["id"])
+	identID, _ := ScheduleJSONInt64(ident["id"])
 	identSHA, _ := ident["head_sha"].(string)
 	if identID != run["id"].(int64) || identSHA != run["source_sha"].(string) {
 		return nil, fmt.Errorf("diagnostic artifact run identity mismatch")
@@ -469,7 +471,7 @@ func scheduleFetchDiagnostics(run map[string]any) ([]map[string]any, error) {
 	if len(listing) > 2*1024*1024 {
 		return nil, fmt.Errorf("diagnostic artifact inventory too large")
 	}
-	val, err := scheduleDecodeJSON(listing)
+	val, err := ScheduleDecodeJSON(listing)
 	if err != nil {
 		return nil, err
 	}
@@ -478,7 +480,7 @@ func scheduleFetchDiagnostics(run map[string]any) ([]map[string]any, error) {
 		return nil, fmt.Errorf("invalid diagnostic artifact inventory")
 	}
 	assets, assetsOK := inv["artifacts"].([]any)
-	total, totalOK := scheduleJSONInt64(inv["total_count"])
+	total, totalOK := ScheduleJSONInt64(inv["total_count"])
 	if !assetsOK || !totalOK || int(total) != len(assets) || len(assets) > 100 {
 		return nil, fmt.Errorf("incomplete diagnostic artifact inventory")
 	}
@@ -511,7 +513,7 @@ func scheduleFetchDiagnostics(run map[string]any) ([]map[string]any, error) {
 		}
 		asset := matches[0]
 		assetID, idOK := schedulePositiveInt(asset["id"])
-		sz, szOK := scheduleJSONInt64(asset["size_in_bytes"])
+		sz, szOK := ScheduleJSONInt64(asset["size_in_bytes"])
 		if !idOK || !szOK || sz <= 0 || sz > scheduleMaxDiagnosticsSize {
 			return nil, fmt.Errorf("invalid diagnostic artifact")
 		}
@@ -535,7 +537,7 @@ func scheduleJobObservation(run map[string]any, payload map[string]any) (map[str
 		return nil, fmt.Errorf("invalid job inventory")
 	}
 	jobsRaw, jobsOK := payload["jobs"].([]any)
-	total, totalOK := scheduleJSONInt64(payload["total_count"])
+	total, totalOK := ScheduleJSONInt64(payload["total_count"])
 	if !jobsOK || !totalOK || total < 0 || int(total) != len(jobsRaw) || len(jobsRaw) > scheduleMaxJobs {
 		return nil, fmt.Errorf("incomplete job inventory")
 	}
@@ -553,8 +555,8 @@ func scheduleJobObservation(run map[string]any, payload map[string]any) (map[str
 		if !idOK || seen[jid] {
 			return nil, fmt.Errorf("invalid or duplicate job ID")
 		}
-		jRunID, _ := scheduleJSONInt64(j["run_id"])
-		jAtt, _ := scheduleJSONInt64(j["run_attempt"])
+		jRunID, _ := ScheduleJSONInt64(j["run_id"])
+		jAtt, _ := ScheduleJSONInt64(j["run_attempt"])
 		jSHA, _ := j["head_sha"].(string)
 		if jRunID != runID || jAtt != attempt || jSHA != sourceSHA {
 			return nil, fmt.Errorf("job/run attempt identity mismatch")
@@ -670,7 +672,7 @@ func scheduleIncident(key, cycle, kind string, details map[string]any) (map[stri
 		"kind":    kind,
 		"details": details,
 	}
-	raw, err := fingerprintJSON(stable)
+	raw, err := common.CanonicalJSON(stable)
 	if err != nil {
 		return nil, err
 	}
@@ -679,7 +681,7 @@ func scheduleIncident(key, cycle, kind string, details map[string]any) (map[stri
 		"cycle":               cycle,
 		"kind":                kind,
 		"details":             details,
-		"fingerprint":         fingerprintSHA(raw),
+		"fingerprint":         common.SHA256Hex(raw),
 		"resolution_verified": false,
 	}, nil
 }
@@ -814,7 +816,7 @@ func scheduleProposals(report map[string]any, jobPayloads map[string]map[string]
 }
 
 func scheduleCompare(previous, current map[string]any) ([]map[string]any, error) {
-	sv, svOK := scheduleJSONInt64(previous["schema_version"])
+	sv, svOK := ScheduleJSONInt64(previous["schema_version"])
 	auth, authOK := previous["authorization"].(bool)
 	deliv, delivOK := previous["delivery_verified"].(bool)
 	if !svOK || sv != 1 || !authOK || auth || !delivOK || deliv {
@@ -841,8 +843,8 @@ func scheduleCompare(previous, current map[string]any) ([]map[string]any, error)
 		if err != nil {
 			return nil, err
 		}
-		a, err1 := fingerprintJSON(row)
-		b, err2 := fingerprintJSON(rebuilt)
+		a, err1 := common.CanonicalJSON(row)
+		b, err2 := common.CanonicalJSON(rebuilt)
 		if err1 != nil || err2 != nil || !bytes.Equal(a, b) || old[key] != nil {
 			return nil, fmt.Errorf("invalid previous incident")
 		}
@@ -925,7 +927,7 @@ func scheduleFetchJobs(report map[string]any) (map[string]map[string]any, error)
 		if len(raw) > 8*1024*1024 {
 			return nil, fmt.Errorf("job response exceeds limit")
 		}
-		val, err := scheduleDecodeJSON(raw)
+		val, err := ScheduleDecodeJSON(raw)
 		if err != nil {
 			return nil, err
 		}
@@ -957,7 +959,7 @@ func scheduleReadJSONFile(path string, limit int64) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	val, err := scheduleDecodeJSON(raw)
+	val, err := ScheduleDecodeJSON(raw)
 	if err != nil {
 		return nil, err
 	}
@@ -980,7 +982,7 @@ func scheduleWriteExclusiveJSON(path string, value any) error {
 	return enc.Encode(value)
 }
 
-func scheduleWatchdogCommand(args []string) error {
+func ScheduleWatchdogCommand(args []string) error {
 	fs := flag.NewFlagSet("schedule-watchdog", flag.ContinueOnError)
 	nowStr := fs.String("now", "", "UTC ISO timestamp")
 	output := fs.String("output", "", "output JSON path")
@@ -1059,7 +1061,7 @@ func scheduleWatchdogCommand(args []string) error {
 	return nil
 }
 
-func scheduleIncidentsCommand(args []string) error {
+func ScheduleIncidentsCommand(args []string) error {
 	fs := flag.NewFlagSet("schedule-incidents", flag.ContinueOnError)
 	nowStr := fs.String("now", "", "UTC ISO timestamp")
 	output := fs.String("output", "", "output JSON path")

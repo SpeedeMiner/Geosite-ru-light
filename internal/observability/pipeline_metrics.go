@@ -1,4 +1,4 @@
-package main
+package observability
 
 import (
 	"bytes"
@@ -15,11 +15,11 @@ import (
 	"time"
 )
 
-const metricsNotInstrumented = "NOT_INSTRUMENTED"
+const MetricsNotInstrumented = "NOT_INSTRUMENTED"
 
 var (
 	telemetryRequestFields = []string{"dns", "tcp", "tls", "http", "ct", "shodan", "rdap", "whois", "canary"}
-	telemetryAllFields     = []string{"dns", "tcp", "tls", "http", "ct", "shodan", "rdap", "whois", "canary", "cache_hits", "cache_lookups"}
+	TelemetryAllFields     = []string{"dns", "tcp", "tls", "http", "ct", "shodan", "rdap", "whois", "canary", "cache_hits", "cache_lookups"}
 	pipelineMetricNames    = []string{
 		"Unique discovery yield",
 		"Useful discovery yield",
@@ -41,12 +41,14 @@ var (
 	}
 )
 
+var telemetryAllFields = TelemetryAllFields
+
 func metricsNonNegInt(v any) (int64, bool) {
-	n, ok := scheduleJSONInt64(v)
+	n, ok := ScheduleJSONInt64(v)
 	return n, ok && n >= 0
 }
 
-func telemetryCombine(reports []any) map[string]any {
+func TelemetryCombine(reports []any) map[string]any {
 	vals := make(map[string]int64, len(telemetryAllFields))
 	missing := make(map[string]bool)
 	for _, r := range reports {
@@ -66,7 +68,7 @@ func telemetryCombine(reports []any) map[string]any {
 	out := make(map[string]any, len(telemetryAllFields))
 	for _, k := range telemetryAllFields {
 		if missing[k] {
-			out[k] = metricsNotInstrumented
+			out[k] = MetricsNotInstrumented
 		} else {
 			out[k] = vals[k]
 		}
@@ -81,7 +83,7 @@ func metricsEntry(value any, reason string, details map[string]any) map[string]a
 	if value != nil {
 		out["status"] = "measured"
 	} else {
-		out["status"] = metricsNotInstrumented
+		out["status"] = MetricsNotInstrumented
 		if reason == "" {
 			reason = "missing evidence or zero denominator"
 		}
@@ -326,10 +328,10 @@ func metricsCohort(cohortRaw any, state map[string]any, asOf time.Time, horizon 
 	}, nil
 }
 
-func metricsParkingCalibration(fixture map[string]any, registryPath string) (map[string]any, error) {
-	registry, err := readParkingRegistry(registryPath)
-	if err != nil {
-		return nil, err
+func MetricsParkingCalibration(fixture map[string]any, registryPath string, deps ...Deps) (map[string]any, error) {
+	d := firstDeps(deps)
+	if d.ParkingPredict == nil {
+		return nil, fmt.Errorf("parking classifier dependency is required")
 	}
 	cases, ok := fixture["cases"].([]any)
 	if !ok {
@@ -349,18 +351,10 @@ func metricsParkingCalibration(fixture map[string]any, registryPath string) (map
 		ids[id] = true
 		expected := c["expected"] == "confirmed_parked"
 		ctx, _ := c["context"].(map[string]any)
-		in := vpnClassificationInput{
-			Evidence: c["evidence"],
+		predicted, err := d.ParkingPredict(c["evidence"], ctx, registryPath)
+		if err != nil {
+			return nil, err
 		}
-		if ctx != nil {
-			if reg, ok := ctx["registration"].(map[string]any); ok {
-				in.Registration = reg
-			}
-			if rs, ok := ctx["reviewed_state"].(string); ok {
-				in.Reviewed = rs
-			}
-		}
-		predicted := vpnClassify(registry.annotate(in)).Code == "confirmed_parked"
 		switch {
 		case expected && predicted:
 			tp++
@@ -441,7 +435,7 @@ func metricsRunnerMinutes(actions map[string]any) (float64, bool) {
 	var jobs []map[string]any
 	complete, _ := actions["complete"].(bool)
 	if !complete {
-		tc, tcOK := scheduleJSONInt64(actions["total_count"])
+		tc, tcOK := ScheduleJSONInt64(actions["total_count"])
 		if !tcOK || int(tc) != len(jobsRaw) {
 			return 0, false
 		}
@@ -476,7 +470,7 @@ func metricsRunnerMinutes(actions map[string]any) (float64, bool) {
 	seen := map[int64]bool{}
 	total := 0.0
 	for _, j := range jobs {
-		id, ok := scheduleJSONInt64(j["id"])
+		id, ok := ScheduleJSONInt64(j["id"])
 		if !ok || seen[id] {
 			return 0, false
 		}
@@ -494,7 +488,7 @@ func metricsRunnerMinutes(actions map[string]any) (float64, bool) {
 	return total, true
 }
 
-func metricsHostMatchesRules(host string, rulesMap map[string]any) bool {
+func MetricsHostMatchesRules(host string, rulesMap map[string]any) bool {
 	if exact, ok := rulesMap["domain"].([]any); ok {
 		for _, e := range exact {
 			if s, ok := e.(string); ok && s == host {
@@ -527,6 +521,7 @@ type pipelineMetricsInput struct {
 	AsOf         time.Time
 	HorizonDays  int
 	RegistryPath string
+	Deps         Deps
 }
 
 func evaluatePipelineMetrics(in pipelineMetricsInput) (map[string]any, error) {
@@ -574,7 +569,7 @@ func evaluatePipelineMetrics(in pipelineMetricsInput) (map[string]any, error) {
 		if regPath == "" {
 			regPath = "data/parking-fingerprints.json"
 		}
-		pc, err := metricsParkingCalibration(in.Calibration, regPath)
+		pc, err := MetricsParkingCalibration(in.Calibration, regPath, in.Deps)
 		if err != nil {
 			return nil, err
 		}
@@ -671,7 +666,7 @@ func evaluatePipelineMetrics(in pipelineMetricsInput) (map[string]any, error) {
 			opSources = append(opSources, nil)
 		}
 	}
-	counters := telemetryCombine(opSources)
+	counters := TelemetryCombine(opSources)
 	allReqKnown := true
 	var totalReq int64
 	for _, k := range telemetryRequestFields {
@@ -818,8 +813,8 @@ func evaluatePipelineMetrics(in pipelineMetricsInput) (map[string]any, error) {
 				return nil, fmt.Errorf("duplicate fixed coverage universe")
 			}
 			seen[h] = true
-			bMatch := metricsHostMatchesRules(h, before)
-			aMatch := metricsHostMatchesRules(h, after)
+			bMatch := MetricsHostMatchesRules(h, before)
+			aMatch := MetricsHostMatchesRules(h, after)
 			if !bMatch && aMatch {
 				gains++
 			} else if bMatch && !aMatch {
@@ -894,8 +889,12 @@ func renderPipelineMetricsMarkdown(report map[string]any) (string, error) {
 	return sb.String(), nil
 }
 
-func readLogicalStateBytes(raw []byte) (map[string]any, error) {
-	return stateReadLogical(raw)
+func ReadLogicalStateBytes(raw []byte, deps ...Deps) (map[string]any, error) {
+	d := firstDeps(deps)
+	if d.ReadLogicalState == nil {
+		return nil, fmt.Errorf("logical state reader dependency is required")
+	}
+	return d.ReadLogicalState(raw)
 }
 
 func writeExclusiveCompactJSON(path string, value any) error {
@@ -925,7 +924,7 @@ func writeExclusiveText(path, text string) error {
 	return err
 }
 
-func loadOptionalJSONMap(path string) (map[string]any, error) {
+func LoadOptionalJSONMap(path string) (map[string]any, error) {
 	if path == "" {
 		return nil, nil
 	}
@@ -933,7 +932,7 @@ func loadOptionalJSONMap(path string) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	val, err := scheduleDecodeJSON(raw)
+	val, err := ScheduleDecodeJSON(raw)
 	if err != nil {
 		return nil, err
 	}
@@ -952,10 +951,11 @@ func loadOptionalJSONAny(path string) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return scheduleDecodeJSON(raw)
+	return ScheduleDecodeJSON(raw)
 }
 
-func pipelineMetricsCommand(args []string) error {
+func PipelineMetricsCommand(args []string, deps ...Deps) error {
+	d := firstDeps(deps)
 	fs := flag.NewFlagSet("pipeline-metrics", flag.ContinueOnError)
 	statePath := fs.String("state", "", "state JSON path")
 	planPath := fs.String("plan", "", "plan JSON path")
@@ -986,30 +986,30 @@ func pipelineMetricsCommand(args []string) error {
 	if err != nil {
 		return err
 	}
-	state, err := readLogicalStateBytes(stateRaw)
+	state, err := ReadLogicalStateBytes(stateRaw, d)
 	if err != nil {
 		return err
 	}
-	in := pipelineMetricsInput{State: state, AsOf: asOf, HorizonDays: *horizonDays}
-	if in.Plan, err = loadOptionalJSONMap(*planPath); err != nil {
+	in := pipelineMetricsInput{State: state, AsOf: asOf, HorizonDays: *horizonDays, Deps: d}
+	if in.Plan, err = LoadOptionalJSONMap(*planPath); err != nil {
 		return err
 	}
-	if in.Discovery, err = loadOptionalJSONMap(*discoveryPath); err != nil {
+	if in.Discovery, err = LoadOptionalJSONMap(*discoveryPath); err != nil {
 		return err
 	}
-	if in.VPN, err = loadOptionalJSONMap(*vpnPath); err != nil {
+	if in.VPN, err = LoadOptionalJSONMap(*vpnPath); err != nil {
 		return err
 	}
-	if in.Quarantine, err = loadOptionalJSONMap(*quarantinePath); err != nil {
+	if in.Quarantine, err = LoadOptionalJSONMap(*quarantinePath); err != nil {
 		return err
 	}
-	if in.Promotion, err = loadOptionalJSONMap(*promotionPath); err != nil {
+	if in.Promotion, err = LoadOptionalJSONMap(*promotionPath); err != nil {
 		return err
 	}
-	if in.Actions, err = loadOptionalJSONMap(*actionsPath); err != nil {
+	if in.Actions, err = LoadOptionalJSONMap(*actionsPath); err != nil {
 		return err
 	}
-	if in.Calibration, err = loadOptionalJSONMap(*calibrationPath); err != nil {
+	if in.Calibration, err = LoadOptionalJSONMap(*calibrationPath); err != nil {
 		return err
 	}
 	if in.Cohort, err = loadOptionalJSONAny(*cohortPath); err != nil {
@@ -1018,7 +1018,7 @@ func pipelineMetricsCommand(args []string) error {
 	if in.Reviews, err = loadOptionalJSONAny(*reviewsPath); err != nil {
 		return err
 	}
-	if in.Coverage, err = loadOptionalJSONMap(*coveragePath); err != nil {
+	if in.Coverage, err = LoadOptionalJSONMap(*coveragePath); err != nil {
 		return err
 	}
 	report, err := evaluatePipelineMetrics(in)
@@ -1050,7 +1050,7 @@ func cycleCheckedInputs(root string, identity map[string]string) (map[string]map
 		if err != nil {
 			return nil, nil, err
 		}
-		val, err := scheduleDecodeJSON(raw)
+		val, err := ScheduleDecodeJSON(raw)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -1095,7 +1095,7 @@ func cycleJobsExport(pages []any) (map[string]any, error) {
 			if !ok {
 				return nil, fmt.Errorf("invalid job entry")
 			}
-			id, ok := scheduleJSONInt64(jm["id"])
+			id, ok := ScheduleJSONInt64(jm["id"])
 			if !ok || seen[id] {
 				return nil, fmt.Errorf("duplicate job")
 			}
@@ -1105,7 +1105,7 @@ func cycleJobsExport(pages []any) (map[string]any, error) {
 	}
 	for _, pRaw := range pages {
 		pm := pRaw.(map[string]any)
-		tc, ok := scheduleJSONInt64(pm["total_count"])
+		tc, ok := ScheduleJSONInt64(pm["total_count"])
 		if !ok || int(tc) != len(jobs) {
 			return nil, fmt.Errorf("incomplete jobs pagination")
 		}
@@ -1113,7 +1113,8 @@ func cycleJobsExport(pages []any) (map[string]any, error) {
 	return map[string]any{"total_count": len(jobs), "jobs": jobs}, nil
 }
 
-func runCycleMetricsReport(root, output string, identity map[string]string, asOf time.Time, calibrationPath, registryPath string) (map[string]any, error) {
+func RunCycleMetricsReport(root, output string, identity map[string]string, asOf time.Time, calibrationPath, registryPath string, deps ...Deps) (map[string]any, error) {
+	d := firstDeps(deps)
 	inputs, hashes, err := cycleCheckedInputs(root, identity)
 	if err != nil {
 		return nil, err
@@ -1130,7 +1131,7 @@ func runCycleMetricsReport(root, output string, identity map[string]string, asOf
 	if !scheduleSHARe.MatchString(stateTip) {
 		return nil, fmt.Errorf("invalid state tip")
 	}
-	state, err := readLogicalStateBytes(stateRaw)
+	state, err := ReadLogicalStateBytes(stateRaw, d)
 	if err != nil {
 		return nil, err
 	}
@@ -1147,12 +1148,15 @@ func runCycleMetricsReport(root, output string, identity map[string]string, asOf
 		if err != nil {
 			return nil, err
 		}
-		prepared, err := readLogicalStateBytes(prepRaw)
+		prepared, err := ReadLogicalStateBytes(prepRaw, d)
 		if err != nil {
 			return nil, err
 		}
-		a, err1 := stateCodecCanonical(prepared)
-		b, err2 := stateCodecCanonical(state)
+		if d.CanonicalState == nil {
+			return nil, fmt.Errorf("canonical state dependency is required")
+		}
+		a, err1 := d.CanonicalState(prepared)
+		b, err2 := d.CanonicalState(state)
 		if err1 != nil || err2 != nil || !bytes.Equal(a, b) {
 			return nil, fmt.Errorf("committed State differs from quarantine snapshot")
 		}
@@ -1161,7 +1165,7 @@ func runCycleMetricsReport(root, output string, identity map[string]string, asOf
 	if err != nil {
 		return nil, err
 	}
-	pagesVal, err := scheduleDecodeJSON(jobsRaw)
+	pagesVal, err := ScheduleDecodeJSON(jobsRaw)
 	if err != nil {
 		return nil, err
 	}
@@ -1178,7 +1182,7 @@ func runCycleMetricsReport(root, output string, identity map[string]string, asOf
 	if calibrationPath == "" {
 		calibrationPath = "tests/fixtures/parking-calibration-set.json"
 	}
-	cal, err := loadOptionalJSONMap(calibrationPath)
+	cal, err := LoadOptionalJSONMap(calibrationPath)
 	if err != nil {
 		return nil, err
 	}
@@ -1194,6 +1198,7 @@ func runCycleMetricsReport(root, output string, identity map[string]string, asOf
 		AsOf:         asOf,
 		HorizonDays:  30,
 		RegistryPath: registryPath,
+		Deps:         d,
 	})
 	if err != nil {
 		return nil, err
@@ -1222,7 +1227,7 @@ func runCycleMetricsReport(root, output string, identity map[string]string, asOf
 	return result, nil
 }
 
-func cycleMetricsCommand(args []string) error {
+func CycleMetricsCommand(args []string, deps ...Deps) error {
 	if len(args) != 2 {
 		return fmt.Errorf("usage: geosite-delta cycle-metrics INPUT OUTPUT")
 	}
@@ -1231,6 +1236,6 @@ func cycleMetricsCommand(args []string) error {
 		"source_sha":     os.Getenv("GITHUB_SHA"),
 		"source_attempt": os.Getenv("GITHUB_RUN_ATTEMPT"),
 	}
-	_, err := runCycleMetricsReport(args[0], args[1], identity, time.Now().UTC(), "", "")
+	_, err := RunCycleMetricsReport(args[0], args[1], identity, time.Now().UTC(), "", "", deps...)
 	return err
 }
