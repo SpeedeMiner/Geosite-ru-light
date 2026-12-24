@@ -1,4 +1,4 @@
-package main
+package corporate
 
 import (
 	"context"
@@ -92,7 +92,7 @@ func TestASNDiscoveryBoundedRotationAndAmbiguity(t *testing.T) {
 }
 func TestASNDiscoveryLongestPrefixAndCanonicalHost(t *testing.T) {
 	ps := []asnPrefix{{netip.MustParsePrefix("8.8.8.8/32"), []string{"AS2"}}, {netip.MustParsePrefix("8.8.8.0/24"), []string{"AS1"}}}
-	if got := originFor(netip.MustParseAddr("8.8.8.8"), ps).origins; !reflect.DeepEqual(got, []string{"AS2"}) {
+	if got := originFor(netip.MustParseAddr("8.8.8.8"), ps).Origins; !reflect.DeepEqual(got, []string{"AS2"}) {
 		t.Fatal(got)
 	}
 	if asnHost("ПРИМЕР.NET.") != "xn--e1afmkfd.net" || asnHost("*.example.net") != "" || publicASNIP(netip.MustParseAddr("100.64.1.2")) {

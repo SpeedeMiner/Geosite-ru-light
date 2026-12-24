@@ -1,13 +1,65 @@
-package main
+package corporate
 
 import (
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"os"
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/SpeedeMiner/Geosite-ru-light/internal/common"
 )
+
+type testOfficialFailure string
+
+func (e testOfficialFailure) Error() string { return string(e) }
+
+func TestMain(m *testing.M) {
+	activeDeps = Deps{
+		ValidDomain:  func(host string) bool { return common.IsValidHostname(host) && net.ParseIP(host) == nil },
+		VPNValidHost: func(host string) bool { return common.IsValidHostname(host) && net.ParseIP(host) == nil },
+		CompactTarget: func(host string) bool {
+			for _, suffix := range []string{".ru", ".su", ".by", ".kz", ".xn--p1ai", ".moscow", ".tatar", ".yandex", ".sber"} {
+				if strings.HasSuffix(host, suffix) {
+					return true
+				}
+			}
+			return false
+		},
+		ExcludedPolicy: func(host string) bool { return host == "ads.icq.com" || strings.HasSuffix(host, ".ads.icq.com") },
+		OfficialBody: func(resp *http.Response, cap int) ([]byte, error) {
+			encoding := strings.ToLower(strings.TrimSpace(resp.Header.Get("Content-Encoding")))
+			if encoding != "" && encoding != "identity" {
+				return nil, testOfficialFailure("unsupported_content_encoding")
+			}
+			if resp.ContentLength > int64(cap) {
+				return nil, testOfficialFailure("size_cap")
+			}
+			body, err := io.ReadAll(io.LimitReader(resp.Body, int64(cap)+1))
+			if err != nil {
+				if errors.Is(err, io.ErrUnexpectedEOF) {
+					return nil, testOfficialFailure("truncated_response")
+				}
+				return nil, err
+			}
+			if len(body) > cap {
+				return nil, testOfficialFailure("size_cap")
+			}
+			if resp.ContentLength >= 0 && int64(len(body)) != resp.ContentLength {
+				return nil, testOfficialFailure("truncated_response")
+			}
+			return body, nil
+		},
+		OfficialFailure: func(reason string) error { return testOfficialFailure(reason) },
+	}
+	os.Exit(m.Run())
+}
 
 func corporateCoreFixture() ([]byte, []byte, []byte) {
 	policy := "\ufeffASN\tEXCEPTION_CLASS\tCOMPANY_GROUP\tPOLICY_NOTE\r\n"

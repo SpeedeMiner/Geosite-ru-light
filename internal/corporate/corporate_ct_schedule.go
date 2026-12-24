@@ -1,4 +1,4 @@
-package main
+package corporate
 
 import (
 	"encoding/json"

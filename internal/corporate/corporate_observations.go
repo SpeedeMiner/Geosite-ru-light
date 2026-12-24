@@ -1,4 +1,4 @@
-package main
+package corporate
 
 // Read-only extraction and DNS attribution. Page hints and DNS records are
 // observations, not routing authorizations; the caller still applies Level0
@@ -245,9 +245,6 @@ func corporateInventoryIPs(ips []netip.Addr) []string {
 	return out
 }
 func corporateResolveInventory(ctx context.Context, hosts []string, workers int, timeout time.Duration, lookup corporateLookup) map[string][]string {
-	if lookup == nil {
-		lookup = net.DefaultResolver.LookupNetIP
-	}
 	out := make(map[string][]string, len(hosts))
 	jobs := make(chan string)
 	var mu sync.Mutex
@@ -288,7 +285,7 @@ func corporateObservationCommand(operation string) error {
 		Workers int               `json:"workers"`
 		Timeout float64           `json:"timeout"`
 	}
-	if err := decodeStrictJSONReader(io.LimitReader(os.Stdin, 2*1024*1024+1), &in); err != nil {
+	if err := ctDecode(io.LimitReader(os.Stdin, 2*1024*1024+1), &in); err != nil {
 		return err
 	}
 	out := map[string]any{}

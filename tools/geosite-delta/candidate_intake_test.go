@@ -39,11 +39,11 @@ func TestCandidateHostAndSignals(t *testing.T) {
 		t.Fatal(got)
 	}
 	policy := map[string][2]string{"AS123": {"CORE_CORPORATE", "group"}}
-	prefixes := []asnPrefix{{netip.MustParsePrefix("8.8.8.0/24"), []string{"AS123"}}}
+	prefixes := []asnPrefix{{Prefix: netip.MustParsePrefix("8.8.8.0/24"), Origins: []string{"AS123"}}}
 	if got := candidateTags("example.com", nil, nil, []string{"8.8.8.8"}, nil, policy, prefixes); len(got) != 1 {
 		t.Fatal(got)
 	}
-	prefixes[0].origins = append(prefixes[0].origins, "AS456")
+	prefixes[0].Origins = append(prefixes[0].Origins, "AS456")
 	if got := candidateTags("example.com", nil, nil, []string{"8.8.8.8"}, nil, policy, prefixes); len(got) != 0 {
 		t.Fatal(got)
 	}

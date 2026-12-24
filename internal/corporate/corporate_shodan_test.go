@@ -1,4 +1,4 @@
-package main
+package corporate
 
 import (
 	"context"
@@ -13,6 +13,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/SpeedeMiner/Geosite-ru-light/internal/common"
+	"github.com/SpeedeMiner/Geosite-ru-light/internal/formats"
 )
 
 func TestShodanCLIHelper(t *testing.T) {
@@ -21,8 +24,16 @@ func TestShodanCLIHelper(t *testing.T) {
 	}
 	for i, arg := range os.Args {
 		if arg == "--" {
-			os.Args = append([]string{"geosite-delta", "corporate-shodan"}, os.Args[i+1:]...)
-			main()
+			deps := Deps{
+				ValidDomain:         common.IsValidHostname,
+				VPNValidHost:        common.IsValidHostname,
+				Decode:              formats.Decode,
+				LoadReviewDecisions: func(string) (map[string]string, error) { return map[string]string{}, nil },
+				Covered:             formats.Covered,
+			}
+			if err := runWithDeps(deps, func() error { return corporateShodanCommand(os.Args[i+1:]) }); err != nil {
+				t.Fatal(err)
+			}
 			os.Exit(0)
 		}
 	}

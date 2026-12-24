@@ -1,4 +1,4 @@
-package main
+package corporate
 
 import (
 	"encoding/json"
@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"os"
 	"reflect"
 	"regexp"
 	"sort"
@@ -16,7 +17,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"golang.org/x/net/idna"
+	"github.com/SpeedeMiner/Geosite-ru-light/internal/common"
 	"golang.org/x/net/publicsuffix"
 )
 
@@ -24,12 +25,12 @@ const ctMaxBytes = 2 * 1024 * 1024
 const ctMaxNames = 100
 const ctMaxRoots = 50
 
-var ctIDNA = idna.New(idna.MapForLookup(), idna.Transitional(true))
+var ctIDNA = CTIDNA
 var ctStamp = regexp.MustCompile(`^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]+)?$`)
 var ctLines = regexp.MustCompile(`\r\n|[\n\r\v\f\x1c-\x1e\x{0085}\x{2028}\x{2029}]`)
 
 func ctNormalize(s string) string {
-	s = strings.TrimLeft(normalizeHostBase(s), ".")
+	s = strings.ToLower(strings.Trim(strings.TrimSpace(s), "."))
 	if strings.ContainsAny(s, "* /\\\t\n\r") {
 		return ""
 	}
@@ -40,7 +41,7 @@ func ctNormalize(s string) string {
 			return ""
 		}
 	}
-	if !validDiscoveryDomain(s) {
+	if !validDomain(s) {
 		return ""
 	}
 	return s
@@ -129,7 +130,7 @@ func ctInt(v any) (int64, bool) {
 }
 
 func ctDigest(names []string) string {
-	return sha256Hex([]byte(strings.Join(names, "\n")))
+	return common.SHA256Hex([]byte(strings.Join(names, "\n")))
 }
 
 func ctIncremental(rows []any, seed string, previous map[string]any, limit int) ([]string, map[string]any, error) {
@@ -231,11 +232,15 @@ func ctDailySeeds(seeds []string, day time.Time) []string {
 }
 
 func ctDecode(r io.Reader, out any) error {
-	err := decodeStrictJSONReader(r, out)
-	if err == errTrailingJSON {
+	d := json.NewDecoder(r)
+	d.UseNumber()
+	if err := d.Decode(out); err != nil {
+		return err
+	}
+	if d.Decode(new(any)) != io.EOF {
 		return fmt.Errorf("trailing CT JSON")
 	}
-	return err
+	return nil
 }
 
 func ctClient() *http.Client {
@@ -282,4 +287,57 @@ func ctQuery(client *http.Client, seed string) ([]any, error) {
 		return nil, fmt.Errorf("invalid CT response")
 	}
 	return rows, nil
+}
+
+func corporateCTCommand(args []string) error {
+	if len(args) == 1 && (args[0] == "schedule" || args[0] == "schedule-replay") {
+		return corporateCTScheduleCommand(args)
+	}
+	if len(args) != 1 {
+		return fmt.Errorf("usage: geosite-delta corporate-ct query|parse|incremental|oversized|shard")
+	}
+	var input struct {
+		Seed, Day string
+		Rows      []any
+		Names     []string
+		Previous  map[string]any
+		Limit     int
+	}
+	if err := ctDecode(io.LimitReader(os.Stdin, 16*1024*1024+1), &input); err != nil {
+		return fmt.Errorf("invalid CT request")
+	}
+	var output any
+	switch args[0] {
+	case "query":
+		rows, err := ctQuery(ctClient(), input.Seed)
+		if err != nil {
+			return err
+		}
+		output = rows
+	case "parse":
+		if input.Rows == nil {
+			return fmt.Errorf("invalid CT response")
+		}
+		output = ctParse(input.Rows, input.Seed)
+	case "incremental":
+		if input.Rows == nil {
+			return fmt.Errorf("invalid CT cursor or response")
+		}
+		names, cursor, err := ctIncremental(input.Rows, input.Seed, input.Previous, input.Limit)
+		if err != nil {
+			return err
+		}
+		output = []any{names, cursor}
+	case "oversized":
+		output = ctOversized(input.Names)
+	case "shard":
+		day, err := time.Parse(time.DateOnly, input.Day)
+		if err != nil {
+			return err
+		}
+		output = ctDailySeeds(input.Names, day)
+	default:
+		return fmt.Errorf("unknown CT operation")
+	}
+	return json.NewEncoder(os.Stdout).Encode(output)
 }

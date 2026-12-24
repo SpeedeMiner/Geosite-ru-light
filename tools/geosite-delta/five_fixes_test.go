@@ -68,9 +68,9 @@ func TestTrafficCandidateLoaderRejectsInvalidInput(t *testing.T) {
 
 func TestOperationCountsCompleteForPipelineMetrics(t *testing.T) {
 	counters := newCorpOpCounters()
-	counters.add("rdap", 3)
-	counters.add("cache_hits", 1)
-	for _, report := range []map[string]any{newCorpOpCounters().snapshot(), counters.snapshot()} {
+	counters.Add("rdap", 3)
+	counters.Add("cache_hits", 1)
+	for _, report := range []map[string]any{newCorpOpCounters().Snapshot(), counters.Snapshot()} {
 		combined := telemetryCombine([]any{report})
 		for _, key := range telemetryAllFields {
 			if _, ok := report[key]; !ok || combined[key] == metricsNotInstrumented {
@@ -78,7 +78,7 @@ func TestOperationCountsCompleteForPipelineMetrics(t *testing.T) {
 			}
 		}
 	}
-	if got := telemetryCombine([]any{counters.snapshot()}); got["rdap"] != int64(3) || got["cache_hits"] != int64(1) {
+	if got := telemetryCombine([]any{counters.Snapshot()}); got["rdap"] != int64(3) || got["cache_hits"] != int64(1) {
 		t.Fatalf("counts lost: %v", got)
 	}
 }

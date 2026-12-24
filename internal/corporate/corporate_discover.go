@@ -1,4 +1,4 @@
-package main
+package corporate
 
 import (
 	"context"
@@ -16,8 +16,55 @@ import (
 	"sync"
 	"time"
 
+	"github.com/SpeedeMiner/Geosite-ru-light/internal/common"
+	"github.com/SpeedeMiner/Geosite-ru-light/internal/formats"
 	"golang.org/x/net/idna"
 )
+
+type graphOperation struct {
+	Op               string   `json:"op"`
+	Source           string   `json:"source"`
+	Target           string   `json:"target"`
+	Kind             string   `json:"kind"`
+	CertificateRoots int      `json:"certificate_roots"`
+	IPs              []string `json:"ips"`
+	ASNs             []string `json:"asns"`
+}
+type graphProducerInput struct {
+	Seeds      [][2]string      `json:"seeds"`
+	Deny       []string         `json:"denylist"`
+	Operations []graphOperation `json:"operations"`
+}
+type discoveryNode struct {
+	ID    string `json:"id"`
+	Type  string `json:"type"`
+	Value string `json:"value"`
+}
+type discoveryEdge struct {
+	Source string `json:"source"`
+	Target string `json:"target"`
+	Type   string `json:"type"`
+}
+type discoveryGraphData struct {
+	Schema int             `json:"schema_version"`
+	Mode   string          `json:"mode"`
+	Max    int             `json:"max_depth"`
+	Depth  map[string]*int `json:"depth"`
+	Nodes  []discoveryNode `json:"nodes"`
+	Edges  []discoveryEdge `json:"edges"`
+}
+type graphProducerOutput struct {
+	Graph    discoveryGraphData `json:"graph"`
+	Accepted []bool             `json:"accepted"`
+}
+type corporateIntakeInput struct {
+	Path   string               `json:"path"`
+	Seeds  string               `json:"seeds"`
+	Deny   string               `json:"denylist"`
+	Core   bool                 `json:"core"`
+	Policy map[string][2]string `json:"policy"`
+	Stamp  string               `json:"stamp"`
+}
 
 const (
 	corpMaxCTQueries     = 6
@@ -34,7 +81,7 @@ var corpSignalWeights = map[string]int{
 }
 
 func corpNormalizeDomain(raw string) string {
-	name := strings.TrimLeft(normalizeHostBase(raw), ".")
+	name := strings.TrimLeft(common.NormalizeHostBase(raw), ".")
 	if name == "" || strings.ContainsAny(name, "* /\\\t\n\r") {
 		return ""
 	}
@@ -45,7 +92,7 @@ func corpNormalizeDomain(raw string) string {
 	if _, err := netip.ParseAddr(ascii); err == nil {
 		return ""
 	}
-	if !validDiscoveryDomain(ascii) {
+	if !validDomain(ascii) {
 		return ""
 	}
 	return ascii
@@ -88,19 +135,23 @@ func corpLoadDenylist(path string) ([]string, error) {
 	return asnDenylist(string(raw)), nil
 }
 
-type corpOpCounters struct {
+type OpCounters struct {
 	mu      sync.Mutex
 	vals    map[string]int64
 	missing map[string]bool
 }
 
-func newCorpOpCounters() *corpOpCounters {
+type corpOpCounters = OpCounters
+
+func NewOpCounters() *OpCounters {
 	vals := make(map[string]int64, len(telemetryAllFields))
 	for _, k := range telemetryAllFields {
 		vals[k] = 0
 	}
-	return &corpOpCounters{vals: vals, missing: map[string]bool{}}
+	return &OpCounters{vals: vals, missing: map[string]bool{}}
 }
+
+func newCorpOpCounters() *corpOpCounters { return NewOpCounters() }
 
 func (c *corpOpCounters) add(k string, n int64) {
 	if n <= 0 {
@@ -110,6 +161,7 @@ func (c *corpOpCounters) add(k string, n int64) {
 	c.vals[k] += n
 	c.mu.Unlock()
 }
+func (c *OpCounters) Add(k string, n int64) { c.add(k, n) }
 
 func (c *corpOpCounters) incomplete(keys ...string) {
 	c.mu.Lock()
@@ -132,6 +184,7 @@ func (c *corpOpCounters) snapshot() map[string]any {
 	}
 	return out
 }
+func (c *OpCounters) Snapshot() map[string]any { return c.snapshot() }
 
 func corpAddCounts(c *corpOpCounters, m corporateCounts) {
 	for _, k := range []string{"dns", "tcp", "tls", "http"} {
@@ -272,10 +325,10 @@ func corporateDiscoverCommand(args []string) error {
 		return cursorValidSeed(host) && !compactDiscoveryTarget(host) && !isExcluded(host)
 	}
 
-	var coveredCats map[string]rules
+	var coveredCats map[string]formats.Rules
 	isCovered := func(string) bool { return false }
 	if *coveredDatPath != "" {
-		coveredCats, err = formatCategories(*coveredDatPath)
+		coveredCats, err = formats.FormatCategories(*coveredDatPath)
 		if err != nil {
 			return err
 		}
@@ -819,11 +872,7 @@ func corporateDiscoverCommand(args []string) error {
 	var asnEvidence map[string]any
 	var shodanEvidence map[string]any
 	if useASN {
-		offPolicy, err := loadOfficialPolicy(*coveredDatPath, *asnReviewsPath, ".")
-		if err != nil {
-			return err
-		}
-		classify, err := officialLevel0(offPolicy)
+		classify, err := loadOfficialClassifier(*coveredDatPath, *asnReviewsPath, ".")
 		if err != nil {
 			return err
 		}
@@ -836,13 +885,13 @@ func corporateDiscoverCommand(args []string) error {
 			return err
 		}
 		asnEligible := func(host string) bool {
-			if !validDiscoveryDomain(host) || compactDiscoveryTarget(host) || excludedDiscoveryPolicy(host) || asnDenied(host, denylist) {
+			if !validDomain(host) || compactDiscoveryTarget(host) || excludedDiscoveryPolicy(host) || asnDenied(host, denylist) {
 				return false
 			}
 			if covered(coveredCats["RU"], host, false) || covered(coveredCats["BLOCK"], host, false) {
 				return false
 			}
-			if r, ok := reviewsMap[host]; ok && (r.status == "hold" || r.status == "reject") {
+			if r, ok := reviewsMap[host]; ok && (r == "hold" || r == "reject") {
 				return false
 			}
 			return true
@@ -1028,9 +1077,9 @@ func corporateDiscoverCommand(args []string) error {
 			}
 		}
 	}
-	corePrefixSHA, _ := sha256File(*corePrefixesPath)
-	asnPolicySHA, _ := sha256File(*asnPolicyPath)
-	seedSHA, _ := sha256File(*seedsPath)
+	corePrefixSHA, _ := common.SHA256File(*corePrefixesPath)
+	asnPolicySHA, _ := common.SHA256File(*asnPolicyPath)
+	seedSHA, _ := common.SHA256File(*seedsPath)
 	envOrNil := func(k string) any {
 		if v, ok := os.LookupEnv(k); ok {
 			return v
@@ -1038,43 +1087,43 @@ func corporateDiscoverCommand(args []string) error {
 		return nil
 	}
 	statusDoc := map[string]any{
-		"mode":                        "AUDIT_ONLY_NEVER_IMPORT",
-		"collection_state":            collState,
-		"seeds_configured":            len(seeds),
-		"seeds_successful":            successes,
-		"seed_https_warnings":         httpsWarns,
-		"compact_roots_skipped":       len(skippedCompact),
-		"covered_dns_skipped":         len(skippedCovered),
-		"reviewed_policy_skipped":     len(skippedPolicy),
-		"candidate_observations":      candidateObservations,
-		"unique_eligible_candidates":  len(eligibleNames),
-		"source_run":                  envOrNil("GITHUB_RUN_ID"),
-		"source_sha":                  envOrNil("GITHUB_SHA"),
-		"source_attempt":              envOrNil("GITHUB_RUN_ATTEMPT"),
-		"operation_counts":            counters.snapshot(),
-		"observed_domain_count":       len(discovered),
-		"rows":                        len(rows),
-		"policy_asns":                 len(policy),
-		"shared_infra_asns":           sharedCount,
-		"core_asns":                   coreCount,
-		"core_prefix_count":           len(prefixes),
-		"core_prefix_sha256":          corePrefixSHA,
-		"asn_policy_sha256":           asnPolicySHA,
-		"seed_sha256":                 seedSHA,
-		"seed_groups":                 len(seedGroups),
-		"inventory_prefiltered":       len(inventorySet),
-		"inventory_cursor_advanced":   !*noAdvanceInv,
-		"discovery_graph":             map[string]any{"nodes": len(finalGraph.Graph.Nodes), "edges": len(finalGraph.Graph.Edges)},
-		"inventory_dns_checked":       invDNSChecked,
-		"dns_checked":                 dnsCheckedCount,
-		"errors":                      errorsList,
-		"shodan_warnings":             shodanWarns,
-		"shodan_query_limit":          *maxShodan,
-		"shodan_wall_budget_seconds":  int(corpShodanWallBudget.Seconds()),
-		"ct_warnings":                 ctWarns,
-		"ct_cycle_key":                ctDay.Format("2006-01-02"),
-		"ct_query_limit":              *maxCT,
-		"ct_wall_budget_seconds":      int(corpCTWallBudget.Seconds()),
+		"mode":                       "AUDIT_ONLY_NEVER_IMPORT",
+		"collection_state":           collState,
+		"seeds_configured":           len(seeds),
+		"seeds_successful":           successes,
+		"seed_https_warnings":        httpsWarns,
+		"compact_roots_skipped":      len(skippedCompact),
+		"covered_dns_skipped":        len(skippedCovered),
+		"reviewed_policy_skipped":    len(skippedPolicy),
+		"candidate_observations":     candidateObservations,
+		"unique_eligible_candidates": len(eligibleNames),
+		"source_run":                 envOrNil("GITHUB_RUN_ID"),
+		"source_sha":                 envOrNil("GITHUB_SHA"),
+		"source_attempt":             envOrNil("GITHUB_RUN_ATTEMPT"),
+		"operation_counts":           counters.snapshot(),
+		"observed_domain_count":      len(discovered),
+		"rows":                       len(rows),
+		"policy_asns":                len(policy),
+		"shared_infra_asns":          sharedCount,
+		"core_asns":                  coreCount,
+		"core_prefix_count":          len(prefixes),
+		"core_prefix_sha256":         corePrefixSHA,
+		"asn_policy_sha256":          asnPolicySHA,
+		"seed_sha256":                seedSHA,
+		"seed_groups":                len(seedGroups),
+		"inventory_prefiltered":      len(inventorySet),
+		"inventory_cursor_advanced":  !*noAdvanceInv,
+		"discovery_graph":            map[string]any{"nodes": len(finalGraph.Graph.Nodes), "edges": len(finalGraph.Graph.Edges)},
+		"inventory_dns_checked":      invDNSChecked,
+		"dns_checked":                dnsCheckedCount,
+		"errors":                     errorsList,
+		"shodan_warnings":            shodanWarns,
+		"shodan_query_limit":         *maxShodan,
+		"shodan_wall_budget_seconds": int(corpShodanWallBudget.Seconds()),
+		"ct_warnings":                ctWarns,
+		"ct_cycle_key":               ctDay.Format("2006-01-02"),
+		"ct_query_limit":             *maxCT,
+		"ct_wall_budget_seconds":     int(corpCTWallBudget.Seconds()),
 		"limits": map[string]any{
 			"max_candidates":    *maxCandidates,
 			"max_dns":           *maxDNS,
@@ -1097,7 +1146,7 @@ func corporateDiscoverCommand(args []string) error {
 		return err
 	}
 	if *graphPath != "" {
-		gb, err := fingerprintJSON(finalGraph.Graph)
+		gb, err := common.CanonicalJSON(finalGraph.Graph)
 		if err != nil {
 			return err
 		}
@@ -1115,7 +1164,7 @@ func corporateDiscoverCommand(args []string) error {
 	return nil
 }
 
-func sortedMapKeys(m map[string]bool) []string {
+func SortedMapKeys(m map[string]bool) []string {
 	out := make([]string, 0, len(m))
 	for k := range m {
 		out = append(out, k)
@@ -1123,6 +1172,9 @@ func sortedMapKeys(m map[string]bool) []string {
 	sort.Strings(out)
 	return out
 }
+func sortedMapKeys(m map[string]bool) []string { return SortedMapKeys(m) }
+
+func LoadSeeds(path string) ([][2]string, error) { return corpLoadSeeds(path) }
 
 func corporateAuditReportCommand(args []string) error {
 	if len(args) != 0 {
@@ -1153,11 +1205,11 @@ func corporateAuditReportCommand(args []string) error {
 			selLen = len(s)
 		}
 		b, _ := json.Marshal(map[string]any{
-			"admitted":                       asn["admitted"],
-			"dns":                            asn["dns"],
-			"errors":                         asn["errors"],
-			"observed_asns_before_sampling":  obsLen,
-			"selected_asns":                  selLen,
+			"admitted":                        asn["admitted"],
+			"dns":                             asn["dns"],
+			"errors":                          asn["errors"],
+			"observed_asns_before_sampling":   obsLen,
+			"selected_asns":                   selLen,
 			"unobserved_asns_before_sampling": unobsLen,
 		})
 		fmt.Println("ASN_DISCOVERY " + string(b))
@@ -1182,7 +1234,7 @@ func corporateAuditReportCommand(args []string) error {
 	for asn, pair := range inv.Policy {
 		policyMap[strconv.FormatUint(uint64(asn), 10)] = pair
 	}
-	queue, err := corporateIntake(corporateIntakeInput{
+	intakeRaw, err := json.Marshal(corporateIntakeInput{
 		Path:   "geosite_RU_discovery_review_queue.tsv",
 		Seeds:  "data/corporate_discovery_seeds.tsv",
 		Deny:   "data/shared-infra-denylist.txt",
@@ -1190,6 +1242,10 @@ func corporateAuditReportCommand(args []string) error {
 		Policy: policyMap,
 		Stamp:  time.Now().UTC().Format(time.RFC3339),
 	})
+	if err != nil {
+		return err
+	}
+	queue, err := corporateIntake(intakeRaw)
 	if err != nil {
 		return err
 	}
@@ -1208,9 +1264,9 @@ func corporateAuditReportCommand(args []string) error {
 		}
 	}
 	admJSON, _ := json.Marshal(map[string]any{
-		"admitted":            len(queue),
-		"core_admitted":       coreAdmitted,
-		"external_inventory":  extInv,
+		"admitted":             len(queue),
+		"core_admitted":        coreAdmitted,
+		"external_inventory":   extInv,
 		"weak_seed_diagnostic": weakSeed,
 	})
 	fmt.Println("CORPORATE_RESEARCH_ADMISSION " + string(admJSON))
