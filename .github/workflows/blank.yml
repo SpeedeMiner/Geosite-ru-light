@@ -531,7 +531,7 @@ jobs:
             .github/workflows/blank.yml go.mod go.sum internal/ data/ local/ \
             tools/ru-geosite-filter/ tools/build_geosite_dat.sh \
             tools/geosite-delta/category_graph.go tools/geosite-delta/source_fetch*.go tools/geosite-delta/source_inventory.go \
-            tools/geosite-delta/locked_materialize*.go tools/geosite-delta/input_lock*.go tools/geosite-delta/fingerprint*.go \
+            internal/lockcas tools/geosite-delta/locked_materialize*.go tools/geosite-delta/input_lock*.go tools/geosite-delta/fingerprint*.go \
             tools/geosite-delta/numbered_recovery*.go; then
             echo "No recovery-relevant changes; offline replay not needed."
           else

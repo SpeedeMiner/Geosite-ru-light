@@ -40,3 +40,6 @@ func runGit(ctx context.Context, dir string, env []string, stdin []byte, args ..
 func runGHAPI(ctx context.Context, endpoint string) ([]byte, error) {
 	return common.RunGHAPI(ctx, endpoint)
 }
+
+func fingerprintSHA(b []byte) string        { return common.SHA256Hex(b) }
+func fingerprintJSON(v any) ([]byte, error) { return common.CanonicalJSON(v) }

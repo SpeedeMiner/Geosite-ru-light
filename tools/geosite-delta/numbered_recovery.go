@@ -175,7 +175,7 @@ func stageNumberedRelease(tag, dest, source, registry string, download func(stri
 			if e != nil || !info.Mode().IsRegular() || info.Size() != p.Size {
 				return row, fmt.Errorf("local asset size or type mismatch: %s", name)
 			}
-			err = copyStoreObject(item, output, storeEntry{name: name, source: name, sha: p.SHA, size: p.Size})
+			err = copyStoreObject(item, output, storeEntry{Name: name, Source: name, SHA: p.SHA, Size: p.Size})
 		}
 		if err != nil {
 			return row, err
