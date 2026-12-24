@@ -1422,7 +1422,7 @@ jobs:
           "$RUNNER_TEMP/vpn-roundtrip-venv/bin/python" -m unittest discover \
             -s .vpn-pilot/research/docs/research/2026-11-14-wide-post-v11-18/get-audit \
             -p test_vpnobratno_get.py -q
-          go test -mod=readonly ./tools/geosite-delta -run '^TestVpnTunnel' -v
+          go test -mod=readonly ./internal/vpntunnel -run '^TestVpnTunnel' -v
           echo "VPN toolkit and native Go tunnel adapters verified without VPN sessions"
 
   weekly-vpn-measure:

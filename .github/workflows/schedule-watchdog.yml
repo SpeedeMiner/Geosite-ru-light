@@ -35,7 +35,7 @@ jobs:
           cache: true
           cache-dependency-path: go.sum
       - name: Test schedule classification offline
-        run: go test -mod=readonly ./internal/observability ./tools/geosite-delta -run '^TestSchedule' -v
+        run: go test -mod=readonly ./internal/observability -run '^TestSchedule' -v
       - name: Observe production schedule
         if: github.event_name != 'pull_request'
         env:
