@@ -1,4 +1,4 @@
-package main
+package journal
 
 import (
 	"bytes"
@@ -21,19 +21,19 @@ import (
 )
 
 const (
-	journalReceiptDir    = "data/auto-promotion-receipts"
-	journalSealName      = "release-bundle.sha256sum"
-	journalMaxFileBytes  = 16 * 1024 * 1024
-	journalRecoveryKind  = "parking_recovery"
-	journalParkingKind   = "parking_retirement"
-	journalSeedsPath     = "data/corporate_discovery_seeds.tsv"
-	journalTrafficPath  = "data/auto-direct-traffic-candidates.tsv"
-	journalParkingReg   = "data/parking-fingerprints.json"
+	JournalReceiptDir   = "data/auto-promotion-receipts"
+	JournalSealName     = "release-bundle.sha256sum"
+	JournalMaxFileBytes = 16 * 1024 * 1024
+	JournalRecoveryKind = "parking_recovery"
+	JournalParkingKind  = "parking_retirement"
+	JournalSeedsPath    = "data/corporate_discovery_seeds.tsv"
+	JournalTrafficPath  = "data/auto-direct-traffic-candidates.tsv"
+	JournalParkingReg   = "data/parking-fingerprints.json"
 )
 
 var (
-	journalRepoPattern = regexp.MustCompile(`^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$`)
-	journalPosInt      = regexp.MustCompile(`^[1-9][0-9]*$`)
+	JournalRepoPattern = regexp.MustCompile(`^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$`)
+	JournalPosInt      = regexp.MustCompile(`^[1-9][0-9]*$`)
 )
 
 // journalTransportError distinguishes Git transport failures (ls-remote/fetch/push)
@@ -64,15 +64,15 @@ func wrapJournalRemoteErr(err error) error {
 	return err
 }
 
-func journalGitInDir(dir string) journalGit {
+func JournalGitInDir(dir string) Git {
 	return func(env []string, input []byte, limit int, args ...string) ([]byte, error) {
 		full := append([]string{"-C", dir}, args...)
-		return journalGitCommand(env, input, limit, full...)
+		return JournalGitCommand(env, input, limit, full...)
 	}
 }
 
-func journalParseJSON(raw []byte) (map[string]any, error) {
-	if len(raw) == 0 || len(raw) > journalMaxFileBytes {
+func JournalParseJSON(raw []byte) (map[string]any, error) {
+	if len(raw) == 0 || len(raw) > JournalMaxFileBytes {
 		return nil, fmt.Errorf("invalid JSON document")
 	}
 	var value map[string]any
@@ -82,20 +82,20 @@ func journalParseJSON(raw []byte) (map[string]any, error) {
 	return value, nil
 }
 
-func journalSHA256(raw []byte) string {
+func JournalSHA256(raw []byte) string {
 	return sha256Hex(raw)
 }
 
-func journalCanonicalBytes(v any) ([]byte, error) {
+func JournalCanonicalBytes(v any) ([]byte, error) {
 	return canonicalJSONLine(v)
 }
 
 func journalRecordID(record map[string]any) (string, error) {
-	raw, err := journalCanonicalBytes(record)
+	raw, err := JournalCanonicalBytes(record)
 	if err != nil {
 		return "", err
 	}
-	return journalSHA256(raw), nil
+	return JournalSHA256(raw), nil
 }
 
 func journalBoundedFile(path string) ([]byte, error) {
@@ -103,7 +103,7 @@ func journalBoundedFile(path string) ([]byte, error) {
 	if err != nil || info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular() {
 		return nil, fmt.Errorf("invalid bundle file")
 	}
-	if info.Size() <= 0 || info.Size() > journalMaxFileBytes {
+	if info.Size() <= 0 || info.Size() > JournalMaxFileBytes {
 		return nil, fmt.Errorf("invalid bundle file size")
 	}
 	f, err := os.Open(path)
@@ -111,8 +111,8 @@ func journalBoundedFile(path string) ([]byte, error) {
 		return nil, fmt.Errorf("invalid bundle file")
 	}
 	defer f.Close()
-	raw, err := io.ReadAll(io.LimitReader(f, journalMaxFileBytes+1))
-	if err != nil || len(raw) == 0 || len(raw) > journalMaxFileBytes {
+	raw, err := io.ReadAll(io.LimitReader(f, JournalMaxFileBytes+1))
+	if err != nil || len(raw) == 0 || len(raw) > JournalMaxFileBytes {
 		return nil, fmt.Errorf("invalid bundle file size")
 	}
 	return raw, nil
@@ -137,14 +137,14 @@ func envSliceFromMap(m map[string]string) []string {
 	return out
 }
 
-func cloneEnvMap(m map[string]string) map[string]string {
+func CloneEnvMap(m map[string]string) map[string]string {
 	out := make(map[string]string, len(m))
 	maps.Copy(out, m)
 	return out
 }
 
-type journalOrchestrator struct {
-	git          journalGit
+type Orchestrator struct {
+	git          Git
 	env          map[string]string
 	cwd          string
 	root         string
@@ -162,19 +162,19 @@ type journalOrchestrator struct {
 	recoverActiveFn    func(tx string) (string, bool, error)
 }
 
-func newDefaultJournalOrchestrator() (*journalOrchestrator, error) {
+func NewDefaultJournalOrchestrator() (*Orchestrator, error) {
 	cwd, err := os.Getwd()
 	if err != nil {
 		return nil, err
 	}
 	root := cwd
-	if out, err := journalGitCommand(nil, nil, 64*1024, "rev-parse", "--show-toplevel"); err == nil {
+	if out, err := JournalGitCommand(nil, nil, 64*1024, "rev-parse", "--show-toplevel"); err == nil {
 		if r := strings.TrimSpace(string(out)); r != "" {
 			root = r
 		}
 	}
-	o := &journalOrchestrator{
-		git:    journalGitCommand,
+	o := &Orchestrator{
+		git:    JournalGitCommand,
 		env:    envMapFromOS(),
 		cwd:    cwd,
 		root:   root,
@@ -191,7 +191,7 @@ func defaultGHAPI(endpoint string) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return journalParseJSON(raw)
+	return JournalParseJSON(raw)
 }
 
 func defaultVerifyDistribution(sealPath, bundleSHA, repo, summary string, repairCDN bool, repairBaseline map[string]string) (map[string]int, error) {
@@ -213,20 +213,20 @@ func defaultRunPublisher(bundle, root string, env map[string]string) error {
 	return deliveryPublish(bundle, root, env)
 }
 
-func (o *journalOrchestrator) gitOut(args ...string) (string, error) {
-	raw, err := o.git(nil, nil, journalMaxFileBytes, args...)
+func (o *Orchestrator) GitOut(args ...string) (string, error) {
+	raw, err := o.git(nil, nil, JournalMaxFileBytes, args...)
 	if err != nil {
 		return "", err
 	}
 	return strings.TrimSpace(string(raw)), nil
 }
 
-func (o *journalOrchestrator) blob(commit, name string) ([]byte, error) {
-	return journalBlob(o.git, commit, name)
+func (o *Orchestrator) Blob(commit, name string) ([]byte, error) {
+	return JournalBlob(o.git, commit, name)
 }
 
-func (o *journalOrchestrator) regularBlob(commit, path string) ([]byte, error) {
-	out, err := o.gitOut("ls-tree", commit, "--", path)
+func (o *Orchestrator) RegularBlob(commit, path string) ([]byte, error) {
+	out, err := o.GitOut("ls-tree", commit, "--", path)
 	if err != nil {
 		return nil, fmt.Errorf("unexpected transaction file type: %s", path)
 	}
@@ -234,11 +234,11 @@ func (o *journalOrchestrator) regularBlob(commit, path string) ([]byte, error) {
 	if !expected.MatchString(out) {
 		return nil, fmt.Errorf("unexpected transaction file type: %s", path)
 	}
-	return o.blob(commit, path)
+	return o.Blob(commit, path)
 }
 
-func (o *journalOrchestrator) parentIs(commit, parent string) error {
-	out, err := o.gitOut("rev-list", "--parents", "-n", "1", commit)
+func (o *Orchestrator) parentIs(commit, parent string) error {
+	out, err := o.GitOut("rev-list", "--parents", "-n", "1", commit)
 	if err != nil {
 		return fmt.Errorf("target commit does not descend directly from expected source")
 	}
@@ -249,7 +249,7 @@ func (o *journalOrchestrator) parentIs(commit, parent string) error {
 	return nil
 }
 
-func journalDecodeState(raw []byte) (map[string]any, error) {
+func JournalDecodeState(raw []byte) (map[string]any, error) {
 	parsed, err := journalParseIndentedJSON(raw)
 	if err != nil {
 		return nil, err
@@ -277,8 +277,8 @@ func journalParseIndentedJSON(raw []byte) (map[string]any, error) {
 	return stateCodecParse(append(compact.Bytes(), '\n'))
 }
 
-func (o *journalOrchestrator) reconcileReceipts(baseMain string, state map[string]any) (map[string]any, error) {
-	out, err := o.gitOut("ls-tree", "-r", "--name-only", baseMain, "--", journalReceiptDir)
+func (o *Orchestrator) ReconcileReceipts(baseMain string, state map[string]any) (map[string]any, error) {
+	out, err := o.GitOut("ls-tree", "-r", "--name-only", baseMain, "--", JournalReceiptDir)
 	if err != nil {
 		return nil, fmt.Errorf("list promotion receipts: %w", err)
 	}
@@ -288,7 +288,7 @@ func (o *journalOrchestrator) reconcileReceipts(baseMain string, state map[strin
 		if p == "" {
 			continue
 		}
-		raw, err := o.regularBlob(baseMain, p)
+		raw, err := o.RegularBlob(baseMain, p)
 		if err != nil {
 			return nil, err
 		}
@@ -296,21 +296,21 @@ func (o *journalOrchestrator) reconcileReceipts(baseMain string, state map[strin
 		if err != nil {
 			return nil, err
 		}
-		commitOut, err := o.gitOut("log", "-n", "1", "--format=%H", baseMain, "--", p)
+		commitOut, err := o.GitOut("log", "-n", "1", "--format=%H", baseMain, "--", p)
 		if err != nil || !officialOID.MatchString(commitOut) {
 			return nil, fmt.Errorf("unable to resolve receipt commit for %s", p)
 		}
 		rows = append(rows, map[string]any{"path": p, "commit": commitOut, "receipt": receipt})
 	}
-	res, err := journalReceiptHistory(map[string]any{"state": state, "receipts": rows})
+	res, err := JournalReceiptHistory(map[string]any{"state": state, "receipts": rows})
 	if err != nil {
 		return nil, err
 	}
-	obj := journalObject(res)
+	obj := JournalObject(res)
 	if obj == nil {
 		return nil, fmt.Errorf("invalid receipt history result")
 	}
-	if u := journalObject(obj["usage"]); u != nil {
+	if u := JournalObject(obj["usage"]); u != nil {
 		return u, nil
 	}
 	if um, ok := obj["usage"].(map[string]map[string]int); ok {
@@ -319,8 +319,8 @@ func (o *journalOrchestrator) reconcileReceipts(baseMain string, state map[strin
 	return nil, fmt.Errorf("invalid receipt history usage")
 }
 
-func journalMutationPaths(receipt map[string]any) ([]string, error) {
-	paths := []string{journalLocal, journalApproved}
+func JournalMutationPaths(receipt map[string]any) ([]string, error) {
+	paths := []string{JournalLocal, JournalApproved}
 	hasUnreg, hasParkingOrRec := false, false
 	for _, key := range []string{"promotions", "exclusions"} {
 		ops, ok := receipt[key].([]any)
@@ -328,15 +328,15 @@ func journalMutationPaths(receipt map[string]any) ([]string, error) {
 			return nil, fmt.Errorf("invalid promotion operations")
 		}
 		for _, v := range ops {
-			op := journalObject(v)
+			op := JournalObject(v)
 			if op == nil {
 				return nil, fmt.Errorf("invalid promotion operation")
 			}
-			kind := journalString(op["kind"])
-			if key == "promotions" && kind == journalRecoveryKind {
+			kind := JournalString(op["kind"])
+			if key == "promotions" && kind == JournalRecoveryKind {
 				hasParkingOrRec = true
 			} else if key == "exclusions" {
-				if kind == journalParkingKind {
+				if kind == JournalParkingKind {
 					hasParkingOrRec = true
 				} else if kind == "" {
 					hasUnreg = true
@@ -345,15 +345,15 @@ func journalMutationPaths(receipt map[string]any) ([]string, error) {
 		}
 	}
 	if hasUnreg {
-		paths = append(paths, journalUnregistered, journalFullLosses)
+		paths = append(paths, JournalUnregistered, JournalFullLosses)
 	}
 	if hasParkingOrRec {
-		paths = append(paths, journalRegistry)
+		paths = append(paths, JournalRegistry)
 	}
 	return paths, nil
 }
 
-func (o *journalOrchestrator) validateTransitionEvidence(state, receipt, record map[string]any) error {
+func (o *Orchestrator) validateTransitionEvidence(state, receipt, record map[string]any) error {
 	exclusions, ok := receipt["exclusions"].([]any)
 	if !ok {
 		return fmt.Errorf("invalid promotion operations")
@@ -362,23 +362,23 @@ func (o *journalOrchestrator) validateTransitionEvidence(state, receipt, record 
 	if !ok {
 		return fmt.Errorf("invalid promotion operations")
 	}
-	cycle := journalString(receipt["cycle_key"])
-	base := journalString(receipt["base_main"])
+	cycle := JournalString(receipt["cycle_key"])
+	base := JournalString(receipt["base_main"])
 	if record != nil {
-		cycle = journalString(record["cycle"])
-		base = journalString(record["base_main"])
+		cycle = JournalString(record["cycle"])
+		base = JournalString(record["base_main"])
 	}
-	domains := journalObject(state["domains"])
-	recObs := journalObject(state["recovery_observations"])
-	recApplied := journalObject(state["recovery_applied"])
+	domains := JournalObject(state["domains"])
+	recObs := JournalObject(state["recovery_observations"])
+	recApplied := JournalObject(state["recovery_applied"])
 
 	// Validate parking recovery promotions.
 	for _, rawOp := range promotions {
-		op := journalObject(rawOp)
+		op := JournalObject(rawOp)
 		if op == nil {
 			return fmt.Errorf("invalid promotion operation")
 		}
-		kind := journalString(op["kind"])
+		kind := JournalString(op["kind"])
 		if kind == "" {
 			if _, hasEv := op["recovery_event"]; hasEv {
 				return fmt.Errorf("unrecognized promotion operation")
@@ -388,53 +388,53 @@ func (o *journalOrchestrator) validateTransitionEvidence(state, receipt, record 
 			}
 			continue
 		}
-		if kind != journalRecoveryKind {
+		if kind != JournalRecoveryKind {
 			return fmt.Errorf("unrecognized promotion operation")
 		}
-		if !journalExactFields(op, "kind", "host", "rule", "operation_id", "state_row_sha256",
+		if !JournalExactFields(op, "kind", "host", "rule", "operation_id", "state_row_sha256",
 			"recovery_state_sha256", "registry_entry_sha256", "cycles", "reasons", "recovery_event") {
 			return fmt.Errorf("invalid recovery operation schema")
 		}
-		host := journalString(op["host"])
-		opID := journalString(op["operation_id"])
-		row := journalObject(domains[host])
-		obs := journalObject(recObs[host])
+		host := JournalString(op["host"])
+		opID := JournalString(op["operation_id"])
+		row := JournalObject(domains[host])
+		obs := JournalObject(recObs[host])
 		cycles, okCycles := op["cycles"].([]any)
 		reasons, okReasons := op["reasons"].([]any)
-		event := journalObject(op["recovery_event"])
+		event := JournalObject(op["recovery_event"])
 		if !vpnValidHost(host) || op["rule"] != "full:"+host || row == nil || obs == nil ||
-			journalString(row["quarantine_status"]) != "excluded" || row["parking_shadow_only"] != false ||
-			journalString(row["rule_type"]) != "full:" || journalString(row["retirement_operation_id"]) != opID ||
+			JournalString(row["quarantine_status"]) != "excluded" || row["parking_shadow_only"] != false ||
+			JournalString(row["rule_type"]) != "full:" || JournalString(row["retirement_operation_id"]) != opID ||
 			(recApplied != nil && recApplied[opID] != nil) ||
 			!okCycles || len(cycles) != 2 || !okReasons || len(reasons) == 0 || event == nil {
 			return fmt.Errorf("missing current recovery proof")
 		}
-		rowDigest, err := journalLogicalDigest(row)
-		obsDigest, err2 := journalLogicalDigest(obs)
-		if err != nil || err2 != nil || rowDigest != journalString(op["state_row_sha256"]) ||
-			obsDigest != journalString(op["recovery_state_sha256"]) ||
-			journalString(obs["status"]) != "ready_for_recovery" || journalString(obs["operation_id"]) != opID ||
-			journalString(obs["last_cycle"]) != cycle || !reflect.DeepEqual(obs["receipts"], op["cycles"]) {
+		rowDigest, err := JournalLogicalDigest(row)
+		obsDigest, err2 := JournalLogicalDigest(obs)
+		if err != nil || err2 != nil || rowDigest != JournalString(op["state_row_sha256"]) ||
+			obsDigest != JournalString(op["recovery_state_sha256"]) ||
+			JournalString(obs["status"]) != "ready_for_recovery" || JournalString(obs["operation_id"]) != opID ||
+			JournalString(obs["last_cycle"]) != cycle || !reflect.DeepEqual(obs["receipts"], op["cycles"]) {
 			return fmt.Errorf("missing current recovery proof")
 		}
-		lastCycle := journalObject(cycles[len(cycles)-1])
-		if lastCycle == nil || journalString(lastCycle["cycle_key"]) != cycle ||
-			(base != "" && journalString(lastCycle["source_sha"]) != base) {
+		lastCycle := JournalObject(cycles[len(cycles)-1])
+		if lastCycle == nil || JournalString(lastCycle["cycle_key"]) != cycle ||
+			(base != "" && JournalString(lastCycle["source_sha"]) != base) {
 			return fmt.Errorf("missing current recovery proof")
 		}
 		evOK, err := journalLifecycleRequest("evidence-recovery", map[string]any{
-			"host": host, "cycles": cycles, "public_ips": journalCollectCyclePublicIPs(cycles),
+			"host": host, "cycles": cycles, "public_ips": JournalCollectCyclePublicIPs(cycles),
 		})
 		if err != nil || evOK != true {
 			return fmt.Errorf("missing current recovery proof")
 		}
 		evPayload := map[string]any{"cycles": cycles, "reasons": reasons}
-		evHash, err := journalLogicalDigest(evPayload)
+		evHash, err := JournalLogicalDigest(evPayload)
 		if err != nil {
 			return err
 		}
 		expectedEv := map[string]any{"operation_id": opID, "restored_on": cycle, "evidence_sha256": evHash}
-		recID, err := journalLogicalDigest(expectedEv)
+		recID, err := JournalLogicalDigest(expectedEv)
 		if err != nil {
 			return err
 		}
@@ -446,11 +446,11 @@ func (o *journalOrchestrator) validateTransitionEvidence(state, receipt, record 
 
 	// Validate parking retirement exclusions.
 	for _, rawOp := range exclusions {
-		op := journalObject(rawOp)
+		op := JournalObject(rawOp)
 		if op == nil {
 			return fmt.Errorf("invalid promotion operation")
 		}
-		kind := journalString(op["kind"])
+		kind := JournalString(op["kind"])
 		if kind == "" {
 			if _, hasReg := op["registry_entry"]; hasReg {
 				return fmt.Errorf("unrecognized or shadow-only exclusion operation")
@@ -460,20 +460,20 @@ func (o *journalOrchestrator) validateTransitionEvidence(state, receipt, record 
 			}
 			continue
 		}
-		if kind != journalParkingKind {
+		if kind != JournalParkingKind {
 			return fmt.Errorf("unrecognized or shadow-only exclusion operation")
 		}
-		host := journalString(op["host"])
-		row := journalObject(domains[host])
-		if row == nil || !journalExactFields(op, "kind", "host", "rule", "state_row_sha256", "cycles", "scope", "registry_entry") ||
-			journalString(op["rule"]) != "full:"+host || journalString(row["rule_type"]) != "full:" ||
-			journalString(row["quarantine_status"]) != "ready_for_parked_exclusion" ||
-			row["parking_shadow_only"] != true || !journalAdmissionPublished(row) ||
-			journalString(row["cycle_key"]) != cycle {
+		host := JournalString(op["host"])
+		row := JournalObject(domains[host])
+		if row == nil || !JournalExactFields(op, "kind", "host", "rule", "state_row_sha256", "cycles", "scope", "registry_entry") ||
+			JournalString(op["rule"]) != "full:"+host || JournalString(row["rule_type"]) != "full:" ||
+			JournalString(row["quarantine_status"]) != "ready_for_parked_exclusion" ||
+			row["parking_shadow_only"] != true || !JournalAdmissionPublished(row) ||
+			JournalString(row["cycle_key"]) != cycle {
 			return fmt.Errorf("parking operation missing current source-bound State proof")
 		}
-		rowDigest, err := journalLogicalDigest(row)
-		if err != nil || rowDigest != journalString(op["state_row_sha256"]) ||
+		rowDigest, err := JournalLogicalDigest(row)
+		if err != nil || rowDigest != JournalString(op["state_row_sha256"]) ||
 			!reflect.DeepEqual(op["cycles"], row["parking_receipts"]) ||
 			!reflect.DeepEqual(op["scope"], row["parking_scope"]) {
 			return fmt.Errorf("parking operation missing current source-bound State proof")
@@ -482,11 +482,11 @@ func (o *journalOrchestrator) validateTransitionEvidence(state, receipt, record 
 		if !ok || len(cycles) == 0 {
 			return fmt.Errorf("parking operation missing current source-bound State proof")
 		}
-		lastCycle := journalObject(cycles[len(cycles)-1])
-		if lastCycle == nil || (base != "" && journalString(lastCycle["source_sha"]) != base) {
+		lastCycle := JournalObject(cycles[len(cycles)-1])
+		if lastCycle == nil || (base != "" && JournalString(lastCycle["source_sha"]) != base) {
 			return fmt.Errorf("parking operation missing current source-bound State proof")
 		}
-		regBytes, err := o.regularBlob(base, journalParkingReg)
+		regBytes, err := o.RegularBlob(base, JournalParkingReg)
 		if err != nil {
 			return fmt.Errorf("parking operation missing immutable registry: %w", err)
 		}
@@ -504,7 +504,7 @@ func (o *journalOrchestrator) validateTransitionEvidence(state, receipt, record 
 			os.Remove(regPath)
 			return fmt.Errorf("close parking registry: %w", err)
 		}
-		pubIPs := journalCollectCyclePublicIPs(cycles)
+		pubIPs := JournalCollectCyclePublicIPs(cycles)
 		evOK, err := journalLifecycleRequest("evidence-parking", map[string]any{
 			"cycles": cycles, "registry": regPath, "row": row, "public_ips": pubIPs, "current": true,
 		})
@@ -516,57 +516,57 @@ func (o *journalOrchestrator) validateTransitionEvidence(state, receipt, record 
 	return nil
 }
 
-func (o *journalOrchestrator) validateExactTransition(record, receipt map[string]any, receiptPath string) error {
-	base := journalString(record["base_main"])
-	mainCommit := journalString(record["target_main"])
-	baseState := journalString(record["base_state"])
-	targetState := journalString(record["target_state"])
+func (o *Orchestrator) validateExactTransition(record, receipt map[string]any, receiptPath string) error {
+	base := JournalString(record["base_main"])
+	mainCommit := JournalString(record["target_main"])
+	baseState := JournalString(record["base_state"])
+	targetState := JournalString(record["target_state"])
 
-	beforeRaw, err := o.regularBlob(baseState, journalStatePath)
+	beforeRaw, err := o.RegularBlob(baseState, JournalStatePath)
 	if err != nil {
 		return err
 	}
-	before, err := journalDecodeState(beforeRaw)
+	before, err := JournalDecodeState(beforeRaw)
 	if err != nil {
 		return err
 	}
-	afterRaw, err := o.regularBlob(targetState, journalStatePath)
+	afterRaw, err := o.RegularBlob(targetState, JournalStatePath)
 	if err != nil {
 		return err
 	}
-	after, err := journalDecodeState(afterRaw)
+	after, err := JournalDecodeState(afterRaw)
 	if err != nil {
 		return err
 	}
-	usageMap, err := o.reconcileReceipts(base, before)
+	usageMap, err := o.ReconcileReceipts(base, before)
 	if err != nil {
 		return err
 	}
-	cycle := journalString(record["cycle"])
+	cycle := JournalString(record["cycle"])
 	actualUsage := map[string]any{"promotions": json.Number("0"), "exclusions": json.Number("0")}
-	if u := journalObject(usageMap[cycle]); u != nil {
+	if u := JournalObject(usageMap[cycle]); u != nil {
 		actualUsage = u
 	}
 
 	stamps := map[string]any{}
-	afterDomains := journalObject(after["domains"])
-	afterRec := journalObject(after["recovery_applied"])
+	afterDomains := JournalObject(after["domains"])
+	afterRec := JournalObject(after["recovery_applied"])
 	for _, key := range []string{"promotions", "exclusions"} {
 		ops, ok := receipt[key].([]any)
 		if !ok {
 			return fmt.Errorf("invalid promotion operations")
 		}
 		for _, rawOp := range ops {
-			op := journalObject(rawOp)
+			op := JournalObject(rawOp)
 			host, okHost := op["host"].(string)
 			if op == nil || !okHost {
 				return fmt.Errorf("invalid promotion operation")
 			}
 			var applied map[string]any
-			if key == "promotions" && journalString(op["kind"]) == journalRecoveryKind {
-				applied = journalObject(afterRec[journalString(op["operation_id"])])
+			if key == "promotions" && JournalString(op["kind"]) == JournalRecoveryKind {
+				applied = JournalObject(afterRec[JournalString(op["operation_id"])])
 			} else {
-				applied = journalObject(afterDomains[host])
+				applied = JournalObject(afterDomains[host])
 			}
 			if applied != nil {
 				stamps[host] = applied["applied_at"]
@@ -579,18 +579,18 @@ func (o *journalOrchestrator) validateExactTransition(record, receipt map[string
 	if err := o.validateTransitionEvidence(before, receipt, record); err != nil {
 		return err
 	}
-	expected, err := journalReceiptTransition(map[string]any{
+	expected, err := JournalReceiptTransition(map[string]any{
 		"state": before, "receipt": receipt, "commit": mainCommit,
 		"stamps": stamps, "record": record, "usage": actualUsage,
 	})
 	if err != nil {
 		return err
 	}
-	expectedCanon, err := journalCanonicalBytes(expected)
+	expectedCanon, err := JournalCanonicalBytes(expected)
 	if err != nil {
 		return err
 	}
-	afterCanon, err := journalCanonicalBytes(after)
+	afterCanon, err := JournalCanonicalBytes(after)
 	if err != nil {
 		return err
 	}
@@ -598,22 +598,22 @@ func (o *journalOrchestrator) validateExactTransition(record, receipt map[string
 		return fmt.Errorf("target State contains unreceipted changes")
 	}
 
-	existing, err := o.gitOut("ls-tree", base, "--", receiptPath)
+	existing, err := o.GitOut("ls-tree", base, "--", receiptPath)
 	if err != nil {
 		return fmt.Errorf("check existing promotion receipt: %w", err)
 	}
 	if existing != "" {
 		return fmt.Errorf("promotion receipt already exists")
 	}
-	if _, err := o.regularBlob(mainCommit, receiptPath); err != nil {
+	if _, err := o.RegularBlob(mainCommit, receiptPath); err != nil {
 		return err
 	}
 
-	paths, err := journalMutationPaths(receipt)
+	paths, err := JournalMutationPaths(receipt)
 	if err != nil {
 		return err
 	}
-	diffOut, err := o.gitOut("diff", "--name-only", base, mainCommit)
+	diffOut, err := o.GitOut("diff", "--name-only", base, mainCommit)
 	if err != nil {
 		return err
 	}
@@ -640,21 +640,21 @@ func (o *journalOrchestrator) validateExactTransition(record, receipt map[string
 
 	files := map[string]any{}
 	for _, p := range paths {
-		raw, err := o.regularBlob(base, p)
+		raw, err := o.RegularBlob(base, p)
 		if err != nil {
 			return err
 		}
 		files[p] = string(raw)
 	}
 	mutReq := map[string]any{"receipt": receipt, "files": files}
-	if regRaw, hasReg := files[journalRegistry].(string); hasReg {
-		regObj, rErr := journalParseJSON([]byte(regRaw))
+	if regRaw, hasReg := files[JournalRegistry].(string); hasReg {
+		regObj, rErr := JournalParseJSON([]byte(regRaw))
 		if rErr != nil {
 			return fmt.Errorf("invalid retirement registry schema")
 		}
 		mutReq["registry"] = regObj
 	}
-	mutated, err := journalReceiptMutation(mutReq)
+	mutated, err := JournalReceiptMutation(mutReq)
 	if err != nil {
 		return err
 	}
@@ -663,7 +663,7 @@ func (o *journalOrchestrator) validateExactTransition(record, receipt map[string
 		return fmt.Errorf("invalid receipt mutation output")
 	}
 	for _, p := range paths {
-		actualBytes, err := o.regularBlob(mainCommit, p)
+		actualBytes, err := o.RegularBlob(mainCommit, p)
 		if err != nil {
 			return err
 		}
@@ -674,48 +674,48 @@ func (o *journalOrchestrator) validateExactTransition(record, receipt map[string
 	return nil
 }
 
-func (o *journalOrchestrator) validateTargets(record map[string]any) error {
+func (o *Orchestrator) validateTargets(record map[string]any) error {
 	for _, key := range []string{"base_main", "base_state", "target_main", "target_state"} {
-		if !officialOID.MatchString(journalString(record[key])) {
+		if !officialOID.MatchString(JournalString(record[key])) {
 			return fmt.Errorf("invalid transaction identity")
 		}
 	}
 	for _, key := range []string{"bundle_sha256", "dat_sha256", "rolling_sha256", "floor_sha256", "receipt_sha256"} {
-		if !liveSHA.MatchString(journalString(record[key])) {
+		if !liveSHA.MatchString(JournalString(record[key])) {
 			return fmt.Errorf("invalid transaction identity")
 		}
 	}
-	if err := o.parentIs(journalString(record["target_main"]), journalString(record["base_main"])); err != nil {
+	if err := o.parentIs(JournalString(record["target_main"]), JournalString(record["base_main"])); err != nil {
 		return err
 	}
-	if err := o.parentIs(journalString(record["target_state"]), journalString(record["base_state"])); err != nil {
+	if err := o.parentIs(JournalString(record["target_state"]), JournalString(record["base_state"])); err != nil {
 		return err
 	}
-	stateDiff, err := o.gitOut("diff", "--name-only", journalString(record["base_state"]), journalString(record["target_state"]))
-	if err != nil || stateDiff != journalStatePath {
+	stateDiff, err := o.GitOut("diff", "--name-only", JournalString(record["base_state"]), JournalString(record["target_state"]))
+	if err != nil || stateDiff != JournalStatePath {
 		return fmt.Errorf("target state changes unexpected files")
 	}
-	receiptPath := journalReceiptDir + "/" + journalString(record["base_state"]) + ".json"
-	mainDiff, err := o.gitOut("diff", "--name-only", journalString(record["base_main"]), journalString(record["target_main"]))
+	receiptPath := JournalReceiptDir + "/" + JournalString(record["base_state"]) + ".json"
+	mainDiff, err := o.GitOut("diff", "--name-only", JournalString(record["base_main"]), JournalString(record["target_main"]))
 	if err != nil || !slices.Contains(strings.Split(mainDiff, "\n"), receiptPath) {
 		return fmt.Errorf("missing target main receipt")
 	}
-	rawReceipt, err := o.blob(journalString(record["target_main"]), receiptPath)
+	rawReceipt, err := o.Blob(JournalString(record["target_main"]), receiptPath)
 	if err != nil {
 		return err
 	}
-	if journalSHA256(rawReceipt) != journalString(record["receipt_sha256"]) {
+	if JournalSHA256(rawReceipt) != JournalString(record["receipt_sha256"]) {
 		return fmt.Errorf("promotion receipt hash mismatch")
 	}
 	receipt, err := journalParseReceipt(rawReceipt)
 	if err != nil {
 		return err
 	}
-	targetStateRaw, err := o.blob(journalString(record["target_state"]), journalStatePath)
+	targetStateRaw, err := o.Blob(JournalString(record["target_state"]), JournalStatePath)
 	if err != nil {
 		return err
 	}
-	targetState, err := journalDecodeState(targetStateRaw)
+	targetState, err := JournalDecodeState(targetStateRaw)
 	if err != nil {
 		return err
 	}
@@ -730,23 +730,23 @@ func (o *journalOrchestrator) validateTargets(record map[string]any) error {
 	return nil
 }
 
-func (o *journalOrchestrator) validateDescriptor(record map[string]any) error {
+func (o *Orchestrator) validateDescriptor(record map[string]any) error {
 	if err := journalDescriptor(record); err != nil {
 		return err
 	}
 	return o.validateTargets(record)
 }
 
-func (o *journalOrchestrator) verifyBundle(dir string, record map[string]any) error {
+func (o *Orchestrator) verifyBundle(dir string, record map[string]any) error {
 	_, err := journalDirectoryBundle(dir, record)
 	return err
 }
 
-func (o *journalOrchestrator) readRecord(commit, tx, destination string) (map[string]any, error) {
+func (o *Orchestrator) readRecord(commit, tx, destination string) (map[string]any, error) {
 	if !officialOID.MatchString(commit) || !liveSHA.MatchString(tx) {
 		return nil, fmt.Errorf("invalid transaction identity")
 	}
-	raw, err := o.blob(commit, "transaction.json")
+	raw, err := o.Blob(commit, "transaction.json")
 	if err != nil {
 		return nil, err
 	}
@@ -754,11 +754,11 @@ func (o *journalOrchestrator) readRecord(commit, tx, destination string) (map[st
 	if err != nil {
 		return nil, err
 	}
-	canon, err := journalCanonicalBytes(record)
+	canon, err := JournalCanonicalBytes(record)
 	if err != nil {
 		return nil, err
 	}
-	if !bytes.Equal(canon, raw) || journalSHA256(canon) != tx {
+	if !bytes.Equal(canon, raw) || JournalSHA256(canon) != tx {
 		return nil, fmt.Errorf("journal descriptor identity mismatch")
 	}
 	if err := o.validateDescriptor(record); err != nil {
@@ -776,50 +776,50 @@ func (o *journalOrchestrator) readRecord(commit, tx, destination string) (map[st
 	return record, nil
 }
 
-func (o *journalOrchestrator) remoteSHA(ref string) (string, bool, error) {
-	v, err := journalRemoteRead(o.git, ref)
+func (o *Orchestrator) RemoteSHA(ref string) (string, bool, error) {
+	v, err := JournalRemoteRead(o.git, ref)
 	if err != nil {
 		return "", false, wrapJournalRemoteErr(err)
 	}
 	if v == nil {
 		return "", false, nil
 	}
-	return journalString(v), true, nil
+	return JournalString(v), true, nil
 }
 
-func (o *journalOrchestrator) remoteFetch(ref string) error {
+func (o *Orchestrator) remoteFetch(ref string) error {
 	_, err := journalRemoteRequest("remote-fetch", map[string]any{"ref": ref}, o.git)
 	return wrapJournalRemoteErr(err)
 }
 
-func (o *journalOrchestrator) observe(record map[string]any, getRef func(string) (any, error)) (string, error) {
+func (o *Orchestrator) Observe(record map[string]any, getRef func(string) (any, error)) (string, error) {
 	if getRef != nil {
-		m, err := getRef(journalMainRef)
+		m, err := getRef(JournalMainRef)
 		if err != nil {
 			return "", err
 		}
-		s, err := getRef(journalStateRef)
+		s, err := getRef(JournalStateRef)
 		if err != nil {
 			return "", err
 		}
 		return journalRemotePhase(record, m, s)
 	}
-	res, err := journalRemoteRequest("remote-observe", map[string]any{"record": record}, o.git)
+	res, err := journalRemoteRequest("remote-Observe", map[string]any{"record": record}, o.git)
 	if err != nil {
 		return "", wrapJournalRemoteErr(err)
 	}
-	return journalString(res), nil
+	return JournalString(res), nil
 }
 
-func (o *journalOrchestrator) fetchRecord(tx string) (string, map[string]any, error) {
+func (o *Orchestrator) fetchRecord(tx string) (string, map[string]any, error) {
 	if o.fetchRecordFn != nil {
 		return o.fetchRecordFn(tx)
 	}
 	if !liveSHA.MatchString(tx) {
 		return "", nil, fmt.Errorf("invalid transaction identity")
 	}
-	ref := journalTransactionPrefix + tx
-	commit, ok, err := o.remoteSHA(ref)
+	ref := JournalTransactionPrefix + tx
+	commit, ok, err := o.RemoteSHA(ref)
 	if err != nil {
 		return "", nil, err
 	}
@@ -829,7 +829,7 @@ func (o *journalOrchestrator) fetchRecord(tx string) (string, map[string]any, er
 	if err := o.remoteFetch(ref); err != nil {
 		return "", nil, err
 	}
-	after, ok, err := o.remoteSHA(ref)
+	after, ok, err := o.RemoteSHA(ref)
 	if err != nil {
 		return "", nil, err
 	}
@@ -843,8 +843,8 @@ func (o *journalOrchestrator) fetchRecord(tx string) (string, map[string]any, er
 	return commit, record, nil
 }
 
-func (o *journalOrchestrator) requireIdle() error {
-	_, ok, err := o.remoteSHA(journalActiveRef)
+func (o *Orchestrator) RequireIdle() error {
+	_, ok, err := o.RemoteSHA(JournalActiveRef)
 	if err != nil {
 		return err
 	}
@@ -854,25 +854,25 @@ func (o *journalOrchestrator) requireIdle() error {
 	return nil
 }
 
-func (o *journalOrchestrator) readActive() (string, string, map[string]any, error) {
-	commit, ok, err := o.remoteSHA(journalActiveRef)
+func (o *Orchestrator) readActive() (string, string, map[string]any, error) {
+	commit, ok, err := o.RemoteSHA(JournalActiveRef)
 	if err != nil {
 		return "", "", nil, err
 	}
 	if !ok {
 		return "", "", nil, fmt.Errorf("no active promotion transaction")
 	}
-	if err := o.remoteFetch(journalActiveRef); err != nil {
+	if err := o.remoteFetch(JournalActiveRef); err != nil {
 		return "", "", nil, err
 	}
-	after, ok, err := o.remoteSHA(journalActiveRef)
+	after, ok, err := o.RemoteSHA(JournalActiveRef)
 	if err != nil {
 		return "", "", nil, err
 	}
 	if !ok || after != commit {
 		return "", "", nil, fmt.Errorf("active journal moved during fetch")
 	}
-	raw, err := o.blob(commit, "transaction.json")
+	raw, err := o.Blob(commit, "transaction.json")
 	if err != nil {
 		return "", "", nil, err
 	}
@@ -884,7 +884,7 @@ func (o *journalOrchestrator) readActive() (string, string, map[string]any, erro
 	if err != nil {
 		return "", "", nil, err
 	}
-	txCommit, ok, err := o.remoteSHA(journalTransactionPrefix + tx)
+	txCommit, ok, err := o.RemoteSHA(JournalTransactionPrefix + tx)
 	if err != nil {
 		return "", "", nil, err
 	}
@@ -895,7 +895,7 @@ func (o *journalOrchestrator) readActive() (string, string, map[string]any, erro
 	if err != nil {
 		return "", "", nil, err
 	}
-	finalCommit, ok, err := o.remoteSHA(journalActiveRef)
+	finalCommit, ok, err := o.RemoteSHA(JournalActiveRef)
 	if err != nil {
 		return "", "", nil, err
 	}
@@ -905,19 +905,19 @@ func (o *journalOrchestrator) readActive() (string, string, map[string]any, erro
 	return tx, commit, verified, nil
 }
 
-func journalCanonicalEqual(a, b any) bool {
-	ca, err1 := journalCanonicalBytes(a)
-	cb, err2 := journalCanonicalBytes(b)
+func JournalCanonicalEqual(a, b any) bool {
+	ca, err1 := JournalCanonicalBytes(a)
+	cb, err2 := JournalCanonicalBytes(b)
 	return err1 == nil && err2 == nil && bytes.Equal(ca, cb)
 }
 
-func (o *journalOrchestrator) persistPrepared(record map[string]any, bundle string, activate bool) (string, string, error) {
-	ev := journalString(record["event"])
-	if o.env["GITHUB_REF"] != journalMainRef || (ev != "schedule" && ev != "workflow_dispatch") ||
-		journalString(record["base_main"]) != o.env["GITHUB_SHA"] ||
+func (o *Orchestrator) PersistPrepared(record map[string]any, bundle string, activate bool) (string, string, error) {
+	ev := JournalString(record["event"])
+	if o.env["GITHUB_REF"] != JournalMainRef || (ev != "schedule" && ev != "workflow_dispatch") ||
+		JournalString(record["base_main"]) != o.env["GITHUB_SHA"] ||
 		ev != o.env["GITHUB_EVENT_NAME"] ||
-		journalString(record["run_id"]) != o.env["GITHUB_RUN_ID"] ||
-		journalString(record["run_attempt"]) != o.env["GITHUB_RUN_ATTEMPT"] {
+		JournalString(record["run_id"]) != o.env["GITHUB_RUN_ID"] ||
+		JournalString(record["run_attempt"]) != o.env["GITHUB_RUN_ATTEMPT"] {
 		return "", "", fmt.Errorf("journal write requires trusted current main invocation")
 	}
 	if err := o.validateDescriptor(record); err != nil {
@@ -930,8 +930,8 @@ func (o *journalOrchestrator) persistPrepared(record map[string]any, bundle stri
 	if err != nil {
 		return "", "", err
 	}
-	ref := journalTransactionPrefix + tx
-	_, exists, err := o.remoteSHA(ref)
+	ref := JournalTransactionPrefix + tx
+	_, exists, err := o.RemoteSHA(ref)
 	if err != nil {
 		return "", "", err
 	}
@@ -940,15 +940,15 @@ func (o *journalOrchestrator) persistPrepared(record map[string]any, bundle stri
 		if err != nil {
 			return "", "", err
 		}
-		if !journalCanonicalEqual(saved, record) {
+		if !JournalCanonicalEqual(saved, record) {
 			return "", "", fmt.Errorf("conflicting journal record")
 		}
 		if activate {
-			activeCommit, ok, err := o.remoteSHA(journalActiveRef)
+			activeCommit, ok, err := o.RemoteSHA(JournalActiveRef)
 			if err != nil {
 				return "", "", err
 			}
-			phase, err := o.observe(record, nil)
+			phase, err := o.Observe(record, nil)
 			if err != nil {
 				return "", "", err
 			}
@@ -959,11 +959,11 @@ func (o *journalOrchestrator) persistPrepared(record map[string]any, bundle stri
 		return tx, commit, nil
 	}
 	if activate {
-		if err := o.requireIdle(); err != nil {
+		if err := o.RequireIdle(); err != nil {
 			return "", "", err
 		}
 	}
-	phase, err := o.observe(record, nil)
+	phase, err := o.Observe(record, nil)
 	if err != nil {
 		return "", "", err
 	}
@@ -976,12 +976,12 @@ func (o *journalOrchestrator) persistPrepared(record map[string]any, bundle stri
 	if err != nil {
 		return "", "", err
 	}
-	commit := journalString(commitAny)
+	commit := JournalString(commitAny)
 	savedLocal, err := o.readRecord(commit, tx, "")
-	if err != nil || !journalCanonicalEqual(savedLocal, record) {
+	if err != nil || !JournalCanonicalEqual(savedLocal, record) {
 		return "", "", fmt.Errorf("local journal verification failed")
 	}
-	phase, err = o.observe(record, nil)
+	phase, err = o.Observe(record, nil)
 	if err != nil {
 		return "", "", err
 	}
@@ -989,11 +989,11 @@ func (o *journalOrchestrator) persistPrepared(record map[string]any, bundle stri
 		return "", "", fmt.Errorf("source refs moved before journal push")
 	}
 	if journalVersion(record["schema_version"], "2") {
-		baseline, err := o.captureBaseline(journalString(record["rolling_sha256"]), "")
+		baseline, err := o.CaptureBaseline(JournalString(record["rolling_sha256"]), "")
 		if err != nil {
 			return "", "", err
 		}
-		if !journalCanonicalEqual(baseline, record["release_baseline"]) {
+		if !JournalCanonicalEqual(baseline, record["release_baseline"]) {
 			return "", "", fmt.Errorf("release changed before journal push")
 		}
 	}
@@ -1006,11 +1006,11 @@ func (o *journalOrchestrator) persistPrepared(record map[string]any, bundle stri
 	if err != nil {
 		return "", "", err
 	}
-	if confirmed != commit || !journalCanonicalEqual(saved, record) {
+	if confirmed != commit || !JournalCanonicalEqual(saved, record) {
 		return "", "", fmt.Errorf("journal push not confirmed")
 	}
 	if activate {
-		activeCommit, ok, err := o.remoteSHA(journalActiveRef)
+		activeCommit, ok, err := o.RemoteSHA(JournalActiveRef)
 		if err != nil {
 			return "", "", err
 		}
@@ -1021,7 +1021,7 @@ func (o *journalOrchestrator) persistPrepared(record map[string]any, bundle stri
 	return tx, commit, nil
 }
 
-func (o *journalOrchestrator) applyActive(tx string) (string, string, error) {
+func (o *Orchestrator) ApplyActive(tx string) (string, string, error) {
 	if !liveSHA.MatchString(tx) {
 		return "", "", fmt.Errorf("invalid transaction identity")
 	}
@@ -1032,25 +1032,25 @@ func (o *journalOrchestrator) applyActive(tx string) (string, string, error) {
 	if activeTx != tx {
 		return "", "", fmt.Errorf("another promotion transaction is active")
 	}
-	if o.env["GITHUB_REF"] != journalMainRef ||
-		journalString(record["base_main"]) != o.env["GITHUB_SHA"] ||
-		journalString(record["event"]) != o.env["GITHUB_EVENT_NAME"] ||
-		journalString(record["run_id"]) != o.env["GITHUB_RUN_ID"] ||
-		journalString(record["run_attempt"]) != o.env["GITHUB_RUN_ATTEMPT"] {
+	if o.env["GITHUB_REF"] != JournalMainRef ||
+		JournalString(record["base_main"]) != o.env["GITHUB_SHA"] ||
+		JournalString(record["event"]) != o.env["GITHUB_EVENT_NAME"] ||
+		JournalString(record["run_id"]) != o.env["GITHUB_RUN_ID"] ||
+		JournalString(record["run_attempt"]) != o.env["GITHUB_RUN_ATTEMPT"] {
 		return "", "", fmt.Errorf("apply requires the exact trusted initiating run")
 	}
 	return o.commitPrepared(commit, record)
 }
 
-func (o *journalOrchestrator) commitPrepared(commit string, record map[string]any) (string, string, error) {
-	phase, err := o.observe(record, nil)
+func (o *Orchestrator) commitPrepared(commit string, record map[string]any) (string, string, error) {
+	phase, err := o.Observe(record, nil)
 	if err != nil {
 		return "", "", err
 	}
 	if phase != "PREPARED" {
 		return "", "", fmt.Errorf("production refs no longer match prepared transaction")
 	}
-	activeCommit, ok, err := o.remoteSHA(journalActiveRef)
+	activeCommit, ok, err := o.RemoteSHA(JournalActiveRef)
 	if err != nil {
 		return "", "", err
 	}
@@ -1066,41 +1066,41 @@ func (o *journalOrchestrator) commitPrepared(commit string, record map[string]an
 	}, o.git); err != nil {
 		return "", "", wrapJournalRemoteErr(err)
 	}
-	phase, err = o.observe(record, nil)
+	phase, err = o.Observe(record, nil)
 	if err != nil {
 		return "", "", err
 	}
-	activeCommit, ok, err = o.remoteSHA(journalActiveRef)
+	activeCommit, ok, err = o.RemoteSHA(JournalActiveRef)
 	if err != nil {
 		return "", "", err
 	}
 	if phase != "BOTH_COMMITTED_UNVERIFIED" || !ok || activeCommit != commit {
 		return "", "", fmt.Errorf("atomic promotion not confirmed")
 	}
-	return journalString(record["target_main"]), journalString(record["target_state"]), nil
+	return JournalString(record["target_main"]), JournalString(record["target_state"]), nil
 }
 
-func (o *journalOrchestrator) recoveryContext(tx string, record map[string]any, env map[string]string, prepared bool) (bool, error) {
+func (o *Orchestrator) recoveryContext(tx string, record map[string]any, env map[string]string, prepared bool) (bool, error) {
 	if env["GEOSITE_RECOVERY_MODE"] != "true" {
 		return false, nil
 	}
 	eventName := env["GITHUB_EVENT_NAME"]
-	expectedSHA := journalString(record["target_main"])
+	expectedSHA := JournalString(record["target_main"])
 	if prepared {
-		expectedSHA = journalString(record["base_main"])
+		expectedSHA = JournalString(record["base_main"])
 	}
-	if env["GITHUB_REF"] != journalMainRef || (eventName != "workflow_dispatch" && eventName != "schedule") ||
+	if env["GITHUB_REF"] != JournalMainRef || (eventName != "workflow_dispatch" && eventName != "schedule") ||
 		env["GITHUB_SHA"] != expectedSHA || !journalVersion(record["schema_version"], "2") {
 		return false, fmt.Errorf("recovery requires exact main dispatch or schedule and v2 journal")
 	}
-	if !journalPosInt.MatchString(env["GITHUB_RUN_ID"]) || !journalPosInt.MatchString(env["GITHUB_RUN_ATTEMPT"]) {
+	if !JournalPosInt.MatchString(env["GITHUB_RUN_ID"]) || !JournalPosInt.MatchString(env["GITHUB_RUN_ATTEMPT"]) {
 		return false, fmt.Errorf("invalid transaction identity")
 	}
 	raw, err := journalBoundedFile(env["GITHUB_EVENT_PATH"])
 	if err != nil {
 		return false, err
 	}
-	event, err := journalParseJSON(raw)
+	event, err := JournalParseJSON(raw)
 	if err != nil {
 		return false, fmt.Errorf("invalid recovery event")
 	}
@@ -1128,7 +1128,7 @@ func (o *journalOrchestrator) recoveryContext(tx string, record map[string]any, 
 			}
 			inputs = m
 		}
-		if journalString(inputs["recovery_transaction"]) != tx {
+		if JournalString(inputs["recovery_transaction"]) != tx {
 			return false, fmt.Errorf("explicit exclusive recovery dispatch required")
 		}
 		for _, k := range []string{"full_weekly_run", "promotion_publish_only"} {
@@ -1144,7 +1144,7 @@ func (o *journalOrchestrator) recoveryContext(tx string, record map[string]any, 
 	return true, nil
 }
 
-func (o *journalOrchestrator) authorizePublication(bundle string, env map[string]string) (string, string, map[string]any, bool, error) {
+func (o *Orchestrator) AuthorizePublication(bundle string, env map[string]string) (string, string, map[string]any, bool, error) {
 	if env == nil {
 		env = o.env
 	}
@@ -1153,7 +1153,7 @@ func (o *journalOrchestrator) authorizePublication(bundle string, env map[string
 		if env["GEOSITE_RECOVERY_MODE"] == "true" {
 			return "", "", nil, false, fmt.Errorf("recovery requires transaction ID")
 		}
-		if err := o.requireIdle(); err != nil {
+		if err := o.RequireIdle(); err != nil {
 			return "", "", nil, false, err
 		}
 		return "", "", nil, false, nil
@@ -1165,11 +1165,11 @@ func (o *journalOrchestrator) authorizePublication(bundle string, env map[string
 	if err != nil {
 		return "", "", nil, false, err
 	}
-	if activeTx != tx || env["GITHUB_REF"] != journalMainRef || env["GEOSITE_ROLLING_ONLY"] != "true" ||
-		env["GITHUB_SHA"] != journalString(record["target_main"]) ||
-		env["BUNDLE_SHA"] != journalString(record["bundle_sha256"]) ||
-		env["CANDIDATE_SHA"] != journalString(record["dat_sha256"]) ||
-		env["ROLLING_SHA"] != journalString(record["rolling_sha256"]) {
+	if activeTx != tx || env["GITHUB_REF"] != JournalMainRef || env["GEOSITE_ROLLING_ONLY"] != "true" ||
+		env["GITHUB_SHA"] != JournalString(record["target_main"]) ||
+		env["BUNDLE_SHA"] != JournalString(record["bundle_sha256"]) ||
+		env["CANDIDATE_SHA"] != JournalString(record["dat_sha256"]) ||
+		env["ROLLING_SHA"] != JournalString(record["rolling_sha256"]) {
 		return "", "", nil, false, fmt.Errorf("publication identity mismatch")
 	}
 	recovering, err := o.recoveryContext(tx, record, env, false)
@@ -1177,13 +1177,13 @@ func (o *journalOrchestrator) authorizePublication(bundle string, env map[string
 		return "", "", nil, false, err
 	}
 	if !recovering {
-		if env["GITHUB_EVENT_NAME"] != journalString(record["event"]) ||
-			env["GITHUB_RUN_ID"] != journalString(record["run_id"]) ||
-			env["GITHUB_RUN_ATTEMPT"] != journalString(record["run_attempt"]) {
+		if env["GITHUB_EVENT_NAME"] != JournalString(record["event"]) ||
+			env["GITHUB_RUN_ID"] != JournalString(record["run_id"]) ||
+			env["GITHUB_RUN_ATTEMPT"] != JournalString(record["run_attempt"]) {
 			return "", "", nil, false, fmt.Errorf("publication identity mismatch")
 		}
 	}
-	phase, err := o.observe(record, nil)
+	phase, err := o.Observe(record, nil)
 	if err != nil {
 		return "", "", nil, false, err
 	}
@@ -1193,7 +1193,7 @@ func (o *journalOrchestrator) authorizePublication(bundle string, env map[string
 	if err := o.verifyBundle(bundle, record); err != nil {
 		return "", "", nil, false, err
 	}
-	activeCommit, ok, err := o.remoteSHA(journalActiveRef)
+	activeCommit, ok, err := o.RemoteSHA(JournalActiveRef)
 	if err != nil {
 		return "", "", nil, false, err
 	}
@@ -1203,8 +1203,8 @@ func (o *journalOrchestrator) authorizePublication(bundle string, env map[string
 	return tx, commit, record, true, nil
 }
 
-func journalManifestMap(bundle, expectedSHA string) (map[string]string, error) {
-	entries, err := deliveryManifest(filepath.Join(bundle, journalSealName), expectedSHA)
+func JournalManifestMap(bundle, expectedSHA string) (map[string]string, error) {
+	entries, err := deliveryManifest(filepath.Join(bundle, JournalSealName), expectedSHA)
 	if err != nil {
 		return nil, err
 	}
@@ -1223,28 +1223,28 @@ func journalStringMapToAny(m map[string]string) map[string]any {
 	return out
 }
 
-func (o *journalOrchestrator) deliverySnapshot(record map[string]any, bundle, repo string) (map[string]any, error) {
+func (o *Orchestrator) deliverySnapshot(record map[string]any, bundle, repo string) (map[string]any, error) {
 	if o.deliverySnapshotFn != nil {
 		return o.deliverySnapshotFn(record, bundle, repo)
 	}
-	if !journalRepoPattern.MatchString(repo) {
+	if !JournalRepoPattern.MatchString(repo) {
 		return nil, fmt.Errorf("invalid repository")
 	}
-	tagCommit, ok, err := o.remoteSHA(journalRollingRef)
+	tagCommit, ok, err := o.RemoteSHA(JournalRollingRef)
 	if err != nil {
 		return nil, err
 	}
-	if !ok || tagCommit != journalString(record["target_main"]) {
+	if !ok || tagCommit != JournalString(record["target_main"]) {
 		return nil, fmt.Errorf("rolling tag mismatch")
 	}
-	rawCommit, ok, err := o.remoteSHA(journalReleaseRef)
+	rawCommit, ok, err := o.RemoteSHA(JournalReleaseRef)
 	if err != nil {
 		return nil, err
 	}
 	if !ok || !officialOID.MatchString(rawCommit) {
 		return nil, fmt.Errorf("invalid transaction identity")
 	}
-	entries, err := journalManifestMap(bundle, journalString(record["bundle_sha256"]))
+	entries, err := JournalManifestMap(bundle, JournalString(record["bundle_sha256"]))
 	if err != nil {
 		return nil, err
 	}
@@ -1257,10 +1257,10 @@ func (o *journalOrchestrator) deliverySnapshot(record map[string]any, bundle, re
 	}); err != nil {
 		return nil, err
 	}
-	if err := o.remoteFetch(journalReleaseRef); err != nil {
+	if err := o.remoteFetch(JournalReleaseRef); err != nil {
 		return nil, err
 	}
-	afterRaw, ok, err := o.remoteSHA(journalReleaseRef)
+	afterRaw, ok, err := o.RemoteSHA(JournalReleaseRef)
 	if err != nil {
 		return nil, err
 	}
@@ -1273,11 +1273,11 @@ func (o *journalOrchestrator) deliverySnapshot(record map[string]any, bundle, re
 	return map[string]any{
 		"release_id":     latest["id"],
 		"release_commit": rawCommit,
-		"tag_commit":     journalString(record["target_main"]),
+		"tag_commit":     JournalString(record["target_main"]),
 	}, nil
 }
 
-func (o *journalOrchestrator) completeActive(tx, bundle string) (string, error) {
+func (o *Orchestrator) CompleteActive(tx, bundle string) (string, error) {
 	if o.completeActiveFn != nil {
 		return o.completeActiveFn(tx, bundle)
 	}
@@ -1292,22 +1292,22 @@ func (o *journalOrchestrator) completeActive(tx, bundle string) (string, error) 
 	if err != nil {
 		return "", err
 	}
-	if !recovering && o.env["GITHUB_SHA"] != journalString(record["base_main"]) {
+	if !recovering && o.env["GITHUB_SHA"] != JournalString(record["base_main"]) {
 		return "", fmt.Errorf("completion requires the initiating run")
 	}
-	env := cloneEnvMap(o.env)
-	env["GITHUB_SHA"] = journalString(record["target_main"])
+	env := CloneEnvMap(o.env)
+	env["GITHUB_SHA"] = JournalString(record["target_main"])
 	env["GEOSITE_PROMOTION_TRANSACTION"] = tx
 	env["GEOSITE_ROLLING_ONLY"] = "true"
-	env["BUNDLE_SHA"] = journalString(record["bundle_sha256"])
-	env["CANDIDATE_SHA"] = journalString(record["dat_sha256"])
-	env["ROLLING_SHA"] = journalString(record["rolling_sha256"])
+	env["BUNDLE_SHA"] = JournalString(record["bundle_sha256"])
+	env["CANDIDATE_SHA"] = JournalString(record["dat_sha256"])
+	env["ROLLING_SHA"] = JournalString(record["rolling_sha256"])
 
-	aTx, aCommit, aRec, aOK, err := o.authorizePublication(bundle, env)
+	aTx, aCommit, aRec, aOK, err := o.AuthorizePublication(bundle, env)
 	if err != nil {
 		return "", err
 	}
-	if !aOK || aTx != tx || aCommit != commit || !journalCanonicalEqual(aRec, record) {
+	if !aOK || aTx != tx || aCommit != commit || !JournalCanonicalEqual(aRec, record) {
 		return "", fmt.Errorf("completion identity changed")
 	}
 	repo := o.env["GITHUB_REPOSITORY"]
@@ -1316,21 +1316,21 @@ func (o *journalOrchestrator) completeActive(tx, bundle string) (string, error) 
 		return "", err
 	}
 	if journalVersion(record["schema_version"], "2") {
-		base := journalObject(record["release_baseline"])
-		if !journalCanonicalEqual(before["release_id"], base["release_id"]) {
+		base := JournalObject(record["release_baseline"])
+		if !JournalCanonicalEqual(before["release_id"], base["release_id"]) {
 			return "", fmt.Errorf("completion release ID changed")
 		}
 	}
 	proactiveRepair := journalVersion(record["schema_version"], "2") && !recovering
 	var repairBaseline map[string]string
 	if proactiveRepair {
-		base := journalObject(record["release_baseline"])
+		base := JournalObject(record["release_baseline"])
 		repairBaseline, err = journalInventory(base["assets"])
 		if err != nil {
 			return "", err
 		}
 	}
-	counts, err := o.verifyDist(filepath.Join(bundle, journalSealName), journalString(record["bundle_sha256"]),
+	counts, err := o.verifyDist(filepath.Join(bundle, JournalSealName), JournalString(record["bundle_sha256"]),
 		repo, o.env["GITHUB_STEP_SUMMARY"], recovering || proactiveRepair, repairBaseline)
 	if err != nil {
 		return "", err
@@ -1342,14 +1342,14 @@ func (o *journalOrchestrator) completeActive(tx, bundle string) (string, error) 
 	if err != nil {
 		return "", err
 	}
-	if !journalCanonicalEqual(afterSnap, before) {
+	if !JournalCanonicalEqual(afterSnap, before) {
 		return "", fmt.Errorf("delivery refs or metadata changed")
 	}
-	aTx2, aCommit2, aRec2, aOK2, err := o.authorizePublication(bundle, env)
+	aTx2, aCommit2, aRec2, aOK2, err := o.AuthorizePublication(bundle, env)
 	if err != nil {
 		return "", err
 	}
-	if !aOK2 || aTx2 != tx || aCommit2 != commit || !journalCanonicalEqual(aRec2, record) {
+	if !aOK2 || aTx2 != tx || aCommit2 != commit || !JournalCanonicalEqual(aRec2, record) {
 		return "", fmt.Errorf("completion identity changed")
 	}
 	completion := map[string]any{
@@ -1372,12 +1372,12 @@ func (o *journalOrchestrator) completeActive(tx, bundle string) (string, error) 
 		completion["recovery_run_id"] = o.env["GITHUB_RUN_ID"]
 		completion["recovery_run_attempt"] = o.env["GITHUB_RUN_ATTEMPT"]
 	}
-	rawComp, err := journalCanonicalBytes(completion)
+	rawComp, err := JournalCanonicalBytes(completion)
 	if err != nil {
 		return "", err
 	}
-	ref := journalCompletedPrefix + tx
-	if _, exists, err := o.remoteSHA(ref); err != nil {
+	ref := JournalCompletedPrefix + tx
+	if _, exists, err := o.RemoteSHA(ref); err != nil {
 		return "", err
 	} else if exists {
 		return "", fmt.Errorf("completion marker already exists")
@@ -1388,30 +1388,30 @@ func (o *journalOrchestrator) completeActive(tx, bundle string) (string, error) 
 	if err != nil {
 		return "", err
 	}
-	done := journalString(doneAny)
-	storedComp, err := o.blob(done, "delivery.json")
+	done := JournalString(doneAny)
+	storedComp, err := o.Blob(done, "delivery.json")
 	if err != nil || !bytes.Equal(storedComp, rawComp) {
 		return "", fmt.Errorf("completion bytes changed")
 	}
-	phase, err := o.observe(record, nil)
+	phase, err := o.Observe(record, nil)
 	if err != nil {
 		return "", err
 	}
-	activeNow, activeOK, err := o.remoteSHA(journalActiveRef)
+	activeNow, activeOK, err := o.RemoteSHA(JournalActiveRef)
 	if err != nil {
 		return "", err
 	}
-	relNow, relOK, err := o.remoteSHA(journalReleaseRef)
+	relNow, relOK, err := o.RemoteSHA(JournalReleaseRef)
 	if err != nil {
 		return "", err
 	}
-	tagNow, tagOK, err := o.remoteSHA(journalRollingRef)
+	tagNow, tagOK, err := o.RemoteSHA(JournalRollingRef)
 	if err != nil {
 		return "", err
 	}
 	if phase != "BOTH_COMMITTED_UNVERIFIED" || !activeOK || activeNow != commit ||
-		!relOK || relNow != journalString(before["release_commit"]) ||
-		!tagOK || tagNow != journalString(before["tag_commit"]) {
+		!relOK || relNow != JournalString(before["release_commit"]) ||
+		!tagOK || tagNow != JournalString(before["tag_commit"]) {
 		return "", fmt.Errorf("refs changed before completion")
 	}
 	if _, err := journalRemoteRequest("remote-complete", map[string]any{
@@ -1419,11 +1419,11 @@ func (o *journalOrchestrator) completeActive(tx, bundle string) (string, error) 
 	}, o.git); err != nil {
 		return "", wrapJournalRemoteErr(err)
 	}
-	doneNow, doneOK, err := o.remoteSHA(ref)
+	doneNow, doneOK, err := o.RemoteSHA(ref)
 	if err != nil {
 		return "", err
 	}
-	_, activeStill, err := o.remoteSHA(journalActiveRef)
+	_, activeStill, err := o.RemoteSHA(JournalActiveRef)
 	if err != nil {
 		return "", err
 	}
@@ -1433,8 +1433,8 @@ func (o *journalOrchestrator) completeActive(tx, bundle string) (string, error) 
 	return done, nil
 }
 
-func (o *journalOrchestrator) releaseMetadata(repo string) (map[string]any, error) {
-	if !journalRepoPattern.MatchString(repo) {
+func (o *Orchestrator) releaseMetadata(repo string) (map[string]any, error) {
+	if !JournalRepoPattern.MatchString(repo) {
 		return nil, fmt.Errorf("invalid repository")
 	}
 	data, err := o.ghAPI("repos/" + repo + "/releases/tags/latest-optimized")
@@ -1447,18 +1447,18 @@ func (o *journalOrchestrator) releaseMetadata(repo string) (map[string]any, erro
 	return data, nil
 }
 
-func (o *journalOrchestrator) captureBaseline(rollingSHA, repo string) (map[string]any, error) {
+func (o *Orchestrator) CaptureBaseline(rollingSHA, repo string) (map[string]any, error) {
 	if o.captureBaselineFn != nil {
 		return o.captureBaselineFn(rollingSHA, repo)
 	}
 	if repo == "" {
 		repo = o.env["GITHUB_REPOSITORY"]
 	}
-	tag, tagOK, err := o.remoteSHA(journalRollingRef)
+	tag, tagOK, err := o.RemoteSHA(JournalRollingRef)
 	if err != nil {
 		return nil, err
 	}
-	raw, rawOK, err := o.remoteSHA(journalReleaseRef)
+	raw, rawOK, err := o.RemoteSHA(JournalReleaseRef)
 	if err != nil {
 		return nil, err
 	}
@@ -1482,7 +1482,7 @@ func (o *journalOrchestrator) captureBaseline(rollingSHA, repo string) (map[stri
 	if _, err := journalBaseline(baseline, rollingSHA); err != nil {
 		return nil, err
 	}
-	if err := o.remoteFetch(journalReleaseRef); err != nil {
+	if err := o.remoteFetch(JournalReleaseRef); err != nil {
 		return nil, err
 	}
 	if err := journalRawObjects(o.git, raw, assets, "release"); err != nil {
@@ -1496,31 +1496,31 @@ func (o *journalOrchestrator) captureBaseline(rollingSHA, repo string) (map[stri
 	if err != nil {
 		return nil, err
 	}
-	tagAfter, _, err := o.remoteSHA(journalRollingRef)
+	tagAfter, _, err := o.RemoteSHA(JournalRollingRef)
 	if err != nil {
 		return nil, err
 	}
-	rawAfter, _, err := o.remoteSHA(journalReleaseRef)
+	rawAfter, _, err := o.RemoteSHA(JournalReleaseRef)
 	if err != nil {
 		return nil, err
 	}
-	if tagAfter != tag || rawAfter != raw || !journalCanonicalEqual(latest["id"], baseline["release_id"]) || !maps.Equal(latestAssets, assets) {
+	if tagAfter != tag || rawAfter != raw || !JournalCanonicalEqual(latest["id"], baseline["release_id"]) || !maps.Equal(latestAssets, assets) {
 		return nil, fmt.Errorf("rolling baseline changed during capture")
 	}
 	return baseline, nil
 }
 
-func (o *journalOrchestrator) restoreBundle(commit, tx, destination string) (map[string]any, error) {
+func (o *Orchestrator) restoreBundle(commit, tx, destination string) (map[string]any, error) {
 	return o.readRecord(commit, tx, destination)
 }
 
-func (o *journalOrchestrator) classifyRelease(record map[string]any, candidate map[string]string, metadata map[string]any, tag, raw string) (map[string]any, error) {
+func (o *Orchestrator) classifyRelease(record map[string]any, candidate map[string]string, metadata map[string]any, tag, raw string) (map[string]any, error) {
 	res, err := journalClassify(record, metadata, candidate, tag, raw)
 	if err != nil {
 		return nil, err
 	}
-	baseline := journalObject(record["release_baseline"])
-	baseRaw := journalString(baseline["release_commit"])
+	baseline := JournalObject(record["release_baseline"])
+	baseRaw := JournalString(baseline["release_commit"])
 	if raw != baseRaw {
 		if err := o.parentIs(raw, baseRaw); err != nil {
 			return nil, err
@@ -1540,7 +1540,7 @@ func (o *journalOrchestrator) classifyRelease(record map[string]any, candidate m
 	return res, nil
 }
 
-func (o *journalOrchestrator) recoveryPreflight(tx, destination string) (map[string]any, error) {
+func (o *Orchestrator) recoveryPreflight(tx, destination string) (map[string]any, error) {
 	activeTx, commit, record, err := o.readActive()
 	if err != nil {
 		return nil, err
@@ -1548,7 +1548,7 @@ func (o *journalOrchestrator) recoveryPreflight(tx, destination string) (map[str
 	if activeTx != tx || !journalVersion(record["schema_version"], "2") {
 		return nil, fmt.Errorf("active transaction identity or baseline mismatch")
 	}
-	phase, err := o.observe(record, nil)
+	phase, err := o.Observe(record, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -1558,23 +1558,23 @@ func (o *journalOrchestrator) recoveryPreflight(tx, destination string) (map[str
 	if _, err := o.restoreBundle(commit, tx, destination); err != nil {
 		return nil, err
 	}
-	candidate, err := journalManifestMap(destination, journalString(record["bundle_sha256"]))
+	candidate, err := JournalManifestMap(destination, JournalString(record["bundle_sha256"]))
 	if err != nil {
 		return nil, err
 	}
 	repo := o.env["GITHUB_REPOSITORY"]
-	tag, _, err := o.remoteSHA(journalRollingRef)
+	tag, _, err := o.RemoteSHA(JournalRollingRef)
 	if err != nil {
 		return nil, err
 	}
-	raw, rawOK, err := o.remoteSHA(journalReleaseRef)
+	raw, rawOK, err := o.RemoteSHA(JournalReleaseRef)
 	if err != nil {
 		return nil, err
 	}
 	if !rawOK || !officialOID.MatchString(raw) {
 		return nil, fmt.Errorf("invalid transaction identity")
 	}
-	if err := o.remoteFetch(journalReleaseRef); err != nil {
+	if err := o.remoteFetch(JournalReleaseRef); err != nil {
 		return nil, err
 	}
 	metadata, err := o.releaseMetadata(repo)
@@ -1597,25 +1597,25 @@ func (o *journalOrchestrator) recoveryPreflight(tx, destination string) (map[str
 	if err != nil {
 		return nil, err
 	}
-	activeNow, activeOK, err := o.remoteSHA(journalActiveRef)
+	activeNow, activeOK, err := o.RemoteSHA(JournalActiveRef)
 	if err != nil {
 		return nil, err
 	}
-	phaseNow, err := o.observe(record, nil)
+	phaseNow, err := o.Observe(record, nil)
 	if err != nil {
 		return nil, err
 	}
-	tagNow, _, err := o.remoteSHA(journalRollingRef)
+	tagNow, _, err := o.RemoteSHA(JournalRollingRef)
 	if err != nil {
 		return nil, err
 	}
-	rawNow, _, err := o.remoteSHA(journalReleaseRef)
+	rawNow, _, err := o.RemoteSHA(JournalReleaseRef)
 	if err != nil {
 		return nil, err
 	}
 	if !activeOK || activeNow != commit || phaseNow != "BOTH_COMMITTED_UNVERIFIED" ||
 		tagNow != tag || rawNow != raw ||
-		!journalCanonicalEqual(current["id"], metadata["id"]) || !maps.Equal(curAssets, metaAssets) {
+		!JournalCanonicalEqual(current["id"], metadata["id"]) || !maps.Equal(curAssets, metaAssets) {
 		return nil, fmt.Errorf("remote state changed during recovery preflight")
 	}
 	out := map[string]any{
@@ -1627,26 +1627,26 @@ func (o *journalOrchestrator) recoveryPreflight(tx, destination string) (map[str
 	return out, nil
 }
 
-func (o *journalOrchestrator) originReady(record map[string]any, candidate map[string]string, metadata, snapshot map[string]any) (bool, error) {
+func (o *Orchestrator) originReady(record map[string]any, candidate map[string]string, metadata, snapshot map[string]any) (bool, error) {
 	raw, err := json.Marshal(snapshot)
 	if err != nil {
 		return false, err
 	}
-	norm, err := journalParseJSON(raw)
+	norm, err := JournalParseJSON(raw)
 	if err != nil {
 		return false, err
 	}
 	return journalOrigin(record, metadata, norm, candidate)
 }
 
-func (o *journalOrchestrator) recoveryCheck(bundle, metadataPath string, env map[string]string) (map[string]any, error) {
+func (o *Orchestrator) RecoveryCheck(bundle, metadataPath string, env map[string]string) (map[string]any, error) {
 	if o.recoveryCheckFn != nil {
 		return o.recoveryCheckFn(bundle, metadataPath, env)
 	}
 	if env == nil {
 		env = o.env
 	}
-	tx, commit, record, ok, err := o.authorizePublication(bundle, env)
+	tx, commit, record, ok, err := o.AuthorizePublication(bundle, env)
 	if err != nil {
 		return nil, err
 	}
@@ -1660,7 +1660,7 @@ func (o *journalOrchestrator) recoveryCheck(bundle, metadataPath string, env map
 	if !recovering {
 		return nil, fmt.Errorf("recovery dispatch required")
 	}
-	candidate, err := journalManifestMap(bundle, journalString(record["bundle_sha256"]))
+	candidate, err := JournalManifestMap(bundle, JournalString(record["bundle_sha256"]))
 	if err != nil {
 		return nil, err
 	}
@@ -1678,27 +1678,27 @@ func (o *journalOrchestrator) recoveryCheck(bundle, metadataPath string, env map
 		if err != nil {
 			return nil, err
 		}
-		supplied, err := journalParseJSON(rawSupplied)
+		supplied, err := JournalParseJSON(rawSupplied)
 		if err != nil {
 			return nil, err
 		}
 		supAssets, err := journalAssets(supplied["assets"])
-		if err != nil || !journalCanonicalEqual(supplied["id"], metadata["id"]) || !maps.Equal(supAssets, metaAssets) {
+		if err != nil || !JournalCanonicalEqual(supplied["id"], metadata["id"]) || !maps.Equal(supAssets, metaAssets) {
 			return nil, fmt.Errorf("publisher release snapshot changed")
 		}
 	}
-	tag, _, err := o.remoteSHA(journalRollingRef)
+	tag, _, err := o.RemoteSHA(JournalRollingRef)
 	if err != nil {
 		return nil, err
 	}
-	raw, rawOK, err := o.remoteSHA(journalReleaseRef)
+	raw, rawOK, err := o.RemoteSHA(JournalReleaseRef)
 	if err != nil {
 		return nil, err
 	}
 	if !rawOK || !officialOID.MatchString(raw) {
 		return nil, fmt.Errorf("invalid transaction identity")
 	}
-	if err := o.remoteFetch(journalReleaseRef); err != nil {
+	if err := o.remoteFetch(JournalReleaseRef); err != nil {
 		return nil, err
 	}
 	result, err := o.classifyRelease(record, candidate, metadata, tag, raw)
@@ -1713,26 +1713,26 @@ func (o *journalOrchestrator) recoveryCheck(bundle, metadataPath string, env map
 	if err != nil {
 		return nil, err
 	}
-	activeNow, activeOK, err := o.remoteSHA(journalActiveRef)
+	activeNow, activeOK, err := o.RemoteSHA(JournalActiveRef)
 	if err != nil {
 		return nil, err
 	}
-	phaseNow, err := o.observe(record, nil)
+	phaseNow, err := o.Observe(record, nil)
 	if err != nil {
 		return nil, err
 	}
-	tagNow, _, err := o.remoteSHA(journalRollingRef)
+	tagNow, _, err := o.RemoteSHA(JournalRollingRef)
 	if err != nil {
 		return nil, err
 	}
-	rawNow, _, err := o.remoteSHA(journalReleaseRef)
+	rawNow, _, err := o.RemoteSHA(JournalReleaseRef)
 	if err != nil {
 		return nil, err
 	}
 	if !activeOK || activeNow != commit || phaseNow != "BOTH_COMMITTED_UNVERIFIED" ||
 		tagNow != tag || rawNow != raw ||
-		!journalCanonicalEqual(current["id"], metadata["id"]) || !maps.Equal(curAssets, metaAssets) ||
-		journalString(current["body"]) != journalString(metadata["body"]) {
+		!JournalCanonicalEqual(current["id"], metadata["id"]) || !maps.Equal(curAssets, metaAssets) ||
+		JournalString(current["body"]) != JournalString(metadata["body"]) {
 		return nil, fmt.Errorf("remote state changed during recovery check")
 	}
 	ready, err := o.originReady(record, candidate, current, result)
@@ -1745,7 +1745,7 @@ func (o *journalOrchestrator) recoveryCheck(bundle, metadataPath string, env map
 	return out, nil
 }
 
-func (o *journalOrchestrator) resumePrepared(tx, commit string, record map[string]any) (string, string, error) {
+func (o *Orchestrator) resumePrepared(tx, commit string, record map[string]any) (string, string, error) {
 	recovering, err := o.recoveryContext(tx, record, o.env, true)
 	if err != nil {
 		return "", "", err
@@ -1753,47 +1753,47 @@ func (o *journalOrchestrator) resumePrepared(tx, commit string, record map[strin
 	if !recovering {
 		return "", "", fmt.Errorf("explicit prepared recovery dispatch required")
 	}
-	if _, exists, err := o.remoteSHA(journalCompletedPrefix + tx); err != nil {
+	if _, exists, err := o.RemoteSHA(JournalCompletedPrefix + tx); err != nil {
 		return "", "", err
 	} else if exists {
 		return "", "", fmt.Errorf("completion marker already exists")
 	}
-	phase, err := o.observe(record, nil)
+	phase, err := o.Observe(record, nil)
 	if err != nil {
 		return "", "", err
 	}
 	if phase != "PREPARED" {
 		return "", "", fmt.Errorf("prepared refs changed")
 	}
-	baseline, err := o.captureBaseline(journalString(record["rolling_sha256"]), "")
+	baseline, err := o.CaptureBaseline(JournalString(record["rolling_sha256"]), "")
 	if err != nil {
 		return "", "", err
 	}
-	if !journalCanonicalEqual(baseline, record["release_baseline"]) {
+	if !JournalCanonicalEqual(baseline, record["release_baseline"]) {
 		return "", "", fmt.Errorf("release baseline changed before prepared recovery")
 	}
 	aTx, aCommit, aRec, err := o.readActive()
 	if err != nil {
 		return "", "", err
 	}
-	if aTx != tx || aCommit != commit || !journalCanonicalEqual(aRec, record) {
+	if aTx != tx || aCommit != commit || !JournalCanonicalEqual(aRec, record) {
 		return "", "", fmt.Errorf("active journal changed")
 	}
-	baseline2, err := o.captureBaseline(journalString(record["rolling_sha256"]), "")
+	baseline2, err := o.CaptureBaseline(JournalString(record["rolling_sha256"]), "")
 	if err != nil {
 		return "", "", err
 	}
-	if !journalCanonicalEqual(baseline2, baseline) {
+	if !JournalCanonicalEqual(baseline2, baseline) {
 		return "", "", fmt.Errorf("release baseline changed")
 	}
 	return o.commitPrepared(commit, record)
 }
 
-func (o *journalOrchestrator) completedRecord(tx string) (string, map[string]any, map[string]any, error) {
+func (o *Orchestrator) CompletedRecord(tx string) (string, map[string]any, map[string]any, error) {
 	if !liveSHA.MatchString(tx) {
 		return "", nil, nil, fmt.Errorf("invalid transaction identity")
 	}
-	if _, active, err := o.remoteSHA(journalActiveRef); err != nil {
+	if _, active, err := o.RemoteSHA(JournalActiveRef); err != nil {
 		return "", nil, nil, err
 	} else if active {
 		return "", nil, nil, fmt.Errorf("an active promotion exists")
@@ -1802,8 +1802,8 @@ func (o *journalOrchestrator) completedRecord(tx string) (string, map[string]any
 	if err != nil {
 		return "", nil, nil, err
 	}
-	ref := journalCompletedPrefix + tx
-	done, ok, err := o.remoteSHA(ref)
+	ref := JournalCompletedPrefix + tx
+	done, ok, err := o.RemoteSHA(ref)
 	if err != nil {
 		return "", nil, nil, err
 	}
@@ -1813,7 +1813,7 @@ func (o *journalOrchestrator) completedRecord(tx string) (string, map[string]any
 	if err := o.remoteFetch(ref); err != nil {
 		return "", nil, nil, err
 	}
-	doneAfter, ok, err := o.remoteSHA(ref)
+	doneAfter, ok, err := o.RemoteSHA(ref)
 	if err != nil {
 		return "", nil, nil, err
 	}
@@ -1826,16 +1826,16 @@ func (o *journalOrchestrator) completedRecord(tx string) (string, map[string]any
 	if err != nil {
 		return "", nil, nil, err
 	}
-	proof := journalObject(proofAny)
-	doneFinal, doneOK, err := o.remoteSHA(ref)
+	proof := JournalObject(proofAny)
+	doneFinal, doneOK, err := o.RemoteSHA(ref)
 	if err != nil {
 		return "", nil, nil, err
 	}
-	txFinal, txOK, err := o.remoteSHA(journalTransactionPrefix + tx)
+	txFinal, txOK, err := o.RemoteSHA(JournalTransactionPrefix + tx)
 	if err != nil {
 		return "", nil, nil, err
 	}
-	_, activeStill, err := o.remoteSHA(journalActiveRef)
+	_, activeStill, err := o.RemoteSHA(JournalActiveRef)
 	if err != nil {
 		return "", nil, nil, err
 	}
@@ -1845,8 +1845,8 @@ func (o *journalOrchestrator) completedRecord(tx string) (string, map[string]any
 	return done, record, proof, nil
 }
 
-func (o *journalOrchestrator) confirmCompleted(tx string) (string, error) {
-	done, record, proof, err := o.completedRecord(tx)
+func (o *Orchestrator) confirmCompleted(tx string) (string, error) {
+	done, record, proof, err := o.CompletedRecord(tx)
 	if err != nil {
 		return "", err
 	}
@@ -1857,7 +1857,7 @@ func (o *journalOrchestrator) confirmCompleted(tx string) (string, error) {
 	if !recovering {
 		return "", fmt.Errorf("explicit recovery dispatch required")
 	}
-	phase, err := o.observe(record, nil)
+	phase, err := o.Observe(record, nil)
 	if err != nil {
 		return "", err
 	}
@@ -1870,7 +1870,7 @@ func (o *journalOrchestrator) confirmCompleted(tx string) (string, error) {
 	}
 	defer os.RemoveAll(tmp)
 	bundle := filepath.Join(tmp, "bundle")
-	if _, err := o.restoreBundle(journalString(proof["journal_commit"]), tx, bundle); err != nil {
+	if _, err := o.restoreBundle(JournalString(proof["journal_commit"]), tx, bundle); err != nil {
 		return "", err
 	}
 	repo := o.env["GITHUB_REPOSITORY"]
@@ -1883,10 +1883,10 @@ func (o *journalOrchestrator) confirmCompleted(tx string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if !journalCanonicalEqual(snap1, expected) {
+	if !JournalCanonicalEqual(snap1, expected) {
 		return "", fmt.Errorf("completed delivery snapshot changed")
 	}
-	counts, err := o.verifyDist(filepath.Join(bundle, journalSealName), journalString(record["bundle_sha256"]),
+	counts, err := o.verifyDist(filepath.Join(bundle, JournalSealName), JournalString(record["bundle_sha256"]),
 		repo, o.env["GITHUB_STEP_SUMMARY"], false, nil)
 	if err != nil {
 		return "", err
@@ -1898,24 +1898,24 @@ func (o *journalOrchestrator) confirmCompleted(tx string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	phase2, err := o.observe(record, nil)
+	phase2, err := o.Observe(record, nil)
 	if err != nil {
 		return "", err
 	}
-	done2, rec2, proof2, err := o.completedRecord(tx)
+	done2, rec2, proof2, err := o.CompletedRecord(tx)
 	if err != nil {
 		return "", err
 	}
-	if !journalCanonicalEqual(snap2, expected) || phase2 != "BOTH_COMMITTED_UNVERIFIED" ||
-		done2 != done || !journalCanonicalEqual(rec2, record) || !journalCanonicalEqual(proof2, proof) {
+	if !JournalCanonicalEqual(snap2, expected) || phase2 != "BOTH_COMMITTED_UNVERIFIED" ||
+		done2 != done || !JournalCanonicalEqual(rec2, record) || !JournalCanonicalEqual(proof2, proof) {
 		return "", fmt.Errorf("completed delivery changed during verification")
 	}
 	fmt.Fprintf(o.stdout, "RECOVERY already verified %s completion=%s\n", tx, done)
 	return done, nil
 }
 
-func (o *journalOrchestrator) resumeDelivery(tx, bundle, root string, env map[string]string) (string, error) {
-	snap, err := o.recoveryCheck(bundle, "", env)
+func (o *Orchestrator) resumeDelivery(tx, bundle, root string, env map[string]string) (string, error) {
+	snap, err := o.RecoveryCheck(bundle, "", env)
 	if err != nil {
 		return "", err
 	}
@@ -1925,7 +1925,7 @@ func (o *journalOrchestrator) resumeDelivery(tx, bundle, root string, env map[st
 		if err := o.runPublisher(bundle, root, env); err != nil {
 			return "", err
 		}
-		recheck, err := o.recoveryCheck(bundle, "", env)
+		recheck, err := o.RecoveryCheck(bundle, "", env)
 		if err != nil {
 			return "", err
 		}
@@ -1933,17 +1933,17 @@ func (o *journalOrchestrator) resumeDelivery(tx, bundle, root string, env map[st
 			return "", fmt.Errorf("recovery origin not ready")
 		}
 	}
-	return o.completeActive(tx, bundle)
+	return o.CompleteActive(tx, bundle)
 }
 
-func (o *journalOrchestrator) recoverActive(tx string) (string, bool, error) {
+func (o *Orchestrator) recoverActive(tx string) (string, bool, error) {
 	if o.recoverActiveFn != nil {
 		return o.recoverActiveFn(tx)
 	}
 	if !liveSHA.MatchString(tx) {
 		return "", false, fmt.Errorf("invalid transaction identity")
 	}
-	_, active, err := o.remoteSHA(journalActiveRef)
+	_, active, err := o.RemoteSHA(JournalActiveRef)
 	if err != nil {
 		return "", false, err
 	}
@@ -1958,16 +1958,16 @@ func (o *journalOrchestrator) recoverActive(tx string) (string, bool, error) {
 	if activeTx != tx {
 		return "", false, fmt.Errorf("active transaction identity mismatch")
 	}
-	phase, err := o.observe(record, nil)
+	phase, err := o.Observe(record, nil)
 	if err != nil {
 		return "", false, err
 	}
-	head, err := o.gitOut("rev-parse", "HEAD")
+	head, err := o.GitOut("rev-parse", "HEAD")
 	if err != nil {
 		return "", false, err
 	}
 	if phase == "PREPARED" {
-		if o.cwd != o.root || head != journalString(record["base_main"]) {
+		if o.cwd != o.root || head != JournalString(record["base_main"]) {
 			return "", false, fmt.Errorf("prepared recovery requires exact base main checkout")
 		}
 		if _, _, err := o.resumePrepared(tx, commit, record); err != nil {
@@ -1986,20 +1986,20 @@ func (o *journalOrchestrator) recoverActive(tx string) (string, bool, error) {
 	if phase != "BOTH_COMMITTED_UNVERIFIED" {
 		return "", false, fmt.Errorf("recovery requires both target refs; manual reconciliation required")
 	}
-	if _, exists, err := o.remoteSHA(journalCompletedPrefix + tx); err != nil {
+	if _, exists, err := o.RemoteSHA(JournalCompletedPrefix + tx); err != nil {
 		return "", false, err
 	} else if exists {
 		return "", false, fmt.Errorf("completion marker already exists")
 	}
-	if o.cwd != o.root || head != journalString(record["target_main"]) {
+	if o.cwd != o.root || head != JournalString(record["target_main"]) {
 		return "", false, fmt.Errorf("recovery must execute from the exact target main checkout")
 	}
-	env := cloneEnvMap(o.env)
+	env := CloneEnvMap(o.env)
 	env["GEOSITE_PROMOTION_TRANSACTION"] = tx
 	env["GEOSITE_ROLLING_ONLY"] = "true"
-	env["BUNDLE_SHA"] = journalString(record["bundle_sha256"])
-	env["CANDIDATE_SHA"] = journalString(record["dat_sha256"])
-	env["ROLLING_SHA"] = journalString(record["rolling_sha256"])
+	env["BUNDLE_SHA"] = JournalString(record["bundle_sha256"])
+	env["CANDIDATE_SHA"] = JournalString(record["dat_sha256"])
+	env["ROLLING_SHA"] = JournalString(record["rolling_sha256"])
 	tmp, err := os.MkdirTemp("", "promotion-recovery-")
 	if err != nil {
 		return "", false, err
@@ -2017,20 +2017,20 @@ func (o *journalOrchestrator) recoverActive(tx string) (string, bool, error) {
 	return done, true, nil
 }
 
-func (o *journalOrchestrator) recoverScheduled() (string, error) {
-	if o.env["GITHUB_EVENT_NAME"] != "schedule" || o.env["GITHUB_REF"] != journalMainRef ||
+func (o *Orchestrator) RecoverScheduled() (string, error) {
+	if o.env["GITHUB_EVENT_NAME"] != "schedule" || o.env["GITHUB_REF"] != JournalMainRef ||
 		o.env["GEOSITE_RECOVERY_MODE"] != "true" || o.env["GEOSITE_SCHEDULE_RECOVERY"] != "true" ||
 		o.env["RECOVERY_TRANSACTION_ID"] != "" {
 		return "", fmt.Errorf("scheduled main recovery lane required")
 	}
-	if !journalPosInt.MatchString(o.env["GITHUB_RUN_ID"]) || !journalPosInt.MatchString(o.env["GITHUB_RUN_ATTEMPT"]) {
+	if !JournalPosInt.MatchString(o.env["GITHUB_RUN_ID"]) || !JournalPosInt.MatchString(o.env["GITHUB_RUN_ATTEMPT"]) {
 		return "", fmt.Errorf("invalid transaction identity")
 	}
 	raw, err := journalBoundedFile(o.env["GITHUB_EVENT_PATH"])
 	if err != nil {
 		return "", err
 	}
-	event, err := journalParseJSON(raw)
+	event, err := JournalParseJSON(raw)
 	if err != nil {
 		return "", fmt.Errorf("invalid schedule event")
 	}
@@ -2051,26 +2051,26 @@ func (o *journalOrchestrator) recoverScheduled() (string, error) {
 	if !officialOID.MatchString(base) {
 		return "", fmt.Errorf("invalid transaction identity")
 	}
-	head, err := o.gitOut("rev-parse", "HEAD")
+	head, err := o.GitOut("rev-parse", "HEAD")
 	if err != nil {
 		return "", err
 	}
-	remoteMain, _, err := o.remoteSHA(journalMainRef)
+	remoteMain, _, err := o.RemoteSHA(JournalMainRef)
 	if err != nil {
 		return "", err
 	}
 	if o.cwd != o.root || head != base || remoteMain != base {
 		return "", fmt.Errorf("scheduled recovery requires exact current main checkout")
 	}
-	_, active, err := o.remoteSHA(journalActiveRef)
+	_, active, err := o.RemoteSHA(JournalActiveRef)
 	if err != nil {
 		return "", err
 	}
 	if !active {
-		if err := o.requireIdle(); err != nil {
+		if err := o.RequireIdle(); err != nil {
 			return "", err
 		}
-		remoteMain2, _, err := o.remoteSHA(journalMainRef)
+		remoteMain2, _, err := o.RemoteSHA(JournalMainRef)
 		if err != nil {
 			return "", err
 		}
@@ -2083,14 +2083,14 @@ func (o *journalOrchestrator) recoverScheduled() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	phase, err := o.observe(record, nil)
+	phase, err := o.Observe(record, nil)
 	if err != nil {
 		return "", err
 	}
 	if phase != "PREPARED" && phase != "BOTH_COMMITTED_UNVERIFIED" {
 		return "", fmt.Errorf("conflicting active transaction; production writes blocked")
 	}
-	activeNow, activeOK, err := o.remoteSHA(journalActiveRef)
+	activeNow, activeOK, err := o.RemoteSHA(JournalActiveRef)
 	if err != nil {
 		return "", err
 	}
@@ -2112,11 +2112,11 @@ func (o *journalOrchestrator) recoverScheduled() (string, error) {
 		return "", err
 	}
 	if phase == "PREPARED" {
-		phaseAfter, err := o.observe(record, nil)
+		phaseAfter, err := o.Observe(record, nil)
 		if err != nil {
 			return "", err
 		}
-		activeAfter, activeOK, err := o.remoteSHA(journalActiveRef)
+		activeAfter, activeOK, err := o.RemoteSHA(JournalActiveRef)
 		if err != nil {
 			return "", err
 		}
@@ -2125,11 +2125,11 @@ func (o *journalOrchestrator) recoverScheduled() (string, error) {
 		}
 		return "refs_committed", nil
 	}
-	_, activeStill, err := o.remoteSHA(journalActiveRef)
+	_, activeStill, err := o.RemoteSHA(JournalActiveRef)
 	if err != nil {
 		return "", err
 	}
-	compAfter, compOK, err := o.remoteSHA(journalCompletedPrefix + tx)
+	compAfter, compOK, err := o.RemoteSHA(JournalCompletedPrefix + tx)
 	if err != nil {
 		return "", err
 	}
@@ -2165,7 +2165,7 @@ func journalOrchestratorCLI(args []string) error {
 	if len(args) == 0 {
 		return fmt.Errorf("usage: journal-release <guard|authorize-publication|recovery-preflight|recovery-check|recover|recover-scheduled> ...")
 	}
-	o, err := newDefaultJournalOrchestrator()
+	o, err := NewDefaultJournalOrchestrator()
 	if err != nil {
 		return err
 	}
@@ -2182,7 +2182,7 @@ func journalOrchestratorCLI(args []string) error {
 
 	switch mode {
 	case "guard":
-		if err := o.requireIdle(); err != nil {
+		if err := o.RequireIdle(); err != nil {
 			return err
 		}
 		fmt.Fprintln(o.stdout, "Promotion journal: no active transaction")
@@ -2191,7 +2191,7 @@ func journalOrchestratorCLI(args []string) error {
 		if len(rest) != 1 || !liveSHA.MatchString(rest[0]) {
 			return fmt.Errorf("capture-baseline requires a rolling SHA-256")
 		}
-		baseline, err := o.captureBaseline(rest[0], "")
+		baseline, err := o.CaptureBaseline(rest[0], "")
 		if err != nil {
 			return err
 		}
@@ -2200,15 +2200,15 @@ func journalOrchestratorCLI(args []string) error {
 		if len(rest) != 1 {
 			return fmt.Errorf("prepare requires a validated bundle directory")
 		}
-		raw, err := io.ReadAll(io.LimitReader(os.Stdin, journalMaxFileBytes+1))
-		if err != nil || len(raw) == 0 || len(raw) > journalMaxFileBytes {
+		raw, err := io.ReadAll(io.LimitReader(os.Stdin, JournalMaxFileBytes+1))
+		if err != nil || len(raw) == 0 || len(raw) > JournalMaxFileBytes {
 			return fmt.Errorf("invalid transaction descriptor input")
 		}
-		record, err := journalParseJSON(raw)
+		record, err := JournalParseJSON(raw)
 		if err != nil {
 			return err
 		}
-		tx, commit, err := o.persistPrepared(record, rest[0], *activateFlag)
+		tx, commit, err := o.PersistPrepared(record, rest[0], *activateFlag)
 		if err != nil {
 			return err
 		}
@@ -2217,7 +2217,7 @@ func journalOrchestratorCLI(args []string) error {
 		if len(rest) != 1 {
 			return fmt.Errorf("apply-active requires a transaction ID")
 		}
-		mainCommit, stateCommit, err := o.applyActive(rest[0])
+		mainCommit, stateCommit, err := o.ApplyActive(rest[0])
 		if err != nil {
 			return err
 		}
@@ -2226,7 +2226,7 @@ func journalOrchestratorCLI(args []string) error {
 		if len(rest) != 2 {
 			return fmt.Errorf("complete-active requires a transaction ID and bundle directory")
 		}
-		done, err := o.completeActive(rest[0], rest[1])
+		done, err := o.CompleteActive(rest[0], rest[1])
 		if err != nil {
 			return err
 		}
@@ -2239,7 +2239,7 @@ func journalOrchestratorCLI(args []string) error {
 		_, _, err := o.recoverActive(*txFlag)
 		return err
 	case "recover-scheduled":
-		disp, err := o.recoverScheduled()
+		disp, err := o.RecoverScheduled()
 		if err != nil {
 			return err
 		}
@@ -2263,11 +2263,11 @@ func journalOrchestratorCLI(args []string) error {
 		if len(rest) != 1 {
 			return fmt.Errorf("recovery-check requires bundle")
 		}
-		res, err := o.recoveryCheck(rest[0], *metaFlag, nil)
+		res, err := o.RecoveryCheck(rest[0], *metaFlag, nil)
 		if err != nil {
 			return err
 		}
-		fmt.Fprintln(o.stdout, journalString(res["release_commit"]))
+		fmt.Fprintln(o.stdout, JournalString(res["release_commit"]))
 		return nil
 	case "recovery-preflight":
 		if len(rest) != 1 || !liveSHA.MatchString(*txFlag) {
@@ -2283,7 +2283,7 @@ func journalOrchestratorCLI(args []string) error {
 		if len(rest) != 1 {
 			return fmt.Errorf("authorize-publication requires bundle")
 		}
-		if _, _, _, _, err := o.authorizePublication(rest[0], nil); err != nil {
+		if _, _, _, _, err := o.AuthorizePublication(rest[0], nil); err != nil {
 			return err
 		}
 		fmt.Fprintln(o.stdout, "Promotion journal: publication authorized")
@@ -2293,20 +2293,20 @@ func journalOrchestratorCLI(args []string) error {
 	}
 }
 
-func journalCollectCyclePublicIPs(cycles []any) []any {
+func JournalCollectCyclePublicIPs(cycles []any) []any {
 	seen := map[string]bool{}
 	for _, c := range cycles {
-		cm := journalObject(c)
+		cm := JournalObject(c)
 		if cm == nil {
 			continue
 		}
-		for _, av := range journalObject(cm["asns"]) {
-			am := journalObject(av)
+		for _, av := range JournalObject(cm["asns"]) {
+			am := JournalObject(av)
 			if am == nil {
 				continue
 			}
 			for _, field := range []string{"ip", "exit_ip"} {
-				s := journalString(am[field])
+				s := JournalString(am[field])
 				if s == "" || seen[s] {
 					continue
 				}
@@ -2330,3 +2330,33 @@ func journalUsageNumbers(usage map[string]map[string]int) map[string]any {
 	}
 	return out
 }
+
+// SetApplicationHooks lets the command bridge install the root-scoped
+// transport and verification callbacks without exposing orchestrator state.
+func (o *Orchestrator) SetApplicationHooks(env map[string]string, ghAPI func(string) (map[string]any, error), verifyDist func(string, string, string, string, bool, map[string]string) (map[string]int, error)) {
+	if env != nil {
+		o.env = CloneEnvMap(env)
+	}
+	if ghAPI != nil {
+		o.ghAPI = ghAPI
+	}
+	if verifyDist != nil {
+		o.verifyDist = verifyDist
+	}
+}
+
+func (o *Orchestrator) SetDeliverySnapshotFn(fn func(map[string]any, string, string) (map[string]any, error)) {
+	o.deliverySnapshotFn = fn
+}
+
+// Keep package-local names for the moved tests and internal implementation.
+func journalCanonicalBytes(v any) ([]byte, error)           { return JournalCanonicalBytes(v) }
+func journalCanonicalEqual(a, b any) bool                   { return JournalCanonicalEqual(a, b) }
+func journalDecodeState(raw []byte) (map[string]any, error) { return JournalDecodeState(raw) }
+func journalManifestMap(bundle, expected string) (map[string]string, error) {
+	return JournalManifestMap(bundle, expected)
+}
+func journalMutationPaths(receipt map[string]any) ([]string, error) {
+	return JournalMutationPaths(receipt)
+}
+func (o *Orchestrator) requireIdle() error { return o.RequireIdle() }

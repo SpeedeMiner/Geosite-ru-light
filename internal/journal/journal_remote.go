@@ -1,4 +1,4 @@
-package main
+package journal
 
 import (
 	"errors"
@@ -8,13 +8,13 @@ import (
 )
 
 const (
-	journalMainRef           = "refs/heads/main"
-	journalStateRef          = "refs/heads/automation/domain-verification-state"
-	journalActiveRef         = "refs/heads/automation/promotion-active"
-	journalTransactionPrefix = "refs/heads/automation/promotion-transactions/"
-	journalCompletedPrefix   = "refs/heads/automation/promotion-completed/"
-	journalReleaseRef        = "refs/heads/release"
-	journalRollingRef        = "refs/tags/latest-optimized"
+	JournalMainRef           = "refs/heads/main"
+	JournalStateRef          = "refs/heads/automation/domain-verification-state"
+	JournalActiveRef         = "refs/heads/automation/promotion-active"
+	JournalTransactionPrefix = "refs/heads/automation/promotion-transactions/"
+	JournalCompletedPrefix   = "refs/heads/automation/promotion-completed/"
+	JournalReleaseRef        = "refs/heads/release"
+	JournalRollingRef        = "refs/tags/latest-optimized"
 )
 
 // The Python authority layer verifies the exact initiating/recovery context,
@@ -23,10 +23,10 @@ const (
 // three existing lease shapes are supported. No retry or sequential fallback.
 func journalRemoteRefAllowed(ref string) bool {
 	switch ref {
-	case journalMainRef, journalStateRef, journalActiveRef, journalReleaseRef, journalRollingRef:
+	case JournalMainRef, JournalStateRef, JournalActiveRef, JournalReleaseRef, JournalRollingRef:
 		return true
 	}
-	for _, prefix := range []string{journalTransactionPrefix, journalCompletedPrefix} {
+	for _, prefix := range []string{JournalTransactionPrefix, JournalCompletedPrefix} {
 		if strings.HasPrefix(ref, prefix) && liveSHA.MatchString(strings.TrimPrefix(ref, prefix)) {
 			return true
 		}
@@ -34,14 +34,14 @@ func journalRemoteRefAllowed(ref string) bool {
 	return false
 }
 
-func journalRemoteGit(git journalGit, args ...string) ([]byte, error) {
+func JournalRemoteGit(git Git, args ...string) ([]byte, error) {
 	// Same isolated credential helper and per-command deadline as the existing
 	// State Git adapter. Never expose credential helper output or remote stderr.
 	argv := append([]string{"-c", "credential.helper=", "-c", "credential.helper=!gh auth git-credential"}, args...)
 	return git(nil, nil, 64*1024, argv...)
 }
 
-func journalRemoteError(op string, err error) error {
+func JournalRemoteError(op string, err error) error {
 	var exit *exec.ExitError
 	if errors.As(err, &exit) {
 		return fmt.Errorf("git %s failed (%d)", op, exit.ExitCode())
@@ -52,17 +52,17 @@ func journalRemoteError(op string, err error) error {
 // A missing ref is only the specific ls-remote --exit-code status 2. Other
 // failures (including timeout, oversized output and malformed success) are not
 // a cache miss and must never unlock an unfinished transaction.
-func journalRemoteRead(git journalGit, ref string) (any, error) {
+func JournalRemoteRead(git Git, ref string) (any, error) {
 	if !journalRemoteRefAllowed(ref) {
 		return nil, fmt.Errorf("invalid journal remote ref")
 	}
-	raw, err := journalRemoteGit(git, "ls-remote", "--exit-code", "--refs", "origin", ref)
+	raw, err := JournalRemoteGit(git, "ls-remote", "--exit-code", "--refs", "origin", ref)
 	if err != nil {
 		var exit *exec.ExitError
 		if errors.As(err, &exit) && exit.ExitCode() == 2 {
 			return nil, nil
 		}
-		return nil, journalRemoteError("ls-remote", err)
+		return nil, JournalRemoteError("ls-remote", err)
 	}
 	sha, actual, ok := strings.Cut(strings.TrimSuffix(string(raw), "\n"), "\t")
 	if !ok || actual != ref || !officialOID.MatchString(sha) {
@@ -76,7 +76,7 @@ func journalRemotePhase(record map[string]any, main, state any) (string, error) 
 		return "", err
 	}
 	for _, observed := range []any{main, state} {
-		if observed != nil && !officialOID.MatchString(journalString(observed)) {
+		if observed != nil && !officialOID.MatchString(JournalString(observed)) {
 			return "", fmt.Errorf("invalid remote ref")
 		}
 	}
@@ -92,46 +92,46 @@ func journalRemotePhase(record map[string]any, main, state any) (string, error) 
 	}
 }
 
-func journalRemoteRequest(mode string, q map[string]any, git journalGit) (any, error) {
-	r := journalObject(q["record"])
+func journalRemoteRequest(mode string, q map[string]any, git Git) (any, error) {
+	r := JournalObject(q["record"])
 	switch mode {
 	case "remote-ref":
-		if !journalExactFields(q, "ref") {
+		if !JournalExactFields(q, "ref") {
 			return nil, fmt.Errorf("invalid journal remote request")
 		}
-		return journalRemoteRead(git, journalString(q["ref"]))
+		return JournalRemoteRead(git, JournalString(q["ref"]))
 	case "remote-fetch":
-		ref := journalString(q["ref"])
-		if !journalExactFields(q, "ref") || !journalRemoteRefAllowed(ref) || ref == journalRollingRef {
+		ref := JournalString(q["ref"])
+		if !JournalExactFields(q, "ref") || !journalRemoteRefAllowed(ref) || ref == JournalRollingRef {
 			return nil, fmt.Errorf("invalid journal fetch ref")
 		}
-		if _, err := journalRemoteGit(git, "fetch", "--no-tags", "origin", ref); err != nil {
-			return nil, journalRemoteError("fetch", err)
+		if _, err := JournalRemoteGit(git, "fetch", "--no-tags", "origin", ref); err != nil {
+			return nil, JournalRemoteError("fetch", err)
 		}
 		return true, nil
 	case "remote-phase":
-		if !journalExactFields(q, "record", "main", "state") {
+		if !JournalExactFields(q, "record", "main", "state") {
 			return nil, fmt.Errorf("invalid journal remote request")
 		}
 		return journalRemotePhase(r, q["main"], q["state"])
-	case "remote-observe":
-		if !journalExactFields(q, "record") {
+	case "remote-Observe":
+		if !JournalExactFields(q, "record") {
 			return nil, fmt.Errorf("invalid journal remote request")
 		}
 		if err := journalDescriptor(r); err != nil {
 			return nil, err
 		}
-		main, err := journalRemoteRead(git, journalMainRef)
+		main, err := JournalRemoteRead(git, JournalMainRef)
 		if err != nil {
 			return nil, err
 		}
-		state, err := journalRemoteRead(git, journalStateRef)
+		state, err := JournalRemoteRead(git, JournalStateRef)
 		if err != nil {
 			return nil, err
 		}
 		return journalRemotePhase(r, main, state)
 	}
-	tx, commit := journalString(q["tx"]), journalString(q["commit"])
+	tx, commit := JournalString(q["tx"]), JournalString(q["commit"])
 	if _, err := journalIdentity(r, tx); err != nil {
 		return nil, err
 	}
@@ -143,32 +143,32 @@ func journalRemoteRequest(mode string, q map[string]any, git journalGit) (any, e
 	switch mode {
 	case "remote-prepare":
 		activate, ok := q["activate"].(bool)
-		if !journalExactFields(q, "record", "tx", "commit", "activate") || !ok {
+		if !JournalExactFields(q, "record", "tx", "commit", "activate") || !ok {
 			return nil, fmt.Errorf("invalid journal prepare request")
 		}
-		ref := journalTransactionPrefix + tx
+		ref := JournalTransactionPrefix + tx
 		if activate {
-			args = []string{"push", "--atomic", lease(ref, ""), lease(journalActiveRef, ""), "origin", commit + ":" + ref, commit + ":" + journalActiveRef}
+			args = []string{"push", "--atomic", lease(ref, ""), lease(JournalActiveRef, ""), "origin", commit + ":" + ref, commit + ":" + JournalActiveRef}
 		} else {
 			args = []string{"push", lease(ref, ""), "origin", commit + ":" + ref}
 		}
 	case "remote-apply":
-		if !journalExactFields(q, "record", "tx", "commit") {
+		if !JournalExactFields(q, "record", "tx", "commit") {
 			return nil, fmt.Errorf("invalid journal apply request")
 		}
-		args = []string{"push", "--atomic", lease(journalMainRef, journalString(r["base_main"])), lease(journalStateRef, journalString(r["base_state"])), "origin", journalString(r["target_main"]) + ":" + journalMainRef, journalString(r["target_state"]) + ":" + journalStateRef}
+		args = []string{"push", "--atomic", lease(JournalMainRef, JournalString(r["base_main"])), lease(JournalStateRef, JournalString(r["base_state"])), "origin", JournalString(r["target_main"]) + ":" + JournalMainRef, JournalString(r["target_state"]) + ":" + JournalStateRef}
 	case "remote-complete":
-		done := journalString(q["done"])
-		if !journalExactFields(q, "record", "tx", "commit", "done") || !officialOID.MatchString(done) {
+		done := JournalString(q["done"])
+		if !JournalExactFields(q, "record", "tx", "commit", "done") || !officialOID.MatchString(done) {
 			return nil, fmt.Errorf("invalid journal completion request")
 		}
-		ref := journalCompletedPrefix + tx
-		args = []string{"push", "--atomic", lease(ref, ""), lease(journalActiveRef, commit), "origin", done + ":" + ref, ":" + journalActiveRef}
+		ref := JournalCompletedPrefix + tx
+		args = []string{"push", "--atomic", lease(ref, ""), lease(JournalActiveRef, commit), "origin", done + ":" + ref, ":" + JournalActiveRef}
 	default:
 		return nil, fmt.Errorf("invalid journal remote mode")
 	}
-	if _, err := journalRemoteGit(git, args...); err != nil {
-		return nil, journalRemoteError("push", err)
+	if _, err := JournalRemoteGit(git, args...); err != nil {
+		return nil, JournalRemoteError("push", err)
 	}
 	// Success is transport acknowledgement only. The caller independently
 	// reads the exact refs and immutable journal/receipt before proceeding.

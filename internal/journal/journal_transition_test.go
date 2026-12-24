@@ -1,4 +1,4 @@
-package main
+package journal
 
 import (
 	"encoding/json"
@@ -25,7 +25,7 @@ func transitionFixture(t *testing.T) (map[string]any, map[string]any) {
 	history := map[string]any{"old": map[string]any{"unchanged": true}}
 	state := map[string]any{"schema_version": json.Number("2"), "domains": map[string]any{"add.example": p, "remove.example": e, "park.example": retired, "restore.example": recovered, "untouched.example": row("untouched.example", "full:", "active")}, "recovery_observations": map[string]any{"restore.example": obs}, "recovery_applied": history, "extra": []any{"keep"}}
 	hash := func(v any) string {
-		d, e := journalLogicalDigest(v)
+		d, e := JournalLogicalDigest(v)
 		if e != nil {
 			t.Fatal(e)
 		}
@@ -55,18 +55,18 @@ func transitionFixture(t *testing.T) (map[string]any, map[string]any) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	domains := journalObject(expected["domains"])
+	domains := JournalObject(expected["domains"])
 	for host, status := range map[string]string{"add.example": "promoted", "remove.example": "excluded", "park.example": "excluded"} {
-		r := journalObject(domains[host])
+		r := JournalObject(domains[host])
 		r["quarantine_status"] = status
 		r["applied_commit"] = commit
 		r["applied_at"] = stamp
 	}
-	r := journalObject(domains["park.example"])
+	r := JournalObject(domains["park.example"])
 	r["parking_shadow_only"] = false
 	r["retirement_operation_id"] = newID
-	journalObject(expected["recovery_applied"])[id] = map[string]any{"host": "restore.example", "rule": "full:restore.example", "operation_id": id, "recovery_event": restore["recovery_event"], "observation": obs, "reasons": restore["reasons"], "applied_commit": commit, "applied_at": stamp}
-	delete(journalObject(expected["recovery_observations"]), "restore.example")
+	JournalObject(expected["recovery_applied"])[id] = map[string]any{"host": "restore.example", "rule": "full:restore.example", "operation_id": id, "recovery_event": restore["recovery_event"], "observation": obs, "reasons": restore["reasons"], "applied_commit": commit, "applied_at": stamp}
+	delete(JournalObject(expected["recovery_observations"]), "restore.example")
 	return q, expected
 }
 
@@ -77,7 +77,7 @@ func TestJournalReceiptTransition(t *testing.T) {
 			delete(q, "record")
 			delete(q, "usage")
 		}
-		got, e := journalReceiptTransition(q)
+		got, e := JournalReceiptTransition(q)
 		if e != nil || !reflect.DeepEqual(got, expected) {
 			t.Fatalf("replay=%v: %v, %v", replay, e, got)
 		}
@@ -85,23 +85,23 @@ func TestJournalReceiptTransition(t *testing.T) {
 	for _, fault := range []string{"state-digest", "row-digest", "status", "rule", "duplicate", "missing-row", "cap", "negative-usage", "overflow-usage", "usage-mismatch", "blocked", "missing-stamp", "non-utc-stamp", "invalid-stamp", "zero-year", "short-hour", "extra-stamp", "shadow", "manual", "recovery-digest", "retirement-id", "wrong-commit"} {
 		t.Run(fault, func(t *testing.T) {
 			q, _ := transitionFixture(t)
-			r := journalObject(q["receipt"])
-			state := journalObject(q["state"])
-			rows := journalObject(state["domains"])
-			p := journalObject(r["promotions"].([]any)[0])
-			recovery := journalObject(r["promotions"].([]any)[1])
-			park := journalObject(r["exclusions"].([]any)[1])
-			stamps := journalObject(q["stamps"])
+			r := JournalObject(q["receipt"])
+			state := JournalObject(q["state"])
+			rows := JournalObject(state["domains"])
+			p := JournalObject(r["promotions"].([]any)[0])
+			recovery := JournalObject(r["promotions"].([]any)[1])
+			park := JournalObject(r["exclusions"].([]any)[1])
+			stamps := JournalObject(q["stamps"])
 			switch fault {
 			case "state-digest":
 				r["state_sha256"] = "bad"
 			case "row-digest":
 				p["state_row_sha256"] = "bad"
 			case "status":
-				row := journalObject(rows["add.example"])
+				row := JournalObject(rows["add.example"])
 				row["quarantine_status"] = "quarantined"
-				p["state_row_sha256"], _ = journalLogicalDigest(row)
-				r["state_sha256"], _ = journalLogicalDigest(state)
+				p["state_row_sha256"], _ = JournalLogicalDigest(row)
+				r["state_sha256"], _ = JournalLogicalDigest(state)
 			case "rule":
 				p["rule"] = "domain:add.example"
 			case "duplicate":
@@ -110,10 +110,10 @@ func TestJournalReceiptTransition(t *testing.T) {
 				p["host"] = "absent.example"
 			case "cap", "negative-usage", "overflow-usage":
 				n := map[string]string{"cap": "49", "negative-usage": "-1", "overflow-usage": "99999999999999999999999"}[fault]
-				journalObject(r["previous_cycle_usage"])["promotions"] = json.Number(n)
-				journalObject(q["usage"])["promotions"] = json.Number(n)
+				JournalObject(r["previous_cycle_usage"])["promotions"] = json.Number(n)
+				JournalObject(q["usage"])["promotions"] = json.Number(n)
 			case "usage-mismatch":
-				journalObject(q["usage"])["exclusions"] = json.Number("0")
+				JournalObject(q["usage"])["exclusions"] = json.Number("0")
 			case "blocked":
 				r["blocked_by_cap"] = true
 			case "missing-stamp":
@@ -131,15 +131,15 @@ func TestJournalReceiptTransition(t *testing.T) {
 			case "shadow":
 				p["decision"] = "shadow"
 			case "manual":
-				journalObject(q["record"])["event"] = "workflow_dispatch"
+				JournalObject(q["record"])["event"] = "workflow_dispatch"
 			case "recovery-digest":
 				recovery["recovery_state_sha256"] = "bad"
 			case "retirement-id":
-				journalObject(park["registry_entry"])["operation_id"] = "bad"
+				JournalObject(park["registry_entry"])["operation_id"] = "bad"
 			case "wrong-commit":
 				q["commit"] = strings.Repeat("c", 40)
 			}
-			if _, e := journalReceiptTransition(q); e == nil {
+			if _, e := JournalReceiptTransition(q); e == nil {
 				t.Fatal("accepted invalid transition")
 			}
 		})

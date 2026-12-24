@@ -1,4 +1,4 @@
-package main
+package journal
 
 import (
 	"encoding/json"
@@ -17,8 +17,8 @@ var journalAsset = regexp.MustCompile(`^geosite_(?:[A-Z0-9]+(?:-[A-Z0-9]+)*\.(?:
 var journalCDN = regexp.MustCompile(`^geosite_(?:[A-Z0-9]+(?:-[A-Z0-9]+)*\.(?:dat|srs|mrs)|mrs\.sha256sum)$`)
 var journalPositive = regexp.MustCompile(`^[1-9][0-9]*$`)
 
-func journalString(v any) string         { s, _ := v.(string); return s }
-func journalObject(v any) map[string]any { m, _ := v.(map[string]any); return m }
+func JournalString(v any) string         { s, _ := v.(string); return s }
+func JournalObject(v any) map[string]any { m, _ := v.(map[string]any); return m }
 func journalIsInt(v any) bool {
 	n, ok := v.(json.Number)
 	return ok && journalPositive.MatchString(string(n))
@@ -27,7 +27,7 @@ func journalVersion(v any, version string) bool {
 	n, ok := v.(json.Number)
 	return ok && string(n) == version
 }
-func journalExactFields(m map[string]any, names ...string) bool {
+func JournalExactFields(m map[string]any, names ...string) bool {
 	if len(m) != len(names) {
 		return false
 	}
@@ -45,8 +45,8 @@ func journalAssets(v any) (map[string]string, error) {
 	}
 	out := map[string]string{}
 	for _, r := range rows {
-		row := journalObject(r)
-		name, d := journalString(row["name"]), journalString(row["digest"])
+		row := JournalObject(r)
+		name, d := JournalString(row["name"]), JournalString(row["digest"])
 		if _, exists := out[name]; exists || !journalAsset.MatchString(name) {
 			return nil, fmt.Errorf("unknown or duplicate rolling asset")
 		}
@@ -58,13 +58,13 @@ func journalAssets(v any) (map[string]string, error) {
 	return out, nil
 }
 func journalInventory(v any) (map[string]string, error) {
-	m := journalObject(v)
+	m := JournalObject(v)
 	if m == nil {
 		return nil, fmt.Errorf("invalid baseline assets")
 	}
 	out := map[string]string{}
 	for n, v := range m {
-		h := journalString(v)
+		h := JournalString(v)
 		if !journalAsset.MatchString(n) || !liveSHA.MatchString(h) {
 			return nil, fmt.Errorf("invalid baseline assets")
 		}
@@ -73,13 +73,13 @@ func journalInventory(v any) (map[string]string, error) {
 	return out, nil
 }
 func journalBaseline(b map[string]any, rolling string) (map[string]string, error) {
-	if !journalExactFields(b, "release_id", "tag_commit", "release_commit", "assets") {
+	if !JournalExactFields(b, "release_id", "tag_commit", "release_commit", "assets") {
 		return nil, fmt.Errorf("invalid release baseline")
 	}
 	if !journalIsInt(b["release_id"]) {
 		return nil, fmt.Errorf("invalid release identity")
 	}
-	if !officialOID.MatchString(journalString(b["tag_commit"])) || !officialOID.MatchString(journalString(b["release_commit"])) {
+	if !officialOID.MatchString(JournalString(b["tag_commit"])) || !officialOID.MatchString(JournalString(b["release_commit"])) {
 		return nil, fmt.Errorf("invalid transaction identity")
 	}
 	a, e := journalInventory(b["assets"])
@@ -103,35 +103,35 @@ func journalDescriptor(r map[string]any) error {
 	} else if !journalVersion(r["schema_version"], "1") {
 		return fmt.Errorf("invalid journal descriptor")
 	}
-	if !journalExactFields(r, fields...) || journalString(r["phase"]) != "PREPARED" {
+	if !JournalExactFields(r, fields...) || JournalString(r["phase"]) != "PREPARED" {
 		return fmt.Errorf("invalid journal descriptor")
 	}
 	if journalVersion(r["schema_version"], "2") {
-		if _, e := journalBaseline(journalObject(r["release_baseline"]), journalString(r["rolling_sha256"])); e != nil {
+		if _, e := journalBaseline(JournalObject(r["release_baseline"]), JournalString(r["rolling_sha256"])); e != nil {
 			return e
 		}
 	}
-	cycle := journalString(r["cycle"])
+	cycle := JournalString(r["cycle"])
 	t, e := time.Parse("2006-01-02", cycle)
 	if e != nil || t.Year() < 1 || t.Format("2006-01-02") != cycle {
 		return fmt.Errorf("invalid cycle")
 	}
 	for _, k := range []string{"run_id", "run_attempt"} {
-		if !journalPositive.MatchString(journalString(r[k])) {
+		if !journalPositive.MatchString(JournalString(r[k])) {
 			return fmt.Errorf("invalid transaction identity")
 		}
 	}
-	event := journalString(r["event"])
+	event := JournalString(r["event"])
 	if event != "schedule" && event != "workflow_dispatch" {
 		return fmt.Errorf("invalid journal event")
 	}
 	for _, k := range []string{"base_main", "base_state", "target_main", "target_state"} {
-		if !officialOID.MatchString(journalString(r[k])) {
+		if !officialOID.MatchString(JournalString(r[k])) {
 			return fmt.Errorf("invalid transaction identity")
 		}
 	}
 	for _, k := range []string{"bundle_sha256", "dat_sha256", "rolling_sha256", "floor_sha256", "receipt_sha256"} {
-		if !liveSHA.MatchString(journalString(r[k])) {
+		if !liveSHA.MatchString(JournalString(r[k])) {
 			return fmt.Errorf("invalid transaction identity")
 		}
 	}
@@ -140,11 +140,11 @@ func journalDescriptor(r map[string]any) error {
 func journalMetadata(m map[string]any) bool {
 	draft, ok := m["draft"].(bool)
 	pre, pok := m["prerelease"].(bool)
-	return ok && pok && !draft && !pre && journalString(m["tag_name"]) == "latest-optimized" && journalIsInt(m["id"])
+	return ok && pok && !draft && !pre && JournalString(m["tag_name"]) == "latest-optimized" && journalIsInt(m["id"])
 }
 func journalNotes(r, m map[string]any) bool {
-	body := journalString(m["body"])
-	return strings.Contains(body, "- Source commit: [`"+journalString(r["target_main"])+"`]") && strings.Contains(body, "- DAT SHA-256: `"+journalString(r["dat_sha256"])+"`")
+	body := JournalString(m["body"])
+	return strings.Contains(body, "- Source commit: [`"+JournalString(r["target_main"])+"`]") && strings.Contains(body, "- DAT SHA-256: `"+JournalString(r["dat_sha256"])+"`")
 }
 func journalRuntime(a map[string]string) map[string]string {
 	out := map[string]string{}
@@ -159,15 +159,15 @@ func journalClassify(r, m map[string]any, candidate map[string]string, tag, raw 
 	if !journalVersion(r["schema_version"], "2") {
 		return nil, fmt.Errorf("recovery requires pinned release baseline")
 	}
-	b := journalObject(r["release_baseline"])
-	old, e := journalBaseline(b, journalString(r["rolling_sha256"]))
+	b := JournalObject(r["release_baseline"])
+	old, e := journalBaseline(b, JournalString(r["rolling_sha256"]))
 	if e != nil {
 		return nil, e
 	}
 	if !journalIsInt(m["id"]) || m["id"] != b["release_id"] {
 		return nil, fmt.Errorf("rolling release ID changed")
 	}
-	if tag != journalString(b["tag_commit"]) && tag != journalString(r["target_main"]) {
+	if tag != JournalString(b["tag_commit"]) && tag != JournalString(r["target_main"]) {
 		return nil, fmt.Errorf("rolling tag conflict")
 	}
 	if !officialOID.MatchString(raw) {
@@ -177,7 +177,7 @@ func journalClassify(r, m map[string]any, candidate map[string]string, tag, raw 
 	if e != nil {
 		return nil, e
 	}
-	if candidate["geosite_RU.dat"] != journalString(r["dat_sha256"]) {
+	if candidate["geosite_RU.dat"] != JournalString(r["dat_sha256"]) {
 		return nil, fmt.Errorf("candidate DAT mismatch")
 	}
 	for n, h := range actual {
@@ -217,11 +217,11 @@ func journalOrigin(r, m, s map[string]any, candidate map[string]string) (bool, e
 			return false, nil
 		}
 	}
-	if journalString(s["tag_commit"]) != journalString(r["target_main"]) {
+	if JournalString(s["tag_commit"]) != JournalString(r["target_main"]) {
 		return false, nil
 	}
-	b := journalObject(r["release_baseline"])
-	if journalString(s["release_commit"]) == journalString(b["release_commit"]) {
+	b := JournalObject(r["release_baseline"])
+	if JournalString(s["release_commit"]) == JournalString(b["release_commit"]) {
 		old, e := journalInventory(b["assets"])
 		if e != nil {
 			return false, e
@@ -233,29 +233,29 @@ func journalOrigin(r, m, s map[string]any, candidate map[string]string) (bool, e
 	return journalNotes(r, m), nil
 }
 func journalReleaseRequest(mode string, q map[string]any) (any, error) {
-	r, m := journalObject(q["record"]), journalObject(q["metadata"])
+	r, m := JournalObject(q["record"]), JournalObject(q["metadata"])
 	switch mode {
-	case "remote-ref", "remote-fetch", "remote-phase", "remote-observe", "remote-prepare", "remote-apply", "remote-complete":
-		return journalRemoteRequest(mode, q, journalGitCommand)
+	case "remote-ref", "remote-fetch", "remote-phase", "remote-Observe", "remote-prepare", "remote-apply", "remote-complete":
+		return journalRemoteRequest(mode, q, JournalGitCommand)
 	case "evidence-plan", "evidence-cycle", "evidence-streak", "evidence-reasons", "evidence-eligibility", "evidence-legacy":
-		return journalAdmissionRequest(mode, q), nil
+		return JournalAdmissionRequest(mode, q), nil
 	case "evidence-parking", "evidence-closure", "evidence-recovery":
 		return journalLifecycleRequest(mode, q)
 	case "evidence-scope":
-		return journalParkingScopeEvidence(journalString(q["host"]), journalString(q["cycle_key"]),
-			vpnAdmissionText(q["run_id"]), journalObject(q["scope"])), nil
+		return JournalParkingScopeEvidence(JournalString(q["host"]), JournalString(q["cycle_key"]),
+			vpnAdmissionText(q["run_id"]), JournalObject(q["scope"])), nil
 	case "receipt-history":
-		return journalReceiptHistory(q)
+		return JournalReceiptHistory(q)
 	case "receipt-target":
 		return journalReceiptTarget(q)
 	case "receipt-transition":
-		return journalReceiptTransition(q)
+		return JournalReceiptTransition(q)
 	case "receipt-mutation":
-		return journalReceiptMutation(q)
+		return JournalReceiptMutation(q)
 	case "descriptor":
 		return true, journalDescriptor(r)
 	case "baseline":
-		_, e := journalBaseline(journalObject(q["baseline"]), journalString(q["rolling"]))
+		_, e := journalBaseline(JournalObject(q["baseline"]), JournalString(q["rolling"]))
 		return true, e
 	case "assets":
 		return journalAssets(m["assets"])
@@ -271,9 +271,9 @@ func journalReleaseRequest(mode string, q map[string]any) (any, error) {
 		}
 		switch mode {
 		case "classify":
-			return journalClassify(r, m, candidate, journalString(q["tag"]), journalString(q["raw"]))
+			return journalClassify(r, m, candidate, JournalString(q["tag"]), JournalString(q["raw"]))
 		case "origin":
-			return journalOrigin(r, m, journalObject(q["snapshot"]), candidate)
+			return journalOrigin(r, m, JournalObject(q["snapshot"]), candidate)
 		case "snapshot":
 			if !journalMetadata(m) || !journalNotes(r, m) {
 				return nil, fmt.Errorf("rolling metadata mismatch")
@@ -289,28 +289,28 @@ func journalReleaseRequest(mode string, q map[string]any) (any, error) {
 			return true, nil
 		}
 	}
-	return journalObjectRequest(mode, q, journalGitCommand)
+	return journalObjectRequest(mode, q, JournalGitCommand)
 }
-func journalReleaseCommand(args []string) error {
+func JournalReleaseCommand(args []string) error {
 	if len(args) > 0 {
 		if args[0] == "promotion-target" {
 			if len(args) != 1 {
 				return fmt.Errorf("invalid promotion target command")
 			}
-			return promotionTargetCommand(os.Stdin, os.Stdout, journalGitCommand)
+			return promotionTargetCommand(os.Stdin, os.Stdout, JournalGitCommand)
 		}
 		if args[0] == "state-transaction" {
 			if len(args) != 1 {
 				return fmt.Errorf("invalid State transaction command")
 			}
-			return stateTransactionCommand(os.Stdin, os.Stdout, journalGitCommand)
+			return stateTransactionCommand(os.Stdin, os.Stdout, JournalGitCommand)
 		}
 		switch args[0] {
 		case "guard", "capture-baseline", "prepare", "apply-active", "complete-active", "authorize-publication", "recovery-preflight", "recovery-check", "recover", "recover-scheduled":
 			return journalOrchestratorCLI(args)
 		}
 		if strings.HasPrefix(args[0], "state-") {
-			return journalStateCommand(args, os.Stdin, os.Stdout, journalGitCommand)
+			return journalStateCommand(args, os.Stdin, os.Stdout, JournalGitCommand)
 		}
 	}
 	if len(args) != 1 {

@@ -1,4 +1,4 @@
-package main
+package journal
 
 import (
 	"net/netip"
@@ -16,7 +16,7 @@ var lifecycleTrustStores = vpnAdmissionSet([]string{"system", "russian_trusted_c
 
 // A proof's raw registry SHA is not sufficient: for current evidence (and
 // historical evidence with the current SHA), require the actual versioned IDs.
-func lifecycleFingerprintIDs(r *parkingRegistry) map[string]parkingSignal {
+func lifecycleFingerprintIDs(r *ParkingRegistry) map[string]parkingSignal {
 	out := map[string]parkingSignal{}
 	for category := range lifecycleCategories {
 		for _, strength := range []string{"strong", "supporting"} {
@@ -47,9 +47,9 @@ func lifecycleUniqueStrings(v any, min, max int, sorted bool) (map[string]bool, 
 	return out, true
 }
 
-func lifecycleParkingProof(p map[string]any, r *parkingRegistry, ids map[string]parkingSignal, current bool) bool {
-	hash := journalString(p["registry_sha256"])
-	if !liveSHA.MatchString(hash) || (current && hash != r.digest) || p["strong_page"] != true {
+func lifecycleParkingProof(p map[string]any, r *ParkingRegistry, ids map[string]parkingSignal, current bool) bool {
+	hash := JournalString(p["registry_sha256"])
+	if !liveSHA.MatchString(hash) || (current && hash != r.Digest) || p["strong_page"] != true {
 		return false
 	}
 	cats, ok := lifecycleUniqueStrings(p["categories"], 2, len(lifecycleCategories), false)
@@ -70,7 +70,7 @@ func lifecycleParkingProof(p map[string]any, r *parkingRegistry, ids map[string]
 		if utf8.RuneCountInString(id) > 100 {
 			return false
 		}
-		if current || hash == r.digest {
+		if current || hash == r.Digest {
 			f, ok := ids[id]
 			if !ok || !cats[f.Category] {
 				return false
@@ -79,16 +79,16 @@ func lifecycleParkingProof(p map[string]any, r *parkingRegistry, ids map[string]
 			strong = strong || (f.Category == "html_content" && f.Strength == "strong")
 		}
 	}
-	return !(current || hash == r.digest) || (len(mapped) == len(cats) && strong)
+	return !(current || hash == r.Digest) || (len(mapped) == len(cats) && strong)
 }
 
-func lifecycleClosureProof(a map[string]any, r *parkingRegistry, current bool) bool {
-	p := journalObject(a["service_closed"])
-	hash := journalString(p["registry_sha256"])
-	if !journalExactFields(p, "registry_sha256", "http_status", "markers", "dns_categories", "dns_fingerprints") ||
-		!liveSHA.MatchString(hash) || (current && hash != r.digest) ||
-		journalAdmissionInt(p["http_status"]) != 410 || journalAdmissionInt(a["http"]) != 410 ||
-		a["error"] != nil || !lifecycleTrustStores[journalString(a["first_tls_trust_store"])] {
+func lifecycleClosureProof(a map[string]any, r *ParkingRegistry, current bool) bool {
+	p := JournalObject(a["service_closed"])
+	hash := JournalString(p["registry_sha256"])
+	if !JournalExactFields(p, "registry_sha256", "http_status", "markers", "dns_categories", "dns_fingerprints") ||
+		!liveSHA.MatchString(hash) || (current && hash != r.Digest) ||
+		JournalAdmissionInt(p["http_status"]) != 410 || JournalAdmissionInt(a["http"]) != 410 ||
+		a["error"] != nil || !lifecycleTrustStores[JournalString(a["first_tls_trust_store"])] {
 		return false
 	}
 	markers, ok := lifecycleUniqueStrings(p["markers"], 1, len(lifecycleClosureMarkers), true)
@@ -131,14 +131,14 @@ func lifecycleRecoveryProof(c map[string]any, host string) bool {
 		return false
 	}
 	for _, reason := range raw {
-		if !journalDirectReasons[journalString(reason)] {
+		if !journalDirectReasons[JournalString(reason)] {
 			return false
 		}
 	}
-	for _, v := range journalObject(c["asns"]) {
-		a := journalObject(v)
-		http := journalAdmissionInt(a["http"])
-		if a["final_host"] != host || http < 200 || http >= 300 || a["error"] != nil || !lifecycleTrustStores[journalString(a["tls_trust_store"])] {
+	for _, v := range JournalObject(c["asns"]) {
+		a := JournalObject(v)
+		http := JournalAdmissionInt(a["http"])
+		if a["final_host"] != host || http < 200 || http >= 300 || a["error"] != nil || !lifecycleTrustStores[JournalString(a["tls_trust_store"])] {
 			return false
 		}
 	}
@@ -152,12 +152,12 @@ func lifecycleBoundRow(row, last map[string]any) bool {
 	}
 	return row["cycle_key"] == last["cycle_key"] && row["last_status"] == last["verdict"] &&
 		vpnAdmissionText(row["last_run_id"]) == vpnAdmissionText(last["run_id"]) &&
-		journalSeenKeys(asns, journalObject(last["asns"]))
+		journalSeenKeys(asns, JournalObject(last["asns"]))
 }
 
 // Read-only predicate shared by State, retirement and restoration. No scope,
 // rule, transaction or remote-write authorization is returned by this command.
-func journalLifecycleEvidence(mode string, q map[string]any, r *parkingRegistry) bool {
+func JournalLifecycleEvidence(mode string, q map[string]any, r *ParkingRegistry) bool {
 	cycles := vpnAdmissionList(q["cycles"])
 	max, interval := 3, 9
 	if mode == "evidence-recovery" {
@@ -168,9 +168,9 @@ func journalLifecycleEvidence(mode string, q map[string]any, r *parkingRegistry)
 	if len(cycles) == 0 || len(cycles) > max {
 		return false
 	}
-	public := journalAdmissionSet(q["public_ips"])
+	public := JournalAdmissionSet(q["public_ips"])
 	current := q["current"] != false
-	host := journalString(q["host"])
+	host := JournalString(q["host"])
 	verdict, registryHash := "", ""
 	var ids map[string]parkingSignal
 	if r != nil {
@@ -180,21 +180,21 @@ func journalLifecycleEvidence(mode string, q map[string]any, r *parkingRegistry)
 	var prevDay, prevAt time.Time
 	var previousReasons map[string]bool
 	for i, raw := range cycles {
-		c := journalObject(raw)
-		kind := journalString(c["verdict"])
+		c := JournalObject(raw)
+		kind := JournalString(c["verdict"])
 		if i == 0 {
 			verdict = kind
 		}
 		if kind != verdict || (mode == "evidence-recovery" && kind != "ALIVE_RU") ||
 			(mode == "evidence-closure" && kind != "UNKNOWN") ||
 			(mode == "evidence-parking" && kind != "PARKED" && kind != "UNKNOWN") ||
-			!journalVerifiedCycle(c, map[string]bool{kind: true}, public, true) {
+			!JournalVerifiedCycle(c, map[string]bool{kind: true}, public, true) {
 			return false
 		}
-		day, e := time.Parse("2006-01-02", journalString(c["cycle_key"]))
-		at, e2 := time.Parse(time.RFC3339Nano, journalString(c["checked_at"]))
+		day, e := time.Parse("2006-01-02", JournalString(c["cycle_key"]))
+		at, e2 := time.Parse(time.RFC3339Nano, JournalString(c["checked_at"]))
 		run := vpnAdmissionText(c["run_id"])
-		if e != nil || e2 != nil || day.Year() < 1 || at.UTC().Format("2006-01-02") != journalString(c["cycle_key"]) ||
+		if e != nil || e2 != nil || day.Year() < 1 || at.UTC().Format("2006-01-02") != JournalString(c["cycle_key"]) ||
 			runs[run] || (i > 0 && (!prevDay.AddDate(0, 0, interval).Equal(day) || at.Sub(prevAt) < 20*time.Hour)) {
 			return false
 		}
@@ -204,25 +204,25 @@ func journalLifecycleEvidence(mode string, q map[string]any, r *parkingRegistry)
 			if host == "" || !lifecycleRecoveryProof(c, host) {
 				return false
 			}
-			reasons := journalAdmissionSet(c["reasons"])
-			if i > 0 && len(journalReasonIntersection(previousReasons, reasons)) == 0 {
+			reasons := JournalAdmissionSet(c["reasons"])
+			if i > 0 && len(JournalReasonIntersection(previousReasons, reasons)) == 0 {
 				return false
 			}
 			previousReasons = reasons
 			continue
 		}
-		for _, raw := range journalObject(c["asns"]) {
-			a := journalObject(raw)
+		for _, raw := range JournalObject(c["asns"]) {
+			a := JournalObject(raw)
 			key := "parking"
 			if kind == "UNKNOWN" {
 				key = "service_closed"
 				if !lifecycleClosureProof(a, r, current) {
 					return false
 				}
-			} else if !lifecycleParkingProof(journalObject(a[key]), r, ids, current) {
+			} else if !lifecycleParkingProof(JournalObject(a[key]), r, ids, current) {
 				return false
 			}
-			h := journalString(journalObject(a[key])["registry_sha256"])
+			h := JournalString(JournalObject(a[key])["registry_sha256"])
 			if registryHash != "" && h != registryHash {
 				return false
 			}
@@ -230,37 +230,33 @@ func journalLifecycleEvidence(mode string, q map[string]any, r *parkingRegistry)
 		}
 	}
 	if raw, ok := q["row"]; ok && raw != nil {
-		row := journalObject(raw)
-		if row == nil || !lifecycleBoundRow(row, journalObject(cycles[len(cycles)-1])) {
+		row := JournalObject(raw)
+		if row == nil || !lifecycleBoundRow(row, JournalObject(cycles[len(cycles)-1])) {
 			return false
 		}
 	}
 	return true
 }
 
-// journalParkingScopeEvidence validates the independent registry identity
+// JournalParkingScopeEvidence validates the independent registry identity
 // attached to a parking observation. It is deliberately separate from
 // parking receipts: RDAP registration and delegated DNS never establish that
 // a hostname is parked or authorize a routing change.
-func journalParkingScopeEvidence(host, cycle, run string, scope map[string]any) bool {
+func JournalParkingScopeEvidence(host, cycle, run string, scope map[string]any) bool {
 	if !vpnValidHost(host) || compactDiscoveryTarget(host) || cycle == "" || run == "" || scope == nil ||
-		journalString(scope["cycle_key"]) != cycle || vpnAdmissionText(scope["run_id"]) != run {
+		JournalString(scope["cycle_key"]) != cycle || vpnAdmissionText(scope["run_id"]) != run {
 		return false
 	}
-	reg := journalObject(scope["registration"])
+	reg := JournalObject(scope["registration"])
 	if reg == nil || reg["status"] != "registered" {
 		return false
 	}
-	root := journalString(reg["registrable_domain"])
+	root := JournalString(reg["registrable_domain"])
 	if root == "" || !vpnValidHost(root) || (host != root && !strings.HasSuffix(host, "."+root)) {
 		return false
 	}
-	psl, err := registrationPSLLoad()
-	if err != nil {
-		return false
-	}
-	suffix := registrationPSLSuffix(psl.icann, host, true)
-	if suffix == "" {
+	suffix, err := registrationPSLSuffix(host)
+	if err != nil || suffix == "" {
 		return false
 	}
 	labels, suffixLabels := strings.Split(host, "."), strings.Count(suffix, ".")+1
@@ -268,21 +264,21 @@ func journalParkingScopeEvidence(host, cycle, run string, scope map[string]any) 
 		return false
 	}
 
-	dns := journalObject(reg["dns"])
+	dns := JournalObject(reg["dns"])
 	answers, ok := dns["answers"].([]any)
 	if !ok || dns["status"] != "delegated" || len(answers) == 0 {
 		return false
 	}
 	delegated := false
 	for _, raw := range answers {
-		answer := journalObject(raw)
+		answer := JournalObject(raw)
 		if answer == nil {
 			return false
 		}
 		if answer["rcode"] == "NXDOMAIN" {
 			return false
 		}
-		rawIP := journalString(answer["ip"])
+		rawIP := JournalString(answer["ip"])
 		if rawIP == "" {
 			continue
 		}
@@ -310,11 +306,11 @@ func journalParkingScopeEvidence(host, cycle, run string, scope map[string]any) 
 		return false
 	}
 
-	rdap := journalObject(reg["rdap"])
-	if rdap == nil || rdap["status"] != "registered" || journalAdmissionInt(rdap["http"]) != 200 {
+	rdap := JournalObject(reg["rdap"])
+	if rdap == nil || rdap["status"] != "registered" || JournalAdmissionInt(rdap["http"]) != 200 {
 		return false
 	}
-	rawURL := journalString(rdap["url"])
+	rawURL := JournalString(rdap["url"])
 	u, err := url.Parse(rawURL)
 	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil ||
 		(u.Port() != "" && u.Port() != "443") || u.RawQuery != "" || u.Fragment != "" {
@@ -324,13 +320,13 @@ func journalParkingScopeEvidence(host, cycle, run string, scope map[string]any) 
 }
 
 func journalLifecycleRequest(mode string, q map[string]any) (any, error) {
-	var registry *parkingRegistry
+	var registry *ParkingRegistry
 	if mode != "evidence-recovery" {
 		var err error
-		registry, err = readParkingRegistry(journalString(q["registry"]))
+		registry, err = readParkingRegistry(JournalString(q["registry"]))
 		if err != nil {
 			return nil, err
 		}
 	}
-	return journalLifecycleEvidence(mode, q, registry), nil
+	return JournalLifecycleEvidence(mode, q, registry), nil
 }
