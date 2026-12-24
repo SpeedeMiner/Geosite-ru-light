@@ -2,6 +2,10 @@
 
 ## Current state / resume from
 
+- 2026-12-24 UTC, PR [#202](https://github.com/SpeedeMiner/Geosite-ru-light/pull/202), пункт 12, F-ID не назначен, R2. Base main `5941db47f03d96d8a5ab72044f26848ec36f1d9f`, исходный HEAD `427725545945f25214c95eb7b092b56f60c31d61`. Предыдущий HEAD: [Build](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/51572878402) и [Registry](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/51572878295) SUCCESS.
+- Сверены auto-promotion, maintenance, registration, metrics и review с `8bece09`. Восстановлен отчётный `shadow_candidates` для подтверждённого российского TLS CA, без изменения authorization. Проверены stale/run/ASN/trust/ban/compact случаи. Pretty v3, канонические хеши и контракты provenance/recovery покрыты целевыми тестами.
+- Целевые Go race-тесты и `go vet ./tools/geosite-delta/...` PASS. Полный Windows `go test -race ./tools/geosite-delta/...` FAIL: 79 существующих ошибок Git push, bash и файловых фикстур. CI нового HEAD и окончательный SHA указать в PR после проверки. IPv4/IPv6 coverage unchanged, production state и публикация не менялись. Следующий пункт 13 не выполнялся.
+
 - 2026-12-24 UTC, PR #202 item 11, F-ID unassigned, R2. Base main `5941db47f03d96d8a5ab72044f26848ec36f1d9f`, starting HEAD `eea2d4cdaa857000a8e91c76bc948f7469faf185`. Item 10 Build and Registry SUCCESS as recorded in the PR.
 - Compared kit, measurement, collection and quarantine evidence contracts with `8bece09`. Restored independent TLS trust validation for each hop and equality with the record's final trust store. Regression reproduced mismatched trust acceptance before the fix; focused race test and Go vet PASS. Full Windows race FAIL on platform fixtures including Linux-only toolkit, Git and filesystem tests.
 - Existing limits, canary, ASN and receipt binding gates remain unchanged. IPv4/IPv6 coverage unchanged; no production writes or publication. Record exact candidate SHA and CI in PR #202 after checks. Next verify candidate CI; item 12 remains open.

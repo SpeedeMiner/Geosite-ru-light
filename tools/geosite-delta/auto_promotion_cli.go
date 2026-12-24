@@ -917,7 +917,7 @@ func autoPromotionCLICommand(args []string) error {
 		for k, v := range receipt {
 			doc[k] = v
 		}
-		doc["shadow_candidates"] = []any{}
+		doc["shadow_candidates"] = autoPromoShadowCandidates(state, week, vpnAdmissionList(receipt["promotions"]), banned)
 		doc["operation_counts"] = map[string]any{}
 		if v := os.Getenv("GITHUB_RUN_ID"); v != "" {
 			doc["source_run"] = v
