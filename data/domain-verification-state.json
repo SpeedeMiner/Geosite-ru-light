@@ -576,7 +576,7 @@
     }
   },
   "encoding": "core-snapshot-sha256-v1",
-  "logical_sha256": "d1cb8b932faf25e96722c4c92984f0fa87b65441b7b4c3226543627b13ad7976",
+  "logical_sha256": "8a8503b8acf49c79d521c72711e9055a7ab31ec8d6488ed02fc3603c431ed533",
   "schema_version": 3,
   "state": {
     "daily_plan": {
@@ -78446,18 +78446,8 @@
     },
     "scheduler_first_observation": {},
     "scheduler_seen": {
-      "alto-logistics.com": "2026-12-23",
-      "alutech-group.com": "2026-12-23",
       "amediateka.tech": "2026-12-08",
-      "amfood.pro": "2026-12-23",
-      "amix.biz": "2026-12-23",
-      "ammiak-yg.com": "2026-12-23",
       "amocrm.com": "2026-12-08",
-      "amrcloud.net": "2026-12-23",
-      "analitikaexpo.com": "2026-12-23",
-      "anapa-rodnik.com": "2026-12-23",
-      "anti-fire.info": "2026-12-23",
-      "antifire.org": "2026-12-23",
       "api.amediateka.tech": "2026-12-23",
       "api.beacondb.net": "2026-12-17",
       "api.payselection.com": "2026-12-15",
@@ -78577,14 +78567,14 @@
     "vpn_pending": {},
     "vpn_plan_binding": {
       "attempt": "1",
-      "base": "0514f9b773d12634ae6a4ebf1c1f75212c28e49d",
+      "base": "498fa431e484073af69a5371b26c52c5499e84bc",
       "batches": 6,
-      "candidates": 67,
-      "cycle_key": "2026-12-23",
-      "hosts": 94,
-      "plan_sha256": "439b5af3b9dd0bc232e1a26a157b0833c6e0d3e02778d37ac5b37e0c69582264",
-      "prior_tip": "96e3d1935478497d48fa4b14a36afd2436ac541d",
-      "run": "51248031518"
+      "candidates": 31,
+      "cycle_key": "2026-12-24",
+      "hosts": 60,
+      "plan_sha256": "d958bf3391f42571085c69a2e25b5013747e653db57bc51c07869588db807de1",
+      "prior_tip": "a5b33dfee8b415d13ff4fca1fff4fdc17b7751be",
+      "run": "51578449747"
     }
   }
 }
