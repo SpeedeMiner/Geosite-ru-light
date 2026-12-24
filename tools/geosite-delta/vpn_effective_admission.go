@@ -58,8 +58,20 @@ func vpnAdmissionSet(values []string) map[string]bool {
 }
 func vpnAdmissionString(v any) string       { s, _ := v.(string); return s }
 func vpnAdmissionMap(v any) vpnAdmissionRow { m, _ := v.(map[string]any); return m }
-func vpnAdmissionList(v any) []any          { a, _ := v.([]any); return a }
-func vpnAdmissionTrue(v any) bool           { b, _ := v.(bool); return b }
+func vpnAdmissionList(v any) []any {
+	switch a := v.(type) {
+	case []any:
+		return a
+	case []string:
+		out := make([]any, len(a))
+		for i, s := range a {
+			out[i] = s
+		}
+		return out
+	}
+	return nil
+}
+func vpnAdmissionTrue(v any) bool { b, _ := v.(bool); return b }
 func vpnAdmissionText(v any) string {
 	switch x := v.(type) {
 	case string:
@@ -202,6 +214,35 @@ func vpnAdmissionFacts(domains, health map[string]vpnAdmissionRow) map[string]vp
 	return out
 }
 
+// Research diagnostics may be measured, but never become DIRECT reasons.
+func vpnResearchQueueRow(m vpnAdmissionRow) (vpnAdmissionRow, bool) {
+	if m == nil {
+		return nil, false
+	}
+	reasons := vpnAdmissionReasons(m["reasons"])
+	signals := map[string]bool{}
+	for _, v := range vpnAdmissionList(m["signals"]) {
+		signals[vpnAdmissionString(v)] = true
+	}
+	kind := vpnAdmissionString(m["diagnostic_kind"])
+	official := signals["OFFICIAL_ENDPOINT"] && vpnAdmissionTruthy(m["official_endpoints"])
+	weak := kind == "seed_dependency" && vpnAdmissionTruthy(m["seeds"]) && corporateWeak(signals) ||
+		kind == "external_inventory" && signals["EXTERNAL_INVENTORY"] && m["dns_checked"] == "yes"
+	if len(reasons) == 0 && !official && !weak {
+		return nil, false
+	}
+	row := make(vpnAdmissionRow, len(m))
+	for k, v := range m {
+		row[k] = v
+	}
+	normalized := make([]any, len(reasons))
+	for i, reason := range reasons {
+		normalized[i] = reason
+	}
+	row["reasons"] = normalized
+	return row, true
+}
+
 // Build the same typed RU, protected and exclusion coverage for all planner phases.
 func vpnPlanningCoverage(categories map[string]officialCategory, excluded []string) (ru, protected, banned rules) {
 	makeRules := func() rules { return rules{full: map[string]bool{}, roots: map[string]bool{}} }
@@ -280,7 +321,11 @@ func vpnAdmitEffective(r vpnAdmissionRequest) (vpnAdmissionResult, error) {
 		return false
 	}
 	queue := map[string]vpnAdmissionRow{}
-	for h, m := range r.Queue {
+	for h, raw := range r.Queue {
+		m, admitted := vpnResearchQueueRow(raw)
+		if !admitted {
+			continue
+		}
 		hasReason := vpnAdmissionTruthy(m["reasons"])
 		completedDiagnostic := !hasReason && facts[h].Credited && !coreReason(h)
 		if !archive[h] && !blocked(h) && !covered(ru, h, false) && !completedDiagnostic && (hasReason || level0(h) == "") {

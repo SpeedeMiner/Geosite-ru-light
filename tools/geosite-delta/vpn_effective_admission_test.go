@@ -51,7 +51,7 @@ func TestVPNEffectiveAdmissionPolicy(t *testing.T) {
  "archive.vendor.net":{"host":"archive.vendor.net","cohort":"weekly_unknown","type":"full"},"gone.vendor.net":{"host":"gone.vendor.net","cohort":"weekly_unknown","type":"full"},"absent.vendor.net":{"host":"absent.vendor.net","cohort":"weekly_unknown","type":"full"},
  "hold.vendor.net":{"host":"hold.vendor.net","cohort":"weekly_delta","type":"full"},"child.reject.vendor.net":{"host":"child.reject.vendor.net","cohort":"weekly_delta","type":"full"},"cool.vendor.net":{"host":"cool.vendor.net","cohort":"weekly_delta","type":"full"},"retired.vendor.net":{"host":"retired.vendor.net","cohort":"weekly_delta","type":"full"},
  "excluded.vendor.net":{"host":"excluded.vendor.net","cohort":"weekly_delta","type":"full"},"a.protected.vendor.net":{"host":"a.protected.vendor.net","cohort":"weekly_delta","type":"full"},"a.covered.vendor.net":{"host":"a.covered.vendor.net","cohort":"weekly_delta","type":"full"},"same.vendor.net":{"host":"same.vendor.net","cohort":"weekly_delta","type":"full"},"fresh.vendor.net":{"host":"fresh.vendor.net","cohort":"weekly_delta","type":"full"},"due.vendor.net":{"host":"due.vendor.net","cohort":"weekly_delta","type":"full"},"diag.vendor.net":{"host":"diag.vendor.net","cohort":"weekly_hold","type":"full"}},
- "queue":{"hold.vendor.net":{"reasons":["ru_asn_ip"]},"off.vendor.net":{"reasons":["ru_asn_ip"]},"corp.vendor.net":{"reasons":["corporate_san_or_seed"]},"retired.vendor.net":{"reasons":[]},"demo.vendor.net":{"reasons":[]},"doc.vendor.net":{"reasons":[]}},
+ "queue":{"hold.vendor.net":{"reasons":["ru_asn_ip"]},"off.vendor.net":{"reasons":["ru_asn_ip"]},"corp.vendor.net":{"reasons":["corporate_san_or_seed"]},"retired.vendor.net":{"reasons":[]},"demo.vendor.net":{"reasons":[]},"doc.vendor.net":{"reasons":[],"signals":["OFFICIAL_ENDPOINT"],"official_endpoints":["https://doc.vendor.net/"]}},
  "domains":{"gone.vendor.net":{"quarantine_status":"evicted"},"same.vendor.net":{"cycle_key":"2026-12-17","last_checked_at":"2026-12-17T01:00:00Z","last_asns":[1,2],"last_run_id":"12","last_status":"UNKNOWN"},"diag.vendor.net":{"cycle_key":"2026-12-16","last_checked_at":"2026-12-16T01:00:00Z","last_asns":[1,2],"last_run_id":"11","last_status":"ALIVE_RU"},"due.vendor.net":{"next_check_after":"2026-12-18"},"retry.vendor.net":{"next_check_after":"2026-12-18"},"revive.vendor.net":{"vpn_suspended":true,"last_status":"HTTPS_INVALID","source":"external_candidate","rule_type":"full:"}},"pending":{"retry.vendor.net":{"cohort":"weekly_delta","type":"full"}},"health":{"revive.vendor.net":{"tls":true}}}`)
 	got, err := vpnAdmitEffective(r)
 	if err != nil {
@@ -113,8 +113,8 @@ func TestVPNEffectiveAdmissionSkipsUnder20hAndRetiresCreditedDiagnostics(t *test
  "ready.vendor.net":{"host":"ready.vendor.net","cohort":"weekly_delta","type":"domain"}
 },"queue":{
  "diag-done.vendor.net":{"reasons":[],"signals":["EXTERNAL_INVENTORY"]},
- "diag-core.vendor.net":{"reasons":[],"signals":["EXTERNAL_INVENTORY"]},
- "diag-fresh.vendor.net":{"reasons":[],"signals":["OFFICIAL_ENDPOINT"]},
+ "diag-core.vendor.net":{"reasons":[],"signals":["EXTERNAL_INVENTORY"],"diagnostic_kind":"external_inventory","dns_checked":"yes"},
+ "diag-fresh.vendor.net":{"reasons":[],"signals":["OFFICIAL_ENDPOINT"],"official_endpoints":["https://diag-fresh.vendor.net/"]},
  "reasoned.vendor.net":{"reasons":["corporate_san_or_seed"]}
 },"domains":{
  "recent.vendor.net":{"cycle_key":"2026-12-19","last_checked_at":"2026-12-19T16:23:00Z","last_asns":[1,2],"last_run_id":"10","last_status":"ALIVE_RU"},
