@@ -559,7 +559,8 @@ func runDiscoverIpLeaks(ctx context.Context, rsClient *rustoreClient, resolver d
 	if err != nil {
 		return discoverIpLeaksSummary{}, err
 	}
-	stateDirty := false
+	pendingVersions := make(map[string]int64)
+	failedDNSPackages := make(map[string]bool)
 
 	summary := discoverIpLeaksSummary{
 		VerifyIPEcho:            opts.VerifyIPEcho,
@@ -793,8 +794,7 @@ func runDiscoverIpLeaks(ctx context.Context, rsClient *rustoreClient, resolver d
 			if dl.URL == "" {
 				summary.SkippedExternalLink++
 				if info.VersionCode > 0 {
-					state[pkg] = info.VersionCode
-					stateDirty = true
+					pendingVersions[pkg] = info.VersionCode
 				}
 				continue
 			}
@@ -819,8 +819,7 @@ func runDiscoverIpLeaks(ctx context.Context, rsClient *rustoreClient, resolver d
 			summary.RustoreAPKsParsed++
 			recordArchive(pkg, info.VersionCode, res)
 			if info.VersionCode > 0 {
-				state[pkg] = info.VersionCode
-				stateDirty = true
+				pendingVersions[pkg] = info.VersionCode
 			}
 		}
 	}
@@ -884,12 +883,6 @@ func runDiscoverIpLeaks(ctx context.Context, rsClient *rustoreClient, resolver d
 		})
 	}
 
-	if opts.StatePath != "" && stateDirty {
-		if err := saveApkScanState(opts.StatePath, state); err != nil {
-			return summary, err
-		}
-	}
-
 	// Build pre-DNS queue.
 	queue := make([]*ipLeakPreCandidate, 0, len(candidates))
 	for _, c := range candidates {
@@ -946,6 +939,13 @@ func runDiscoverIpLeaks(ctx context.Context, rsClient *rustoreClient, resolver d
 				dnsCtx, cancel := context.WithTimeout(budgetCtx, dnsTimeout)
 				res := resolver.Resolve(dnsCtx, item.Domain)
 				cancel()
+				if res.Err != nil {
+					mu.Lock()
+					for pkg := range item.Apps {
+						failedDNSPackages[pkg] = true
+					}
+					mu.Unlock()
+				}
 
 				seenIP := make(map[netip.Addr]bool, len(res.IPs))
 				publicIPs := make([]string, 0, len(res.IPs))
@@ -1047,6 +1047,9 @@ func runDiscoverIpLeaks(ctx context.Context, rsClient *rustoreClient, resolver d
 doneIpLeakDispatch:
 	close(jobs)
 	wg.Wait()
+	for pkg := range failedDNSPackages {
+		delete(pendingVersions, pkg)
+	}
 
 	// Sort: confirmed_ip_echo DESC, confirmed_geo_json DESC, app_count DESC, domain ASC.
 	sort.Slice(verified, func(i, j int) bool {
@@ -1072,7 +1075,9 @@ doneIpLeakDispatch:
 		return summary.VPNMarkerApps[i].Package < summary.VPNMarkerApps[j].Package
 	})
 
-	if err := writeDiscoverIpLeaksJSONL(opts.OutJSONL, verified); err != nil {
+	if err := finalizeApkScanState(func() error {
+		return writeDiscoverIpLeaksJSONL(opts.OutJSONL, verified)
+	}, opts.StatePath, state, pendingVersions, !summary.BudgetExceeded && budgetCtx.Err() == nil); err != nil {
 		return summary, err
 	}
 	if opts.ReportMD != "" {

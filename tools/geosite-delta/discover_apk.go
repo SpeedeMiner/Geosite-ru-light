@@ -168,6 +168,30 @@ func loadApkScanState(path string) (map[string]int64, error) {
 	return state, nil
 }
 
+// Publish state only after the result file is committed and verification completed.
+func finalizeApkScanState(writeResults func() error, path string, state, pending map[string]int64, complete bool) error {
+	if err := writeResults(); err != nil {
+		return err
+	}
+	if path == "" || !complete || len(pending) == 0 {
+		return nil
+	}
+	next := make(map[string]int64, len(state)+len(pending))
+	for pkg, version := range state {
+		next[pkg] = version
+	}
+	for pkg, version := range pending {
+		next[pkg] = version
+	}
+	if err := saveApkScanState(path, next); err != nil {
+		return err
+	}
+	for pkg, version := range pending {
+		state[pkg] = version
+	}
+	return nil
+}
+
 func saveApkScanState(path string, state map[string]int64) error {
 	if path == "" {
 		return nil
@@ -1123,7 +1147,8 @@ func runDiscoverApk(ctx context.Context, rsClient *rustoreClient, resolver depsD
 	if err != nil {
 		return discoverApkSummary{}, err
 	}
-	stateDirty := false
+	pendingVersions := make(map[string]int64)
+	failedDNSPackages := make(map[string]bool)
 
 	summary := discoverApkSummary{
 		HasGeoIP:                geoIP != nil,
@@ -1349,8 +1374,7 @@ func runDiscoverApk(ctx context.Context, rsClient *rustoreClient, resolver depsD
 				// External source / no direct APK link: record in state so we don't retry same version.
 				summary.SkippedExternalLink++
 				if info.VersionCode > 0 {
-					state[pkg] = info.VersionCode
-					stateDirty = true
+					pendingVersions[pkg] = info.VersionCode
 				}
 				continue
 			}
@@ -1375,8 +1399,7 @@ func runDiscoverApk(ctx context.Context, rsClient *rustoreClient, resolver depsD
 			summary.RustoreAPKsParsed++
 			recordExtracted(pkg, extracted)
 			if info.VersionCode > 0 {
-				state[pkg] = info.VersionCode
-				stateDirty = true
+				pendingVersions[pkg] = info.VersionCode
 			}
 		}
 	}
@@ -1443,12 +1466,6 @@ func runDiscoverApk(ctx context.Context, rsClient *rustoreClient, resolver depsD
 		})
 	}
 
-	if opts.StatePath != "" && stateDirty {
-		if err := saveApkScanState(opts.StatePath, state); err != nil {
-			return summary, err
-		}
-	}
-
 	// Build pre-DNS queue: NSC hosts first, then higher app count, then domain ASC.
 	queue := make([]*apkPreCandidate, 0, len(candidates))
 	for _, c := range candidates {
@@ -1499,6 +1516,13 @@ func runDiscoverApk(ctx context.Context, rsClient *rustoreClient, resolver depsD
 				dnsCtx, cancel := context.WithTimeout(budgetCtx, dnsTimeout)
 				res := resolver.Resolve(dnsCtx, item.Domain)
 				cancel()
+				if res.Err != nil {
+					mu.Lock()
+					for pkg := range item.Apps {
+						failedDNSPackages[pkg] = true
+					}
+					mu.Unlock()
+				}
 
 				seenIP := make(map[netip.Addr]bool, len(res.IPs))
 				publicIPs := make([]netip.Addr, 0, len(res.IPs))
@@ -1608,6 +1632,9 @@ func runDiscoverApk(ctx context.Context, rsClient *rustoreClient, resolver depsD
 doneApkDNSDispatch:
 	close(dnsJobs)
 	dnsWG.Wait()
+	for pkg := range failedDNSPackages {
+		delete(pendingVersions, pkg)
+	}
 
 	// Sort: NSC first, then ru_ip_ratio DESC, app_count DESC, domain ASC.
 	sort.Slice(verified, func(i, j int) bool {
@@ -1629,7 +1656,9 @@ doneApkDNSDispatch:
 	summary.FinalSelected = len(verified)
 	summary.TopCandidates = verified
 
-	if err := writeDiscoverApkJSONL(opts.OutJSONL, verified); err != nil {
+	if err := finalizeApkScanState(func() error {
+		return writeDiscoverApkJSONL(opts.OutJSONL, verified)
+	}, opts.StatePath, state, pendingVersions, !summary.BudgetExceeded && budgetCtx.Err() == nil); err != nil {
 		return summary, err
 	}
 	if opts.ReportMD != "" {
