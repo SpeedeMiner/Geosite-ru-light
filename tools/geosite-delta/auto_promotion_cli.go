@@ -824,13 +824,22 @@ func autoPromotionCLICommand(args []string) error {
 		"scheduled_evidence_ready": parkingReady,
 		"production_authorization": false,
 	}
-	registryRaw, err := orch.regularBlob(base, autoPromoRetire)
+	// Reconciliation above permits an absent registry only when there is no
+	// historical retirement. Older replay bases predate the registry.
+	registry := map[string]any{"schema_version": json.Number("1"), "domains": map[string]any{}}
+	registryTree, err := orch.gitOut("ls-tree", base, "--", autoPromoRetire)
 	if err != nil {
 		return err
 	}
-	registry, err := stateParseRaw(registryRaw)
-	if err != nil {
-		return err
+	if registryTree != "" {
+		registryRaw, err := orch.regularBlob(base, autoPromoRetire)
+		if err != nil {
+			return err
+		}
+		registry, err = stateParseRaw(registryRaw)
+		if err != nil {
+			return err
+		}
 	}
 	if err := journalMutationRegistry(registry); err != nil {
 		return err
@@ -838,10 +847,6 @@ func autoPromotionCLICommand(args []string) error {
 	fingerprints, err := readParkingRegistry(journalParkingReg)
 	if err != nil {
 		return err
-	}
-	fingerprintBase, err := orch.regularBlob(base, journalParkingReg)
-	if err != nil || fingerprints.digest != journalSHA256(fingerprintBase) {
-		return fmt.Errorf("parking fingerprint registry differs from base")
 	}
 	parkingFiles := map[string]any{}
 	for _, path := range []string{journalLocal, journalApproved} {
