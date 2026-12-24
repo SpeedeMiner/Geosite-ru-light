@@ -32,6 +32,7 @@ type vpnMeasureExitInfo struct {
 
 type vpnMeasureDeps struct {
 	requireNamespace func() error
+	fetchCatalog     func(ctx context.Context) (string, error)
 	firewallEnter    func(dir, ip, proto string, port int) error
 	firewallRestore  func(dir string) error
 	startTunnel      func(ctx context.Context, configPath, logPath, readyPath string, timeout time.Duration) (string, func(), error)
@@ -45,6 +46,7 @@ type vpnMeasureDeps struct {
 func defaultVPNMeasureDeps() vpnMeasureDeps {
 	return vpnMeasureDeps{
 		requireNamespace: vpnTunnelRequireNamespace,
+		fetchCatalog:     vpnMeasureFetchCatalog,
 		firewallEnter: func(dir, ip, proto string, port int) error {
 			return vpnTunnelFirewallEnter(dir, ip, proto, port, vpnTunnelRun)
 		},
@@ -58,6 +60,41 @@ func defaultVPNMeasureDeps() vpnMeasureDeps {
 		parkingRegPath: "data/parking-fingerprints.json",
 		now:            time.Now,
 	}
+}
+
+const vpnGateCatalogURL = "https://www.vpngate.net/api/iphone/"
+
+func vpnMeasureHasCatalogHeader(text string) bool {
+	for _, line := range strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n") {
+		if strings.HasPrefix(strings.TrimLeft(line, " \t"), "#HostName,") {
+			return true
+		}
+	}
+	return false
+}
+
+func vpnMeasureFetchCatalog(parent context.Context) (string, error) {
+	ctx, cancel := context.WithTimeout(parent, 40*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, vpnGateCatalogURL, nil)
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("User-Agent", "geosite-delta-vpn-measure/1")
+	client := &http.Client{Timeout: 40 * time.Second}
+	resp, err := client.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("VPN catalog HTTP %d", resp.StatusCode)
+	}
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, 8*1024*1024))
+	if err != nil {
+		return "", err
+	}
+	return string(raw), nil
 }
 
 func vpnMeasureStartTunnel(parent context.Context, configPath, logPath, readyPath string, timeout time.Duration) (string, func(), error) {
@@ -555,7 +592,17 @@ func vpnMeasureRun(args []string, deps vpnMeasureDeps) error {
 	if err != nil {
 		return err
 	}
-	allServers, err := vpnTunnelCatalog(string(invRaw))
+	catalogText := string(invRaw)
+	if !vpnMeasureHasCatalogHeader(catalogText) {
+		if deps.fetchCatalog == nil {
+			return errors.New("missing VPN catalog header")
+		}
+		catalogText, err = deps.fetchCatalog(context.Background())
+		if err != nil {
+			return fmt.Errorf("fetch VPN catalog: %w", err)
+		}
+	}
+	allServers, err := vpnTunnelCatalog(catalogText)
 	if err != nil {
 		return err
 	}

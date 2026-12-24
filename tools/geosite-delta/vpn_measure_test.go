@@ -331,3 +331,59 @@ func TestVPNMeasureRequiresNamespaceAndHandlesIncomplete(t *testing.T) {
 		t.Fatalf("expected vpn_gate_summary.json on incomplete run: %v", statErr)
 	}
 }
+
+func TestVPNMeasureFetchesLiveCatalogWhenInventoryIsGeoIPTSV(t *testing.T) {
+	root := wave1RepoRoot(t)
+	_, batchPath, _ := vpnMeasureTestPlan(t, []string{"service-one.example.com"})
+	invPath := filepath.Join(t.TempDir(), "inventory.tsv")
+	// Realistic GeoIP RU prefix inventory TSV (no #HostName, VPN catalog header).
+	if err := os.WriteFile(invPath, []byte("category\tprefix\nru\t91.200.12.0/24\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("UTLS_PROBE", "/mock/utls-probe")
+	t.Setenv("UTLS_RU_PREFIXES", "/mock/prefixes.txt")
+
+	csv := vpnMeasureTestCatalog(t, [][2]string{{"vpn1", "91.200.12.1"}})
+	fetched := false
+	baseTime := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
+	var tick int64
+	nextTime := func() time.Time {
+		n := atomic.AddInt64(&tick, 1)
+		return baseTime.Add(time.Duration(n) * time.Second)
+	}
+	deps := vpnMeasureDeps{
+		requireNamespace: func() error { return nil },
+		fetchCatalog: func(_ context.Context) (string, error) {
+			fetched = true
+			return csv, nil
+		},
+		firewallEnter:   func(_, _, _ string, _ int) error { return nil },
+		firewallRestore: func(_ string) error { return nil },
+		startTunnel: func(_ context.Context, _, _, _ string, _ time.Duration) (string, func(), error) {
+			return "tun0", func() {}, nil
+		},
+		verifyExit: func(_ context.Context, _ string) (vpnMeasureExitInfo, error) {
+			return vpnMeasureExitInfo{IP: "91.200.12.1", ASN: 2001, Country: "RU", VerifiedBySources: 2}, nil
+		},
+		probeHealth: func(_ context.Context, _, _ string) (bool, map[string]any) {
+			return true, map[string]any{"healthy": true, "ru_https": true, "global_https": true, "doh": true}
+		},
+		probeNames: func(_ context.Context, _, _, _, _ string, names []string, _ bool) (map[string]map[string]any, map[string]any, error) {
+			ts := nextTime()
+			out := make(map[string]map[string]any, len(names))
+			for _, n := range names {
+				out[n] = vpnMeasureMockObs(n, ts)
+			}
+			return out, nil, nil
+		},
+		parkingRegPath: filepath.Join(root, "data", "parking-fingerprints.json"),
+		now:            nextTime,
+	}
+	outDir := filepath.Join(t.TempDir(), "out")
+	if err := vpnMeasureRun([]string{batchPath, invPath, "/unused", outDir, "--exits", "1", "--attempts", "1"}, deps); err != nil {
+		t.Fatalf("vpnMeasureRun with GeoIP inventory.tsv failed: %v", err)
+	}
+	if !fetched {
+		t.Fatalf("expected fetchCatalog to be called when inventory.tsv has no VPN catalog header")
+	}
+}
