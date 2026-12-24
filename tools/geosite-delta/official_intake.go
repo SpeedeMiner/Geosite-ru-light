@@ -55,7 +55,7 @@ func officialRegistry(raw []byte) (map[string]officialSource, error) {
 		Schema  int              `json:"schema_version"`
 		Sources []officialSource `json:"sources"`
 	}
-	if e := ctDecode(strings.NewReader(string(raw)), &doc); e != nil {
+	if e := decodeStrictJSON(raw, &doc); e != nil {
 		return nil, e
 	}
 	if doc.Schema != 1 || len(doc.Sources) == 0 || len(doc.Sources) > 20 {
@@ -134,7 +134,7 @@ func validateOfficialReport(raw []byte, id officialIdentity, registry map[string
 	if e = discoveryObjects(fields["candidates"], []string{"host", "rule", "provenance"}); e != nil {
 		return report, e
 	}
-	if e := ctDecode(strings.NewReader(string(raw)), &report); e != nil {
+	if e := decodeStrictJSON(raw, &report); e != nil {
 		return report, e
 	}
 	if report.Schema != 1 || report.Authorization == nil || *report.Authorization || report.officialIdentity != id {
@@ -307,7 +307,7 @@ func officialIntakeCommand(args []string) error {
 		Report   json.RawMessage `json:"report"`
 		Hosts    []string        `json:"hosts"`
 	}
-	if e := ctDecode(os.Stdin, &in); e != nil {
+	if e := decodeStrictJSONReader(os.Stdin, &in); e != nil {
 		return e
 	}
 	if args[0] == "level0" {

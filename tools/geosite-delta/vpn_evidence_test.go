@@ -142,7 +142,7 @@ func vpnEnvelopeFixture(t *testing.T) vpnEnvelopeRequest {
 	}
 	req := vpnEnvelopeRequest{Binding: binding, Identity: identity, Targets: []vpnTarget{target}, Records: []map[string]any{r}, Receipts: map[string]map[string]any{"digest": receipt}}
 	var out vpnEnvelopeRequest
-	if err := ctDecode(bytes.NewReader(vpnTestJSON(t, req)), &out); err != nil {
+	if err := decodeStrictJSON(vpnTestJSON(t, req), &out); err != nil {
 		t.Fatal(err)
 	}
 	return out
@@ -200,7 +200,7 @@ func TestVPNEvidencePartialAccounting(t *testing.T) {
 	base["incomplete_shards"] = []any{map[string]any{"batch_index": 1, "targets": []any{map[string]any{"host": "omitted.example.net", "cohort": "weekly_hold", "type": "full"}}}}
 	read := func() map[string]any {
 		var r map[string]any
-		if err := ctDecode(bytes.NewReader(vpnTestJSON(t, base)), &r); err != nil {
+		if err := decodeStrictJSON(vpnTestJSON(t, base), &r); err != nil {
 			t.Fatal(err)
 		}
 		return r

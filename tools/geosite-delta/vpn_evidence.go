@@ -169,7 +169,7 @@ func vpnReadEvidencePlan(dir string, current bool) (vpnEvidencePlan, error) {
 	}
 	out := vpnEvidencePlan{Batches: []vpnEvidenceBatch{}, SHA: fingerprintSHA(raw), RedirectRules: map[string][]string{}}
 	var m map[string]any
-	if !utf8.Valid(raw) || ctDecode(bytes.NewReader(raw), &m) != nil {
+	if !utf8.Valid(raw) || decodeStrictJSON(raw, &m) != nil {
 		return out, fmt.Errorf("invalid effective manifest")
 	}
 	if err = vpnEvidenceIdentityCheck(m, current); err != nil {
@@ -550,7 +550,7 @@ func vpnEvidenceCommand(args []string) error {
 			return fmt.Errorf("usage: vpn-evidence envelopes")
 		}
 		var r vpnEnvelopeRequest
-		if err := ctDecode(os.Stdin, &r); err != nil {
+		if err := decodeStrictJSONReader(os.Stdin, &r); err != nil {
 			return err
 		}
 		return json.NewEncoder(os.Stdout).Encode(vpnEnvelopeErrors(r))
@@ -559,7 +559,7 @@ func vpnEvidenceCommand(args []string) error {
 			return fmt.Errorf("usage: vpn-evidence omitted")
 		}
 		var r map[string]any
-		if err := ctDecode(os.Stdin, &r); err != nil {
+		if err := decodeStrictJSONReader(os.Stdin, &r); err != nil {
 			return err
 		}
 		out, err := vpnOmittedTargets(r)

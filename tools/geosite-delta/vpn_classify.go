@@ -351,7 +351,7 @@ func vpnClassifyVerdict(in vpnClassificationInput) (string, string) {
 	structured := false
 	if strings.HasPrefix(body, "{") && !vpnAdmissionTruthy(h["truncated"]) {
 		var m map[string]any
-		if ctDecode(strings.NewReader(body), &m) == nil {
+		if decodeStrictJSON([]byte(body), &m) == nil {
 			for _, k := range []string{"error", "code", "message", "status"} {
 				if _, ok := m[k]; ok {
 					structured = true
@@ -507,7 +507,7 @@ func vpnClassifyCommand(mode, registryPath string) error {
 	}
 	if mode == "classify" {
 		var rows []vpnClassificationInput
-		if err := ctDecode(strings.NewReader(string(raw)), &rows); err != nil {
+		if err := decodeStrictJSON(raw, &rows); err != nil {
 			return err
 		}
 		if len(rows) > 128 {
@@ -520,7 +520,7 @@ func vpnClassifyCommand(mode, registryPath string) error {
 		return json.NewEncoder(os.Stdout).Encode(out)
 	}
 	var rows map[string]vpnClassificationInput
-	if err := ctDecode(strings.NewReader(string(raw)), &rows); err != nil {
+	if err := decodeStrictJSON(raw, &rows); err != nil {
 		return err
 	}
 	for host, row := range rows {

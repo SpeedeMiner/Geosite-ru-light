@@ -28,9 +28,7 @@ func verifyReviewedSnapshot(snapshot string, raw []byte) error {
 	// Use the same exact JSON keys as lock validation (not case-insensitive
 	// struct decoding, which could give unknown fields precedence).
 	var lock map[string]any
-	decoder := json.NewDecoder(bytes.NewReader(raw))
-	decoder.UseNumber()
-	if err := decoder.Decode(&lock); err != nil {
+	if err := decodeStrictJSON(raw, &lock); err != nil {
 		return err
 	}
 	info, err := os.Lstat(snapshot)
@@ -84,9 +82,7 @@ func stageReviewedSnapshot(snapshot, destination string, raw []byte) (err error)
 		return err
 	}
 	var lock map[string]any
-	decoder := json.NewDecoder(bytes.NewReader(raw))
-	decoder.UseNumber()
-	if err := decoder.Decode(&lock); err != nil {
+	if err := decodeStrictJSON(raw, &lock); err != nil {
 		return err
 	}
 	expected := lockString(lock["domain_list_community"].(map[string]any), "archive_tree_sha256")

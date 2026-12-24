@@ -132,10 +132,10 @@ func maintenanceProvenance(cycle map[string]any) map[string]any {
 	}
 	res["asns"] = asnsOut
 	if research := journalObject(cycle["research"]); research != nil {
-		res["research_sha256"] = autoPromoDigest(research)
+		res["research_sha256"] = sha256CanonicalJSON(research)
 	}
 	if snap := journalObject(cycle["core_snapshot"]); snap != nil {
-		res["core_snapshot_sha256"] = autoPromoDigest(snap)
+		res["core_snapshot_sha256"] = sha256CanonicalJSON(snap)
 	}
 	return res
 }
@@ -289,7 +289,7 @@ func maintenanceParkingDossier(
 			"last_status":         journalString(row["last_status"]),
 			"evidence_kind":       "PARKED",
 			"closure_receipts":    []any{},
-			"state_row_sha256":    autoPromoDigest(row),
+			"state_row_sha256":    sha256CanonicalJSON(row),
 			"decision":            "hold",
 			"prohibited_receipts": []any{},
 		}
@@ -385,7 +385,7 @@ func maintenanceParkingDossier(
 		}
 		dns := childChecker(p.host)
 		p.item["descendant_dns"] = dns
-		p.item["registry_scope_sha256"] = autoPromoDigest(scope)
+		p.item["registry_scope_sha256"] = sha256CanonicalJSON(scope)
 		if !maintenanceAbsentChildren(p.host, dns) {
 			p.item["reason"] = "live_or_unconfirmed_standard_descendant"
 			holds = append(holds, p.item)
@@ -545,7 +545,7 @@ func maintenanceHoldDossier(state map[string]any, reviews map[string]reviewDecis
 								"evidence_age_days": age,
 								"first_observation": firstObs,
 								"cycles":            cycles,
-								"state_row_sha256":  autoPromoDigest(row),
+								"state_row_sha256":  sha256CanonicalJSON(row),
 								"note":              "Verified availability is not ownership or DIRECT authorization.",
 							})
 							continue
@@ -688,7 +688,7 @@ func maintenanceLoadBoundDossier(quarantineDir, promotionDir, officialPath, base
 		vpnAdmissionText(promotion["source_attempt"]) != attempt ||
 		journalString(promotion["cycle_key"]) != cycle ||
 		!stateOIDRe.MatchString(journalString(promotion["state_tip"])) ||
-		journalString(promotion["state_sha256"]) != autoPromoDigest(state) ||
+		journalString(promotion["state_sha256"]) != sha256CanonicalJSON(state) ||
 		journalString(promotion["rolling_sha256"]) != hex.EncodeToString(rollingSum[:]) {
 		return nil, fmt.Errorf("unbound maintenance input")
 	}
@@ -1071,7 +1071,7 @@ func maintenanceRehearseCommand(args []string) error {
 	promotion["source_run"] = runID
 	promotion["source_attempt"] = attempt
 	promotion["state_tip"] = base
-	promotion["state_sha256"] = autoPromoDigest(state)
+	promotion["state_sha256"] = sha256CanonicalJSON(state)
 	promotion["rolling_sha256"] = expected
 	promotion["dry_run"] = true
 

@@ -212,7 +212,7 @@ func parkingAuditDNSName(raw string) string {
 func parkingAuditDoHAnswer(raw []byte, host, kind string) (string, error) {
 	fail := func() (string, error) { return "", fmt.Errorf("unconfirmed DoH answer") }
 	var data parkingAuditDNSRow
-	if parkingAuditDoHTypes[kind] == 0 || !parkingAuditHost(host) || len(raw) > 65536 || ctDecode(bytes.NewReader(raw), &data) != nil {
+	if parkingAuditDoHTypes[kind] == 0 || !parkingAuditHost(host) || len(raw) > 65536 || decodeStrictJSON(raw, &data) != nil {
 		return fail()
 	}
 	q, ok := data["Question"].([]any)
@@ -570,7 +570,7 @@ func parkingAuditCommand(args []string) error {
 		URL        string               `json:"url"`
 		Code       int                  `json:"code"`
 	}
-	if err = ctDecode(bytes.NewReader(raw), &req); err != nil {
+	if err = decodeStrictJSON(raw, &req); err != nil {
 		return err
 	}
 	if (args[1] == "dns" || args[1] == "inventory" || args[1] == "reuse" || args[1] == "probe" || args[1] == "examine") && !parkingAuditHost(req.Host) {

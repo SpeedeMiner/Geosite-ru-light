@@ -38,14 +38,11 @@ func storeFields(row map[string]any, fields ...string) bool {
 }
 
 func storeJSON(raw []byte) (map[string]any, error) {
-	dec := json.NewDecoder(bytes.NewReader(raw))
-	dec.UseNumber()
 	var value map[string]any
-	if err := dec.Decode(&value); err != nil {
-		return nil, err
-	}
-	if err := dec.Decode(new(any)); err != io.EOF {
+	if err := decodeStrictJSON(raw, &value); err == errTrailingJSON {
 		return nil, fmt.Errorf("invalid trailing JSON")
+	} else if err != nil {
+		return nil, err
 	}
 	return value, nil
 }

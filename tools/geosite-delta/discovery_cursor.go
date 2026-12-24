@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -20,8 +19,7 @@ func cursorJSON(raw []byte) (map[string]any, error) {
 	if len(raw) == 0 || len(raw) > discoveryCursorMax || !utf8.Valid(raw) {
 		return nil, fmt.Errorf("invalid discovery cursor size or encoding")
 	}
-	d := json.NewDecoder(bytes.NewReader(raw))
-	d.UseNumber()
+	d := newStrictJSONDecoder(raw)
 	var read func(int) (any, error)
 	read = func(depth int) (any, error) {
 		if depth > 256 {
@@ -328,7 +326,7 @@ func discoveryCursorCommand(args []string) error {
 				Jobs    []cursorJob `json:"jobs"`
 				Created string      `json:"created"`
 			}
-			if err := ctDecode(os.Stdin, &in); err != nil {
+			if err := decodeStrictJSONReader(os.Stdin, &in); err != nil {
 				return err
 			}
 			return json.NewEncoder(os.Stdout).Encode(cursorCommitted(in.Run, in.Jobs, in.Created))

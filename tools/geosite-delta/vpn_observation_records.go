@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -104,7 +103,7 @@ func vpnObservationRecordsCommand(path string) error {
 		return fmt.Errorf("invalid VPN observation input size")
 	}
 	var request vpnObservationRecordRequest
-	if err := ctDecode(bytes.NewReader(raw), &request); err != nil {
+	if err := decodeStrictJSON(raw, &request); err != nil {
 		return err
 	}
 	result, err := vpnObservationRecords(request, registry)

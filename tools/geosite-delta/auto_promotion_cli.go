@@ -112,10 +112,6 @@ func loadExcludedNames(root string) (map[string]bool, error) {
 	return out, nil
 }
 
-func autoPromoDigest(v any) string {
-	return sha256CanonicalJSON(v)
-}
-
 func autoPromoMatches(host string, r rules) bool {
 	return covered(r, host, false)
 }
@@ -332,7 +328,7 @@ func autoPromotionPlan(
 				"host":             host,
 				"rule":             "full:" + host,
 				"reasons":          ev["reasons"],
-				"state_row_sha256": autoPromoDigest(row),
+				"state_row_sha256": sha256CanonicalJSON(row),
 				"cycles":           row["success_receipts"],
 			})
 		} else {
@@ -384,7 +380,7 @@ func autoPromotionPlan(
 			removes = append(removes, map[string]any{
 				"host":             host,
 				"rule":             kind + host,
-				"state_row_sha256": autoPromoDigest(row),
+				"state_row_sha256": sha256CanonicalJSON(row),
 				"cycles":           row["failure_receipts"],
 				"registration":     row["registration"],
 			})
@@ -904,7 +900,7 @@ func autoPromotionCLICommand(args []string) error {
 	} else {
 		receipt["state_tip"] = nil
 	}
-	receipt["state_sha256"] = autoPromoDigest(state)
+	receipt["state_sha256"] = sha256CanonicalJSON(state)
 	receipt["rolling_sha256"] = hex.EncodeToString(rollingSum[:])
 	receipt["dry_run"] = !effectiveApply
 

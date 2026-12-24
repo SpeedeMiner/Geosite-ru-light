@@ -75,10 +75,8 @@ func journalParseJSON(raw []byte) (map[string]any, error) {
 	if len(raw) == 0 || len(raw) > journalMaxFileBytes {
 		return nil, fmt.Errorf("invalid JSON document")
 	}
-	d := json.NewDecoder(bytes.NewReader(raw))
-	d.UseNumber()
 	var value map[string]any
-	if err := d.Decode(&value); err != nil || value == nil || d.Decode(new(any)) != io.EOF {
+	if err := decodeStrictJSON(raw, &value); err != nil || value == nil {
 		return nil, fmt.Errorf("invalid JSON document")
 	}
 	return value, nil

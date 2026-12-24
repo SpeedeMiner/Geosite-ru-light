@@ -125,7 +125,7 @@ func validateDiscoveryArtifact(in discoveryArtifactInput) (map[string]any, error
 		return nil, e
 	}
 	var g discoveryGraphData
-	if e = ctDecode(strings.NewReader(string(in.Graph)), &g); e != nil {
+	if e = decodeStrictJSON(in.Graph, &g); e != nil {
 		return nil, e
 	}
 	seeds := map[string]bool{}
@@ -272,7 +272,7 @@ func validateDiscoveryArtifact(in discoveryArtifactInput) (map[string]any, error
 func discoveryArtifactCommand(args []string) error {
 	var in discoveryArtifactInput
 	if len(args) == 0 {
-		if e := ctDecode(os.Stdin, &in); e != nil {
+		if e := decodeStrictJSONReader(os.Stdin, &in); e != nil {
 			return e
 		}
 	} else if len(args) == 5 {

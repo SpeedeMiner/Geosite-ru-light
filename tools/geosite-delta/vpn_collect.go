@@ -266,7 +266,7 @@ func vpnCollectCommand(path string) error {
 		return fmt.Errorf("invalid collector input size")
 	}
 	var req vpnCollectRequest
-	if err = ctDecode(strings.NewReader(string(raw)), &req); err != nil {
+	if err = decodeStrictJSON(raw, &req); err != nil {
 		return err
 	}
 	if len(req.Rows) > 32 {

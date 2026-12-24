@@ -231,15 +231,11 @@ func ctDailySeeds(seeds []string, day time.Time) []string {
 }
 
 func ctDecode(r io.Reader, out any) error {
-	d := json.NewDecoder(r)
-	d.UseNumber()
-	if err := d.Decode(out); err != nil {
-		return err
-	}
-	if d.Decode(new(any)) != io.EOF {
+	err := decodeStrictJSONReader(r, out)
+	if err == errTrailingJSON {
 		return fmt.Errorf("trailing CT JSON")
 	}
-	return nil
+	return err
 }
 
 func ctClient() *http.Client {

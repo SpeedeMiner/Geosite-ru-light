@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -160,7 +159,7 @@ func fetchShodanInternetDB(ctx context.Context, client *http.Client, breaker *sh
 		Hostnames []string `json:"hostnames"`
 	}
 	body, readErr := io.ReadAll(io.LimitReader(resp.Body, shodanMaxBodyBytes+1))
-	if readErr != nil || len(body) > shodanMaxBodyBytes || ctDecode(bytes.NewReader(body), &payload) != nil {
+	if readErr != nil || len(body) > shodanMaxBodyBytes || decodeStrictJSON(body, &payload) != nil {
 		if breaker != nil {
 			breaker.Block()
 		}
@@ -418,7 +417,7 @@ func corporateShodanCommand(args []string) error {
 		} `json:"fixtures"`
 		ForwardDNS map[string][]string `json:"forward_dns"`
 	}
-	if err := ctDecode(io.LimitReader(os.Stdin, 4*1024*1024+1), &input); err != nil {
+	if err := decodeStrictJSONReader(io.LimitReader(os.Stdin, 4*1024*1024+1), &input); err != nil {
 		return fmt.Errorf("invalid Shodan request")
 	}
 	if input.Cursor != "" {

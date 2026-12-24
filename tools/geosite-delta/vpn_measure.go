@@ -197,7 +197,7 @@ func vpnMeasureFetchJSON(ctx context.Context, client *http.Client, rawURL string
 		return nil, err
 	}
 	var out map[string]any
-	if err := ctDecode(bytes.NewReader(raw), &out); err != nil {
+	if err := decodeStrictJSON(raw, &out); err != nil {
 		return nil, err
 	}
 	return out, nil
@@ -402,7 +402,7 @@ func vpnMeasureProbeHealth(parent context.Context, probeBin, tun string) (bool, 
 	report := map[string]any{}
 	healthy := false
 	if len(out) > 0 {
-		if decErr := ctDecode(bytes.NewReader(out), &report); decErr == nil && err == nil {
+		if decErr := decodeStrictJSON(out, &report); decErr == nil && err == nil {
 			healthy = report["healthy"] == true &&
 				report["ru_https"] == true &&
 				report["global_https"] == true &&
@@ -453,7 +453,7 @@ func vpnParseProbeResults(raw string, names []string) (map[string]map[string]any
 	opReports := make([]any, 0, len(names))
 	for _, line := range lines {
 		var row map[string]any
-		if err := ctDecode(strings.NewReader(line), &row); err != nil || row == nil {
+		if err := decodeStrictJSON([]byte(line), &row); err != nil || row == nil {
 			return nil, nil, fmt.Errorf("invalid Go probe JSONL row")
 		}
 		host, _ := row["host"].(string)
@@ -621,7 +621,7 @@ func vpnMeasureRun(args []string, deps vpnMeasureDeps) error {
 		return err
 	}
 	var manifest map[string]any
-	if err := ctDecode(bytes.NewReader(manifestRaw), &manifest); err != nil || manifest == nil {
+	if err := decodeStrictJSON(manifestRaw, &manifest); err != nil || manifest == nil {
 		return fmt.Errorf("invalid VPN manifest")
 	}
 	plan, err := vpnReadEvidencePlan(planDir, true)
