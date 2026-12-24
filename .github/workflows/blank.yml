@@ -1551,6 +1551,7 @@ jobs:
           retention-days: 30
 
   weekly-vpn-collect:
+    timeout-minutes: 15
     needs: [build, weekly-vpn-plan, weekly-vpn-reserve, weekly-vpn-measure]
     if: ${{ !cancelled() && needs.weekly-vpn-plan.result == 'success' && ((github.event_name == 'pull_request' && needs.weekly-vpn-reserve.result == 'skipped') || (github.ref == 'refs/heads/main' && needs.weekly-vpn-reserve.result == 'success')) && (needs.weekly-vpn-measure.result == 'success' || needs.weekly-vpn-measure.result == 'failure') && needs.weekly-vpn-plan.outputs.has_targets == 'true' && needs.build.outputs.vpn_research_enabled == 'true' }}
     runs-on: ubuntu-24.04

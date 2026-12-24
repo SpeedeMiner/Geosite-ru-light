@@ -1420,7 +1420,7 @@ func vpnAugmentPlanCommand(args []string) error {
 	if daily && manifest["event"] == "schedule" && registry != nil {
 		entries := map[string]vpnLifecycleEntry{}
 		for h, e := range registry {
-			entries[h] = vpnLifecycleEntry{Status: e.Status, Rule: e.Rule, Operation: e.OperationID, Review: e.NextReviewOn, Restored: e.ExcludedOn}
+			entries[h] = vpnLifecycleFromRetirement(e)
 		}
 		observations := map[string]vpnLifecycleObservation{}
 		for h, raw := range journalObject(state["recovery_observations"]) {
@@ -1570,4 +1570,15 @@ func vpnAugmentPlanCommand(args []string) error {
 
 func vpnMeasureCommand(args []string) error {
 	return vpnMeasureRun(args, defaultVPNMeasureDeps())
+}
+
+func vpnLifecycleFromRetirement(e retirement.Entry) vpnLifecycleEntry {
+	entry := vpnLifecycleEntry{Status: e.Status, Rule: e.Rule, Operation: e.OperationID, Review: e.NextReviewOn}
+	if e.Status == "restored" && len(e.History) > 0 {
+		var event map[string]string
+		if json.Unmarshal(e.History[0], &event) == nil {
+			entry.Restored = event["restored_on"]
+		}
+	}
+	return entry
 }

@@ -404,3 +404,35 @@ func TestAuditDeadValidationErrors(t *testing.T) {
 		t.Fatalf("expected error for budget-seconds=-1")
 	}
 }
+
+func TestAuditDeadSameDayIdempotent(t *testing.T) {
+	dir := t.TempDir()
+	input, state := filepath.Join(dir, "ru.txt"), filepath.Join(dir, "state.json")
+	if err := os.WriteFile(input, []byte("domain:zombie.example\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	resolver := &mockDeadDNSResolver{records: map[string]mockDeadDNSRecord{"zombie.example": {ipErr: nxdomainErr("zombie.example"), cnameErr: nxdomainErr("zombie.example"), nsErr: nxdomainErr("zombie.example")}}}
+	opts := auditDeadOptions{Input: input, State: state, RetireThreshold: 3, Concurrency: 1, Timeout: time.Second, BudgetSeconds: 30}
+	day := time.Date(2026, 12, 24, 12, 0, 0, 0, time.UTC)
+	first, err := runAuditDead(context.Background(), opts, resolver, day)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = writeDeadDomainState(state, first.State); err != nil {
+		t.Fatal(err)
+	}
+	second, err := runAuditDead(context.Background(), opts, resolver, day.Add(time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if second.State.Domains["zombie.example"].Strikes != 1 || second.Summary.Incremented != 0 {
+		t.Fatalf("second: %+v", second)
+	}
+	if err = writeDeadDomainState(state, second.State); err != nil {
+		t.Fatal(err)
+	}
+	third, err := runAuditDead(context.Background(), opts, resolver, day.AddDate(0, 0, 1))
+	if err != nil || third.State.Domains["zombie.example"].Strikes != 2 || third.Summary.Incremented != 1 {
+		t.Fatalf("third: %+v %v", third, err)
+	}
+}

@@ -229,8 +229,7 @@ func selectSanSeeds(all []string, maxSeeds, seedOffset int, now time.Time) ([]st
 	if seedOffset >= 0 {
 		offset = seedOffset % n
 	} else {
-		year, week := now.UTC().ISOWeek()
-		weekIndex := year*53 + week
+		weekIndex := int(now.UTC().Unix() / (7 * 86400))
 		if weekIndex < 0 {
 			weekIndex = -weekIndex
 		}
