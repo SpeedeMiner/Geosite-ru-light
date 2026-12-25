@@ -93,7 +93,8 @@ func TestParkingRetirementShadowMaterialize(t *testing.T) {
 	}
 	op := journalObject(vpnAdmissionList(receipt["exclusions"])[0])
 	paths := autoPromoMutationPaths(receipt)
-	if len(paths) != 3 || !paths[autoPromoRetire] || !paths[autoPromoLocal] || !paths[autoPromoApproved] {
+	pathList := strings.Join(paths, "\n")
+	if len(paths) != 3 || !strings.Contains(pathList, autoPromoRetire) || !strings.Contains(pathList, autoPromoLocal) || !strings.Contains(pathList, autoPromoApproved) {
 		t.Fatalf("parking retirement paths missing: %v", paths)
 	}
 	if autoPromoCapExceeded(1, len(vpnAdmissionList(receipt["exclusions"])), map[string]int{"promotions": 0, "exclusions": 19}) {
