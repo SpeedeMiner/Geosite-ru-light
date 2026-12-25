@@ -516,7 +516,7 @@ func autoPromoReportText(receipt map[string]any) string {
 		lines = append(lines, "", "## Parking validation mode",
 			"- Mode: "+journalString(val["mode"]),
 			fmt.Sprintf("- Current scheduled evidence: %v", val["scheduled_evidence_ready"]),
-			"- Production parking authorization: false")
+			fmt.Sprintf("- Production parking authorization: %v", val["production_authorization"]))
 		if journalString(val["mode"]) == "validate" {
 			lines = append(lines, "- All operations are dry-run during this validation cycle.")
 		}
@@ -524,12 +524,24 @@ func autoPromoReportText(receipt map[string]any) string {
 	return strings.Join(lines, "\n") + "\n"
 }
 
-func autoPromoEffectiveMode(val, event, ref string, evidenceReady bool, parking string) (string, error) {
+func autoPromoParkingMode(promotion, parking string) (string, error) {
 	if parking == "" {
-		parking = "shadow"
+		if promotion == "apply" {
+			parking = "apply"
+		} else {
+			parking = "shadow"
+		}
 	}
-	if parking != "shadow" && parking != "validate" {
-		return "", fmt.Errorf("parking apply is not enabled; use shadow or validate")
+	if parking != "shadow" && parking != "validate" && parking != "apply" {
+		return "", fmt.Errorf("invalid AUTOPARKING_MODE %q; use shadow, validate or apply", parking)
+	}
+	return parking, nil
+}
+
+func autoPromoEffectiveMode(val, event, ref string, evidenceReady bool, parking string) (string, error) {
+	parking, err := autoPromoParkingMode(val, parking)
+	if err != nil {
+		return "", err
 	}
 	if parking == "validate" {
 		return "dry-run", nil
@@ -810,16 +822,17 @@ func autoPromotionCLICommand(args []string) error {
 		return err
 	}
 
-	parkingMode := os.Getenv("AUTOPARKING_MODE")
-	if parkingMode == "" {
-		parkingMode = "shadow"
+	parkingMode, err := autoPromoParkingMode(os.Getenv("AUTOPROMOTION_MODE"), os.Getenv("AUTOPARKING_MODE"))
+	if err != nil {
+		return err
 	}
 	parkingReady := parkingMode == "validate" && os.Getenv("GITHUB_EVENT_NAME") == "schedule" &&
 		os.Getenv("GITHUB_REF") == autoPromoMainRef && os.Getenv("PROMOTION_EVIDENCE_READY") == "true"
+	parkingApply := parkingMode == "apply" && effectiveApply
 	receipt["parking_validation"] = map[string]any{
 		"mode":                     parkingMode,
 		"scheduled_evidence_ready": parkingReady,
-		"production_authorization": false,
+		"production_authorization": parkingApply,
 	}
 	// Reconciliation above permits an absent registry only when there is no
 	// historical retirement. Older replay bases predate the registry.
@@ -863,12 +876,12 @@ func autoPromotionCLICommand(args []string) error {
 		week, base, rootFor, assertions.MustMatchRU, registry, fingerprints, parkingFiles)
 	receipt["parking_retirement_shadow"] = retireShadow
 	receipt["parking_recovery_shadow"] = recoverShadow
-	if parkingReady && !effectiveApply {
+	if (parkingReady && !effectiveApply) || parkingApply {
 		if err := parkingValidateShadow(receipt, state, registry, fingerprints, week, base, seeds, traffic); err != nil {
 			return err
 		}
 	}
-	if effectiveApply {
+	if effectiveApply && !parkingApply {
 		for _, key := range []string{"promotions", "exclusions"} {
 			for _, raw := range vpnAdmissionList(receipt[key]) {
 				kind := journalString(journalObject(raw)["kind"])
