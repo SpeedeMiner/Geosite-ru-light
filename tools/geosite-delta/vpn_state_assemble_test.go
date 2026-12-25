@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -69,6 +70,49 @@ func TestVPNAssemblePromotionProof(t *testing.T) {
 	row, err = vpnAssemble(r)
 	if err != nil || row["quarantine_status"] != "active" || row["eligibility_reason"] == nil {
 		t.Fatalf("missing public proof accepted: %#v %v", row, err)
+	}
+}
+
+func TestVPNAssembleAddsCoreReasonAndBacksOffNoReason(t *testing.T) {
+	fixture, _ := admissionFixture()
+	cycles := vpnAdmissionList(fixture["success_receipts"])
+	first := journalObject(cycles[0])
+	first["reasons"] = []any{}
+	first["core_snapshot"] = map[string]any{"repository": "SpeedeMiner/Geoip-ru-server", "assets": map[string]any{
+		"geoip_RU_company_asn_core_bgp_prefixes.txt": map[string]any{"sha256": strings.Repeat("e", 64)},
+	}}
+	for _, proof := range journalObject(first["asns"]) {
+		journalObject(proof)["ru_core"] = true
+	}
+	first["reasons"] = journalCycleReasons(first)
+	current := journalObject(cycles[1])
+	current["reasons"] = []any{}
+	current["core_snapshot"] = map[string]any{"repository": "SpeedeMiner/Geoip-ru-server", "assets": map[string]any{
+		"geoip_RU_company_asn_core_bgp_prefixes.txt": map[string]any{"sha256": strings.Repeat("e", 64)},
+	}}
+	for _, proof := range journalObject(current["asns"]) {
+		journalObject(proof)["ru_core"] = true
+	}
+	r := vpnAssemblyRequest{Host: "api.example.net", Source: "external_candidate", Rule: "full", Run: "2",
+		Day: "2026-12-17", Checked: "2026-12-17T12:00:00Z", ASNs: []string{"1", "2"}, Daily: true,
+		Previous: vpnAdmissionRow{"success_receipts": cycles[:1]}, Credit: creditResult{Continuous: true, Good: 2, Status: "active", Verdict: "ALIVE_RU"},
+		Cycle: current, PublicIPs: []string{"1.1.1.1", "8.8.4.4", "8.8.8.8"}, Seeds: []any{}, Traffic: []any{}}
+	row, err := vpnAssemble(r)
+	if err != nil || row["quarantine_status"] != "ready_for_promotion" || !vpnAdmissionTruthy(row["success_receipts"]) {
+		t.Fatalf("core reason not applied: %#v %v", row, err)
+	}
+	if got := vpnAdmissionReasons(journalObject(vpnAdmissionList(row["success_receipts"])[1])["reasons"]); len(got) != 1 || got[0] != "ru_asn_ip" {
+		t.Fatalf("receipt did not persist automatic core reason: %#v", got)
+	}
+	current["core_snapshot"] = nil
+	for _, proof := range journalObject(current["asns"]) {
+		journalObject(proof)["ru_core"] = false
+	}
+	current["reasons"] = []any{}
+	r.Cycle = current
+	row, err = vpnAssemble(r)
+	if err != nil || row["quarantine_status"] != "active" || row["vpn_suspended"] != nil || row["next_check_after"] != "2027-01-07" {
+		t.Fatalf("no-reason success was not backed off: %#v %v", row, err)
 	}
 }
 

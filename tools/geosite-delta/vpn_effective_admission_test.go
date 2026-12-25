@@ -47,7 +47,7 @@ func TestVPNEffectiveAdmissionPriorFacts(t *testing.T) {
 }
 
 func TestVPNEffectiveAdmissionPolicy(t *testing.T) {
-	r := vpnAdmissionFixture(t, `{"categories":{"RU":{"domain":["archive.vendor.net","gone.vendor.net"],"domain_suffix":["covered.vendor.net"]},"BLOCK":{"domain_suffix":["protected.vendor.net"]}},"daily":true,"manual_context":true,"fresh":true,"cycle":"2026-12-17","excluded":["excluded.vendor.net"],"manual_holds":["hold.vendor.net","child.reject.vendor.net","cool.vendor.net","retired.vendor.net"],"reviews":{"reject.vendor.net":"reject"},"retired":["retired.vendor.net"],"retirement_names":["retired.vendor.net"],"hold_cooldown":["cool.vendor.net"],"archive":["archive.vendor.net","off.vendor.net","gone.vendor.net"],"targets":{
+	r := vpnAdmissionFixture(t, `{"categories":{"RU":{"domain":["archive.vendor.net","gone.vendor.net"],"domain_suffix":["covered.vendor.net"]},"BLOCK":{"domain_suffix":["protected.vendor.net"]}},"daily":true,"manual_context":true,"fresh":true,"cycle":"2026-12-17","excluded":["excluded.vendor.net"],"manual_holds":["hold.vendor.net","child.reject.vendor.net","cool.vendor.net","retired.vendor.net","excluded.vendor.net","a.protected.vendor.net"],"reviews":{"reject.vendor.net":"reject"},"retired":["retired.vendor.net"],"retirement_names":["retired.vendor.net"],"hold_cooldown":["cool.vendor.net"],"archive":["archive.vendor.net","off.vendor.net","gone.vendor.net"],"targets":{
  "archive.vendor.net":{"host":"archive.vendor.net","cohort":"weekly_unknown","type":"full"},"gone.vendor.net":{"host":"gone.vendor.net","cohort":"weekly_unknown","type":"full"},"absent.vendor.net":{"host":"absent.vendor.net","cohort":"weekly_unknown","type":"full"},
  "hold.vendor.net":{"host":"hold.vendor.net","cohort":"weekly_delta","type":"full"},"child.reject.vendor.net":{"host":"child.reject.vendor.net","cohort":"weekly_delta","type":"full"},"cool.vendor.net":{"host":"cool.vendor.net","cohort":"weekly_delta","type":"full"},"retired.vendor.net":{"host":"retired.vendor.net","cohort":"weekly_delta","type":"full"},
  "excluded.vendor.net":{"host":"excluded.vendor.net","cohort":"weekly_delta","type":"full"},"a.protected.vendor.net":{"host":"a.protected.vendor.net","cohort":"weekly_delta","type":"full"},"a.covered.vendor.net":{"host":"a.covered.vendor.net","cohort":"weekly_delta","type":"full"},"same.vendor.net":{"host":"same.vendor.net","cohort":"weekly_delta","type":"full"},"fresh.vendor.net":{"host":"fresh.vendor.net","cohort":"weekly_delta","type":"full"},"due.vendor.net":{"host":"due.vendor.net","cohort":"weekly_delta","type":"full"},"diag.vendor.net":{"host":"diag.vendor.net","cohort":"weekly_hold","type":"full"}},
@@ -78,6 +78,71 @@ func TestVPNEffectiveAdmissionPolicy(t *testing.T) {
 	}
 	if _, ok := got.Queue["demo.vendor.net"]; ok {
 		t.Fatal("sandbox diagnostic admitted")
+	}
+	for _, h := range []string{"excluded.vendor.net", "a.protected.vendor.net", "child.reject.vendor.net"} {
+		if _, ok := got.Targets[h]; ok {
+			t.Fatalf("protected or rejected manual hold admitted: %s", h)
+		}
+	}
+}
+
+func TestVPNResearchQueueTSVReachesEffectiveQueueAndTargets(t *testing.T) {
+	classify, err := officialLevel0(officialPolicy{Categories: map[string]officialCategory{"RU": {}}, Reviews: map[string]string{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows, err := vpnResearchQueueIntake("../../data/research-queue.tsv", classify, map[string]any{}, "2026-12-24", 0, "2026-12-24T00:00:00Z")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) == 0 {
+		t.Fatal("fixture research queue yielded no rows")
+	}
+	got, err := vpnAdmitEffective(vpnAdmissionRequest{Categories: map[string]officialCategory{"RU": {}}, Queue: rows, Daily: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Queue) != len(rows) || len(got.Targets) != len(rows) {
+		t.Fatalf("external imports were dropped: intake=%d effective_queue=%d targets=%d", len(rows), len(got.Queue), len(got.Targets))
+	}
+	for host, row := range got.Queue {
+		if row["first_source"] != "external_import" || !reflect.DeepEqual(vpnStringValues(row["signals"]), []string{"external_import"}) {
+			t.Fatalf("lost external intake provenance for %s: %#v", host, row)
+		}
+		if got.Targets[host]["source"] != "corporate research queue" || got.Targets[host]["cohort"] != "corporate_audit" {
+			t.Fatalf("external intake did not produce a valid research target for %s: %#v", host, got.Targets[host])
+		}
+	}
+
+	const host = "tsv-source.vendor.net"
+	admitted, err := vpnStateAdmit(vpnStateAdmitRequest{
+		Report: vpnAdmissionRow{"schema_version": json.Number("2"), "event": "schedule", "cycle_key": "2026-12-24",
+			"source_run": "123", "targets": json.Number("1"), "utls_complete": json.Number("1")},
+		Rows: []vpnAdmissionRow{{"host": host, "cohort": "corporate_audit", "rule_type": "full", "utls_complete": true,
+			"last_checked_at": "2026-12-24T12:00:00Z", "asn_verdicts": vpnAdmissionRow{"1": "ALIVE_RU", "2": "ALIVE_RU"}}}, HasDaily: true,
+	})
+	if err != nil || len(admitted) != 1 || admitted[0].Source != "corporate_audit" {
+		t.Fatalf("TSV target got invalid persisted source: %#v %v", admitted, err)
+	}
+	fixture, _ := admissionFixture()
+	cycles := vpnAdmissionList(fixture["success_receipts"])
+	persisted, err := vpnAssemble(vpnAssemblyRequest{Host: host, Source: admitted[0].Source, Rule: "full", Run: "2",
+		Day: "2026-12-24", Checked: "2026-12-24T12:00:00Z", ASNs: []string{"1", "2"}, Daily: true,
+		Previous: vpnAdmissionRow{"success_receipts": cycles[:1]}, Credit: creditResult{Continuous: true, Good: 2, Status: "active", Verdict: "ALIVE_RU"},
+		Cycle: journalObject(cycles[1]), PublicIPs: []string{"1.1.1.1", "8.8.4.4", "8.8.8.8"}, Seeds: []any{}, Traffic: []any{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rawState, err := stateCodecCanonical(map[string]any{"schema_version": json.Number("2"), "domains": map[string]any{host: persisted}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	state, err := stateParseRaw(rawState)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := stateValidateFull(state); err != nil {
+		t.Fatalf("corporate_audit row failed full state validation: %v", err)
 	}
 }
 

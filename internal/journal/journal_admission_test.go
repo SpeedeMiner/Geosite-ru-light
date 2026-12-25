@@ -123,3 +123,28 @@ func TestJournalAdmissionPolicyAndRegistration(t *testing.T) {
 		t.Fatal(updated)
 	}
 }
+
+func TestJournalCycleReasonsAddsVerifiedCoreReason(t *testing.T) {
+	row, public := admissionFixture()
+	cycles := vpnAdmissionList(row["success_receipts"])
+	for _, raw := range cycles {
+		c := JournalObject(raw)
+		c["reasons"] = []any{}
+		c["core_snapshot"] = map[string]any{"repository": "SpeedeMiner/Geoip-ru-server", "assets": map[string]any{
+			"geoip_RU_company_asn_core_bgp_prefixes.txt": map[string]any{"sha256": strings.Repeat("e", 64)},
+		}}
+		for _, proof := range JournalObject(c["asns"]) {
+			JournalObject(proof)["ru_core"] = true
+		}
+		c["reasons"] = JournalCycleReasons(c)
+	}
+	if reason := JournalPromotionEligibility(row, public, []any{}, []any{}); reason != "" {
+		t.Fatalf("verified core cycles were not eligible: %s", reason)
+	}
+	first := JournalObject(cycles[0])
+	JournalObject(first["core_snapshot"])["assets"] = map[string]any{}
+	first["reasons"] = []any{}
+	if got := JournalCycleReasons(first); len(got) != 0 {
+		t.Fatalf("accepted a missing core asset hash: %#v", got)
+	}
+}

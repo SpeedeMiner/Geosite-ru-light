@@ -226,9 +226,10 @@ func vpnResearchQueueRow(m vpnAdmissionRow) (vpnAdmissionRow, bool) {
 	}
 	kind := vpnAdmissionString(m["diagnostic_kind"])
 	official := signals["OFFICIAL_ENDPOINT"] && vpnAdmissionTruthy(m["official_endpoints"])
+	externalImport := signals["external_import"] && vpnAdmissionString(m["first_source"]) == "external_import"
 	weak := kind == "seed_dependency" && vpnAdmissionTruthy(m["seeds"]) && corporateWeak(signals) ||
 		kind == "external_inventory" && signals["EXTERNAL_INVENTORY"] && m["dns_checked"] == "yes"
-	if len(reasons) == 0 && !official && !weak {
+	if len(reasons) == 0 && !official && !weak && !externalImport {
 		return nil, false
 	}
 	row := make(vpnAdmissionRow, len(m))

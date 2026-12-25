@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strconv"
+	"time"
 )
 
 // Assemble a credited observation. Evidence admission and terminal archive
@@ -68,6 +69,7 @@ func vpnAssemble(r vpnAssemblyRequest) (vpnAdmissionRow, error) {
 	if r.ManualReview {
 		row["manual_removal_review"] = true
 	}
+	r.Cycle["reasons"] = journalCycleReasons(r.Cycle)
 	patch := vpnReceiptPatch(vpnReceiptRequest{Previous: r.Previous, Prior: r.Prior, Cycle: r.Cycle,
 		Daily: r.Daily, Continuous: c.Continuous, Day: r.Day, Published: r.Published,
 		Prohibited: r.Prohibited, Good: c.Good, Bad: c.Bad})
@@ -106,9 +108,29 @@ func vpnAssemble(r vpnAssemblyRequest) (vpnAdmissionRow, error) {
 		}
 		if reason := journalPromotionEligibility(row, public, r.Seeds, r.Traffic); reason != "" {
 			row["eligibility_reason"] = reason
+			if reason == "verified_no_direct_reason" && !vpnCycleAllRUCore(r.Cycle) {
+				day, err := time.Parse(vpnDayLayout, r.Day)
+				if err != nil {
+					return nil, err
+				}
+				row["next_check_after"] = day.AddDate(0, 0, 21).Format(vpnDayLayout)
+			}
 		} else {
 			row["quarantine_status"] = "ready_for_promotion"
 		}
 	}
 	return row, nil
+}
+
+func vpnCycleAllRUCore(cycle vpnAdmissionRow) bool {
+	asns := vpnAdmissionMap(cycle["asns"])
+	if len(asns) == 0 {
+		return false
+	}
+	for _, raw := range asns {
+		if vpnAdmissionMap(raw)["ru_core"] != true {
+			return false
+		}
+	}
+	return true
 }

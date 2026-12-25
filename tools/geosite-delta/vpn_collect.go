@@ -216,7 +216,7 @@ func vpnCollectRow(in vpnCollectInput, req vpnCollectRequest, registry *parkingR
 		status = "TWO_RU_HTTP_RESPONSES"
 	}
 	reasons := map[string]bool{}
-	if complete && len(values) == 1 && (values["ALIVE_RU"] || values["INFRA_EXPECTED"]) && validProof && t["source"] != "manual hold review only" {
+	if complete && len(values) == 1 && (values["ALIVE_RU"] || values["INFRA_EXPECTED"]) && validProof {
 		for _, v := range vpnAdmissionList(t["direct_reasons"]) {
 			if s, ok := v.(string); ok {
 				reasons[s] = true

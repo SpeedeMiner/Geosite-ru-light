@@ -1040,6 +1040,7 @@ func vpnAugmentPlanCommand(args []string) error {
 	fs := flag.NewFlagSet("vpn-augment-plan", flag.ContinueOnError)
 	corporateDir := fs.String("corporate", "", "optional corporate discovery directory")
 	officialPath := fs.String("official", "", "optional official endpoints JSON")
+	researchQueuePath := fs.String("research-queue", "", "optional external research queue TSV")
 	dnsProbe := fs.String("dns-probe", os.Getenv("UTLS_DNS_PREFILTER_PROBE"), "optional DNS prefilter probe binary")
 	noDNSPrefilter := fs.Bool("no-dns-prefilter", false, "disable DNS prefilter")
 	fresh := fs.Bool("fresh", false, "live sources fresh")
@@ -1063,7 +1064,7 @@ func vpnAugmentPlanCommand(args []string) error {
 		return err
 	}
 	if len(pos) != 3 {
-		return fmt.Errorf("usage: geosite-delta vpn-augment-plan BASE DAT OUTPUT [--corporate DIR] [--official FILE] [--fresh] [--pilot]")
+		return fmt.Errorf("usage: geosite-delta vpn-augment-plan BASE DAT OUTPUT [--corporate DIR] [--official FILE] [--research-queue FILE] [--fresh] [--pilot]")
 	}
 	baseDir, datPath, outDir := pos[0], pos[1], pos[2]
 	manifestRaw, err := os.ReadFile(filepath.Join(baseDir, "manifest.json"))
@@ -1135,6 +1136,43 @@ func vpnAugmentPlanCommand(args []string) error {
 	}
 
 	newQueue := map[string]map[string]any{}
+	registry, err := readOptionalRetirementRegistry("data/retired-domains.json", retirement.Parse)
+	if err != nil {
+		return err
+	}
+	retirementNames := []string{}
+	if registry != nil {
+		for h := range registry {
+			retirementNames = append(retirementNames, h)
+		}
+	}
+	retirementNames = vpnSortedUnique(retirementNames)
+	if *researchQueuePath != "" {
+		baseClassify, err := officialLevel0(officialPolicy{Categories: offCats, Reviews: reviews, Banned: excluded, Holds: holds})
+		if err != nil {
+			return err
+		}
+		classify := func(host string) string {
+			if baseClassify(host) != "" {
+				return "forbidden_or_covered"
+			}
+			for _, name := range retirementNames {
+				if host == name || strings.HasSuffix(host, "."+name) {
+					return "retired"
+				}
+			}
+			return ""
+		}
+		intake, err := vpnResearchQueueIntake(*researchQueuePath, classify, vpnAdmissionMap(state["domains"]), cycleKey,
+			len(vpnAdmissionMap(state["research_queue"])), time.Now().UTC().Format(time.RFC3339))
+		if err != nil {
+			return err
+		}
+		for h, row := range intake {
+			newQueue[h] = vpnMergeQueueProvenance(newQueue[h], row)
+		}
+		fmt.Printf("RESEARCH_QUEUE_TSV admitted=%d limit=%d\n", len(intake), vpnResearchQueueLimit)
+	}
 	var coreProof any
 	if *corporateDir != "" {
 		queueTSV := filepath.Join(*corporateDir, "geosite_RU_discovery_review_queue.tsv")
@@ -1166,7 +1204,7 @@ func vpnAugmentPlanCommand(args []string) error {
 				return err
 			}
 			for h, m := range cands {
-				newQueue[h] = m
+				newQueue[h] = vpnMergeQueueProvenance(newQueue[h], m)
 			}
 		}
 	}
@@ -1236,23 +1274,26 @@ func vpnAugmentPlanCommand(args []string) error {
 			}
 		}
 	}
-	for h, m := range newQueue {
-		queue[h] = vpnMergeQueueProvenance(queue[h], m)
+	newHosts := make([]string, 0, len(newQueue))
+	for h := range newQueue {
+		newHosts = append(newHosts, h)
 	}
-	registry, err := readOptionalRetirementRegistry("data/retired-domains.json", retirement.Parse)
-	if err != nil {
-		return err
+	sort.Strings(newHosts)
+	for _, h := range newHosts {
+		if queue[h] == nil && len(queue) >= vpnResearchQueueLimit {
+			continue
+		}
+		queue[h] = vpnMergeQueueProvenance(queue[h], newQueue[h])
 	}
-	retired, retirementNames := []string{}, []string{}
+	retired := []string{}
 	if registry != nil {
 		for h, e := range registry {
-			retirementNames = append(retirementNames, h)
 			if e.Status == "retired" {
 				retired = append(retired, h)
 			}
 		}
 	}
-	retired, retirementNames = vpnSortedUnique(retired), vpnSortedUnique(retirementNames)
+	retired = vpnSortedUnique(retired)
 	vpnFilterRetiredQueue(queue, retirementNames)
 	targetsMap := map[string]vpnAdmissionRow{}
 	if tList, ok := manifest["targets"].([]any); ok {
@@ -1389,7 +1430,7 @@ func vpnAugmentPlanCommand(args []string) error {
 				}
 			}
 			priorDay, e := time.Parse(vpnDayLayout, vpnAdmissionString(prior["cycle_key"]))
-			if ok && e == nil && cycleDay.Sub(priorDay) >= 0 && cycleDay.Sub(priorDay) < 7*24*time.Hour {
+			if ok && e == nil && cycleDay.Sub(priorDay) >= 0 && cycleDay.Sub(priorDay) < 30*24*time.Hour {
 				holdCooldown = append(holdCooldown, host)
 			}
 		}

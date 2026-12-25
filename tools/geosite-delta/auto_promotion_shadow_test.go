@@ -3,7 +3,7 @@ package main
 import "testing"
 
 func TestAutoPromoTrustedCAShadow(t *testing.T) {
-	for _, fault := range []string{"none", "system", "stale", "run", "asn", "banned", "invalid-proof", "compact"} {
+	for _, fault := range []string{"none", "system", "stale", "run", "asn", "banned", "invalid-proof", "compact", "published"} {
 		t.Run(fault, func(t *testing.T) {
 			row, _ := admissionFixture()
 			host := "api.example.net"
@@ -28,6 +28,9 @@ func TestAutoPromoTrustedCAShadow(t *testing.T) {
 				journalObject(journalObject(last["asns"])["2"])["sha256"] = "bad"
 			case "compact":
 				host = "api.example.ru"
+			case "published":
+				row["published_rule"] = true
+				row["source"] = "unknown_rotation"
 			}
 			state := map[string]any{"domains": map[string]any{host: row}}
 			got := autoPromoShadowCandidates(state, "2026-12-17", []any{map[string]any{"host": host}}, banned)
