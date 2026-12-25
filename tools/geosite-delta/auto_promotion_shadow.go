@@ -33,6 +33,9 @@ func autoPromoShadowCandidates(state map[string]any, cycleKey string, promotions
 			continue
 		}
 		row := journalObject(domains[host])
+		if journalAdmissionPublished(row) {
+			continue
+		}
 		cycles := vpnAdmissionList(row["success_receipts"])
 		if len(cycles) == 0 || journalString(row["cycle_key"]) != cycleKey {
 			continue

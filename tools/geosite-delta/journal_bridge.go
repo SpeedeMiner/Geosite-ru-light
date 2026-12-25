@@ -98,6 +98,7 @@ var (
 	journalAdmissionRequest      = journal.JournalAdmissionRequest
 	journalVerifiedCycle         = journal.JournalVerifiedCycle
 	journalReasonSet             = journal.JournalReasonSet
+	journalCycleReasons          = journal.JournalCycleReasons
 	journalReasonIntersection    = journal.JournalReasonIntersection
 	journalPromotionEligibility  = journal.JournalPromotionEligibility
 	journalLegacyRow             = journal.JournalLegacyRow

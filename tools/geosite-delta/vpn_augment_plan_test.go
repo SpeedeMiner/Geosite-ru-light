@@ -2,6 +2,8 @@ package main
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -48,6 +50,46 @@ func TestVPNAugmentDailyFinalizeEmitsReservationMetadata(t *testing.T) {
 	}
 }
 
+func TestVPNResearchQueueTSVIntake(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "research.tsv")
+	content := "domain\tsignals\tseeds\tevidence\textra\n" +
+		"new.vendor.net\texternal_import\tseed.vendor.net\tfirst-party source\tunused\n" +
+		"covered.vendor.net\texternal_import\t\tcovered\t\n" +
+		"terminal.vendor.net\texternal_import\t\tterminal\t\n" +
+		"backoff.vendor.net\texternal_import\t\tbackoff\t\n" +
+		"suspended.vendor.net\texternal_import\t\tsuspended\t\n"
+	if err := os.WriteFile(path, []byte(content), 0600); err != nil {
+		t.Fatal(err)
+	}
+	classify := func(host string) string {
+		if host == "covered.vendor.net" {
+			return "already_covered"
+		}
+		return ""
+	}
+	domains := map[string]any{
+		"terminal.vendor.net":  map[string]any{"quarantine_status": "promoted"},
+		"backoff.vendor.net":   map[string]any{"next_check_after": "2026-12-25"},
+		"suspended.vendor.net": map[string]any{"vpn_suspended": true},
+	}
+	got, err := vpnResearchQueueIntake(path, classify, domains, "2026-12-24", 1999, "2026-12-24T00:00:00Z")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got["new.vendor.net"] == nil {
+		t.Fatalf("unexpected intake: %#v", got)
+	}
+	row := got["new.vendor.net"]
+	if row["first_source"] != "external_import" || !reflect.DeepEqual(row["signals"], []string{"external_import"}) ||
+		!reflect.DeepEqual(row["seeds"], []string{"seed.vendor.net"}) || row["evidence"] != "first-party source" {
+		t.Fatalf("lost queue provenance: %#v", row)
+	}
+	got, err = vpnResearchQueueIntake(path, func(string) string { return "" }, map[string]any{}, "2026-12-24", 1998, "stamp")
+	if err != nil || len(got) != 2 {
+		t.Fatalf("intake exceeded remaining queue capacity: len=%d err=%v", len(got), err)
+	}
+}
+
 func TestVPNAugmentScheduleRetirementExcludesOrdinaryQueue(t *testing.T) {
 	host := "retired.vendor.net"
 	queue := map[string]vpnAdmissionRow{host: {"reasons": []string{"ru_asn_ip"}}}
@@ -76,4 +118,3 @@ func TestVPNAugmentQueueMergeKeepsProvenance(t *testing.T) {
 		t.Fatalf("provenance merge = %#v", got)
 	}
 }
-

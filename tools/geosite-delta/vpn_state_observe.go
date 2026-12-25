@@ -95,9 +95,7 @@ func vpnObserve(r vpnObserveRequest, registry *parkingRegistry) (vpnAdmissionRow
 	cycle := vpnAdmissionRow{"run_id": vpnAdmissionText(report["source_run"]), "source_sha": report["source_sha"],
 		"verdict": a.Credit.Verdict, "asns": proof, "reasons": obs["direct_reasons"],
 		"early_rehearsal": a.Credit.Early, "research": obs["research"], "core_snapshot": obs["core_snapshot"]}
-	if cycle["reasons"] == nil {
-		cycle["reasons"] = []any{}
-	}
+	cycle["reasons"] = journalCycleReasons(cycle)
 	values := map[string]bool{}
 	prohibited := false
 	for _, v := range journalObject(obs["asn_verdicts"]) {
@@ -108,7 +106,7 @@ func vpnObserve(r vpnObserveRequest, registry *parkingRegistry) (vpnAdmissionRow
 			prohibited = true
 		}
 	}
-	if daily && report["event"] == "schedule" && obs["cohort"] == "weekly_hold" && obs["manual_hold"] == true && !a.Published && vpnAdmissionText(report["evidence_contract"]) == "2" && vpnStateSHA.MatchString(vpnAdmissionString(report["plan_sha256"])) {
+	if daily && report["event"] == "schedule" && obs["cohort"] == "weekly_hold" && obs["manual_hold"] == true && !vpnAdmissionTruthy(cycle["reasons"]) && !a.Published && vpnAdmissionText(report["evidence_contract"]) == "2" && vpnStateSHA.MatchString(vpnAdmissionString(report["plan_sha256"])) {
 		cycle["manual_hold"] = true
 		cycle["reasons"] = []any{}
 	}

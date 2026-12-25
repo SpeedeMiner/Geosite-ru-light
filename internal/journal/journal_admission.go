@@ -174,6 +174,33 @@ func JournalReasonSet(host string, c map[string]any, source string, seeds, traff
 	}
 	return out
 }
+
+// JournalCycleReasons adds the RU core reason when every confirming ASN is in
+// the verified RU core snapshot. The receipt remains ordinary reason metadata;
+// JournalReasonSet still checks the full proof before granting it.
+func JournalCycleReasons(c map[string]any) []any {
+	items := vpnAdmissionList(c["reasons"])
+	core := JournalObject(c["core_snapshot"])
+	assets := JournalObject(core["assets"])
+	asset := JournalObject(assets["geoip_RU_company_asn_core_bgp_prefixes.txt"])
+	asns := JournalObject(c["asns"])
+	allCore := len(asns) > 0
+	for _, raw := range asns {
+		if JournalObject(raw)["ru_core"] != true {
+			allCore = false
+		}
+	}
+	if allCore && core["repository"] == "SpeedeMiner/Geoip-ru-server" && liveSHA.MatchString(JournalString(asset["sha256"])) {
+		items = append(items, "ru_asn_ip")
+	}
+	set := JournalAdmissionSet(items)
+	out := make([]any, 0, len(set))
+	for reason := range set {
+		out = append(out, reason)
+	}
+	slices.SortFunc(out, func(a, b any) int { return strings.Compare(JournalString(a), JournalString(b)) })
+	return out
+}
 func JournalReasonIntersection(a, b map[string]bool) []string {
 	out := []string{}
 	for r := range a {

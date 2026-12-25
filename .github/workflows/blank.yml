@@ -1247,7 +1247,7 @@ jobs:
           if [[ ( "$GITHUB_EVENT_NAME" == schedule || "$FULL_WEEKLY_RUN" == true ) && "$LIVE_FRESH" == true ]]; then args+=(--fresh); fi
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then args+=(--pilot); fi
           echo "### VPN research plan" >> "$GITHUB_STEP_SUMMARY"
-          "$RUNNER_TEMP/geosite-delta" vpn-augment-plan base-plan candidate/geosite_RU.dat effective-plan --corporate corporate "${args[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
+          "$RUNNER_TEMP/geosite-delta" vpn-augment-plan base-plan candidate/geosite_RU.dat effective-plan --corporate corporate --research-queue data/research-queue.tsv "${args[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
           jq -r '"Planned targets: \(.targets|length); deferred: \(.deferred_candidates|length); pending research: \(.research_queue|length).", (if (.targets|length)==0 then "Measured: 0. No eligible targets in the effective plan; VPN shards and collector are skipped." else "Measurements pending; verified counts are reported by the collector." end)' effective-plan/manifest.json >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:

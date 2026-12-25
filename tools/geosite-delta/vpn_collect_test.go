@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"reflect"
 	"strconv"
 	"testing"
 )
@@ -39,6 +40,11 @@ func TestVPNCollectRows(t *testing.T) {
 	}
 	target["source"] = "manual hold review only"
 	target["cohort"] = "weekly_hold"
+	target["direct_reasons"] = []any{}
+	row, _, _, err = vpnCollectRow(in, req, registry, map[string]bool{"8.8.8.8": true})
+	if err != nil || row["manual_hold"] != true || !reflect.DeepEqual(row["direct_reasons"], []string{"ru_asn_ip"}) {
+		t.Fatalf("verified core manual hold: %+v %v", row, err)
+	}
 	row, _, _, err = vpnCollectRow(in, req, registry, nil)
 	if err != nil || row["manual_hold"] != true || len(row["direct_reasons"].([]string)) != 0 {
 		t.Fatalf("manual hold: %+v %v", row, err)
