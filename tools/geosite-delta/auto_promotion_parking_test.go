@@ -24,18 +24,42 @@ func TestParkingApplyFollowsPromotionWriteGate(t *testing.T) {
 		{"wrong ref", "apply", "schedule", "refs/heads/other", true, "dry-run"},
 		{"missing evidence", "apply", "schedule", autoPromoMainRef, false, "dry-run"},
 		{"promotion shadow", "shadow", "schedule", autoPromoMainRef, true, "dry-run"},
-		{"parking default", "apply", "schedule", autoPromoMainRef, true, "apply"},
+		{"inherited apply", "apply", "schedule", autoPromoMainRef, true, "apply"},
+		{"inherited dry-run", "dry-run", "schedule", autoPromoMainRef, true, "dry-run"},
+		{"explicit shadow override", "apply", "schedule", autoPromoMainRef, true, "apply"},
+		{"explicit validate override", "apply", "schedule", autoPromoMainRef, true, "dry-run"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			parking := "apply"
-			if tc.name == "parking default" {
-				parking = ""
+			parking := ""
+			switch tc.name {
+			case "explicit shadow override":
+				parking = "shadow"
+			case "explicit validate override":
+				parking = "validate"
 			}
 			mode, err := autoPromoEffectiveMode(tc.promotion, tc.event, tc.ref, tc.ready, parking)
 			if err != nil || mode != tc.want {
 				t.Fatalf("mode=%q err=%v, want %q", mode, err, tc.want)
 			}
 		})
+	}
+}
+
+func TestAutoPromoParkingModeInheritanceAndOverrides(t *testing.T) {
+	for _, tc := range []struct {
+		promotion, parking, want string
+	}{
+		{"apply", "", "apply"},
+		{"shadow", "", "shadow"},
+		{"", "", "shadow"},
+		{"apply", "shadow", "shadow"},
+		{"apply", "validate", "validate"},
+		{"shadow", "validate", "validate"},
+	} {
+		got, err := autoPromoParkingMode(tc.promotion, tc.parking)
+		if err != nil || got != tc.want {
+			t.Errorf("promotion=%q parking=%q: got %q err=%v, want %q", tc.promotion, tc.parking, got, err, tc.want)
+		}
 	}
 }
 

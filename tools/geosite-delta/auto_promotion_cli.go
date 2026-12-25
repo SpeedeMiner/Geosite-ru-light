@@ -524,12 +524,24 @@ func autoPromoReportText(receipt map[string]any) string {
 	return strings.Join(lines, "\n") + "\n"
 }
 
-func autoPromoEffectiveMode(val, event, ref string, evidenceReady bool, parking string) (string, error) {
+func autoPromoParkingMode(promotion, parking string) (string, error) {
 	if parking == "" {
-		parking = "shadow"
+		if promotion == "apply" {
+			parking = "apply"
+		} else {
+			parking = "shadow"
+		}
 	}
 	if parking != "shadow" && parking != "validate" && parking != "apply" {
 		return "", fmt.Errorf("invalid AUTOPARKING_MODE %q; use shadow, validate or apply", parking)
+	}
+	return parking, nil
+}
+
+func autoPromoEffectiveMode(val, event, ref string, evidenceReady bool, parking string) (string, error) {
+	parking, err := autoPromoParkingMode(val, parking)
+	if err != nil {
+		return "", err
 	}
 	if parking == "validate" {
 		return "dry-run", nil
@@ -810,9 +822,9 @@ func autoPromotionCLICommand(args []string) error {
 		return err
 	}
 
-	parkingMode := os.Getenv("AUTOPARKING_MODE")
-	if parkingMode == "" {
-		parkingMode = "shadow"
+	parkingMode, err := autoPromoParkingMode(os.Getenv("AUTOPROMOTION_MODE"), os.Getenv("AUTOPARKING_MODE"))
+	if err != nil {
+		return err
 	}
 	parkingReady := parkingMode == "validate" && os.Getenv("GITHUB_EVENT_NAME") == "schedule" &&
 		os.Getenv("GITHUB_REF") == autoPromoMainRef && os.Getenv("PROMOTION_EVIDENCE_READY") == "true"

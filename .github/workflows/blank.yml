@@ -289,7 +289,11 @@ jobs:
           AUTOPARKING_MODE: ${{ vars.AUTOPARKING_MODE }}
         run: |
           if [[ "$AUTOPROMOTION_MODE" == apply ]]; then echo "AUTOPROMOTION configured=apply"; else echo "AUTOPROMOTION configured=dry-run"; fi
-          if [[ -z "$AUTOPARKING_MODE" || "$AUTOPARKING_MODE" == shadow ]]; then echo "AUTOPARKING configured=shadow"; else echo "AUTOPARKING configured=$AUTOPARKING_MODE"; fi
+          if [[ -z "$AUTOPARKING_MODE" ]]; then
+            if [[ "$AUTOPROMOTION_MODE" == apply ]]; then echo "AUTOPARKING configured=inherited apply"; else echo "AUTOPARKING configured=inherited shadow"; fi
+          else
+            echo "AUTOPARKING configured=$AUTOPARKING_MODE"
+          fi
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then echo "AUTOPROMOTION effective=dry-run (PR has no write lane)"; fi
 
       - name: Verify additions to numbered recovery registry
