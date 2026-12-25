@@ -66,8 +66,16 @@ func TestWave6AutoPromoModeAndReport(t *testing.T) {
 	if err != nil || mode != "dry-run" {
 		t.Fatalf("PR must force dry-run, got %q err=%v", mode, err)
 	}
-	if _, err := autoPromoEffectiveMode("apply", "schedule", "refs/heads/main", true, "apply"); err == nil {
-		t.Fatal("expected error for invalid parking mode 'apply'")
+	mode, err = autoPromoEffectiveMode("apply", "workflow_dispatch", "refs/heads/main", true, "apply")
+	if err != nil || mode != "apply" {
+		t.Fatalf("parking apply should follow the main write gate, got %q err=%v", mode, err)
+	}
+	mode, err = autoPromoEffectiveMode("apply", "schedule", "refs/heads/main", false, "apply")
+	if err != nil || mode != "dry-run" {
+		t.Fatalf("parking apply without evidence must be dry-run, got %q err=%v", mode, err)
+	}
+	if _, err := autoPromoEffectiveMode("apply", "schedule", "refs/heads/main", true, "invalid"); err == nil {
+		t.Fatal("expected error for invalid parking mode")
 	}
 
 	receipt := map[string]any{

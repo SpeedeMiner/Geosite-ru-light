@@ -1,6 +1,9 @@
 package main
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestParkingValidateCannotApply(t *testing.T) {
 	mode, err := autoPromoEffectiveMode("apply", "schedule", autoPromoMainRef, true, "validate")
@@ -9,12 +12,39 @@ func TestParkingValidateCannotApply(t *testing.T) {
 	}
 }
 
+func TestParkingApplyFollowsPromotionWriteGate(t *testing.T) {
+	for _, tc := range []struct {
+		name, promotion, event, ref string
+		ready                       bool
+		want                        string
+	}{
+		{"scheduled main", "apply", "schedule", autoPromoMainRef, true, "apply"},
+		{"manual main", "apply", "workflow_dispatch", autoPromoMainRef, true, "apply"},
+		{"pull request", "apply", "pull_request", autoPromoMainRef, true, "dry-run"},
+		{"wrong ref", "apply", "schedule", "refs/heads/other", true, "dry-run"},
+		{"missing evidence", "apply", "schedule", autoPromoMainRef, false, "dry-run"},
+		{"promotion shadow", "shadow", "schedule", autoPromoMainRef, true, "dry-run"},
+		{"parking default", "apply", "schedule", autoPromoMainRef, true, "apply"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			parking := "apply"
+			if tc.name == "parking default" {
+				parking = ""
+			}
+			mode, err := autoPromoEffectiveMode(tc.promotion, tc.event, tc.ref, tc.ready, parking)
+			if err != nil || mode != tc.want {
+				t.Fatalf("mode=%q err=%v, want %q", mode, err, tc.want)
+			}
+		})
+	}
+}
+
 func TestParkingValidationCaps(t *testing.T) {
 	used := map[string]int{"promotions": 49, "exclusions": 19}
 	if autoPromoCapExceeded(1, 1, used) || !autoPromoCapExceeded(2, 1, used) || !autoPromoCapExceeded(1, 2, used) {
 		t.Fatal("parking operations must count against the shared cycle caps")
 	}
-	for _, mode := range []string{"apply", "invalid"} {
+	for _, mode := range []string{"invalid", "APPLY", "shadow ", "validatee"} {
 		if _, err := autoPromoEffectiveMode("apply", "schedule", autoPromoMainRef, true, mode); err == nil {
 			t.Fatalf("accepted parking mode %q", mode)
 		}
@@ -62,6 +92,20 @@ func TestParkingRetirementShadowMaterialize(t *testing.T) {
 		t.Fatal(err)
 	}
 	op := journalObject(vpnAdmissionList(receipt["exclusions"])[0])
+	paths := autoPromoMutationPaths(receipt)
+	if len(paths) != 3 || !paths[autoPromoRetire] || !paths[autoPromoLocal] || !paths[autoPromoApproved] {
+		t.Fatalf("parking retirement paths missing: %v", paths)
+	}
+	if autoPromoCapExceeded(1, len(vpnAdmissionList(receipt["exclusions"])), map[string]int{"promotions": 0, "exclusions": 19}) {
+		t.Fatal("a single parking exclusion should fit the shared exclusion cap")
+	}
+	if !autoPromoCapExceeded(1, len(vpnAdmissionList(receipt["exclusions"]))+1, map[string]int{"promotions": 0, "exclusions": 19}) {
+		t.Fatal("parking exclusion must be counted by the shared exclusion cap")
+	}
+	receipt["parking_validation"] = map[string]any{"mode": "apply", "production_authorization": true}
+	if report := autoPromoReportText(receipt); !strings.Contains(report, "Production parking authorization: true") {
+		t.Fatalf("report omitted production parking authorization:\n%s", report)
+	}
 	for _, fault := range []string{"base", "scope", "digest", "shadow"} {
 		t.Run(fault, func(t *testing.T) {
 			old := op["state_row_sha256"]
