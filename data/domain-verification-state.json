@@ -619,7 +619,7 @@
     }
   },
   "encoding": "core-snapshot-sha256-v1",
-  "logical_sha256": "9eef882a01a32bde07c54c5e89d1d0e534d6e6249d649a1670f0b83f3a4d3bb4",
+  "logical_sha256": "0892391436b50eacd667abbd05432679e111fc8cf8c8eee48e3a71808b11a085",
   "schema_version": 3,
   "state": {
     "daily_plan": {
@@ -81478,6 +81478,20 @@
     },
     "last_registration_cycle": "2026-12-08",
     "research_queue": {
+      "delta-dubbing.online": {
+        "diagnostic_kind": "external_inventory",
+        "dns_checked": "yes",
+        "evidence": "Unreviewed upstream inventory (DNS only)",
+        "first_seen_at": "2026-12-25T04:24:45Z",
+        "first_seen_quality": "observed",
+        "first_source": "corporate_audit",
+        "last_seen_at": "2026-12-25T04:24:45Z",
+        "reasons": [],
+        "seeds": [],
+        "signals": [
+          "EXTERNAL_INVENTORY"
+        ]
+      },
       "gw2.atlantm.com": {
         "evidence": "PTR + matching forward DNS: 185.15.156.3 (AS211487, 185.15.156.0/24)",
         "first_seen_at": "2026-12-21T20:13:59.521124+00:00",
@@ -81513,27 +81527,364 @@
         ]
       }
     },
-    "scheduler_first_observation": {},
+    "scheduler_first_observation": {
+      "api-audio.litnet.com": {
+        "first_seen_at": "2026-12-25T04:23:11.363714+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "api.any.pachca.com": {
+        "first_seen_at": "2026-12-25T04:23:11.363714+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "api.author.today": {
+        "first_seen_at": "2026-12-25T04:23:11.363714+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "api.litnet.com": {
+        "first_seen_at": "2026-12-25T04:23:11.363714+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "audio.litnet.com": {
+        "first_seen_at": "2026-12-25T04:23:11.363714+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "blog.litnet.com": {
+        "first_seen_at": "2026-12-25T04:23:11.363714+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "bo.litnet.com": {
+        "first_seen_at": "2026-12-25T04:23:11.363714+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "booster.osnova.io": {
+        "first_seen_at": "2026-12-25T04:23:11.363714+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "career.author.today": {
+        "first_seen_at": "2026-12-25T04:23:11.363714+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "cm.author.today": {
+        "first_seen_at": "2026-12-25T04:23:11.363714+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "ent.trueconf.com": {
+        "first_seen_at": "2026-12-25T04:23:11.363714+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "hub.litnet.com": {
+        "first_seen_at": "2026-12-25T04:23:11.363714+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "i1.mybook.io": {
+        "first_seen_at": "2026-12-25T04:23:11.363714+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "i2.mybook.io": {
+        "first_seen_at": "2026-12-25T04:23:11.363714+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "i3.mybook.io": {
+        "first_seen_at": "2026-12-25T04:23:11.363714+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "id.litnet.com": {
+        "first_seen_at": "2026-12-25T04:23:11.363714+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "ideas.author.today": {
+        "first_seen_at": "2026-12-25T04:23:11.363714+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "idenv.litnet.com": {
+        "first_seen_at": "2026-12-25T04:23:11.363714+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "infra01.mybook.tech": {
+        "first_seen_at": "2026-12-25T04:23:11.363714+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "ingress-storyteller-api.litnet.com": {
+        "first_seen_at": "2026-12-25T04:23:11.363714+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "jsperf-mobile.amocrm.com": {
+        "first_seen_at": "2026-12-25T04:23:11.363714+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "kwork.com": {
+        "first_seen_at": "2026-12-25T04:23:11.363714+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "leonardo.osnova.io": {
+        "first_seen_at": "2026-12-25T04:23:11.363714+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "mcp.pachca.com": {
+        "first_seen_at": "2026-12-25T04:23:11.363714+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "mobilestorycdn.amocrm.com": {
+        "first_seen_at": "2026-12-25T04:23:11.363714+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "mybook.me": {
+        "first_seen_at": "2026-12-25T04:23:11.363714+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "osc.litnet.com": {
+        "first_seen_at": "2026-12-25T04:23:11.363714+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "publiccdn.litnet.com": {
+        "first_seen_at": "2026-12-25T04:23:11.363714+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "sapi.litnet.com": {
+        "first_seen_at": "2026-12-25T04:23:11.363714+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "storyteller-constructor.litnet.com": {
+        "first_seen_at": "2026-12-25T04:23:11.363714+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "storyteller.litnet.com": {
+        "first_seen_at": "2026-12-25T04:23:11.363714+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "superapi.litnet.com": {
+        "first_seen_at": "2026-12-25T04:23:11.363714+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "terms.alicdn.com": {
+        "first_seen_at": "2026-12-25T04:23:11.363714+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "testapi.litnet.com": {
+        "first_seen_at": "2026-12-25T04:23:11.363714+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "testapi1.litnet.com": {
+        "first_seen_at": "2026-12-25T04:23:11.363714+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "testapi3.litnet.com": {
+        "first_seen_at": "2026-12-25T04:23:11.363714+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "testapi4.litnet.com": {
+        "first_seen_at": "2026-12-25T04:23:11.363714+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "testapi5.litnet.com": {
+        "first_seen_at": "2026-12-25T04:23:11.363714+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "testapi6.litnet.com": {
+        "first_seen_at": "2026-12-25T04:23:11.363714+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "testapi7.litnet.com": {
+        "first_seen_at": "2026-12-25T04:23:11.363714+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "testenv.litnet.com": {
+        "first_seen_at": "2026-12-25T04:23:11.363714+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "testenv1.litnet.com": {
+        "first_seen_at": "2026-12-25T04:23:11.363714+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "testenv2.litnet.com": {
+        "first_seen_at": "2026-12-25T04:23:11.363714+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "testenv3.litnet.com": {
+        "first_seen_at": "2026-12-25T04:23:11.363714+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "testenv4.litnet.com": {
+        "first_seen_at": "2026-12-25T04:23:11.363714+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "testenv5.litnet.com": {
+        "first_seen_at": "2026-12-25T04:23:11.363714+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "testenv6.litnet.com": {
+        "first_seen_at": "2026-12-25T04:23:11.363714+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "testenv7.litnet.com": {
+        "first_seen_at": "2026-12-25T04:23:11.363714+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "tradernet.com": {
+        "first_seen_at": "2026-12-25T04:23:11.363714+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "trueconf.me": {
+        "first_seen_at": "2026-12-25T04:23:11.363714+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "wss.any.pachca.com": {
+        "first_seen_at": "2026-12-25T04:23:11.363714+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "wss.bridge.pachca.com": {
+        "first_seen_at": "2026-12-25T04:23:11.363714+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "wss.pachca.com": {
+        "first_seen_at": "2026-12-25T04:23:11.363714+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "www.amocrm.com": {
+        "first_seen_at": "2026-12-25T04:23:11.363714+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "www.author.today": {
+        "first_seen_at": "2026-12-25T04:23:11.363714+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "www.farpost.com": {
+        "first_seen_at": "2026-12-25T04:23:11.363714+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "www.labirint.org": {
+        "first_seen_at": "2026-12-25T04:23:11.363714+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "www.litnet.com": {
+        "first_seen_at": "2026-12-25T04:23:11.363714+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "www.litres.com": {
+        "first_seen_at": "2026-12-25T04:23:11.363714+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "www.pachca.com": {
+        "first_seen_at": "2026-12-25T04:23:11.363714+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "www.start.film": {
+        "first_seen_at": "2026-12-25T04:23:11.363714+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "www.stepic.org": {
+        "first_seen_at": "2026-12-25T04:23:11.363714+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "www.superjob.tech": {
+        "first_seen_at": "2026-12-25T04:23:11.363714+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "www.tk-kit.com": {
+        "first_seen_at": "2026-12-25T04:23:11.363714+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "www.zvooq.com": {
+        "first_seen_at": "2026-12-25T04:23:11.363714+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      }
+    },
     "scheduler_seen": {
       "amediateka.tech": "2026-12-08",
       "amocrm.com": "2026-12-08",
+      "api-audio.litnet.com": "2026-12-25",
       "api.amediateka.tech": "2026-12-23",
+      "api.any.pachca.com": "2026-12-25",
+      "api.author.today": "2026-12-25",
       "api.beacondb.net": "2026-12-17",
+      "api.litnet.com": "2026-12-25",
       "api.payselection.com": "2026-12-15",
       "api.sunlight.net": "2026-12-23",
+      "audio.litnet.com": "2026-12-25",
       "avito.io": "2026-12-08",
       "barnaul.org": "2026-12-15",
+      "blog.litnet.com": "2026-12-25",
+      "bo.litnet.com": "2026-12-25",
+      "booster.osnova.io": "2026-12-25",
+      "career.author.today": "2026-12-25",
       "cdek.com": "2026-12-08",
       "cdn.svoygame.com": "2026-12-21",
       "cloudpayments.com": "2026-12-08",
+      "cm.author.today": "2026-12-25",
       "ddos-guard.com": "2026-12-08",
+      "delta-dubbing.online": "2026-12-25",
       "dl-ru.hasslecdn.com": "2026-12-08",
       "dl.hasslecdn.com": "2026-12-08",
       "domclick.tech": "2026-12-23",
       "drweb.net": "2026-12-08",
       "dzen.com": "2026-12-08",
       "edna.id": "2026-12-15",
-      "farpost.com": "2026-12-23",
+      "ent.trueconf.com": "2026-12-25",
       "fcm-xmpp.googleapis.com": "2026-12-08",
       "g0.sunlight.net": "2026-12-23",
       "g1.sunlight.net": "2026-12-23",
@@ -81551,7 +81902,16 @@
       "gw2.atlantm.com": "2026-12-21",
       "hassle.online": "2026-12-08",
       "hls.volna.top": "2026-12-19",
+      "hub.litnet.com": "2026-12-25",
+      "i1.mybook.io": "2026-12-25",
+      "i2.mybook.io": "2026-12-25",
+      "i3.mybook.io": "2026-12-25",
       "ibe.s7cdn.online": "2026-12-23",
+      "id.litnet.com": "2026-12-25",
+      "ideas.author.today": "2026-12-25",
+      "idenv.litnet.com": "2026-12-25",
+      "infra01.mybook.tech": "2026-12-25",
+      "ingress-storyteller-api.litnet.com": "2026-12-25",
       "ip.admin.io.vn": "2026-12-08",
       "ip.api.skk.moe": "2026-12-08",
       "ip.teoh.io": "2026-12-08",
@@ -81561,17 +81921,22 @@
       "ipwho.io": "2026-12-09",
       "ipwho.org": "2026-12-09",
       "ivicdn.com": "2026-12-09",
+      "jsperf-mobile.amocrm.com": "2026-12-25",
       "kchr.info": "2026-12-09",
       "khural.org": "2026-12-09",
+      "kwork.com": "2026-12-25",
       "launcher.hassle-games.com": "2026-12-09",
+      "leonardo.osnova.io": "2026-12-25",
       "lfstrm.tv": "2026-12-16",
-      "litres.com": "2026-12-23",
       "mail.atlantm.com": "2026-12-20",
       "match.tv": "2026-12-09",
+      "mcp.pachca.com": "2026-12-25",
       "megafon.cloud": "2026-12-09",
       "mng.tl": "2026-12-09",
+      "mobilestorycdn.amocrm.com": "2026-12-25",
       "moscow.ovh": "2026-12-09",
       "mts.digital": "2026-12-09",
+      "mybook.me": "2026-12-25",
       "myip.ai": "2026-12-09",
       "myip.bg": "2026-12-09",
       "myip.com.au": "2026-12-09",
@@ -81585,30 +81950,51 @@
       "nspk.com": "2026-12-09",
       "o7.com": "2026-12-09",
       "online-service-account.com": "2026-12-09",
+      "osc.litnet.com": "2026-12-25",
       "oskol.city": "2026-12-09",
       "payselection.com": "2026-12-09",
       "portal.s7cdn.online": "2026-12-23",
       "public.s7cdn.online": "2026-12-23",
+      "publiccdn.litnet.com": "2026-12-25",
       "rabota.tech": "2026-12-23",
       "redcom.net": "2026-12-09",
       "rt-english.com": "2026-12-09",
       "rustore.app": "2026-12-09",
       "rutube.tv": "2026-12-09",
       "rzd.com": "2026-12-09",
+      "sapi.litnet.com": "2026-12-25",
       "sber.cloud": "2026-12-09",
       "service-account-online.com": "2026-12-07",
       "sinonim.org": "2026-12-07",
       "sobranie.info": "2026-12-07",
-      "start.film": "2026-12-23",
-      "stepic.org": "2026-12-23",
       "stormwall.network": "2026-12-07",
-      "superjob.tech": "2026-12-23",
+      "storyteller-constructor.litnet.com": "2026-12-25",
+      "storyteller.litnet.com": "2026-12-25",
+      "superapi.litnet.com": "2026-12-25",
       "sutochno.com": "2026-12-23",
       "t-static-online.com": "2026-12-07",
       "tbank.global": "2026-12-16",
+      "terms.alicdn.com": "2026-12-25",
+      "testapi.litnet.com": "2026-12-25",
+      "testapi1.litnet.com": "2026-12-25",
+      "testapi3.litnet.com": "2026-12-25",
+      "testapi4.litnet.com": "2026-12-25",
+      "testapi5.litnet.com": "2026-12-25",
+      "testapi6.litnet.com": "2026-12-25",
+      "testapi7.litnet.com": "2026-12-25",
+      "testenv.litnet.com": "2026-12-25",
+      "testenv1.litnet.com": "2026-12-25",
+      "testenv2.litnet.com": "2026-12-25",
+      "testenv3.litnet.com": "2026-12-25",
+      "testenv4.litnet.com": "2026-12-25",
+      "testenv5.litnet.com": "2026-12-25",
+      "testenv6.litnet.com": "2026-12-25",
+      "testenv7.litnet.com": "2026-12-25",
       "tpass.me": "2026-12-23",
       "tpay.me": "2026-12-07",
+      "tradernet.com": "2026-12-25",
       "tricolor.online": "2026-12-23",
+      "trueconf.me": "2026-12-25",
       "twc1.net": "2026-12-15",
       "unleash.amediateka.tech": "2026-12-23",
       "users.hassle.online": "2026-12-07",
@@ -81623,27 +82009,366 @@
       "webform.payselection.com": "2026-12-15",
       "white.volna.top": "2026-12-19",
       "wildberries.tech": "2026-12-07",
+      "wss.any.pachca.com": "2026-12-25",
+      "wss.bridge.pachca.com": "2026-12-25",
+      "wss.pachca.com": "2026-12-25",
+      "www.amocrm.com": "2026-12-25",
+      "www.author.today": "2026-12-25",
+      "www.farpost.com": "2026-12-25",
+      "www.labirint.org": "2026-12-25",
+      "www.litnet.com": "2026-12-25",
+      "www.litres.com": "2026-12-25",
+      "www.pachca.com": "2026-12-25",
+      "www.start.film": "2026-12-25",
+      "www.stepic.org": "2026-12-25",
       "www.sunlight.net": "2026-12-23",
-      "www.svoygame.com": "2026-12-21",
+      "www.superjob.tech": "2026-12-25",
+      "www.tk-kit.com": "2026-12-25",
+      "www.zvooq.com": "2026-12-25",
       "yadisk.cc": "2026-12-07",
       "yandex.am": "2026-12-07",
       "yandex.ge": "2026-12-07",
       "yandex.team": "2026-12-07",
-      "zsttk.net": "2026-12-07",
-      "zvooq.com": "2026-12-23"
+      "zsttk.net": "2026-12-07"
     },
     "schema_version": 2,
-    "vpn_pending": {},
+    "vpn_pending": {
+      "api-audio.litnet.com": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-25",
+        "type": "domain"
+      },
+      "api.any.pachca.com": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-25",
+        "type": "domain"
+      },
+      "api.author.today": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-25",
+        "type": "domain"
+      },
+      "api.litnet.com": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-25",
+        "type": "domain"
+      },
+      "audio.litnet.com": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-25",
+        "type": "domain"
+      },
+      "blog.litnet.com": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-25",
+        "type": "domain"
+      },
+      "bo.litnet.com": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-25",
+        "type": "domain"
+      },
+      "booster.osnova.io": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-25",
+        "type": "domain"
+      },
+      "career.author.today": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-25",
+        "type": "domain"
+      },
+      "cm.author.today": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-25",
+        "type": "domain"
+      },
+      "delta-dubbing.online": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-25",
+        "type": "domain"
+      },
+      "ent.trueconf.com": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-25",
+        "type": "domain"
+      },
+      "hub.litnet.com": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-25",
+        "type": "domain"
+      },
+      "i1.mybook.io": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-25",
+        "type": "domain"
+      },
+      "i2.mybook.io": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-25",
+        "type": "domain"
+      },
+      "i3.mybook.io": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-25",
+        "type": "domain"
+      },
+      "id.litnet.com": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-25",
+        "type": "domain"
+      },
+      "ideas.author.today": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-25",
+        "type": "domain"
+      },
+      "idenv.litnet.com": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-25",
+        "type": "domain"
+      },
+      "ingress-storyteller-api.litnet.com": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-25",
+        "type": "domain"
+      },
+      "jsperf-mobile.amocrm.com": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-25",
+        "type": "domain"
+      },
+      "kwork.com": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-25",
+        "type": "domain"
+      },
+      "leonardo.osnova.io": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-25",
+        "type": "domain"
+      },
+      "mcp.pachca.com": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-25",
+        "type": "domain"
+      },
+      "mobilestorycdn.amocrm.com": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-25",
+        "type": "domain"
+      },
+      "mybook.me": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-25",
+        "type": "domain"
+      },
+      "osc.litnet.com": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-25",
+        "type": "domain"
+      },
+      "publiccdn.litnet.com": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-25",
+        "type": "domain"
+      },
+      "sapi.litnet.com": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-25",
+        "type": "domain"
+      },
+      "storyteller-constructor.litnet.com": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-25",
+        "type": "domain"
+      },
+      "storyteller.litnet.com": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-25",
+        "type": "domain"
+      },
+      "superapi.litnet.com": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-25",
+        "type": "domain"
+      },
+      "terms.alicdn.com": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-25",
+        "type": "domain"
+      },
+      "testapi.litnet.com": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-25",
+        "type": "domain"
+      },
+      "testapi1.litnet.com": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-25",
+        "type": "domain"
+      },
+      "testapi3.litnet.com": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-25",
+        "type": "domain"
+      },
+      "testapi4.litnet.com": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-25",
+        "type": "domain"
+      },
+      "testapi5.litnet.com": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-25",
+        "type": "domain"
+      },
+      "testapi6.litnet.com": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-25",
+        "type": "domain"
+      },
+      "testapi7.litnet.com": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-25",
+        "type": "domain"
+      },
+      "testenv.litnet.com": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-25",
+        "type": "domain"
+      },
+      "testenv1.litnet.com": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-25",
+        "type": "domain"
+      },
+      "testenv2.litnet.com": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-25",
+        "type": "domain"
+      },
+      "testenv3.litnet.com": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-25",
+        "type": "domain"
+      },
+      "testenv4.litnet.com": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-25",
+        "type": "domain"
+      },
+      "testenv5.litnet.com": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-25",
+        "type": "domain"
+      },
+      "testenv6.litnet.com": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-25",
+        "type": "domain"
+      },
+      "testenv7.litnet.com": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-25",
+        "type": "domain"
+      },
+      "tradernet.com": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-25",
+        "type": "domain"
+      },
+      "trueconf.me": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-25",
+        "type": "domain"
+      },
+      "wss.any.pachca.com": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-25",
+        "type": "domain"
+      },
+      "wss.bridge.pachca.com": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-25",
+        "type": "domain"
+      },
+      "wss.pachca.com": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-25",
+        "type": "domain"
+      },
+      "www.amocrm.com": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-25",
+        "type": "domain"
+      },
+      "www.author.today": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-25",
+        "type": "domain"
+      },
+      "www.farpost.com": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-25",
+        "type": "domain"
+      },
+      "www.labirint.org": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-25",
+        "type": "domain"
+      },
+      "www.litnet.com": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-25",
+        "type": "domain"
+      },
+      "www.litres.com": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-25",
+        "type": "domain"
+      },
+      "www.pachca.com": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-25",
+        "type": "domain"
+      },
+      "www.start.film": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-25",
+        "type": "domain"
+      },
+      "www.stepic.org": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-25",
+        "type": "domain"
+      },
+      "www.superjob.tech": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-25",
+        "type": "domain"
+      },
+      "www.tk-kit.com": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-25",
+        "type": "domain"
+      },
+      "www.zvooq.com": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-25",
+        "type": "domain"
+      }
+    },
     "vpn_plan_binding": {
       "attempt": "1",
-      "base": "498fa431e484073af69a5371b26c52c5499e84bc",
+      "base": "45cc20c590455ee012d28f91adb11047870ff649",
       "batches": 6,
-      "candidates": 31,
-      "cycle_key": "2026-12-24",
-      "hosts": 60,
-      "plan_sha256": "d958bf3391f42571085c69a2e25b5013747e653db57bc51c07869588db807de1",
-      "prior_tip": "a5b33dfee8b415d13ff4fca1fff4fdc17b7751be",
-      "run": "51578449747"
+      "candidates": 73,
+      "cycle_key": "2026-12-25",
+      "hosts": 106,
+      "plan_sha256": "a86edbac20e7554f587f9b62e2068f37a9c13811627411a2134860f84ed89280",
+      "prior_tip": "d7382de07f3fdf6b97018575075a14c0c293e85a",
+      "run": "51723684197"
     }
   }
 }
