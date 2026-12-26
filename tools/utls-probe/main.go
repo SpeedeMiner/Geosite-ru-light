@@ -142,17 +142,17 @@ type Hop struct {
 	Error            string              `json:"error,omitempty"`
 }
 type Result struct {
-	DiscoveredSANs []string `json:"discovered_sans,omitempty"`
-	DiscoveredCNAMEs []string `json:"discovered_cnames,omitempty"`
-	DiscoveredRedirectHost string `json:"discovered_redirect_host,omitempty"`
-	Host             string          `json:"host"`
-	Hops             []Hop           `json:"hops"`
-	FinalURL         string          `json:"final_url"`
-	Error            string          `json:"error,omitempty"`
-	HTTP80           *HTTPDiagnostic `json:"http80,omitempty"`
-	RedirectVerified bool            `json:"redirect_verified,omitempty"`
-	ObservedAt       string          `json:"observed_at"`
-	OperationCounts  map[string]int  `json:"operation_counts,omitempty"`
+	DiscoveredSANs         []string        `json:"discovered_sans,omitempty"`
+	DiscoveredCNAMEs       []string        `json:"discovered_cnames,omitempty"`
+	DiscoveredRedirectHost string          `json:"discovered_redirect_host,omitempty"`
+	Host                   string          `json:"host"`
+	Hops                   []Hop           `json:"hops"`
+	FinalURL               string          `json:"final_url"`
+	Error                  string          `json:"error,omitempty"`
+	HTTP80                 *HTTPDiagnostic `json:"http80,omitempty"`
+	RedirectVerified       bool            `json:"redirect_verified,omitempty"`
+	ObservedAt             string          `json:"observed_at"`
+	OperationCounts        map[string]int  `json:"operation_counts,omitempty"`
 }
 type HTTPDiagnostic struct {
 	Status   int    `json:"http,omitempty"`
@@ -161,7 +161,7 @@ type HTTPDiagnostic struct {
 	Error    string `json:"error,omitempty"`
 }
 type engine struct {
-	discover bool
+	discover            bool
 	health              bool
 	resolveDetailed     func(context.Context, string) ([]netip.Addr, string, string, []string, error)
 	canary              bool
@@ -628,7 +628,7 @@ func (e engine) probeHTTPS(ctx context.Context, host string) Result {
 		cross := other != root
 		approved := redirectCovered(target, e.redirectRules)
 		if e.health {
-			if cross || (target != "ya.ru" && target != "www.ya.ru" && target != "example.com" && target != "www.example.com") {
+			if cross || (target != "ya.ru" && target != "www.ya.ru" && target != "stat.ripe.net") {
 				r.Error = "redirect_unverified"
 				return r
 			}
@@ -699,7 +699,7 @@ func run() error {
 		}
 	}
 	if *health {
-		names = []string{"ya.ru", "example.com"}
+		names = []string{"ya.ru", "stat.ripe.net"}
 	}
 	limit := 20
 	if *prefilter {

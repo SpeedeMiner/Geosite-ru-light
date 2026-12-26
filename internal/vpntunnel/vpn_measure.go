@@ -252,7 +252,7 @@ func vpnMeasureParseMetadataPayload(m map[string]any) (ip, country string, asn i
 	if !vpnPublicExit(ip) {
 		return "", "", 0, "", false
 	}
-	for _, key := range []string{"country_code", "country_iso", "country"} {
+	for _, key := range []string{"country_code", "country_iso", "country", "cc"} {
 		if raw, exists := m[key]; exists && raw != nil {
 			c := strings.ToUpper(strings.TrimSpace(fmt.Sprint(raw)))
 			if len(c) == 2 && c[0] >= 'A' && c[0] <= 'Z' && c[1] >= 'A' && c[1] <= 'Z' {
@@ -290,8 +290,13 @@ func vpnMeasureParseMetadataPayload(m map[string]any) (ip, country string, asn i
 			asn = a
 		}
 	}
+	if asn == 0 {
+		if a, _ := parseASNVal(m["as_number"]); a > 0 {
+			asn = a
+		}
+	}
 	if org == "" {
-		for _, k := range []string{"asn_org", "organization", "org"} {
+		for _, k := range []string{"asn_org", "organization", "org", "aso", "isp_name"} {
 			if raw, exists := m[k]; exists && raw != nil {
 				s := strings.TrimSpace(fmt.Sprint(raw))
 				if s != "" && s != "<nil>" {
@@ -331,10 +336,9 @@ func vpnMeasureVerifyExitWith(ctx context.Context, fetch func(context.Context, s
 		org     string
 	}
 	endpoints := []string{
-		"https://ipwho.is/",
-		"https://ipapi.co/json/",
 		"https://ipinfo.io/json",
-		"https://ifconfig.co/json",
+		"https://4.ident.me/json",
+		"https://ipleak.net/json/",
 	}
 	var results []obs
 	for _, ep := range endpoints {
