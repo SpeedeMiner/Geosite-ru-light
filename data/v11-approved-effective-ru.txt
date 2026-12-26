@@ -1722,3 +1722,24 @@ full:stepic.org
 full:superjob.tech
 full:www.svoygame.com
 full:zvooq.com
+
+# Verified automatic exact additions
+full:api.author.today
+full:audio.litnet.com
+full:career.author.today
+full:ent.trueconf.com
+full:hub.litnet.com
+full:i2.mybook.io
+full:id.litnet.com
+full:kwork.com
+full:mcp.pachca.com
+full:mybook.me
+full:storyteller-constructor.litnet.com
+full:storyteller.litnet.com
+full:www.author.today
+full:www.farpost.com
+full:www.labirint.org
+full:www.start.film
+full:www.stepic.org
+full:www.superjob.tech
+full:www.tk-kit.com
