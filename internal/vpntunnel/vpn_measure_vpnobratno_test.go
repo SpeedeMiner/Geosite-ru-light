@@ -255,12 +255,11 @@ func TestVPNMeasurePreAdmissionFailuresAndDuplicateASNDoNotExhaustBudget(t *test
 func TestVPNMeasureVerifyExitUpstreamEndpoints(t *testing.T) {
 	fetch := func(_ context.Context, rawURL string) (map[string]any, error) {
 		switch rawURL {
-		case "https://ipwho.is/":
+		case "https://4.ident.me/json":
 			return map[string]any{
-				"ip": "90.154.72.166", "success": true, "country_code": "RU",
-				"connection": map[string]any{"asn": float64(42610), "org": "PJSC Rostelecom"},
+				"ip": "90.154.72.166", "cc": "RU", "asn": float64(42610), "aso": "PJSC Rostelecom",
 			}, nil
-		case "https://ipapi.co/json/":
+		case "https://ipleak.net/json/":
 			return nil, errors.New("rate limited")
 		case "https://ipinfo.io/json":
 			return map[string]any{

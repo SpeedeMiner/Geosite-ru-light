@@ -104,7 +104,7 @@ func TestVPNMeasureVerifyExitConsensus(t *testing.T) {
 		{"third source conflict", []metadata{ru, ru, {"5.6.7.8", "RU", 1234}}, 1234, false, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			endpoints := []string{"https://ipwho.is/", "https://ipapi.co/json/", "https://ipinfo.io/json", "https://ifconfig.co/json"}
+			endpoints := []string{"https://ipinfo.io/json", "https://4.ident.me/json", "https://ipleak.net/json/"}
 			info, err := vpnMeasureVerifyExitWith(context.Background(), func(_ context.Context, url string) (map[string]any, error) {
 				for i, ep := range endpoints {
 					if url == ep {
@@ -125,6 +125,26 @@ func TestVPNMeasureVerifyExitConsensus(t *testing.T) {
 			}
 			if tc.wantOK && (info.VerifiedBySources != 2 || info.ASN != 1234 || info.Country != "RU") {
 				t.Fatalf("unexpected consensus: %+v", info)
+			}
+		})
+	}
+}
+
+func TestVPNMeasureParseMetadataPayloadRealShapes(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		payload map[string]any
+		asn     int
+		org     string
+	}{
+		{"ipinfo.io", map[string]any{"ip": "90.154.72.166", "country": "RU", "org": "AS12389 PJSC Rostelecom"}, 12389, "PJSC Rostelecom"},
+		{"4.ident.me", map[string]any{"ip": "90.154.72.166", "cc": "RU", "asn": json.Number("12389"), "aso": "PJSC Rostelecom"}, 12389, "PJSC Rostelecom"},
+		{"ipleak.net", map[string]any{"ip": "90.154.72.166", "country_code": "RU", "as_number": json.Number("12389"), "isp_name": "PJSC Rostelecom"}, 12389, "PJSC Rostelecom"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ip, country, asn, org, ok := vpnMeasureParseMetadataPayload(tc.payload)
+			if !ok || ip != "90.154.72.166" || country != "RU" || asn != tc.asn || org != tc.org {
+				t.Fatalf("got ip=%q country=%q asn=%d org=%q ok=%v", ip, country, asn, org, ok)
 			}
 		})
 	}

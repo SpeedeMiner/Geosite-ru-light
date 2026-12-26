@@ -131,7 +131,7 @@ type healthReport struct {
 func canaryHealth(ctx context.Context, probe func(context.Context, string) Result, r *dohResolver) healthReport {
 	var report healthReport
 	var wg sync.WaitGroup
-	for host, result := range map[string]*bool{"ya.ru": &report.RU, "example.com": &report.Global} {
+	for host, result := range map[string]*bool{"ya.ru": &report.RU, "stat.ripe.net": &report.Global} {
 		wg.Add(1)
 		go func(host string, result *bool) {
 			defer wg.Done()
@@ -143,7 +143,7 @@ func canaryHealth(ctx context.Context, probe func(context.Context, string) Resul
 		}(host, result)
 	}
 	if r != nil && len(r.endpoints) > 0 {
-		m, err := r.query(ctx, r.endpoints[0], "example.com", dnsmessage.TypeA)
+		m, err := r.query(ctx, r.endpoints[0], "stat.ripe.net", dnsmessage.TypeA)
 		report.DoH = err == nil && m.RCode == dnsmessage.RCodeSuccess && len(addressRecords(m)) > 0
 	}
 	wg.Wait()
