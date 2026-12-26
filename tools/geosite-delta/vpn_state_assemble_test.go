@@ -114,6 +114,18 @@ func TestVPNAssembleAddsCoreReasonAndBacksOffNoReason(t *testing.T) {
 	if err != nil || row["quarantine_status"] != "active" || row["vpn_suspended"] != nil || row["next_check_after"] != "2027-01-07" {
 		t.Fatalf("no-reason success was not backed off: %#v %v", row, err)
 	}
+	if err := vpnHistoryValidateBackoff(row); err != nil {
+		t.Fatalf("valid no-reason cooldown rejected: %v", err)
+	}
+	if err := vpnHistoryValidateState(map[string]any{"domains": map[string]any{"api.example.net": map[string]any(row)}}); err != nil {
+		t.Fatalf("valid no-reason State rejected: %v", err)
+	}
+	r.Daily = false
+	r.Day = "2026-W51"
+	row, err = vpnAssemble(r)
+	if err != nil || row["next_check_after"] != nil {
+		t.Fatalf("weekly no-reason row failed or set daily cooldown: %#v %v", row, err)
+	}
 }
 
 func TestVPNAssembleBackoff(t *testing.T) {

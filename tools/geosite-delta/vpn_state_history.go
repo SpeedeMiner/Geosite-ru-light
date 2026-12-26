@@ -296,6 +296,23 @@ func vpnHistoryValidateBackoff(row map[string]any) error {
 	if !found {
 		return nil
 	}
+	if _, nextPresent := row["next_check_after"]; nextPresent {
+		_, kindPresent := row["vpn_failure_kind"]
+		_, stabilityPresent := row["vpn_stability"]
+		_, suspendedPresent := row["vpn_suspended"]
+		if !kindPresent && !stabilityPresent && !suspendedPresent {
+			if row["eligibility_reason"] != "verified_no_direct_reason" ||
+				row["quarantine_status"] != "active" || vpnAdmissionTruthy(row["published_rule"]) {
+				return fmt.Errorf("invalid VPN backoff")
+			}
+			day, dayOK := vpnHistoryDate(row["cycle_key"])
+			next, nextOK := vpnHistoryDate(row["next_check_after"])
+			if !dayOK || !nextOK || !day.AddDate(0, 0, 21).Equal(next) {
+				return fmt.Errorf("invalid VPN backoff date")
+			}
+			return nil
+		}
+	}
 	kind, ok := row["vpn_failure_kind"].(string)
 	countRaw, countOK := vpnEvidenceInt(row["vpn_stability"])
 	if !ok || (kind != "temporary" && kind != "stable") || !countOK || countRaw < 1 || countRaw > 5 {
@@ -355,12 +372,11 @@ func vpnHistoryValidateState(q map[string]any) error {
 			return fmt.Errorf("invalid scheduler State row")
 		}
 		if err := vpnHistoryValidateBackoff(row); err != nil {
-			return err
+			return fmt.Errorf("%s: %w", host, err)
 		}
 		if err := vpnHistoryValidateRetry(row); err != nil {
-			return err
+			return fmt.Errorf("%s: %w", host, err)
 		}
-		_ = host // host membership is validated by the outer logical State reader.
 	}
 	seenRaw, seenExists := q["scheduler_seen"]
 	seen := journalObject(seenRaw)

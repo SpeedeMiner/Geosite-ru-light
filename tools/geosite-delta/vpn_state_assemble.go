@@ -108,7 +108,7 @@ func vpnAssemble(r vpnAssemblyRequest) (vpnAdmissionRow, error) {
 		}
 		if reason := journalPromotionEligibility(row, public, r.Seeds, r.Traffic); reason != "" {
 			row["eligibility_reason"] = reason
-			if reason == "verified_no_direct_reason" && !vpnCycleAllRUCore(r.Cycle) {
+			if r.Daily && reason == "verified_no_direct_reason" && !vpnCycleAllRUCore(r.Cycle) {
 				day, err := time.Parse(vpnDayLayout, r.Day)
 				if err != nil {
 					return nil, err
