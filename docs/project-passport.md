@@ -1,5 +1,29 @@
 # Паспорт проекта Geosite-ru-light
 
+## Текущее состояние кода — 26 декабря 2026 UTC
+
+Проверенный GitHub `main` — [e4afb6c8](https://github.com/SpeedeMiner/Geosite-ru-light/commit/e4afb6c8b1e54890c3cc02997a77ad46dbc255fa), после PR #221. Локальная ветка на момент сверки — `0f91134c182747afb6cd62cf1a236e8471841b37`; она отстаёт от GitHub. Сведения ниже о структуре относятся к GitHub main. Исторические измерения далее сохраняют свои даты.
+
+Основная логика написана на Go. Версия в `go.mod` — 1.26.10. CLI `tools/geosite-delta` сохраняет совместимые точки входа через адаптеры к пакетам `internal`.
+
+| Пакет | Ответственность |
+| --- | --- |
+| `internal/common` | JSON, SHA-256, домены, DNS, запуск процессов и сетевые проверки |
+| `internal/lockcas` | Закрепление входов, CAS, материализация и fingerprint |
+| `internal/discovery`, `internal/geosite` | Сканеры кандидатов и декодирование GeoSite DAT |
+| `internal/observability` | Метрики циклов, watchdog и аудит доменов |
+| `internal/formats` | DAT, SRS, MRS, проверка форматов и граф категорий |
+| `internal/vpntunnel` | VPN runtime, бюджет, DNS prefilter, receipts и измерения |
+| `internal/corporate` | Корпоративное discovery и ASN inventory |
+| `internal/release`, `internal/journal` | Публикация, доставка, sealing и журнал транзакций |
+| `internal/ruretired`, `internal/ruunregistered` | Учёт вывода и исключения RU-правил |
+
+PR [#217](https://github.com/SpeedeMiner/Geosite-ru-light/pull/217) подключил research queue к VPN-планировщику и уточнил подтверждение RU ASN. [#218](https://github.com/SpeedeMiner/Geosite-ru-light/pull/218) разрешил parking apply через существующий write gate и общие лимиты. [#219](https://github.com/SpeedeMiner/Geosite-ru-light/pull/219) отделил 21-дневный daily cooldown от failure backoff. [#220](https://github.com/SpeedeMiner/Geosite-ru-light/pull/220) обновил VPN exit metadata и canary. [#221](https://github.com/SpeedeMiner/Geosite-ru-light/pull/221) ограничил повторные jsDelivr purge и оставил `geosite_mrs.sha256sum` только в GitHub Release. Ожидаются 43 Release assets и 37 CDN downloads.
+
+CI исходных HEAD и merge SHA приведены в [журнале](../.github/PROJECT_CHECKPOINTS.md). Merge и успешный CI сами по себе не подтверждают публикацию или изменение покрытия IPv4/IPv6. Для проверки доставки нужны отдельные production run и receipts.
+
+## Исторический срез 9 декабря
+
 Проверенный срез: 9 декабря 2026 UTC, кодовый main [93a12f74](https://github.com/SpeedeMiner/Geosite-ru-light/commit/93a12f74063e2237c6299c1ce2e3371e1c678e20), после PR #114–116. Документ описывает контракт этого среза, а не live-статус будущих запусков. Исторические показатели атрибуции и State за 8 декабря сохранены с датой.
 
 ## 1. Назначение и границы
@@ -58,18 +82,18 @@ Ready не означает approval. Положительные кандида�
 
 Первый фактический apply [run 47817025970](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/47817025970) записал три full правила: 1tv.com, band.link, cabinet-web-service.com. [Receipt и main commit](https://github.com/SpeedeMiner/Geosite-ru-light/commit/ac6687bfbb556def08cd96569cb39cad886406db), RU 4540→4543, доставка 81/81. Job success, весь исторический run failure из-за отдельного VPN job до P0.2. Последующий schedule 48030688359 полностью success, apply/no-op. Manual ordinary после PR70 проверен тестами, отдельного live run ещё нет в проверенных данных. [Политика Auto-Promotion](auto-promotion.md), [runbook](operations.md).
 
-## 6. Ключевые компоненты
+## 6. Ключевые компоненты — историческая карта
 
 | Компонент | Код / данные |
 | --- | --- |
 | CI | [.github/workflows/blank.yml](../.github/workflows/blank.yml) |
-| Источники | [lock](../data/geosite-inputs.lock.json), [fetch](../tools/fetch_geosite_sources.py), [locked](../tools/locked_geosite_inputs.py) |
+| Источники | [lock](../data/geosite-inputs.lock.json), `internal/lockcas` |
 | Правила | [local](../local/ru.txt), [manifest](../data/v11-approved-effective-ru.txt), [review](../data/v11-external-domain-review.tsv) |
 | Сборка и gate | [ru-geosite-filter](../tools/ru-geosite-filter/), [geosite-delta](../tools/geosite-delta/) |
-| Research | [corporate discovery](../tools/discover_corporate_domains.py), [native CT parser/transport](../tools/geosite-delta/corporate_ct.go), [CT scheduler](../tools/geosite-delta/corporate_ct_schedule.go), [plan](../tools/augment_weekly_vpn_plan.py) |
-| VPN | [budget](../tools/weekly_vpn_budget.py), [uTLS](../tools/utls-probe/), [collector](../tools/weekly_vpn_collect.py) |
-| State и promotion | [state](../tools/domain_verification_state.py), [apply](../tools/apply_auto_promotion.py) |
-| Release | [publisher](../tools/publish_geosite_release.sh), [delivery](../tools/verify_geosite_distribution.py), [recovery](release-recovery.md) |
+| Research | `internal/corporate`, `internal/discovery`, `tools/geosite-delta` |
+| VPN | `internal/vpntunnel`, [uTLS](../tools/utls-probe/) |
+| State и promotion | `tools/geosite-delta`, `internal/journal` |
+| Release | `internal/release`, [recovery](release-recovery.md) |
 
 ## 7. Завершённые этапы и оставшиеся ограничения
 
