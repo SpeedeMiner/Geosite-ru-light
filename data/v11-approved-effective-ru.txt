@@ -1743,3 +1743,6 @@ full:www.start.film
 full:www.stepic.org
 full:www.superjob.tech
 full:www.tk-kit.com
+
+# Verified automatic exact additions
+full:delta-dubbing.online
