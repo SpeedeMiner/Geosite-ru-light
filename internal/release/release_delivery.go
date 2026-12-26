@@ -168,7 +168,8 @@ func deliveryParallel(jobs []deliveryJob, workers int, check func(deliveryJob) b
 }
 
 // Absolute offsets per channel, only failed assets retried, original order
-// preserved for diagnostics. Repair is invoked only on the first pending set.
+// preserved for diagnostics. CDN repair is repeated on attempts 1, 3, and 4
+// for assets that remain pending, with at most three targeted purge rounds.
 func deliveryChannel(jobs []deliveryJob, offsets []int, check func(deliveryJob) bool,
 	now func() time.Time, sleep func(time.Duration), channel string, repair func([]deliveryJob)) []deliveryJob {
 	started := now()
@@ -182,7 +183,7 @@ func deliveryChannel(jobs []deliveryJob, offsets []int, check func(deliveryJob) 
 		}
 		pending = deliveryParallel(pending, 16, check)
 		fmt.Printf("Delivery %s attempt=%d offset=%ds: %d pending\n", channel, i+1, offset, len(pending))
-		if i == 0 && len(pending) > 0 && repair != nil {
+		if (i == 0 || i == 2 || i == 3) && len(pending) > 0 && repair != nil {
 			repair(pending)
 		}
 	}
