@@ -14,7 +14,7 @@ import (
 
 // Historical baselines can contain retired rulesets, unlike a current seal.
 var journalAsset = regexp.MustCompile(`^geosite_(?:[A-Z0-9]+(?:-[A-Z0-9]+)*\.(?:dat|srs|mrs)|RU\.dat\.sha256sum|RU_categories\.txt|RU_hydra_appended_categories\.txt|RU_new_sources\.txt|srs\.sha256sum|mrs\.sha256sum)$`)
-var journalCDN = regexp.MustCompile(`^geosite_(?:[A-Z0-9]+(?:-[A-Z0-9]+)*\.(?:dat|srs|mrs)|mrs\.sha256sum)$`)
+var journalCDN = regexp.MustCompile(`^geosite_[A-Z0-9]+(?:-[A-Z0-9]+)*\.(?:dat|srs|mrs)$`)
 var journalPositive = regexp.MustCompile(`^[1-9][0-9]*$`)
 
 func JournalString(v any) string         { s, _ := v.(string); return s }

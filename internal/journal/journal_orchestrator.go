@@ -1335,7 +1335,7 @@ func (o *Orchestrator) CompleteActive(tx, bundle string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if counts["release"] != 43 || counts["cdn"] != 38 {
+	if counts["release"] != 43 || counts["cdn"] != 37 {
 		return "", fmt.Errorf("incomplete delivery verification")
 	}
 	afterSnap, err := o.deliverySnapshot(record, bundle, repo)
@@ -1891,7 +1891,7 @@ func (o *Orchestrator) confirmCompleted(tx string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if counts["release"] != 43 || counts["cdn"] != 38 {
+	if counts["release"] != 43 || counts["cdn"] != 37 {
 		return "", fmt.Errorf("incomplete delivery verification")
 	}
 	snap2, err := o.deliverySnapshot(record, bundle, repo)

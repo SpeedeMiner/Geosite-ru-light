@@ -796,7 +796,7 @@ func TestJournalDeliveryCompletionRequiresAllChannelsAndIsAtomic(t *testing.T) {
 	t.Parallel()
 	f := newJournalTestFixture(t)
 	tx, commit, raw, metadata := f.prepareDelivery()
-	_, err := f.completeFixture(tx, metadata, map[string]int{"release": 43, "cdn": 37})
+	_, err := f.completeFixture(tx, metadata, map[string]int{"release": 43, "cdn": 36})
 	assertErrContains(t, err, "incomplete delivery")
 	if a, _, _ := f.orch.RemoteSHA(JournalActiveRef); a != commit {
 		t.Fatalf("active ref lost")
@@ -807,7 +807,7 @@ func TestJournalDeliveryCompletionRequiresAllChannelsAndIsAtomic(t *testing.T) {
 	hook := filepath.Join(f.remote, "hooks", "update")
 	f.writeFile(hook, []byte("#!/bin/sh\n[ \"$1\" != '"+JournalActiveRef+"' ]\n"))
 	_ = os.Chmod(hook, 0o700)
-	_, err = f.completeFixture(tx, metadata, map[string]int{"release": 43, "cdn": 38})
+	_, err = f.completeFixture(tx, metadata, map[string]int{"release": 43, "cdn": 37})
 	if !isJournalTransportErr(err) {
 		t.Fatalf("expected transport err, got %v", err)
 	}
@@ -819,7 +819,7 @@ func TestJournalDeliveryCompletionRequiresAllChannelsAndIsAtomic(t *testing.T) {
 		t.Fatalf("completed ref created on hook failure")
 	}
 	_ = os.Remove(hook)
-	done, err := f.completeFixture(tx, metadata, map[string]int{"release": 43, "cdn": 38})
+	done, err := f.completeFixture(tx, metadata, map[string]int{"release": 43, "cdn": 37})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -835,7 +835,7 @@ func TestJournalDeliveryCompletionRequiresAllChannelsAndIsAtomic(t *testing.T) {
 	}
 	proof, _ := stateCodecParse(proofRaw)
 	dl := JournalObject(proof["downloads"])
-	if !journalCanonicalEqual(dl, map[string]any{"release": 43, "cdn": 38}) ||
+	if !journalCanonicalEqual(dl, map[string]any{"release": 43, "cdn": 37}) ||
 		JournalString(proof["journal_commit"]) != commit ||
 		JournalString(proof["release_commit"]) != raw {
 		t.Fatalf("unexpected delivery proof: %v", proof)
@@ -850,7 +850,7 @@ func TestJournalDeliveryMetadataMismatchPreservesLock(t *testing.T) {
 	f := newJournalTestFixture(t)
 	tx, commit, _, metadata := f.prepareDelivery()
 	JournalObject(metadata["assets"].([]any)[0])["digest"] = "sha256:" + strings.Repeat("0", 64)
-	_, err := f.completeFixture(tx, metadata, map[string]int{"release": 43, "cdn": 38})
+	_, err := f.completeFixture(tx, metadata, map[string]int{"release": 43, "cdn": 37})
 	assertErrContains(t, err, "rolling asset digest mismatch")
 	if a, _, _ := f.orch.RemoteSHA(JournalActiveRef); a != commit {
 		t.Fatalf("active ref lost")
@@ -1175,7 +1175,7 @@ func TestJournalNormalV2CompletionRepairsChangedCDNAndKeepsLockOnFailure(t *test
 	var gotBaseline map[string]string
 	f.orch.verifyDist = func(_, _, _, _ string, repair bool, baseline map[string]string) (map[string]int, error) {
 		gotRepair, gotBaseline = repair, baseline
-		return map[string]int{"release": 43, "cdn": 37}, nil
+		return map[string]int{"release": 43, "cdn": 36}, nil
 	}
 	_, err := f.orch.CompleteActive(tx, f.bundle)
 	assertErrContains(t, err, "incomplete delivery")
@@ -1204,7 +1204,7 @@ func TestJournalRecoveryCompletionRecordsNewRunAndRetainsLockOnFailedDelivery(t 
 	f.orch.env = f.recoveryEnv(tx)
 	f.orch.deliverySnapshotFn = func(map[string]any, string, string) (map[string]any, error) { return snap, nil }
 	f.orch.verifyDist = func(string, string, string, string, bool, map[string]string) (map[string]int, error) {
-		return map[string]int{"release": 43, "cdn": 37}, nil
+		return map[string]int{"release": 43, "cdn": 36}, nil
 	}
 	_, err := f.orch.CompleteActive(tx, f.bundle)
 	assertErrContains(t, err, "incomplete delivery")
@@ -1218,7 +1218,7 @@ func TestJournalRecoveryCompletionRecordsNewRunAndRetainsLockOnFailedDelivery(t 
 	var gotBaseline map[string]string
 	f.orch.verifyDist = func(_, _, _, _ string, repair bool, baseline map[string]string) (map[string]int, error) {
 		gotRepair, gotBaseline = repair, baseline
-		return map[string]int{"release": 43, "cdn": 38}, nil
+		return map[string]int{"release": 43, "cdn": 37}, nil
 	}
 	done, err := f.orch.CompleteActive(tx, f.bundle)
 	if err != nil {
@@ -1288,7 +1288,7 @@ func TestJournalCompletedAcknowledgmentIsReadOnlyAndChecksDeliveryAgain(t *testi
 	f.orch.env = f.recoveryEnv(tx)
 	f.orch.deliverySnapshotFn = func(map[string]any, string, string) (map[string]any, error) { return snap, nil }
 	f.orch.verifyDist = func(string, string, string, string, bool, map[string]string) (map[string]int, error) {
-		return map[string]int{"release": 43, "cdn": 38}, nil
+		return map[string]int{"release": 43, "cdn": 37}, nil
 	}
 	done, err := f.orch.CompleteActive(tx, f.bundle)
 	if err != nil {
@@ -1304,12 +1304,12 @@ func TestJournalCompletedAcknowledgmentIsReadOnlyAndChecksDeliveryAgain(t *testi
 		t.Fatalf("recoverActive ack failed: %q %v", ackDone, err)
 	}
 	f.orch.verifyDist = func(string, string, string, string, bool, map[string]string) (map[string]int, error) {
-		return map[string]int{"release": 43, "cdn": 37}, nil
+		return map[string]int{"release": 43, "cdn": 36}, nil
 	}
 	_, _, err = f.orch.recoverActive(tx)
 	assertErrContains(t, err, "incomplete delivery")
 	f.orch.verifyDist = func(string, string, string, string, bool, map[string]string) (map[string]int, error) {
-		return map[string]int{"release": 43, "cdn": 38}, nil
+		return map[string]int{"release": 43, "cdn": 37}, nil
 	}
 	badSnap := deepCopyMap(snap)
 	badSnap["release_id"] = json.Number("999")
@@ -1414,7 +1414,7 @@ func TestJournalScheduledPreparedThenNextRunCompletion(t *testing.T) {
 		return d, err == nil, err
 	}
 	f.orch.verifyDist = func(string, string, string, string, bool, map[string]string) (map[string]int, error) {
-		return map[string]int{"release": 43, "cdn": 37}, nil
+		return map[string]int{"release": 43, "cdn": 36}, nil
 	}
 	_, err = f.orch.RecoverScheduled()
 	assertErrContains(t, err, "incomplete delivery")
@@ -1422,7 +1422,7 @@ func TestJournalScheduledPreparedThenNextRunCompletion(t *testing.T) {
 		t.Fatalf("active ref lost")
 	}
 	f.orch.verifyDist = func(string, string, string, string, bool, map[string]string) (map[string]int, error) {
-		return map[string]int{"release": 43, "cdn": 38}, nil
+		return map[string]int{"release": 43, "cdn": 37}, nil
 	}
 	disp, err = f.orch.RecoverScheduled()
 	if err != nil || disp != "delivery_verified" {
@@ -1600,7 +1600,7 @@ func TestJournalAtomicCapabilityAbsentAtCompletionRetainsActive(t *testing.T) {
 	f := newJournalTestFixture(t)
 	tx, commit, _, metadata := f.prepareDelivery()
 	f.mustGitRoot("--git-dir", f.remote, "config", "receive.advertiseAtomic", "false")
-	_, err := f.completeFixture(tx, metadata, map[string]int{"release": 43, "cdn": 38})
+	_, err := f.completeFixture(tx, metadata, map[string]int{"release": 43, "cdn": 37})
 	if !isJournalTransportErr(err) {
 		t.Fatalf("expected transport err, got %v", err)
 	}
@@ -1612,7 +1612,7 @@ func TestJournalAtomicCapabilityAbsentAtCompletionRetainsActive(t *testing.T) {
 		t.Fatalf("completed ref created")
 	}
 	f.mustGitRoot("--git-dir", f.remote, "config", "receive.advertiseAtomic", "true")
-	done, err := f.completeFixture(tx, metadata, map[string]int{"release": 43, "cdn": 38})
+	done, err := f.completeFixture(tx, metadata, map[string]int{"release": 43, "cdn": 37})
 	if err != nil {
 		t.Fatal(err)
 	}

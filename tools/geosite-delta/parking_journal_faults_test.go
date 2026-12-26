@@ -12,7 +12,7 @@ import (
 	"testing"
 )
 
-var parkingFaultCDNRe = regexp.MustCompile(`^(?:geosite_RU\.dat|geosite_mrs\.sha256sum|geosite_[A-Z0-9]+(?:-[A-Z0-9]+)*\.(?:srs|mrs))$`)
+var parkingFaultCDNRe = regexp.MustCompile(`^(?:geosite_RU\.dat|geosite_[A-Z0-9]+(?:-[A-Z0-9]+)*\.(?:srs|mrs))$`)
 
 func parkingFaultDigest(t *testing.T, v any) string {
 	t.Helper()
@@ -285,9 +285,9 @@ func TestParkingJournalFaultRetireAndRestoreWithAtomicFailureAndDeliveryRetry(t 
 			return parkingFaultClone(snap), nil
 		}
 
-		// 80/81 downloads must retain ACTIVE lock.
+		// 79/80 downloads must retain ACTIVE lock.
 		f.orch.verifyDist = func(string, string, string, string, bool, map[string]string) (map[string]int, error) {
-			return map[string]int{"release": 43, "cdn": 37}, nil
+			return map[string]int{"release": 43, "cdn": 36}, nil
 		}
 		if _, err := f.orch.completeActive(tx, f.bundle); err == nil || !strings.Contains(err.Error(), "incomplete delivery") {
 			t.Fatalf("expected incomplete delivery error, got %v", err)
@@ -299,12 +299,12 @@ func TestParkingJournalFaultRetireAndRestoreWithAtomicFailureAndDeliveryRetry(t 
 			t.Fatalf("unexpected completed ref: %s", sha)
 		}
 
-		// 81/81 downloads completes and releases lock.
+		// 80/80 downloads completes and releases lock.
 		f.orch.verifyDist = func(string, string, string, string, bool, map[string]string) (map[string]int, error) {
-			return map[string]int{"release": 43, "cdn": 38}, nil
+			return map[string]int{"release": 43, "cdn": 37}, nil
 		}
 		if _, err := f.orch.completeActive(tx, f.bundle); err != nil {
-			t.Fatalf("completeActive 81/81 failed: %v", err)
+			t.Fatalf("completeActive 80/80 failed: %v", err)
 		}
 		if err := f.orch.requireIdle(); err != nil {
 			t.Fatalf("requireIdle failed: %v", err)
@@ -469,7 +469,7 @@ func TestParkingJournalFaultRetireAndRestoreWithAtomicFailureAndDeliveryRetry(t 
 		if err != nil {
 			t.Fatalf("completedRecord(%s): %v", id, err)
 		}
-		wantDL := map[string]any{"release": json.Number("43"), "cdn": json.Number("38")}
+		wantDL := map[string]any{"release": json.Number("43"), "cdn": json.Number("37")}
 		if !reflect.DeepEqual(comp["downloads"], wantDL) {
 			t.Fatalf("completed %s downloads=%#v want=%#v", id, comp["downloads"], wantDL)
 		}

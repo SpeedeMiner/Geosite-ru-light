@@ -42,7 +42,7 @@ func TestDeliveryManifest(t *testing.T) {
 		t.Fatal(len(entries))
 	}
 	release, cdn, err := deliveryJobs(entries, "fixture/repo")
-	if err != nil || len(release) != 43 || len(cdn) != 38 {
+	if err != nil || len(release) != 43 || len(cdn) != 37 {
 		t.Fatal(err, len(release), len(cdn))
 	}
 	if _, err := deliveryManifest(path, strings.Repeat("b", 64)); err == nil {
@@ -153,12 +153,12 @@ func TestDeliveryFullVerification(t *testing.T) {
 			if (err != nil) != failUnchanged {
 				t.Fatal(err)
 			}
-			if len(purged) != 1 || purged[0] != strings.Replace(changed.URL, "cdn.jsdelivr.net", "purge.jsdelivr.net", 1) || attempts[changed.URL] != 2 || len(attempts) != 81 {
+			if len(purged) != 1 || purged[0] != strings.Replace(changed.URL, "cdn.jsdelivr.net", "purge.jsdelivr.net", 1) || attempts[changed.URL] != 2 || len(attempts) != 80 {
 				t.Fatal(purged, attempts)
 			}
-			want := "81/81"
+			want := "80/80"
 			if failUnchanged {
-				want = "80/81"
+				want = "79/80"
 				if attempts[unchanged.URL] != len(cdnOffsets) {
 					t.Fatal(attempts)
 				}
@@ -329,7 +329,7 @@ func TestDeliveryIdentity(t *testing.T) {
 			if same != want || (err != nil) != (kind == "main_error") {
 				t.Fatal(same, err, apiCalls)
 			}
-			if want && calls != 81 {
+			if want && calls != 80 {
 				t.Fatal(calls)
 			}
 			if kind == "rolling_only" && len(apiCalls) != 2 {

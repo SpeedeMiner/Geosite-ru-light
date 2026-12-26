@@ -246,7 +246,7 @@ func TestJournalObjectsLocalBundleAndRawTree(t *testing.T) {
 func TestJournalObjectsCompletion(t *testing.T) {
 	_, r, _, tx := journalObjectsBundle(t)
 	commit := strings.Repeat("a", 40)
-	proof := map[string]any{"schema_version": json.Number("1"), "phase": "VERIFIED", "transaction_id": tx, "journal_commit": commit, "target_main": r["target_main"], "target_state": r["target_state"], "bundle_sha256": r["bundle_sha256"], "dat_sha256": r["dat_sha256"], "run_id": r["run_id"], "run_attempt": r["run_attempt"], "downloads": map[string]any{"release": json.Number("43"), "cdn": json.Number("38")}, "tag_commit": r["target_main"], "release_id": json.Number("42"), "release_commit": strings.Repeat("d", 40)}
+	proof := map[string]any{"schema_version": json.Number("1"), "phase": "VERIFIED", "transaction_id": tx, "journal_commit": commit, "target_main": r["target_main"], "target_state": r["target_state"], "bundle_sha256": r["bundle_sha256"], "dat_sha256": r["dat_sha256"], "run_id": r["run_id"], "run_attempt": r["run_attempt"], "downloads": map[string]any{"release": json.Number("43"), "cdn": json.Number("37")}, "tag_commit": r["target_main"], "release_id": json.Number("42"), "release_commit": strings.Repeat("d", 40)}
 	q := map[string]any{"record": r, "tx": tx, "commit": commit, "proof": proof}
 	f := &journalObjectFixture{t: t}
 	for _, recovery := range []bool{false, true} {
@@ -267,7 +267,7 @@ func TestJournalObjectsCompletion(t *testing.T) {
 	for _, mutation := range []struct {
 		k string
 		v any
-	}{{"downloads", map[string]any{"release": json.Number("43"), "cdn": json.Number("37")}}, {"release_id", json.Number("43")}, {"schema_version", true}, {"recovery_run_id", "0"}, {"tag_commit", strings.Repeat("f", 40)}, {"extra", nil}} {
+	}{{"downloads", map[string]any{"release": json.Number("43"), "cdn": json.Number("36")}}, {"release_id", json.Number("43")}, {"schema_version", true}, {"recovery_run_id", "0"}, {"tag_commit", strings.Repeat("f", 40)}, {"extra", nil}} {
 		bad := maps.Clone(proof)
 		bad[mutation.k] = mutation.v
 		q["proof"] = bad

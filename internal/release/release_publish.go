@@ -184,7 +184,7 @@ func deliveryPublishWithHooks(bundle, root string, envMap map[string]string, hoo
 	files = append(files, ruleAssets...)
 
 	currentRulesetSet := make(map[string]bool, len(ruleAssets))
-	rawFiles := []string{"geosite_RU.dat", "geosite_mrs.sha256sum"}
+	rawFiles := []string{"geosite_RU.dat"}
 	for _, f := range ruleAssets {
 		currentRulesetSet[f] = true
 		if publishRulesetRe.MatchString(f) {
@@ -476,7 +476,8 @@ func deliveryPublishWithHooks(bundle, root string, envMap map[string]string, hoo
 	}
 	for _, legacy := range []string{
 		"geosite_RU.dat.sha256sum", "geosite_RU_categories.txt",
-		"geosite_RU_hydra_appended_categories.txt", "geosite_RU_new_sources.txt", "geosite_srs.sha256sum",
+		"geosite_RU_hydra_appended_categories.txt", "geosite_RU_new_sources.txt",
+		"geosite_srs.sha256sum", "geosite_mrs.sha256sum",
 	} {
 		if _, err := publishRunCmd(rawDir, envSlice, "git", "ls-files", "--error-unmatch", "--", legacy); err == nil {
 			if _, err := publishRunCmd(rawDir, envSlice, "git", "rm", "--", legacy); err != nil {
@@ -506,7 +507,7 @@ func deliveryPublishWithHooks(bundle, root string, envMap map[string]string, hoo
 		if p == "" {
 			continue
 		}
-		if p != "geosite_RU.dat" && p != "geosite_mrs.sha256sum" && !publishRulesetRe.MatchString(p) {
+		if p != "geosite_RU.dat" && !publishRulesetRe.MatchString(p) {
 			return fmt.Errorf("unexpected file in CDN branch: %s", p)
 		}
 	}
@@ -540,7 +541,7 @@ func deliveryPublishWithHooks(bundle, root string, envMap map[string]string, hoo
 	}
 
 	rawAssetTmp := filepath.Join(tmp, "raw-asset")
-	for _, f := range []string{"geosite_RU.dat", "geosite_RU.srs", "geosite_RU.mrs", "geosite_BLOCK.mrs", "geosite_mrs.sha256sum"} {
+	for _, f := range []string{"geosite_RU.dat", "geosite_RU.srs", "geosite_RU.mrs", "geosite_BLOCK.mrs"} {
 		url := fmt.Sprintf("https://raw.githubusercontent.com/%s/%s/%s", githubRepo, rawCommit, f)
 		if _, err := publishRunCmd(bundle, envSlice, "curl", "-fsSL", "--retry", "2", "--connect-timeout", "10", "--max-time", "25", url, "-o", rawAssetTmp); err != nil {
 			return err
