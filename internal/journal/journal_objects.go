@@ -347,7 +347,7 @@ func journalCompletion(record, proof map[string]any, tx, commit string) error {
 	if !officialOID.MatchString(commit) {
 		return fmt.Errorf("invalid transaction identity")
 	}
-	expected := map[string]any{"schema_version": json.Number("1"), "phase": "VERIFIED", "transaction_id": tx, "journal_commit": commit, "target_main": record["target_main"], "target_state": record["target_state"], "bundle_sha256": record["bundle_sha256"], "dat_sha256": record["dat_sha256"], "run_id": record["run_id"], "run_attempt": record["run_attempt"], "downloads": map[string]any{"release": json.Number("43"), "cdn": json.Number("38")}, "tag_commit": record["target_main"]}
+	expected := map[string]any{"schema_version": json.Number("1"), "phase": "VERIFIED", "transaction_id": tx, "journal_commit": commit, "target_main": record["target_main"], "target_state": record["target_state"], "bundle_sha256": record["bundle_sha256"], "dat_sha256": record["dat_sha256"], "run_id": record["run_id"], "run_attempt": record["run_attempt"], "downloads": map[string]any{"release": json.Number("43"), "cdn": json.Number("37")}, "tag_commit": record["target_main"]}
 	required := make([]string, 0, len(expected)+4)
 	for k, v := range expected {
 		required = append(required, k)

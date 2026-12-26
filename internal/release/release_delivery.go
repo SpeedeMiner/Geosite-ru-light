@@ -35,7 +35,7 @@ func deliveryInventory() map[string]bool {
 		"geosite_RU.dat": true, "geosite_RU.dat.sha256sum": false,
 		"geosite_RU_categories.txt": false, "geosite_RU_hydra_appended_categories.txt": false,
 		"geosite_RU_new_sources.txt": false, "geosite_srs.sha256sum": false,
-		"geosite_mrs.sha256sum": true,
+		"geosite_mrs.sha256sum": false,
 	}
 	for _, category := range publishedCategoryNames {
 		for _, format := range []string{"srs", "mrs"} {
@@ -91,7 +91,7 @@ func deliveryJobs(entries []deliveryEntry, repo string) (release, cdn []delivery
 			cdn = append(cdn, deliveryJob{"https://cdn.jsdelivr.net/gh/" + repo + "@release/" + entry.Name, entry.SHA})
 		}
 	}
-	if len(release) != 43 || len(cdn) != 38 {
+	if len(release) != 43 || len(cdn) != 37 {
 		return nil, nil, fmt.Errorf("delivery contract changed")
 	}
 	return release, cdn, nil
@@ -168,7 +168,8 @@ func deliveryParallel(jobs []deliveryJob, workers int, check func(deliveryJob) b
 }
 
 // Absolute offsets per channel, only failed assets retried, original order
-// preserved for diagnostics. Repair is invoked only on the first pending set.
+// preserved for diagnostics. CDN repair is repeated on attempts 1, 3, and 4
+// for assets that remain pending, with at most three targeted purge rounds.
 func deliveryChannel(jobs []deliveryJob, offsets []int, check func(deliveryJob) bool,
 	now func() time.Time, sleep func(time.Duration), channel string, repair func([]deliveryJob)) []deliveryJob {
 	started := now()
@@ -182,7 +183,7 @@ func deliveryChannel(jobs []deliveryJob, offsets []int, check func(deliveryJob) 
 		}
 		pending = deliveryParallel(pending, 16, check)
 		fmt.Printf("Delivery %s attempt=%d offset=%ds: %d pending\n", channel, i+1, offset, len(pending))
-		if i == 0 && len(pending) > 0 && repair != nil {
+		if (i == 0 || i == 2 || i == 3) && len(pending) > 0 && repair != nil {
 			repair(pending)
 		}
 	}
@@ -384,7 +385,7 @@ func deliveryIdentical(entries []deliveryEntry, repo, rolling, tag, pinned, head
 	}
 	failed := deliveryChannel(releaseJobs, []int{0}, check, time.Now, time.Sleep, "GitHub Releases", nil)
 	failed = append(failed, deliveryChannel(cdnJobs, []int{0}, check, time.Now, time.Sleep, "jsDelivr CDN", nil)...)
-	fmt.Printf("No-op delivery check: %d/81\n", 81-len(failed))
+	fmt.Printf("No-op delivery check: %d/80\n", 80-len(failed))
 	if len(failed) > 0 {
 		return false, nil
 	}
@@ -470,7 +471,7 @@ func deliveryCommand(args []string) error {
 			return err
 		}
 		if same {
-			return deliveryAppend(os.Getenv("GITHUB_STEP_SUMMARY"), "### No-op: all 43 release assets and 38 CDN downloads match; publication skipped.\n")
+			return deliveryAppend(os.Getenv("GITHUB_STEP_SUMMARY"), "### No-op: all 43 release assets and 37 CDN downloads match; publication skipped.\n")
 		}
 		return nil
 	case "verify":

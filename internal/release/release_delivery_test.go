@@ -42,7 +42,7 @@ func TestDeliveryManifest(t *testing.T) {
 		t.Fatal(len(entries))
 	}
 	release, cdn, err := deliveryJobs(entries, "fixture/repo")
-	if err != nil || len(release) != 43 || len(cdn) != 38 {
+	if err != nil || len(release) != 43 || len(cdn) != 37 {
 		t.Fatal(err, len(release), len(cdn))
 	}
 	if _, err := deliveryManifest(path, strings.Repeat("b", 64)); err == nil {
@@ -153,12 +153,12 @@ func TestDeliveryFullVerification(t *testing.T) {
 			if (err != nil) != failUnchanged {
 				t.Fatal(err)
 			}
-			if len(purged) != 1 || purged[0] != strings.Replace(changed.URL, "cdn.jsdelivr.net", "purge.jsdelivr.net", 1) || attempts[changed.URL] != 2 || len(attempts) != 81 {
+			if len(purged) != 1 || purged[0] != strings.Replace(changed.URL, "cdn.jsdelivr.net", "purge.jsdelivr.net", 1) || attempts[changed.URL] != 2 || len(attempts) != 80 {
 				t.Fatal(purged, attempts)
 			}
-			want := "81/81"
+			want := "80/80"
 			if failUnchanged {
-				want = "80/81"
+				want = "79/80"
 				if attempts[unchanged.URL] != len(cdnOffsets) {
 					t.Fatal(attempts)
 				}
@@ -174,6 +174,69 @@ func TestDeliveryFullVerification(t *testing.T) {
 	err := deliveryVerify(entries, "fixture/repo", summary, true, nil, func(job deliveryJob) bool { return job != changed }, func(deliveryJob) bool { return true }, time.Now, func(time.Duration) {})
 	if err == nil {
 		t.Fatal("persistent stale bytes accepted")
+	}
+}
+
+func TestDeliveryBoundedRepeatPurge(t *testing.T) {
+	entries, _, _ := deliveryFixture(t)
+	_, cdn, err := deliveryJobs(entries, "fixture/repo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	target := cdn[0]
+	prefix := "https://cdn.jsdelivr.net/gh/fixture/repo@release/"
+	targetName := strings.TrimPrefix(target.URL, prefix)
+	baselineFor := func(changed bool) map[string]string {
+		baseline := map[string]string{}
+		for _, entry := range entries {
+			baseline[entry.Name] = entry.SHA
+		}
+		if changed {
+			delete(baseline, targetName)
+		}
+		return baseline
+	}
+
+	for _, tc := range []struct {
+		name       string
+		matchAt    int
+		changed    bool
+		wantPurges []int
+		wantError  bool
+	}{
+		{name: "matches on attempt five", matchAt: 5, changed: true, wantPurges: []int{1, 3, 4}},
+		{name: "stays stale", changed: true, wantPurges: []int{1, 3, 4}, wantError: true},
+		{name: "unchanged stale asset is not purged", changed: false, wantError: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var mu sync.Mutex
+			targetAttempts := 0
+			var purgeAtAttempts []int
+			check := func(job deliveryJob) bool {
+				if job != target {
+					return true
+				}
+				mu.Lock()
+				defer mu.Unlock()
+				targetAttempts++
+				return tc.matchAt > 0 && targetAttempts >= tc.matchAt
+			}
+			purge := func(job deliveryJob) bool {
+				if job.URL != strings.Replace(target.URL, "cdn.jsdelivr.net", "purge.jsdelivr.net", 1) {
+					t.Errorf("unexpected purge target: %s", job.URL)
+				}
+				purgeAtAttempts = append(purgeAtAttempts, targetAttempts)
+				return true
+			}
+			summary := filepath.Join(t.TempDir(), "summary")
+			err := deliveryVerify(entries, "fixture/repo", summary, true, baselineFor(tc.changed), check, purge, time.Now, func(time.Duration) {})
+			if (err != nil) != tc.wantError || !reflect.DeepEqual(purgeAtAttempts, tc.wantPurges) {
+				t.Fatalf("deliveryVerify error=%v purge attempts=%v, want error=%v purge attempts=%v", err, purgeAtAttempts, tc.wantError, tc.wantPurges)
+			}
+			if tc.matchAt == 5 && targetAttempts != 5 {
+				t.Fatalf("target checked %d times, want 5", targetAttempts)
+			}
+		})
 	}
 }
 
@@ -266,7 +329,7 @@ func TestDeliveryIdentity(t *testing.T) {
 			if same != want || (err != nil) != (kind == "main_error") {
 				t.Fatal(same, err, apiCalls)
 			}
-			if want && calls != 81 {
+			if want && calls != 80 {
 				t.Fatal(calls)
 			}
 			if kind == "rolling_only" && len(apiCalls) != 2 {
