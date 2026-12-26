@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 )
@@ -182,6 +183,41 @@ func TestVPNHistoryValidateState(t *testing.T) {
 			}
 			if err := vpnHistoryValidateState(q); err == nil {
 				t.Fatal("invalid State metadata accepted")
+			}
+		})
+	}
+}
+
+func TestVPNHistoryValidateVerifiedNoDirectCooldown(t *testing.T) {
+	valid := map[string]any{
+		"cycle_key": "2026-12-10", "next_check_after": "2026-12-31",
+		"eligibility_reason": "verified_no_direct_reason", "quarantine_status": "active",
+	}
+	if err := vpnHistoryValidateBackoff(valid); err != nil {
+		t.Fatalf("valid verified-no-direct cooldown rejected: %v", err)
+	}
+
+	cases := map[string]func(map[string]any){
+		"wrong-date":          func(row map[string]any) { row["next_check_after"] = "2026-12-30" },
+		"missing-reason":      func(row map[string]any) { delete(row, "eligibility_reason") },
+		"different-reason":    func(row map[string]any) { row["eligibility_reason"] = "other" },
+		"inactive-quarantine": func(row map[string]any) { row["quarantine_status"] = "quarantined" },
+		"published":           func(row map[string]any) { row["published_rule"] = true },
+		"suspended":           func(row map[string]any) { row["vpn_suspended"] = true },
+	}
+	for name, mutate := range cases {
+		t.Run(name, func(t *testing.T) {
+			row := map[string]any{}
+			for key, value := range valid {
+				row[key] = value
+			}
+			mutate(row)
+			if err := vpnHistoryValidateBackoff(row); err == nil {
+				t.Fatal("invalid verified-no-direct cooldown accepted")
+			}
+			state := map[string]any{"domains": map[string]any{"bad.example.net": row}}
+			if err := vpnHistoryValidateState(state); err == nil || !strings.Contains(err.Error(), "bad.example.net") {
+				t.Fatalf("row error did not include host: %v", err)
 			}
 		})
 	}
