@@ -1950,6 +1950,8 @@ jobs:
     if: ${{ !cancelled() && github.ref == 'refs/heads/main' && needs.build.result == 'success' && needs.publication-check.result == 'success' && ((needs.publish.result == 'success' && needs.post-publish.result == 'success') || (needs.publish.result == 'skipped' && needs.post-publish.result == 'skipped')) && (((github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && github.ref == 'refs/heads/main')) && needs.weekly-vpn-plan.result == 'success' && ((needs.weekly-vpn-plan.outputs.has_targets == 'true' && needs.weekly-vpn-reserve.result == 'success' && needs.weekly-vpn-kit.result == 'success' && (needs.weekly-vpn-measure.result == 'success' || (needs.weekly-vpn-measure.result == 'failure' && needs.weekly-vpn-collect.outputs.partial_verified == 'true')) && needs.weekly-vpn-collect.result == 'success' && needs.weekly-vpn-quarantine.result == 'success') || (needs.weekly-vpn-plan.outputs.has_targets == 'false' && needs.weekly-vpn-reserve.result == 'skipped' && (needs.weekly-vpn-kit.result == 'success' || needs.weekly-vpn-kit.result == 'skipped') && needs.weekly-vpn-measure.result == 'skipped' && needs.weekly-vpn-collect.result == 'skipped' && needs.weekly-vpn-quarantine.result == 'skipped'))) || (github.event_name == 'workflow_dispatch' && !inputs.full_weekly_run && needs.weekly-vpn-plan.result == 'skipped' && needs.weekly-vpn-reserve.result == 'skipped' && needs.weekly-vpn-kit.result == 'skipped' && needs.weekly-vpn-measure.result == 'skipped' && needs.weekly-vpn-collect.result == 'skipped' && needs.weekly-vpn-quarantine.result == 'skipped')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    outputs:
+      main_sha: ${{ steps.plan_promotion.outputs.main_sha }}
     permissions:
       contents: write
       pull-requests: write
@@ -2045,6 +2047,7 @@ jobs:
           printf '%s  %s\n' "$sha" "$RUNNER_TEMP/latest-optimized.dat" | sha256sum -c --strict
           printf '%s  %s\n' "$RELEASE_FLOOR_SHA256" "$RUNNER_TEMP/$RELEASE_FLOOR_TAG.dat" | sha256sum -c --strict
       - name: Plan and validate exact promotion
+        id: plan_promotion
         env:
           GH_TOKEN: ${{ github.token }}
           GH_PROMPT_DISABLED: "1"
@@ -2061,6 +2064,11 @@ jobs:
           "$RUNNER_TEMP/geosite-delta" journal-release guard
           GEOSITE_INPUT_DELTA="$RUNNER_TEMP/geosite-delta" "$RUNNER_TEMP/geosite-delta" auto-promotion "$RUNNER_TEMP/latest-optimized.dat" "$RUNNER_TEMP/$RELEASE_FLOOR_TAG.dat" promotion-report --dat-decoder "$RUNNER_TEMP/geosite-delta"
           cat promotion-report/auto-promotion.md >> "$GITHUB_STEP_SUMMARY"
+          main_sha="$(jq -r 'if .publication == "verified" and (.applied_commit | type == "string") and (.applied_commit | test("^[0-9a-f]{40}$")) then .applied_commit else empty end' promotion-report/auto-promotion.json)"
+          if [[ -z "$main_sha" ]]; then
+            main_sha="$GITHUB_SHA"
+          fi
+          echo "main_sha=$main_sha" >> "$GITHUB_OUTPUT"
       - name: Retain exact promotion rolling anchor for read-only maintenance
         if: github.event_name == 'schedule' && github.ref == 'refs/heads/main' && success()
         continue-on-error: true
@@ -2197,8 +2205,8 @@ jobs:
 
   maintenance-draft:
     # Only a report on the dedicated bot branch; never a policy or release writer.
-    needs: maintenance-dossier
-    if: ${{ !cancelled() && github.event_name == 'schedule' && github.ref == 'refs/heads/main' && needs.maintenance-dossier.result == 'success' && needs.maintenance-dossier.outputs.dossier_outcome == 'success' }}
+    needs: [auto-promotion, maintenance-dossier]
+    if: ${{ !cancelled() && github.event_name == 'schedule' && github.ref == 'refs/heads/main' && needs.auto-promotion.result == 'success' && needs.maintenance-dossier.result == 'success' && needs.maintenance-dossier.outputs.dossier_outcome == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     continue-on-error: true
@@ -2212,7 +2220,7 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-          ref: ${{ github.sha }}
+          ref: ${{ needs.auto-promotion.outputs.main_sha || github.sha }}
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: ${{ needs.maintenance-dossier.outputs.dossier_artifact_name }}
@@ -2228,6 +2236,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_PROMPT_DISABLED: "1"
           GIT_TERMINAL_PROMPT: "0"
+          MAINTENANCE_BASE_SHA: ${{ needs.auto-promotion.outputs.main_sha || github.sha }}
         run: |
           set -euo pipefail
           actionable="$(jq -r 'if .schema_version != 1 or .production_authorization != false then error("invalid maintenance dossier") else [.parking_candidates, .service_closed.candidates, .suffix_proposals, .weekly_hold_confirmed, .official_endpoint_candidates] | if all(.[]; type == "array") then map(length) | add else error("invalid maintenance sections") end end' maintenance-dossier/maintenance.json)"

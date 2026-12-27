@@ -922,10 +922,18 @@ func maintenancePRsCommand(args []string) error {
 			return fmt.Errorf("maintenance write is restricted to the main schedule")
 		}
 		repo := os.Getenv("GITHUB_REPOSITORY")
-		base := os.Getenv("GITHUB_SHA")
+		workflowSHA := os.Getenv("GITHUB_SHA")
+		overrideSHA := os.Getenv("MAINTENANCE_BASE_SHA")
 		runID := os.Getenv("GITHUB_RUN_ID")
-		if !reviewRepoRe.MatchString(repo) || !stateOIDRe.MatchString(base) || !reviewRunIDRe.MatchString(runID) {
+		if !reviewRepoRe.MatchString(repo) || !reviewRunIDRe.MatchString(runID) {
 			return fmt.Errorf("invalid workflow identity")
+		}
+		base, err := maintenanceResolvePublishBase(workflowSHA, overrideSHA, func(ancestor, descendant string) error {
+			_, err := reviewGit(nil, "", true, "merge-base", "--is-ancestor", ancestor, descendant)
+			return err
+		})
+		if err != nil {
+			return err
 		}
 		report, err := reviewReadBounded(args[1])
 		if err != nil {
@@ -995,6 +1003,23 @@ func maintenancePRsCommand(args []string) error {
 	default:
 		return fmt.Errorf("usage: maintenance-prs generate|publish ...")
 	}
+}
+
+func maintenanceResolvePublishBase(workflowSHA, overrideSHA string, isAncestor func(ancestor, descendant string) error) (string, error) {
+	if !stateOIDRe.MatchString(workflowSHA) {
+		return "", fmt.Errorf("invalid workflow identity")
+	}
+	overrideSHA = strings.TrimSpace(overrideSHA)
+	if overrideSHA == "" || overrideSHA == workflowSHA {
+		return workflowSHA, nil
+	}
+	if !stateOIDRe.MatchString(overrideSHA) {
+		return "", fmt.Errorf("invalid workflow identity")
+	}
+	if err := isAncestor(workflowSHA, overrideSHA); err != nil {
+		return "", fmt.Errorf("maintenance base SHA is not a descendant of GITHUB_SHA")
+	}
+	return overrideSHA, nil
 }
 
 func maintenanceRehearseCommand(args []string) error {
