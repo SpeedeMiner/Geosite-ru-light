@@ -705,7 +705,7 @@
     }
   },
   "encoding": "core-snapshot-sha256-v1",
-  "logical_sha256": "312b067efa2aa43cd95f7bb7df2e8120f2deae10db3d01a4ff18da0227dd8ada",
+  "logical_sha256": "18fd954d7f7856d734c989bfef0edc1c4174f72a74734e64dcc4228fc30a7d00",
   "schema_version": 3,
   "state": {
     "daily_plan": {
@@ -6672,6 +6672,8 @@
         "vpn_stability": 2
       },
       "aihouserussia.com": {
+        "applied_at": "2026-12-27T04:10:14Z",
+        "applied_commit": "096c0412ad4a398d860a642a7047bdbb0c9389a0",
         "consecutive_failure_cycles": 0,
         "consecutive_prohibited_cycles": 0,
         "consecutive_success_cycles": 2,
@@ -6757,7 +6759,7 @@
             }
           ]
         },
-        "quarantine_status": "ready_for_promotion",
+        "quarantine_status": "promoted",
         "rule_type": "full:",
         "source": "corporate_audit",
         "success_receipts": [
@@ -13216,6 +13218,8 @@
         "vpn_stability": 1
       },
       "app-873899174.1cmycloud.com": {
+        "applied_at": "2026-12-27T04:10:14Z",
+        "applied_commit": "096c0412ad4a398d860a642a7047bdbb0c9389a0",
         "consecutive_failure_cycles": 0,
         "consecutive_prohibited_cycles": 0,
         "consecutive_success_cycles": 2,
@@ -13301,7 +13305,7 @@
             }
           ]
         },
-        "quarantine_status": "ready_for_promotion",
+        "quarantine_status": "promoted",
         "rule_type": "full:",
         "source": "corporate_audit",
         "success_receipts": [
@@ -42562,6 +42566,8 @@
         ]
       },
       "i1.mybook.io": {
+        "applied_at": "2026-12-27T04:10:14Z",
+        "applied_commit": "096c0412ad4a398d860a642a7047bdbb0c9389a0",
         "consecutive_failure_cycles": 0,
         "consecutive_prohibited_cycles": 0,
         "consecutive_success_cycles": 2,
@@ -42636,7 +42642,7 @@
             }
           ]
         },
-        "quarantine_status": "ready_for_promotion",
+        "quarantine_status": "promoted",
         "rule_type": "domain:",
         "source": "external_candidate",
         "success_receipts": [
@@ -50371,6 +50377,8 @@
         ]
       },
       "ivicdn.com": {
+        "applied_at": "2026-12-27T04:10:14Z",
+        "applied_commit": "096c0412ad4a398d860a642a7047bdbb0c9389a0",
         "consecutive_failure_cycles": 0,
         "consecutive_prohibited_cycles": 0,
         "consecutive_success_cycles": 2,
@@ -50496,7 +50504,7 @@
             }
           ]
         },
-        "quarantine_status": "ready_for_promotion",
+        "quarantine_status": "promoted",
         "rule_type": "domain:",
         "source": "external_candidate",
         "success_receipts": [
@@ -65490,6 +65498,8 @@
         "vpn_stability": 1
       },
       "nspk.com": {
+        "applied_at": "2026-12-27T04:10:14Z",
+        "applied_commit": "096c0412ad4a398d860a642a7047bdbb0c9389a0",
         "consecutive_failure_cycles": 0,
         "consecutive_prohibited_cycles": 0,
         "consecutive_success_cycles": 2,
@@ -65615,7 +65625,7 @@
             }
           ]
         },
-        "quarantine_status": "ready_for_promotion",
+        "quarantine_status": "promoted",
         "rule_type": "domain:",
         "source": "external_candidate",
         "success_receipts": [
@@ -67922,6 +67932,8 @@
         ]
       },
       "online-service-account.com": {
+        "applied_at": "2026-12-27T04:10:14Z",
+        "applied_commit": "096c0412ad4a398d860a642a7047bdbb0c9389a0",
         "consecutive_failure_cycles": 0,
         "consecutive_prohibited_cycles": 0,
         "consecutive_success_cycles": 3,
@@ -68093,7 +68105,7 @@
             }
           ]
         },
-        "quarantine_status": "ready_for_promotion",
+        "quarantine_status": "promoted",
         "rule_type": "domain:",
         "source": "external_candidate",
         "success_receipts": [
@@ -74400,6 +74412,8 @@
         "vpn_stability": 2
       },
       "rt-english.com": {
+        "applied_at": "2026-12-27T04:10:14Z",
+        "applied_commit": "096c0412ad4a398d860a642a7047bdbb0c9389a0",
         "consecutive_failure_cycles": 0,
         "consecutive_prohibited_cycles": 0,
         "consecutive_success_cycles": 2,
@@ -74525,7 +74539,7 @@
             }
           ]
         },
-        "quarantine_status": "ready_for_promotion",
+        "quarantine_status": "promoted",
         "rule_type": "domain:",
         "source": "external_candidate",
         "success_receipts": [
@@ -85417,6 +85431,8 @@
         ]
       },
       "support.arenadata.io": {
+        "applied_at": "2026-12-27T04:10:14Z",
+        "applied_commit": "096c0412ad4a398d860a642a7047bdbb0c9389a0",
         "consecutive_failure_cycles": 0,
         "consecutive_prohibited_cycles": 0,
         "consecutive_success_cycles": 2,
@@ -85502,7 +85518,7 @@
             }
           ]
         },
-        "quarantine_status": "ready_for_promotion",
+        "quarantine_status": "promoted",
         "rule_type": "full:",
         "source": "corporate_audit",
         "success_receipts": [
@@ -87056,6 +87072,8 @@
         "vpn_stability": 2
       },
       "t-software.tech": {
+        "applied_at": "2026-12-27T04:10:14Z",
+        "applied_commit": "096c0412ad4a398d860a642a7047bdbb0c9389a0",
         "consecutive_failure_cycles": 0,
         "consecutive_prohibited_cycles": 0,
         "consecutive_success_cycles": 2,
@@ -87141,7 +87159,7 @@
             }
           ]
         },
-        "quarantine_status": "ready_for_promotion",
+        "quarantine_status": "promoted",
         "rule_type": "full:",
         "source": "corporate_audit",
         "success_receipts": [
@@ -103215,6 +103233,8 @@
         "vpn_stability": 1
       },
       "web-cabinet-online.com": {
+        "applied_at": "2026-12-27T04:10:14Z",
+        "applied_commit": "096c0412ad4a398d860a642a7047bdbb0c9389a0",
         "consecutive_failure_cycles": 0,
         "consecutive_prohibited_cycles": 0,
         "consecutive_success_cycles": 2,
@@ -103340,7 +103360,7 @@
             }
           ]
         },
-        "quarantine_status": "ready_for_promotion",
+        "quarantine_status": "promoted",
         "rule_type": "domain:",
         "source": "external_candidate",
         "success_receipts": [
@@ -103441,6 +103461,8 @@
         ]
       },
       "web-cabinet-service.com": {
+        "applied_at": "2026-12-27T04:10:14Z",
+        "applied_commit": "096c0412ad4a398d860a642a7047bdbb0c9389a0",
         "consecutive_failure_cycles": 0,
         "consecutive_prohibited_cycles": 0,
         "consecutive_success_cycles": 2,
@@ -103569,7 +103591,7 @@
             }
           ]
         },
-        "quarantine_status": "ready_for_promotion",
+        "quarantine_status": "promoted",
         "rule_type": "domain:",
         "source": "external_candidate",
         "success_receipts": [
@@ -109216,6 +109238,8 @@
         ]
       },
       "www.zvooq.com": {
+        "applied_at": "2026-12-27T04:10:14Z",
+        "applied_commit": "096c0412ad4a398d860a642a7047bdbb0c9389a0",
         "consecutive_failure_cycles": 0,
         "consecutive_prohibited_cycles": 0,
         "consecutive_success_cycles": 2,
@@ -109290,7 +109314,7 @@
             }
           ]
         },
-        "quarantine_status": "ready_for_promotion",
+        "quarantine_status": "promoted",
         "rule_type": "domain:",
         "source": "external_candidate",
         "success_receipts": [
