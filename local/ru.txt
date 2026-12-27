@@ -1911,3 +1911,17 @@ full:www.tk-kit.com
 
 # Verified automatic exact additions
 full:delta-dubbing.online
+
+# Verified automatic exact additions
+full:aihouserussia.com
+full:app-873899174.1cmycloud.com
+full:i1.mybook.io
+full:ivicdn.com
+full:nspk.com
+full:online-service-account.com
+full:rt-english.com
+full:support.arenadata.io
+full:t-software.tech
+full:web-cabinet-online.com
+full:web-cabinet-service.com
+full:www.zvooq.com
