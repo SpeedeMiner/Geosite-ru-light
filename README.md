@@ -4,16 +4,16 @@
 
 Проект объединяет отобранные внешние источники и собственные исследования, но не переносит автоматически каждое новое правило из upstream. Изменения проходят проверку покрытия, точности и согласованных доказательств. RU — решение политики маршрутизации, а не доказательство юрисдикции, безопасности или доступности каждого сайта во всех сетях.
 
-**Исторический rolling-срез (9 декабря 2026 UTC):** 4 543 правила RU, 44 BLOCK, 27 EPICGAMES, 18 категорий. R10.9 внедрён; [полный ручной live-цикл](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/48339642959) success: 75/75 VPN-целей, 81/81 SHA-256 доставки, State обновлён. Auto-Promotion настроен на apply, полный ручной режим принудительно dry-run; допустимых правок нет. Последующие штатные schedule и [точное production recovery 13 декабря](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/49134008623) подтверждены: origin уже совпадал, повторная доставка 81/81 и completion успешны. Это доказательство наблюдавшегося сценария, не всех fault paths. Текущий State хранится в schema 3 (логическая daily schema 2). Номерной [v11.21](https://github.com/SpeedeMiner/Geosite-ru-light/releases/tag/v11.21) — отдельный исторический снимок: 4 619 правил RU. См. [паспорт проекта](docs/project-passport.md) и [журнал приёмки](docs/audit/progress.md).
+Актуальный проверенный срез и опубликованные артефакты описаны в [паспорте проекта](docs/project-passport.md); плавающий релиз `latest-optimized` содержит текущую проверенную сборку.
 
-Go — основной язык: новая прикладная логика на Go, действующий Python заменяется небольшими функциональными группами с проверкой эквивалентности и удалением заменённого кода после исчезновения потребителей. YAML и минимальный shell остаются для оркестрации. [Единый план развития и правила продолжения](docs/development-plan.md).
+Проект полностью переведён на **Pure Go** (`go 1.26.10`): модульная структура `internal/*` и CLI `tools/geosite-delta`, без Python-зависимостей. YAML и минимальный shell остаются для оркестрации. [Единый план развития и правила продолжения](docs/development-plan.md).
 
 ## Что отличает проект
 
 - **Контролируемое покрытие.** Выбранные положительные категории, 17 компактных корней зон и отдельный service root sber; глобальные com/net/org не включаются целиком. Утверждённые exact hosts защищены от поглощения широким суффиксом. Habr и 4PDA исключены из RU, как и отдельно проверенные retired/parked/unregistered правила. BLOCK и 16 категорий Hydra отделены от RU.
 - **Собственные данные.** Точечные API, кабинеты, CDN, ЭДО, банки, государственные и инфраструктурные сервисы. Текущие сигналы: corporate CT/SAN, GeoIP CORE, согласованный VPN evidence, документированная потребность DIRECT. Целевой ASN-first поиск использует корпоративный inventory upstream и привязанные префиксы, без собственной ручной копии ASN; shared hosting и география сами по себе не дают DIRECT. Доступность сама по себе не разрешает добавление; анонимный HTTPS не доказывает работоспособность входа или оплаты.
 - **Ежедневная проверка и накопление evidence.** Без суточной квоты: до 160 целей за один запуск (8 батчей, максимум 4 одновременно); два различных проверенных российских ASN, uTLS и здоровые pre/post canary. UNKNOWN проверяются ротацией, а не весь DAT ежедневно.
-- **Защита релиза.** Семантическое сравнение с rolling и независимым floor, строгие typed approvals, защищённые категории и ограниченное автоматическое применение точных правил. Неутверждённые кандидаты остаются исследованием. Воспроизводимые входы, golden assertions для DAT/SRS/MRS и round-trip SRS/MRS, 81 проверка доставки при публикации.
+- **Защита релиза.** Семантическое сравнение с rolling и независимым floor, строгие typed approvals, защищённые категории и ограниченное автоматическое применение точных правил. Неутверждённые кандидаты остаются исследованием. Воспроизводимые входы, golden assertions для DAT/SRS/MRS и round-trip SRS/MRS, 80 проверок доставки при публикации (43 Release assets и 37 CDN assets).
 
 ```mermaid
 flowchart TD
@@ -66,6 +66,14 @@ P0 (12 декабря 2026): VPNyasha исключён из активного �
 | mihomo, отдельные категории Hydra | [Все MRS в ветке release](https://github.com/SpeedeMiner/Geosite-ru-light/tree/release) |
 | GeoSite Server, только `RU` | [Отдельная серверная сборка](https://github.com/SpeedeMiner/Geosite-ru-server/releases) |
 | Проверка SHA-256 | [DAT](https://github.com/SpeedeMiner/Geosite-ru-light/releases/download/latest-optimized/geosite_RU.dat.sha256sum) · [все SRS](https://github.com/SpeedeMiner/Geosite-ru-light/releases/download/latest-optimized/geosite_srs.sha256sum) · [`geosite_mrs.sha256sum`](https://github.com/SpeedeMiner/Geosite-ru-light/releases/download/latest-optimized/geosite_mrs.sha256sum) |
+
+### Быстрое подключение в популярных клиентах
+
+| Клиенты и формат | Ссылки | Правило |
+| --- | --- | --- |
+| Happ / v2rayN (Xray `geosite_RU.dat`) | [GitHub Release](https://github.com/SpeedeMiner/Geosite-ru-light/releases/download/latest-optimized/geosite_RU.dat) · [jsDelivr](https://cdn.jsdelivr.net/gh/SpeedeMiner/Geosite-ru-light@release/geosite_RU.dat) | `ext:geosite_RU.dat:ru` → `DIRECT` |
+| Hiddify / sing-box (`geosite_RU.srs`) | [GitHub raw](https://raw.githubusercontent.com/SpeedeMiner/Geosite-ru-light/release/geosite_RU.srs) · [jsDelivr](https://cdn.jsdelivr.net/gh/SpeedeMiner/Geosite-ru-light@release/geosite_RU.srs) | Подключите как remote binary rule-set |
+| FlClash / Clash Verge Rev / mihomo (`geosite_RU.mrs`) | [GitHub raw](https://raw.githubusercontent.com/SpeedeMiner/Geosite-ru-light/release/geosite_RU.mrs) · [jsDelivr](https://cdn.jsdelivr.net/gh/SpeedeMiner/Geosite-ru-light@release/geosite_RU.mrs) | `RULE-SET,geosite-ru,DIRECT` |
 
 Для фиксированной конфигурации используйте [номерные релизы](https://github.com/SpeedeMiner/Geosite-ru-light/releases). Плавающий `latest-optimized` и ветка `release` обновляются после проверок, в том числе по ежедневному расписанию 00:00 UTC (05:00 UTC+5); фактическое время запуска может отличаться, публикация live требует свежих входов. Неутверждённые новые правила отправляются на ручную проверку. Имена `weekly-*`, `weekly_*` и input `full_weekly_run` исторические и сохраняются для совместимости: полный ручной режим повторяет daily-цикл с принудительным promotion dry-run, а не запускает отдельный недельный цикл. Незавершённая транзакция восстанавливается через `recovery_transaction`, без новой сборки. [Режимы и ограничения](docs/architecture.md). В ветке CDN доступны DAT, SRS и MRS. Все контрольные суммы хранятся в GitHub Releases. Если jsDelivr ещё отдаёт старый кеш, используйте GitHub Release или файл по SHA коммита ветки `release` и проверьте хэш.
 
@@ -152,7 +160,3 @@ bash tools/build_geosite_mrs.sh --dat /path/to/geosite_RU.dat --output-dir mrs
 | [Эксплуатационный runbook](docs/operations.md) | Диагностика, pause, ручные режимы и восстановление |
 | [Воспроизводимая сборка](docs/reproducible-build.md) · [Recovery](docs/release-recovery.md) | Форматы, archive и numbered rollback |
 | [Аудит и история](docs/audit/progress.md) · [Модернизация](docs/pipeline-modernization.md) | Доказательства и исторические исследования |
-
-### Incident #129 — durable locked input storage (proposed)
-
-P0 PR #133 was merged at `b8d3936bf0edffec623ec68ed1c8dd2de453df4a`; [production run 49002509693](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/49002509693) published and independently verified 81/81 downloads. This is an isolated source-retirement operational factor, not a comparable pre/post Contour 3 measurement. P1/P2 proposes extension of the existing verified archive with public content-addressed Release storage (`locked-inputs-cas`) and structured diagnostics; see `docs/reproducible-build.md` and `docs/operations.md`. The owner selected same-repository Release assets; CI acceptance and post-merge seed/readback remain distinct prerequisites. No change to live freshness, semantic gates, transaction/ACTIVE policy, or benchmark methodology is authorized by this note.
