@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "domains": {
+    "hub.adsw.io": {
+      "strikes": 1,
+      "first_seen": "2026-12-27",
+      "last_seen": "2026-12-27"
+    },
+    "lg.dataix.eu": {
+      "strikes": 1,
+      "first_seen": "2026-12-27",
+      "last_seen": "2026-12-27"
+    },
+    "muat-gate.ntprog.com": {
+      "strikes": 1,
+      "first_seen": "2026-12-27",
+      "last_seen": "2026-12-27"
+    },
+    "webipv6tester.cern.ch": {
+      "strikes": 1,
+      "first_seen": "2026-12-27",
+      "last_seen": "2026-12-27"
+    }
+  }
+}
