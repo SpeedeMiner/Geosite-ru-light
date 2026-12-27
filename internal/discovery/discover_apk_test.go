@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/binary"
 	"encoding/json"
+	"fmt"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -786,21 +787,32 @@ func TestDiscoverApkDNSState(t *testing.T) {
 func testDiscoverDNSState(t *testing.T, leaks bool) {
 	t.Helper()
 	for _, tc := range []struct {
-		name  string
-		err   error
-		saved bool
+		name      string
+		hostCount int
+		failed    int
+		err       error
+		saved     bool
 	}{
-		{"NXDOMAIN", &net.DNSError{IsNotFound: true}, true},
-		{"timeout", &net.DNSError{IsTimeout: true}, false},
-		{"SERVFAIL", &net.DNSError{Err: "server misbehaving", IsTemporary: true}, false},
+		{"single_timeout_of_three", 3, 1, &net.DNSError{IsTimeout: true}, true},
+		{"majority_timeout_of_three", 3, 2, &net.DNSError{IsTimeout: true}, false},
+		{"single_timeout_of_one", 1, 1, &net.DNSError{IsTimeout: true}, false},
+		{"NXDOMAIN_of_three", 3, 1, &net.DNSError{IsNotFound: true}, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
-			host := "from-pkg.example.org"
-			if leaks {
-				host = "checkip.amazonaws.com"
+			hosts := make([]string, tc.hostCount)
+			for i := range hosts {
+				if leaks {
+					hosts[i] = []string{"checkip.amazonaws.com", "api.ipify.org", "ipinfo.io"}[i]
+				} else {
+					hosts[i] = fmt.Sprintf("from-pkg-%d.example.org", i)
+				}
 			}
-			apk := buildTestAPKBytes(t, map[string][]byte{"classes.dex": []byte("https://" + host + "/")})
+			dex := make([]string, len(hosts))
+			for i, host := range hosts {
+				dex[i] = "https://" + host + "/"
+			}
+			apk := buildTestAPKBytes(t, map[string][]byte{"classes.dex": []byte(strings.Join(dex, "\x00"))})
 			var srv *httptest.Server
 			srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				switch r.URL.Path {
@@ -820,7 +832,11 @@ func testDiscoverDNSState(t *testing.T, leaks bool) {
 				t.Fatal(err)
 			}
 			client := newRustoreClient(srv.URL, discoverApkDefaultVerCode, 5*time.Second, srv.Client().Transport)
-			resolver := &apkMockDNSResolver{results: map[string]depsDNSResult{host: {Err: tc.err}}}
+			results := make(map[string]depsDNSResult)
+			for i := 0; i < tc.failed; i++ {
+				results[hosts[i]] = depsDNSResult{Err: tc.err}
+			}
+			resolver := &apkMockDNSResolver{results: results}
 			var err error
 			if leaks {
 				_, err = runDiscoverIpLeaks(testDeps(), context.Background(), client, resolver, discoverIpLeaksOptions{PackagesPath: pkgs, StatePath: state, MaxApps: 5, MaxApkMB: 100, TopN: 50, Concurrency: 2, DNSTimeout: 2 * time.Second, OutJSONL: filepath.Join(dir, "out.jsonl")})

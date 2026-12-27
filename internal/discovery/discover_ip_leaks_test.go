@@ -304,5 +304,6 @@ func TestDiscoverIpLeaksRuStoreFlowAndState(t *testing.T) {
 }
 
 func TestDiscoverIpLeaksDNSState(t *testing.T) {
+	// The shared state test covers isolated failures, majority failures, and NXDOMAIN.
 	testDiscoverDNSState(t, true)
 }
