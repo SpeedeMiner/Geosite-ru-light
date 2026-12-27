@@ -562,7 +562,6 @@ func runDiscoverIpLeaks(deps Deps, ctx context.Context, rsClient *rustoreClient,
 		return discoverIpLeaksSummary{}, err
 	}
 	pendingVersions := make(map[string]int64)
-	failedDNSPackages := make(map[string]bool)
 
 	summary := discoverIpLeaksSummary{
 		VerifyIPEcho:            opts.VerifyIPEcho,
@@ -897,6 +896,13 @@ func runDiscoverIpLeaks(deps Deps, ctx context.Context, rsClient *rustoreClient,
 		return queue[i].Domain < queue[j].Domain
 	})
 	summary.UniquePreDNS = len(queue)
+	pkgDNSTotal := make(map[string]int)
+	pkgDNSFailed := make(map[string]int)
+	for _, item := range queue {
+		for pkg := range item.Apps {
+			pkgDNSTotal[pkg]++
+		}
+	}
 
 	// Phase 2: Detect external IP (if active verification enabled), then parallel DNS + HTTP probe.
 	probeClient := opts.ProbeClient
@@ -935,6 +941,9 @@ func runDiscoverIpLeaks(deps Deps, ctx context.Context, rsClient *rustoreClient,
 					mu.Lock()
 					summary.DNSBudgetSkipped++
 					summary.BudgetExceeded = true
+					for pkg := range item.Apps {
+						pkgDNSFailed[pkg]++
+					}
 					mu.Unlock()
 					continue
 				}
@@ -944,7 +953,7 @@ func runDiscoverIpLeaks(deps Deps, ctx context.Context, rsClient *rustoreClient,
 				if res.Err != nil && !common.IsConfirmedDNSNotFound(res.Err) {
 					mu.Lock()
 					for pkg := range item.Apps {
-						failedDNSPackages[pkg] = true
+						pkgDNSFailed[pkg]++
 					}
 					mu.Unlock()
 				}
@@ -1033,6 +1042,11 @@ func runDiscoverIpLeaks(deps Deps, ctx context.Context, rsClient *rustoreClient,
 			mu.Lock()
 			summary.DNSBudgetSkipped += len(queue) - idx
 			summary.BudgetExceeded = true
+			for _, skipped := range queue[idx:] {
+				for pkg := range skipped.Apps {
+					pkgDNSFailed[pkg]++
+				}
+			}
 			mu.Unlock()
 			break
 		}
@@ -1042,6 +1056,11 @@ func runDiscoverIpLeaks(deps Deps, ctx context.Context, rsClient *rustoreClient,
 			mu.Lock()
 			summary.DNSBudgetSkipped += len(queue) - idx
 			summary.BudgetExceeded = true
+			for _, skipped := range queue[idx:] {
+				for pkg := range skipped.Apps {
+					pkgDNSFailed[pkg]++
+				}
+			}
 			mu.Unlock()
 			goto doneIpLeakDispatch
 		}
@@ -1049,8 +1068,10 @@ func runDiscoverIpLeaks(deps Deps, ctx context.Context, rsClient *rustoreClient,
 doneIpLeakDispatch:
 	close(jobs)
 	wg.Wait()
-	for pkg := range failedDNSPackages {
-		delete(pendingVersions, pkg)
+	for pkg, failed := range pkgDNSFailed {
+		if total := pkgDNSTotal[pkg]; total > 0 && failed*2 > total {
+			delete(pendingVersions, pkg)
+		}
 	}
 
 	// Sort: confirmed_ip_echo DESC, confirmed_geo_json DESC, app_count DESC, domain ASC.
@@ -1079,7 +1100,7 @@ doneIpLeakDispatch:
 
 	if err := finalizeApkScanState(func() error {
 		return writeDiscoverIpLeaksJSONL(opts.OutJSONL, verified)
-	}, opts.StatePath, state, pendingVersions, !summary.BudgetExceeded && budgetCtx.Err() == nil); err != nil {
+	}, opts.StatePath, state, pendingVersions, true); err != nil {
 		return summary, err
 	}
 	if opts.ReportMD != "" {
