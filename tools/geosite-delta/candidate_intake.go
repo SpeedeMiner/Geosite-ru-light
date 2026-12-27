@@ -399,6 +399,11 @@ func candidateIntakeCommand(command string, args []string) error {
 			return err
 		}
 		for _, row := range existing {
+			// Keep the persisted queue in sync with published RU coverage.
+			// Coverage in BLOCK or another category must not remove candidates.
+			if covered(cats["RU"], row.Domain, false) {
+				continue
+			}
 			rows[row.Domain] = row
 		}
 	} else if !os.IsNotExist(err) || command == "score-candidates" {

@@ -67,6 +67,10 @@ func TestCandidateImportAndPassiveQueue(t *testing.T) {
 	}
 	write("published.dat", dat)
 	write("reviews.tsv", []byte("held.net\thold\tproof needed\n"))
+	write("queue.tsv", []byte("domain\tsignals\tseeds\tevidence\tpublic_dns_ips\tmatched_core_asns\tmatched_core_groups\tdns_checked\n"+
+		"covered.net\told\tseed\tcovered\t\t\t\tno\n"+
+		"sub.covered.net\told\tseed\tcovered child\t\t\t\tno\n"+
+		"blocked.net\told\tseed\tBLOCK is not RU coverage\t\t\t\tno\n"))
 	write("input.jsonl", []byte(
 		`{"domain":"https://BÜCHER.de:443/x","source":"android_apk","app_id":"app","evidence":"manifest"}`+"\n"+
 			`{"domain":"xn--bcher-kva.de","source":"sni","evidence":"capture"}`+"\n"+
@@ -82,8 +86,8 @@ func TestCandidateImportAndPassiveQueue(t *testing.T) {
 		t.Fatal(err)
 	}
 	rows, err := readDiscoveryTSV(path("queue.tsv"))
-	if err != nil || len(rows) != 1 || rows[0].Domain != "xn--bcher-kva.de" ||
-		!strings.Contains(rows[0].Evidence, "android_apk") || !strings.Contains(rows[0].Evidence, "capture") {
+	if err != nil || len(rows) != 2 || rows[0].Domain != "blocked.net" || rows[1].Domain != "xn--bcher-kva.de" ||
+		!strings.Contains(rows[1].Evidence, "android_apk") || !strings.Contains(rows[1].Evidence, "capture") {
 		t.Fatalf("%+v %v", rows, err)
 	}
 	var sans []string
@@ -99,11 +103,11 @@ func TestCandidateImportAndPassiveQueue(t *testing.T) {
 		t.Fatal(err)
 	}
 	rows, err = readDiscoveryTSV(path("queue.tsv"))
-	if err != nil || len(rows) != 4 {
+	if err != nil || len(rows) != 5 {
 		t.Fatalf("%+v %v", rows, err)
 	}
 	for _, r := range rows {
-		if r.Domain != "xn--bcher-kva.de" && !strings.Contains(r.Signals, "passive_probe") {
+		if r.Domain != "xn--bcher-kva.de" && r.Domain != "blocked.net" && !strings.Contains(r.Signals, "passive_probe") {
 			t.Fatal(r)
 		}
 	}
