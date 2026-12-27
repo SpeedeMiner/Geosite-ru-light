@@ -236,18 +236,15 @@ domain:mts.ai
 domain:robokassa.com
 domain:vtb.am
 domain:vtb.az
-full:docker-registry.ispsystem.com
+domain:ispsystem.com
 full:docs.altlinux.org
 full:docs.arenadata.io
 full:download.ispmanager.com
-full:download.ispsystem.com
 full:ftp.altlinux.org
 full:helpdesk.ispmanager.tech
 full:hub.arenadata.io
 full:license.ispmanager.com
-full:license6.ispsystem.com
 full:mirror.trueconf.com
-full:my.ispsystem.com
 full:network.arenadata.io
 full:packages.altlinux.org
 full:packages.trueconf.com
@@ -265,30 +262,26 @@ full:git.altlinux.org
 full:lists.altlinux.org
 
 # v11.7 — documented vendor infrastructure, exact names only.
-full:86.license5.ispsystem.com
 full:hub.adsw.io
-full:license5.ispsystem.com
 full:metricreport.ispsystem.net
 
-# v11.8 — documented transport, intercom and payment services. Exact names only.
+# v11.8 — documented first-party transport, intercom and payment services.
 full:flyredwings.com
-full:flysmartavia.com
+domain:flysmartavia.com
 full:payinrussia.com
 full:rdea.rosdomofon.com
 full:rosdomofon.com
 
-# v11.9 — public endpoints verified from Russian networks. Exact names only.
+# v11.9 — public endpoints verified from Russian networks; confirmed first-party university zone.
 full:api.pyrus.com
 full:app.weeek.net
-full:apply.innopolis.university
+domain:innopolis.university
 full:cdek.digital
-full:check-in.flysmartavia.com
 full:cloud.trassir.com
 full:download.payinrussia.com
 full:fw-releases.wirenboard.com
 full:nbc.aero
 full:pruffme.com
-full:ref.flysmartavia.com
 full:ru.cloud.trassir.com
 full:ru.yougile.com
 full:s3.regru.cloud
@@ -314,16 +307,11 @@ full:onesignal.com
 # v11.11 — official service companions verified from Russian networks. Exact names only.
 full:alrosa.aero
 full:assets.weeek.net
-full:cdn.flysmartavia.com
 full:developers.weeek.net
 full:docs.yougile.com
 full:documentation.pruffme.com
-full:dovuz.innopolis.university
-full:edu.innopolis.university
 full:go.ivideon.com
 full:help.yougile.com
-full:innopolis.university
-full:lk-dovuz.innopolis.university
 full:medpoisk.com
 full:my.ivideon.com
 full:pyrus.com
@@ -362,15 +350,11 @@ full:zia.aero
 full:rutube.news
 
 # Airport and logistics service endpoints. Exact names only.
-full:api.dalli-service.com
+domain:dalli-service.com
 full:capi.tk-kit.com
-full:dalli-service.com
 full:e-kit.pro
 full:khv.aero
 full:kja.aero
-full:lk.dalli-service.com
-full:spblk.dalli-service.com
-full:www.dalli-service.com
 full:www.khv.aero
 full:www.kja.aero
 
@@ -378,7 +362,6 @@ full:www.kja.aero
 full:northwest.aero
 full:www.northwest.aero
 full:www.flyredwings.com
-full:www.flysmartavia.com
 
 # Verified official cargo aviation hosts. Exact names only.
 full:aviastartu.com
