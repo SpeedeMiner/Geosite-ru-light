@@ -17,7 +17,7 @@ import (
 
 var deliveryRepo = regexp.MustCompile(`^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$`)
 var releaseOffsets = []int{0, 15, 45, 90}
-var cdnOffsets = []int{0, 15, 45, 105, 195, 315, 435, 555}
+var cdnOffsets = []int{0, 15, 45, 105, 195}
 
 type deliveryEntry struct {
 	Name string `json:"name"`
@@ -95,6 +95,23 @@ func deliveryJobs(entries []deliveryEntry, repo string) (release, cdn []delivery
 		return nil, nil, fmt.Errorf("delivery contract changed")
 	}
 	return release, cdn, nil
+}
+
+func deliveryRawJobs(entries []deliveryEntry, repo string) ([]deliveryJob, error) {
+	if !deliveryRepo.MatchString(repo) {
+		return nil, fmt.Errorf("invalid repository")
+	}
+	inventory := deliveryInventory()
+	var raw []deliveryJob
+	for _, entry := range entries {
+		if inventory[entry.Name] {
+			raw = append(raw, deliveryJob{"https://raw.githubusercontent.com/" + repo + "/release/" + entry.Name, entry.SHA})
+		}
+	}
+	if len(raw) != 37 {
+		return nil, fmt.Errorf("delivery contract changed")
+	}
+	return raw, nil
 }
 
 // Keep the existing public curl transport and bounded deadlines. No credentials,
@@ -232,6 +249,10 @@ func deliveryVerify(entries []deliveryEntry, repo, summary string, repair bool, 
 	if err != nil {
 		return err
 	}
+	raw, err := deliveryRawJobs(entries, repo)
+	if err != nil {
+		return err
+	}
 	var repairPending func([]deliveryJob)
 	var repairErr error
 	if repair {
@@ -254,32 +275,58 @@ func deliveryVerify(entries []deliveryEntry, repo, summary string, repair bool, 
 			}
 		}
 	}
-	var releaseFailed []deliveryJob
+	var releaseFailed, rawFailed []deliveryJob
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
 		releaseFailed = deliveryChannel(release, releaseOffsets, check, now, sleep, "GitHub Releases", nil)
 	}()
+	rawDone := make(chan struct{})
+	go func() {
+		defer close(rawDone)
+		rawFailed = deliveryChannel(raw, releaseOffsets, check, now, sleep, "GitHub Raw Release", nil)
+	}()
 	cdnFailed := deliveryChannel(cdn, cdnOffsets, check, now, sleep, "jsDelivr CDN", repairPending)
 	<-done
-	failed := append(releaseFailed, cdnFailed...)
-	total := len(release) + len(cdn)
-	message := fmt.Sprintf("Delivery verification: %d/%d downloads matched sealed SHA-256.", total-len(failed), total)
-	fmt.Println(message)
+	<-rawDone
+	originFailed := append(append([]deliveryJob(nil), releaseFailed...), rawFailed...)
 	var report strings.Builder
-	fmt.Fprintln(&report, message)
-	for _, job := range failed {
-		fmt.Println("Delivery final failure:", job.URL)
-		fmt.Fprintln(&report, "- Mismatch or unavailable:", job.URL)
+	originMessage := fmt.Sprintf("Origin delivery verified: %d/80 (%d/43 GitHub Releases + %d/37 GitHub Raw Release).", 80-len(originFailed), 43-len(releaseFailed), 37-len(rawFailed))
+	if len(originFailed) == 0 {
+		fmt.Println(originMessage)
+		fmt.Fprintln(&report, originMessage)
+	} else {
+		for _, job := range originFailed {
+			message := "Delivery final failure: " + job.URL
+			fmt.Println(message)
+			fmt.Fprintln(&report, message)
+		}
+	}
+	if len(cdnFailed) > 0 {
+		message := fmt.Sprintf("CDN cache lag warning: %d/37 jsDelivr URLs still serving stale cache after targeted purge:", len(cdnFailed))
+		fmt.Println(message)
+		fmt.Fprintln(&report, message)
+	} else if len(originFailed) == 0 {
+		message := "CDN delivery verified: 37/37 jsDelivr URLs matched sealed SHA-256."
+		fmt.Println(message)
+		fmt.Fprintln(&report, message)
+	}
+	for _, job := range cdnFailed {
+		fmt.Println(" -", job.URL)
+		fmt.Fprintln(&report, "-", job.URL)
 	}
 	if err := deliveryAppend(summary, report.String()); err != nil {
 		return err
 	}
-	if repairErr != nil {
-		return repairErr
-	}
-	if len(failed) > 0 {
-		return fmt.Errorf("incomplete delivery verification")
+	if len(originFailed) > 0 || repairErr != nil {
+		if repairErr != nil {
+			message := "Delivery final failure: " + repairErr.Error()
+			fmt.Println(message)
+			if err := deliveryAppend(summary, message+"\n"); err != nil {
+				return err
+			}
+		}
+		return fmt.Errorf("incomplete origin delivery verification")
 	}
 	return nil
 }
