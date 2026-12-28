@@ -356,12 +356,10 @@ domain:pachca.com
 full:arenadc.io
 full:dashboard.cdnvideo.com
 full:doc.cdnvideo.com
-full:docsvision.com
-full:help.docsvision.com
+domain:docsvision.com
 full:novofon.com
 full:pruffmelab.com
 domain:sign.me
-full:www.docsvision.com
 
 # v11.17 reviewed exact RU/KZ/BY service hosts
 full:12storeez.com
@@ -454,13 +452,12 @@ full:brainbox.vc
 full:braining.group
 full:bulbashcompany.com
 full:bunker42.com
-full:business.mandarin.io
+domain:mandarin.io
 full:buvette.one
 full:caisr.org
 full:candyfactoryperm.com
 full:canoeband.com
 full:captain.show
-full:care.mandarin.io
 full:cdc.business
 full:cema-bearing.com
 full:chebtour.com
@@ -488,7 +485,6 @@ full:di.media
 full:digicity.io
 full:dinnovate.group
 full:dmb.aero
-full:docs.mandarin.io
 full:docs.teamstorm.io
 full:docs.testit.software
 domain:usergate.com
@@ -604,7 +600,6 @@ full:lorett.org
 full:lovesib.com
 full:ma-samara.com
 full:maag-fashion.com
-full:mandarin.io
 full:maneken.studio
 full:mariinsky.tv
 full:masterbrus.com
@@ -780,7 +775,7 @@ full:vektor-plus.pro
 full:veles-alt.com
 full:vestplast.com
 full:vidau.tv
-full:vinteo.com
+domain:vinteo.com
 full:viola-rus.com
 full:vladhimprom.com
 full:vladkon.com
@@ -796,7 +791,6 @@ full:welovealmaty.com
 full:whitebird.io
 full:wiki.clbs.digital
 full:wiki.iq-tools.net
-full:wiki.vinteo.com
 full:wirenboard.com
 full:wooppay.com
 full:wow2print.com
@@ -973,7 +967,6 @@ full:www.vacuumtechexpo.com
 full:www.vampuka.com
 full:www.vastega.com
 full:www.veismed.com
-full:www.vinteo.com
 full:www.viola-rus.com
 full:www.vladkon.com
 full:www.vremya-ch.com
@@ -1166,11 +1159,10 @@ full:mebel-wood.com
 full:mechtalet.com
 full:med.elektrodetal.com
 full:medelement.com
-full:medicine.minskexpo.com
+domain:minskexpo.com
 full:meets.tender.one
 full:meridian.pro
 full:minedrill.com
-full:minskexpo.com
 full:mirt.tech
 full:mtg.group
 full:my.2035.university
@@ -1180,7 +1172,7 @@ full:naukograd.pro
 full:net-vision.pro
 full:nettox.net
 full:neuromed.digital
-full:nexign.com
+domain:nexign.com
 full:nikta.ai
 full:nordclan.com
 full:nornickel.com
@@ -1278,7 +1270,6 @@ full:vit-medical.com
 full:voka.tv
 full:winnum.io
 full:woodtrade.market
-full:woodworking.minskexpo.com
 full:workwatch.pro
 full:www.100kwt.com
 full:www.2035.university
@@ -1348,7 +1339,6 @@ full:www.marinatextile.shop
 full:www.mechtalet.com
 full:www.membranium.com
 full:www.minedrill.com
-full:www.minskexpo.com
 full:www.morteshka.com
 full:www.mymebel.vip
 full:www.nauz.org
@@ -1524,7 +1514,6 @@ full:getalt.org
 full:gravity-ui.com
 domain:planeta.tc
 full:img.solarspace.pro
-full:job.nexign.com
 full:kas.pr
 full:kvadra.tech
 full:lg.dataix.eu
@@ -1534,7 +1523,6 @@ full:lk.mts.investments
 full:megafon.tv
 full:mts.investments
 full:my.ertelecom.cloud
-full:neonhrm.nexign.com
 full:peers.tv
 full:perforator.tech
 full:pg-sharding.tech
@@ -1567,11 +1555,11 @@ full:app.simples.work
 domain:author.today
 full:b2bhumancloud.com
 full:backend.payture.com
-full:balans.pro
+domain:balans.pro
 full:biz.winwork.pro
 full:business.leradata.pro
 full:cargo.run
-full:cargonomica.com
+domain:cargonomica.com
 full:cdn.antilopay.com
 full:cdn.supl.biz
 full:cdnvideo.com
@@ -1580,7 +1568,6 @@ full:ckassa.com
 full:claustrophobia.com
 domain:macroscop.com
 full:collection.pushkinmuseum.art
-full:company.balans.pro
 full:confluence.trucker.group
 full:corp.claustrophobia.com
 full:crm.handswork.pro
@@ -1589,12 +1576,10 @@ domain:ediweb.com
 full:docs.winwork.pro
 full:doculite.com
 domain:mig24.online
-full:edu.docsvision.com
 full:ekassir.com
 full:elogistics.online
 full:eltex-co.com
 full:falcon-logist.com
-full:fleet.cargonomica.com
 full:forum.rusmedserv.com
 full:forum.smolensk.ws
 full:frontend-next.nanimatel.com
@@ -1617,7 +1602,6 @@ full:mastergrad.com
 full:mave.digital
 full:middlecorridor.com
 full:mitwork-team.atlassian.net
-full:money.cargonomica.com
 full:my.fesco.com
 full:nanimatel.com
 full:ntvplus.tv
@@ -1632,28 +1616,24 @@ full:russian.works
 full:shop.polytech.one
 full:shop.trassircloud.com
 full:simples.work
-full:smartcargo.global
-full:smz.balans.pro
+domain:smartcargo.global
 full:smz.handswork.pro
 full:som.place
 full:soundstream.media
 full:stratonet.net
 full:supl.biz
 full:svetofore.com
-full:sw.smartcargo.global
 full:tempojob.org
 full:tengiztrans.com
 full:torgi.eltorg.org
 full:trassircloud.com
 full:truckradar.com
-full:tura.smartcargo.global
 full:updates.iv-cdn.com
 full:urals.pro
 full:volvocars.club
 full:vtb-league.com
 full:winwork.pro
 full:www.4gameforum.com
-full:www.cargonomica.com
 full:www.cdnvideo.com
 full:www.ckassa.com
 full:www.ekassir.com
