@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"net/netip"
 	"os"
@@ -114,6 +115,29 @@ func TestCandidateImportAndPassiveQueue(t *testing.T) {
 	after, err := os.ReadFile(path("published.dat"))
 	if err != nil || !bytes.Equal(dat, after) {
 		t.Fatal("published DAT changed")
+	}
+}
+
+func TestAppendCandidateEvidenceDeduplicatesSourceDomain(t *testing.T) {
+	first, _ := json.Marshal(importedCandidate{Domain: "example.com", Source: "discover-apk", AppID: "old-app", Evidence: "old"})
+	updated, _ := json.Marshal(importedCandidate{Domain: "example.com", Source: "discover-apk", AppID: "new-app", Evidence: "updated"})
+	other, _ := json.Marshal(importedCandidate{Domain: "example.com", Source: "discover-ip-leaks", AppID: "leak-app", Evidence: "ip-leak"})
+
+	evidence := appendCandidateEvidence(string(first), string(updated))
+	if strings.Count(evidence, "\"source\"") != 1 || strings.Contains(evidence, "old-app") || !strings.Contains(evidence, "new-app") {
+		t.Fatalf("same source/domain was not replaced: %q", evidence)
+	}
+	evidence = appendCandidateEvidence(evidence, string(other))
+	if strings.Count(evidence, "\"source\"") != 2 || strings.Index(evidence, "discover-apk") > strings.Index(evidence, "discover-ip-leaks") {
+		t.Fatalf("expected one deterministically ordered record per source: %q", evidence)
+	}
+	if got := appendCandidateEvidence("passive probe evidence", "passive probe evidence"); got != "passive probe evidence" {
+		t.Fatalf("legacy text evidence changed: %q", got)
+	}
+	withText := appendCandidateEvidence(string(first), "passive probe evidence")
+	withText = appendCandidateEvidence(withText, "passive probe evidence")
+	if strings.Count(withText, "\"source\"") != 1 || strings.Count(withText, "passive probe evidence") != 1 {
+		t.Fatalf("mixed JSON and legacy text evidence was not preserved: %q", withText)
 	}
 }
 

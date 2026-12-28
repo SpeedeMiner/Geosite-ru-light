@@ -194,12 +194,56 @@ func appendCandidateEvidence(old, next string) string {
 	if old == "" {
 		return next
 	}
+	type evidenceRecord struct {
+		part string
+		item importedCandidate
+	}
+	var textParts []string
+	records := make(map[string]evidenceRecord)
 	for _, part := range strings.Split(old, "; ") {
-		if part == next {
-			return old
+		var item importedCandidate
+		if json.Unmarshal([]byte(part), &item) != nil || strings.TrimSpace(item.Source) == "" || candidateHost(item.Domain) == "" {
+			if part != "" {
+				textParts = append(textParts, part)
+			}
+			continue
+		}
+		domain := candidateHost(item.Domain)
+		key := strings.ToLower(strings.TrimSpace(item.Source)) + "\x00" + domain
+		records[key] = evidenceRecord{part: part, item: item}
+	}
+	var incoming importedCandidate
+	if json.Unmarshal([]byte(next), &incoming) == nil && strings.TrimSpace(incoming.Source) != "" && candidateHost(incoming.Domain) != "" {
+		domain := candidateHost(incoming.Domain)
+		key := strings.ToLower(strings.TrimSpace(incoming.Source)) + "\x00" + domain
+		records[key] = evidenceRecord{part: next, item: incoming}
+	} else {
+		found := false
+		for _, part := range textParts {
+			if part == next {
+				found = true
+				break
+			}
+		}
+		if !found {
+			textParts = append(textParts, next)
 		}
 	}
-	return old + "; " + next
+	ordered := make([]evidenceRecord, 0, len(records))
+	for _, record := range records {
+		ordered = append(ordered, record)
+	}
+	sort.Slice(ordered, func(i, j int) bool {
+		if ordered[i].item.Source != ordered[j].item.Source {
+			return ordered[i].item.Source < ordered[j].item.Source
+		}
+		return candidateHost(ordered[i].item.Domain) < candidateHost(ordered[j].item.Domain)
+	})
+	parts := append([]string(nil), textParts...)
+	for _, record := range ordered {
+		parts = append(parts, record.part)
+	}
+	return strings.Join(parts, "; ")
 }
 
 type stringListFlag []string
@@ -443,6 +487,7 @@ func candidateIntakeCommand(command string, args []string) error {
 					if json.Unmarshal(line, &item) != nil || candidateHost(item.Domain) == "" || strings.TrimSpace(item.Source) == "" || strings.TrimSpace(item.Evidence) == "" {
 						return false
 					}
+					item.Domain = candidateHost(item.Domain)
 					meta, _ := json.Marshal(item)
 					add(item.Domain, "external_import", "", string(meta))
 					return true
