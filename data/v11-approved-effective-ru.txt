@@ -1640,3 +1640,7 @@ full:advent-ru.detmir.com
 full:api-android.wildberries.et
 full:api.wilbi.et
 full:appmetrica.io
+# 2026-12-28: reviewed exact first-party APK/IP-leaks hosts (Dodo IS, Maxim/Taxsee, Beeline beeGPT).
+full:cdn.d.yandex.dodois.dev
+full:taximaximapp.com
+full:voice.beegpt.tech

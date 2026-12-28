@@ -276,3 +276,21 @@ pruffmelab.com	confirmed	2026-11-13: exact only; AS12389/AS3216/AS207957 HTTPS 2
 sign.me	confirmed	2026-11-13: exact only; AS12389/AS3216/AS207957 HTTPS 200 with valid TLS; https://sign.me/support/article/kak-zaregistrirovatsia-i-vypustit-unep-esia; https://api.globalping.io/v1/measurements/2lIJJWkqewa1rn0UC00021Utw
 status.pachca.com	confirmed	2026-11-13: exact only; AS12389/AS3216/AS207957 HTTPS 200 with valid TLS; https://pachca.com/help-center/administration/porty-i-adresa-dlya-korrektnoy-raboty-pachki; https://api.globalping.io/v1/measurements/2GS59Zk53U8sknrnh00021Utv
 www.docsvision.com	confirmed	2026-11-13: exact only; AS12389/AS3216/AS207957 HTTPS 301 with valid TLS; https://docsvision.com/; https://api.globalping.io/v1/measurements/2QCIg992cGgVqHFoP00021Utw
+cdn.d.yandex.dodois.dev	confirmed	2026-12-28: exact only; first-party Dodo IS / Dodo Pizza CDN (ru.dodopizza.app), CNAME s37975.cdn.ngenix.net, RU IPs, valid TLS *.dodois.dev
+taximaximapp.com	confirmed	2026-12-28: exact only; first-party Maxim/Taxsee app host (com.taxsee.taxsee), RU IP 195.209.117.17, NS ns*.taxtelecom.ru/net, HTTPS 301 -> https://taximaxim.com/app/
+voice.beegpt.tech	confirmed	2026-12-28: exact only; first-party Beeline beeGPT voice/STUN host (ru.beeline.services), RU IP 51.250.112.92, NS ns*.mcs.mail.ru, valid TLS voice.beegpt.tech
+api.test.inappstory.com	hold	2026-12-28: third-party InAppStory SaaS SDK test/staging endpoint (ru.tander.magnit, ru.tutu.tutu_emp); not first-party RU backend
+appmarket-distapi-drru.hispace.hihonorcloud.com	hold	2026-12-28: third-party Honor Device Co. (CN) AppGallery/HMS OEM store SDK endpoint (ru.ozon.app.android); not first-party RU backend
+appresource-gw-drru.hispace.hihonorcloud.com	hold	2026-12-28: third-party Honor Device Co. (CN) AppGallery/HMS OEM store SDK endpoint (ru.ozon.app.android); not first-party RU backend
+buzzoola.com	hold	2026-12-28: third-party ad-tech/native advertising network (ru.tutu.tutu_emp, www.ivi.tv); not essential first-party RU app backend
+cdn.teleport.media	hold	2026-12-28: third-party P2P CDN vendor Teleport Media (ru.ivi.client, ru.more.play); per PR #235 checkpoint third-party vendor
+cs.test.inappstory.com	hold	2026-12-28: third-party InAppStory SaaS SDK test/staging endpoint (ru.instamart, ru.lenta.lentochka, ru.pyaterochka.app.browser); not first-party RU backend
+exchange.buzzoola.com	hold	2026-12-28: third-party Buzzoola ad-exchange endpoint (ru.tutu.tutu_emp); not essential first-party RU app backend
+ist.say7.info	hold	2026-12-28: third-party recipe website say7.info content link (ru.pyaterochka.app.browser); not first-party app backend
+lentaonline.helpdeskeddy.com	hold	2026-12-28: third-party SaaS helpdesk vendor HelpDeskEddy tenant (ru.lenta.lentochka); per PR #235 checkpoint third-party vendor
+lifeglobe.net	hold	2026-12-28: third-party general-interest blog link (ru.handh.petrovich); not first-party app backend
+link.konsierge.com	hold	2026-12-28: third-party concierge SaaS vendor Konsierge (ru.gazprombank.android.mobilebank.app); per PR #235 checkpoint third-party vendor
+ruplay.market	hold	2026-12-28: third-party Android app catalog (ru.perekrestok.app); per PR #235 checkpoint no confirmed first-party backend link
+s-api.aplaut.io	hold	2026-12-28: third-party reviews/UGC SaaS vendor Aplaut (ru.handh.petrovich); not first-party app backend
+sentry.automacon.net	hold	2026-12-28: third-party mobile agency Automacon internal Sentry error tracker (ru.vkusvill); vendor telemetry, not user backend
+t2-showcase.teko.io	hold	2026-12-28: third-party SaaS vendor Teko showcase host (ru.tele2.mytele2); per PR #235 checkpoint third-party vendor
