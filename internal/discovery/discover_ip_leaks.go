@@ -39,8 +39,9 @@ const (
 )
 
 var (
-	ipLeakHTTPURLRe = regexp.MustCompile(`https?://[A-Za-z0-9._-]+(?::[0-9]{1,5})?(?:/[A-Za-z0-9._~:/?#\[\]@!$&'()*+,;=%-]*)?`)
-	ipLeakSTUNRe    = regexp.MustCompile(`(?i)(?:stuns?|turns?):(?://)?([A-Za-z0-9._-]+)(?::([0-9]{1,5}))?`)
+	ipLeakHTTPURLRe          = regexp.MustCompile(`https?://[A-Za-z0-9._-]+(?::[0-9]{1,5})?(?:/[A-Za-z0-9._~:/?#\[\]@!$&'()*+,;=%-]*)?`)
+	ipLeakSTUNRe             = regexp.MustCompile(`(?i)(?:stuns?|turns?):(?://)?([A-Za-z0-9._-]+)(?::([0-9]{1,5}))?`)
+	ipLeakGlobalInfraDomains = strings.Fields("google.com hicloud.com huawei.com")
 
 	ipLeakEchoHostRe  = regexp.MustCompile(`(?i)(?:^|\.)(?:ipify\.org|ipinfo\.io|ip-api\.com|icanhazip\.com|ifconfig\.me|ifconfig\.co|ifconfig\.io|checkip\.amazonaws\.com|myip\.com|whatismyip\.com|whatismyipaddress\.com|ident\.me|ip\.sb|seeip\.org|ipapi\.co|ipapi\.com|ipwhois\.[a-z]{2,10}|ipgeolocation\.io|ipregistry\.co|ipdata\.co|geoplugin\.net|bigdatacloud\.net|ip-score\.com|2ip\.io|2ip\.me|ip2location\.io|extreme-ip-lookup\.com|abstractapi\.com|ipstack\.com|ipfind\.com|db-ip\.com|maxmind\.com)$`)
 	ipLeakEchoSubRe   = regexp.MustCompile(`(?i)^(?:ip|myip|checkip|getip|geo|geoip|whoami|clientip|client-ip|ipcheck|ipinfo)\d*\.`)
@@ -50,6 +51,9 @@ var (
 )
 
 func isIpLeakArtifact(host string) bool {
+	if candidateSuffix(host, ipLeakGlobalInfraDomains) {
+		return true
+	}
 	if idx := strings.LastIndexByte(host, '.'); idx >= 0 {
 		tld := host[idx+1:]
 		if apkArtifactExtensions[tld] {

@@ -307,3 +307,29 @@ func TestDiscoverIpLeaksDNSState(t *testing.T) {
 	// The shared state test covers isolated failures, majority failures, and NXDOMAIN.
 	testDiscoverDNSState(t, true)
 }
+
+func TestDiscoverIpLeaksFiltersGlobalInfrastructure(t *testing.T) {
+	for _, host := range []string{"stun.l.google.com", "stun1.l.google.com", "appgallery.huawei.com", "service.hicloud.com"} {
+		if !isIpLeakArtifact(host) {
+			t.Errorf("%s should be filtered as global infrastructure", host)
+		}
+	}
+	for _, host := range []string{"api.juicyscore.com", "antifraud.example.ru", "ip.bank.ru"} {
+		if isIpLeakArtifact(host) {
+			t.Errorf("%s should remain eligible for IP-leak discovery", host)
+		}
+	}
+
+	var got []string
+	scanBytesForIpLeaks([]byte("stun:stun.l.google.com:3478 stun:stun1.l.google.com:3478 https://appgallery.huawei.com/api https://api.juicyscore.com/check"), "dex", func(host, _, _, _ string) {
+		if !isIpLeakArtifact(host) {
+			got = append(got, host)
+		}
+	}, map[string]bool{})
+	if strings.Contains(strings.Join(got, ","), "google.com") || strings.Contains(strings.Join(got, ","), "huawei.com") {
+		t.Fatalf("global infrastructure escaped filtering: %v", got)
+	}
+	if !strings.Contains(strings.Join(got, ","), "api.juicyscore.com") {
+		t.Fatalf("real antifraud host was filtered: %v", got)
+	}
+}
