@@ -8,3 +8,6 @@ The user authorized fixing publication with those deletions retained. Replace th
 
 ## Acceptance
 CI must demonstrate the actual 44 → 32 transition against rolling and the historical floor, all format round trips and tests, then production publish/delivery 81/81 or a documented failure. This entry records the design and incident, not a claimed successful deployment.
+
+## Additional reviewed transition — 2026-12-28
+The user approved adding `domain:ipify.org` to `local/block.txt` as an IP-checker block rule. The directional typed approval registry allows this exact suffix addition only; it does not authorize other `BLOCK` changes, type conversions, or removals. CI must still validate the transition against the rolling release and immutable floor.

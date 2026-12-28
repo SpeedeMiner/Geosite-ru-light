@@ -140,6 +140,7 @@ const approvedCrashlyticsBlock = "crashlyticsreports-pa.googleapis.com"
 // an approved addition) needs a new review, not an inverse implicit approval.
 var approvedBlockChanges = map[string]bool{
 	"full:" + approvedCrashlyticsBlock: true, // approved addition
+	"domain:ipify.org":                 true, // user-approved IP checker addition, 2026-12-28
 	// User-reviewed removals in afb2f2583570a57743f293b5d4ef9a2b080c5b8e.
 	"domain:appmetrica.yandex.net": false,
 	"domain:external-api.mediabilling.yandex.ru": false,

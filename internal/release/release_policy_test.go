@@ -390,6 +390,11 @@ func TestReviewedBlockRemovals(t *testing.T) {
 			}
 		})
 	}
+	withIPify := block(true, true)
+	withIPify.roots["ipify.org"] = true
+	if err := verify(rolling, withIPify, false); err != nil {
+		t.Fatalf("user-approved ipify.org addition rejected: %v", err)
+	}
 	for _, name := range removed {
 		if covered(candidate, name, false) || covered(candidate, "sub."+name, false) {
 			t.Fatalf("removed subtree still covered: %s", name)
