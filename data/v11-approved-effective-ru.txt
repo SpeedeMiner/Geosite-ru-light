@@ -1634,3 +1634,9 @@ domain:white.volna.top
 domain:www.amocrm.com
 domain:www.litres.com
 domain:www.sunlight.net
+
+# 2026-12-28: reviewed exact APK hosts; AppMetrica apex retained for possible push dependencies.
+full:advent-ru.detmir.com
+full:api-android.wildberries.et
+full:api.wilbi.et
+full:appmetrica.io
