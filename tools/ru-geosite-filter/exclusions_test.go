@@ -105,6 +105,21 @@ func TestKickStreamExcludedFromRU(t *testing.T) {
 	}
 }
 
+func TestUpstreamDomainsExcludedFromRU(t *testing.T) {
+	for _, name := range []string{
+		"fcm-xmpp.googleapis.com",
+		"api.beacondb.net",
+		"terms.alicdn.com",
+		"twc1.net",
+	} {
+		for _, candidate := range []string{name, "child." + name} {
+			if got := forbiddenSubtreeInRU(router.Domain_RootDomain, candidate); got == "" {
+				t.Errorf("allowed upstream domain %q", candidate)
+			}
+		}
+	}
+}
+
 func TestLocalRUFullRulePreservesType(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "ru.txt")
 	if err := os.WriteFile(path, []byte("full:unapproved.example.com\n"), 0600); err != nil {
