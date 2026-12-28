@@ -45,6 +45,10 @@ func TestDeliveryManifest(t *testing.T) {
 	if err != nil || len(release) != 43 || len(cdn) != 37 {
 		t.Fatal(err, len(release), len(cdn))
 	}
+	rawJobs, err := deliveryRawJobs(entries, "fixture/repo")
+	if err != nil || len(rawJobs) != 37 || !strings.HasPrefix(rawJobs[0].URL, "https://raw.githubusercontent.com/fixture/repo/release/") {
+		t.Fatal("raw release jobs", err, len(rawJobs))
+	}
 	if _, err := deliveryManifest(path, strings.Repeat("b", 64)); err == nil {
 		t.Fatal("wrong seal accepted")
 	}
@@ -76,6 +80,35 @@ func TestDeliveryManifest(t *testing.T) {
 	_ = sha
 }
 
+func TestDeliveryOriginFailuresAreHardGate(t *testing.T) {
+	entries, _, _ := deliveryFixture(t)
+	release, cdn, err := deliveryJobs(entries, "fixture/repo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := deliveryRawJobs(entries, "fixture/repo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, jobs := range [][]deliveryJob{release, raw} {
+		for _, failed := range jobs {
+			t.Run(failed.URL, func(t *testing.T) {
+				summary := filepath.Join(t.TempDir(), "summary")
+				check := func(job deliveryJob) bool { return job.URL != failed.URL }
+				err := deliveryVerify(entries, "fixture/repo", summary, false, nil, check, nil, time.Now, func(time.Duration) {})
+				if err == nil || !strings.Contains(err.Error(), "incomplete origin delivery verification") {
+					t.Fatalf("origin failure was not rejected: %v", err)
+				}
+				contents, readErr := os.ReadFile(summary)
+				if readErr != nil || !strings.Contains(string(contents), failed.URL) {
+					t.Fatalf("failed origin missing from summary: %v %s", readErr, contents)
+				}
+			})
+		}
+	}
+	_ = cdn
+}
+
 func TestDeliveryRetry(t *testing.T) {
 	var mu sync.Mutex
 	current := time.Unix(0, 0)
@@ -87,13 +120,13 @@ func TestDeliveryRetry(t *testing.T) {
 		defer mu.Unlock()
 		offset := int(current.Unix())
 		attempts[job.URL] = append(attempts[job.URL], offset)
-		return job.URL == "fresh" || job.URL == "stale" && offset >= 315
+		return job.URL == "fresh" || job.URL == "stale" && offset >= 195
 	}
 	jobs := []deliveryJob{{"fresh", "digest"}, {"stale", "digest"}, {"bad", "digest"}}
 	var first []deliveryJob
 	pending := deliveryChannel(jobs, cdnOffsets, check, now, sleep, "fixture", func(j []deliveryJob) { first = append([]deliveryJob(nil), j...) })
 	if !reflect.DeepEqual(pending, jobs[2:]) || !reflect.DeepEqual(first, jobs[1:]) ||
-		!reflect.DeepEqual(attempts["fresh"], []int{0}) || !reflect.DeepEqual(attempts["stale"], []int{0, 15, 45, 105, 195, 315}) ||
+		!reflect.DeepEqual(attempts["fresh"], []int{0}) || !reflect.DeepEqual(attempts["stale"], []int{0, 15, 45, 105, 195}) ||
 		!reflect.DeepEqual(attempts["bad"], cdnOffsets) {
 		t.Fatal(pending, first, attempts)
 	}
@@ -150,15 +183,15 @@ func TestDeliveryFullVerification(t *testing.T) {
 			delete(baseline, strings.TrimPrefix(changed.URL, "https://cdn.jsdelivr.net/gh/fixture/repo@release/"))
 			summary := filepath.Join(t.TempDir(), "summary")
 			err := deliveryVerify(entries, "fixture/repo", summary, true, baseline, check, purge, time.Now, func(time.Duration) {})
-			if (err != nil) != failUnchanged {
+			if err != nil {
 				t.Fatal(err)
 			}
-			if len(purged) != 1 || purged[0] != strings.Replace(changed.URL, "cdn.jsdelivr.net", "purge.jsdelivr.net", 1) || attempts[changed.URL] != 2 || len(attempts) != 80 {
+			if len(purged) != 1 || purged[0] != strings.Replace(changed.URL, "cdn.jsdelivr.net", "purge.jsdelivr.net", 1) || attempts[changed.URL] != 2 || len(attempts) != 117 {
 				t.Fatal(purged, attempts)
 			}
 			want := "80/80"
 			if failUnchanged {
-				want = "79/80"
+				want = "CDN cache lag warning: 1/37"
 				if attempts[unchanged.URL] != len(cdnOffsets) {
 					t.Fatal(attempts)
 				}
@@ -172,8 +205,8 @@ func TestDeliveryFullVerification(t *testing.T) {
 	// An accepted purge is never evidence of delivery.
 	summary := filepath.Join(t.TempDir(), "summary")
 	err := deliveryVerify(entries, "fixture/repo", summary, true, nil, func(job deliveryJob) bool { return job != changed }, func(deliveryJob) bool { return true }, time.Now, func(time.Duration) {})
-	if err == nil {
-		t.Fatal("persistent stale bytes accepted")
+	if err != nil {
+		t.Fatal("persistent CDN lag should be a warning", err)
 	}
 }
 
@@ -205,8 +238,8 @@ func TestDeliveryBoundedRepeatPurge(t *testing.T) {
 		wantError  bool
 	}{
 		{name: "matches on attempt five", matchAt: 5, changed: true, wantPurges: []int{1, 3, 4}},
-		{name: "stays stale", changed: true, wantPurges: []int{1, 3, 4}, wantError: true},
-		{name: "unchanged stale asset is not purged", changed: false, wantError: true},
+		{name: "stays stale", changed: true, wantPurges: []int{1, 3, 4}},
+		{name: "unchanged stale asset is not purged", changed: false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var mu sync.Mutex
