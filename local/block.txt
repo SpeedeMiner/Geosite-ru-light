@@ -28,6 +28,7 @@ domain:ip.gs
 domain:ip.mail.ru
 domain:ip.tool.lu
 domain:ipify.com
+domain:ipify.org
 domain:ipleak.net
 domain:iplocation.net
 domain:moyu88.xyz
