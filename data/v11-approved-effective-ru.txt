@@ -54,7 +54,10 @@ domain:xn--90ais
 domain:ya.cc
 domain:yadi.sk
 domain:yandexcloud.net
-domain:ntprog.com
+full:msk-prod-gate.ntprog.com
+full:muat-gate.ntprog.com
+full:prod.ntprog.com
+full:uat.ntprog.com
 
 # v11.2 — 33 reviewed additions (14 RootDomain, 19 Full).
 domain:1c-dn.com

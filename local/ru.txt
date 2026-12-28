@@ -107,7 +107,10 @@ domain:vtbcapital.com
 # Exact service hostnames from VTB official FX terminal connectivity documentation.
 # Do not expand to ntprog.com: this vendor domain is not VTB-exclusive.
 # https://www.vtb.ru/krupnyj-biznes/elektronnaya-torgovlya-fx/
-domain:ntprog.com
+full:msk-prod-gate.ntprog.com
+full:muat-gate.ntprog.com
+full:prod.ntprog.com
+full:uat.ntprog.com
 domain:kaspersky.com
 domain:kaspersky-labs.com
 domain:ozon.com
