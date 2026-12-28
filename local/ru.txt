@@ -1755,3 +1755,9 @@ full:t-software.tech
 full:web-cabinet-online.com
 full:web-cabinet-service.com
 full:www.zvooq.com
+
+# 2026-12-28: reviewed exact APK hosts; AppMetrica apex retained for possible push dependencies.
+full:advent-ru.detmir.com
+full:api-android.wildberries.et
+full:api.wilbi.et
+full:appmetrica.io

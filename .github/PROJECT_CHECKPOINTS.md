@@ -2,6 +2,34 @@
 
 ## Current state / resume from
 
+- 2026-12-28 UTC, проверка APK-бэкендов, F-ID не назначен, R2. Base `9db705622e0ef01229a516bba45916dbd95eb131`, исходный HEAD совпадает с base. Candidate SHA и CI фиксируются в PR после коммита.
+- Добавлены точные RU-правила для `advent-ru.detmir.com`, `api-android.wildberries.et`, `api.wilbi.et`, `appmetrica.io`. Первые три найдены в APK; NS родительских доменов указывают на detmir.ru и wildberries.ru. HTTPS проверен. AppMetrica ведёт на вход Яндекса и поддерживает push, поэтому BLOCK не изменён. Зависимость push именно от apex не подтверждена.
+- Остальные кандидаты оставлены в очереди. `cdn.d.yandex.dodois.dev` имеет CDN CNAME, владение не подтверждено. `cdn.teleport.media`, `link.konsierge.com`, `t2-showcase.teko.io`, `lentaonline.helpdeskeddy.com` относятся к сторонним поставщикам. `ruplay.market` представляет каталог приложений, связь с бэкендом «Перекрёстка» не подтверждена.
+- PR #60 не использован для новых правил. Политика IPv6 не менялась, изменение покрытия IPv4/IPv6 и публикация пока не измерены. Windows Go 1.26.10: vet PASS, полный race FAIL на платформенных фикстурах symlink, имён файлов, Git и bash. Следующий шаг — проверить Linux CI точного HEAD, семантический отчёт и публикацию после merge.
+
+### Сверка GitHub, 28 декабря 2026 UTC
+
+| PR | Source HEAD | Merge SHA | CI source HEAD |
+| --- | --- | --- | --- |
+| [#222](https://github.com/SpeedeMiner/Geosite-ru-light/pull/222) | `cd12e9b63fa6e8c3fa4035c55d6af13c6b988ecc` | `05474b7950fc68bfb7840548f67d0ffe895213c1` | [51963100187](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/51963100187) SUCCESS |
+| [#223](https://github.com/SpeedeMiner/Geosite-ru-light/pull/223) | `3719682fee2acbf1339f6809b066c082218820bd` | `95849294f8c80277c6db7598d80d67b921bb7889` | [52069610202](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/52069610202) SUCCESS, [52069610207](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/52069610207) SUCCESS |
+| [#224](https://github.com/SpeedeMiner/Geosite-ru-light/pull/224) | `83f66e8684e5de0711c03b4752c9fbfa06dc86ee` | `adda72f16d9ec960ab68daaca9ddefad327889f6` | [52154999950](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/52154999950) SUCCESS |
+| [#225](https://github.com/SpeedeMiner/Geosite-ru-light/pull/225) | `62638728de37e544e9415b14e3d84a927c756dde` | `719f8b3aaa5f299e9363e9cf985c6f3d18e12e8f` | [52159274640](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/52159274640) SUCCESS |
+| [#226](https://github.com/SpeedeMiner/Geosite-ru-light/pull/226) | `c78b025ee7f0a237d719a7b67107954a698be27e` | `0a93a5cb08d9b000085c5766a0705ee33f5a1848` | [52162100390](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/52162100390) SUCCESS, [52162100380](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/52162100380) SUCCESS |
+| [#227](https://github.com/SpeedeMiner/Geosite-ru-light/pull/227) | `148f6544e1e65339694b32cabcff46e2671e4a9d` | `acab85e1bb159c3fb320c426da8f137111058b94` | [52164628411](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/52164628411) SUCCESS |
+| [#228](https://github.com/SpeedeMiner/Geosite-ru-light/pull/228) | `12d53207aa2bc72e83fcab61c6bec3cfdc577597` | `2b47c140d22cb8c5228f1c4733d6add4d38a01c2` | Не найдены |
+| [#229](https://github.com/SpeedeMiner/Geosite-ru-light/pull/229) | `52c04e9da045c0ce5f9b3ae42fc8cfc17c5d2aed` | `c7551294817d52bad12b813d0d81b091d696113c` | [52188606652](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/52188606652) FAILURE |
+| [#230](https://github.com/SpeedeMiner/Geosite-ru-light/pull/230) | `5d9b4cad00d7f50ce2e642fdfdc622468d462a0e` | `6b62c6551db40cbfb29e1a7edf0bdceca603e25c` | [52234510685](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/52234510685) SUCCESS |
+| [#231](https://github.com/SpeedeMiner/Geosite-ru-light/pull/231) | `24cf60ee99a7bef4164d78be9930e8348dcc8443` | `3c923d7b1178bf3db27135df618094d3933d6db6` | Не найдены |
+| [#232](https://github.com/SpeedeMiner/Geosite-ru-light/pull/232) | `0000228b28687105c9417d8740dc74213580acea` | `c0841566af4d7949fce350c2aa7a6f35ea94ec50` | [52273034259](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/52273034259) SUCCESS |
+| [#233](https://github.com/SpeedeMiner/Geosite-ru-light/pull/233) | `d9a96fae8e0d3d518b5d16d5f3e6a2e4018c8fac` | `51bf7c24f35801ba69fa874f2c6a5add6aa026c0` | [52276427819](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/52276427819) SUCCESS |
+| [#234](https://github.com/SpeedeMiner/Geosite-ru-light/pull/234) | `22eeb547b5890e73d45fb57686c77fce64195d57` | `9db705622e0ef01229a516bba45916dbd95eb131` | [52287897593](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/52287897593) SUCCESS, [52287897558](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/52287897558) SUCCESS |
+
+## Previous state / resume from
+
+
+## Current state / resume from
+
 - 2026-12-26 UTC, обновление паспорта проекта, F-ID не назначен, R1. Base и проверенный GitHub main `e4afb6c8b1e54890c3cc02997a77ad46dbc255fa`. Локальный main при подготовке находился на `0f91134c182747afb6cd62cf1a236e8471841b37`. Обновлены только документация и журнал.
 - GitHub API подтвердил merge PR #203–221 и CI исходных HEAD, приведённые ниже. Для #219 запусков на source HEAD API не вернул; в PR указаны локальные тесты. Публикация и изменение покрытия IPv4/IPv6 этим не подтверждены. Production-код и правила не изменены.
 - Следующий шаг проверить CI HEAD документационного PR. Для подтверждения публикации отдельно проверить production run и receipts доставки. Итоговый SHA и CI зафиксировать в PR, затем синхронизировать журнал при следующем разрешённом обновлении.
