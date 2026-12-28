@@ -213,6 +213,11 @@ func reviewReportCommit(tip string, cfg reviewDraftConfig) (string, error) {
 	return reviewGit(nil, "", false, "show", tip+":"+cfg.ReportPath)
 }
 
+func reviewPushArgs(commit, tip string, cfg reviewDraftConfig) []string {
+	lease := fmt.Sprintf("--force-with-lease=%s:%s", cfg.branchRef(), tip)
+	return []string{"push", lease, "origin", fmt.Sprintf("%s:%s", commit, cfg.branchRef())}
+}
+
 func reviewOriginalRun(tip string) (string, error) {
 	msg, err := reviewGit(nil, "", false, "show", "-s", "--format=%B", tip)
 	if err != nil {
@@ -355,9 +360,6 @@ func reviewUpdateBranch(base, tip, report, runID string, cfg reviewDraftConfig) 
 		return "", err
 	}
 	commitArgs := []string{"commit-tree", treeSHA, "-p", base}
-	if tip != "" && tip != base {
-		commitArgs = append(commitArgs, "-p", tip)
-	}
 	msg := cfg.CommitMessage
 	if runID != "" {
 		if !reviewRunIDRe.MatchString(runID) {
@@ -379,7 +381,7 @@ func reviewUpdateBranch(base, tip, report, runID string, cfg reviewDraftConfig) 
 	if mSHA != base || bSHA != tip {
 		return "", fmt.Errorf("main or weekly branch moved; refusing to publish a stale report")
 	}
-	if _, err := reviewRemote(false, "push", "origin", fmt.Sprintf("%s:%s", commit, cfg.branchRef())); err != nil {
+	if _, err := reviewRemote(false, reviewPushArgs(commit, tip, cfg)...); err != nil {
 		return "", err
 	}
 	after, _ := reviewRemoteSHA(cfg.branchRef())
