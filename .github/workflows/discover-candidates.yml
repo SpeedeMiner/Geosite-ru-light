@@ -182,7 +182,7 @@ jobs:
           GH_PROMPT_DISABLED: '1'
           GIT_TERMINAL_PROMPT: '0'
           MAX_NEW: ${{ inputs.max_new || '150' }}
-          DIRECT_PUSH: ${{ inputs.auto_merge != false }}
+          DIRECT_PUSH: ${{ github.event_name == 'schedule' || inputs.auto_merge == true }}
         run: |
           set -euo pipefail
           if [[ ! "$MAX_NEW" =~ ^[0-9]+$ ]]; then
