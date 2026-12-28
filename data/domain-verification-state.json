@@ -705,7 +705,7 @@
     }
   },
   "encoding": "core-snapshot-sha256-v1",
-  "logical_sha256": "18fd954d7f7856d734c989bfef0edc1c4174f72a74734e64dcc4228fc30a7d00",
+  "logical_sha256": "3507362272011cc74aa9fe0751a0cfc4ee378fea4f1ebd5957d94897d393a786",
   "schema_version": 3,
   "state": {
     "daily_plan": {
@@ -113286,30 +113286,6 @@
     },
     "last_registration_cycle": "2026-12-08",
     "research_queue": {
-      "aihouserussia.com": {
-        "evidence": "{\"domain\":\"aihouserussia.com\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=asai-soft.com source_kind=html ru_ip_ratio=1.00\"}",
-        "first_seen_at": "2026-12-26T04:23:29Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-27T04:02:31Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
-      "app-873899174.1cmycloud.com": {
-        "evidence": "{\"domain\":\"app-873899174.1cmycloud.com\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=eriskip.com source_kind=html ru_ip_ratio=1.00\"}",
-        "first_seen_at": "2026-12-26T04:23:29Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-27T04:02:31Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
       "gw2.atlantm.com": {
         "evidence": "PTR + matching forward DNS: 185.15.156.3 (AS211487, 185.15.156.0/24)",
         "first_seen_at": "2026-12-21T20:13:59.521124+00:00",
@@ -113325,6 +113301,18 @@
         "seeds": [],
         "signals": [
           "ASN_PTR_FORWARD"
+        ]
+      },
+      "link.konsierge.com": {
+        "evidence": "{\"domain\":\"link.konsierge.com\",\"source\":\"discover-apk\",\"app_id\":\"ru.gazprombank.android.mobilebank.app\",\"evidence\":\"rule_hint=full source_kind=dex ru_ip_ratio=1.00 apps=ru.gazprombank.android.mobilebank.app\"}",
+        "first_seen_at": "2026-12-28T04:31:36Z",
+        "first_seen_quality": "observed",
+        "first_source": "external_import",
+        "last_seen_at": "2026-12-28T04:31:36Z",
+        "reasons": [],
+        "seeds": [],
+        "signals": [
+          "external_import"
         ]
       },
       "mail.atlantm.com": {
@@ -113349,31 +113337,7 @@
         "first_seen_at": "2026-12-26T04:23:29Z",
         "first_seen_quality": "observed",
         "first_source": "external_import",
-        "last_seen_at": "2026-12-27T04:02:31Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
-      "support.arenadata.io": {
-        "evidence": "{\"domain\":\"support.arenadata.io\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=arenadata.tech source_kind=html ru_ip_ratio=1.00\"}",
-        "first_seen_at": "2026-12-26T04:23:29Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-27T04:02:31Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
-      "t-software.tech": {
-        "evidence": "{\"domain\":\"t-software.tech\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=cabinet-web-service.com source_kind=html ru_ip_ratio=1.00\"}",
-        "first_seen_at": "2026-12-26T04:23:29Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-27T04:02:31Z",
+        "last_seen_at": "2026-12-28T04:31:36Z",
         "reasons": [],
         "seeds": [],
         "signals": [
@@ -113392,7 +113356,6 @@
       "6r.webskyx.com": "2026-12-26",
       "acs.fortebank.com": "2026-12-26",
       "advent-ru.detmir.com": "2026-12-26",
-      "aihouserussia.com": "2026-12-26",
       "alem.ai": "2026-12-26",
       "altlinux.space": "2026-12-26",
       "amediateka.tech": "2026-12-08",
@@ -113407,7 +113370,6 @@
       "api.sunlight.net": "2026-12-23",
       "api.wilbi.et": "2026-12-26",
       "apimarket.documentolog.com": "2026-12-26",
-      "app-873899174.1cmycloud.com": "2026-12-26",
       "app.birgetv.platform24.tv": "2026-12-26",
       "app.getreview.io": "2026-12-26",
       "appgallery.huawei.com": "2026-12-26",
@@ -113515,7 +113477,6 @@
       "hassle.online": "2026-12-08",
       "hightech.fm": "2026-12-26",
       "hls.volna.top": "2026-12-19",
-      "i1.mybook.io": "2026-12-25",
       "i3.mybook.io": "2026-12-25",
       "ibe.s7cdn.online": "2026-12-23",
       "icom-russia.com": "2026-12-26",
@@ -113538,7 +113499,6 @@
       "ist.say7.info": "2026-12-26",
       "it.gains.company": "2026-12-26",
       "iterium.digital": "2026-12-26",
-      "ivicdn.com": "2026-12-09",
       "jsperf-mobile.amocrm.com": "2026-12-25",
       "kalina.fm": "2026-12-26",
       "kchr.info": "2026-12-09",
@@ -113551,6 +113511,7 @@
       "lewel.tech": "2026-12-26",
       "lfstrm.tv": "2026-12-16",
       "lifeglobe.net": "2026-12-26",
+      "link.konsierge.com": "2026-12-28",
       "lugaport.com": "2026-12-26",
       "mail.atlantm.com": "2026-12-20",
       "mail.novoshakhtinsk.org": "2026-12-26",
@@ -113575,12 +113536,10 @@
       "nekudo.com": "2026-12-09",
       "new.utgrus.com": "2026-12-26",
       "nexign-systems.com": "2026-12-26",
-      "nspk.com": "2026-12-09",
       "ntprogress.com": "2026-12-26",
       "numira.ai": "2026-12-26",
       "o7.com": "2026-12-09",
       "old.softlab.tv": "2026-12-26",
-      "online-service-account.com": "2026-12-09",
       "openreplay-ingest.infra.konsol.team": "2026-12-26",
       "order.atom.auto": "2026-12-26",
       "osc.litnet.com": "2026-12-25",
@@ -113598,7 +113557,6 @@
       "redcom.net": "2026-12-09",
       "religions-congress.org": "2026-12-26",
       "rizz.market": "2026-12-26",
-      "rt-english.com": "2026-12-09",
       "ru.altkraft.com": "2026-12-26",
       "ruplay.market": "2026-12-26",
       "rustore.app": "2026-12-09",
@@ -113622,9 +113580,7 @@
       "stun.l.google.com": "2026-12-26",
       "stun1.l.google.com": "2026-12-26",
       "superapi.litnet.com": "2026-12-25",
-      "support.arenadata.io": "2026-12-26",
       "sutochno.com": "2026-12-23",
-      "t-software.tech": "2026-12-26",
       "t-static-online.com": "2026-12-07",
       "t2-showcase.teko.io": "2026-12-26",
       "taximaximapp.com": "2026-12-26",
@@ -113671,8 +113627,6 @@
       "wb.tech": "2026-12-07",
       "wcao.fund": "2026-12-26",
       "wcm-ru.frontend.weborama.fr": "2026-12-26",
-      "web-cabinet-online.com": "2026-12-07",
-      "web-cabinet-service.com": "2026-12-07",
       "web2web.diginetica.net": "2026-12-26",
       "webbrowsertools.com": "2026-12-07",
       "webform.payselection.com": "2026-12-15",
@@ -113700,7 +113654,6 @@
       "www.stalogistic.de": "2026-12-26",
       "www.stalogistic.lt": "2026-12-26",
       "www.sunlight.net": "2026-12-23",
-      "www.zvooq.com": "2026-12-25",
       "xlab-game.com": "2026-12-26",
       "yadisk.cc": "2026-12-07",
       "yandex.am": "2026-12-07",
@@ -113709,17 +113662,23 @@
       "zsttk.net": "2026-12-07"
     },
     "schema_version": 2,
-    "vpn_pending": {},
+    "vpn_pending": {
+      "link.konsierge.com": {
+        "cohort": "corporate_audit",
+        "since": "2026-12-28",
+        "type": "full"
+      }
+    },
     "vpn_plan_binding": {
       "attempt": "1",
-      "base": "05474b7950fc68bfb7840548f67d0ffe895213c1",
+      "base": "1a59205ce2fe94144ff073fac400fa08da28cc34",
       "batches": 6,
-      "candidates": 56,
-      "cycle_key": "2026-12-27",
-      "hosts": 87,
-      "plan_sha256": "bdf610f367818dc40722e02cab4bcbdf17b63c295941c7d7cd1ec5118cd1794f",
-      "prior_tip": "c02b658ac79ddbdf75ec19d9e5c311e17381cfe7",
-      "run": "52053719816"
+      "candidates": 39,
+      "cycle_key": "2026-12-28",
+      "hosts": 69,
+      "plan_sha256": "78cc45c4487e4e08db75aa6762036f764aa4bf30600acc6453d4ba20851fb819",
+      "prior_tip": "fb162b1e8fe8463db0641df623fa68d5db65d06f",
+      "run": "52224228772"
     }
   }
 }
