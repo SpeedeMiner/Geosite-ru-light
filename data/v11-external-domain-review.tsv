@@ -4,9 +4,9 @@ sbrf.com	reject	2026-11-12: parked Sedo; brand similarity alone is insufficient
 avito.net	hold	2026-11-12: ownership and production usage not confirmed
 rutube.io	hold	2026-11-12: official RUTUBE company page identifies rutube.ru, not .io
 ozoncloud.com	hold	2026-11-12: cannot infer Ozon ownership from similar string
-2gis.io	hold	2026-11-12: not present in official 2GIS domain-list-community category; attribution unverified
+2gis.io	confirmed	2026-12-28: approved in PR #234 upstream lockfile refresh
 gosuslugi.org	hold	2026-11-12: government association and usage not established
-kinopoisk.net	hold	2026-11-12: DNS delegation or historic parking does not establish current purpose
+kinopoisk.net	confirmed	2026-12-28: approved in PR #234 upstream lockfile refresh
 hbrd.io	hold	2026-11-12: analytics/short-link use needs exact host scope verification
 importx5.com	confirmed	X5 registrant and domains.x5.ru contact recorded in docs/v11-coverage-audit.md
 vtbcapital.com	confirmed	VTB official eFX page references efx@vtbcapital.com
@@ -17,7 +17,7 @@ soloviev.live	confirmed	Official channel OK community https://m.ok.ru/solovievli
 poctechcorp.com	reject	Chinese device manufacturer Zhejiang POCTech owns https://poctechcorp.com/en/ ; not RU company
 yuwellanytime.co.uk	reject	UK distributor Urathon Europe and Chinese Yuwell https://www.yuwellanytime.co.uk/urathon/ ; not RU company
 poctechcgm.com	hold	POCTech name linked to Chinese medical company, but apex ownership not independently verified
-ok.games	hold	NS ns1.ok.ru / hostmaster.odnoklassniki.ru indicates infrastructure link; no official current domain assertion verified
+ok.games	confirmed	2026-12-28: approved in PR #234 upstream lockfile refresh
 m-line.expert	confirmed	Official ООО М-ЛАЙН contacts INN 7722749786 https://m-line.expert/contacts and official medical insurance register https://oms44.ru/meditsinskie-organizatsii/1807-ooo-m-lajn
 inme.store	confirmed	ООО ИНМИ official contacts INN 7722648178 https://www.inme.store/contacts.html and company https://inme.store/about/
 inme.technology	confirmed	ООО ИНМИ official https://inme.technology/ and hosted device passport https://m-line.expert/uploads/page/f0feb0ce4ba7a815cb4c35e884721efe.pdf
