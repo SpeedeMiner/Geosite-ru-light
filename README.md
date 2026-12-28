@@ -1,85 +1,64 @@
+<p align="center">
+  <a href="https://github.com/SpeedeMiner/Geoip-ru-server">🌐 GeoIP</a> ·
+  <strong>🌐 GeoSite</strong> ·
+  <a href="https://github.com/SpeedeMiner/RU-Speede-VPN">Готовая маршрутизация</a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/SpeedeMiner/Geosite-ru-light/releases"><img alt="GitHub Release Downloads" src="https://img.shields.io/github/downloads/SpeedeMiner/Geosite-ru-light/total?label=release%20downloads"></a>
+  <a href="https://www.jsdelivr.com/package/gh/SpeedeMiner/Geosite-ru-light"><img alt="jsDelivr hits" src="https://img.shields.io/jsdelivr/gh/hm/SpeedeMiner/Geosite-ru-light"></a>
+  <a href="https://github.com/SpeedeMiner/Geosite-ru-light/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/SpeedeMiner/Geosite-ru-light"></a>
+  <img alt="Pure Go" src="https://img.shields.io/badge/Pure-Go-00ADD8?logo=go&logoColor=white">
+  <img alt="Happ" src="https://img.shields.io/badge/client-Happ-blue">
+  <img alt="v2rayN" src="https://img.shields.io/badge/client-v2rayN-blue">
+  <img alt="sing--box / Hiddify" src="https://img.shields.io/badge/client-sing--box%20%2F%20Hiddify-blue">
+  <img alt="Mihomo / FlClash" src="https://img.shields.io/badge/client-Mihomo%20%2F%20FlClash-blue">
+</p>
+
 # GeoSite RU Light
 
-Компактная база доменных правил для **раздельной маршрутизации российских сервисов** с сохранением существующего покрытия России, Беларуси и Казахстана. Основное направление развития — поиск полезных доменов российских корпораций по актуальным корпоративным ASN из [Geoip-ru-server](https://github.com/SpeedeMiner/Geoip-ru-server). BY/KZ учитываются в discovery только как возможное присутствие этих корпораций, без самостоятельного национального discovery или отдельных VPN-контуров. Проект помогает направлять нужные сервисы напрямую, сохраняя возможность выбирать другой маршрут для остальных ресурсов. Это GeoSite, не GeoIP и не перечень блокировок. Действие DIRECT, PROXY или BLOCK задаёт конфигурация клиента, а не база.
+Компактная Pure-Go база `geosite_RU.dat` и готовые наборы `.srs` для sing-box и `.mrs` для mihomo. Используйте их для раздельной маршрутизации российских сервисов в Happ, v2rayN, Hiddify, FlClash и других совместимых клиентах.
 
-Проект объединяет отобранные внешние источники и собственные исследования, но не переносит автоматически каждое новое правило из upstream. Изменения проходят проверку покрытия, точности и согласованных доказательств. RU — решение политики маршрутизации, а не доказательство юрисдикции, безопасности или доступности каждого сайта во всех сетях.
+## 📥 Форматы и скачивание
 
-Актуальный проверенный срез и опубликованные артефакты описаны в [паспорте проекта](docs/project-passport.md); плавающий релиз `latest-optimized` содержит текущую проверенную сборку.
-
-Проект полностью переведён на **Pure Go** (`go 1.26.10`): модульная структура `internal/*` и CLI `tools/geosite-delta`, без Python-зависимостей. YAML и минимальный shell остаются для оркестрации. [Единый план развития и правила продолжения](docs/development-plan.md).
-
-## Что отличает проект
-
-- **Контролируемое покрытие.** Выбранные положительные категории, 17 компактных корней зон и отдельный service root sber; глобальные com/net/org не включаются целиком. Утверждённые exact hosts защищены от поглощения широким суффиксом. Habr и 4PDA исключены из RU, как и отдельно проверенные retired/parked/unregistered правила. BLOCK и 16 категорий Hydra отделены от RU.
-- **Собственные данные.** Точечные API, кабинеты, CDN, ЭДО, банки, государственные и инфраструктурные сервисы. Текущие сигналы: corporate CT/SAN, GeoIP CORE, согласованный VPN evidence, документированная потребность DIRECT. Целевой ASN-first поиск использует корпоративный inventory upstream и привязанные префиксы, без собственной ручной копии ASN; shared hosting и география сами по себе не дают DIRECT. Доступность сама по себе не разрешает добавление; анонимный HTTPS не доказывает работоспособность входа или оплаты.
-- **Ежедневная проверка и накопление evidence.** Без суточной квоты: до 160 целей за один запуск (8 батчей, максимум 4 одновременно); два различных проверенных российских ASN, uTLS и здоровые pre/post canary. UNKNOWN проверяются ротацией, а не весь DAT ежедневно.
-- **Защита релиза.** Семантическое сравнение с rolling и независимым floor, строгие typed approvals, защищённые категории и ограниченное автоматическое применение точных правил. Неутверждённые кандидаты остаются исследованием. Воспроизводимые входы, golden assertions для DAT/SRS/MRS и round-trip SRS/MRS, 80 проверок доставки при публикации (43 Release assets и 37 CDN assets).
-
-```mermaid
-flowchart TD
-    A["Внешние входы и локальная политика"] --> B["Сборка и семантический gate"]
-    B --> C["Одобренный DAT и производные форматы"]
-    B --> D["Исследовательские кандидаты"]
-    D --> E["Corporate audit и VPN uTLS"]
-    E --> F["Quarantine и receipts"]
-    F --> G["Auto-Promotion: строгая валидация"]
-    G -->|Допустимые точные правки| B
-    C --> H["GitHub Releases и CDN"]
-```
-
-Схема показывает концепцию, не точный порядок jobs. [Архитектура и режимы](docs/architecture.md) · [Политика RU и источники](docs/routing-policy.md) · [Auto-Promotion](docs/auto-promotion.md).
-
-## Собственный вклад и источники RU
-
-P0 (12 декабря 2026): VPNyasha исключён из активного набора в связи с [инцидентом #129](https://github.com/SpeedeMiner/Geosite-ru-light/issues/129). Девять активных загрузок (2 Tier-1 + 7 Tier-2), отдельное дерево v2fly; замены источника нет. Инцидентная строка lost=0 была выводом синтетического теста, а не измерением. Независимая проверка PR выявила восемь эффективных потерь RU (Steam/Valve), явно разрешённых владельцем для rolling и floor v11.5; остальные категории не изменяются. Приёмка требует независимого CI. Ниже — исторический срез 8 декабря, не актуальное измерение девяти входов.
-
-**1 686 правил (37,11%) теряют покрытие при исключении local/ru.txt** при неизменных остальных входах и политике. Из них 1 575 точных и 111 суффиксных. Отдельно действуют 18 обязательных компактных корней. Сумма этих непересекающихся показателей — 1 704 (37,51%); это не измерение полной доли происхождения и не предел вклада собственной политики.
-
-| Источник | Уникальная потеря при отключении | Доля от 4 543 RU |
-| --- | ---: | ---: |
-| [Local RU](local/ru.txt) | 1 686 | 37,11% |
-| [Runetfreedom](https://github.com/runetfreedom/russia-blocked-geosite) | 142 | 3,13% |
-| [Hydra RU](https://github.com/hydraponique/roscomvpn-geosite) | 3 | 0,07% |
-| [GrimBird](https://github.com/GrimbirdUsers/ru-routing-dat) | 32 | 0,70% |
-| [mvrvntn](https://github.com/mvrvntn/routing) | 54 | 1,19% |
-| [Yularzhi](https://github.com/Yularzhi/geosite_russia) | 10 | 0,22% |
-| [VPNyasha](https://github.com/vpnyasha/geosite) | 8 | 0,18% |
-| [Kirill](https://github.com/kirilllavrov/RU-domain-list-for-whitelist) | 1 | 0,02% |
-| [Davoyan](https://github.com/Davoyan/mihomo-rule-sets) | 126 | 2,77% |
-| [w1zardz](https://github.com/w1zardz/amnezia-vpn-russia-split-tunneling) | 40 | 0,88% |
-| [Kyoresuas](https://github.com/kyoresuas/ru-direct) | 4 | 0,09% |
-| v2fly, прямая экстракция | 0 | 0,00% |
-| DigneZzZ, неактивный | 0 | 0,00% |
-
-Метод leave-one-source-out: контрольный DAT CI совпал побайтно с rolling SHA, затем входы исключались по одному. Доли не складываются в 100%, не показывают число сайтов или трафик и не равны first-source attribution. v2fly также определяет селекцию категорий, поэтому нулевой вклад прямой экстракции не означает ненужность дерева. Hydra здесь измеряется только по RU. DigneZzZ не входил в 10 активных загружаемых источников на дату этого измерения. Подтверждение: [отчёт CI](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/47991274949/artifacts/16137001935), [методика и сохранённые результаты](docs/audit/stage-2-policy-sources-attribution.md). Исторические цифры v11.21 доступны в [README того среза](https://github.com/SpeedeMiner/Geosite-ru-light/blob/e281cb8529f845fec6aeb9e698ae310038610b68/README.md#вклад-источников-в-ru--исторический-срез-v1121).
-
-## Скачать и подключить
-
-| Назначение | Файл |
-| --- | --- |
-| Xray / V2Ray, Light | [`geosite_RU.dat` из latest-optimized](https://github.com/SpeedeMiner/Geosite-ru-light/releases/download/latest-optimized/geosite_RU.dat) |
-| sing-box, `RU` | [`geosite_RU.srs`](https://raw.githubusercontent.com/SpeedeMiner/Geosite-ru-light/release/geosite_RU.srs) |
-| sing-box, `BLOCK` | [`geosite_BLOCK.srs`](https://raw.githubusercontent.com/SpeedeMiner/Geosite-ru-light/release/geosite_BLOCK.srs) |
-| sing-box, отдельные категории Hydra | [Все SRS в ветке release](https://github.com/SpeedeMiner/Geosite-ru-light/tree/release) |
-| mihomo, `RU` | [`geosite_RU.mrs`](https://raw.githubusercontent.com/SpeedeMiner/Geosite-ru-light/release/geosite_RU.mrs) · [jsDelivr](https://cdn.jsdelivr.net/gh/SpeedeMiner/Geosite-ru-light@release/geosite_RU.mrs) |
-| mihomo, `BLOCK` | [`geosite_BLOCK.mrs`](https://raw.githubusercontent.com/SpeedeMiner/Geosite-ru-light/release/geosite_BLOCK.mrs) · [jsDelivr](https://cdn.jsdelivr.net/gh/SpeedeMiner/Geosite-ru-light@release/geosite_BLOCK.mrs) |
-| mihomo, отдельные категории Hydra | [Все MRS в ветке release](https://github.com/SpeedeMiner/Geosite-ru-light/tree/release) |
-| GeoSite Server, только `RU` | [Отдельная серверная сборка](https://github.com/SpeedeMiner/Geosite-ru-server/releases) |
-| Проверка SHA-256 | [DAT](https://github.com/SpeedeMiner/Geosite-ru-light/releases/download/latest-optimized/geosite_RU.dat.sha256sum) · [все SRS](https://github.com/SpeedeMiner/Geosite-ru-light/releases/download/latest-optimized/geosite_srs.sha256sum) · [`geosite_mrs.sha256sum`](https://github.com/SpeedeMiner/Geosite-ru-light/releases/download/latest-optimized/geosite_mrs.sha256sum) |
-
-### Быстрое подключение в популярных клиентах
-
-| Клиенты и формат | Ссылки | Правило |
+| Формат и клиенты | GitHub Release | jsDelivr CDN |
 | --- | --- | --- |
-| Happ / v2rayN (Xray `geosite_RU.dat`) | [GitHub Release](https://github.com/SpeedeMiner/Geosite-ru-light/releases/download/latest-optimized/geosite_RU.dat) · [jsDelivr](https://cdn.jsdelivr.net/gh/SpeedeMiner/Geosite-ru-light@release/geosite_RU.dat) | `ext:geosite_RU.dat:ru` → `DIRECT` |
-| Hiddify / sing-box (`geosite_RU.srs`) | [GitHub raw](https://raw.githubusercontent.com/SpeedeMiner/Geosite-ru-light/release/geosite_RU.srs) · [jsDelivr](https://cdn.jsdelivr.net/gh/SpeedeMiner/Geosite-ru-light@release/geosite_RU.srs) | Подключите как remote binary rule-set |
-| FlClash / Clash Verge Rev / mihomo (`geosite_RU.mrs`) | [GitHub raw](https://raw.githubusercontent.com/SpeedeMiner/Geosite-ru-light/release/geosite_RU.mrs) · [jsDelivr](https://cdn.jsdelivr.net/gh/SpeedeMiner/Geosite-ru-light@release/geosite_RU.mrs) | `RULE-SET,geosite-ru,DIRECT` |
+| `geosite_RU.dat` · V2Ray / Xray / Happ / v2rayN | [Скачать DAT](https://github.com/SpeedeMiner/Geosite-ru-light/releases/download/latest-optimized/geosite_RU.dat) | [Скачать DAT](https://cdn.jsdelivr.net/gh/SpeedeMiner/Geosite-ru-light@release/geosite_RU.dat) |
+| 🔶 Mihomo `.mrs` | [Файлы ветки release](https://github.com/SpeedeMiner/Geosite-ru-light/tree/release) | `https://cdn.jsdelivr.net/gh/SpeedeMiner/Geosite-ru-light@release/geosite_{КАТЕГОРИЯ}.mrs` · [RU](https://cdn.jsdelivr.net/gh/SpeedeMiner/Geosite-ru-light@release/geosite_RU.mrs) · [BLOCK](https://cdn.jsdelivr.net/gh/SpeedeMiner/Geosite-ru-light@release/geosite_BLOCK.mrs) |
+| 🟣 sing-box `.srs` | [Файлы ветки release](https://github.com/SpeedeMiner/Geosite-ru-light/tree/release) | `https://cdn.jsdelivr.net/gh/SpeedeMiner/Geosite-ru-light@release/geosite_{КАТЕГОРИЯ}.srs` · [RU](https://cdn.jsdelivr.net/gh/SpeedeMiner/Geosite-ru-light@release/geosite_RU.srs) · [BLOCK](https://cdn.jsdelivr.net/gh/SpeedeMiner/Geosite-ru-light@release/geosite_BLOCK.srs) |
 
-Для фиксированной конфигурации используйте [номерные релизы](https://github.com/SpeedeMiner/Geosite-ru-light/releases). Плавающий `latest-optimized` и ветка `release` обновляются после проверок, в том числе по ежедневному расписанию 00:00 UTC (05:00 UTC+5); фактическое время запуска может отличаться, публикация live требует свежих входов. Неутверждённые новые правила отправляются на ручную проверку. Имена `weekly-*`, `weekly_*` и input `full_weekly_run` исторические и сохраняются для совместимости: полный ручной режим повторяет daily-цикл с принудительным promotion dry-run, а не запускает отдельный недельный цикл. Незавершённая транзакция восстанавливается через `recovery_transaction`, без новой сборки. [Режимы и ограничения](docs/architecture.md). В ветке CDN доступны DAT, SRS и MRS. Все контрольные суммы хранятся в GitHub Releases. Если jsDelivr ещё отдаёт старый кеш, используйте GitHub Release или файл по SHA коммита ветки `release` и проверьте хэш.
+Прямой доступ к файлам через GitHub raw: `https://raw.githubusercontent.com/SpeedeMiner/Geosite-ru-light/release/geosite_{КАТЕГОРИЯ}.{mrs|srs}`. Контрольные суммы: [DAT](https://github.com/SpeedeMiner/Geosite-ru-light/releases/download/latest-optimized/geosite_RU.dat.sha256sum) · [SRS](https://github.com/SpeedeMiner/Geosite-ru-light/releases/download/latest-optimized/geosite_srs.sha256sum) · [MRS](https://github.com/SpeedeMiner/Geosite-ru-light/releases/download/latest-optimized/geosite_mrs.sha256sum).
 
-### Xray / V2Ray
+## 📋 Категории
 
-Если файл сохранён под именем `geosite_RU.dat` в каталоге ресурсов Xray, используйте `ext:geosite_RU.dat:ru` и `ext:geosite_RU.dat:block`. Например, элемент `routing.rules` для RU:
+| Группа | Категория | Содержимое | Пример маршрута |
+| --- | --- | --- | --- |
+| 🇷🇺 Россия | `ru` | Российские домены, банки, госсервисы, корпоративные API и CDN; сохранено покрытие РФ/РБ/КЗ, без Habr и 4PDA | `direct` |
+| 🌍 Сервисы | `apple` | Apple сервисы; исправление push и экономия трафика | `direct` |
+| 🌍 Сервисы | `microsoft` | Microsoft сервисы | `direct` |
+| 🌍 Сервисы | `google-play` | Google Play | `proxy` |
+| 🌍 Сервисы | `google-deepmind` | Google DeepMind / AI | `proxy` |
+| 🌍 Сервисы | `github` | GitHub | `proxy` |
+| 🌍 Сервисы | `telegram` | Telegram | `proxy` |
+| 🌍 Сервисы | `youtube` | YouTube | `proxy` |
+| 🌍 Сервисы | `twitch` | Основные домены Twitch | `direct` |
+| 🌍 Сервисы | `twitch-ads` | Реклама и плеер Twitch | `proxy` |
+| 🌍 Сервисы | `pinterest` | Pinterest | `direct` / по конфигурации |
+| 🎮 Игры | `steam` | Steam; экономия трафика и низкий пинг | `direct` |
+| 🎮 Игры | `epicgames` | Epic Games Store | `direct` |
+| 🎮 Игры | `riot` | Riot Games (LoL, Valorant) | `direct` |
+| 🎮 Игры | `escapefromtarkov` | Escape from Tarkov | `direct` |
+| 🎮 Игры | `faceit` | FaceIT | `direct` |
+| 🛡️ Блокировка и телеметрия | `block` | Локальный список трекеров, рекламы и IP-чекеров | `block` |
+| 🛡️ Блокировка и телеметрия | `win-spy` | Телеметрия Windows | `block` |
+
+Набор сам не выбирает маршрут: `DIRECT`, `PROXY` или `BLOCK` задаются правилами клиента. Готовые конфигурации есть в [RU-Speede-VPN](https://github.com/SpeedeMiner/RU-Speede-VPN). Основные домены Twitch вынесены в `twitch`, чтобы их можно было направить напрямую; рекламу и плеер при необходимости направляйте отдельным правилом `twitch-ads` через proxy.
+
+## 🛠 Примеры подключения
+
+### Xray / V2Ray / Happ / v2rayN
+
+Положите `geosite_RU.dat` рядом с ресурсами клиента и укажите нужную категорию:
 
 ```json
 {
@@ -89,11 +68,9 @@ P0 (12 декабря 2026): VPNyasha исключён из активного �
 }
 ```
 
-Тег `direct` должен соответствовать существующему outbound. Если база установлена именно как стандартный `geosite.dat`, применяются `geosite:ru` и `geosite:block`. Не заменяйте стандартную базу без проверки остальных используемых категорий. Для BLOCK или специальных категорий задайте отдельные правила с нужным приоритетом. См. [синтаксис маршрутизации Xray](https://xtls.github.io/ru/config/routing.html). Сам файл DAT не назначает выходы. Доступны также [DAT через jsDelivr](https://cdn.jsdelivr.net/gh/SpeedeMiner/Geosite-ru-light@release/geosite_RU.dat) и [RU SRS через jsDelivr](https://cdn.jsdelivr.net/gh/SpeedeMiner/Geosite-ru-light@release/geosite_RU.srs).
+Для BLOCK используйте `ext:geosite_RU.dat:block`. Замените тег `direct` на существующий outbound. Если база подключена под стандартным именем `geosite.dat`, используйте `geosite:ru` и `geosite:block`.
 
-### Пример для sing-box
-
-Добавьте элемент в массив `route.rule_set`:
+### sing-box / Hiddify
 
 ```json
 {
@@ -104,19 +81,9 @@ P0 (12 декабря 2026): VPNyasha исключён из активного �
 }
 ```
 
-Укажите этот тег в `route.rules[].rule_set` и назначьте нужное действие. См. [документацию rule-set sing-box](https://sing-box.sagernet.org/configuration/rule-set/). SRS публикуются в бинарном формате v1. Точное правило DAT становится `domain`, суффикс — `domain_suffix`. Сами наборы не задают `DIRECT`, `PROXY` или блокировку. Если используете `BLOCK` и отдельные категории как исключения из `RU`, расположите их правила раньше `RU`.
+Добавьте тег `geosite-ru` в `route.rules[].rule_set` и задайте действие в конфигурации.
 
-### Повторная сборка SRS из DAT
-
-На Linux x86-64 из корня репозитория, с пустой папкой для результата:
-
-```sh
-bash tools/build_geosite_srs.sh --dat /path/to/geosite_RU.dat --output-dir srs
-(cd srs && sha256sum --check --strict geosite_srs.sha256sum)
-```
-
-
-### mihomo
+### Mihomo / FlClash / Clash Verge Rev
 
 ```yaml
 rule-providers:
@@ -132,31 +99,83 @@ rules:
   - RULE-SET,geosite-ru,DIRECT
 ```
 
-Направление `DIRECT` в примере задаёт конфигурация, а не сам набор. См. [документацию mihomo rule-providers](https://wiki.metacubex.one/ru/config/rule-providers/). Для
-`BLOCK` и категорий Hydra используйте отдельные провайдеры с соответствующими
-именами файлов. Если они должны иметь приоритет над `RU`, поставьте их
-правила раньше.
+## 🔧 Сборка, проверки и обновления
 
-Пересборка из готового DAT на Linux x86-64 использует закреплённый
-официальный mihomo и проверяет точные домены и суффиксы после декомпиляции.
+Проект собирается на Pure Go (`go 1.26.10`). Ежедневный pipeline запускается по расписанию 00:00 UTC, проверяет семантический gate и доставку 80 артефактов (43 в GitHub Release и 37 через CDN). Discovery использует ASN-first данные [Geoip-ru-server](https://github.com/SpeedeMiner/Geoip-ru-server); pipeline также проверяет RuStore APK и выполняет сканирование IP-leaks. Новые правила проходят проверку до публикации.
+
+| Документ | Описание |
+| --- | --- |
+| [Паспорт проекта](docs/project-passport.md) | Проверенный срез, категории и релизные данные |
+| [Политика маршрутизации](docs/routing-policy.md) | Типы правил и источники RU |
+| [Архитектура](docs/architecture.md) | Pipeline и защитные условия |
+| [Еженедельный VPN-review](docs/weekly-vpn-review.md) | Admission, evidence и классификация |
+| [Auto-Promotion](docs/auto-promotion.md) | Валидация и транзакции |
+| [Эксплуатация](docs/operations.md) | Диагностика и восстановление |
+| [Воспроизводимая сборка](docs/reproducible-build.md) | Форматы и offline build |
+| [План разработки](docs/development-plan.md) | Направление проекта и правила продолжения |
+
+<details>
+<summary>Инженерные детали: источники, схема и пересборка SRS/MRS</summary>
+
+### Вклад источников RU
+
+Опубликованное измерение относится к историческому срезу 8 декабря, не к текущей доле происхождения. Метод leave-one-source-out сравнивает результат после исключения каждого источника при неизменных остальных входах.
+
+| Источник | Уникальная потеря при исключении | Доля от 4 543 RU |
+| --- | ---: | ---: |
+| [Local RU](local/ru.txt) | 1 686 | 37,11% |
+| [Runetfreedom](https://github.com/runetfreedom/russia-blocked-geosite) | 142 | 3,13% |
+| [Hydra RU](https://github.com/hydraponique/roscomvpn-geosite) | 3 | 0,07% |
+| [GrimBird](https://github.com/GrimbirdUsers/ru-routing-dat) | 32 | 0,70% |
+| [mvrvntn](https://github.com/mvrvntn/routing) | 54 | 1,19% |
+| [Yularzhi](https://github.com/Yularzhi/geosite_russia) | 10 | 0,22% |
+| [VPNyasha](https://github.com/vpnyasha/geosite) | 8 | 0,18% |
+| [Kirill](https://github.com/kirilllavrov/RU-domain-list-for-whitelist) | 1 | 0,02% |
+| [Davoyan](https://github.com/Davoyan/mihomo-rule-sets) | 126 | 2,77% |
+| [w1zardz](https://github.com/w1zardz/amnezia-vpn-russia-split-tunneling) | 40 | 0,88% |
+| [Kyoresuas](https://github.com/kyoresuas/ru-direct) | 4 | 0,09% |
+| v2fly, прямая экстракция | 0 | 0,00% |
+| DigneZzZ, неактивный | 0 | 0,00% |
+
+Показатели не складываются в 100% и не измеряют число сайтов или трафик. Подробности метода и ограничения — в [аудите источников](docs/audit/stage-2-policy-sources-attribution.md); текущий срез и артефакты — в [паспорте](docs/project-passport.md).
+
+### Схема pipeline
+
+```mermaid
+flowchart TD
+    A[Внешние входы и локальная политика] --> B[Сборка и семантический gate]
+    B --> C[Одобренный DAT и производные форматы]
+    B --> D[Исследовательские кандидаты]
+    D --> E[Corporate audit и VPN uTLS]
+    E --> F[Quarantine и receipts]
+    F --> G[Auto-Promotion: строгая валидация]
+    G -->|Допустимые точные правки| B
+    C --> H[GitHub Releases и CDN]
+```
+
+### Пересборка производных форматов
+
+На Linux x86-64 SRS собирается из DAT:
+
+```sh
+bash tools/build_geosite_srs.sh --dat /path/to/geosite_RU.dat --output-dir srs
+(cd srs && sha256sum --check --strict geosite_srs.sha256sum)
+```
+
+MRS собирается закреплённой версией mihomo; скрипт проверяет точные домены и суффиксы после декомпиляции:
 
 ```sh
 bash tools/build_geosite_mrs.sh --dat /path/to/geosite_RU.dat --output-dir mrs
 (cd mrs && sha256sum --check --strict geosite_mrs.sha256sum)
 ```
 
-Для офлайн-сборки и сверки с опубликованными байтами см.
-[воспроизводимую сборку MRS](docs/reproducible-build.md#reproduce-mihomo-mrs-offline).
+Подробности offline-сборки — в [руководстве по воспроизводимой сборке](docs/reproducible-build.md).
+</details>
 
-## Документация
+## 🔗 Связанные проекты
 
-| Раздел | Назначение |
-| --- | --- |
-| [Паспорт](docs/project-passport.md) | Текущий проверенный срез, категории, SHA, история |
-| [Политика RU и источники](docs/routing-policy.md) | Типы правил, селекция, trust, атрибуция |
-| [Архитектура](docs/architecture.md) | CI/CD, режимы, jobs и защитные условия |
-| [VPN и uTLS](docs/weekly-vpn-review.md) | План, admission, trust, классификация |
-| [Auto-Promotion](docs/auto-promotion.md) | State, proof, caps и транзакция |
-| [Эксплуатационный runbook](docs/operations.md) | Диагностика, pause, ручные режимы и восстановление |
-| [Воспроизводимая сборка](docs/reproducible-build.md) · [Recovery](docs/release-recovery.md) | Форматы, archive и numbered rollback |
-| [Аудит и история](docs/audit/progress.md) · [Модернизация](docs/pipeline-modernization.md) | Доказательства и исторические исследования |
+- [SpeedeMiner/RU-Speede-VPN](https://github.com/SpeedeMiner/RU-Speede-VPN) — готовые конфигурации маршрутизации.
+- [SpeedeMiner/Geoip-ru-server](https://github.com/SpeedeMiner/Geoip-ru-server) — IP-диапазоны и корпоративные ASN РФ.
+- [SpeedeMiner/Geosite-ru-server](https://github.com/SpeedeMiner/Geosite-ru-server/releases) — серверная сборка только для `RU`.
+
+<!-- README is UTF-8, LF. -->
