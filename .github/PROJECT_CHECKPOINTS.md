@@ -2,6 +2,23 @@
 
 ## Current state / resume from
 
+- 2026-12-28 UTC, официальные endpoint-источники и схлопывание RU, F-ID не назначен, R2. Base `9d02014b2d7c6b5b7658eb66cbe9ae747fc7667c`. Первый коммит добавляет реестр, второй содержит правила и этот checkpoint. Проверено рабочее дерево после первого коммита `08866251`, точный HEAD и CI фиксируются в PR.
+- Прямой Go official-intake без прокси подтвердил HTTP 200 и обязательные хосты для selectel-s3, selectel-s3-update, cdek-sdk, moysklad-java-sdk, tbank-invest-java, sber-gigachat. Проверка использовала текущий rolling DAT. Wildberries вернул 498, источник отклонён. Исходный ozon-oauth остался degraded из-за redirect_limit.
+- В обоих списках 28 full заменены на 8 domain для cargonomica.com, docsvision.com, mandarin.io, minskexpo.com, smartcargo.global, vinteo.com, balans.pro, nexign.com. Проверены NS, DNS, TLS, HTTPS и принадлежность сервисов по страницам владельцев. Проверены исключения, retired, review reject/hold и routing assertions. Кластеры с wildcard DNS или неоднозначными ответами оставлены точными.
+- Windows Go 1.27.4, go vet PASS. Запрошенный race FAIL на Windows из-за symlink, недопустимых имён, bash и Git-фикстур. Проверки LF/no-BOM и уникальности ID и правил PASS. Исходные различия между двумя списками сохранены. Политика IP не менялась, фактическое покрытие IPv4/IPv6 не измерено.
+- Следующий шаг проверить CI точного HEAD, включая Build Ultimate Light RU Geosite. Публикация не подтверждена.
+
+### Сверка GitHub, 28 декабря 2026 UTC
+
+| PR | Source HEAD | Merge SHA | CI source HEAD |
+| --- | --- | --- | --- |
+| [#235](https://github.com/SpeedeMiner/Geosite-ru-light/pull/235) | `80e0c11d6a05c1b03d493529512ddce966d3d501` | `729922d5ea113bb17d02ea4e6d5c2bfb84f9d2b8` | [52294281428](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/52294281428) SUCCESS |
+| [#236](https://github.com/SpeedeMiner/Geosite-ru-light/pull/236) | `3f523f705395a524a535e384c7f1efc7c3848576` | `a5454155b58dd8c8a362a76bfedd4b8a90f0f3df` | [52294737713](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/52294737713), [52294737706](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/52294737706) SUCCESS |
+| [#237](https://github.com/SpeedeMiner/Geosite-ru-light/pull/237) | `cebc1b76d05bafc329c9060bf8a30ac19706cc20` | `15d40e065095327c649529a1ea06065102ded1bf` | [52316389956](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/52316389956), [52316390032](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/52316390032) SUCCESS |
+| [#238](https://github.com/SpeedeMiner/Geosite-ru-light/pull/238) | `e55a5a4043207d9b058acec4d0175cdea18ed666` | `9d02014b2d7c6b5b7658eb66cbe9ae747fc7667c` | GitHub API не вернул workflow runs |
+
+## Previous state / resume from
+
 - 2026-12-28 UTC, проверка APK-бэкендов, F-ID не назначен, R2. Base `9db705622e0ef01229a516bba45916dbd95eb131`, исходный HEAD совпадает с base. Candidate SHA и CI фиксируются в PR после коммита.
 - Добавлены точные RU-правила для `advent-ru.detmir.com`, `api-android.wildberries.et`, `api.wilbi.et`, `appmetrica.io`. Первые три найдены в APK; NS родительских доменов указывают на detmir.ru и wildberries.ru. HTTPS проверен. AppMetrica ведёт на вход Яндекса и поддерживает push, поэтому BLOCK не изменён. Зависимость push именно от apex не подтверждена.
 - Остальные кандидаты оставлены в очереди. `cdn.d.yandex.dodois.dev` имеет CDN CNAME, владение не подтверждено. `cdn.teleport.media`, `link.konsierge.com`, `t2-showcase.teko.io`, `lentaonline.helpdeskeddy.com` относятся к сторонним поставщикам. `ruplay.market` представляет каталог приложений, связь с бэкендом «Перекрёстка» не подтверждена.
@@ -29,6 +46,23 @@
 
 
 ## Current state / resume from
+
+- 2026-12-28 UTC, официальные endpoint-источники и схлопывание RU, F-ID не назначен, R2. Base `9d02014b2d7c6b5b7658eb66cbe9ae747fc7667c`. Первый коммит добавляет реестр, второй содержит правила и этот checkpoint. Проверено рабочее дерево после первого коммита `08866251`, точный HEAD и CI фиксируются в PR.
+- Прямой Go official-intake без прокси подтвердил HTTP 200 и обязательные хосты для selectel-s3, selectel-s3-update, cdek-sdk, moysklad-java-sdk, tbank-invest-java, sber-gigachat. Проверка использовала текущий rolling DAT. Wildberries вернул 498, источник отклонён. Исходный ozon-oauth остался degraded из-за redirect_limit.
+- В обоих списках 28 full заменены на 8 domain для cargonomica.com, docsvision.com, mandarin.io, minskexpo.com, smartcargo.global, vinteo.com, balans.pro, nexign.com. Проверены NS, DNS, TLS, HTTPS и принадлежность сервисов по страницам владельцев. Проверены исключения, retired, review reject/hold и routing assertions. Кластеры с wildcard DNS или неоднозначными ответами оставлены точными.
+- Windows Go 1.27.4, go vet PASS. Запрошенный race FAIL на Windows из-за symlink, недопустимых имён, bash и Git-фикстур. Проверки LF/no-BOM и уникальности ID и правил PASS. Исходные различия между двумя списками сохранены. Политика IP не менялась, фактическое покрытие IPv4/IPv6 не измерено.
+- Следующий шаг проверить CI точного HEAD, включая Build Ultimate Light RU Geosite. Публикация не подтверждена.
+
+### Сверка GitHub, 28 декабря 2026 UTC
+
+| PR | Source HEAD | Merge SHA | CI source HEAD |
+| --- | --- | --- | --- |
+| [#235](https://github.com/SpeedeMiner/Geosite-ru-light/pull/235) | `80e0c11d6a05c1b03d493529512ddce966d3d501` | `729922d5ea113bb17d02ea4e6d5c2bfb84f9d2b8` | [52294281428](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/52294281428) SUCCESS |
+| [#236](https://github.com/SpeedeMiner/Geosite-ru-light/pull/236) | `3f523f705395a524a535e384c7f1efc7c3848576` | `a5454155b58dd8c8a362a76bfedd4b8a90f0f3df` | [52294737713](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/52294737713), [52294737706](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/52294737706) SUCCESS |
+| [#237](https://github.com/SpeedeMiner/Geosite-ru-light/pull/237) | `cebc1b76d05bafc329c9060bf8a30ac19706cc20` | `15d40e065095327c649529a1ea06065102ded1bf` | [52316389956](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/52316389956), [52316390032](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/52316390032) SUCCESS |
+| [#238](https://github.com/SpeedeMiner/Geosite-ru-light/pull/238) | `e55a5a4043207d9b058acec4d0175cdea18ed666` | `9d02014b2d7c6b5b7658eb66cbe9ae747fc7667c` | GitHub API не вернул workflow runs |
+
+## Previous state / resume from
 
 - 2026-12-26 UTC, обновление паспорта проекта, F-ID не назначен, R1. Base и проверенный GitHub main `e4afb6c8b1e54890c3cc02997a77ad46dbc255fa`. Локальный main при подготовке находился на `0f91134c182747afb6cd62cf1a236e8471841b37`. Обновлены только документация и журнал.
 - GitHub API подтвердил merge PR #203–221 и CI исходных HEAD, приведённые ниже. Для #219 запусков на source HEAD API не вернул; в PR указаны локальные тесты. Публикация и изменение покрытия IPv4/IPv6 этим не подтверждены. Production-код и правила не изменены.
