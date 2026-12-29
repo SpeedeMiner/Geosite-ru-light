@@ -304,7 +304,7 @@ type categoryManifestResult struct {
 
 func categoryManifest(data string, dynamicRoots []string) (categoryManifestResult, error) {
 	result := categoryManifestResult{OptionalMissing: []string{}, ExcludedExternal: []string{}, OptionalTotal: len(optionalRUCategories)}
-	roots := append([]string{"category-ru", "category-ip-geo-detect"}, dynamicRoots...)
+	roots := append([]string{"category-ru"}, dynamicRoots...)
 	optional := append([]string(nil), optionalRUCategories...)
 	sort.Strings(optional)
 	for _, name := range optional {

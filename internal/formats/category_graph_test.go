@@ -59,7 +59,6 @@ func TestCategoryManifest(t *testing.T) {
 	root := t.TempDir()
 	for name, data := range map[string]string{
 		"category-ru":            "include:private\ninclude:blocked-ru\nbase.example\n",
-		"category-ip-geo-detect": "geo.example\n",
 		"extra-ru":               "extra.example\n",
 		"yandex":                 "yandex.example\n",
 		"private":                "private.example\n",
@@ -75,7 +74,7 @@ func TestCategoryManifest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := strings.Fields("grimbird|category-ru-whitelist grimbird|ozon grimbird|ru-analytics grimbird|ru-cdn grimbird|ru-finance grimbird|ru-medical grimbird|ru-retail-extra grimbird|ru-transport grimbird|ru-tv grimbird|ru-whitelist-extended grimbird|swift hydra|category-ru hydra|private hydra|whitelist kirill|category-ru mvrvntn|category-ru runetfreedom|category-ip-geo-detect runetfreedom|category-ru runetfreedom|extra-ru runetfreedom|yandex yularzhi|category-ru yularzhi|private")
+	want := strings.Fields("grimbird|category-ru-whitelist grimbird|ozon grimbird|ru-analytics grimbird|ru-cdn grimbird|ru-finance grimbird|ru-medical grimbird|ru-retail-extra grimbird|ru-transport grimbird|ru-tv grimbird|ru-whitelist-extended grimbird|swift hydra|category-ru hydra|private hydra|whitelist kirill|category-ru mvrvntn|category-ru runetfreedom|category-ru runetfreedom|extra-ru runetfreedom|yandex yularzhi|category-ru yularzhi|private")
 	if !reflect.DeepEqual(got.Manifest, want) {
 		t.Fatalf("manifest: %v", got.Manifest)
 	}

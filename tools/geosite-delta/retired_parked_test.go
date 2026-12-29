@@ -22,7 +22,7 @@ func TestRetiredAndParkedTypedTransition(t *testing.T) {
 	if err := verifyCategoryTransition(old, now, nil, lost, nil); err != nil {
 		t.Fatal(err)
 	}
-	for _, bad := range []string{"domain:whoer.net", "full:showmyip.biz", "domain:api.showmyip.biz", "domain:ru"} {
+	for _, bad := range []string{"domain:unreviewed.example", "full:showmyip.biz", "domain:api.showmyip.biz", "domain:ru"} {
 		if err := verifyCategoryTransition(old, now, nil, append(lost, bad), nil); err == nil {
 			t.Fatal("unapproved loss:", bad)
 		}
