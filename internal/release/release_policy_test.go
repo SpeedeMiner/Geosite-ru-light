@@ -13,8 +13,10 @@ import (
 )
 
 func TestApprovedIPGeoDetectPruneLoss(t *testing.T) {
-	if !approvedIPGeoDetectPruneLoss("domain:1ip.fr") {
-		t.Fatal("approved pruned GeoIP domain was rejected")
+	for _, rule := range []string{"domain:1ip.fr", "domain:ipip.net", "domain:test-ipv6.com"} {
+		if !approvedIPGeoDetectPruneLoss(rule) {
+			t.Errorf("approved pruned GeoIP domain %q was rejected", rule)
+		}
 	}
 	for _, rule := range []string{"domain:unreviewed.example", "full:1ip.fr", "full:unreviewed.example"} {
 		if approvedIPGeoDetectPruneLoss(rule) {
