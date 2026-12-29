@@ -12,6 +12,19 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
+func TestApprovedIPGeoDetectPruneLoss(t *testing.T) {
+	for _, rule := range []string{"domain:1ip.fr", "domain:ipip.net", "domain:test-ipv6.com"} {
+		if !approvedIPGeoDetectPruneLoss(rule) {
+			t.Errorf("approved pruned GeoIP domain %q was rejected", rule)
+		}
+	}
+	for _, rule := range []string{"domain:unreviewed.example", "full:1ip.fr", "full:unreviewed.example"} {
+		if approvedIPGeoDetectPruneLoss(rule) {
+			t.Errorf("unexpectedly approved %q", rule)
+		}
+	}
+}
+
 func TestLockedReleaseGate(t *testing.T) {
 	t.Setenv("GEOSITE_EXPECTED_RU_ADDITIONS", "")
 	dir := t.TempDir()

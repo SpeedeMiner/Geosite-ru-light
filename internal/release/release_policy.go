@@ -250,7 +250,7 @@ func verifyCategoryTransition(old, now map[string]rules, addedRU, lostRU, change
 	for _, rule := range lostRU {
 		d := currentDeps()
 		dynamicAllowed := d.DynamicLossAllowed != nil && d.DynamicLossAllowed(rule)
-		allowed := rule == "domain:"+excludedHabrApex || approvedSteamRUSuffixLoss(rule) || ruretired.SuffixLossAllowed(rule) || dynamicAllowed ||
+		allowed := rule == "domain:"+excludedHabrApex || approvedSteamRUSuffixLoss(rule) || approvedIPGeoDetectPruneLoss(rule) || ruretired.SuffixLossAllowed(rule) || dynamicAllowed ||
 			(strings.HasPrefix(rule, "domain:") && ruunregistered.Contains(strings.TrimPrefix(rule, "domain:"))) ||
 			(strings.HasPrefix(rule, "full:") && ruunregistered.FullLossAllowed(strings.TrimPrefix(rule, "full:")))
 		if !allowed || (rule == "domain:"+excludedHabrApex && rejectedSubtreeConflict(now["RU"], excludedHabrApex) != "") {
