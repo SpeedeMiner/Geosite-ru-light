@@ -66,7 +66,22 @@ func TestWorkflowConcurrencyContract(t *testing.T) {
 	writePermRe := regexp.MustCompile(`(?m)^\s+\w[\w-]*: write$`)
 	for _, name := range []string{"schedule-watchdog.yml", "source-lock-proposal.yml", "publication-guard-regression.yml", "registration-regression.yml"} {
 		obs := readWF(name)
-		if !readOnlyPermRe.MatchString(obs) || writePermRe.MatchString(obs) {
+		if !readOnlyPermRe.MatchString(obs) {
+			t.Fatalf("%s must default to read-only permissions", name)
+		}
+		readOnlyJobs := obs
+		if name == "source-lock-proposal.yml" {
+			publish := wave1WorkflowJob(t, obs, "publish")
+			const publishGuard = "    if: (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' && github.repository == 'SpeedeMiner/Geosite-ru-light'"
+			if !strings.Contains(publish, publishGuard+"\n") ||
+				!strings.Contains(publish, "    permissions:\n      contents: write\n") ||
+				!strings.Contains(publish, "    concurrency:\n      group: locked-inputs-cas-writer\n      cancel-in-progress: false\n") ||
+				len(writePermRe.FindAllString(publish, -1)) != 1 {
+				t.Fatal("source lock publishing must limit write access to the trusted, serialized CAS job")
+			}
+			readOnlyJobs = strings.Replace(obs, publish, "", 1)
+		}
+		if writePermRe.MatchString(readOnlyJobs) {
 			t.Fatalf("%s must have read-only permissions", name)
 		}
 		for _, forbid := range []string{"gh workflow run", production, "pull_request_target:"} {

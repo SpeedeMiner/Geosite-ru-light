@@ -33,6 +33,10 @@ func releaseCASGH(args ...string) ([]byte, error) {
 	if err := requireReleaseCASWriter(os.Getenv); err != nil {
 		return nil, err
 	}
+	return runReleaseCASGH(args...)
+}
+
+func runReleaseCASGH(args ...string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 180*time.Second)
 	defer cancel()
 	out, err := exec.CommandContext(ctx, "gh", args...).Output()

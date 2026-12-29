@@ -79,30 +79,89 @@ jobs:
           retention-days: 14
           if-no-files-found: warn
 
+      - name: Validate health audit changes
+        id: changes
+        run: |
+          set -euo pipefail
+          status_output="$(git -c core.quotePath=true status --porcelain --no-renames --untracked-files=all)"
+          if [[ -z "$status_output" ]]; then
+            echo "### Health audit files unchanged." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          local_changed=false
+          while IFS= read -r line; do
+            changed_path="${line:3}"
+            case "$changed_path" in
+              local/ru.txt) local_changed=true ;;
+              "$STATE_FILE") ;;
+              *)
+                echo "::error::Health audit modified an unexpected path: $changed_path"
+                exit 1
+                ;;
+            esac
+          done <<< "$status_output"
+
+          if [[ "$local_changed" == true ]]; then
+            go test -mod=readonly ./internal/observability ./tools/ru-geosite-filter
+            echo "mode=cleanup" >> "$GITHUB_OUTPUT"
+          else
+            echo "mode=strikes" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Publish health cleanup PR
+        if: steps.changes.outputs.mode == 'cleanup'
+        env:
+          # A separate token lets the resulting main push trigger blank.yml.
+          GH_TOKEN: ${{ secrets.MAINTENANCE_PR_TOKEN }}
+          GH_PROMPT_DISABLED: '1'
+          GIT_TERMINAL_PROMPT: '0'
+        run: |
+          set -euo pipefail
+          : "${GH_TOKEN:?Configure MAINTENANCE_PR_TOKEN with contents and pull requests write access}"
+          git fetch origin +refs/heads/main:refs/remotes/origin/main
+          if [[ "$(git rev-parse HEAD)" != "$(git rev-parse origin/main)" ]]; then
+            echo "::error::main advanced during the health audit. Rerun against the current main."
+            exit 1
+          fi
+
+          branch=auto/health-cleanup
+          title='chore(audit): apply local domain health cleanup'
+          body='Applies health audit changes to local/ru.txt and includes the strike tracker when updated. The observability and ru-geosite-filter Go tests passed locally in the audit workflow.'
+          git switch -c "$branch" origin/main
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- local/ru.txt "$STATE_FILE"
+          git commit --only -m "$title" -- local/ru.txt "$STATE_FILE"
+          ref="refs/heads/$branch"
+          remote_head="$(git ls-remote origin "$ref")"
+          git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push \
+            --force-with-lease="$ref:${remote_head%%$'\t'*}" origin "HEAD:$ref"
+
+          pr_url="$(gh pr list --repo "$GITHUB_REPOSITORY" --state open --head "$branch" \
+            --base main --json url,isCrossRepository \
+            --jq '.[] | select(.isCrossRepository == false) | .url')"
+          if [[ -n "$pr_url" ]]; then
+            gh pr edit "$pr_url" --title "$title" --body "$body"
+            if [[ "$(gh pr view "$pr_url" --json isDraft --jq .isDraft)" == true ]]; then
+              gh pr ready "$pr_url"
+            fi
+          else
+            pr_url="$(gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$branch" \
+              --title "$title" --body "$body")"
+          fi
+          commit_sha="$(git rev-parse HEAD)"
+          gh pr merge --auto --squash --delete-branch --match-head-commit "$commit_sha" "$pr_url" ||
+            gh pr merge --squash --delete-branch --match-head-commit "$commit_sha" "$pr_url"
+
       - name: Commit and push dead-domain strike state to main
+        if: steps.changes.outputs.mode == 'strikes'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_PROMPT_DISABLED: '1'
           GIT_TERMINAL_PROMPT: '0'
         run: |
           set -euo pipefail
-          status_output="$(git status --porcelain --untracked-files=all)"
-          if [[ -z "$status_output" ]]; then
-            echo "No changes to ${STATE_FILE}; nothing to push."
-            echo "### Strike state unchanged: nothing pushed." >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-
-          mapfile -t status_lines <<< "$status_output"
-          for line in "${status_lines[@]}"; do
-            changed_path="${line:3}"
-            if [[ "$changed_path" != "$STATE_FILE" ]]; then
-              echo "::error::Safety check failed: unexpected modified file '${changed_path}'. Only ${STATE_FILE} may be pushed."
-              printf '%s\n' "${status_lines[@]}"
-              exit 1
-            fi
-          done
-
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add -- "$STATE_FILE"

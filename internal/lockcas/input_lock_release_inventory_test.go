@@ -95,6 +95,42 @@ func TestReleaseInventoryWriterGuard(t *testing.T) {
 	}
 }
 
+func TestSourceProposalSeedGuard(t *testing.T) {
+	env := map[string]string{
+		"GITHUB_ACTIONS":      "true",
+		"GITHUB_REPOSITORY":   releaseCASRepo,
+		"GITHUB_REF":          "refs/heads/main",
+		"GITHUB_EVENT_NAME":   "schedule",
+		"GITHUB_WORKFLOW_REF": releaseCASRepo + "/.github/workflows/source-lock-proposal.yml@refs/heads/main",
+		"GH_TOKEN":            "fixture",
+	}
+	get := func(key string) string { return env[key] }
+	const lock = "data/geosite-inputs.lock.json"
+	for _, event := range []string{"schedule", "workflow_dispatch"} {
+		env["GITHUB_EVENT_NAME"] = event
+		if !isSourceProposalSeed(get, lock, "") {
+			t.Fatalf("source proposal rejected for %s", event)
+		}
+		if err := requireReleaseCASWriter(get); err == nil {
+			t.Fatalf("source proposal admitted to manual writer commands for %s", event)
+		}
+	}
+	for key, value := range env {
+		env[key] = ""
+		if isSourceProposalSeed(get, lock, "") {
+			t.Fatalf("source proposal admitted without %s", key)
+		}
+		env[key] = value
+	}
+	if isSourceProposalSeed(get, lock, strings.Repeat("a", 40)) || isSourceProposalSeed(get, "other-lock.json", "") {
+		t.Fatal("source proposal admitted a different lock")
+	}
+	env["GITHUB_EVENT_NAME"] = "pull_request"
+	if isSourceProposalSeed(get, lock, "") {
+		t.Fatal("source proposal admitted a pull request event")
+	}
+}
+
 func TestReleaseSeedLock(t *testing.T) {
 	reviewed, err := os.ReadFile("../../data/geosite-inputs.lock.json")
 	if err != nil {

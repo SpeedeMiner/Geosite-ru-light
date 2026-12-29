@@ -81,10 +81,7 @@ func CreateReviewedArchive(inputs, tree, lockPath, output string, raw []byte) er
 	return os.Link(pack, output)
 }
 
-func packAndPublishRelease(snapshot string, raw []byte) error {
-	if err := requireReleaseCASWriter(os.Getenv); err != nil {
-		return err
-	}
+func packAndPublishRelease(snapshot string, raw []byte, gh func(...string) ([]byte, error), maintainRelease bool) error {
 	paths, err := releaseArchivePaths(snapshot, raw)
 	if err != nil {
 		return err
@@ -98,7 +95,7 @@ func packAndPublishRelease(snapshot string, raw []byte) error {
 	if err := encodeReviewedZIP(pack, paths); err != nil {
 		return err
 	}
-	return publishReleaseSnapshot(snapshot, pack, work, raw)
+	return publishReleaseSnapshot(snapshot, pack, work, raw, gh, maintainRelease)
 }
 
 func reviewedZIPWriteCommand(mode string, args []string) error {
@@ -117,7 +114,7 @@ func reviewedZIPWriteCommand(mode string, args []string) error {
 	if mode == "archive-create" {
 		err = CreateReviewedArchive(args[0], args[1], args[2], args[3], raw)
 	} else {
-		err = packAndPublishRelease(args[0], raw)
+		err = packAndPublishRelease(args[0], raw, releaseCASGH, true)
 	}
 	switch failure := err.(type) {
 	case storeMissing:
