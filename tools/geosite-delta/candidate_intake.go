@@ -24,6 +24,17 @@ import (
 	"golang.org/x/net/publicsuffix"
 )
 
+// candidateNoiseHost identifies explicitly non-production host prefixes.
+func candidateNoiseHost(host string) bool {
+	host = strings.ToLower(strings.TrimSuffix(strings.TrimSpace(host), "."))
+	for _, prefix := range []string{"test.", "www.test.", "temp.", "old.", "www.old.", "l1-test.", "staging.", "dev."} {
+		if strings.HasPrefix(host, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
 func candidateHost(raw string) string {
 	s := strings.TrimSpace(raw)
 	if strings.Contains(s, "://") {
@@ -35,6 +46,14 @@ func candidateHost(raw string) string {
 			port, err := strconv.Atoi(u.Port())
 			if err != nil || port < 1 || port > 65535 {
 				return ""
+			}
+		}
+		// Search URLs containing a test hostname are not candidate hosts.
+		for _, values := range u.Query() {
+			for _, value := range values {
+				if candidateNoiseHost(value) {
+					return ""
+				}
 			}
 		}
 		s = u.Hostname()
@@ -63,6 +82,9 @@ func candidateHost(raw string) string {
 	}
 	switch last {
 	case "local", "localhost", "internal", "invalid", "test", "example", "onion", "arpa":
+		return ""
+	}
+	if candidateNoiseHost(ascii) {
 		return ""
 	}
 	return ascii
@@ -445,7 +467,7 @@ func candidateIntakeCommand(command string, args []string) error {
 		for _, row := range existing {
 			// Keep the persisted queue in sync with published RU coverage.
 			// Coverage in BLOCK or another category must not remove candidates.
-			if covered(cats["RU"], row.Domain, false) {
+			if candidateNoiseHost(row.Domain) || covered(cats["RU"], row.Domain, false) {
 				continue
 			}
 			rows[row.Domain] = row

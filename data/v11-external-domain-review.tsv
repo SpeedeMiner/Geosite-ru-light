@@ -294,3 +294,41 @@ ruplay.market	hold	2026-12-28: third-party Android app catalog (ru.perekrestok.a
 s-api.aplaut.io	hold	2026-12-28: third-party reviews/UGC SaaS vendor Aplaut (ru.handh.petrovich); not first-party app backend
 sentry.automacon.net	hold	2026-12-28: third-party mobile agency Automacon internal Sentry error tracker (ru.vkusvill); vendor telemetry, not user backend
 t2-showcase.teko.io	hold	2026-12-28: third-party SaaS vendor Teko showcase host (ru.tele2.mytele2); per PR #235 checkpoint third-party vendor
+1c.link	confirmed	2026-12-29: exact only; DNS and HTTPS 200 1C cloud service; queue source 1c.ru
+1cdn-portalchat.1c.ai	confirmed	2026-12-29: exact only; DNS and HTTPS 200 1C:Напарник ИТС; queue source 1c-dn.com
+alfaonline.org	confirmed	2026-12-29: exact only; DNS and HTTPS 200 Alfa-Online login; queue source alfabank.sale
+altlinux.space	confirmed	2026-12-29: exact only; DNS and HTTPS 200 ALT Linux Space; queue source errata.altlinux.org
+bandlink.media	confirmed	2026-12-29: exact only; DNS and HTTPS 200 BandLink; queue source band.link
+cdek-am.com	confirmed	2026-12-29: exact only; DNS and HTTPS 418 WAF, valid TLS; cdek-express.com reference; queue source cdek-express.com
+cdek-az.com	confirmed	2026-12-29: exact only; DNS and HTTPS 418 WAF, valid TLS; cdek-express.com reference; queue source cdek-express.com
+cdek-express.uz	confirmed	2026-12-29: exact only; DNS and HTTPS 200 CDEK Uzbekistan; queue source cdek-express.com
+cdek.ge	confirmed	2026-12-29: exact only; DNS and HTTPS 418 WAF, valid TLS; cdek-express.com reference; queue source cdek-express.com
+cdek.kg	confirmed	2026-12-29: exact only; DNS and HTTPS 418 WAF, valid TLS; cdek-express.com reference; queue source cdek-express.com
+cdn.diginetica.net	confirmed	2026-12-29: exact only; DNS and HTTPS 404 NoSuchKey bucket diginetica, valid TLS; 5element.by reference; queue source 5element.by
+cdn.stepik.net	confirmed	2026-12-29: exact only; DNS and HTTPS 403 AccessDenied, valid TLS; Stepik CNAME yccdn.ru; queue source www.stepic.org
+coub.com	confirmed	2026-12-29: exact only; DNS and HTTPS 200 Coub feed; queue source adfox.ru
+cp.unisender.com	confirmed	2026-12-29: exact only; DNS and HTTPS 200 redirect to app.unisender.com; queue source www.pushkinmuseum.art,www.rusline.aero,www.san.team
+digitalrussia.tv	confirmed	2026-12-29: exact only; DNS and HTTPS 200 Digital TV; queue source www.parovoz.tv
+downloads.eduson.tv	confirmed	2026-12-29: exact only; DNS and HTTPS 403 AccessDenied, valid TLS; eduson.academy reference; queue source eduson.academy
+eduson.tv	confirmed	2026-12-29: exact only; DNS and HTTPS 200 redirect to www.eduson.tv, Eduson; queue source eduson.academy
+elma-academy.com	confirmed	2026-12-29: exact only; DNS and HTTPS 200 ELMA Academy; queue source elma365.com
+fallback-cdn.online-service-account.com	confirmed	2026-12-29: exact only; DNS and HTTPS 403 nginx, valid TLS; CSP reference; queue source cabinet-web-service.com
+fallback-cdn.service-account-online.com	confirmed	2026-12-29: exact only; DNS and HTTPS 403 nginx, valid TLS; CSP reference; queue source cabinet-web-service.com
+fallback-cdn.web-cabinet-online.com	confirmed	2026-12-29: exact only; DNS and HTTPS 403 nginx, valid TLS; CSP reference; queue source cabinet-web-service.com
+fallback-cdn.web-cabinet-service.com	confirmed	2026-12-29: exact only; DNS and HTTPS 403 nginx, valid TLS; CSP reference; queue source cabinet-web-service.com
+fingerprint.t-static-online.com	confirmed	2026-12-29: exact only; DNS and HTTPS 403 AccessDenied coretech-frontend-fingerprint, valid TLS; CSP reference; queue source cabinet-web-service.com
+hightech.fm	confirmed	2026-12-29: exact only; DNS and HTTPS 200 Hightech media; queue source coddyschool.com
+i.amediateka.tech	confirmed	2026-12-29: exact only; DNS and HTTPS 404 static host, valid TLS; 1tv.ru reference; queue source 1tv.ru
+img.zaycev.net	confirmed	2026-12-29: exact only; DNS and HTTPS 404 image host, valid TLS; zaycev.fm reference; queue source www.zaycev.fm,zaycev.fm
+innopolis.college	confirmed	2026-12-29: exact only; DNS and HTTPS 200 Innopolis College; queue source apply.innopolis.university
+kuban24.tv	confirmed	2026-12-29: exact only; DNS and HTTPS 200 Kuban 24; queue source yugagro.org
+order.atom.auto	confirmed	2026-12-29: exact only; DNS and HTTPS 200 Atom electric car ordering; queue source cabinet-web-service.com
+playcaliber.com	confirmed	2026-12-29: exact only; DNS and HTTPS 200 Caliber game; queue source 1cgs.net
+rostselmash.com	confirmed	2026-12-29: exact only; DNS and HTTPS 200 Rostselmash official site; queue source yugagro.org
+rubattle.net	confirmed	2026-12-29: exact only; DNS and HTTPS 200 Rubattle game service; queue source playground.ru
+s3.action.group	confirmed	2026-12-29: exact only; DNS and HTTPS 200 actiondigitalprod object storage; queue source action-media.ru
+spb.qtickets.events	confirmed	2026-12-29: exact only; DNS and HTTPS 200 Qtickets Saint Petersburg; queue source www.skorohod.me
+taplink.cc	confirmed	2026-12-29: exact only; DNS and HTTPS 200 Taplink; queue source www.salnikova-art.com
+theartsmuseum.store	confirmed	2026-12-29: exact only; DNS and HTTPS 200 Pushkin Museum official store; queue source www.pushkinmuseum.art
+ticketscloud.org	confirmed	2026-12-29: exact only; DNS and HTTPS 200 redirect to ticketscloud.com; queue source www.skorohod.me
+www.1tv.com	confirmed	2026-12-29: exact only; DNS and HTTPS 200 Channel One Russia; queue source 1tv.ru
