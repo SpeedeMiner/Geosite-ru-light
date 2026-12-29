@@ -493,6 +493,9 @@ func (r *parkingRegistry) parkingAuditExpiryReview(row parkingAuditDNSRow) strin
 	if !parkingAuditExpiryRoots[host] {
 		return "delegation_unconfirmed"
 	}
+	if (host == "xn--90aifd0az.shop" || host == "xn--h1ao.site") && parkingAuditReviewedNXDOMAIN(row, host) {
+		return "dns_nxdomain_confirmed"
+	}
 	ns := vpnAdmissionMap(vpnAdmissionMap(row["dns"])[host+" NS"])
 	attempts := append([]parkingAuditDNSRow{{"exit": ns["exit"], "output": ns["answer"]}}, parkingAuditRows(row["ns_retry"])...)
 	expected := map[string]bool{}
@@ -542,6 +545,34 @@ func (r *parkingRegistry) parkingAuditExpiryReview(row parkingAuditDNSRow) strin
 		return "authoritative_delegation_and_notice"
 	}
 	return "registry_unconfirmed"
+}
+
+// parkingAuditReviewedNXDOMAIN accepts a DNS-only expiry confirmation only
+// for the two reviewed IDNs and only when the apex has confirmed negative
+// answers for its address and nameserver records.
+func parkingAuditReviewedNXDOMAIN(row parkingAuditDNSRow, host string) bool {
+	if host != "xn--90aifd0az.shop" && host != "xn--h1ao.site" {
+		return false
+	}
+	dns := vpnAdmissionMap(row["dns"])
+	for _, kind := range []string{"A", "AAAA", "NS"} {
+		answer := vpnAdmissionMap(dns[host+" "+kind])
+		result := parkingAuditDNSRow{"exit": answer["exit"], "output": answer["answer"]}
+		if !parkingAuditExitOK(result) || !parkingAuditStatus(result, "NXDOMAIN") {
+			return false
+		}
+	}
+	for _, retry := range parkingAuditRows(row["ns_retry"]) {
+		if parkingAuditExitOK(retry) && parkingAuditStatus(retry, "NOERROR") {
+			for _, line := range strings.Split(vpnText(retry, "output"), "\n") {
+				c := strings.Fields(line)
+				if len(c) == 5 && parkingAuditDNSName(c[0]) == host && c[2] == "IN" && c[3] == "NS" {
+					return false
+				}
+			}
+		}
+	}
+	return true
 }
 
 func parkingAuditCommand(args []string) error {

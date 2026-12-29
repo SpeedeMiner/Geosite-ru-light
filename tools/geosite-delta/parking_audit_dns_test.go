@@ -248,3 +248,48 @@ func TestParkingAuditReuseAndExpiryReview(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestParkingAuditReviewedIDNNXDOMAINExpiryReview(t *testing.T) {
+	r, err := readParkingRegistry("../../data/parking-fingerprints.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, host := range []string{"xn--h1ao.site", "xn--90aifd0az.shop"} {
+		row := parkingAuditDNSRow{
+			"host":             host,
+			"https":            parkingAuditDNSRow{"status": "TRANSFER_ERROR"},
+			"www_https":        parkingAuditDNSRow{"status": "TRANSFER_ERROR"},
+			"independent_rdap": parkingAuditDNSRow{"status": "registered"},
+			"dns":              parkingAuditDNSRow{},
+		}
+		dns := vpnAdmissionMap(row["dns"])
+		for _, kind := range []string{"A", "AAAA", "NS"} {
+			dns[host+" "+kind] = parkingAuditDNSRow{"exit": json.Number("0"), "answer": ";; status: NXDOMAIN\n"}
+		}
+		if got := r.parkingAuditExpiryReview(row); got != "dns_nxdomain_confirmed" {
+			t.Errorf("%s: got %q", host, got)
+		}
+	}
+}
+
+func TestParkingAuditLiveReviewedIDNWithoutExpiryDelegation(t *testing.T) {
+	r, err := readParkingRegistry("../../data/parking-fingerprints.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	host := "xn--h1ao.site"
+	row := parkingAuditDNSRow{
+		"host":             host,
+		"https":            parkingAuditDNSRow{"status": "TRANSFER_ERROR"},
+		"www_https":        parkingAuditDNSRow{"status": "TRANSFER_ERROR"},
+		"independent_rdap": parkingAuditDNSRow{"status": "registered"},
+		"dns": parkingAuditDNSRow{
+			host + " A":    parkingAuditDNSRow{"exit": json.Number("0"), "answer": ";; status: NOERROR\n" + host + ". 60 IN A 8.8.8.8\n"},
+			host + " AAAA": parkingAuditDNSRow{"exit": json.Number("0"), "answer": ";; status: NOERROR\n"},
+			host + " NS":   parkingAuditDNSRow{"exit": json.Number("0"), "answer": ";; status: NOERROR\n"},
+		},
+	}
+	if got := r.parkingAuditExpiryReview(row); got != "delegation_unconfirmed" {
+		t.Fatalf("got %q", got)
+	}
+}
