@@ -100,6 +100,81 @@ func candidateSuffix(host string, suffixes []string) bool {
 	return false
 }
 
+// readCandidateRules loads local full:/domain: rules used to keep covered
+// hosts out of the research queue.
+func readCandidateRules(path string) (map[string]bool, error) {
+	if path == "" {
+		return nil, nil
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	rules := make(map[string]bool)
+	sc := bufio.NewScanner(f)
+	sc.Buffer(make([]byte, 64*1024), 4<<20)
+	for sc.Scan() {
+		line := strings.TrimSpace(sc.Text())
+		if strings.HasPrefix(line, "domain:") || strings.HasPrefix(line, "full:") {
+			host := strings.TrimSpace(line[strings.IndexByte(line, ':')+1:])
+			if host != "" {
+				host = strings.ToLower(strings.TrimSuffix(host, "."))
+				rules[host] = rules[host] || strings.HasPrefix(line, "domain:")
+			}
+		}
+	}
+	return rules, sc.Err()
+}
+
+func candidateRuleBlocked(host string, rules map[string]bool) bool {
+	for domain, descendants := range rules {
+		if host == domain || (descendants && strings.HasSuffix(host, "."+domain)) {
+			return true
+		}
+	}
+	return false
+}
+
+func readCandidateState(path string) (map[string]bool, error) {
+	if path == "" {
+		return nil, nil
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	var state struct {
+		Domains map[string]struct {
+			QuarantineStatus string `json:"quarantine_status"`
+			VPNSuspended     bool   `json:"vpn_suspended"`
+		} `json:"domains"`
+	}
+	if err := json.Unmarshal(raw, &state); err != nil || state.Domains == nil {
+		return nil, fmt.Errorf("invalid domain verification state")
+	}
+	blocked := make(map[string]bool)
+	for host, domain := range state.Domains {
+		switch strings.ToLower(domain.QuarantineStatus) {
+		case "promoted", "excluded", "evicted":
+			blocked[strings.ToLower(strings.TrimSuffix(host, "."))] = true
+		}
+		if domain.VPNSuspended {
+			blocked[strings.ToLower(strings.TrimSuffix(host, "."))] = true
+		}
+	}
+	return blocked, nil
+}
+
+func candidateStateBlocked(host string, blocked map[string]bool) bool {
+	for domain := range blocked {
+		if candidateSuffix(host, []string{domain}) {
+			return true
+		}
+	}
+	return false
+}
+
 var candidateCDN = strings.Fields("qrator.net qrator.ru ddos-guard.net ddos-guard.ru stormwall.pro stormwall.ru stormwall.network ngenix.net ngenix.ru edgecenter.ru edgecenter.net edgecdn.ru cloud.edgecore.ru yccdn.ru yccdn.cloud.yandex.net cdn.yandex.net mcs.mail.ru vkcloud-storage.ru cdn.vk.com selectel.ru selcdn.ru")
 var candidateDNS = strings.Fields("reg.ru nic.ru timeweb.ru timeweb.com selectel.ru yandex.net beget.com beget.ru masterhost.ru")
 
@@ -396,6 +471,9 @@ func candidateIntakeCommand(command string, args []string) error {
 	prefix := fs.String("asn-prefixes", "", "project corporate prefixes")
 	limit := fs.Int("limit", 200, "maximum DNS-scored candidates")
 	maxNew := fs.Int("max-new", 0, "maximum new domains added to queue in one run (0 = unlimited)")
+	localRU := fs.String("local-ru", "", "optional local/ru.txt rules used to prune covered queue hosts")
+	localBlock := fs.String("local-block", "", "optional local/block.txt rules used to prune covered queue hosts")
+	statePath := fs.String("state", "", "optional domain-verification-state.json used to prune resolved hosts")
 	timeout := fs.Duration("timeout", 5*time.Second, "DNS timeout per candidate")
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -410,7 +488,7 @@ func candidateIntakeCommand(command string, args []string) error {
 	if err != nil {
 		return err
 	}
-	checkPaths := append([]string{*dat, *review, *deny, *asn, *policy, *prefix}, inputs...)
+	checkPaths := append([]string{*dat, *review, *deny, *asn, *policy, *prefix, *localRU, *localBlock, *statePath}, inputs...)
 	for _, path := range checkPaths {
 		if path == "" {
 			continue
@@ -436,6 +514,22 @@ func candidateIntakeCommand(command string, args []string) error {
 	if err != nil {
 		return err
 	}
+	localRURules, err := readCandidateRules(*localRU)
+	if err != nil {
+		return err
+	}
+	localBlockRules, err := readCandidateRules(*localBlock)
+	if err != nil {
+		return err
+	}
+	stateBlocked, err := readCandidateState(*statePath)
+	if err != nil {
+		return err
+	}
+	prunedHosts := map[string]bool{}
+	pruned := func(host string) bool {
+		return candidateNoiseHost(host) || candidateRuleBlocked(host, localRURules) || candidateRuleBlocked(host, localBlockRules) || candidateStateBlocked(host, stateBlocked)
+	}
 	var denied []string
 	if *deny != "" {
 		raw, err := os.ReadFile(*deny)
@@ -445,7 +539,10 @@ func candidateIntakeCommand(command string, args []string) error {
 		denied = asnDenylist(string(raw))
 	}
 	eligible := func(host string) bool {
-		if host == "" || candidateHost(host) != host || compactDiscoveryTarget(host) || excludedDiscoveryPolicy(host) || asnDenied(host, denied) {
+		if host == "" || candidateHost(host) != host || pruned(host) || compactDiscoveryTarget(host) || excludedDiscoveryPolicy(host) || asnDenied(host, denied) {
+			if host != "" && pruned(host) {
+				prunedHosts[host] = true
+			}
 			return false
 		}
 		if _, ok := reviews[host]; ok {
@@ -467,7 +564,10 @@ func candidateIntakeCommand(command string, args []string) error {
 		for _, row := range existing {
 			// Keep the persisted queue in sync with published RU coverage.
 			// Coverage in BLOCK or another category must not remove candidates.
-			if candidateNoiseHost(row.Domain) || covered(cats["RU"], row.Domain, false) {
+			if pruned(row.Domain) || covered(cats["RU"], row.Domain, false) {
+				if pruned(row.Domain) {
+					prunedHosts[row.Domain] = true
+				}
 				continue
 			}
 			rows[row.Domain] = row
@@ -479,6 +579,10 @@ func candidateIntakeCommand(command string, args []string) error {
 	if command != "score-candidates" {
 		add := func(raw, signal, seed, evidence string) {
 			host := candidateHost(raw)
+			if host == "" && candidateNoiseHost(raw) {
+				prunedHosts[strings.ToLower(strings.TrimSuffix(strings.TrimSpace(raw), "."))] = true
+				return
+			}
 			if !eligible(host) || host == seed {
 				return
 			}
@@ -627,6 +731,6 @@ func candidateIntakeCommand(command string, args []string) error {
 	if err := writeCandidateQueue(*queue, rows); err != nil {
 		return err
 	}
-	fmt.Printf("AUDIT_CANDIDATES records=%d invalid=%d added=%d dns_scored=%d queue=%s auto_direct=NO\n", good, bad, added, scored, *queue)
+	fmt.Printf("AUDIT_CANDIDATES records=%d invalid=%d added=%d pruned=%d dns_scored=%d queue=%s auto_direct=NO\n", good, bad, added, len(prunedHosts), scored, *queue)
 	return nil
 }

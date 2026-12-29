@@ -185,6 +185,13 @@ jobs:
           DIRECT_PUSH: ${{ github.event_name == 'schedule' || inputs.auto_merge == true }}
         run: |
           set -euo pipefail
+          curl -fsSL --retry 2 --max-time 30 \
+            "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/automation/domain-verification-state/data/domain-verification-state.json" \
+            -o /tmp/domain-verification-state.json || rm -f /tmp/domain-verification-state.json
+          state_args=()
+          if [[ -s /tmp/domain-verification-state.json ]]; then
+            state_args+=(--state /tmp/domain-verification-state.json)
+          fi
           if [[ ! "$MAX_NEW" =~ ^[0-9]+$ ]]; then
             echo "::error::Invalid max_new value: $MAX_NEW (expected non-negative integer)"
             exit 1
@@ -213,6 +220,9 @@ jobs:
             --dat /tmp/geosite_RU.dat \
             --reviews "$REVIEWS_FILE" \
             --denylist "$DENYLIST_FILE" \
+            --local-ru local/ru.txt \
+            --local-block local/block.txt \
+            "${state_args[@]}" \
             --max-new "$MAX_NEW"
 
           if [[ "$DIRECT_PUSH" == "true" ]]; then
