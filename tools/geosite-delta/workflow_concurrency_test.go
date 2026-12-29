@@ -70,6 +70,13 @@ func TestWorkflowConcurrencyContract(t *testing.T) {
 			t.Fatalf("%s must default to read-only permissions", name)
 		}
 		readOnlyJobs := obs
+		if name == "schedule-watchdog.yml" {
+			const alertPermission = "permissions:\n  contents: read\n  actions: read\n  issues: write\n"
+			if !strings.Contains(obs, alertPermission) {
+				t.Fatal("schedule-watchdog.yml must limit write access to issue alerts")
+			}
+			readOnlyJobs = strings.Replace(obs, "  issues: write\n", "", 1)
+		}
 		if name == "source-lock-proposal.yml" {
 			publish := wave1WorkflowJob(t, obs, "publish")
 			const publishGuard = "    if: (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' && github.repository == 'SpeedeMiner/Geosite-ru-light'"
