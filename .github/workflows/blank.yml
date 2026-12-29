@@ -2029,165 +2029,6 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
 
-  maintenance-rehearsal:
-    # Same-repository PR acceptance only; synthetic State is never scheduled evidence.
-    needs: [build, weekly-vpn-kit, official-endpoints]
-    if: ${{ !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && needs.build.result == 'success' && needs.weekly-vpn-kit.result == 'success' && needs.official-endpoints.result == 'success' }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 8
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-          ref: ${{ github.sha }}
-      - name: Download Go toolchain
-        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
-        with:
-          name: geosite-toolchain
-          path: ${{ runner.temp }}/geosite-toolchain
-      - name: Verify strict DAT decoder
-        run: |
-          set -euo pipefail
-          (cd "$RUNNER_TEMP/geosite-toolchain" && sha256sum -c toolchain.sha256)
-          chmod +x "$RUNNER_TEMP/geosite-toolchain/geosite-delta"
-          cp "$RUNNER_TEMP/geosite-toolchain/geosite-delta" "$RUNNER_TEMP/geosite-delta"
-      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
-        with:
-          name: ${{ needs.build.outputs.maintenance_rolling_artifact_name }}
-          path: anchors
-      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
-        with:
-          name: ${{ needs.official-endpoints.outputs.official_endpoints_artifact_name }}
-          path: official
-      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
-        with:
-          name: ${{ needs.weekly-vpn-kit.outputs.toolkit_artifact_name }}
-          path: ${{ runner.temp }}/vpn-kit
-      - name: Rehearse bound dossier generation (never publish)
-        env:
-          VPN_KIT_SHA256: ${{ needs.weekly-vpn-kit.outputs.manifest_sha256 }}
-          VPN_KIT_RUN_ATTEMPT: ${{ needs.weekly-vpn-kit.outputs.toolkit_run_attempt }}
-          OFFICIAL_ROLLING_SHA: ${{ needs.build.outputs.rolling_sha }}
-        run: |
-          set -euo pipefail
-          "$RUNNER_TEMP/geosite-delta" vpn-toolkit verify-runtime "$RUNNER_TEMP/vpn-kit" "$VPN_KIT_SHA256"
-          GEOSITE_INPUT_DELTA="$RUNNER_TEMP/geosite-delta" "$RUNNER_TEMP/geosite-delta" maintenance-rehearse anchors/geosite-ru-released.dat official/official-endpoints.json maintenance-rehearsal --dat-decoder "$RUNNER_TEMP/geosite-delta"
-      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
-        with:
-          name: geosite-maintenance-rehearsal-${{ github.run_attempt }}
-          path: maintenance-rehearsal/
-          if-no-files-found: error
-          retention-days: 30
-
-  maintenance-dossier:
-    # Assemble evidence without GitHub write permissions. Failure never authorizes a policy change.
-    needs: [build, weekly-vpn-kit, weekly-vpn-quarantine, auto-promotion, official-endpoints]
-    if: ${{ !cancelled() && github.event_name == 'schedule' && github.ref == 'refs/heads/main' && needs.build.result == 'success' && needs.weekly-vpn-kit.result == 'success' && needs.weekly-vpn-quarantine.result == 'success' && needs.auto-promotion.result == 'success' && needs.official-endpoints.result == 'success' && needs.official-endpoints.outputs.collect_outcome == 'success' }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 9
-    continue-on-error: true
-    outputs:
-      dossier_artifact_name: geosite-maintenance-dossier-${{ github.run_attempt }}
-      dossier_outcome: ${{ steps.dossier_upload.outcome }}
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-          ref: ${{ github.sha }}
-      - name: Download Go toolchain
-        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
-        with:
-          name: geosite-toolchain
-          path: ${{ runner.temp }}/geosite-toolchain
-      - name: Verify strict DAT decoder
-        run: |
-          set -euo pipefail
-          (cd "$RUNNER_TEMP/geosite-toolchain" && sha256sum -c toolchain.sha256)
-          chmod +x "$RUNNER_TEMP/geosite-toolchain/geosite-delta"
-          cp "$RUNNER_TEMP/geosite-toolchain/geosite-delta" "$RUNNER_TEMP/geosite-delta"
-      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
-        with:
-          name: weekly-quarantine-report
-          path: quarantine
-      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
-        with:
-          name: auto-promotion-review
-          path: promotion
-      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
-        with:
-          name: ${{ needs.official-endpoints.outputs.official_endpoints_artifact_name }}
-          path: official
-      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
-        with:
-          name: ${{ needs.weekly-vpn-kit.outputs.toolkit_artifact_name }}
-          path: ${{ runner.temp }}/vpn-kit
-      - name: Assemble maintenance evidence with sealed toolkit
-        env:
-          VPN_KIT_SHA256: ${{ needs.weekly-vpn-kit.outputs.manifest_sha256 }}
-          VPN_KIT_RUN_ATTEMPT: ${{ needs.weekly-vpn-kit.outputs.toolkit_run_attempt }}
-          OFFICIAL_ROLLING_SHA: ${{ needs.build.outputs.rolling_sha }}
-        run: |
-          set -euo pipefail
-          "$RUNNER_TEMP/geosite-delta" vpn-toolkit verify-runtime "$RUNNER_TEMP/vpn-kit" "$VPN_KIT_SHA256"
-          GEOSITE_INPUT_DELTA="$RUNNER_TEMP/geosite-delta" "$RUNNER_TEMP/geosite-delta" maintenance-prs generate quarantine promotion official/official-endpoints.json maintenance-dossier --dat-decoder "$RUNNER_TEMP/geosite-delta"
-      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
-        id: dossier_upload
-        with:
-          name: geosite-maintenance-dossier-${{ github.run_attempt }}
-          path: maintenance-dossier/
-          if-no-files-found: error
-          retention-days: 30
-
-  maintenance-draft:
-    # Only a report on the dedicated bot branch; never a policy or release writer.
-    needs: [auto-promotion, maintenance-dossier]
-    if: ${{ !cancelled() && github.event_name == 'schedule' && github.ref == 'refs/heads/main' && needs.auto-promotion.result == 'success' && needs.maintenance-dossier.result == 'success' && needs.maintenance-dossier.outputs.dossier_outcome == 'success' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    continue-on-error: true
-    outputs:
-      draft_outcome: ${{ steps.publish_draft.outcome }}
-    permissions:
-      contents: write
-      pull-requests: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-          ref: ${{ needs.auto-promotion.outputs.main_sha || github.sha }}
-      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
-        with:
-          name: ${{ needs.maintenance-dossier.outputs.dossier_artifact_name }}
-          path: maintenance-dossier
-      - name: Download Go toolchain
-        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
-        with:
-          name: geosite-toolchain
-          path: ${{ runner.temp }}/geosite-toolchain
-      - name: Publish a report-only draft if main has not advanced
-        id: publish_draft
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_PROMPT_DISABLED: "1"
-          GIT_TERMINAL_PROMPT: "0"
-          MAINTENANCE_BASE_SHA: ${{ needs.auto-promotion.outputs.main_sha || github.sha }}
-        run: |
-          set -euo pipefail
-          actionable="$(jq -r 'if .schema_version != 1 or .production_authorization != false then error("invalid maintenance dossier") else [.parking_candidates, .service_closed.candidates, .suffix_proposals, .weekly_hold_confirmed, .official_endpoint_candidates] | if all(.[]; type == "array") then map(length) | add else error("invalid maintenance sections") end end' maintenance-dossier/maintenance.json)"
-          if [[ "$actionable" == 0 ]]; then
-            echo "### Maintenance: no actionable candidates; dossier retained, draft unchanged." >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-          (cd "$RUNNER_TEMP/geosite-toolchain" && sha256sum -c toolchain.sha256)
-          chmod +x "$RUNNER_TEMP/geosite-toolchain/geosite-delta"
-          cp "$RUNNER_TEMP/geosite-toolchain/geosite-delta" "$RUNNER_TEMP/geosite-delta"
-          "$RUNNER_TEMP/geosite-delta" maintenance-prs publish maintenance-dossier/maintenance.md
-
   pipeline-metrics:
     # Observational only; no authorization, no production write permissions.
     needs: [corporate-audit, weekly-vpn-plan, weekly-vpn-kit, weekly-vpn-measure, weekly-vpn-collect, weekly-vpn-quarantine, auto-promotion]
@@ -2254,8 +2095,8 @@ jobs:
           retention-days: 90
 
   schedule-alert:
-    needs: [build-toolchain, recovery, build, publish, post-publish, publication-check, corporate-audit, weekly-vpn-plan, weekly-vpn-reserve, weekly-vpn-kit, weekly-vpn-measure, weekly-vpn-collect, weekly-vpn-quarantine, weekly-review, auto-promotion, official-endpoints, maintenance-dossier, maintenance-draft]
-    if: ${{ always() && !(github.event_name == 'workflow_dispatch' && inputs.recovery_transaction != '') && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && github.ref == 'refs/heads/main')) && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || (needs.official-endpoints.result == 'success' && needs.official-endpoints.outputs.collect_outcome != 'success') || (needs.maintenance-dossier.result == 'success' && needs.maintenance-dossier.outputs.dossier_outcome != 'success') || (needs.maintenance-draft.result == 'success' && needs.maintenance-draft.outputs.draft_outcome != 'success')) }}
+    needs: [build-toolchain, recovery, build, publish, post-publish, publication-check, corporate-audit, weekly-vpn-plan, weekly-vpn-reserve, weekly-vpn-kit, weekly-vpn-measure, weekly-vpn-collect, weekly-vpn-quarantine, weekly-review, auto-promotion, official-endpoints]
+    if: ${{ always() && !(github.event_name == 'workflow_dispatch' && inputs.recovery_transaction != '') && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && github.ref == 'refs/heads/main')) && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || (needs.official-endpoints.result == 'success' && needs.official-endpoints.outputs.collect_outcome != 'success')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -2281,14 +2122,10 @@ jobs:
           PROMOTION_RESULT: ${{ needs.auto-promotion.result }}
           OFFICIAL_RESULT: ${{ needs.official-endpoints.result }}
           OFFICIAL_OUTCOME: ${{ needs.official-endpoints.outputs.collect_outcome }}
-          DOSSIER_RESULT: ${{ needs.maintenance-dossier.result }}
-          DOSSIER_OUTCOME: ${{ needs.maintenance-dossier.outputs.dossier_outcome }}
-          DRAFT_RESULT: ${{ needs.maintenance-draft.result }}
-          DRAFT_OUTCOME: ${{ needs.maintenance-draft.outputs.draft_outcome }}
         run: |
           set -euo pipefail
           title="Scheduled GeoSite pipeline failure"
-          body="$(printf 'Run: %s/%s/actions/runs/%s (attempt %s)\n\nRecovery: %s\nBuild: %s\nPublish: %s\nDelivery: %s\nPublication check: %s\nCorporate: %s\nWeekly review: %s\nVPN plan: %s\nVPN reservation: %s\nVPN toolkit: %s\nVPN: %s\nCollector: %s\nQuarantine: %s\nAuto-promotion: %s\nOfficial endpoints: %s (%s)\nMaintenance dossier: %s (%s)\nMaintenance draft: %s (%s)\n' "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$RECOVERY_RESULT" "$BUILD_RESULT" "$PUBLISH_RESULT" "$DELIVERY_RESULT" "$PUBLICATION_CHECK_RESULT" "$CORPORATE_RESULT" "$REVIEW_RESULT" "$PLAN_RESULT" "$RESERVATION_RESULT" "$KIT_RESULT" "$VPN_RESULT" "$COLLECT_RESULT" "$QUARANTINE_RESULT" "$PROMOTION_RESULT" "$OFFICIAL_RESULT" "$OFFICIAL_OUTCOME" "$DOSSIER_RESULT" "$DOSSIER_OUTCOME" "$DRAFT_RESULT" "$DRAFT_OUTCOME")"
+          body="$(printf 'Run: %s/%s/actions/runs/%s (attempt %s)\n\nRecovery: %s\nBuild: %s\nPublish: %s\nDelivery: %s\nPublication check: %s\nCorporate: %s\nWeekly review: %s\nVPN plan: %s\nVPN reservation: %s\nVPN toolkit: %s\nVPN: %s\nCollector: %s\nQuarantine: %s\nAuto-promotion: %s\nOfficial endpoints: %s (%s)\n' "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$RECOVERY_RESULT" "$BUILD_RESULT" "$PUBLISH_RESULT" "$DELIVERY_RESULT" "$PUBLICATION_CHECK_RESULT" "$CORPORATE_RESULT" "$REVIEW_RESULT" "$PLAN_RESULT" "$RESERVATION_RESULT" "$KIT_RESULT" "$VPN_RESULT" "$COLLECT_RESULT" "$QUARANTINE_RESULT" "$PROMOTION_RESULT" "$OFFICIAL_RESULT" "$OFFICIAL_OUTCOME")"
           issue="$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues?state=open&per_page=100" --jq '.[] | select(.pull_request == null and .title == "Scheduled GeoSite pipeline failure") | .number' | sed -n '1p')"
           if [[ -n "$issue" ]]; then
             gh issue comment "$issue" --repo "$GITHUB_REPOSITORY" --body "$body"

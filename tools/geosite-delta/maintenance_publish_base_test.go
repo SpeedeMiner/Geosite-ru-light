@@ -2,7 +2,6 @@ package main
 
 import (
 	"os"
-	"strings"
 	"testing"
 )
 
@@ -51,31 +50,5 @@ func TestMaintenanceResolvePublishBase(t *testing.T) {
 				t.Fatalf("isAncestor calls = %d, want %d", got, tt.calls)
 			}
 		})
-	}
-}
-
-func TestMaintenanceDraftWorkflowContract(t *testing.T) {
-	workflow, err := os.ReadFile("../../.github/workflows/blank.yml")
-	if err != nil {
-		t.Fatal(err)
-	}
-	s := string(workflow)
-	checks := []string{
-		"  auto-promotion:\n",
-		"      main_sha: ${{ steps.plan_promotion.outputs.main_sha }}",
-		"      - name: Plan and validate exact promotion\n        id: plan_promotion",
-		`.publication == "verified"`,
-		`test("^[0-9a-f]{40}$")`,
-		`echo "main_sha=$main_sha" >> "$GITHUB_OUTPUT"`,
-		"  maintenance-draft:\n",
-		"    needs: [auto-promotion, maintenance-dossier]",
-		"needs.auto-promotion.result == 'success'",
-		"ref: ${{ needs.auto-promotion.outputs.main_sha || github.sha }}",
-		"MAINTENANCE_BASE_SHA: ${{ needs.auto-promotion.outputs.main_sha || github.sha }}",
-	}
-	for _, check := range checks {
-		if !strings.Contains(s, check) {
-			t.Errorf("workflow is missing contract text %q", check)
-		}
 	}
 }

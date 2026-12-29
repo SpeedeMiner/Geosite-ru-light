@@ -84,7 +84,7 @@ jobs:
           set -euo pipefail
           "$RUNNER_TEMP/parking-delta" reviewed-tree materialize-checkout
           "$RUNNER_TEMP/parking-delta" category-graph generate domain-list-community/data audit-selected.txt audit-hydra.txt
-      - name: Fetch rolling DAT and immutable quarantine snapshot
+      - name: Fetch rolling DAT and latest quarantine state
         run: |
           set -euo pipefail
           base="https://github.com/$GITHUB_REPOSITORY/releases/download/latest-optimized"
@@ -93,7 +93,7 @@ jobs:
           checksum="$(awk 'NR==1{print $1}' audit-release.sha256)"
           [[ "$checksum" =~ ^[0-9a-f]{64}$ ]]
           printf '%s  %s\n' "$checksum" audit-release.dat | sha256sum --check --strict
-          curl -fsSL --retry 3 --max-time 90 "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/74dfb87332537f6105995b1674be823a16e82789/data/domain-verification-state.json" -o audit-state.json
+          curl -fsSL --retry 3 --max-time 90 "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/automation/domain-verification-state/data/domain-verification-state.json" -o audit-state.json
           command -v dig || (sudo apt-get update && sudo apt-get install -y dnsutils)
       - name: Test and audit all explicit published hosts and state
         run: |
