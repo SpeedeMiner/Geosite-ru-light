@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/netip"
@@ -18,6 +19,26 @@ import (
 func officialFixtureSource(id string) officialSource {
 	enabled := true
 	return officialSource{ID: id, Owner: "Vendor", URL: "https://docs.vendor.net/endpoints", Parser: "html", License: "Host facts only", MaxBytes: 2097152, Enabled: &enabled, Suffixes: []string{"vendor.net"}, Anchors: []string{"api.vendor.net"}}
+}
+
+func TestOfficialRegistrySourceLimit(t *testing.T) {
+	for _, count := range []int{0, 20, 32, 33} {
+		sources := make([]officialSource, count)
+		for i := range sources {
+			sources[i] = officialFixtureSource(fmt.Sprintf("vendor-%d", i))
+		}
+		raw, err := json.Marshal(struct {
+			Schema  int              `json:"schema_version"`
+			Sources []officialSource `json:"sources"`
+		}{1, sources})
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = officialRegistry(raw)
+		if (err == nil) != (count > 0 && count <= 32) {
+			t.Fatalf("count %d: unexpected error %v", count, err)
+		}
+	}
 }
 func TestOfficialCollectParsers(t *testing.T) {
 	s := officialFixtureSource("vendor")
