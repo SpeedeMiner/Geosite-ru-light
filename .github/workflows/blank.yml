@@ -109,11 +109,9 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
           ref: ${{ github.sha }}
-      - name: Download Go toolchain
-        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+      - uses: ./.github/actions/setup-geosite-delta
         with:
-          name: geosite-toolchain
-          path: ${{ runner.temp }}/geosite-toolchain
+          dest: /tmp/geosite-delta
       - name: Replay only the active sealed transaction
         id: recover
         env:
@@ -125,9 +123,6 @@ jobs:
           GEOSITE_SCHEDULE_RECOVERY: ${{ github.event_name == 'schedule' }}
         run: |
           set -euo pipefail
-          (cd "$RUNNER_TEMP/geosite-toolchain" && sha256sum -c toolchain.sha256)
-          chmod +x "$RUNNER_TEMP/geosite-toolchain/geosite-delta"
-          cp "$RUNNER_TEMP/geosite-toolchain/geosite-delta" /tmp/geosite-delta
           if [[ "$GITHUB_EVENT_NAME" == schedule ]]; then
             /tmp/geosite-delta journal-release recover-scheduled
           else
@@ -247,18 +242,13 @@ jobs:
           cache: true
           cache-dependency-path: go.sum
 
-      - name: Download Go toolchain
-        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+      - uses: ./.github/actions/setup-geosite-delta
         with:
-          name: geosite-toolchain
-          path: ${{ runner.temp }}/geosite-toolchain
-
+          dest: /tmp/geosite-delta
       - name: Install verified Go toolchain binaries
         run: |
           set -euo pipefail
-          (cd "$RUNNER_TEMP/geosite-toolchain" && sha256sum -c toolchain.sha256)
-          chmod +x "$RUNNER_TEMP/geosite-toolchain/geosite-delta" "$RUNNER_TEMP/geosite-toolchain/ru-geosite-filter"
-          cp "$RUNNER_TEMP/geosite-toolchain/geosite-delta" /tmp/geosite-delta
+          chmod +x "$RUNNER_TEMP/geosite-toolchain/ru-geosite-filter"
           cp "$RUNNER_TEMP/geosite-toolchain/ru-geosite-filter" /tmp/ru-geosite-filter
 
       - name: Refuse production run while promotion is unfinished
@@ -1021,11 +1011,9 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - name: Download Go toolchain
-        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+      - uses: ./.github/actions/setup-geosite-delta
         with:
-          name: geosite-toolchain
-          path: ${{ runner.temp }}/geosite-toolchain
+          dest: /tmp/geosite-delta
       - name: Download this run's approved release bundle
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
@@ -1043,9 +1031,6 @@ jobs:
           GEOSITE_ROLLING_ONLY: ${{ (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && github.ref == 'refs/heads/main')) }}
         run: |
           set -euo pipefail
-          (cd "$RUNNER_TEMP/geosite-toolchain" && sha256sum -c toolchain.sha256)
-          chmod +x "$RUNNER_TEMP/geosite-toolchain/geosite-delta"
-          cp "$RUNNER_TEMP/geosite-toolchain/geosite-delta" /tmp/geosite-delta
           /tmp/geosite-delta journal-release guard
           /tmp/geosite-delta delivery publish dist
 
@@ -1067,17 +1052,9 @@ jobs:
         with:
           persist-credentials: false
           ref: ${{ github.sha }}
-      - name: Download Go toolchain
-        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+      - uses: ./.github/actions/setup-geosite-delta
         with:
-          name: geosite-toolchain
-          path: ${{ runner.temp }}/geosite-toolchain
-      - name: Verify strict DAT decoder
-        run: |
-          set -euo pipefail
-          (cd "$RUNNER_TEMP/geosite-toolchain" && sha256sum -c toolchain.sha256)
-          chmod +x "$RUNNER_TEMP/geosite-toolchain/geosite-delta"
-          cp "$RUNNER_TEMP/geosite-toolchain/geosite-delta" "$RUNNER_TEMP/geosite-delta"
+          dest: ${{ runner.temp }}/geosite-delta
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: ${{ needs.build.outputs.maintenance_rolling_artifact_name }}
@@ -1138,17 +1115,9 @@ jobs:
           go-version-file: go.mod
           cache: true
           cache-dependency-path: go.sum
-      - name: Download Go toolchain
-        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+      - uses: ./.github/actions/setup-geosite-delta
         with:
-          name: geosite-toolchain
-          path: ${{ runner.temp }}/geosite-toolchain
-      - name: Verify strict DAT decoder
-        run: |
-          set -euo pipefail
-          (cd "$RUNNER_TEMP/geosite-toolchain" && sha256sum -c toolchain.sha256)
-          chmod +x "$RUNNER_TEMP/geosite-toolchain/geosite-delta"
-          cp "$RUNNER_TEMP/geosite-toolchain/geosite-delta" "$RUNNER_TEMP/geosite-delta"
+          dest: ${{ runner.temp }}/geosite-delta
       - name: Compile runner DNS prefilter
         run: go -C tools/utls-probe build -mod=readonly -o "$RUNNER_TEMP/utls-dns-prefilter" .
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
@@ -1222,11 +1191,9 @@ jobs:
         with:
           name: weekly-vpn-effective-plan
           path: .reservation/plan
-      - name: Download Go toolchain
-        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+      - uses: ./.github/actions/setup-geosite-delta
         with:
-          name: geosite-toolchain
-          path: ${{ runner.temp }}/geosite-toolchain
+          dest: ${{ runner.temp }}/geosite-delta
       - name: Persist exact effective plan binding and research backlog
         id: reserve
         env:
@@ -1237,9 +1204,6 @@ jobs:
           GIT_TERMINAL_PROMPT: "0"
         run: |
           set -euo pipefail
-          (cd "$RUNNER_TEMP/geosite-toolchain" && sha256sum -c toolchain.sha256)
-          chmod +x "$RUNNER_TEMP/geosite-toolchain/geosite-delta"
-          cp "$RUNNER_TEMP/geosite-toolchain/geosite-delta" "$RUNNER_TEMP/geosite-delta"
           export GEOSITE_INPUT_DELTA="$RUNNER_TEMP/geosite-delta"
           "$RUNNER_TEMP/geosite-delta" journal-release guard
           "$RUNNER_TEMP/geosite-delta" state-persist prepare .reservation/plan/manifest.json .reservation/state.json .reservation/receipt.json --summary .reservation/summary.md --reserve
@@ -1516,17 +1480,12 @@ jobs:
         with:
           pattern: weekly-vpn-shard-*
           path: weekly-vpn-results
-      - name: Download Go toolchain
-        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+      - uses: ./.github/actions/setup-geosite-delta
         with:
-          name: geosite-toolchain
-          path: ${{ runner.temp }}/geosite-toolchain
+          dest: ${{ runner.temp }}/geosite-delta
       - name: Verify native CORE verifier
         run: |
           set -euo pipefail
-          (cd "$RUNNER_TEMP/geosite-toolchain" && sha256sum -c toolchain.sha256)
-          chmod +x "$RUNNER_TEMP/geosite-toolchain/geosite-delta"
-          cp "$RUNNER_TEMP/geosite-toolchain/geosite-delta" "$RUNNER_TEMP/geosite-delta"
           echo "GEOSITE_INPUT_DELTA=$RUNNER_TEMP/geosite-delta" >> "$GITHUB_ENV"
       - name: Verify complete per-host evidence
         id: collect
@@ -1569,17 +1528,9 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
           ref: ${{ github.sha }}
-      - name: Download Go toolchain
-        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+      - uses: ./.github/actions/setup-geosite-delta
         with:
-          name: geosite-toolchain
-          path: ${{ runner.temp }}/geosite-toolchain
-      - name: Verify trusted toolkit verifier
-        run: |
-          set -euo pipefail
-          (cd "$RUNNER_TEMP/geosite-toolchain" && sha256sum -c toolchain.sha256)
-          chmod +x "$RUNNER_TEMP/geosite-toolchain/geosite-delta"
-          cp "$RUNNER_TEMP/geosite-toolchain/geosite-delta" "$RUNNER_TEMP/geosite-delta-verifier"
+          dest: ${{ runner.temp }}/geosite-delta-verifier
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: weekly-vpn-report
@@ -1663,11 +1614,9 @@ jobs:
         with:
           name: geosite-ru-main-blocked-update-review
           path: ${{ runner.temp }}/geosite-weekly-review
-      - name: Download Go toolchain
-        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+      - uses: ./.github/actions/setup-geosite-delta
         with:
-          name: geosite-toolchain
-          path: ${{ runner.temp }}/geosite-toolchain
+          dest: /tmp/geosite-delta
       - name: Open or update the semantic review Draft PR
         env:
           GH_TOKEN: ${{ github.token }}
@@ -1675,9 +1624,6 @@ jobs:
           GIT_TERMINAL_PROMPT: "0"
         run: |
           set -euo pipefail
-          (cd "$RUNNER_TEMP/geosite-toolchain" && sha256sum -c toolchain.sha256)
-          chmod +x "$RUNNER_TEMP/geosite-toolchain/geosite-delta"
-          cp "$RUNNER_TEMP/geosite-toolchain/geosite-delta" /tmp/geosite-delta
           report="$RUNNER_TEMP/geosite-weekly-review/geosite_RU_research_delta.md"
           if [[ ! -s "$report" ]]; then report="$RUNNER_TEMP/geosite-weekly-review/geosite_RU_semantic_delta.md"; fi
           /tmp/geosite-delta publish-weekly-review "$report"
@@ -1709,19 +1655,13 @@ jobs:
         with:
           name: geosite-corporate-audit-input
           path: .corporate-audit-input
-      - name: Download Go toolchain
-        if: steps.audit_input.outcome == 'success'
-        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+      - uses: ./.github/actions/setup-geosite-delta
         with:
-          name: geosite-toolchain
-          path: ${{ runner.temp }}/geosite-toolchain
+          dest: ${{ runner.temp }}/geosite-corporate-delta
       - name: Verify corporate audit CLI
         if: steps.audit_input.outcome == 'success'
         run: |
           set -euo pipefail
-          (cd "$RUNNER_TEMP/geosite-toolchain" && sha256sum -c toolchain.sha256)
-          chmod +x "$RUNNER_TEMP/geosite-toolchain/geosite-delta"
-          cp "$RUNNER_TEMP/geosite-toolchain/geosite-delta" "$RUNNER_TEMP/geosite-corporate-delta"
           echo "GEOSITE_INPUT_DELTA=$RUNNER_TEMP/geosite-corporate-delta" >> "$GITHUB_ENV"
       - name: Restore last trusted discovery cursor
         id: discovery_restore
@@ -1842,17 +1782,9 @@ jobs:
         with:
           name: ${{ needs.build.outputs.bundle_name }}
           path: dist
-      - name: Download Go toolchain
-        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+      - uses: ./.github/actions/setup-geosite-delta
         with:
-          name: geosite-toolchain
-          path: ${{ runner.temp }}/geosite-toolchain
-      - name: Verify exact delivery verifier
-        run: |
-          set -euo pipefail
-          (cd "$RUNNER_TEMP/geosite-toolchain" && sha256sum -c toolchain.sha256)
-          chmod +x "$RUNNER_TEMP/geosite-toolchain/geosite-delta"
-          cp "$RUNNER_TEMP/geosite-toolchain/geosite-delta" "$RUNNER_TEMP/geosite-delta"
+          dest: ${{ runner.temp }}/geosite-delta
       - name: Verify all Release and CDN downloads
         env:
           BUNDLE_SHA: ${{ needs.build.outputs.manifest_sha }}
@@ -1950,11 +1882,10 @@ jobs:
           go-version-file: go.mod
           cache: true
           cache-dependency-path: "**/go.sum"
-      - name: Download Go toolchain
-        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+      - uses: ./.github/actions/setup-geosite-delta
         with:
-          name: geosite-toolchain
-          path: ${{ runner.temp }}/geosite-toolchain
+          dest: ${{ runner.temp }}/geosite-delta
+          export-sha256-env: GEOSITE_PROMOTION_DELTA_SHA256
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         if: needs.weekly-vpn-kit.result == 'success'
         with:
@@ -1967,10 +1898,6 @@ jobs:
           VPN_KIT_RUN_ATTEMPT: ${{ needs.weekly-vpn-kit.outputs.toolkit_run_attempt }}
         run: |
           set -euo pipefail
-          (cd "$RUNNER_TEMP/geosite-toolchain" && sha256sum -c toolchain.sha256)
-          chmod +x "$RUNNER_TEMP/geosite-toolchain/geosite-delta"
-          cp "$RUNNER_TEMP/geosite-toolchain/geosite-delta" "$RUNNER_TEMP/geosite-delta"
-          echo "GEOSITE_PROMOTION_DELTA_SHA256=$(sha256sum "$RUNNER_TEMP/geosite-delta" | cut -d ' ' -f1)" >> "$GITHUB_ENV"
           if [[ "$VPN_KIT_RESULT" == success ]]; then
             "$RUNNER_TEMP/geosite-delta" vpn-toolkit verify-runtime "$RUNNER_TEMP/vpn-kit" "$VPN_KIT_SHA256"
           elif [[ "$VPN_KIT_RESULT" != skipped ]]; then
@@ -2023,6 +1950,27 @@ jobs:
           path: promotion-report/
           if-no-files-found: warn
           retention-days: 30
+      - name: Prune completed promotion branches older than seven days
+        if: github.event_name == 'schedule' && github.ref == 'refs/heads/main' && success()
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          cutoff="$(($(date +%s) - 7 * 24 * 60 * 60))"
+          while IFS= read -r ref; do
+            [[ "$ref" == refs/heads/automation/promotion-completed/* ]] || continue
+            id="${ref#refs/heads/automation/promotion-completed/}"
+            [[ -n "$id" ]] || continue
+            sha="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/automation/promotion-completed/$id" --jq '.object.sha')" || continue
+            committed_at="$(gh api "repos/$GITHUB_REPOSITORY/commits/$sha" --jq '.commit.committer.date')" || continue
+            committed_epoch="$(date -d "$committed_at" +%s)" || continue
+            if (( committed_epoch < cutoff )); then
+              gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/automation/promotion-completed/$id" || true
+              gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/automation/promotion-transactions/$id" || true
+            fi
+          done < <(gh api --paginate "repos/$GITHUB_REPOSITORY/git/matching-refs/heads/automation/promotion-completed/" --jq '.[].ref')
 
   pipeline-metrics:
     # Observational only; no authorization, no production write permissions.
@@ -2038,11 +1986,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - name: Download Go toolchain
-        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+      - uses: ./.github/actions/setup-geosite-delta
         with:
-          name: geosite-toolchain
-          path: ${{ runner.temp }}/geosite-toolchain
+          dest: ${{ runner.temp }}/geosite-delta
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: geosite-ru-corporate-domain-discovery
@@ -2076,9 +2022,6 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p metrics-output
-          (cd "$RUNNER_TEMP/geosite-toolchain" && sha256sum -c toolchain.sha256)
-          chmod +x "$RUNNER_TEMP/geosite-toolchain/geosite-delta"
-          cp "$RUNNER_TEMP/geosite-toolchain/geosite-delta" "$RUNNER_TEMP/geosite-delta"
           "$RUNNER_TEMP/geosite-delta" cycle-metrics metrics-input metrics-output
           cat metrics-output/metrics.md >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
