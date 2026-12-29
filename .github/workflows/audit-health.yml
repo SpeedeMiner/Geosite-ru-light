@@ -45,6 +45,7 @@ jobs:
           mkdir -p /tmp/health
           /tmp/geosite-delta audit-collapse \
             --input local/ru.txt \
+            --apply --assertions tests/routing_assertions.yaml --max-collapse 5 \
             --out-json /tmp/health/collapse.json \
             --report-md /tmp/health/collapse.md
 
@@ -57,6 +58,7 @@ jobs:
             --state "$STATE_FILE" \
             --retire-threshold 3 \
             --budget-seconds 240 \
+            --apply-retire --assertions tests/routing_assertions.yaml --max-retire 10 \
             --report-md /tmp/health/dead.md
 
       - name: Publish health audit reports to step summary

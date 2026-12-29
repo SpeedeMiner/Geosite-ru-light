@@ -48,6 +48,9 @@ type auditCollapseOptions struct {
 	SharedDenylist string
 	OutJSON        string
 	ReportMD       string
+	Apply          bool
+	Assertions     string
+	MaxCollapse    int
 }
 
 type collapseCandidate struct {
@@ -69,6 +72,9 @@ type auditCollapseSummary struct {
 	CandidateCount        int `json:"candidate_count"`
 	TotalCandidateRules   int `json:"total_candidate_rules"`
 	TotalLinesSaved       int `json:"total_lines_saved"`
+	AppliedRoots          int `json:"applied_roots,omitempty"`
+	AppliedLinesSaved     int `json:"applied_lines_saved,omitempty"`
+	SkippedAssertionRoots int `json:"skipped_assertion_roots,omitempty"`
 }
 
 type auditCollapseReport struct {
@@ -77,6 +83,9 @@ type auditCollapseReport struct {
 	SharedDenylist string               `json:"shared_denylist,omitempty"`
 	Summary        auditCollapseSummary `json:"summary"`
 	Candidates     []collapseCandidate  `json:"candidates"`
+	Apply          bool                 `json:"apply,omitempty"`
+	Applied        []string             `json:"applied,omitempty"`
+	SkippedRoots   []string             `json:"skipped_roots,omitempty"`
 }
 
 func AuditCollapseCommand(args []string, deps ...Deps) error {
@@ -87,6 +96,9 @@ func AuditCollapseCommand(args []string, deps ...Deps) error {
 	fs.StringVar(&opts.SharedDenylist, "shared-denylist", "", "optional path to shared infrastructure/hosting denylist file")
 	fs.StringVar(&opts.OutJSON, "out-json", "", "optional output path for machine-readable JSON report")
 	fs.StringVar(&opts.ReportMD, "report-md", "", "optional output path for Markdown report")
+	fs.BoolVar(&opts.Apply, "apply", false, "collapse eligible full rules into domain rules")
+	fs.StringVar(&opts.Assertions, "assertions", filepath.Join("tests", "routing_assertions.yaml"), "routing assertions JSON path (empty disables protection)")
+	fs.IntVar(&opts.MaxCollapse, "max-collapse", 5, "maximum roots collapsed in one run")
 
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -96,6 +108,9 @@ func AuditCollapseCommand(args []string, deps ...Deps) error {
 	}
 	if opts.MinSubdomains < 1 {
 		return fmt.Errorf("--min-subdomains must be >= 1, got %d", opts.MinSubdomains)
+	}
+	if opts.MaxCollapse < 1 {
+		return fmt.Errorf("--max-collapse must be >= 1, got %d", opts.MaxCollapse)
 	}
 
 	report, err := runAuditCollapse(opts, deps...)
@@ -114,7 +129,7 @@ func AuditCollapseCommand(args []string, deps ...Deps) error {
 		}
 	}
 
-	fmt.Printf("AUDIT_COLLAPSE input=%s min_subdomains=%d unique_full=%d candidates=%d candidate_rules=%d lines_saved=%d skipped_domain=%d skipped_regional=%d skipped_shared=%d\n",
+	fmt.Printf("AUDIT_COLLAPSE input=%s min_subdomains=%d unique_full=%d candidates=%d candidate_rules=%d lines_saved=%d skipped_domain=%d skipped_regional=%d skipped_shared=%d",
 		report.Input,
 		report.MinSubdomains,
 		report.Summary.UniqueFullHosts,
@@ -125,6 +140,10 @@ func AuditCollapseCommand(args []string, deps ...Deps) error {
 		report.Summary.SkippedRegionalTLD,
 		report.Summary.SkippedSharedPlatform,
 	)
+	if opts.Apply {
+		fmt.Printf(" applied_roots=%d applied_lines_saved=%d", report.Summary.AppliedRoots, report.Summary.AppliedLinesSaved)
+	}
+	fmt.Println()
 	return nil
 }
 
@@ -132,6 +151,12 @@ func runAuditCollapse(opts auditCollapseOptions, deps ...Deps) (*auditCollapseRe
 	d := firstDeps(deps)
 	if opts.MinSubdomains < 1 {
 		return nil, fmt.Errorf("min-subdomains must be >= 1, got %d", opts.MinSubdomains)
+	}
+	if opts.MaxCollapse == 0 {
+		opts.MaxCollapse = 5
+	}
+	if opts.MaxCollapse < 1 {
+		return nil, fmt.Errorf("max-collapse must be >= 1, got %d", opts.MaxCollapse)
 	}
 
 	denylist, err := buildCollapseDenylist(opts.SharedDenylist, d)
@@ -210,6 +235,49 @@ func runAuditCollapse(opts auditCollapseOptions, deps ...Deps) (*auditCollapseRe
 		return candidates[i].ETLD1 < candidates[j].ETLD1
 	})
 	summary.CandidateCount = len(candidates)
+	var applied, skipped []string
+	if opts.Apply {
+		assertions, err := readRoutingAssertions(opts.Assertions)
+		if err != nil {
+			return nil, err
+		}
+		for _, c := range candidates {
+			conflict := false
+			for _, host := range assertions.MustNotMatchRU {
+				if host == c.ETLD1 || strings.HasSuffix(host, "."+c.ETLD1) {
+					conflict = true
+					break
+				}
+			}
+			if conflict {
+				skipped = append(skipped, c.ETLD1)
+			}
+		}
+		eligible := make([]collapseCandidate, 0, len(candidates))
+		for _, c := range candidates {
+			if !containsString(skipped, c.ETLD1) {
+				eligible = append(eligible, c)
+			}
+		}
+		if len(eligible) > opts.MaxCollapse {
+			eligible = eligible[:opts.MaxCollapse]
+		}
+		applied = make([]string, 0, len(eligible))
+		for _, c := range eligible {
+			applied = append(applied, c.ETLD1)
+		}
+		saved := 0
+		if len(applied) > 0 {
+			var err error
+			saved, err = applyCollapseCandidates(opts.Input, applied)
+			if err != nil {
+				return nil, err
+			}
+		}
+		summary.AppliedRoots = len(applied)
+		summary.AppliedLinesSaved = saved
+		summary.SkippedAssertionRoots = len(skipped)
+	}
 
 	return &auditCollapseReport{
 		Input:          opts.Input,
@@ -217,7 +285,93 @@ func runAuditCollapse(opts auditCollapseOptions, deps ...Deps) (*auditCollapseRe
 		SharedDenylist: opts.SharedDenylist,
 		Summary:        summary,
 		Candidates:     candidates,
+		Apply:          opts.Apply,
+		Applied:        applied,
+		SkippedRoots:   skipped,
 	}, nil
+}
+
+func containsString(values []string, target string) bool {
+	for _, v := range values {
+		if v == target {
+			return true
+		}
+	}
+	return false
+}
+
+func applyCollapseCandidates(path string, roots []string) (int, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return 0, fmt.Errorf("read input %s: %w", path, err)
+	}
+	rootSet := map[string]bool{}
+	for _, r := range roots {
+		rootSet[r] = true
+	}
+	lines := strings.Split(string(data), "\n")
+	existing := map[string]bool{}
+	for _, line := range lines {
+		kind, target := ruleTarget(line)
+		if kind == "domain" {
+			existing[target] = true
+		}
+	}
+	fullCounts := make(map[string]int, len(rootSet))
+	for _, line := range lines {
+		kind, target := ruleTarget(line)
+		if kind == "full" {
+			for r := range rootSet {
+				if target == r || strings.HasSuffix(target, "."+r) {
+					fullCounts[r]++
+					break
+				}
+			}
+		}
+	}
+	saved := 0
+	for root, count := range fullCounts {
+		if existing[root] {
+			saved += count
+		} else if count > 0 {
+			saved += count - 1
+		}
+	}
+	inserted := map[string]bool{}
+	out := make([]string, 0, len(lines))
+	for _, line := range lines {
+		kind, target := ruleTarget(line)
+		root := ""
+		if kind == "full" {
+			for r := range rootSet {
+				if target == r || strings.HasSuffix(target, "."+r) {
+					root = r
+					break
+				}
+			}
+		}
+		if root == "" {
+			out = append(out, line)
+			continue
+		}
+		if existing[root] {
+			continue
+		}
+		if !inserted[root] {
+			comment := ""
+			if i := strings.IndexByte(line, '#'); i >= 0 {
+				prefix := line[:i]
+				trimmed := strings.TrimRight(prefix, " \t")
+				comment = prefix[len(trimmed):] + line[i:]
+			}
+			out = append(out, "domain:"+root+comment)
+			inserted[root] = true
+		}
+	}
+	if err := atomicReplace(path, []byte(strings.Join(out, "\n"))); err != nil {
+		return 0, err
+	}
+	return saved, nil
 }
 
 func buildCollapseDenylist(extraPath string, deps ...Deps) ([]string, error) {
@@ -363,8 +517,24 @@ func writeAuditCollapseJSON(path string, report *auditCollapseReport) error {
 
 func renderAuditCollapseMarkdown(report *auditCollapseReport) string {
 	var b strings.Builder
-	fmt.Fprintln(&b, "# Audit Collapse Candidates (read-only)")
+	if report.Apply {
+		fmt.Fprintln(&b, "# Audit Collapse Candidates (applied)")
+	} else {
+		fmt.Fprintln(&b, "# Audit Collapse Candidates (read-only)")
+	}
 	fmt.Fprintln(&b, "")
+	if report.Apply {
+		fmt.Fprintln(&b, "## Applied collapses")
+		fmt.Fprintln(&b, "")
+		fmt.Fprintf(&b, "- Applied roots: `%d`; lines saved: `%d`; assertion conflicts skipped: `%d`\n", report.Summary.AppliedRoots, report.Summary.AppliedLinesSaved, report.Summary.SkippedAssertionRoots)
+		for _, root := range report.Applied {
+			fmt.Fprintf(&b, "- Applied `%s`\n", root)
+		}
+		for _, root := range report.SkippedRoots {
+			fmt.Fprintf(&b, "- Skipped protected root `%s`\n", root)
+		}
+		fmt.Fprintln(&b, "")
+	}
 	fmt.Fprintf(&b, "- Input: `%s`\n", report.Input)
 	fmt.Fprintf(&b, "- Threshold (`--min-subdomains`): `%d`\n", report.MinSubdomains)
 	if report.SharedDenylist != "" {
