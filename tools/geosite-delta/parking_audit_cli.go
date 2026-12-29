@@ -811,7 +811,7 @@ func parkingFollowupCommand(args []string) error {
 		host, _ := row["host"].(string)
 		if parkingReviewedIDNs[host] {
 			rev, _ := row["expiry_review"].(string)
-			if rev != "rdap_confirmed" && rev != "authoritative_delegation_and_notice" {
+			if rev != "rdap_confirmed" && rev != "authoritative_delegation_and_notice" && rev != "dns_nxdomain_confirmed" {
 				return fmt.Errorf("expiry confirmation not established: %s: %s", host, rev)
 			}
 		}

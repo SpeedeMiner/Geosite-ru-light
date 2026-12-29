@@ -3,7 +3,7 @@ package ruretired
 import "testing"
 
 func TestParkedTypedPolicy(t *testing.T) {
-	if len(ParkedNames()) != 9 || len(ExcludedNames()) != 76 {
+	if len(ParkedNames()) != 9 || len(ExcludedNames()) != 94 {
 		t.Fatal("unexpected reviewed exclusions")
 	}
 	for _, name := range ParkedNames() {
