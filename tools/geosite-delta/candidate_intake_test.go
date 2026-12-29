@@ -284,3 +284,87 @@ func TestCandidateHostFiltersTestAndTemporaryNames(t *testing.T) {
 		}
 	}
 }
+
+func TestCandidateIntakePrunesExistingAndIncomingQueueHosts(t *testing.T) {
+	dir := t.TempDir()
+	path := func(name string) string { return filepath.Join(dir, name) }
+	write := func(name, data string) {
+		t.Helper()
+		if err := os.WriteFile(path(name), []byte(data), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	dat, err := proto.Marshal(&router.GeoSiteList{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path("published.dat"), dat, 0600); err != nil {
+		t.Fatal(err)
+	}
+	write("reviews.tsv", "# empty\n")
+	write("local-ru.txt", "full:exact.ru.example\ndomain:root.ru.example\n")
+	write("local-block.txt", "domain:blocked.example\nfull:only-blocked.example\n")
+	write("state.json", `{"domains":{
+		"promoted.example":{"quarantine_status":"promoted"},
+		"excluded.example":{"quarantine_status":"excluded"},
+		"evicted.example":{"quarantine_status":"evicted"},
+		"suspended.example":{"quarantine_status":"quarantined","vpn_suspended":true}
+	}}`)
+
+	var existing []discoveredDomainRow
+	for _, host := range []string{
+		"exact.ru.example", "child.exact.ru.example", "a.root.ru.example",
+		"a.blocked.example", "only-blocked.example", "promoted.example",
+		"excluded.example", "evicted.example", "suspended.example",
+		"temp.stale.example", "old.stale.example", "keep.example",
+	} {
+		existing = append(existing, discoveredDomainRow{Domain: host, DNSChecked: "no"})
+	}
+	queue := path("queue.tsv")
+	byHost := make(map[string]discoveredDomainRow, len(existing))
+	for _, row := range existing {
+		byHost[row.Domain] = row
+	}
+	if err := writeCandidateQueue(queue, byHost); err != nil {
+		t.Fatal(err)
+	}
+	var incoming strings.Builder
+	for _, host := range []string{
+		"child.root.ru.example", "child.exact.ru.example", "b.blocked.example",
+		"new.promoted.example", "new.suspended.example", "test.incoming.net", "incoming.net",
+	} {
+		fmt.Fprintf(&incoming, `{"domain":%q,"source":"test","evidence":"fixture"}`+"\n", host)
+	}
+	write("input.jsonl", incoming.String())
+	if err := candidateIntakeCommand("import-candidates", []string{
+		"-input", path("input.jsonl"), "-queue", queue,
+		"-dat", path("published.dat"), "-reviews", path("reviews.tsv"),
+		"-local-ru", path("local-ru.txt"), "-local-block", path("local-block.txt"),
+		"-state", path("state.json"),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := readDiscoveryTSV(queue)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := make(map[string]bool, len(rows))
+	for _, row := range rows {
+		got[row.Domain] = true
+	}
+	for _, host := range []string{
+		"exact.ru.example", "a.root.ru.example", "a.blocked.example",
+		"only-blocked.example", "promoted.example", "excluded.example", "evicted.example",
+		"suspended.example", "temp.stale.example", "old.stale.example", "child.root.ru.example",
+		"b.blocked.example", "new.promoted.example", "new.suspended.example", "test.incoming.net",
+	} {
+		if got[host] {
+			t.Errorf("host %q should have been pruned", host)
+		}
+	}
+	for _, host := range []string{"keep.example", "incoming.net", "child.exact.ru.example"} {
+		if !got[host] {
+			t.Errorf("host %q should remain", host)
+		}
+	}
+}

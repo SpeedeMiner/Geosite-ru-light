@@ -33,7 +33,6 @@ on:
       - "tools/**"
       - "internal/**"
       - "tests/**"
-      - "docs/**"
       - "go.mod"
       - "go.sum"
   schedule:
