@@ -70,8 +70,10 @@ jobs:
   publish:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     needs: proposal
+    permissions:
+      contents: write
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -97,6 +99,21 @@ jobs:
           fi
           go test -mod=readonly ./internal/lockcas ./tools/ru-geosite-filter
           echo "changed=true" >> "$GITHUB_OUTPUT"
+      - name: Seed and verify the proposed lock in release CAS
+        if: steps.validate.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          go run -mod=readonly ./tools/geosite-delta reviewed-tree release-seed data/geosite-inputs.lock.json ""
+          go run -mod=readonly ./tools/geosite-delta reviewed-tree release-verify data/geosite-inputs.lock.json ""
+
+          status="$(git status --porcelain --no-renames --untracked-files=all --ignore-submodules=none)"
+          if [[ "$status" != ' M data/geosite-inputs.lock.json' ]]; then
+            echo "::error::Expected only an unstaged change to data/geosite-inputs.lock.json after CAS verification."
+            printf '%s\n' "$status"
+            exit 1
+          fi
       - name: Publish source lock PR
         if: steps.validate.outputs.changed == 'true'
         env:
