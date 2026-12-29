@@ -2008,10 +2008,6 @@ jobs:
             main_sha="$GITHUB_SHA"
           fi
           echo "main_sha=$main_sha" >> "$GITHUB_OUTPUT"
-      - name: Retain exact promotion rolling anchor for read-only maintenance
-        if: github.event_name == 'schedule' && github.ref == 'refs/heads/main' && success()
-        continue-on-error: true
-        run: cp "$RUNNER_TEMP/latest-optimized.dat" promotion-report/maintenance-rolling.dat
       - name: Retain promotion input diagnostics
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
