@@ -2,6 +2,22 @@
 
 ## Current state / resume from
 
+- 2026-12-29 UTC, Payselection и Ozon, F-ID не назначен, R2. Base и проверенный исходный HEAD `744a7f014365e3451c438468aa80c817633db803`. Candidate в рабочем дереве, точный HEAD и итог CI фиксируются в PR.
+- Добавлены три full-правила Payselection и записи в approved-effective для проекции релиза. В очереди и локальном BLOCK совпадений нет. В weekly HOLD находится только корень payselection.com, его политика сохранена.
+- Go official-intake подтвердил три исходных кандидата Payselection и redirect_limit Ozon. Проверенные официальные страницы Ozon и Swagger также зациклили редиректы, подходящий официальный Raw не подтверждён. Источник ozon-oauth отключён. На тестовом DAT с тремя правилами после project-release повторный intake показал disabled для Ozon и healthy для Payselection, 0 кандидатов, 3 already_covered. Это проекция, фактическую сборку проверяет CI.
+- Go 1.26.10 соответствует go.mod. Профильные race-тесты official intake, local RU и project RU PASS. Полный Windows race FAIL на платформенных фикстурах, включая symlink, bash, Git и имена файлов. Политика IPv4/IPv6 не менялась, изменение фактического покрытия не измерено. Публикация не подтверждена.
+- Следующий шаг проверить CI точного HEAD, результаты сборки и intake на новом DAT. Итог CI, merge SHA и статус публикации записать в PR. Центральный журнал синхронизировать при следующем разрешённом обновлении.
+
+### Сверка GitHub, 29 декабря 2026 UTC
+
+- [#244](https://github.com/SpeedeMiner/Geosite-ru-light/pull/244) HEAD `9bf9f83ae319089f96d6061175014e50c6fa4c08`, squash `cc39303501cfeb1c88be5e0d06a028cdaff3879a`, [Build](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/52472281733) SUCCESS.
+- [#245](https://github.com/SpeedeMiner/Geosite-ru-light/pull/245) HEAD `44e59de20271263de47de0e34183e6a99b2bbca0`, squash `7e3a73d69277e3c1decf134094cbb7e30ea76732`, [Build](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/52481552421) SUCCESS.
+- [#246](https://github.com/SpeedeMiner/Geosite-ru-light/pull/246) HEAD `239a05772f48bea45d13058e377eb32b17e6343f`, squash `744a7f014365e3451c438468aa80c817633db803`, [Build](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/52492625475) SUCCESS. Публикация не подтверждена.
+
+### Previous state / resume from
+
+## Current state / resume from
+
 - 2026-12-29 UTC, продвижение research queue и фильтр intake, F-ID не назначен, R2. Base и проверенный исходный HEAD `c58ffc82eda7eeb7eaccd1ed11f591803205c47b`. Candidate находится в рабочем дереве; точный SHA, CI и merge фиксируются в PR.
 - Из 45 целей перенесены 38 точных full-правил. DNS и проверенный TLS/HTTP подтверждены; для статических хостов 403/404 и CDEK 418 дополнены исходными ссылками очереди. Семь пропущены по причинам, указанным в PR. Из очереди удалены 38 перенесённых и 20 тестовых/зарубежных строк, осталось 235.
 - Intake отклоняет тестовые и временные префиксы и удаляет их из сохранённой очереди при следующем запуске. Windows focused race и vet PASS. Полный Windows race FAIL на symlink, Git, bash и файловых фикстурах. Linux CI точного HEAD ожидается. IPv4/IPv6 политика не менялась, фактический эффект покрытия не измерен. Публикация не выполнялась.

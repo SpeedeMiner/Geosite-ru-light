@@ -54,6 +54,8 @@ domain:xn--90ais
 domain:ya.cc
 domain:yadi.sk
 domain:yandexcloud.net
+full:api.payselection.com
+full:gw.payselection.com
 full:msk-prod-gate.ntprog.com
 full:muat-gate.ntprog.com
 full:prod.ntprog.com
@@ -112,6 +114,7 @@ full:ru.yougile.com
 full:s3.regru.cloud
 full:sdo.mpgu.org
 full:telemedicine.medpoisk.com
+full:webform.payselection.com
 full:www.alrosa.aero
 full:www.rusline.aero
 
