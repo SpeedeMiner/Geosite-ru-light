@@ -120,6 +120,33 @@ func TestUpstreamDomainsExcludedFromRU(t *testing.T) {
 	}
 }
 
+func TestNonRUCleanupDomainsExcludedFromRU(t *testing.T) {
+	for _, name := range []string{
+		"expressvpn.com",
+		"torguard.net",
+		"hideip.net",
+		"404vpn.io",
+		"vpnandprivacy.com",
+		"proxyempire.io",
+		"proxyhub.it",
+		"webipv6tester.cern.ch",
+		"talsec-dev.es.us-east-1.aws.found.io",
+		"4ced22ca066d4ca4a7726c9afff8c039.us-east-1.aws.found.io",
+		"drive-thirdparty.googleusercontent.com",
+		"drive.google.com",
+		"drive.usercontent.google.com",
+		"drivefrontend-pa.clients6.google.com",
+		"drivefrontend-pa.googleapis.com",
+		"drivelabels.clients6.google.com",
+		"drivelabels.googleapis.com",
+		"googledrive.com",
+	} {
+		if got := forbiddenSubtreeInRU(router.Domain_RootDomain, name); got == "" {
+			t.Errorf("allowed removed RU domain %q", name)
+		}
+	}
+}
+
 func TestLocalRUFullRulePreservesType(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "ru.txt")
 	if err := os.WriteFile(path, []byte("full:unapproved.example.com\n"), 0600); err != nil {

@@ -42,6 +42,12 @@
   ],
   "must_not_match_ru": [
     "gosuslugi.app",
+    "expressvpn.com",
+    "torguard.net",
+    "webipv6tester.cern.ch",
+    "talsec-dev.es.us-east-1.aws.found.io",
+    "drive.google.com",
+    "googledrive.com",
     "stream.kick.com",
     "sub.stream.kick.com",
     "icq.com",

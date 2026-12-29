@@ -39,7 +39,8 @@ func ParkedNames() []string {
 }
 
 func ExcludedNames() []string {
-	return append(append(ICQNames(), parkedNames[:]...), unicodeAliases[:]...)
+	names := append(append(append(ICQNames(), parkedNames[:]...), unicodeAliases[:]...), nonRUCleanupNames[:]...)
+	return names
 }
 
 // Only the reviewed published ASCII RootDomain rules may be lost.
@@ -51,6 +52,9 @@ func SuffixLossAllowed(rule string) bool {
 		if rule == "domain:"+name {
 			return true
 		}
+	}
+	if nonRUCleanupSuffixLossAllowed(rule) {
+		return true
 	}
 	return false
 }
