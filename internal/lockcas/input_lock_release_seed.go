@@ -90,20 +90,35 @@ func releaseSeedPrepareCommand(args []string) error {
 	return prepareReleaseSeed(raw)
 }
 
+func isSourceProposalSeed(env func(string) string, lock, candidate string) bool {
+	event := env("GITHUB_EVENT_NAME")
+	return env("GITHUB_ACTIONS") == "true" &&
+		env("GITHUB_REPOSITORY") == releaseCASRepo &&
+		env("GITHUB_REF") == "refs/heads/main" &&
+		env("GITHUB_WORKFLOW_REF") == releaseCASRepo+"/.github/workflows/source-lock-proposal.yml@refs/heads/main" &&
+		(event == "schedule" || event == "workflow_dispatch") &&
+		env("GH_TOKEN") != "" &&
+		lock == "data/geosite-inputs.lock.json" && candidate == ""
+}
+
 // The seed CLI owns its private workspace. Only the resolver needs a working
 // directory; restore the caller's cwd before invoking the existing publisher.
 func releaseSeedCommand(args []string) error {
 	if len(args) != 2 {
 		return fmt.Errorf("usage: geosite-delta reviewed-tree release-seed REVIEWED_LOCK CANDIDATE_OR_EMPTY")
 	}
-	if err := requireReleaseCASWriter(os.Getenv); err != nil {
+	proposal := isSourceProposalSeed(os.Getenv, args[0], args[1])
+	gh := releaseCASGH
+	if proposal {
+		gh = runReleaseCASGH
+	} else if err := requireReleaseCASWriter(os.Getenv); err != nil {
 		return err
 	}
 	reviewed, err := os.ReadFile(args[0])
 	if err != nil {
 		return err
 	}
-	raw, err := releaseSeedLock(reviewed, args[1], releaseCASGH)
+	raw, err := releaseSeedLock(reviewed, args[1], gh)
 	if err != nil {
 		return err
 	}
@@ -131,7 +146,7 @@ func releaseSeedCommand(args []string) error {
 	if prepareErr != nil {
 		return prepareErr
 	}
-	if err := packAndPublishRelease(filepath.Join(absolute, "snapshot"), raw); err != nil {
+	if err := packAndPublishRelease(filepath.Join(absolute, "snapshot"), raw, gh, !proposal); err != nil {
 		return err
 	}
 	fmt.Printf("RELEASE_CAS verified lock_sha256=%x\n", sha256.Sum256(raw))
