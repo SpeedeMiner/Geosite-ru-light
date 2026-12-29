@@ -1992,3 +1992,8 @@ full:taplink.cc
 full:theartsmuseum.store
 full:ticketscloud.org
 full:www.1tv.com
+
+# Payselection payment gateway, official PayApp SDK.
+full:api.payselection.com
+full:gw.payselection.com
+full:webform.payselection.com
