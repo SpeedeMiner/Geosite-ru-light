@@ -177,6 +177,86 @@ func TestAuditDeadConservativeClassification(t *testing.T) {
 	}
 }
 
+func TestAuditDeadApplyRetireFullDomainProtectionAndFormatting(t *testing.T) {
+	dir := t.TempDir()
+	input := filepath.Join(dir, "ru.txt")
+	statePath := filepath.Join(dir, "state.json")
+	assertions := filepath.Join(dir, "assertions.json")
+	content := "# keep this comment\nfull:dead-full.example # full comment\n\n domain:dead-domain.example  # domain comment\nfull:protected-full.example\ndomain:protected-root.example\nfull:api.protected-root.example\nfull:unrelated.example\n"
+	if err := os.WriteFile(input, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(assertions, []byte(`{"must_match_ru":["protected-full.example","api.protected-root.example"],"must_not_match_ru":[]}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	date := "2026-12-29"
+	state := deadDomainState{SchemaVersion: 1, Domains: map[string]deadDomainStrike{}}
+	for _, host := range []string{"dead-full.example", "dead-domain.example", "protected-full.example", "protected-root.example"} {
+		state.Domains[host] = deadDomainStrike{Strikes: 3, FirstSeen: date, LastSeen: date}
+	}
+	if err := writeDeadDomainState(statePath, state); err != nil {
+		t.Fatal(err)
+	}
+	report, err := runAuditDead(context.Background(), auditDeadOptions{Input: input, State: statePath, RetireThreshold: 3, Concurrency: 1, Timeout: time.Second, BudgetSeconds: 10, ApplyRetire: true, Assertions: assertions, MaxRetire: 10}, &mockDeadDNSResolver{}, time.Date(2026, 12, 29, 0, 0, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "# keep this comment\n\nfull:protected-full.example\ndomain:protected-root.example\nfull:api.protected-root.example\nfull:unrelated.example\n"
+	if string(got) != want {
+		t.Fatalf("input after retire:\n%q\nwant:\n%q", got, want)
+	}
+	if report.Summary.Retired != 2 || report.Summary.RetireProtected != 2 {
+		t.Fatalf("retired=%d protected=%d", report.Summary.Retired, report.Summary.RetireProtected)
+	}
+	if _, ok := report.State.Domains["dead-full.example"]; ok {
+		t.Fatal("retired full strike remains")
+	}
+	if _, ok := report.State.Domains["dead-domain.example"]; ok {
+		t.Fatal("retired domain strike remains")
+	}
+	if _, ok := report.State.Domains["protected-root.example"]; !ok {
+		t.Fatal("protected domain strike was cleared")
+	}
+}
+
+func TestAuditDeadApplyRetireCapKeepsExcessInputAndState(t *testing.T) {
+	dir := t.TempDir()
+	input := filepath.Join(dir, "ru.txt")
+	statePath := filepath.Join(dir, "state.json")
+	content := "full:a.example\ndomain:b.example\nfull:c.example\n"
+	if err := os.WriteFile(input, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	state := deadDomainState{SchemaVersion: 1, Domains: map[string]deadDomainStrike{}}
+	for _, host := range []string{"a.example", "b.example", "c.example"} {
+		state.Domains[host] = deadDomainStrike{Strikes: 3, FirstSeen: "2026-12-29", LastSeen: "2026-12-29"}
+	}
+	if err := writeDeadDomainState(statePath, state); err != nil {
+		t.Fatal(err)
+	}
+	report, err := runAuditDead(context.Background(), auditDeadOptions{Input: input, State: statePath, RetireThreshold: 3, Concurrency: 1, Timeout: time.Second, BudgetSeconds: 10, ApplyRetire: true, Assertions: "", MaxRetire: 1}, &mockDeadDNSResolver{}, time.Date(2026, 12, 29, 0, 0, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if report.Summary.Retired != 1 || report.Summary.RetireSkippedCap != 2 {
+		t.Fatalf("retired=%d skipped_cap=%d", report.Summary.Retired, report.Summary.RetireSkippedCap)
+	}
+	raw, err := os.ReadFile(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(raw) != "domain:b.example\nfull:c.example\n" {
+		t.Fatalf("input after capped retire %q", raw)
+	}
+	if len(report.State.Domains) != 2 {
+		t.Fatalf("state domains=%v, want 2", report.State.Domains)
+	}
+}
+
 func TestAuditDeadStrikesRecoveryAndThreshold(t *testing.T) {
 	dir := t.TempDir()
 	input := filepath.Join(dir, "ru.txt")

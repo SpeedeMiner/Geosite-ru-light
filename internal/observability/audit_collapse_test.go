@@ -263,3 +263,81 @@ func TestAuditCollapseValidationErrors(t *testing.T) {
 		t.Fatal("expected error for missing --shared-denylist file")
 	}
 }
+
+func TestAuditCollapseApplyPreservesUnrelatedLinesAndIsIdempotent(t *testing.T) {
+	dir := t.TempDir()
+	input := filepath.Join(dir, "ru.txt")
+	assertions := filepath.Join(dir, "assertions.json")
+	content := "# before\nfull:a.alpha.example # moved comment\n\nfull:b.alpha.example\nfull:c.alpha.example\nfull:d.alpha.example\nfull:e.alpha.example\nfull:outside.other.example\n# after\n"
+	if err := os.WriteFile(input, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(assertions, []byte(`{"must_not_match_ru":[]}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	opts := auditCollapseOptions{Input: input, MinSubdomains: 5, Apply: true, Assertions: assertions, MaxCollapse: 5}
+	report, err := runAuditCollapse(opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if report.Summary.AppliedRoots != 1 || report.Summary.AppliedLinesSaved != 4 {
+		t.Fatalf("applied=%d saved=%d", report.Summary.AppliedRoots, report.Summary.AppliedLinesSaved)
+	}
+	got, err := os.ReadFile(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "# before\ndomain:alpha.example # moved comment\n\nfull:outside.other.example\n# after\n"
+	if string(got) != want {
+		t.Fatalf("collapsed input:\n%q\nwant:\n%q", got, want)
+	}
+	second, err := runAuditCollapse(opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if second.Summary.AppliedRoots != 0 {
+		t.Fatalf("second run applied roots=%d, want 0", second.Summary.AppliedRoots)
+	}
+	got2, _ := os.ReadFile(input)
+	if string(got2) != want {
+		t.Fatalf("second run changed input: %q", got2)
+	}
+}
+
+func TestAuditCollapseApplyProtectsAssertionsAndEnforcesCap(t *testing.T) {
+	dir := t.TempDir()
+	input := filepath.Join(dir, "ru.txt")
+	assertions := filepath.Join(dir, "assertions.json")
+	var lines []string
+	for _, root := range []string{"protected.example", "a-first.example", "b-second.example"} {
+		for _, sub := range []string{"a", "b", "c", "d", "e"} {
+			lines = append(lines, "full:"+sub+"."+root)
+		}
+	}
+	if err := os.WriteFile(input, []byte(strings.Join(lines, "\n")+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(assertions, []byte(`{"must_not_match_ru":["api.protected.example"]}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	report, err := runAuditCollapse(auditCollapseOptions{Input: input, MinSubdomains: 5, Apply: true, Assertions: assertions, MaxCollapse: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if report.Summary.AppliedRoots != 1 || report.Summary.SkippedAssertionRoots != 1 {
+		t.Fatalf("applied=%d skipped=%d", report.Summary.AppliedRoots, report.Summary.SkippedAssertionRoots)
+	}
+	got, err := os.ReadFile(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(got), "domain:protected.example") {
+		t.Fatal("protected root was collapsed")
+	}
+	if strings.Count(string(got), "domain:") != 1 {
+		t.Fatalf("expected one capped domain rule, got:\n%s", got)
+	}
+	if strings.Count(string(got), "full:") != 10 {
+		t.Fatalf("expected ten full rules to remain, got %d", strings.Count(string(got), "full:"))
+	}
+}

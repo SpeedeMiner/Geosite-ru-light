@@ -28,6 +28,9 @@ type auditDeadOptions struct {
 	Timeout         time.Duration
 	BudgetSeconds   int
 	ReportMD        string
+	ApplyRetire     bool
+	Assertions      string
+	MaxRetire       int
 }
 
 type deadDomainStrike struct {
@@ -60,6 +63,9 @@ type auditDeadSummary struct {
 	BudgetSkipped     int
 	TrackedStrikes    int
 	RetireCandidates  int
+	Retired           int
+	RetireProtected   int
+	RetireSkippedCap  int
 }
 
 type auditDeadReport struct {
@@ -71,6 +77,9 @@ type auditDeadReport struct {
 	RetireCandidates []deadDomainCandidate
 	TrackedBelow     []deadDomainCandidate
 	State            deadDomainState
+	ApplyRetire      bool
+	RetiredDomains   []string
+	ProtectedDomains []string
 }
 
 type deadDomainCheckStatus int
@@ -132,12 +141,18 @@ func AuditDeadCommand(args []string) error {
 	fs.DurationVar(&opts.Timeout, "timeout", 4*time.Second, "per-domain DNS lookup timeout")
 	fs.IntVar(&opts.BudgetSeconds, "budget-seconds", 240, "soft time budget in seconds for DNS checks (0 = unlimited)")
 	fs.StringVar(&opts.ReportMD, "report-md", "", "optional output path for Markdown report")
+	fs.BoolVar(&opts.ApplyRetire, "apply-retire", false, "remove confirmed dead rules from input and state")
+	fs.StringVar(&opts.Assertions, "assertions", filepath.Join("tests", "routing_assertions.yaml"), "routing assertions JSON path (empty disables protection)")
+	fs.IntVar(&opts.MaxRetire, "max-retire", 10, "maximum domains retired in one run")
 
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
 	if fs.NArg() > 0 {
 		return fmt.Errorf("unexpected positional arguments: %s", strings.Join(fs.Args(), " "))
+	}
+	if opts.MaxRetire < 1 {
+		return fmt.Errorf("--max-retire must be >= 1, got %d", opts.MaxRetire)
 	}
 
 	report, err := runAuditDead(context.Background(), opts, newNetDeadDomainDNSResolver(), time.Now().UTC())
@@ -156,7 +171,7 @@ func AuditDeadCommand(args []string) error {
 		}
 	}
 
-	fmt.Printf("AUDIT_DEAD input=%s total=%d checked=%d alive=%d transient=%d nxdomain=%d new_strikes=%d cleared=%d tracked=%d retire_candidates=%d budget_skipped=%d\n",
+	fmt.Printf("AUDIT_DEAD input=%s total=%d checked=%d alive=%d transient=%d nxdomain=%d new_strikes=%d cleared=%d tracked=%d retire_candidates=%d budget_skipped=%d",
 		report.Input,
 		report.Summary.TotalInputDomains,
 		report.Summary.Checked,
@@ -169,6 +184,10 @@ func AuditDeadCommand(args []string) error {
 		report.Summary.RetireCandidates,
 		report.Summary.BudgetSkipped,
 	)
+	if opts.ApplyRetire {
+		fmt.Printf(" retired=%d retire_protected=%d", report.Summary.Retired, report.Summary.RetireProtected)
+	}
+	fmt.Println()
 	return nil
 }
 
@@ -188,10 +207,16 @@ func validateAuditDeadOptions(opts auditDeadOptions) error {
 	if opts.BudgetSeconds < 0 {
 		return fmt.Errorf("--budget-seconds must be >= 0, got %d", opts.BudgetSeconds)
 	}
+	if opts.MaxRetire < 1 {
+		return fmt.Errorf("--max-retire must be >= 1, got %d", opts.MaxRetire)
+	}
 	return nil
 }
 
 func runAuditDead(ctx context.Context, opts auditDeadOptions, resolver deadDomainDNSResolver, now time.Time) (*auditDeadReport, error) {
+	if opts.MaxRetire == 0 {
+		opts.MaxRetire = 10
+	}
 	if err := validateAuditDeadOptions(opts); err != nil {
 		return nil, err
 	}
@@ -350,6 +375,24 @@ func runAuditDead(ctx context.Context, opts auditDeadOptions, resolver deadDomai
 
 	summary.TrackedStrikes = len(nextState.Domains)
 	summary.RetireCandidates = len(retireCandidates)
+	var retired, protected []string
+	if opts.ApplyRetire {
+		assertions, err := readRoutingAssertions(opts.Assertions)
+		if err != nil {
+			return nil, err
+		}
+		retired, protected, err = applyDeadRetirements(opts.Input, retireCandidates, assertions.MustMatchRU, opts.MaxRetire)
+		if err != nil {
+			return nil, err
+		}
+		for _, d := range retired {
+			delete(nextState.Domains, d)
+		}
+		summary.Retired = len(retired)
+		summary.RetireProtected = len(protected)
+		summary.RetireSkippedCap = len(retireCandidates) - len(retired) - len(protected)
+		summary.TrackedStrikes = len(nextState.Domains)
+	}
 
 	return &auditDeadReport{
 		Input:            opts.Input,
@@ -360,7 +403,114 @@ func runAuditDead(ctx context.Context, opts auditDeadOptions, resolver deadDomai
 		RetireCandidates: retireCandidates,
 		TrackedBelow:     trackedBelow,
 		State:            nextState,
+		ApplyRetire:      opts.ApplyRetire,
+		RetiredDomains:   retired,
+		ProtectedDomains: protected,
 	}, nil
+}
+
+type routingAssertions struct {
+	MustMatchRU    []string `json:"must_match_ru"`
+	MustNotMatchRU []string `json:"must_not_match_ru"`
+}
+
+func readRoutingAssertions(path string) (routingAssertions, error) {
+	if strings.TrimSpace(path) == "" {
+		return routingAssertions{}, nil
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return routingAssertions{}, fmt.Errorf("read assertions %s: %w", path, err)
+	}
+	var result routingAssertions
+	if err := json.Unmarshal(raw, &result); err != nil {
+		return routingAssertions{}, fmt.Errorf("parse assertions %s: %w", path, err)
+	}
+	for i := range result.MustMatchRU {
+		result.MustMatchRU[i] = normalizeCollapseDomain(result.MustMatchRU[i])
+	}
+	for i := range result.MustNotMatchRU {
+		result.MustNotMatchRU[i] = normalizeCollapseDomain(result.MustNotMatchRU[i])
+	}
+	return result, nil
+}
+
+func ruleTarget(raw string) (kind, target string) {
+	line := strings.TrimSpace(raw)
+	if i := strings.IndexByte(line, '#'); i >= 0 {
+		line = strings.TrimSpace(line[:i])
+	}
+	lower := strings.ToLower(line)
+	switch {
+	case strings.HasPrefix(lower, "full:"):
+		return "full", normalizeCollapseDomain(line[len("full:"):])
+	case strings.HasPrefix(lower, "domain:"):
+		return "domain", normalizeCollapseDomain(line[len("domain:"):])
+	case strings.HasPrefix(lower, "domain-suffix,"):
+		return "domain", normalizeCollapseDomain(line[len("domain-suffix,"):])
+	case strings.HasPrefix(lower, "domain-full,"):
+		return "full", normalizeCollapseDomain(line[len("domain-full,"):])
+	case !strings.Contains(line, ":") && !strings.Contains(line, ","):
+		return "domain", normalizeCollapseDomain(line)
+	}
+	return "", ""
+}
+
+func applyDeadRetirements(path string, candidates []deadDomainCandidate, protectedHosts []string, max int) ([]string, []string, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, nil, fmt.Errorf("read input %s: %w", path, err)
+	}
+	lines := strings.Split(string(data), "\n")
+	candidateSet := map[string]bool{}
+	for _, c := range candidates {
+		candidateSet[c.Domain] = true
+	}
+	protectedSet := map[string]bool{}
+	for _, line := range lines {
+		kind, target := ruleTarget(line)
+		if !candidateSet[target] {
+			continue
+		}
+		for _, raw := range protectedHosts {
+			host := normalizeCollapseDomain(raw)
+			if (kind == "full" && host == target) || (kind == "domain" && (host == target || strings.HasSuffix(host, "."+target))) {
+				protectedSet[target] = true
+			}
+		}
+	}
+	eligible := make([]string, 0, len(candidateSet))
+	for d := range candidateSet {
+		if !protectedSet[d] {
+			eligible = append(eligible, d)
+		}
+	}
+	sort.Strings(eligible)
+	if len(eligible) > max {
+		eligible = eligible[:max]
+	}
+	retireSet := make(map[string]bool, len(eligible))
+	for _, d := range eligible {
+		retireSet[d] = true
+	}
+	protectedList := make([]string, 0, len(protectedSet))
+	for d := range protectedSet {
+		protectedList = append(protectedList, d)
+	}
+	sort.Strings(protectedList)
+	retired := eligible
+	out := make([]string, 0, len(lines))
+	for _, line := range lines {
+		kind, target := ruleTarget(line)
+		if target != "" && retireSet[target] && (kind == "full" || kind == "domain") {
+			continue
+		}
+		out = append(out, line)
+	}
+	if err := atomicReplace(path, []byte(strings.Join(out, "\n"))); err != nil {
+		return nil, nil, err
+	}
+	return retired, protectedList, nil
 }
 
 func sortDeadCandidates(items []deadDomainCandidate) {
@@ -538,11 +688,63 @@ func writeDeadDomainState(path string, st deadDomainState) error {
 	return os.WriteFile(path, data, 0o644)
 }
 
+func atomicReplace(path string, data []byte) error {
+	dir := filepath.Dir(path)
+	info, statErr := os.Stat(path)
+	mode := os.FileMode(0o644)
+	if statErr == nil {
+		mode = info.Mode().Perm()
+	} else if !os.IsNotExist(statErr) {
+		return fmt.Errorf("stat %s: %w", path, statErr)
+	}
+	f, err := os.CreateTemp(dir, "."+filepath.Base(path)+"-*.tmp")
+	if err != nil {
+		return fmt.Errorf("create temporary file for %s: %w", path, err)
+	}
+	tmp := f.Name()
+	defer os.Remove(tmp)
+	if err := f.Chmod(mode); err != nil {
+		f.Close()
+		return fmt.Errorf("chmod temporary file: %w", err)
+	}
+	if _, err := f.Write(data); err != nil {
+		f.Close()
+		return fmt.Errorf("write temporary file: %w", err)
+	}
+	if err := f.Sync(); err != nil {
+		f.Close()
+		return fmt.Errorf("sync temporary file: %w", err)
+	}
+	if err := f.Close(); err != nil {
+		return fmt.Errorf("close temporary file: %w", err)
+	}
+	if err := os.Rename(tmp, path); err != nil {
+		return fmt.Errorf("replace %s: %w", path, err)
+	}
+	return nil
+}
+
 func renderAuditDeadMarkdown(report *auditDeadReport) string {
 	var b strings.Builder
 	fmt.Fprintln(&b, "# Audit Dead Domains (NXDOMAIN Strike Tracker)")
 	fmt.Fprintln(&b, "")
-	fmt.Fprintf(&b, "- Input: `%s` (read-only; `local/ru.txt` is never modified automatically)\n", report.Input)
+	if report.ApplyRetire {
+		fmt.Fprintln(&b, "## Applied retirements")
+		fmt.Fprintln(&b, "")
+		fmt.Fprintf(&b, "- Retired: `%d`; protected: `%d`; skipped by cap: `%d`\n", report.Summary.Retired, report.Summary.RetireProtected, report.Summary.RetireSkippedCap)
+		for _, d := range report.RetiredDomains {
+			fmt.Fprintf(&b, "- Retired `%s`\n", d)
+		}
+		for _, d := range report.ProtectedDomains {
+			fmt.Fprintf(&b, "- Protected, kept `%s`\n", d)
+		}
+		fmt.Fprintln(&b, "")
+	}
+	if report.ApplyRetire {
+		fmt.Fprintf(&b, "- Input: `%s` (retirements applied)\n", report.Input)
+	} else {
+		fmt.Fprintf(&b, "- Input: `%s` (read-only; `local/ru.txt` is never modified automatically)\n", report.Input)
+	}
 	if strings.TrimSpace(report.StatePath) != "" {
 		fmt.Fprintf(&b, "- Strike state: `%s`\n", report.StatePath)
 	}
