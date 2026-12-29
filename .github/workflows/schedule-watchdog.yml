@@ -15,6 +15,7 @@ on:
 permissions:
   contents: read
   actions: read
+  issues: write
 
 concurrency:
   group: geosite-watchdog-${{ github.event_name == 'pull_request' && github.event.pull_request.number || 'observe' }}
@@ -55,6 +56,30 @@ jobs:
             --now "$now" --output schedule-watchdog.json --summary "$GITHUB_STEP_SUMMARY"
           "$RUNNER_TEMP/geosite-delta" schedule-incidents watchdog-inventory.json \
             --now "$now" --fetch-jobs --output schedule-incidents.json --summary "$GITHUB_STEP_SUMMARY"
+      - name: Alert on schedule incidents
+        if: github.event_name == 'schedule' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_PROMPT_DISABLED: "1"
+          GIT_TERMINAL_PROMPT: "0"
+        shell: bash
+        run: |
+          set -euo pipefail
+          incidents="$(jq -r '.incidents | length' schedule-incidents.json)"
+          if [[ "$incidents" == 0 ]]; then
+            echo "Schedule healthy (0 incidents)."
+            exit 0
+          fi
+          run_url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          incident_list="$(jq -r '.incidents[] | "- `\(.key)` (\(.kind // "unknown"))"' schedule-incidents.json)"
+          body="$(printf 'Schedule watchdog found %s incident(s).\n\nRun: %s\n\nIncidents:\n%s' "$incidents" "$run_url" "$incident_list")"
+          title="Schedule watchdog alert"
+          issue="$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "\"$title\" in:title" --json number,title --jq ".[] | select(.title == \"$title\") | .number" | head -n 1)"
+          if [[ -n "$issue" ]]; then
+            gh issue comment "$issue" --repo "$GITHUB_REPOSITORY" --body "$body"
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body "$body"
+          fi
       - name: Retain watchdog evidence
         if: always() && github.event_name != 'pull_request'
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
