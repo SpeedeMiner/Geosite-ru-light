@@ -2,6 +2,17 @@
 
 ## Current state / resume from
 
+- 2026-12-29 UTC, продвижение research queue и фильтр intake, F-ID не назначен, R2. Base и проверенный исходный HEAD `c58ffc82eda7eeb7eaccd1ed11f591803205c47b`. Candidate находится в рабочем дереве; точный SHA, CI и merge фиксируются в PR.
+- Из 45 целей перенесены 38 точных full-правил. DNS и проверенный TLS/HTTP подтверждены; для статических хостов 403/404 и CDEK 418 дополнены исходными ссылками очереди. Семь пропущены по причинам, указанным в PR. Из очереди удалены 38 перенесённых и 20 тестовых/зарубежных строк, осталось 235.
+- Intake отклоняет тестовые и временные префиксы и удаляет их из сохранённой очереди при следующем запуске. Windows focused race и vet PASS. Полный Windows race FAIL на symlink, Git, bash и файловых фикстурах. Linux CI точного HEAD ожидается. IPv4/IPv6 политика не менялась, фактический эффект покрытия не измерен. Публикация не выполнялась.
+- Следующий шаг проверить Build и geosite-delta на точном HEAD, записать результаты и squash SHA в PR. После merge синхронизировать журнал при следующем разрешённом обновлении без отдельного коммита ради SHA.
+
+### Сверка GitHub, 29 декабря 2026 UTC
+- [#239](https://github.com/SpeedeMiner/Geosite-ru-light/pull/239) source `4a5e90dde6a6618f4ccc235f9433290101c4aa10`, merge `492617fd8192ce3dc954508ccac28a3ac6e4a731`, [Build](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/52328500554) SUCCESS.
+- [#240](https://github.com/SpeedeMiner/Geosite-ru-light/pull/240) source `a53c95c165c6490f6978c11a902c4e2ab0881455`, merge `7b7e84e44dd313f67f7af373a519977fb4313cd4`, [Build](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/52332952688) SUCCESS.
+- [#241](https://github.com/SpeedeMiner/Geosite-ru-light/pull/241) source `3d1e32ea5484aee3190903db1bef4f0a4974c23b`, merge `642e5c1a9c9f7d8abc6511a87f7f422abd8b8d72`, [Build](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/52462018465) SUCCESS. Publish skipped.
+- [#243](https://github.com/SpeedeMiner/Geosite-ru-light/pull/243) source `618d687df2c1d5d24253bbf242c15f144bd6aa3b`, merge `c58ffc82eda7eeb7eaccd1ed11f591803205c47b`, [Build](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/52469801971) и [guard](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/52469801958) SUCCESS. Publish в Build skipped, публикация не подтверждена. [#242](https://github.com/SpeedeMiner/Geosite-ru-light/pull/242) остаётся draft.
+
 - 2026-12-28 UTC, официальные endpoint-источники и схлопывание RU, F-ID не назначен, R2. Base `9d02014b2d7c6b5b7658eb66cbe9ae747fc7667c`. Первый коммит добавляет реестр, второй содержит правила и этот checkpoint. Проверено рабочее дерево после первого коммита `08866251`, точный HEAD и CI фиксируются в PR.
 - Прямой Go official-intake без прокси подтвердил HTTP 200 и обязательные хосты для selectel-s3, selectel-s3-update, cdek-sdk, moysklad-java-sdk, tbank-invest-java, sber-gigachat. Проверка использовала текущий rolling DAT. Wildberries вернул 498, источник отклонён. Исходный ozon-oauth остался degraded из-за redirect_limit.
 - В обоих списках 28 full заменены на 8 domain для cargonomica.com, docsvision.com, mandarin.io, minskexpo.com, smartcargo.global, vinteo.com, balans.pro, nexign.com. Проверены NS, DNS, TLS, HTTPS и принадлежность сервисов по страницам владельцев. Проверены исключения, retired, review reject/hold и routing assertions. Кластеры с wildcard DNS или неоднозначными ответами оставлены точными.
@@ -385,6 +396,7 @@ Source publication guard also succeeded for each. Publication and coverage gains
 
 | Task | Risk | State | Evidence / next step |
 |---|---|---|---|
+| Research queue promotion and intake (F-ID не назначен) | R2 | Candidate | 38 exact rules, 7 skipped; focused race/vet PASS, Linux CI pending. |
 | PR 3.2 lock/CAS (F-ID не назначен) | R2 | Candidate | Base `03269f3c`; vet and CLI PASS, Windows race FAIL on platform fixtures. Verify exact-HEAD Linux CI. |
 | PR 3.1 internal/common (F-ID не назначен) | R1 | Merged | [#208](https://github.com/SpeedeMiner/Geosite-ru-light/pull/208) merged as `03269f3c`; source [Build](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/51614551774) SUCCESS. Publication unverified. |
 | P1-1–P1-3, P2-1–P2-3 (F-ID unassigned) | R2 | Local candidate | Base cad73ce2; focused race and vet PASS, broad Windows race FAIL on Linux toolkit fixtures. Verify exact-HEAD CI in PR; coverage unmeasured. |

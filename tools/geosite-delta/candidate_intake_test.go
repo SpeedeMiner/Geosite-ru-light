@@ -262,3 +262,25 @@ func TestCandidateImportMaxNewAndMultiInputDedup(t *testing.T) {
 		t.Fatalf("expected 5 total rows after unlimited run, got %d: %+v", len(rows), rows)
 	}
 }
+
+func TestCandidateHostFiltersTestAndTemporaryNames(t *testing.T) {
+	for _, raw := range []string{
+		"test.example.com", "www.test.example.com", "temp.example.com",
+		"old.example.com", "www.old.example.com", "l1-test.example.com",
+		"staging.example.com", "dev.example.com",
+		"https://www.google.com/search?q=l1-test.example.com",
+	} {
+		if got := candidateHost(raw); got != "" {
+			t.Errorf("%q: got %q, want filtered", raw, got)
+		}
+	}
+	for raw, want := range map[string]string{
+		"example.com":                  "example.com",
+		"https://www.example.com/path": "www.example.com",
+		"contest.example.com":          "contest.example.com",
+	} {
+		if got := candidateHost(raw); got != want {
+			t.Errorf("%q: got %q, want %q", raw, got, want)
+		}
+	}
+}
