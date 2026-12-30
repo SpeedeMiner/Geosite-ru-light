@@ -89,9 +89,17 @@ func TestVPNBindingProtectsRotationPeriod(t *testing.T) {
 	}
 	report["rows"], report["targets"] = plan["targets"], json.Number("1")
 	report["plan_sha256"], report["rotation_days"] = digest, json.Number("12")
-	state := map[string]any{vpnBindingKey: bound}
+	state := map[string]any{"schema_version": json.Number("2"), "domains": map[string]any{}, vpnBindingKey: bound}
 	if err := vpnVerifyBinding(state, report, nil); err != nil {
 		t.Fatal(err)
+	}
+	compact, err := stateCodecEncode(state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	decoded, err := stateCodecDecode(compact)
+	if err != nil || !reflect.DeepEqual(decoded, state) {
+		t.Fatalf("compact state lost rotation binding: %v", err)
 	}
 	report["rotation_days"] = json.Number("13")
 	if vpnVerifyBinding(state, report, nil) == nil {
