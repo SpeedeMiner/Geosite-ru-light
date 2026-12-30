@@ -834,7 +834,7 @@
     }
   },
   "encoding": "core-snapshot-sha256-v1",
-  "logical_sha256": "7dd6b27e07a3ad1de5e148d0f0353ea24182a553d15ca6dbd9a5668971143573",
+  "logical_sha256": "22d1078f5b7675e78d159406c872697425a9c176323e20736b6ff0d7a1e1519b",
   "schema_version": 3,
   "state": {
     "daily_plan": {
@@ -141820,15 +141820,15 @@
     },
     "vpn_plan_binding": {
       "attempt": "1",
-      "base": "e9c5551a36ed9eed269da4e6a301ef70e55a7532",
+      "base": "4ef0b01d40c0ee5c17e3c9175dd5a630ebadb132",
       "batches": 6,
       "candidates": 2,
       "cycle_key": "2026-12-30",
       "hosts": 42,
-      "plan_sha256": "06613193e50a886645ab0e352baf96723cf9a0e7e6e512a78c8540d59ec024b6",
-      "prior_tip": "b690293e5a0c22f944101453e9c30a829e9bbc29",
+      "plan_sha256": "745b8a5dc9433a0d452959f4c897082630397c61fb0a22160b3a5e9057396cbb",
+      "prior_tip": "c545b9032371f5e7e2d122971d17ec1a8bf7ec0a",
       "rotation_days": 75,
-      "run": "52815683955"
+      "run": "52822335420"
     }
   }
 }
