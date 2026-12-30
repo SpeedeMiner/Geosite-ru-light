@@ -468,7 +468,7 @@ func stateUpdate(
 	projReport["source_run"] = runID
 
 	rowKeys := []string{"host", "cohort", "rule_type", "asn_verdicts", "utls_complete", "last_checked_at",
-		"published_rule", "contradictory"}
+		"published_rule", "contradictory", "retirement_operation_id", "cycle_evidence", "verdict", "direct_reasons", "research", "core_snapshot"}
 	projRows := make([]vpnAdmissionRow, len(rows))
 	priorMap := map[string]vpnAdmissionRow{}
 	for i, r := range rows {
