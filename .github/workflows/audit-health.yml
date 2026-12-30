@@ -46,6 +46,7 @@ jobs:
           /tmp/geosite-delta audit-collapse \
             --input local/ru.txt \
             --apply --assertions tests/routing_assertions.yaml --max-collapse 5 \
+            --approved-manifest data/v11-approved-effective-ru.txt \
             --out-json /tmp/health/collapse.json \
             --report-md /tmp/health/collapse.md
 
@@ -59,6 +60,8 @@ jobs:
             --retire-threshold 3 \
             --budget-seconds 240 \
             --apply-retire --assertions tests/routing_assertions.yaml --max-retire 10 \
+            --approved-manifest data/v11-approved-effective-ru.txt \
+            --retired-registry data/retired-domains.json \
             --report-md /tmp/health/dead.md
 
       - name: Publish health audit reports to step summary
@@ -96,6 +99,7 @@ jobs:
             changed_path="${line:3}"
             case "$changed_path" in
               local/ru.txt) local_changed=true ;;
+              data/v11-approved-effective-ru.txt|data/retired-domains.json) local_changed=true ;;
               "$STATE_FILE") ;;
               *)
                 echo "::error::Health audit modified an unexpected path: $changed_path"
@@ -105,7 +109,7 @@ jobs:
           done <<< "$status_output"
 
           if [[ "$local_changed" == true ]]; then
-            go test -mod=readonly ./internal/observability ./tools/ru-geosite-filter
+            go test -mod=readonly ./data ./internal/observability ./tools/ru-geosite-filter
             echo "mode=cleanup" >> "$GITHUB_OUTPUT"
           else
             echo "mode=strikes" >> "$GITHUB_OUTPUT"
@@ -129,12 +133,12 @@ jobs:
 
           branch=auto/health-cleanup
           title='chore(audit): apply local domain health cleanup'
-          body='Applies health audit changes to local/ru.txt and includes the strike tracker when updated. The observability and ru-geosite-filter Go tests passed locally in the audit workflow.'
+          body='Applies health audit changes to local/ru.txt and synchronizes the approved and retired-domain registries when rules change. Required Go tests passed in the audit workflow.'
           git switch -c "$branch" origin/main
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add -- local/ru.txt "$STATE_FILE"
-          git commit --only -m "$title" -- local/ru.txt "$STATE_FILE"
+          git add -- local/ru.txt "$STATE_FILE" data/v11-approved-effective-ru.txt data/retired-domains.json
+          git commit --only -m "$title" -- local/ru.txt "$STATE_FILE" data/v11-approved-effective-ru.txt data/retired-domains.json
           ref="refs/heads/$branch"
           remote_head="$(git ls-remote origin "$ref")"
           git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push \

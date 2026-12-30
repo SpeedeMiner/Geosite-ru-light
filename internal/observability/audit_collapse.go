@@ -43,14 +43,15 @@ var defaultCollapseSharedDenylist = []string{
 }
 
 type auditCollapseOptions struct {
-	Input          string
-	MinSubdomains  int
-	SharedDenylist string
-	OutJSON        string
-	ReportMD       string
-	Apply          bool
-	Assertions     string
-	MaxCollapse    int
+	Input            string
+	MinSubdomains    int
+	SharedDenylist   string
+	OutJSON          string
+	ReportMD         string
+	Apply            bool
+	Assertions       string
+	MaxCollapse      int
+	ApprovedManifest string
 }
 
 type collapseCandidate struct {
@@ -99,6 +100,7 @@ func AuditCollapseCommand(args []string, deps ...Deps) error {
 	fs.BoolVar(&opts.Apply, "apply", false, "collapse eligible full rules into domain rules")
 	fs.StringVar(&opts.Assertions, "assertions", filepath.Join("tests", "routing_assertions.yaml"), "routing assertions JSON path (empty disables protection)")
 	fs.IntVar(&opts.MaxCollapse, "max-collapse", 5, "maximum roots collapsed in one run")
+	fs.StringVar(&opts.ApprovedManifest, "approved-manifest", "", "optional approved effective RU manifest to update")
 
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -272,6 +274,27 @@ func runAuditCollapse(opts auditCollapseOptions, deps ...Deps) (*auditCollapseRe
 			saved, err = applyCollapseCandidates(opts.Input, applied)
 			if err != nil {
 				return nil, err
+			}
+			if opts.ApprovedManifest != "" {
+				rootSet := make(map[string]bool, len(applied))
+				add := make([]string, 0, len(applied))
+				for _, root := range applied {
+					rootSet[root] = true
+					add = append(add, "domain:"+root)
+				}
+				if err := updateApprovedManifest(opts.ApprovedManifest, add, func(kind, host string) bool {
+					if kind != "full" {
+						return false
+					}
+					for root := range rootSet {
+						if host == root || strings.HasSuffix(host, "."+root) {
+							return true
+						}
+					}
+					return false
+				}); err != nil {
+					return nil, err
+				}
 			}
 		}
 		summary.AppliedRoots = len(applied)

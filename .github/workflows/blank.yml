@@ -97,7 +97,7 @@ jobs:
     needs: build-toolchain
     outputs:
       disposition: ${{ steps.recover.outputs.disposition }}
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.recovery_transaction != ''))
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     timeout-minutes: 35
     permissions:
@@ -123,7 +123,7 @@ jobs:
           GEOSITE_SCHEDULE_RECOVERY: ${{ github.event_name == 'schedule' }}
         run: |
           set -euo pipefail
-          if [[ "$GITHUB_EVENT_NAME" == schedule ]]; then
+          if [[ "$GITHUB_EVENT_NAME" == schedule || -z "$RECOVERY_TRANSACTION_ID" ]]; then
             /tmp/geosite-delta journal-release recover-scheduled
           else
             /tmp/geosite-delta journal-release recover --transaction-id "$RECOVERY_TRANSACTION_ID"
@@ -132,7 +132,7 @@ jobs:
   build:
     # PR builds run all tests but never publish production artifacts.
     needs: [build-toolchain, recovery]
-    if: ${{ !cancelled() && needs.build-toolchain.result == 'success' && (github.ref == 'refs/heads/main' || github.event_name == 'pull_request') && !(github.event_name == 'workflow_dispatch' && inputs.recovery_transaction != '') && ((github.event_name == 'schedule' && needs.recovery.result == 'success' && needs.recovery.outputs.disposition == 'idle') || (github.event_name != 'schedule' && needs.recovery.result == 'skipped')) }}
+    if: ${{ !cancelled() && needs.build-toolchain.result == 'success' && (github.ref == 'refs/heads/main' || github.event_name == 'pull_request') && !(github.event_name == 'workflow_dispatch' && inputs.recovery_transaction != '') && ((github.event_name == 'schedule' && needs.recovery.result == 'success' && needs.recovery.outputs.disposition == 'idle') || (github.event_name == 'workflow_dispatch' && inputs.recovery_transaction == '' && needs.recovery.result == 'success' && needs.recovery.outputs.disposition == 'idle') || (github.event_name != 'schedule' && github.event_name != 'workflow_dispatch' && needs.recovery.result == 'skipped')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     outputs:
@@ -1596,7 +1596,7 @@ jobs:
   weekly-review:
     # Only trusted scheduled builds can invoke this write-capable job.
     needs: build
-    if: ${{ !cancelled() && needs.build.result == 'success' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && github.ref == 'refs/heads/main')) && github.ref == 'refs/heads/main' && needs.build.outputs.review_pending == 'true' }}
+    if: ${{ !cancelled() && needs.build.result == 'success' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && github.ref == 'refs/heads/main')) && github.ref == 'refs/heads/main' && (needs.build.outputs.upstream_drift != 'true' || needs.build.outputs.review_pending == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -1610,14 +1610,17 @@ jobs:
           fetch-depth: 0
           ref: ${{ github.sha }}
       - name: Download blocked candidate evidence
+        if: needs.build.outputs.upstream_drift == 'true'
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: geosite-ru-main-blocked-update-review
           path: ${{ runner.temp }}/geosite-weekly-review
       - uses: ./.github/actions/setup-geosite-delta
+        if: needs.build.outputs.upstream_drift == 'true'
         with:
           dest: /tmp/geosite-delta
       - name: Open or update the semantic review Draft PR
+        if: needs.build.outputs.upstream_drift == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_PROMPT_DISABLED: "1"
@@ -1627,6 +1630,21 @@ jobs:
           report="$RUNNER_TEMP/geosite-weekly-review/geosite_RU_research_delta.md"
           if [[ ! -s "$report" ]]; then report="$RUNNER_TEMP/geosite-weekly-review/geosite_RU_semantic_delta.md"; fi
           /tmp/geosite-delta publish-weekly-review "$report"
+
+      - name: Close stale weekly review when upstream is stable
+        if: needs.build.outputs.upstream_drift != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_PROMPT_DISABLED: "1"
+        run: |
+          set -euo pipefail
+          branch=auto/weekly-ru-candidates
+          message='No upstream drift detected; RU additions are handled by auto-promotion.'
+          while IFS= read -r pr; do
+            [[ -n "$pr" ]] || continue
+            gh pr close "$pr" --comment "$message" || true
+          done < <(gh pr list --state open --head "$branch" --json number --jq '.[].number')
+          gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/$branch" || true
 
   corporate-audit:
     # This job consumes an artifact. No build or publishing step depends on it.
@@ -1971,6 +1989,29 @@ jobs:
               gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/automation/promotion-transactions/$id" || true
             fi
           done < <(gh api --paginate "repos/$GITHUB_REPOSITORY/git/matching-refs/heads/automation/promotion-completed/" --jq '.[].ref')
+          transaction_cutoff="$(($(date +%s) - 14 * 24 * 60 * 60))"
+          active_sha=""
+          active_lookup_ok=false
+          if active_response="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/automation/promotion-active" 2>&1)"; then
+            active_sha="$(jq -r '.object.sha // empty' <<< "$active_response")"
+            [[ "$active_sha" =~ ^[0-9a-f]{40}$ ]] && active_lookup_ok=true
+          elif [[ "$active_response" == *"HTTP 404"* ]]; then
+            active_lookup_ok=true
+          fi
+          if [[ "$active_lookup_ok" == true ]]; then
+            while IFS= read -r ref; do
+              [[ "$ref" == refs/heads/automation/promotion-transactions/* ]] || continue
+              id="${ref#refs/heads/automation/promotion-transactions/}"
+              [[ -n "$id" ]] || continue
+              sha="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/automation/promotion-transactions/$id" --jq '.object.sha')" || continue
+              [[ -n "$sha" && "$sha" != "$active_sha" ]] || continue
+              committed_at="$(gh api "repos/$GITHUB_REPOSITORY/commits/$sha" --jq '.commit.committer.date')" || continue
+              committed_epoch="$(date -d "$committed_at" +%s)" || continue
+              if (( committed_epoch < transaction_cutoff )); then
+                gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/automation/promotion-transactions/$id" || true
+              fi
+            done < <(gh api --paginate "repos/$GITHUB_REPOSITORY/git/matching-refs/heads/automation/promotion-transactions/" --jq '.[].ref')
+          fi
 
   pipeline-metrics:
     # Observational only; no authorization, no production write permissions.

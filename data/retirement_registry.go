@@ -41,6 +41,20 @@ var digest = regexp.MustCompile("^[0-9a-f]{64}$")
 var numeric = regexp.MustCompile("^[0-9]+$")
 var protected = strings.Fields("ru su by kz xn--90ais xn--80ao21a xn--p1ai moscow tatar xn--80adxhks xn--p1acf xn--d1acj3b xn--c1avg xn--j1aef xn--80aswg xn--80asehdb yandex sber local localhost internal arpa")
 
+// IsProtectedTLD reports whether host's public suffix is reserved from retirement.
+func IsProtectedTLD(host string) bool {
+	parts := strings.Split(strings.ToLower(strings.TrimSuffix(host, ".")), ".")
+	if len(parts) == 0 {
+		return false
+	}
+	for _, tld := range protected {
+		if parts[len(parts)-1] == tld {
+			return true
+		}
+	}
+	return false
+}
+
 func validHost(h string) bool {
 	canonical, err := idna.Lookup.ToASCII(h)
 	if err != nil || canonical != h {
@@ -55,10 +69,8 @@ func validHost(h string) bool {
 			return false
 		}
 	}
-	for _, p := range protected {
-		if parts[len(parts)-1] == p {
-			return false
-		}
+	if IsProtectedTLD(h) {
+		return false
 	}
 	return true
 }

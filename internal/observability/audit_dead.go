@@ -15,22 +15,25 @@ import (
 	"sync"
 	"time"
 
+	retirementdata "github.com/SpeedeMiner/Geosite-ru-light/data"
 	"github.com/SpeedeMiner/Geosite-ru-light/internal/common"
 )
 
 const deadDomainStateSchemaVersion = 1
 
 type auditDeadOptions struct {
-	Input           string
-	State           string
-	RetireThreshold int
-	Concurrency     int
-	Timeout         time.Duration
-	BudgetSeconds   int
-	ReportMD        string
-	ApplyRetire     bool
-	Assertions      string
-	MaxRetire       int
+	Input            string
+	State            string
+	RetireThreshold  int
+	Concurrency      int
+	Timeout          time.Duration
+	BudgetSeconds    int
+	ReportMD         string
+	ApplyRetire      bool
+	Assertions       string
+	MaxRetire        int
+	ApprovedManifest string
+	RetiredRegistry  string
 }
 
 type deadDomainStrike struct {
@@ -144,6 +147,8 @@ func AuditDeadCommand(args []string) error {
 	fs.BoolVar(&opts.ApplyRetire, "apply-retire", false, "remove confirmed dead rules from input and state")
 	fs.StringVar(&opts.Assertions, "assertions", filepath.Join("tests", "routing_assertions.yaml"), "routing assertions JSON path (empty disables protection)")
 	fs.IntVar(&opts.MaxRetire, "max-retire", 10, "maximum domains retired in one run")
+	fs.StringVar(&opts.ApprovedManifest, "approved-manifest", "", "optional approved effective RU manifest to update")
+	fs.StringVar(&opts.RetiredRegistry, "retired-registry", "", "optional retirement registry to update")
 
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -381,9 +386,30 @@ func runAuditDead(ctx context.Context, opts auditDeadOptions, resolver deadDomai
 		if err != nil {
 			return nil, err
 		}
-		retired, protected, err = applyDeadRetirements(opts.Input, retireCandidates, assertions.MustMatchRU, opts.MaxRetire)
+		ruleKinds, err := deadAuditRuleKinds(opts.Input, retireCandidates)
 		if err != nil {
 			return nil, err
+		}
+		retired, protected, err = applyDeadRetirements(opts.Input, retireCandidates, assertions.MustMatchRU, opts.MaxRetire, ruleKinds)
+		if err != nil {
+			return nil, err
+		}
+		for _, host := range retired {
+			if opts.RetiredRegistry != "" {
+				kind := ruleKinds[host]
+				if err := addRetiredDomain(opts.RetiredRegistry, host, kind+":"+host, now.UTC().Format("2006-01-02")); err != nil {
+					return nil, err
+				}
+			}
+		}
+		if opts.ApprovedManifest != "" {
+			retiredSet := make(map[string]bool, len(retired))
+			for _, host := range retired {
+				retiredSet[host] = true
+			}
+			if err := updateApprovedManifest(opts.ApprovedManifest, nil, func(kind, host string) bool { return retiredSet[host] && kind == ruleKinds[host] }); err != nil {
+				return nil, err
+			}
 		}
 		for _, d := range retired {
 			delete(nextState.Domains, d)
@@ -456,7 +482,26 @@ func ruleTarget(raw string) (kind, target string) {
 	return "", ""
 }
 
-func applyDeadRetirements(path string, candidates []deadDomainCandidate, protectedHosts []string, max int) ([]string, []string, error) {
+func deadAuditRuleKinds(path string, candidates []deadDomainCandidate) (map[string]string, error) {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("read input %s: %w", path, err)
+	}
+	wanted := make(map[string]bool, len(candidates))
+	for _, c := range candidates {
+		wanted[c.Domain] = true
+	}
+	kinds := make(map[string]string, len(candidates))
+	for _, line := range strings.Split(string(raw), "\n") {
+		kind, host := ruleTarget(line)
+		if wanted[host] && kinds[host] == "" && (kind == "full" || kind == "domain") {
+			kinds[host] = kind
+		}
+	}
+	return kinds, nil
+}
+
+func applyDeadRetirements(path string, candidates []deadDomainCandidate, protectedHosts []string, max int, ruleKinds map[string]string) ([]string, []string, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, nil, fmt.Errorf("read input %s: %w", path, err)
@@ -467,6 +512,11 @@ func applyDeadRetirements(path string, candidates []deadDomainCandidate, protect
 		candidateSet[c.Domain] = true
 	}
 	protectedSet := map[string]bool{}
+	for _, c := range candidates {
+		if retirementdata.IsProtectedTLD(c.Domain) {
+			protectedSet[c.Domain] = true
+		}
+	}
 	for _, line := range lines {
 		kind, target := ruleTarget(line)
 		if !candidateSet[target] {
@@ -481,7 +531,7 @@ func applyDeadRetirements(path string, candidates []deadDomainCandidate, protect
 	}
 	eligible := make([]string, 0, len(candidateSet))
 	for d := range candidateSet {
-		if !protectedSet[d] {
+		if !protectedSet[d] && !retirementdata.IsProtectedTLD(d) {
 			eligible = append(eligible, d)
 		}
 	}
@@ -502,7 +552,7 @@ func applyDeadRetirements(path string, candidates []deadDomainCandidate, protect
 	out := make([]string, 0, len(lines))
 	for _, line := range lines {
 		kind, target := ruleTarget(line)
-		if target != "" && retireSet[target] && (kind == "full" || kind == "domain") {
+		if target != "" && retireSet[target] && kind == ruleKinds[target] {
 			continue
 		}
 		out = append(out, line)
