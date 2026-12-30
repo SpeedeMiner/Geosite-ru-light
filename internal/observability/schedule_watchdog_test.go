@@ -244,7 +244,6 @@ func TestScheduleWatchdogValidationAndOverdue(t *testing.T) {
 		{"conclusion": nil},
 		{"run_attempt": true},
 		{"updated_at": "2026-12-10T00:00:00Z"},
-		{"created_at": "2026-12-06T09:14:04Z"},
 	}
 	for _, m := range mutations {
 		r := makeTestScheduleRun(1, 9, 9, 1, "completed", "success")
@@ -253,6 +252,16 @@ func TestScheduleWatchdogValidationAndOverdue(t *testing.T) {
 		}
 		if _, err := scheduleObserve(makeTestInventory(r), testWatchdogNow); err == nil {
 			t.Fatalf("expected mutation %v to fail", m)
+		}
+	}
+	outsideWindow := makeTestScheduleRun(2, 6, 9, 1, "completed", "success")
+	outsideReport, err := scheduleObserve(makeTestInventory(outsideWindow), testWatchdogNow)
+	if err != nil {
+		t.Fatalf("run attributed before firstDay should be ignored: %v", err)
+	}
+	for _, rawCycle := range outsideReport["cycles"].([]any) {
+		if runs := rawCycle.(map[string]any)["runs"].([]any); len(runs) != 0 {
+			t.Fatalf("outside-window run was included in cycle: %v", runs)
 		}
 	}
 }
