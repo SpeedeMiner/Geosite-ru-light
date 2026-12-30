@@ -67,10 +67,15 @@ func TestCandidateImportAndPassiveQueue(t *testing.T) {
 		t.Fatal(err)
 	}
 	write("published.dat", dat)
-	write("reviews.tsv", []byte("held.net\thold\tproof needed\n"))
+	write("reviews.tsv", []byte("held.net\thold\tproof needed\nrejected.net\treject\tconfirmed unrelated\n"))
+	write("denylist.txt", []byte("denied.net\n"))
 	write("queue.tsv", []byte("domain\tsignals\tseeds\tevidence\tpublic_dns_ips\tmatched_core_asns\tmatched_core_groups\tdns_checked\n"+
 		"covered.net\told\tseed\tcovered\t\t\t\tno\n"+
 		"sub.covered.net\told\tseed\tcovered child\t\t\t\tno\n"+
+		"held.net\told\tseed\tmanual hold\t\t\t\tno\n"+
+		"rejected.net\told\tseed\tmanual reject\t\t\t\tno\n"+
+		"sub.denied.net\told\tseed\tshared infra\t\t\t\tno\n"+
+		"sub.expressvpn.com\told\tseed\tretired\t\t\t\tno\n"+
 		"blocked.net\told\tseed\tBLOCK is not RU coverage\t\t\t\tno\n"))
 	write("input.jsonl", []byte(
 		`{"domain":"https://BÜCHER.de:443/x","source":"android_apk","app_id":"app","evidence":"manifest"}`+"\n"+
@@ -79,7 +84,7 @@ func TestCandidateImportAndPassiveQueue(t *testing.T) {
 			`{"domain":"held.net","source":"sni","evidence":"x"}`+"\n"+
 			`{"domain":"blocked.net","source":"sni","evidence":"x"}`+"\n"+
 			"{broken\n"+`{"domain":"bad..net","source":"sni","evidence":"x"}`+"\n"))
-	args := []string{"-input", path("input.jsonl"), "-queue", path("queue.tsv"), "-dat", path("published.dat"), "-reviews", path("reviews.tsv")}
+	args := []string{"-input", path("input.jsonl"), "-queue", path("queue.tsv"), "-dat", path("published.dat"), "-reviews", path("reviews.tsv"), "-denylist", path("denylist.txt")}
 	if err := candidateIntakeCommand("import-candidates", args); err != nil {
 		t.Fatal(err)
 	}

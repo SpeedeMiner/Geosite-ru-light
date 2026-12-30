@@ -91,7 +91,7 @@ func TestVPNResearchQueueTSVReachesEffectiveQueueAndTargets(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rows, err := vpnResearchQueueIntake("../../data/research-queue.tsv", classify, map[string]any{}, "2026-12-24", 0, "2026-12-24T00:00:00Z")
+	rows, err := vpnResearchQueueIntake("../../data/research-queue.tsv", classify, nil, nil, "2026-12-24", "2026-12-24T00:00:00Z")
 	if err != nil {
 		t.Fatal(err)
 	}

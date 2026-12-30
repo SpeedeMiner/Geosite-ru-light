@@ -548,6 +548,12 @@ func candidateIntakeCommand(command string, args []string) error {
 		if _, ok := reviews[host]; ok {
 			return false
 		}
+		return true
+	}
+	eligibleForIntake := func(host string) bool {
+		if !eligible(host) {
+			return false
+		}
 		for _, r := range cats {
 			if covered(r, host, false) {
 				return false
@@ -564,10 +570,8 @@ func candidateIntakeCommand(command string, args []string) error {
 		for _, row := range existing {
 			// Keep the persisted queue in sync with published RU coverage.
 			// Coverage in BLOCK or another category must not remove candidates.
-			if pruned(row.Domain) || covered(cats["RU"], row.Domain, false) {
-				if pruned(row.Domain) {
-					prunedHosts[row.Domain] = true
-				}
+			if !eligible(row.Domain) || covered(cats["RU"], row.Domain, false) {
+				prunedHosts[row.Domain] = true
 				continue
 			}
 			rows[row.Domain] = row
@@ -583,7 +587,7 @@ func candidateIntakeCommand(command string, args []string) error {
 				prunedHosts[strings.ToLower(strings.TrimSuffix(strings.TrimSpace(raw), "."))] = true
 				return
 			}
-			if !eligible(host) || host == seed {
+			if !eligibleForIntake(host) || host == seed {
 				return
 			}
 			row, ok := rows[host]
@@ -664,7 +668,7 @@ func candidateIntakeCommand(command string, args []string) error {
 		}
 		names := make([]string, 0, len(rows))
 		for host := range rows {
-			if eligible(host) {
+			if eligibleForIntake(host) {
 				names = append(names, host)
 			}
 		}
