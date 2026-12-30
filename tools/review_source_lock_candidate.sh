@@ -20,8 +20,9 @@ report_failure() {
 }
 trap report_failure EXIT
 
-go build -mod=readonly -o "$bin/geosite-delta" ./tools/geosite-delta
-go build -mod=readonly -o "$bin/ru-geosite-filter" ./tools/ru-geosite-filter
+# The candidate runs in a linked worktree; Go's VCS discovery expects a .git directory.
+go build -mod=readonly -buildvcs=false -o "$bin/geosite-delta" ./tools/geosite-delta
+go build -mod=readonly -buildvcs=false -o "$bin/ru-geosite-filter" ./tools/ru-geosite-filter
 
 stage='prepare-configured --require-durable'
 "$bin/geosite-delta" reviewed-tree prepare-configured --require-durable
