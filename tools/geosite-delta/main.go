@@ -295,6 +295,7 @@ var subcommands = map[string]commandHandler{
 		}
 		return researchQueue(a[0], a[1])
 	},
+	"source-lock-review":    sourceLockReview,
 	"paired-benchmark":      pairedBenchmarkCommand,
 	"schedule-watchdog":     scheduleWatchdogCommand,
 	"schedule-incidents":    scheduleIncidentsCommand,

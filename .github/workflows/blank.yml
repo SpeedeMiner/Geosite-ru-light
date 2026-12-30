@@ -1774,7 +1774,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
       - name: Prune completed promotion branches older than seven days
-        if: github.event_name == 'schedule' && github.ref == 'refs/heads/main' && success()
+        if: (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' && success()
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
@@ -1782,10 +1782,14 @@ jobs:
         run: |
           set -euo pipefail
           cutoff="$(($(date +%s) - 7 * 24 * 60 * 60))"
+          completed_ids="$(mktemp)"
+          trap 'rm -f "$completed_ids"' EXIT
           while IFS= read -r ref; do
             [[ "$ref" == refs/heads/automation/promotion-completed/* ]] || continue
             id="${ref#refs/heads/automation/promotion-completed/}"
             [[ -n "$id" ]] || continue
+            printf '%s\n' "$id" >> "$completed_ids"
+            gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/automation/promotion-transactions/$id" || true
             sha="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/automation/promotion-completed/$id" --jq '.object.sha')" || continue
             committed_at="$(gh api "repos/$GITHUB_REPOSITORY/commits/$sha" --jq '.commit.committer.date')" || continue
             committed_epoch="$(date -d "$committed_at" +%s)" || continue
@@ -1794,7 +1798,7 @@ jobs:
               gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/automation/promotion-transactions/$id" || true
             fi
           done < <(gh api --paginate "repos/$GITHUB_REPOSITORY/git/matching-refs/heads/automation/promotion-completed/" --jq '.[].ref')
-          transaction_cutoff="$(($(date +%s) - 14 * 24 * 60 * 60))"
+          transaction_cutoff="$(($(date +%s) - 3 * 24 * 60 * 60))"
           active_sha=""
           active_lookup_ok=false
           if active_response="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/automation/promotion-active" 2>&1)"; then
@@ -1808,6 +1812,7 @@ jobs:
               [[ "$ref" == refs/heads/automation/promotion-transactions/* ]] || continue
               id="${ref#refs/heads/automation/promotion-transactions/}"
               [[ -n "$id" ]] || continue
+              if grep -Fxq "$id" "$completed_ids"; then continue; fi
               sha="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/automation/promotion-transactions/$id" --jq '.object.sha')" || continue
               [[ -n "$sha" && "$sha" != "$active_sha" ]] || continue
               committed_at="$(gh api "repos/$GITHUB_REPOSITORY/commits/$sha" --jq '.commit.committer.date')" || continue
