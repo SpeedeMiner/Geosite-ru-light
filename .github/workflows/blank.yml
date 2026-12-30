@@ -145,6 +145,7 @@ jobs:
       vpn_batches: ${{ steps.vpn_plan.outputs.batches }}
       vpn_has_targets: ${{ steps.vpn_plan.outputs.has_targets }}
       review_pending: ${{ steps.semantic_gate.outputs.review_pending }}
+      upstream_drift: ${{ steps.semantic_gate.outputs.upstream_drift }}
       publish_allowed: ${{ steps.semantic_gate.outputs.publish_allowed }}
       release_identical: ${{ steps.bundle_identity.outputs.identical }}
       candidate_sha: ${{ steps.release_bundle.outputs.candidate_sha }}
@@ -1396,7 +1397,7 @@ jobs:
           /tmp/geosite-delta publish-weekly-review "$report"
 
       - name: Close stale weekly review when upstream is stable
-        if: needs.build.outputs.upstream_drift != 'true'
+        if: needs.build.outputs.upstream_drift != 'true' && needs.build.outputs.review_pending != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_PROMPT_DISABLED: "1"
@@ -1590,9 +1591,9 @@ jobs:
         run: |
           set -euo pipefail
           case "$ALLOWED:$IDENTICAL:$PUBLISH_RESULT:$DELIVERY_RESULT" in
-            true:false:success:success) echo "Publication and delivery jobs succeeded" ;;
-            true:true:skipped:skipped) echo "Verified full-bundle no-op" ;;
-            false::skipped:skipped) echo "Publication explicitly blocked by semantic/freshness gate" ;;
+            true:false:success:success) echo "Publication and delivery jobs succeeded" | tee -a "$GITHUB_STEP_SUMMARY" ;;
+            true:true:skipped:skipped) echo "Verified full-bundle no-op" | tee -a "$GITHUB_STEP_SUMMARY" ;;
+            false::skipped:skipped) echo "Publication status: blocked by semantic/freshness gate; no publication was attempted." | tee -a "$GITHUB_STEP_SUMMARY" ;;
             *) echo "::error::Unexpected publication disposition: $ALLOWED:$IDENTICAL:$PUBLISH_RESULT:$DELIVERY_RESULT"; exit 1 ;;
           esac
 
@@ -1732,7 +1733,7 @@ jobs:
           path: promotion-report/
           if-no-files-found: warn
           retention-days: 30
-      - name: Prune completed promotion branches older than seven days
+      - name: Remove completed transaction refs and prune completion refs after seven days
         if: (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' && success()
         continue-on-error: true
         env:
@@ -1748,6 +1749,7 @@ jobs:
             id="${ref#refs/heads/automation/promotion-completed/}"
             [[ -n "$id" ]] || continue
             printf '%s\n' "$id" >> "$completed_ids"
+            # Completed transaction refs are intentionally deleted immediately; the completion marker is retained for seven days.
             gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/automation/promotion-transactions/$id" || true
             sha="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/automation/promotion-completed/$id" --jq '.object.sha')" || continue
             committed_at="$(gh api "repos/$GITHUB_REPOSITORY/commits/$sha" --jq '.commit.committer.date')" || continue
@@ -1852,6 +1854,7 @@ jobs:
       contents: read
     steps:
       - name: Create or update scheduled failure issue
+        if: always()
         env:
           GH_TOKEN: ${{ github.token }}
           RECOVERY_RESULT: ${{ needs.recovery.result }}
@@ -1859,6 +1862,7 @@ jobs:
           PUBLISH_RESULT: ${{ needs.publish.result }}
           DELIVERY_RESULT: ${{ needs.post-publish.result }}
           PUBLICATION_CHECK_RESULT: ${{ needs.publication-check.result }}
+          PUBLICATION_ALLOWED: ${{ needs.build.outputs.publish_allowed }}
           CORPORATE_RESULT: ${{ needs.corporate-audit.result }}
           REVIEW_RESULT: ${{ needs.weekly-review.result }}
           PLAN_RESULT: ${{ needs.weekly-vpn-plan.result }}
@@ -1881,7 +1885,7 @@ jobs:
             if [[ "$result" == failure || "$result" == cancelled ]]; then failed=true; fi
           done
           if [[ "$OFFICIAL_RESULT" == success && "$OFFICIAL_OUTCOME" != success ]]; then failed=true; fi
-          if [[ "$failed" == false ]]; then
+          if [[ "$failed" == false && "$PUBLICATION_ALLOWED" != false ]]; then
             if [[ -n "$issue" ]]; then
               gh issue comment "$issue" --repo "$GITHUB_REPOSITORY" --body "Schedule healthy. Green run: $run_url"
               gh issue close "$issue" --repo "$GITHUB_REPOSITORY"
@@ -1889,6 +1893,12 @@ jobs:
             exit 0
           fi
           body="$(printf 'Run: %s (attempt %s)\n\nRecovery: %s\nBuild: %s\nPublish: %s\nDelivery: %s\nPublication check: %s\nCorporate: %s\nWeekly review: %s\nVPN plan: %s\nVPN reservation: %s\nVPN toolkit: %s\nVPN: %s\nCollector: %s\nQuarantine: %s\nAuto-promotion: %s\nOfficial endpoints: %s (%s)\n' "$run_url" "$GITHUB_RUN_ATTEMPT" "$RECOVERY_RESULT" "$BUILD_RESULT" "$PUBLISH_RESULT" "$DELIVERY_RESULT" "$PUBLICATION_CHECK_RESULT" "$CORPORATE_RESULT" "$REVIEW_RESULT" "$PLAN_RESULT" "$RESERVATION_RESULT" "$KIT_RESULT" "$VPN_RESULT" "$COLLECT_RESULT" "$QUARANTINE_RESULT" "$PROMOTION_RESULT" "$OFFICIAL_RESULT" "$OFFICIAL_OUTCOME")"
+          if [[ "$PUBLICATION_ALLOWED" == false ]]; then
+            body+=$'\nPublication status: blocked by the freshness or semantic review gate. This is not a successful publication.'
+          fi
+          if [[ "$VPN_RESULT" == failure || "$COLLECT_RESULT" == failure ]]; then
+            body+=$'\nIf VPN evidence failed because its source attempt does not match this run attempt, re-running failed jobs is unsupported. Start workflow_dispatch with full_weekly_run enabled.'
+          fi
           if [[ -n "$issue" ]]; then
             gh issue comment "$issue" --repo "$GITHUB_REPOSITORY" --body "$body"
           else

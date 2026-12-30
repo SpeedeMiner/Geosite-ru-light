@@ -139,9 +139,13 @@ func scheduleInspectRun(raw any, now time.Time, firstDay time.Time) (map[string]
 	if err != nil {
 		return nil, err
 	}
+	slotDay := scheduleRunSlotDay(created)
 	createdDay := time.Date(created.Year(), created.Month(), created.Day(), 0, 0, 0, 0, time.UTC)
 	nowDay := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
-	if createdDay.Before(firstDay) || createdDay.After(nowDay) || created.After(now) {
+	if slotDay.Before(firstDay) {
+		return nil, nil
+	}
+	if createdDay.After(nowDay) || created.After(now) {
 		return nil, fmt.Errorf("run outside requested observation window")
 	}
 	wfID, wfOK := ScheduleJSONInt64(run["workflow_id"])
@@ -215,11 +219,8 @@ func scheduleInspectRun(raw any, now time.Time, firstDay time.Time) (map[string]
 	if (status == "completed" || status == "in_progress") && started == nil {
 		return nil, fmt.Errorf("missing run start timestamp")
 	}
-	expected := time.Date(created.Year(), created.Month(), created.Day(), scheduleHour, scheduleMinute, 0, 0, time.UTC)
+	expected := time.Date(slotDay.Year(), slotDay.Month(), slotDay.Day(), scheduleHour, scheduleMinute, 0, 0, time.UTC)
 	delay := int64(created.Sub(expected).Seconds())
-	if delay < 0 {
-		return nil, fmt.Errorf("run creation before configured daily slot")
-	}
 	queueAge := int64(now.Sub(created).Seconds())
 	var elapsed any
 	var elapsedVal int64
@@ -269,6 +270,17 @@ func scheduleInspectRun(raw any, now time.Time, firstDay time.Time) (map[string]
 	}, nil
 }
 
+func scheduleRunSlotDay(created time.Time) time.Time {
+	created = created.UTC()
+	expected := time.Date(created.Year(), created.Month(), created.Day(), scheduleHour, scheduleMinute, 0, 0, time.UTC)
+	// A scheduled run can be queued past midnight. Attribute an early creation
+	// timestamp to the prior day's slot.
+	if created.Before(expected) {
+		expected = expected.AddDate(0, 0, -1)
+	}
+	return time.Date(expected.Year(), expected.Month(), expected.Day(), 0, 0, 0, 0, time.UTC)
+}
+
 func scheduleObserve(payload map[string]any, now time.Time) (map[string]any, error) {
 	if payload == nil {
 		return nil, fmt.Errorf("invalid run inventory")
@@ -297,7 +309,7 @@ func scheduleObserve(payload map[string]any, now time.Time) (map[string]any, err
 		}
 		seenIDs[id] = true
 		created, _ := scheduleParseUTC(run["created_at"].(string))
-		dayKey := created.Format("2006-01-02")
+		dayKey := scheduleRunSlotDay(created).Format("2006-01-02")
 		groups[dayKey] = append(groups[dayKey], run)
 	}
 	cycles := make([]any, 0, scheduleHistoryDays)
@@ -362,7 +374,7 @@ func scheduleObserve(payload map[string]any, now time.Time) (map[string]any, err
 		"observed_at":    scheduleFormatISO(now),
 		"workflow_id":    scheduleWorkflowID,
 		"workflow_path":  scheduleWorkflowPath,
-		"grouping":       "UTC creation date; intended cron slot unavailable",
+		"grouping":       "attributed UTC schedule slot day",
 		"thresholds_seconds": map[string]any{
 			"late":    scheduleLateAfter,
 			"missing": scheduleMissingAfter,

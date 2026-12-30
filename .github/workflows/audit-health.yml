@@ -45,6 +45,7 @@ jobs:
           mkdir -p /tmp/health
           /tmp/geosite-delta audit-collapse \
             --input local/ru.txt \
+            --shared-denylist data/shared-infra-denylist.txt \
             --apply --assertions tests/routing_assertions.yaml --max-collapse 5 \
             --approved-manifest data/v11-approved-effective-ru.txt \
             --out-json /tmp/health/collapse.json \

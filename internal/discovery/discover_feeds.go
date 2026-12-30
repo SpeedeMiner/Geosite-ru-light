@@ -95,6 +95,7 @@ type discoverFeedsSummary struct {
 	DuplicateInFeed    int
 	CrossFeedDuplicate int
 	FinalUnique        int
+	Warnings           []string
 }
 
 // normalizeFeedHost extracts and normalizes a domain hostname from a raw feed line.
@@ -427,6 +428,9 @@ func DiscoverFeedsCommand(args []string, deps Deps) error {
 
 	fmt.Printf("DISCOVER_FEEDS feeds=%d total_lines=%d filtered_18tld=%d filtered_excluded=%d already_covered=%d unique_candidates=%d out_jsonl=%s auto_direct=NO\n",
 		len(summary.Feeds), summary.TotalLines, summary.Filtered18TLD, summary.FilteredExcluded, summary.FilteredCovered, summary.FinalUnique, *outJSONL)
+	for _, warning := range summary.Warnings {
+		fmt.Printf("::warning::discover-feeds %s\n", warning)
+	}
 	return nil
 }
 
@@ -484,10 +488,12 @@ func runDiscoverFeeds(deps Deps, ctx context.Context, client *http.Client, feeds
 	for _, spec := range feeds {
 		rc, err := openFeedReader(ctx, client, spec.Target)
 		if err != nil {
-			return discoverFeedsSummary{}, fmt.Errorf("feed %s: %w", spec.Name, err)
+			summary.Warnings = append(summary.Warnings, fmt.Sprintf("feed %s failed: %v", spec.Name, err))
+			continue
 		}
 		st := discoverFeedStats{Name: spec.Name, Target: spec.Target}
 		seenInFeed := make(map[string]bool)
+		feedCandidates := make(map[string]bool)
 
 		sc := bufio.NewScanner(rc)
 		sc.Buffer(make([]byte, 65536), 4<<20)
@@ -521,6 +527,19 @@ func runDiscoverFeeds(deps Deps, ctx context.Context, client *http.Client, feeds
 			}
 			seenInFeed[host] = true
 			st.UniqueCandidates++
+			feedCandidates[host] = true
+		}
+		scanErr := sc.Err()
+		closeErr := rc.Close()
+		if scanErr != nil {
+			summary.Warnings = append(summary.Warnings, fmt.Sprintf("feed %s failed while reading: %v", spec.Name, scanErr))
+			continue
+		}
+		if closeErr != nil {
+			summary.Warnings = append(summary.Warnings, fmt.Sprintf("feed %s failed while closing: %v", spec.Name, closeErr))
+			continue
+		}
+		for host := range feedCandidates {
 			if prev, exists := candidates[host]; exists {
 				summary.CrossFeedDuplicate++
 				candidates[host] = append(prev, spec.Name)
@@ -528,14 +547,6 @@ func runDiscoverFeeds(deps Deps, ctx context.Context, client *http.Client, feeds
 				st.NewUnique++
 				candidates[host] = []string{spec.Name}
 			}
-		}
-		scanErr := sc.Err()
-		closeErr := rc.Close()
-		if scanErr != nil {
-			return discoverFeedsSummary{}, fmt.Errorf("feed %s: %w", spec.Name, scanErr)
-		}
-		if closeErr != nil {
-			return discoverFeedsSummary{}, fmt.Errorf("feed %s: %w", spec.Name, closeErr)
 		}
 
 		summary.Feeds = append(summary.Feeds, st)
@@ -554,6 +565,9 @@ func runDiscoverFeeds(deps Deps, ctx context.Context, client *http.Client, feeds
 	}
 	sort.Strings(hosts)
 	summary.FinalUnique = len(hosts)
+	if len(feeds) > 0 && len(summary.Feeds) == 0 {
+		return summary, fmt.Errorf("all configured feeds failed")
+	}
 
 	if err := writeDiscoverFeedsJSONL(outJSONL, hosts, candidates); err != nil {
 		return discoverFeedsSummary{}, err
@@ -651,6 +665,13 @@ func writeDiscoverFeedsReport(path string, summary discoverFeedsSummary) error {
 		fmt.Fprintf(&b, "| `%s` | %d | %d | %d | %d | %d | %d | %d | %d |\n",
 			safeMarkdown(st.Name), st.TotalLines, st.EmptyOrComment, st.Invalid,
 			st.Filtered18TLD, st.FilteredExcluded, st.FilteredCovered, st.UniqueCandidates, st.NewUnique)
+	}
+	if len(summary.Warnings) > 0 {
+		fmt.Fprintln(&b, "")
+		fmt.Fprintln(&b, "## Warnings")
+		for _, warning := range summary.Warnings {
+			fmt.Fprintf(&b, "- %s\n", safeMarkdown(warning))
+		}
 	}
 	return os.WriteFile(path, []byte(b.String()), 0644)
 }

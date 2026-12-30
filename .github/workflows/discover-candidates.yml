@@ -95,11 +95,17 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p /tmp/discovered
+          if [[ ! -s /tmp/geoip_RU.dat ]]; then
+            echo "::warning::discover-crux requires geoip_RU.dat; skipping this discovery module because the file is unavailable."
+            exit 0
+          fi
+          geoip_args=()
+          geoip_args=(--geoip /tmp/geoip_RU.dat)
           /tmp/geosite-delta discover-crux \
             --default-sources \
             --denylist-feed https://raw.githubusercontent.com/itdoginfo/allow-domains/main/Russia/inside-raw.lst \
             --denylist-feed https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/nsfw.txt \
-            --geoip /tmp/geoip_RU.dat \
+            "${geoip_args[@]}" \
             --current-geosite /tmp/geosite_RU.dat \
             --max-input-rows 20000 \
             --concurrency 160 \
@@ -119,9 +125,11 @@ jobs:
           if [[ -s /tmp/discovered/ru_top_seeds.txt ]]; then
             seed_args+=(--seeds /tmp/discovered/ru_top_seeds.txt)
           fi
+          geoip_args=()
+          if [[ -s /tmp/geoip_RU.dat ]]; then geoip_args=(--geoip /tmp/geoip_RU.dat); fi
           /tmp/geosite-delta discover-deps \
             "${seed_args[@]}" \
-            --geoip /tmp/geoip_RU.dat \
+            "${geoip_args[@]}" \
             --current-geosite /tmp/geosite_RU.dat \
             --max-seeds 400 \
             --budget-seconds 240 \
@@ -138,9 +146,11 @@ jobs:
           if [[ -s /tmp/discovered/ru_top_seeds.txt ]]; then
             seed_args+=(--seeds /tmp/discovered/ru_top_seeds.txt)
           fi
+          geoip_args=()
+          if [[ -s /tmp/geoip_RU.dat ]]; then geoip_args=(--geoip /tmp/geoip_RU.dat); fi
           /tmp/geosite-delta discover-san \
             "${seed_args[@]}" \
-            --geoip /tmp/geoip_RU.dat \
+            "${geoip_args[@]}" \
             --current-geosite /tmp/geosite_RU.dat \
             --max-seeds 400 \
             --budget-seconds 180 \

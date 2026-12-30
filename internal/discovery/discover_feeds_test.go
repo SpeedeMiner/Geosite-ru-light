@@ -329,3 +329,58 @@ func TestDiscoverFeedsDefaultsAndValidation(t *testing.T) {
 		t.Error("expected error when --out-jsonl aliases input")
 	}
 }
+
+func TestDiscoverFeedsSkipsFailedFeedAndContinues(t *testing.T) {
+	dir := t.TempDir()
+	coverage := filepath.Join(dir, "ru.txt")
+	good := filepath.Join(dir, "good.txt")
+	out := filepath.Join(dir, "out.jsonl")
+	report := filepath.Join(dir, "report.md")
+	if err := os.WriteFile(coverage, []byte("domain:existing.ru\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(good, []byte("candidate.org\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	err := testDiscoverFeedsCommand([]string{
+		"--feed", "failed=" + filepath.Join(dir, "missing.txt"),
+		"--feed", "good=" + good,
+		"--current-geosite", coverage,
+		"--out-jsonl", out,
+		"--report-md", report,
+	})
+	if err != nil {
+		t.Fatalf("failed feed should not abort discovery: %v", err)
+	}
+	raw, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(raw), `"domain":"candidate.org"`) || strings.Contains(string(raw), "failed") {
+		t.Fatalf("unexpected candidates after feed failure: %s", raw)
+	}
+	md, err := os.ReadFile(report)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(md), "feed failed failed") {
+		t.Fatalf("report did not include per-feed warning: %s", md)
+	}
+}
+
+func TestDiscoverFeedsReturnsErrorWhenAllFeedsFail(t *testing.T) {
+	dir := t.TempDir()
+	coverage := filepath.Join(dir, "ru.txt")
+	if err := os.WriteFile(coverage, []byte("domain:existing.ru\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	err := testDiscoverFeedsCommand([]string{
+		"--feed", "missing_a=" + filepath.Join(dir, "missing-a.txt"),
+		"--feed", "missing_b=" + filepath.Join(dir, "missing-b.txt"),
+		"--current-geosite", coverage,
+		"--out-jsonl", filepath.Join(dir, "out.jsonl"),
+	})
+	if err == nil || !strings.Contains(err.Error(), "all configured feeds failed") {
+		t.Fatalf("expected explicit all-feeds-failed error, got %v", err)
+	}
+}

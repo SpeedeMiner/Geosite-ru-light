@@ -141,6 +141,72 @@ func TestScheduleWatchdogHistoryAndThresholds(t *testing.T) {
 	}
 }
 
+func TestScheduleWatchdogAttributesPastMidnightToPreviousSlot(t *testing.T) {
+	run := makeTestScheduleRun(50000000001, 10, 0, 1, "completed", "success")
+	run["created_at"] = "2026-12-10T00:05:00Z"
+	run["run_started_at"] = "2026-12-10T00:05:10Z"
+	run["updated_at"] = "2026-12-10T00:08:00Z"
+	now := time.Date(2026, 12, 10, 1, 0, 0, 0, time.UTC)
+	got, err := scheduleInspectRun(run, now, time.Date(2026, 12, 8, 0, 0, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got["creation_delay_seconds"].(int64) != int64((22*time.Hour + 48*time.Minute).Seconds()) {
+		t.Fatalf("creation delay=%v", got["creation_delay_seconds"])
+	}
+}
+
+func TestScheduleObserveGroupsPastMidnightRunIntoPreviousSlot(t *testing.T) {
+	lateRun := makeTestScheduleRun(50000000001, 10, 0, 1, "completed", "success")
+	lateRun["created_at"] = "2026-12-10T00:05:00Z"
+	lateRun["run_started_at"] = "2026-12-10T00:05:10Z"
+	lateRun["updated_at"] = "2026-12-10T00:08:00Z"
+	normalRun := makeTestScheduleRun(50000000002, 10, 1, 1, "completed", "success")
+	normalRun["created_at"] = "2026-12-10T01:20:00Z"
+	normalRun["run_started_at"] = "2026-12-10T01:20:10Z"
+	normalRun["updated_at"] = "2026-12-10T01:30:00Z"
+
+	now := time.Date(2026, 12, 10, 13, 47, 0, 0, time.UTC)
+	report, err := scheduleObserve(makeTestInventory(lateRun, normalRun), now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cycles := report["cycles"].([]any)
+	byDay := make(map[string]map[string]any, len(cycles))
+	for _, raw := range cycles {
+		cycle := raw.(map[string]any)
+		byDay[cycle["cycle"].(string)] = cycle
+	}
+
+	previous := byDay["2026-12-09"]
+	if previous == nil || previous["observation"] != "run_success" {
+		t.Fatalf("previous-day cycle did not receive past-midnight run: %v", previous)
+	}
+	for _, alert := range previous["alerts"].([]string) {
+		if alert == "no_schedule_run_observed" {
+			t.Fatalf("previous-day cycle reported missing run: %v", previous["alerts"])
+		}
+	}
+	previousRuns := previous["runs"].([]any)
+	if len(previousRuns) != 1 || previousRuns[0].(map[string]any)["id"] != int64(50000000001) {
+		t.Fatalf("previous-day runs=%v", previousRuns)
+	}
+
+	current := byDay["2026-12-10"]
+	if current == nil || current["observation"] != "run_success" {
+		t.Fatalf("current-day cycle did not receive its own run: %v", current)
+	}
+	for _, alert := range current["alerts"].([]string) {
+		if alert == "multiple_distinct_schedule_runs" {
+			t.Fatalf("current-day cycle reported multiple runs: %v", current["alerts"])
+		}
+	}
+	currentRuns := current["runs"].([]any)
+	if len(currentRuns) != 1 || currentRuns[0].(map[string]any)["id"] != int64(50000000002) {
+		t.Fatalf("current-day runs=%v", currentRuns)
+	}
+}
+
 func TestScheduleWatchdogValidationAndOverdue(t *testing.T) {
 	for _, tc := range []struct{ status, want string }{
 		{"queued", "queued_overdue"},
@@ -178,7 +244,6 @@ func TestScheduleWatchdogValidationAndOverdue(t *testing.T) {
 		{"conclusion": nil},
 		{"run_attempt": true},
 		{"updated_at": "2026-12-10T00:00:00Z"},
-		{"created_at": "2026-12-06T09:14:04Z"},
 	}
 	for _, m := range mutations {
 		r := makeTestScheduleRun(1, 9, 9, 1, "completed", "success")
@@ -187,6 +252,16 @@ func TestScheduleWatchdogValidationAndOverdue(t *testing.T) {
 		}
 		if _, err := scheduleObserve(makeTestInventory(r), testWatchdogNow); err == nil {
 			t.Fatalf("expected mutation %v to fail", m)
+		}
+	}
+	outsideWindow := makeTestScheduleRun(2, 6, 9, 1, "completed", "success")
+	outsideReport, err := scheduleObserve(makeTestInventory(outsideWindow), testWatchdogNow)
+	if err != nil {
+		t.Fatalf("run attributed before firstDay should be ignored: %v", err)
+	}
+	for _, rawCycle := range outsideReport["cycles"].([]any) {
+		if runs := rawCycle.(map[string]any)["runs"].([]any); len(runs) != 0 {
+			t.Fatalf("outside-window run was included in cycle: %v", runs)
 		}
 	}
 }
