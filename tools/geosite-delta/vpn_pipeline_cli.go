@@ -27,6 +27,13 @@ const (
 	vpnDefaultBatchSize = 20
 )
 
+func vpnPipelineBatchCount(targetCount int) int {
+	if targetCount <= 0 {
+		return 0
+	}
+	return (targetCount + vpnDefaultBatchSize - 1) / vpnDefaultBatchSize
+}
+
 var vpnBatchFileRe = regexp.MustCompile(`^batch-([0-9]{3})\.tsv$`)
 
 func vpnManualFullEnv() bool {
@@ -1548,18 +1555,7 @@ func vpnAugmentPlanCommand(args []string) error {
 		manifest["dns_prefilter_skipped"] = skipped
 	}
 
-	batchCount := 0
-	if len(finalTargets) > 0 {
-		oldC := (len(finalTargets) + vpnDefaultBatchSize - 1) / vpnDefaultBatchSize
-		sixC := len(finalTargets)
-		if sixC > 6 {
-			sixC = 6
-		}
-		batchCount = oldC
-		if sixC > batchCount {
-			batchCount = sixC
-		}
-	}
+	batchCount := vpnPipelineBatchCount(len(finalTargets))
 	ruRules := offCats["RU"]
 	var redirBuf strings.Builder
 	for _, h := range ruRules.Full {

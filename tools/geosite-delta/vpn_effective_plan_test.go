@@ -82,6 +82,41 @@ func TestVPNEffectivePartition(t *testing.T) {
 	}
 }
 
+func TestVPNEffectiveBatchCountUsesBatchSize(t *testing.T) {
+	for targets := 1; targets <= 20; targets++ {
+		if got := vpnPipelineBatchCount(targets); got != 1 {
+			t.Fatalf("%d targets: got %d batches, want 1", targets, got)
+		}
+	}
+	if got := vpnPipelineBatchCount(0); got != 0 {
+		t.Fatalf("zero targets: got %d batches, want 0", got)
+	}
+	count := vpnPipelineBatchCount(42)
+	rows := make([]vpnTarget, 42)
+	for i := range rows {
+		rows[i] = vpnRow(fmt.Sprintf("h%d.example.net", i), "full", "weekly_hold", "fixture")
+	}
+	batches, err := vpnBalancedBatches(rows, count)
+	if err != nil || len(batches) != 3 {
+		t.Fatalf("42 targets: %d batches, %v", len(batches), err)
+	}
+	for i, batch := range batches {
+		if len(batch) != 14 {
+			t.Fatalf("batch %d has %d targets, want 14", i, len(batch))
+		}
+	}
+}
+
+func TestVPNValidBatchCountKeepsLegacySixShardCompatibility(t *testing.T) {
+	for _, hosts := range []int{0, 1, 6, 10, 20, 21, 42} {
+		legacy := (hosts + vpnPlanBatchSize - 1) / vpnPlanBatchSize
+		old := max(legacy, min(6, hosts))
+		if !vpnValidBatchCount(hosts, legacy) || !vpnValidBatchCount(hosts, old) {
+			t.Fatalf("hosts=%d: legacy=%d old=%d rejected", hosts, legacy, old)
+		}
+	}
+}
+
 func TestVPNEffectiveSixShardCompatibility(t *testing.T) {
 	rows := make([]vpnTarget, 34)
 	for i := range rows {
