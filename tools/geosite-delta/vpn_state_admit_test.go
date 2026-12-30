@@ -60,6 +60,10 @@ func TestVPNMonitorPreservesRotationHistory(t *testing.T) {
 	if err != nil || got[0].Source != "unknown_rotation" || !got[0].Credit.Continuous {
 		t.Fatalf("monitor did not preserve rotation history: %+v %v", got, err)
 	}
+	delete(r.Prior["example.com"], "parking_receipts")
+	if _, err := vpnStateAdmit(r); err == nil {
+		t.Fatal("monitor accepted unrelated rotation history without parking receipts")
+	}
 }
 
 func TestVPNStateAdmitRejectsIncompleteAndSkipsDegraded(t *testing.T) {
