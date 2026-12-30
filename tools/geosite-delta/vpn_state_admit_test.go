@@ -46,6 +46,22 @@ func TestVPNStateAdmitCreditAndArchive(t *testing.T) {
 	}
 }
 
+func TestVPNMonitorPreservesRotationHistory(t *testing.T) {
+	r := stateAdmitFixture()
+	r.Rows[0]["cohort"] = vpnMonitorCohort
+	r.Rows[0]["published_rule"] = true
+	r.Report["evidence_contract"] = json.Number("2")
+	r.Report["plan_sha256"] = strings.Repeat("a", 64)
+	r.Report["rotation_days"] = json.Number("80")
+	r.Prior["example.com"] = vpnAdmissionRow{"source": "unknown_rotation", "rule_type": "full:",
+		"cycle_key": "2026-12-10", "last_checked_at": "2026-12-10T12:00:00Z",
+		"consecutive_success_cycles": json.Number("1"), "quarantine_status": "active", "parking_receipts": []any{"receipt"}}
+	got, err := vpnStateAdmit(r)
+	if err != nil || got[0].Source != "unknown_rotation" || !got[0].Credit.Continuous {
+		t.Fatalf("monitor did not preserve rotation history: %+v %v", got, err)
+	}
+}
+
 func TestVPNStateAdmitRejectsIncompleteAndSkipsDegraded(t *testing.T) {
 	r := stateAdmitFixture()
 	r.Report["utls_complete"] = json.Number("0")

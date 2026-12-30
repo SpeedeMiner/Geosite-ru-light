@@ -180,8 +180,8 @@ func vpnMonitorDue(r vpnLifecycleRequest, allowed func(string) bool) ([]string, 
 		}
 		restored := e.Status == "restored"
 		promotionDay, promoted := vpnPromotionDue(prior, today)
-		monitored := prior["source"] == vpnMonitorCohort
 		parking := vpnAdmissionTruthy(prior["parking_receipts"])
+		monitored := prior["source"] == vpnMonitorCohort || (prior["source"] == "unknown_rotation" && parking)
 		if archive[h] && !restored && !monitored && !promoted {
 			continue
 		}
@@ -331,11 +331,12 @@ func vpnLifecycleTargets(r vpnLifecycleRequest) (vpnLifecycleResult, error) {
 			break
 		}
 		seen[h] = true
-		if out.Targets[h] != nil {
+		parkingRotation := r.Domains[h]["source"] == "unknown_rotation" && vpnAdmissionTruthy(r.Domains[h]["parking_receipts"])
+		if out.Targets[h] != nil && !(parkingRotation && out.Targets[h]["cohort"] == "weekly_unknown") {
 			continue
 		}
 		cohort, source := vpnMonitorCohort, "published exact parking monitor"
-		if r.Domains[h]["source"] == "unknown_rotation" {
+		if r.Domains[h]["source"] == "unknown_rotation" && !parkingRotation {
 			cohort, source = "weekly_unknown", "published rotation degradation"
 		}
 		row := newTarget(h, cohort, source, true)
