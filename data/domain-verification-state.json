@@ -834,7 +834,7 @@
     }
   },
   "encoding": "core-snapshot-sha256-v1",
-  "logical_sha256": "cf5c4c5b875d28ab168768bb09d773ae352688fa8668cee8b1ffbb9487074a93",
+  "logical_sha256": "f8d82585dab58a74aa0275327d1686ac8dd8f43e857940b25853d0121bf178a7",
   "schema_version": 3,
   "state": {
     "daily_plan": {
@@ -45061,6 +45061,8 @@
         "source": "corporate_audit"
       },
       "frocush.livejournal.com": {
+        "applied_at": "2026-12-30T04:54:02Z",
+        "applied_commit": "34dd8bbc660f1ed10820f045623820e67bf5091b",
         "consecutive_failure_cycles": 0,
         "consecutive_prohibited_cycles": 0,
         "consecutive_success_cycles": 2,
@@ -45146,7 +45148,7 @@
             }
           ]
         },
-        "quarantine_status": "ready_for_promotion",
+        "quarantine_status": "promoted",
         "rule_type": "full:",
         "source": "corporate_audit",
         "success_receipts": [
