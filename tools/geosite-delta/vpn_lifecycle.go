@@ -301,7 +301,7 @@ func vpnLifecycleTargets(r vpnLifecycleRequest) (vpnLifecycleResult, error) {
 		if !r.Facts[h].Degraded || !ru.full[h] || archive[h] || retired || !allowed(h) || covered(rules{roots: ru.roots}, h, false) {
 			continue
 		}
-		if len(p) > 0 && (p["source"] != vpnMonitorCohort || vpnAdmissionTruthy(p["parking_receipts"])) {
+		if len(p) > 0 && ((p["source"] != vpnMonitorCohort && p["source"] != "unknown_rotation") || vpnAdmissionTruthy(p["parking_receipts"]) || p["quarantine_status"] == "excluded" || p["quarantine_status"] == "promoted" || p["quarantine_status"] == "evicted") {
 			continue
 		}
 		next := r.Day
@@ -334,7 +334,11 @@ func vpnLifecycleTargets(r vpnLifecycleRequest) (vpnLifecycleResult, error) {
 		if out.Targets[h] != nil {
 			continue
 		}
-		row := newTarget(h, vpnMonitorCohort, "published exact parking monitor", true)
+		cohort, source := vpnMonitorCohort, "published exact parking monitor"
+		if r.Domains[h]["source"] == "unknown_rotation" {
+			cohort, source = "weekly_unknown", "published rotation degradation"
+		}
+		row := newTarget(h, cohort, source, true)
 		row["scheduler_degradation"] = triggeredSet[h]
 		out.Targets[h] = row
 		out.Monitor = append(out.Monitor, h)

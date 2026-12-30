@@ -1376,7 +1376,7 @@ func vpnAugmentPlanCommand(args []string) error {
 		archiveSet := vpnAdmissionSet(archiveProbe)
 		for _, h := range offCats["RU"].Full {
 			row := domainsMap[h]
-			if archiveSet[h] || !allowed(h) || (len(row) > 0 && (row["source"] != vpnMonitorCohort || vpnAdmissionTruthy(row["parking_receipts"]))) {
+			if archiveSet[h] || !allowed(h) || (len(row) > 0 && ((row["source"] != vpnMonitorCohort && row["source"] != "unknown_rotation") || vpnAdmissionTruthy(row["parking_receipts"]) || row["quarantine_status"] == "excluded" || row["quarantine_status"] == "promoted" || row["quarantine_status"] == "evicted")) {
 				continue
 			}
 			published = append(published, h)

@@ -75,6 +75,19 @@ func TestVPNLifecycleCriticalBeforeDegradation(t *testing.T) {
 	}
 }
 
+func TestVPNLifecycleRescreensRotatedPublishedRule(t *testing.T) {
+	host := "rotated.vendor.net"
+	r := vpnLifecycleRequest{Day: "2027-02-01", Limit: vpnLifecycleCap,
+		Categories: map[string]officialCategory{"RU": {Full: []string{host}}},
+		Domains:    map[string]vpnAdmissionRow{host: {"source": "unknown_rotation", "cycle_key": "2027-01-01"}},
+		Health:     map[string]vpnAdmissionRow{host: {"http": json.Number("503")}},
+		Facts:      map[string]vpnAdmissionFact{host: {Degraded: true}}}
+	out, err := vpnLifecycleTargets(r)
+	if err != nil || out.Targets[host]["cohort"] != "weekly_unknown" || out.Targets[host]["scheduler_degradation"] != true {
+		t.Fatalf("rotated published rule lost health rescreen: %+v %v", out, err)
+	}
+}
+
 func TestVPNFinalizePendingOriginAndLanes(t *testing.T) {
 	h, legacy, retained, confirm, archive := "new.vendor.net", "legacy.vendor.net", "retained.vendor.net", "confirm.vendor.net", "archive.vendor.net"
 	mk := func(cohort string) vpnAdmissionRow {
