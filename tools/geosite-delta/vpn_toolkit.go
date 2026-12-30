@@ -421,17 +421,46 @@ func vpnToolkitVerifyRuntime(root, directory, expected string, executeDelta bool
 	if err != nil {
 		return err
 	}
-	context, err := vpnToolkitBuildContext(root, env, dependencies)
+	current, err := vpnToolkitEnvironment(env)
 	if err != nil {
 		return err
 	}
-	context.GitHubRunAttempt = expectedAttempt
-	if !reflect.DeepEqual(manifest.Context, context) ||
-		manifest.Context.GitHubSHA != context.GitHubSHA ||
-		manifest.Context.GitHubRunID != context.GitHubRunID ||
+	rootRevision, err := dependencies.revision(root)
+	if err != nil {
+		return err
+	}
+	if rootRevision != current.GitHubSHA ||
+		manifest.Context.GitHubSHA != current.GitHubSHA ||
+		manifest.Context.GitHubRunID != current.GitHubRunID ||
 		manifest.Context.GitHubRunAttempt != expectedAttempt ||
-		manifest.Context.GitHubEventName != context.GitHubEventName {
+		manifest.Context.GitHubEventName != current.GitHubEventName {
 		return errors.New("toolkit run or source mismatch")
+	}
+	geoipPath := ".vpn-pilot/geoip-release"
+	if len(manifest.Context.Pins) != len(vpnToolkitPins)+1 {
+		return errors.New("toolkit pin set mismatch")
+	}
+	for path, revision := range vpnToolkitPins {
+		pinnedRevision, ok := manifest.Context.Pins[path]
+		if !ok || pinnedRevision != revision {
+			return errors.New("toolkit pin set mismatch")
+		}
+	}
+	geoipRevision, ok := manifest.Context.Pins[geoipPath]
+	if !ok || !vpnToolkitGit.MatchString(geoipRevision) {
+		return errors.New("invalid GeoIP release pin")
+	}
+	if expectedGeoIP := env["VPN_KIT_GEOIP_RELEASE_SHA"]; expectedGeoIP != "" && geoipRevision != expectedGeoIP {
+		return errors.New("GeoIP release pin mismatch")
+	}
+	if len(manifest.Context.Inputs) != len(vpnToolkitInputs) {
+		return errors.New("toolkit input set mismatch")
+	}
+	for _, name := range vpnToolkitInputs {
+		identity, ok := manifest.Context.Inputs[name]
+		if !ok || !vpnToolkitSHA.MatchString(identity.SHA256) || identity.Size <= 0 {
+			return errors.New("invalid toolkit input identity")
+		}
 	}
 	pslSnapshot, err := vpnToolkitFileIdentity(root, "tools/geosite-delta/public_suffix_list_idna2003.dat.gz.b64.manifest")
 	if err != nil {
@@ -457,16 +486,25 @@ func vpnToolkitVerifyRuntime(root, directory, expected string, executeDelta bool
 		if runtime.GOOS != "linux" || runtime.GOARCH != "amd64" || manifest.Context.Platform != "linux-amd64" || manifest.Context.Go != runtime.Version() {
 			return errors.New("toolkit native classifier platform or Go version mismatch")
 		}
-		parkingRegistry, err := vpnToolkitFileIdentity(root, "data/parking-fingerprints.json")
-		if err != nil {
-			return err
+		identities := []struct {
+			path string
+			want vpnToolkitIdentity
+		}{
+			{"data/parking-fingerprints.json", manifest.Context.ParkingRegistry},
+			{"tools/geosite-delta/parking_fingerprints.go", manifest.Context.ParkingMatcher},
+			{"tools/geosite-delta/vpn_state_parking.go", manifest.Context.ParkingLifecycle},
+			{"data/retired-domains.json", manifest.Context.RetirementRegistry},
+			{"tools/geosite-delta/vpn_state_monitor_archive.go", manifest.Context.RetirementMonitor},
+			{"tools/geosite-delta/vpn_state_recovery.go", manifest.Context.RetirementRecovery},
 		}
-		parkingMatcher, err := vpnToolkitFileIdentity(root, "tools/geosite-delta/parking_fingerprints.go")
-		if err != nil {
-			return err
-		}
-		if manifest.Context.ParkingRegistry != parkingRegistry || manifest.Context.ParkingMatcher != parkingMatcher {
-			return errors.New("toolkit native classifier context mismatch")
+		for _, item := range identities {
+			identity, err := vpnToolkitFileIdentity(root, item.path)
+			if err != nil {
+				return err
+			}
+			if item.want != identity {
+				return errors.New("toolkit native classifier context mismatch")
+			}
 		}
 		if err := os.Chmod(filepath.Join(directory, "geosite-delta"), 0o700); err != nil {
 			return fmt.Errorf("restore native delta permission: %w", err)
@@ -477,7 +515,7 @@ func vpnToolkitVerifyRuntime(root, directory, expected string, executeDelta bool
 
 func vpnToolkitEnv() map[string]string {
 	result := make(map[string]string)
-	for _, name := range []string{"GITHUB_SHA", "GITHUB_RUN_ID", "GITHUB_RUN_ATTEMPT", "VPN_KIT_RUN_ATTEMPT", "GITHUB_EVENT_NAME", "GITHUB_OUTPUT"} {
+	for _, name := range []string{"GITHUB_SHA", "GITHUB_RUN_ID", "GITHUB_RUN_ATTEMPT", "VPN_KIT_RUN_ATTEMPT", "VPN_KIT_GEOIP_RELEASE_SHA", "GITHUB_EVENT_NAME", "GITHUB_OUTPUT"} {
 		result[name] = os.Getenv(name)
 	}
 	return result

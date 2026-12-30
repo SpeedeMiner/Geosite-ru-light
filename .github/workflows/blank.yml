@@ -1292,6 +1292,7 @@ jobs:
         env:
           VPN_KIT_SHA256: ${{ needs.weekly-vpn-kit.outputs.manifest_sha256 }}
           VPN_KIT_RUN_ATTEMPT: ${{ needs.weekly-vpn-kit.outputs.toolkit_run_attempt }}
+          VPN_KIT_GEOIP_RELEASE_SHA: ${{ needs.weekly-vpn-kit.outputs.geoip_release_sha }}
         run: |
           set -euo pipefail
           "$RUNNER_TEMP/geosite-delta-verifier" vpn-toolkit verify-runtime "$RUNNER_TEMP/vpn-kit" "$VPN_KIT_SHA256" --execute-delta
@@ -1662,6 +1663,7 @@ jobs:
           VPN_KIT_RESULT: ${{ needs.weekly-vpn-kit.result }}
           VPN_KIT_SHA256: ${{ needs.weekly-vpn-kit.outputs.manifest_sha256 }}
           VPN_KIT_RUN_ATTEMPT: ${{ needs.weekly-vpn-kit.outputs.toolkit_run_attempt }}
+          VPN_KIT_GEOIP_RELEASE_SHA: ${{ needs.weekly-vpn-kit.outputs.geoip_release_sha }}
         run: |
           set -euo pipefail
           if [[ "$VPN_KIT_RESULT" == success ]]; then

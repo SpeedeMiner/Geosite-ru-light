@@ -227,6 +227,108 @@ func TestVPNToolkitRuntimeExecutionAdmitsOnlyNativeDeltaAfterChecks(t *testing.T
 	}
 }
 
+func TestVPNToolkitRuntimeDoesNotRequireGeoIPCheckout(t *testing.T) {
+	for _, executeDelta := range []bool{false, true} {
+		t.Run(map[bool]string{false: "non-executing", true: "execute-delta"}[executeDelta], func(t *testing.T) {
+			root, kit, env, dependencies, digest := vpnToolkitSealFixture(t)
+			if err := os.RemoveAll(filepath.Join(root, ".vpn-pilot/geoip-release")); err != nil {
+				t.Fatal(err)
+			}
+			originalRevision := dependencies.revision
+			dependencies.revision = func(path string) (string, error) {
+				if strings.HasSuffix(path, filepath.FromSlash(".vpn-pilot/geoip-release")) {
+					return "", os.ErrNotExist
+				}
+				return originalRevision(path)
+			}
+			if err := vpnToolkitVerifyRuntime(root, kit, digest, executeDelta, env, dependencies); err != nil {
+				t.Fatalf("runtime verification with no GeoIP checkout failed: %v", err)
+			}
+		})
+	}
+}
+
+func vpnToolkitRewriteManifest(t *testing.T, kit, digest string, mutate func(*vpnToolkitManifest)) string {
+	t.Helper()
+	manifest, err := vpnToolkitReadManifest(kit, digest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mutate(&manifest)
+	raw, err := vpnToolkitCanonical(manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(kit, "manifest.json"), raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256(raw)
+	return hex.EncodeToString(sum[:])
+}
+
+func TestVPNToolkitRuntimeChecksGeoIPPinAndInputIdentities(t *testing.T) {
+	t.Run("environment pin mismatch", func(t *testing.T) {
+		root, kit, env, dependencies, digest := vpnToolkitSealFixture(t)
+		env["VPN_KIT_GEOIP_RELEASE_SHA"] = strings.Repeat("b", 40)
+		if err := vpnToolkitVerifyRuntime(root, kit, digest, false, env, dependencies); err == nil {
+			t.Fatal("runtime verification accepted a mismatched GeoIP pin")
+		}
+	})
+	for _, test := range []struct {
+		name string
+		pin  string
+	}{
+		{name: "missing GeoIP pin"},
+		{name: "invalid GeoIP pin", pin: "invalid"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			root, kit, env, dependencies, digest := vpnToolkitSealFixture(t)
+			digest = vpnToolkitRewriteManifest(t, kit, digest, func(manifest *vpnToolkitManifest) {
+				if test.pin == "" {
+					delete(manifest.Context.Pins, ".vpn-pilot/geoip-release")
+				} else {
+					manifest.Context.Pins[".vpn-pilot/geoip-release"] = test.pin
+				}
+			})
+			if err := vpnToolkitVerifyRuntime(root, kit, digest, false, env, dependencies); err == nil {
+				t.Fatal("runtime verification accepted an invalid GeoIP pin")
+			}
+		})
+	}
+	for _, name := range vpnToolkitInputs {
+		t.Run("missing input "+name, func(t *testing.T) {
+			root, kit, env, dependencies, digest := vpnToolkitSealFixture(t)
+			digest = vpnToolkitRewriteManifest(t, kit, digest, func(manifest *vpnToolkitManifest) {
+				delete(manifest.Context.Inputs, name)
+			})
+			if err := vpnToolkitVerifyRuntime(root, kit, digest, false, env, dependencies); err == nil {
+				t.Fatal("runtime verification accepted an incomplete input set")
+			}
+		})
+	}
+}
+
+func TestVPNToolkitRuntimeExecuteDeltaChecksAllLocalContextFiles(t *testing.T) {
+	for _, path := range []string{
+		"data/parking-fingerprints.json",
+		"tools/geosite-delta/parking_fingerprints.go",
+		"tools/geosite-delta/vpn_state_parking.go",
+		"data/retired-domains.json",
+		"tools/geosite-delta/vpn_state_monitor_archive.go",
+		"tools/geosite-delta/vpn_state_recovery.go",
+	} {
+		t.Run(path, func(t *testing.T) {
+			root, kit, env, dependencies, digest := vpnToolkitSealFixture(t)
+			if err := os.WriteFile(filepath.Join(root, filepath.FromSlash(path)), []byte("changed local context"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if err := vpnToolkitVerifyRuntime(root, kit, digest, true, env, dependencies); err == nil {
+				t.Fatal("runtime verification accepted changed local context")
+			}
+		})
+	}
+}
+
 func TestVPNToolkitRuntimeFailuresNeverAdmitDelta(t *testing.T) {
 	tests := []struct {
 		name   string
