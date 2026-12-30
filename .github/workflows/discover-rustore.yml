@@ -134,6 +134,40 @@ jobs:
             --out-jsonl /tmp/rustore_ip_leaks_candidates.jsonl \
             --report-md /tmp/rustore_ip_leaks_report.md
 
+      - name: Record confirmed non-RU IP-echo block candidates
+        run: |
+          set -euo pipefail
+          tmp="$(mktemp)"
+          trap 'rm -f "$tmp"' EXIT
+          : > "$tmp"
+          covered() {
+            local candidate="$1"
+            awk -v candidate="$candidate" '
+              /^[[:space:]]*#/ || /^[[:space:]]*$/ { next }
+              {
+                rule=tolower($0)
+                sub(/^[[:space:]]+|[[:space:]]+$/, "", rule)
+                sub(/^(domain:|full:|domain-suffix,|domain-full,)/, "", rule)
+                gsub(/[[:space:]]/, "", rule)
+                if (candidate == rule || candidate ~ ("\\." rule "$")) found=1
+              }
+              END { exit !found }
+            ' local/block.txt local/ru.txt "$DENYLIST_FILE"
+          }
+          if [[ -s /tmp/rustore_ip_leaks_candidates.jsonl ]]; then
+            while IFS=$'\t' read -r domain evidence; do
+              domain="${domain,,}"
+              [[ -n "$domain" ]] || continue
+              case "$domain" in *.ru|*.su|*.рф) continue ;; esac
+              if ! covered "$domain"; then
+                printf '%s\t%s\n' "$domain" "$evidence" >> "$tmp"
+              fi
+            done < <(jq -r 'select(.evidence | contains("confirmed_ip_echo=true")) | [.domain, .evidence] | @tsv' /tmp/rustore_ip_leaks_candidates.jsonl)
+          fi
+          if [[ -s "$tmp" ]]; then
+            { printf 'domain\tevidence\n'; sort -u "$tmp"; } > data/ip-leak-block-candidates.tsv
+          fi
+
       - name: Publish RuStore discovery report to step summary
         if: always()
         run: |
@@ -160,6 +194,7 @@ jobs:
             /tmp/rustore_report.md
             /tmp/rustore_ip_leaks_candidates.jsonl
             /tmp/rustore_ip_leaks_report.md
+            data/ip-leak-block-candidates.tsv
           retention-days: 14
           if-no-files-found: warn
 
@@ -202,27 +237,9 @@ jobs:
             fi
           fi
 
-          if [[ -f /tmp/rustore_ip_leaks_candidates.jsonl ]]; then
-            lines="$(grep -cve '^[[:space:]]*$' /tmp/rustore_ip_leaks_candidates.jsonl || true)"
-            if [[ "$lines" -gt 0 ]]; then
-              /tmp/geosite-delta import-candidates \
-                --input /tmp/rustore_ip_leaks_candidates.jsonl \
-                --queue "$QUEUE_FILE" \
-                --dat /tmp/geosite_RU.dat \
-                --reviews "$REVIEWS_FILE" \
-                --denylist "$DENYLIST_FILE" \
-                --local-ru local/ru.txt \
-                --local-block local/block.txt \
-                "${state_args[@]}" \
-                --max-new "$MAX_NEW"
-            else
-              echo "No candidate records found in /tmp/rustore_ip_leaks_candidates.jsonl; skipping import-candidates."
-            fi
-          fi
-
           status_output="$(git status --porcelain)"
           if [[ -z "$status_output" ]]; then
-            echo "No changes to ${QUEUE_FILE}, ${STATE_FILE}, or ${IP_LEAKS_STATE_FILE}; exiting cleanly."
+            echo "No changes to ${QUEUE_FILE}, ${STATE_FILE}, ${IP_LEAKS_STATE_FILE}, or data/ip-leak-block-candidates.tsv; exiting cleanly."
             echo "### No repository changes: nothing pushed to \`main\`." >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
@@ -231,12 +248,12 @@ jobs:
           files_to_stage=()
           for line in "${status_lines[@]}"; do
             changed_path="${line:3}"
-            if [[ "$changed_path" != "$QUEUE_FILE" && "$changed_path" != "$STATE_FILE" && "$changed_path" != "$IP_LEAKS_STATE_FILE" ]]; then
-              echo "::error::Safety check failed: unexpected modified file '${changed_path}'. Allowed: ${QUEUE_FILE}, ${STATE_FILE}, ${IP_LEAKS_STATE_FILE}."
+            if [[ "$changed_path" != "$QUEUE_FILE" && "$changed_path" != "$STATE_FILE" && "$changed_path" != "$IP_LEAKS_STATE_FILE" && "$changed_path" != "data/ip-leak-block-candidates.tsv" ]]; then
+              echo "::error::Safety check failed: unexpected modified file '${changed_path}'. Allowed: ${QUEUE_FILE}, ${STATE_FILE}, ${IP_LEAKS_STATE_FILE}, data/ip-leak-block-candidates.tsv."
               printf '%s\n' "${status_lines[@]}"
               {
                 echo "### Direct push aborted (safety check failed)"
-                echo "- Allowed files: \`${QUEUE_FILE}\`, \`${STATE_FILE}\`, \`${IP_LEAKS_STATE_FILE}\`"
+                echo "- Allowed files: \`${QUEUE_FILE}\`, \`${STATE_FILE}\`, \`${IP_LEAKS_STATE_FILE}\`, \`data/ip-leak-block-candidates.tsv\`"
                 echo "- Actual \`git status --porcelain\`:"
                 echo '```'
                 printf '%s\n' "${status_lines[@]}"
