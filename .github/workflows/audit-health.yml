@@ -125,20 +125,33 @@ jobs:
         run: |
           set -euo pipefail
           : "${GH_TOKEN:?Configure MAINTENANCE_PR_TOKEN with contents and pull requests write access}"
-          git fetch origin +refs/heads/main:refs/remotes/origin/main
-          if [[ "$(git rev-parse HEAD)" != "$(git rev-parse origin/main)" ]]; then
-            echo "::error::main advanced during the health audit. Rerun against the current main."
-            exit 1
-          fi
-
           branch=auto/health-cleanup
           title='chore(audit): apply local domain health cleanup'
           body='Applies health audit changes to local/ru.txt and synchronizes the approved and retired-domain registries when rules change. Required Go tests passed in the audit workflow.'
-          git switch -c "$branch" origin/main
+          git switch -c "$branch"
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add -- local/ru.txt "$STATE_FILE" data/v11-approved-effective-ru.txt data/retired-domains.json
           git commit --only -m "$title" -- local/ru.txt "$STATE_FILE" data/v11-approved-effective-ru.txt data/retired-domains.json
+          synced=false
+          for attempt in 1 2 3; do
+            git fetch origin +refs/heads/main:refs/remotes/origin/main
+            if [[ "$(git rev-parse HEAD^)" == "$(git rev-parse origin/main)" ]]; then
+              synced=true
+              break
+            fi
+            if ! git rebase origin/main; then
+              git rebase --abort || true
+              continue
+            fi
+            go test -mod=readonly ./data ./internal/observability ./tools/ru-geosite-filter
+          done
+          git fetch origin +refs/heads/main:refs/remotes/origin/main
+          if [[ "$(git rev-parse HEAD^)" == "$(git rev-parse origin/main)" ]]; then synced=true; fi
+          if [[ "$synced" != true ]]; then
+            echo "::error::main kept advancing during the health cleanup rebase."
+            exit 1
+          fi
           ref="refs/heads/$branch"
           remote_head="$(git ls-remote origin "$ref")"
           git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push \
