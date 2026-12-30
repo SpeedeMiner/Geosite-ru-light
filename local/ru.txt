@@ -1997,3 +1997,6 @@ full:www.1tv.com
 full:api.payselection.com
 full:gw.payselection.com
 full:webform.payselection.com
+
+# Verified automatic exact additions
+full:frocush.livejournal.com

@@ -1665,3 +1665,6 @@ full:taplink.cc
 full:theartsmuseum.store
 full:ticketscloud.org
 full:www.1tv.com
+
+# Verified automatic exact additions
+full:frocush.livejournal.com
