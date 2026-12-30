@@ -69,6 +69,30 @@ func TestVPNHistoryBackoff(t *testing.T) {
 	}
 }
 
+func TestVPNHistoryUnpublishedProhibitedBackoff(t *testing.T) {
+	for _, status := range []string{"PARKED", "HTTP_ONLY", "HTTPS_DOWNGRADE"} {
+		t.Run(status, func(t *testing.T) {
+			current := vpnAdmissionRow{"last_status": status, "source": "external_candidate", "rule_type": "full:"}
+			old := vpnAdmissionRow{}
+			for i := 0; i < 4; i++ {
+				day := time.Date(2026, 12, 17+i, 0, 0, 0, 0, time.UTC)
+				got, err := vpnHistoryBackoff(vpnHistoryRequest{Current: current, Previous: old, Day: day.Format(vpnDayLayout)})
+				if err != nil || got["next_check_after"] == nil {
+					t.Fatalf("day %d: missing backoff: %v %v", i+1, got, err)
+				}
+				old = vpnAdmissionRow{"last_status": status, "source": current["source"], "rule_type": current["rule_type"], "vpn_failure_kind": got["vpn_failure_kind"], "vpn_stability": json.Number(fmt.Sprint(got["vpn_stability"]))}
+				if i == 3 && got["vpn_suspended"] != true {
+					t.Fatalf("day 4: candidate not suspended: %v", got)
+				}
+			}
+			got, err := vpnHistoryBackoff(vpnHistoryRequest{Current: current, Day: "2026-12-17", Proof: map[string]vpnAdmissionRow{"1": {"http": json.Number("503")}}})
+			if err != nil || got["vpn_failure_kind"] != "stable" {
+				t.Fatalf("prohibited status must retain stable backoff: %v %v", got, err)
+			}
+		})
+	}
+}
+
 func TestVPNHistoryRegistrationSchedule(t *testing.T) {
 	r := vpnRegistrationScheduleRequest{Day: "2026-12-17", Daily: true, Rows: map[string]vpnRegistrationScheduleRow{}}
 	for i := 0; i < 50; i++ {

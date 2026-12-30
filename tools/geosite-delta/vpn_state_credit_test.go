@@ -29,6 +29,12 @@ func TestCreditWindows(t *testing.T) {
 			r.Prior.Cycle = "2026-11-30"
 			r.Prior.Checked = "2026-11-30T12:00:00Z"
 		}, false, true, 2, 0, "ALIVE_RU"},
+		{"published ten days", func(r *creditRequest) {
+			r.Published = true
+			r.Prior.Published = true
+			r.Prior.Cycle = "2026-11-29"
+			r.Prior.Checked = "2026-11-29T12:00:00Z"
+		}, false, true, 2, 0, "ALIVE_RU"},
 		{"weekly", func(r *creditRequest) {
 			r.Daily = false
 			r.Day = "2026-12-14"
@@ -54,5 +60,20 @@ func TestCreditRejectsInvalidDate(t *testing.T) {
 	_, err := decideCredit(creditRequest{Day: "2026-12-09", Checked: "2026-12-10T00:00:00Z", Daily: true})
 	if err == nil {
 		t.Fatal("accepted observation outside cycle")
+	}
+}
+
+func TestCreditUsesBoundRotationPeriod(t *testing.T) {
+	for _, tc := range []struct {
+		prior      string
+		continuous bool
+	}{{"2026-11-27", false}, {"2026-11-28", true}, {"2026-11-30", true}, {"2026-12-01", false}} {
+		r := creditRequest{Source: "unknown_rotation", Rule: "full", Published: true, Daily: true,
+			Day: "2026-12-09", Checked: "2026-12-09T12:00:00Z", RotationDays: 10, Values: []string{"ALIVE_RU"},
+			Prior: &creditCycle{Cycle: tc.prior, Checked: tc.prior + "T12:00:00Z", Source: "unknown_rotation", Rule: "full:", Good: 1}}
+		got, err := decideCredit(r)
+		if err != nil || got.Continuous != tc.continuous {
+			t.Fatalf("prior %s: %+v %v", tc.prior, got, err)
+		}
 	}
 }

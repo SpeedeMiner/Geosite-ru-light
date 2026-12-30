@@ -883,6 +883,9 @@ func vpnCollectRun(planDir, resultsDir string, requireCurrent, strictAllShards b
 		out["evidence_contract"] = vpnEvidenceVersion
 		out["plan_sha256"] = verifiedPlan.SHA
 	}
+	if rotation := journalObject(manifest["rotation"]); rotation != nil {
+		out["rotation_days"] = rotation["partitions"]
+	}
 	if v, ok := manifest["scheduler_seen"]; ok {
 		out["scheduler_seen"] = v
 	}
@@ -1373,7 +1376,7 @@ func vpnAugmentPlanCommand(args []string) error {
 		archiveSet := vpnAdmissionSet(archiveProbe)
 		for _, h := range offCats["RU"].Full {
 			row := domainsMap[h]
-			if archiveSet[h] || !allowed(h) || (len(row) > 0 && (row["source"] != vpnMonitorCohort || vpnAdmissionTruthy(row["parking_receipts"]))) {
+			if archiveSet[h] || !allowed(h) || (len(row) > 0 && ((row["source"] != vpnMonitorCohort && row["source"] != "unknown_rotation") || vpnAdmissionTruthy(row["parking_receipts"]) || row["quarantine_status"] == "excluded" || row["quarantine_status"] == "promoted" || row["quarantine_status"] == "evicted")) {
 				continue
 			}
 			published = append(published, h)
@@ -1491,7 +1494,7 @@ func vpnAugmentPlanCommand(args []string) error {
 		for oid := range journalObject(state["retirement_archive"]) {
 			archive = append(archive, oid)
 		}
-		life, e := vpnLifecycleTargets(vpnLifecycleRequest{Day: cycleKey, Entries: entries, Domains: domainsMap, Observations: observations, Applied: applied, Exact: offCats["RU"].Full, Roots: offCats["RU"].Suffix, Archive: archive, Categories: offCats, Reviews: reviews, Excluded: excluded, Targets: admRes.Targets, New: newQueue, Health: health, Facts: admRes.Facts, Pending: vpnAdmissionRowKeys(pendingMap)})
+		life, e := vpnLifecycleTargets(vpnLifecycleRequest{Day: cycleKey, Limit: vpnLifecycleCap, Entries: entries, Domains: domainsMap, Observations: observations, Applied: applied, Exact: offCats["RU"].Full, Roots: offCats["RU"].Suffix, Archive: archive, Categories: offCats, Reviews: reviews, Excluded: excluded, Targets: admRes.Targets, New: newQueue, Health: health, Facts: admRes.Facts, Pending: vpnAdmissionRowKeys(pendingMap)})
 		if e != nil {
 			return e
 		}

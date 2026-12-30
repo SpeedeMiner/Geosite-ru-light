@@ -12,12 +12,14 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"regexp"
 	"sort"
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/SpeedeMiner/Geosite-ru-light/internal/common"
@@ -634,6 +636,8 @@ func vpnMeasureCheckWindow(cycle any, now time.Time) error {
 }
 
 func vpnMeasureRun(args []string, deps vpnMeasureDeps) error {
+	runCtx, stopSignals := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stopSignals()
 	fs := flag.NewFlagSet("vpn-measure", flag.ContinueOnError)
 	exitsWanted := fs.Int("exits", 2, "distinct RU ASN exits required")
 	attempts := fs.Int("attempts", 6, "max tunnel attempts")
@@ -736,7 +740,7 @@ func vpnMeasureRun(args []string, deps vpnMeasureDeps) error {
 		return fmt.Errorf("VPN domain callbacks unavailable")
 	}
 	runDeadline := deps.now().Add(720 * time.Second)
-	discoveryCtx, cancelDiscovery := context.WithDeadline(context.Background(), runDeadline)
+	discoveryCtx, cancelDiscovery := context.WithDeadline(runCtx, runDeadline)
 	defer cancelDiscovery()
 	type vpnMeasureCandidate struct {
 		Server vpnTunnelServer
@@ -758,6 +762,9 @@ func vpnMeasureRun(args []string, deps vpnMeasureDeps) error {
 			fmt.Printf("[vpn-measure] vpnobratno_unavailable err=%v\n", verr)
 		}
 	}
+	if err := runCtx.Err(); err != nil {
+		return err
+	}
 	if deps.fetchCatalog != nil {
 		if catalogText, ferr := deps.fetchCatalog(discoveryCtx); ferr != nil {
 			if catErr == nil {
@@ -775,6 +782,9 @@ func vpnMeasureRun(args []string, deps vpnMeasureDeps) error {
 				vgCount++
 			}
 		}
+	}
+	if err := runCtx.Err(); err != nil {
+		return err
 	}
 	if len(rawCandidates) == 0 {
 		if catErr != nil {
@@ -1204,6 +1214,9 @@ func vpnMeasureRun(args []string, deps vpnMeasureDeps) error {
 	budgetState := vpnBudgetState{Stop: "candidate_pool_exhausted"}
 	remaining := append([]vpnMeasureCandidate(nil), pool...)
 	for len(verifiedExits) < *exitsWanted {
+		if err := runCtx.Err(); err != nil {
+			return err
+		}
 		projected := make([]vpnBudgetServer, len(remaining))
 		for i, c := range remaining {
 			projected[i] = vpnBudgetServer{
@@ -1234,6 +1247,9 @@ func vpnMeasureRun(args []string, deps vpnMeasureDeps) error {
 		remaining = append(remaining[:nextIdx], remaining[nextIdx+1:]...)
 		attemptCount++
 		res := runAttempt(cand.Server)
+		if err := runCtx.Err(); err != nil {
+			return err
+		}
 		finState, _, berr := vpnBudgetStep(vpnBudgetRequest{
 			Operation: "finish",
 			State:     budgetState,

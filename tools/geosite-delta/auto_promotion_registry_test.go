@@ -121,6 +121,30 @@ func TestAutoPromotionRegistryHistory(t *testing.T) {
 	if err := autoPromotionReconcileRegistry(base, history); err != nil {
 		t.Fatal(err)
 	}
+	auditHost := "audit.example"
+	auditRule := "full:" + auditHost
+	auditEvidence := strings.Repeat("d", 64)
+	auditID, err := journalLogicalDigest(map[string]any{"host": auditHost, "rule": auditRule, "excluded_on": "2026-12-01", "evidence_sha256": auditEvidence})
+	if err != nil {
+		t.Fatal(err)
+	}
+	journalObject(expected["domains"])[auditHost] = map[string]any{"rule": auditRule, "reason": "confirmed_service_closed", "status": "retired", "excluded_on": "2026-12-01", "next_review_on": "2026-12-15", "evidence_sha256": auditEvidence, "operation_id": auditID, "original_sources": []any{"audit-dead"}, "history": []any{}}
+	withAudit, err := json.Marshal(expected)
+	if err != nil {
+		t.Fatal(err)
+	}
+	auditBase := write(withAudit)
+	if err := autoPromotionReconcileRegistry(auditBase, history); err != nil {
+		t.Fatalf("audit-dead entry without receipt: %v", err)
+	}
+	journalObject(journalObject(expected["domains"])[host])["original_sources"] = []any{"audit-dead"}
+	changedReceipt, err := json.Marshal(expected)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := autoPromotionReconcileRegistry(write(changedReceipt), history); err == nil {
+		t.Fatal("accepted changed receipt-backed audit-sourced entry")
+	}
 	if err := autoPromotionReconcileRegistry(base, map[string]any{"generations": map[string][]any{}, "recoveries": map[string]any{}}); err == nil {
 		t.Fatal("accepted divergent registry")
 	}

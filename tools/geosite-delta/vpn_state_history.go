@@ -113,20 +113,23 @@ func vpnHistoryDelay(kind string, count int) int {
 func vpnHistoryBackoff(r vpnHistoryRequest) (vpnAdmissionRow, error) {
 	row, old := r.Current, r.Previous
 	kind := "stable"
-	switch vpnAdmissionString(row["last_status"]) {
-	case "UNKNOWN", "DEAD", "HTTPS_INVALID", "GEO_OR_WAF_BLOCKED":
+	status := vpnAdmissionString(row["last_status"])
+	switch status {
+	case "UNKNOWN", "DEAD", "HTTPS_INVALID", "GEO_OR_WAF_BLOCKED", "PARKED", "HTTP_ONLY", "HTTPS_DOWNGRADE":
 	default:
 		return vpnAdmissionRow{}, nil
 	}
-	for _, p := range r.Proof {
-		n, ok := vpnEvidenceInt(p["http"])
-		msg := p["error"]
-		if !vpnAdmissionTruthy(msg) {
-			msg = p["reason"]
-		}
-		if (ok && n >= 500 && n <= 599) || strings.Contains(fmt.Sprint(msg), "timeout") {
-			kind = "temporary"
-			break
+	if status != "PARKED" && status != "HTTP_ONLY" && status != "HTTPS_DOWNGRADE" {
+		for _, p := range r.Proof {
+			n, ok := vpnEvidenceInt(p["http"])
+			msg := p["error"]
+			if !vpnAdmissionTruthy(msg) {
+				msg = p["reason"]
+			}
+			if (ok && n >= 500 && n <= 599) || strings.Contains(fmt.Sprint(msg), "timeout") {
+				kind = "temporary"
+				break
+			}
 		}
 	}
 	count := 1
@@ -406,8 +409,8 @@ func vpnHistoryValidateState(q map[string]any) error {
 	}
 	cohorts := map[string]bool{
 		"weekly_unknown": true, "weekly_delta": true, "weekly_hold": true,
-		"corporate_audit": true, "published_parking": true,
-		"retired_recovery": true,
+		"corporate_audit": true, vpnMonitorCohort: true,
+		vpnRecoveryCohort: true,
 	}
 	for host, raw := range pending {
 		meta := journalObject(raw)

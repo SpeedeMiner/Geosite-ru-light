@@ -576,14 +576,11 @@ func TestVPNMeasureRequiresNamespaceAndHandlesIncomplete(t *testing.T) {
 	}
 }
 
-func TestVPNMeasureFetchesLiveCatalogWhenInventoryIsGeoIPTSV(t *testing.T) {
+func TestVPNMeasureIgnoresInventoryAndUpstreamPaths(t *testing.T) {
 	root := wave1RepoRoot(t)
 	_, batchPath, _ := vpnMeasureTestPlan(t, []string{"service-one.example.com"})
-	invPath := filepath.Join(t.TempDir(), "inventory.tsv")
-	// Realistic GeoIP RU prefix inventory TSV (no #HostName, VPN catalog header).
-	if err := os.WriteFile(invPath, []byte("category\tprefix\nru\t91.200.12.0/24\n"), 0600); err != nil {
-		t.Fatal(err)
-	}
+	invPath := filepath.Join(t.TempDir(), "missing-inventory.tsv")
+	upstreamPath := filepath.Join(t.TempDir(), "missing-upstream")
 	t.Setenv("UTLS_PROBE", "/mock/utls-probe")
 	t.Setenv("UTLS_RU_PREFIXES", "/mock/prefixes.txt")
 
@@ -624,11 +621,11 @@ func TestVPNMeasureFetchesLiveCatalogWhenInventoryIsGeoIPTSV(t *testing.T) {
 		now:            nextTime,
 	}
 	outDir := filepath.Join(t.TempDir(), "out")
-	if err := vpnMeasureRun([]string{batchPath, invPath, "/unused", outDir, "--exits", "1", "--attempts", "1"}, testMeasureDeps(deps)); err != nil {
-		t.Fatalf("vpnMeasureRun with GeoIP inventory.tsv failed: %v", err)
+	if err := vpnMeasureRun([]string{batchPath, invPath, upstreamPath, outDir, "--exits", "1", "--attempts", "1"}, testMeasureDeps(deps)); err != nil {
+		t.Fatalf("vpnMeasureRun with missing inventory and upstream failed: %v", err)
 	}
 	if !fetched {
-		t.Fatalf("expected fetchCatalog to be called when inventory.tsv has no VPN catalog header")
+		t.Fatal("expected the live catalog to be fetched")
 	}
 }
 

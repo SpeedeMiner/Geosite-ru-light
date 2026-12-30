@@ -35,6 +35,7 @@ type creditRequest struct {
 	Prior         *creditCycle `json:"prior"`
 	Values        []string     `json:"values"`
 	Contradictory bool         `json:"contradictory"`
+	RotationDays  int          `json:"rotation_days,omitempty"`
 }
 
 type creditResult struct {
@@ -97,11 +98,20 @@ func decideCredit(r creditRequest) (creditResult, error) {
 				return out, fmt.Errorf("invalid credit baseline")
 			}
 			interval := 24 * time.Hour
+			continuousTime := day.Sub(old) == interval
 			if r.Published {
-				interval = 9 * 24 * time.Hour
+				period := 9
+				if r.Source == "unknown_rotation" && r.RotationDays > 0 {
+					period = r.RotationDays
+				}
+				if period > 25000 {
+					return out, fmt.Errorf("invalid rotation period")
+				}
+				elapsed := day.Sub(old)
+				continuousTime = elapsed >= time.Duration(max(1, period-1))*24*time.Hour && elapsed <= time.Duration(period+1)*24*time.Hour
 			}
 			out.Continuous = previous.Source == r.Source && creditPublished(previous) == r.Published &&
-				previous.Rule == r.Rule+":" && day.Sub(old) == interval && checked.Sub(last) >= 20*time.Hour
+				previous.Rule == r.Rule+":" && continuousTime && checked.Sub(last) >= 20*time.Hour
 		}
 	} else {
 		observed := time.Date(checked.Year(), checked.Month(), checked.Day(), 0, 0, 0, 0, time.UTC)

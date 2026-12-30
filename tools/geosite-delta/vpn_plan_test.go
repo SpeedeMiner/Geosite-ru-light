@@ -41,7 +41,7 @@ func TestVPNPlanRotation(t *testing.T) {
 	if len(seen) != 327 {
 		t.Fatal("rotation lost targets")
 	}
-	for _, snapshot := range []string{"", "example.ru", "bad.local", "host.example.net\nhost.example.net"} {
+	for _, snapshot := range []string{"example.ru", "bad.local", "host.example.net\nhost.example.net"} {
 		if _, _, _, err := vpnRotation(snapshot, published, anchor); err == nil {
 			t.Fatalf("accepted %q", snapshot)
 		}
@@ -54,6 +54,28 @@ func TestVPNPlanRotation(t *testing.T) {
 	_, _, info, err = vpnRotation(strings.Join(hosts, "\n"), published, anchor)
 	if err != nil || info.ActiveUnknown != 326 {
 		t.Fatalf("missing published rule: %+v %v", info, err)
+	}
+}
+
+func TestVPNPublishedRotationUsesCurrentRulesAndArchivesOnlySelected(t *testing.T) {
+	published := rules{full: map[string]bool{}, roots: map[string]bool{}}
+	for i := 0; i < 81; i++ {
+		published.full[fmt.Sprintf("host%d.example.com", i)] = true
+	}
+	published.roots["new.example.net"] = true
+	day := time.Date(2026, 12, 7, 0, 0, 0, 0, time.UTC)
+	seen := map[string]bool{}
+	for i := 0; i < 3; i++ {
+		rows, archive, info, err := vpnRotation("", published, day.AddDate(0, 0, i))
+		if err != nil || info.Partitions != 3 || len(rows) != len(archive) || len(rows) > vpnRotationMax {
+			t.Fatalf("published rotation: %+v %v", info, err)
+		}
+		for _, row := range rows {
+			seen[row.Host] = true
+		}
+	}
+	if len(seen) != 82 || !seen["new.example.net"] {
+		t.Fatalf("rotation omitted current rules: %d", len(seen))
 	}
 }
 

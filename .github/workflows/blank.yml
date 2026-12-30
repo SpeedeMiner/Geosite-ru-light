@@ -552,7 +552,7 @@ jobs:
             created="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --jq '.created_at')"
             cycle="$(/tmp/geosite-delta vpn-cycle-date "${created:0:10}")"
             echo "cycle_date=$cycle" >> "$GITHUB_OUTPUT"
-            args=(--unknown docs/ru-audit-unknown-2026-11-25.txt --published-dat /tmp/geosite-ru-released.dat --cycle-date "$cycle")
+            args=(--published-dat /tmp/geosite-ru-released.dat --cycle-date "$cycle")
           elif [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
             args=(--pilot-limit 4)
           fi
@@ -1046,12 +1046,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: SpeedeMiner/Geoip-ru-server
-          ref: 30e797f05ddb8e38ccc2c44938b64846b4fce2fb
-          path: .vpn-pilot/upstream
-          persist-credentials: false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          repository: SpeedeMiner/Geoip-ru-server
           ref: release
           path: .vpn-pilot/geoip-release
           persist-credentials: false
@@ -1072,8 +1066,6 @@ jobs:
           set -euo pipefail
           mkdir "$RUNNER_TEMP/vpn-kit"
           (cd .vpn-pilot/geoip-release && sha256sum -c geoip_RU.dat.sha256sum)
-          (cd .vpn-pilot/upstream/.github/reachability/inventory && GOTOOLCHAIN=local go build -mod=mod -o "$RUNNER_TEMP/vpn-kit/vpn-inventory" .)
-          "$RUNNER_TEMP/vpn-kit/vpn-inventory" .vpn-pilot/geoip-release/geoip_RU.dat "$RUNNER_TEMP/vpn-kit/inventory.tsv"
           cp "$RUNNER_TEMP/geosite-toolchain/utls-probe" "$RUNNER_TEMP/vpn-kit/utls-probe"
           cp "$RUNNER_TEMP/geosite-delta" "$RUNNER_TEMP/vpn-kit/geosite-delta"
       - name: Seal exact toolkit with native verifier
@@ -1107,7 +1099,6 @@ jobs:
         run: |
           set -euo pipefail
           "$RUNNER_TEMP/geosite-delta" vpn-toolkit verify "$RUNNER_TEMP/vpn-kit-roundtrip" "$VPN_KIT_SHA256"
-          cmp "$RUNNER_TEMP/vpn-kit/inventory.tsv" "$RUNNER_TEMP/vpn-kit-roundtrip/inventory.tsv"
           printf '{}\n' | "$RUNNER_TEMP/vpn-kit-roundtrip/geosite-delta" vpn-evidence canary | jq -e ' .status == "VPN_EXIT_DEGRADED" and .passed == 0 '
           go test -mod=readonly ./internal/vpntunnel -run '^TestVpnTunnel' -v
           echo "VPN toolkit and native Go tunnel adapters verified without VPN sessions"
@@ -1130,12 +1121,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          persist-credentials: false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          repository: SpeedeMiner/Geoip-ru-server
-          ref: 30e797f05ddb8e38ccc2c44938b64846b4fce2fb
-          path: .vpn-pilot/upstream
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -1173,7 +1158,6 @@ jobs:
           # Recheck exact source/runtime identity after apt, before any VPN setup.
           "$RUNNER_TEMP/geosite-delta-verifier" vpn-toolkit verify "$RUNNER_TEMP/vpn-kit" "$VPN_KIT_SHA256"
           (cd .vpn-pilot/geoip-release && sha256sum -c geoip_RU.dat.sha256sum)
-          cp "$RUNNER_TEMP/vpn-kit/inventory.tsv" .vpn-pilot/inventory.tsv
           test -s .vpn-pilot/geoip-release/geoip_RU_company_asn_core_bgp_prefixes.txt
       - name: Measure DNS and HTTPS via two verified Russian ASNs
         timeout-minutes: 16
@@ -1187,15 +1171,14 @@ jobs:
           # A shard fits in one wave of the pinned 24-worker wrapper.
           rows="$(awk 'END { print NR-1 }' "$plan")"
           [[ "$rows" =~ ^[0-9]+$ ]] && (( rows >= 1 && rows <= 20 ))
-          upstream="$PWD/.vpn-pilot/upstream/.github/reachability"
           prefixes="$PWD/.vpn-pilot/geoip-release/geoip_RU_company_asn_core_bgp_prefixes.txt"
           if [[ -s weekly-vpn-plan/core.txt ]]; then prefixes="$PWD/weekly-vpn-plan/core.txt"; fi
           mkdir -p .vpn-pilot/metrics
           sudo env VPN_PLAN_SHA256="$VPN_PLAN_SHA256" VPN_RESERVED_STATE_TIP="$VPN_RESERVED_STATE_TIP" VPN_OPERATION_METRICS="$PWD/.vpn-pilot/metrics/pipeline-operation-counts.jsonl" GITHUB_SHA="$GITHUB_SHA" GITHUB_RUN_ID="$GITHUB_RUN_ID" GITHUB_RUN_ATTEMPT="$GITHUB_RUN_ATTEMPT" GITHUB_EVENT_NAME="$GITHUB_EVENT_NAME" \
             GEOSITE_INPUT_DELTA="$RUNNER_TEMP/vpn-kit/geosite-delta" UTLS_PROBE="$RUNNER_TEMP/vpn-kit/utls-probe" UTLS_RU_PREFIXES="$prefixes" UTLS_REDIRECT_RULES="$PWD/weekly-vpn-plan/redirect-rules.txt" \
             bash tools/weekly_vpn_netns_exec.sh -- timeout --signal=TERM --kill-after=6s 14m \
-              "$RUNNER_TEMP/vpn-kit/geosite-delta" vpn-measure "$plan" .vpn-pilot/inventory.tsv \
-                "$upstream" .vpn-pilot/reports/main --exits 2 --attempts 6 --connect-timeout 16
+              "$RUNNER_TEMP/vpn-kit/geosite-delta" vpn-measure "$plan" unused unused \
+                .vpn-pilot/reports/main --exits 2 --attempts 6 --connect-timeout 16
       - name: Return VPN report ownership to the runner
         if: always()
         run: |
@@ -1896,9 +1879,10 @@ jobs:
           if [[ "$PUBLICATION_ALLOWED" == false ]]; then
             body+=$'\nPublication status: blocked by the freshness or semantic review gate. This is not a successful publication.'
           fi
-          if [[ "$VPN_RESULT" == failure || "$COLLECT_RESULT" == failure ]]; then
+          if [[ "$PLAN_RESULT" == failure || "$RESERVATION_RESULT" == failure || "$VPN_RESULT" == failure || "$COLLECT_RESULT" == failure || "$QUARANTINE_RESULT" == failure ]]; then
             body+=$'\nIf VPN evidence failed because its source attempt does not match this run attempt, re-running failed jobs is unsupported. Start workflow_dispatch with full_weekly_run enabled.'
           fi
+          printf '%s\n' "$body" >> "$GITHUB_STEP_SUMMARY"
           if [[ -n "$issue" ]]; then
             gh issue comment "$issue" --repo "$GITHUB_REPOSITORY" --body "$body"
           else

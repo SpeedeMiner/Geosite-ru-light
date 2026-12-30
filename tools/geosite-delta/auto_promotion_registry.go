@@ -106,6 +106,18 @@ func autoPromotionReconcileRegistry(base string, history map[string]any) error {
 	if err != nil {
 		return err
 	}
+	// audit-dead writes standalone, receiptless retirements. Only omit an
+	// exclusively audit-sourced entry when no reconciled generation exists for
+	// that host; receipt-backed entries must still match exactly.
+	actualDomains := journalObject(actual["domains"])
+	for host, rawEntry := range actualDomains {
+		entry := journalObject(rawEntry)
+		sources := vpnAdmissionList(entry["original_sources"])
+		if len(sources) == 1 && sources[0] == "audit-dead" &&
+			journalObject(expected["domains"])[host] == nil && journalObject(expected["completed"])[host] == nil {
+			delete(actualDomains, host)
+		}
+	}
 	if !reflect.DeepEqual(actual, expected) {
 		return fmt.Errorf("retirement registry diverges from committed history")
 	}

@@ -16,7 +16,6 @@ func vpnToolkitFixture(t *testing.T) (string, string, map[string]string, vpnTool
 		"tools/geosite-delta",
 		"tools",
 		"data",
-		".vpn-pilot/upstream",
 		".vpn-pilot/geoip-release",
 	} {
 		if err := os.MkdirAll(filepath.Join(root, relative), 0o700); err != nil {
@@ -106,9 +105,6 @@ func TestVPNToolkitManifestRoundTripRestoresOnlyVerifiedExecutables(t *testing.T
 			t.Errorf("%s mode = %04o, want 0700", name, got)
 		}
 	}
-	if got := vpnToolkitMode(t, filepath.Join(kit, "inventory.tsv")); got != 0o600 {
-		t.Errorf("inventory mode = %04o, want 0600", got)
-	}
 }
 
 func TestVPNToolkitBindsManifestToDynamicGeoIPReleaseHead(t *testing.T) {
@@ -179,7 +175,7 @@ func TestVPNToolkitRejectsUnexpectedPathsAndSymlinks(t *testing.T) {
 		if err := os.Remove(binary); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.Symlink("vpn-inventory", binary); err != nil {
+		if err := os.Symlink("geosite-delta", binary); err != nil {
 			t.Fatal(err)
 		}
 		if err := vpnToolkitVerifyFull(root, kit, digest, env, dependencies); err == nil || !strings.Contains(err.Error(), "invalid toolkit file") {
@@ -224,7 +220,7 @@ func TestVPNToolkitRuntimeExecutionAdmitsOnlyNativeDeltaAfterChecks(t *testing.T
 	if got := vpnToolkitMode(t, filepath.Join(kit, "geosite-delta")); got != 0o700 {
 		t.Fatalf("geosite-delta mode = %04o, want 0700", got)
 	}
-	for _, name := range []string{"utls-probe", "vpn-inventory"} {
+	for _, name := range []string{"utls-probe"} {
 		if mode := vpnToolkitMode(t, filepath.Join(kit, name)); mode&0o111 != 0 {
 			t.Errorf("%s became executable during delta-only admission", name)
 		}

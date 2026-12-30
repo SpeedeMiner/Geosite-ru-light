@@ -75,6 +75,46 @@ func TestVPNBindingLifecycle(t *testing.T) {
 	}
 }
 
+func TestVPNBindingProtectsRotationPeriod(t *testing.T) {
+	digest := strings.Repeat("b", 64)
+	plan := bindingFixture(1)
+	plan["rotation"] = map[string]any{"partitions": json.Number("12"), "snapshot_size": json.Number("480")}
+	bound, err := vpnReserveBinding(map[string]any{}, plan, digest, "2026-12-19")
+	if err != nil {
+		t.Fatal(err)
+	}
+	report := map[string]any{}
+	for k, v := range plan {
+		report[k] = v
+	}
+	report["rows"], report["targets"] = plan["targets"], json.Number("1")
+	report["plan_sha256"], report["rotation_days"] = digest, json.Number("12")
+	state := map[string]any{"schema_version": json.Number("2"), "domains": map[string]any{}, vpnBindingKey: bound}
+	if err := vpnVerifyBinding(state, report, nil); err != nil {
+		t.Fatal(err)
+	}
+	compact, err := stateCodecEncode(state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	decoded, err := stateCodecDecode(compact)
+	if err != nil || !reflect.DeepEqual(decoded, state) {
+		t.Fatalf("compact state lost rotation binding: %v", err)
+	}
+	report["rotation_days"] = json.Number("13")
+	if vpnVerifyBinding(state, report, nil) == nil {
+		t.Fatal("accepted altered rotation period")
+	}
+	delete(report, "rotation_days")
+	if vpnVerifyBinding(state, report, nil) == nil {
+		t.Fatal("accepted missing rotation period")
+	}
+	journalObject(plan["rotation"])["partitions"] = json.Number("13")
+	if _, err := vpnReserveBinding(map[string]any{}, plan, digest, "2026-12-19"); err == nil {
+		t.Fatal("accepted a period inconsistent with the published snapshot")
+	}
+}
+
 func TestVPNResearchBacklog(t *testing.T) {
 	state := map[string]any{"schema_version": json.Number("1"), "domains": map[string]any{
 		"old.example.net": map[string]any{"quarantine_status": "evicted"}}}
@@ -248,4 +288,3 @@ func TestVPNPersistProof(t *testing.T) {
 		t.Fatal("accepted missing tip")
 	}
 }
-

@@ -35,6 +35,14 @@ var vpnStateCohorts = map[string]string{
 
 func vpnStateAdmit(r vpnStateAdmitRequest) ([]vpnStateAdmitted, error) {
 	report := r.Report
+	rotationDays := 0
+	if raw, exists := report["rotation_days"]; exists {
+		n, ok := vpnEvidenceInt(raw)
+		if !ok || n < 1 || n > 25000 {
+			return nil, fmt.Errorf("invalid rotation period")
+		}
+		rotationDays = int(n)
+	}
 	event := vpnAdmissionString(report["event"])
 	daily := vpnAdmissionTruthy(report["cycle_key"])
 	_, targetsAreInt := report["targets"].(json.Number)
@@ -126,7 +134,10 @@ func vpnStateAdmit(r vpnStateAdmitRequest) ([]vpnStateAdmitted, error) {
 				a.Action = "archive_observe"
 				prior = nil
 			} else if prior != nil && vpnAdmissionString(prior["source"]) != cohort {
-				return nil, fmt.Errorf("monitor cannot overwrite other evidence history")
+				if prior["source"] != "unknown_rotation" || !vpnAdmissionTruthy(prior["parking_receipts"]) || rule != "full" {
+					return nil, fmt.Errorf("monitor cannot overwrite other evidence history")
+				}
+				a.Source = "unknown_rotation"
 			}
 		}
 		if prior != nil && (status == "excluded" || status == "promoted" || (status == "evicted" && !a.Published)) {
@@ -144,11 +155,15 @@ func vpnStateAdmit(r vpnStateAdmitRequest) ([]vpnStateAdmitted, error) {
 			sorted = append(sorted, v)
 		}
 		sort.Strings(sorted)
+		period := rotationDays
+		if cohort == vpnMonitorCohort {
+			period = 0 // Parking monitoring has its own nine-day cadence.
+		}
 		a.Credit, err = decideCredit(creditRequest{Host: host, Source: a.Source, Rule: rule,
 			Published: a.Published, Checked: checked, Day: day, Run: vpnAdmissionText(report["source_run"]),
 			Daily: daily, Scheduled: event == "schedule",
 			EarlyAllowed: event == "workflow_dispatch" && vpnAdmissionTrue(report["full_weekly_run"]),
-			Prior:        previous, Values: sorted, Contradictory: vpnAdmissionTrue(row["contradictory"])})
+			Prior:        previous, Values: sorted, Contradictory: vpnAdmissionTrue(row["contradictory"]), RotationDays: period})
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", host, err)
 		}

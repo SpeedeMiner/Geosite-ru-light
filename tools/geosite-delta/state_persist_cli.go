@@ -458,7 +458,7 @@ func stateUpdate(
 
 	// Build admission request.
 	reportKeys := []string{"schema_version", "event", "full_weekly_run", "errors", "skipped", "targets",
-		"utls_complete", "source_run", "source_sha", "cycle_key", "week_key", "evidence_contract", "plan_sha256"}
+		"utls_complete", "source_run", "source_sha", "cycle_key", "week_key", "evidence_contract", "plan_sha256", "rotation_days"}
 	projReport := vpnAdmissionRow{}
 	for _, k := range reportKeys {
 		if v, ok := report[k]; ok {
@@ -468,7 +468,7 @@ func stateUpdate(
 	projReport["source_run"] = runID
 
 	rowKeys := []string{"host", "cohort", "rule_type", "asn_verdicts", "utls_complete", "last_checked_at",
-		"published_rule", "contradictory"}
+		"published_rule", "contradictory", "retirement_operation_id", "cycle_evidence", "verdict", "direct_reasons", "research", "core_snapshot"}
 	projRows := make([]vpnAdmissionRow, len(rows))
 	priorMap := map[string]vpnAdmissionRow{}
 	for i, r := range rows {
@@ -492,7 +492,7 @@ func stateUpdate(
 		"weekly_delta":    "external_candidate",
 		"weekly_hold":     "external_candidate",
 		"corporate_audit": "corporate_audit",
-		"parking_monitor": "parking_monitor",
+		vpnMonitorCohort:  vpnMonitorCohort,
 	}
 
 	recoveryReqs := map[string]vpnRecoveryRecordRequest{}
@@ -520,7 +520,7 @@ func stateUpdate(
 	for i, r := range rows {
 		host := journalString(r["host"])
 		cohort := journalString(r["cohort"])
-		if cohort == "parking_recovery" {
+		if cohort == vpnRecoveryCohort {
 			if retirementRegistry == nil {
 				return nil, nil, fmt.Errorf("recovery requires checked-in registry")
 			}
@@ -561,7 +561,7 @@ func stateUpdate(
 			}
 			continue
 		}
-		if cohort == "parking_monitor" {
+		if cohort == vpnMonitorCohort {
 			origin := journalObject(outDomains[host])
 			if origin != nil {
 				qs := journalString(origin["quarantine_status"])
@@ -963,11 +963,17 @@ func stateUpdate(
 	return out, changed, nil
 }
 
+func stateQueueSummary(state map[string]any) string {
+	return fmt.Sprintf("scheduler_seen: %d / 4000; vpn_pending: %d / 4000", len(journalObject(state["scheduler_seen"])), len(journalObject(state["vpn_pending"])))
+}
+
 func stateReportText(state map[string]any, changed []string) string {
 	lines := []string{
 		"# Daily domain verification quarantine",
 		"",
 		"Evidence only \u2014 no routing rules or exclusions have been changed.",
+		"",
+		stateQueueSummary(state),
 		"",
 		"| Domain | Source | Status | Success cycles | Failure cycles | Decision |",
 		"|---|---|---|---:|---:|---|",
@@ -1274,6 +1280,7 @@ func statePersistCLICommand(args []string) error {
 			if reserve {
 				summary = "# Durable VPN plan binding and backlog\n\nNo VPN evidence or verdicts; no daily quota.\n"
 			}
+			summary += "\n" + stateQueueSummary(nextState) + "\n"
 			if err := os.WriteFile(summaryPath, []byte(summary), 0644); err != nil {
 				return err
 			}
