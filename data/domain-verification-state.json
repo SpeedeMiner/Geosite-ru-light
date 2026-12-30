@@ -834,79 +834,29 @@
     }
   },
   "encoding": "core-snapshot-sha256-v1",
-  "logical_sha256": "bc1c49a1000c14b3af610d5674061d81b01de6ef12149f6190ffb60121f0df58",
+  "logical_sha256": "6c5366892ed7f142da45760ec20d22019fbf8b81fcd94a94298023837fb50b23",
   "schema_version": 3,
   "state": {
     "daily_plan": {
       "candidates": [
-        "1c-connect.com",
-        "1c.fitness",
-        "1cdialog.com",
-        "585.cloud",
-        "5f586bbd6331bfcd16a10a53.ticketscloud.org",
-        "5visions.com",
-        "alfapartners.tech",
-        "amalgama-lab.com",
-        "aplaut.io",
-        "app.daily-grow.com",
-        "as50464.net",
-        "astrum.team",
-        "astrum.top",
-        "atisu.tech",
-        "biz-idea.pro",
-        "blackrussia.online",
-        "cdn.adfinity.pro",
-        "chatium.io",
-        "coolclever.tech",
-        "cs-0.moevideo.biz",
-        "ctc.media",
-        "ctcru.tech",
-        "dashamail.com",
-        "dikidi.app",
-        "dikidi.net",
-        "dion.vc",
-        "eaglecdn.com",
-        "ecom4pay.com",
-        "foodpicasso.com",
-        "frocush.livejournal.com",
-        "gdebenz.org",
-        "gdetoplivo.app",
-        "getcampus.tech",
-        "ggsel.com",
-        "ggsel.net",
-        "gta5rp.com",
-        "helpdeskeddy.com",
-        "holst.so",
-        "ibe.behopenapi.com",
-        "ibe.hopenapi.com",
-        "iiko.cards",
-        "iiko.it",
-        "iiko.pro",
-        "imshop.io",
-        "insales-cdn.com",
-        "insales.com",
-        "iptv2022.com",
-        "k2.cloud",
-        "kalibr.tech",
-        "kategonchar.com",
-        "kemstom.com",
-        "kitgruz.ge",
-        "kontur.tools",
-        "kpcdn.net",
-        "litres.io",
-        "livejournal.com",
-        "livejournal.net",
-        "liza.fund",
-        "loymax.tech",
-        "mail.atlantm.com",
-        "matreshka.gg",
-        "maxma.com",
-        "mdsvt.pro",
-        "membership.auz.clinic",
-        "mik.2035.university",
-        "moedelo.org",
-        "moevideo.biz",
+        "a.d-cd.net",
+        "ak-d.tripcdn.com",
+        "api.dev15.startru.tech",
+        "api.dev24.startru.tech",
+        "api.dev30.startru.tech",
+        "api.dev31.startru.tech",
+        "autocomplete.diginetica.net",
+        "exhibitors-itegroup.exhibitoronlinemanual.com",
+        "ip.api.skk.moe",
+        "ip.teoh.io",
+        "ipwho.io",
+        "journal.theater",
+        "media2.as50464.net",
         "mpstats.io",
+        "myip.com.au",
+        "myip.foo",
+        "myip.world",
+        "myip.ws",
         "na-avtobus.com",
         "nekto.me",
         "nektome.online",
@@ -922,48 +872,7 @@
         "plati.market",
         "polaris-iot.com",
         "posiflora.com",
-        "ppmotion.com",
-        "qtickets.tech",
-        "quickresto.org",
-        "restoplace.cc",
-        "retailcrm.tech",
-        "rusfishexpo.com",
-        "russianfood.com",
-        "securepaymentacs.com",
-        "sfera.fm",
-        "skyeng.tech",
-        "sodrujestvo.org",
-        "sprosivracha.com",
-        "sr.ticketscloud.org",
-        "sync.adspend.space",
-        "sync.viadata.store",
-        "taplink.st",
-        "taplink.ws",
-        "tb-online.com",
-        "tb-online.site",
-        "tb.online",
-        "tbank-online.site",
-        "telmed.tech",
-        "threads.im",
-        "tildaapi.one",
-        "tildacdn.pub",
-        "transfers.e-trans.me",
-        "uds.app",
-        "utraff.com",
-        "vhcdn.com",
-        "viadata.store",
-        "vpbx842201267.domru.biz",
-        "vsezapravki.com",
-        "wa.clck.bar",
-        "wambacdn.net",
-        "webbankir.team",
-        "webcaster.pro",
-        "webgl.elarbis.com",
-        "wmbcdn.com",
-        "www.blackbookgame.com",
-        "yantp.net",
-        "yndx-static.net",
-        "zont.online"
+        "webbrowsertools.com"
       ],
       "cycle_key": "2026-12-30"
     },
@@ -4376,6 +4285,85 @@
         "source": "published_parking",
         "vpn_failure_kind": "stable",
         "vpn_stability": 1
+      },
+      "a.d-cd.net": {
+        "consecutive_failure_cycles": 0,
+        "consecutive_prohibited_cycles": 0,
+        "consecutive_success_cycles": 1,
+        "cycle_key": "2026-12-30",
+        "domain": "a.d-cd.net",
+        "first_seen_at": "2026-12-30T04:46:12+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_import",
+        "last_asns": [
+          "34533",
+          "39593"
+        ],
+        "last_checked_at": "2026-12-30T07:00:17Z",
+        "last_run_id": "52698436517",
+        "last_status": "INFRA_EXPECTED",
+        "previous_daily_cycle": {},
+        "quarantine_status": "active",
+        "rule_type": "full:",
+        "source": "corporate_audit",
+        "success_receipts": [
+          {
+            "asns": {
+              "34533": {
+                "dns": true,
+                "error": null,
+                "exit_ip": "5.164.191.28",
+                "final_host": "a1.drive-data.ru",
+                "first_tls_trust_store": "system",
+                "http": 200,
+                "ip": "91.215.43.222",
+                "reason": "corporate_https_redirect",
+                "ru_core": false,
+                "sha256": "2d57a45c533af3987df769baa3b24fcb9273bdaf8d536115b45b0746f76cec75",
+                "tls": true,
+                "tls_trust_store": "system",
+                "verdict": "INFRA_EXPECTED"
+              },
+              "39593": {
+                "dns": true,
+                "error": null,
+                "exit_ip": "136.169.210.82",
+                "final_host": "a1.drive-data.ru",
+                "first_tls_trust_store": "system",
+                "http": 200,
+                "ip": "91.215.43.222",
+                "reason": "corporate_https_redirect",
+                "ru_core": false,
+                "sha256": "2eb78e8c10c8047923060bfd669e583e88a1d4ff4293e153bb14193a5f0233ab",
+                "tls": true,
+                "tls_trust_store": "system",
+                "verdict": "INFRA_EXPECTED"
+              }
+            },
+            "checked_at": "2026-12-30T07:00:17Z",
+            "core_snapshot": {
+              "$core_snapshot_sha256": "0056fdfc3adc0fdec8edc45e6b4db800b980d0689979c0eba9316951227d3a08"
+            },
+            "cycle_key": "2026-12-30",
+            "early_rehearsal": false,
+            "reasons": [],
+            "research": {
+              "evidence": "{\"domain\":\"a.d-cd.net\",\"source\":\"discover-apk\",\"app_id\":\"ru.sportmaster.app\",\"evidence\":\"rule_hint=full source_kind=dex ru_ip_ratio=1.00 apps=ru.sportmaster.app\"}",
+              "first_seen_at": "2026-12-30T04:46:12Z",
+              "first_seen_quality": "observed",
+              "first_source": "external_import",
+              "last_seen_at": "2026-12-30T06:58:17Z",
+              "reasons": [],
+              "seeds": [],
+              "signals": [
+                "external_import"
+              ]
+            },
+            "run_id": "52698436517",
+            "source_sha": "75fd2f509a7240439b8a274551c8637743a6a24e",
+            "verdict": "INFRA_EXPECTED"
+          }
+        ]
       },
       "a3cloud.org": {
         "consecutive_failure_cycles": 0,
@@ -8643,6 +8631,85 @@
             "research": null,
             "run_id": "50723064787",
             "source_sha": "c5f0ceb5b4817a9c6e10ebdc9905ca43027b8ae6",
+            "verdict": "ALIVE_RU"
+          }
+        ]
+      },
+      "ak-d.tripcdn.com": {
+        "consecutive_failure_cycles": 0,
+        "consecutive_prohibited_cycles": 0,
+        "consecutive_success_cycles": 1,
+        "cycle_key": "2026-12-30",
+        "domain": "ak-d.tripcdn.com",
+        "first_seen_at": "2026-12-30T04:46:12+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_import",
+        "last_asns": [
+          "34533",
+          "39593"
+        ],
+        "last_checked_at": "2026-12-30T07:00:17Z",
+        "last_run_id": "52698436517",
+        "last_status": "ALIVE_RU",
+        "previous_daily_cycle": {},
+        "quarantine_status": "active",
+        "rule_type": "full:",
+        "source": "corporate_audit",
+        "success_receipts": [
+          {
+            "asns": {
+              "34533": {
+                "dns": true,
+                "error": null,
+                "exit_ip": "5.164.191.28",
+                "final_host": "ak-d.tripcdn.com",
+                "first_tls_trust_store": "system",
+                "http": 200,
+                "ip": "23.215.2.104",
+                "reason": "verified_nonempty_content",
+                "ru_core": false,
+                "sha256": "bded0cbbfae29b8156ddcc623a79edac84b35aa0b77e8188a2f0347de4da49ca",
+                "tls": true,
+                "tls_trust_store": "system",
+                "verdict": "ALIVE_RU"
+              },
+              "39593": {
+                "dns": true,
+                "error": null,
+                "exit_ip": "136.169.210.82",
+                "final_host": "ak-d.tripcdn.com",
+                "first_tls_trust_store": "system",
+                "http": 200,
+                "ip": "23.215.2.104",
+                "reason": "verified_nonempty_content",
+                "ru_core": false,
+                "sha256": "4227d67c9c0f571584b4d3695f3b35896cee3d8ef8e6183c651bfeca5d4a1145",
+                "tls": true,
+                "tls_trust_store": "system",
+                "verdict": "ALIVE_RU"
+              }
+            },
+            "checked_at": "2026-12-30T07:00:17Z",
+            "core_snapshot": {
+              "$core_snapshot_sha256": "0056fdfc3adc0fdec8edc45e6b4db800b980d0689979c0eba9316951227d3a08"
+            },
+            "cycle_key": "2026-12-30",
+            "early_rehearsal": false,
+            "reasons": [],
+            "research": {
+              "evidence": "{\"domain\":\"ak-d.tripcdn.com\",\"source\":\"discover-apk\",\"app_id\":\"ru.yandex.travel\",\"evidence\":\"rule_hint=full source_kind=dex ru_ip_ratio=1.00 apps=ru.yandex.travel\"}",
+              "first_seen_at": "2026-12-30T04:46:12Z",
+              "first_seen_quality": "observed",
+              "first_source": "external_import",
+              "last_seen_at": "2026-12-30T06:58:17Z",
+              "reasons": [],
+              "seeds": [],
+              "signals": [
+                "external_import"
+              ]
+            },
+            "run_id": "52698436517",
+            "source_sha": "75fd2f509a7240439b8a274551c8637743a6a24e",
             "verdict": "ALIVE_RU"
           }
         ]
@@ -14894,6 +14961,336 @@
         "vpn_stability": 3,
         "vpn_suspended": true
       },
+      "api.dev15.startru.tech": {
+        "consecutive_failure_cycles": 0,
+        "consecutive_prohibited_cycles": 0,
+        "consecutive_success_cycles": 1,
+        "cycle_key": "2026-12-30",
+        "domain": "api.dev15.startru.tech",
+        "first_seen_at": "2026-12-30T04:46:12+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_import",
+        "last_asns": [
+          "34533",
+          "39593"
+        ],
+        "last_checked_at": "2026-12-30T07:00:17Z",
+        "last_run_id": "52698436517",
+        "last_status": "INFRA_EXPECTED",
+        "previous_daily_cycle": {},
+        "quarantine_status": "active",
+        "rule_type": "full:",
+        "source": "corporate_audit",
+        "success_receipts": [
+          {
+            "asns": {
+              "34533": {
+                "dns": true,
+                "error": null,
+                "exit_ip": "5.164.191.28",
+                "final_host": "api.dev15.startru.tech",
+                "first_tls_trust_store": "system",
+                "http": 404,
+                "ip": "193.200.250.22",
+                "reason": "protocol_service_identity",
+                "ru_core": true,
+                "sha256": "a3f7d592a9fb53b235a9546048f7e6d0d865384020d9f77afc3d12c088db2357",
+                "tls": true,
+                "tls_trust_store": "system",
+                "verdict": "INFRA_EXPECTED"
+              },
+              "39593": {
+                "dns": true,
+                "error": null,
+                "exit_ip": "136.169.210.82",
+                "final_host": "api.dev15.startru.tech",
+                "first_tls_trust_store": "system",
+                "http": 404,
+                "ip": "193.200.250.22",
+                "reason": "protocol_service_identity",
+                "ru_core": true,
+                "sha256": "9958b5316df433062891125bc709033a1dfd0dd29f00c1121f9bd3b0e1b65bd2",
+                "tls": true,
+                "tls_trust_store": "system",
+                "verdict": "INFRA_EXPECTED"
+              }
+            },
+            "checked_at": "2026-12-30T07:00:17Z",
+            "core_snapshot": {
+              "$core_snapshot_sha256": "0056fdfc3adc0fdec8edc45e6b4db800b980d0689979c0eba9316951227d3a08"
+            },
+            "cycle_key": "2026-12-30",
+            "early_rehearsal": false,
+            "reasons": [
+              "ru_asn_ip"
+            ],
+            "research": {
+              "evidence": "{\"domain\":\"api.dev15.startru.tech\",\"source\":\"discover-apk\",\"app_id\":\"ru.start.androidmobile\",\"evidence\":\"rule_hint=full source_kind=asset ru_ip_ratio=1.00 apps=ru.start.androidmobile\"}",
+              "first_seen_at": "2026-12-30T04:46:12Z",
+              "first_seen_quality": "observed",
+              "first_source": "external_import",
+              "last_seen_at": "2026-12-30T06:58:17Z",
+              "reasons": [],
+              "seeds": [],
+              "signals": [
+                "external_import"
+              ]
+            },
+            "run_id": "52698436517",
+            "source_sha": "75fd2f509a7240439b8a274551c8637743a6a24e",
+            "verdict": "INFRA_EXPECTED"
+          }
+        ]
+      },
+      "api.dev24.startru.tech": {
+        "consecutive_failure_cycles": 0,
+        "consecutive_prohibited_cycles": 0,
+        "consecutive_success_cycles": 1,
+        "cycle_key": "2026-12-30",
+        "domain": "api.dev24.startru.tech",
+        "first_seen_at": "2026-12-30T04:46:12+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_import",
+        "last_asns": [
+          "34533",
+          "39593"
+        ],
+        "last_checked_at": "2026-12-30T07:00:17Z",
+        "last_run_id": "52698436517",
+        "last_status": "INFRA_EXPECTED",
+        "previous_daily_cycle": {},
+        "quarantine_status": "active",
+        "rule_type": "full:",
+        "source": "corporate_audit",
+        "success_receipts": [
+          {
+            "asns": {
+              "34533": {
+                "dns": true,
+                "error": null,
+                "exit_ip": "5.164.191.28",
+                "final_host": "api.dev24.startru.tech",
+                "first_tls_trust_store": "system",
+                "http": 404,
+                "ip": "193.200.250.22",
+                "reason": "protocol_service_identity",
+                "ru_core": true,
+                "sha256": "5259ef2fb8e47d13f912836b649099b2b67aded40b01129f1a8c628ffb6e3864",
+                "tls": true,
+                "tls_trust_store": "system",
+                "verdict": "INFRA_EXPECTED"
+              },
+              "39593": {
+                "dns": true,
+                "error": null,
+                "exit_ip": "136.169.210.82",
+                "final_host": "api.dev24.startru.tech",
+                "first_tls_trust_store": "system",
+                "http": 404,
+                "ip": "193.200.250.22",
+                "reason": "protocol_service_identity",
+                "ru_core": true,
+                "sha256": "02baad477d518bbef76c98d585efae946afc27a22d81c2a53606f3881822f0f9",
+                "tls": true,
+                "tls_trust_store": "system",
+                "verdict": "INFRA_EXPECTED"
+              }
+            },
+            "checked_at": "2026-12-30T07:00:17Z",
+            "core_snapshot": {
+              "$core_snapshot_sha256": "0056fdfc3adc0fdec8edc45e6b4db800b980d0689979c0eba9316951227d3a08"
+            },
+            "cycle_key": "2026-12-30",
+            "early_rehearsal": false,
+            "reasons": [
+              "ru_asn_ip"
+            ],
+            "research": {
+              "evidence": "{\"domain\":\"api.dev24.startru.tech\",\"source\":\"discover-apk\",\"app_id\":\"ru.start.androidmobile\",\"evidence\":\"rule_hint=full source_kind=asset ru_ip_ratio=1.00 apps=ru.start.androidmobile\"}",
+              "first_seen_at": "2026-12-30T04:46:12Z",
+              "first_seen_quality": "observed",
+              "first_source": "external_import",
+              "last_seen_at": "2026-12-30T06:58:17Z",
+              "reasons": [],
+              "seeds": [],
+              "signals": [
+                "external_import"
+              ]
+            },
+            "run_id": "52698436517",
+            "source_sha": "75fd2f509a7240439b8a274551c8637743a6a24e",
+            "verdict": "INFRA_EXPECTED"
+          }
+        ]
+      },
+      "api.dev30.startru.tech": {
+        "consecutive_failure_cycles": 1,
+        "consecutive_prohibited_cycles": 0,
+        "consecutive_success_cycles": 0,
+        "cycle_key": "2026-12-30",
+        "domain": "api.dev30.startru.tech",
+        "failure_receipts": [
+          {
+            "asns": {
+              "34533": {
+                "dns": true,
+                "error": null,
+                "exit_ip": "5.164.191.28",
+                "final_host": "api.dev30.startru.tech",
+                "first_tls_trust_store": "system",
+                "http": 503,
+                "ip": "193.200.250.22",
+                "reason": "ambiguous_http",
+                "ru_core": true,
+                "sha256": "4d67c7ecaaec3400612603e9aa461a4cb7554a26e59583a10610153d5485bc84",
+                "tls": true,
+                "tls_trust_store": "system",
+                "verdict": "UNKNOWN"
+              },
+              "39593": {
+                "dns": true,
+                "error": null,
+                "exit_ip": "136.169.210.82",
+                "final_host": "api.dev30.startru.tech",
+                "first_tls_trust_store": "system",
+                "http": 503,
+                "ip": "193.200.250.22",
+                "reason": "ambiguous_http",
+                "ru_core": true,
+                "sha256": "fc8f1e607e8a1afe86de55bfcad33180c9765bc618f70bce83ef4178c932cf65",
+                "tls": true,
+                "tls_trust_store": "system",
+                "verdict": "UNKNOWN"
+              }
+            },
+            "checked_at": "2026-12-30T07:00:17Z",
+            "core_snapshot": {
+              "$core_snapshot_sha256": "0056fdfc3adc0fdec8edc45e6b4db800b980d0689979c0eba9316951227d3a08"
+            },
+            "cycle_key": "2026-12-30",
+            "early_rehearsal": false,
+            "reasons": [
+              "ru_asn_ip"
+            ],
+            "research": {
+              "evidence": "{\"domain\":\"api.dev30.startru.tech\",\"source\":\"discover-apk\",\"app_id\":\"ru.start.androidmobile\",\"evidence\":\"rule_hint=full source_kind=asset ru_ip_ratio=1.00 apps=ru.start.androidmobile\"}",
+              "first_seen_at": "2026-12-30T04:46:12Z",
+              "first_seen_quality": "observed",
+              "first_source": "external_import",
+              "last_seen_at": "2026-12-30T06:58:17Z",
+              "reasons": [],
+              "seeds": [],
+              "signals": [
+                "external_import"
+              ]
+            },
+            "run_id": "52698436517",
+            "source_sha": "75fd2f509a7240439b8a274551c8637743a6a24e",
+            "verdict": "UNKNOWN"
+          }
+        ],
+        "first_seen_at": "2026-12-30T04:46:12+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_import",
+        "last_asns": [
+          "34533",
+          "39593"
+        ],
+        "last_checked_at": "2026-12-30T07:00:17Z",
+        "last_run_id": "52698436517",
+        "last_status": "UNKNOWN",
+        "next_check_after": "2027-01-01",
+        "previous_daily_cycle": {},
+        "quarantine_status": "quarantined",
+        "rule_type": "full:",
+        "source": "corporate_audit",
+        "vpn_failure_kind": "temporary",
+        "vpn_stability": 1
+      },
+      "api.dev31.startru.tech": {
+        "consecutive_failure_cycles": 1,
+        "consecutive_prohibited_cycles": 0,
+        "consecutive_success_cycles": 0,
+        "cycle_key": "2026-12-30",
+        "domain": "api.dev31.startru.tech",
+        "failure_receipts": [
+          {
+            "asns": {
+              "34533": {
+                "dns": true,
+                "error": null,
+                "exit_ip": "5.164.191.28",
+                "final_host": "api.dev31.startru.tech",
+                "first_tls_trust_store": "system",
+                "http": 503,
+                "ip": "193.200.250.22",
+                "reason": "ambiguous_http",
+                "ru_core": true,
+                "sha256": "27bed74564ac987b3c1a65074d063ca19fa606afc28a0d15a26c7d60e6bd4381",
+                "tls": true,
+                "tls_trust_store": "system",
+                "verdict": "UNKNOWN"
+              },
+              "39593": {
+                "dns": true,
+                "error": null,
+                "exit_ip": "136.169.210.82",
+                "final_host": "api.dev31.startru.tech",
+                "first_tls_trust_store": "system",
+                "http": 503,
+                "ip": "193.200.250.22",
+                "reason": "ambiguous_http",
+                "ru_core": true,
+                "sha256": "d85474ecdbbb605edbd3271454076197dd6a9bb31af342b196874ff8fab55de3",
+                "tls": true,
+                "tls_trust_store": "system",
+                "verdict": "UNKNOWN"
+              }
+            },
+            "checked_at": "2026-12-30T07:00:17Z",
+            "core_snapshot": {
+              "$core_snapshot_sha256": "0056fdfc3adc0fdec8edc45e6b4db800b980d0689979c0eba9316951227d3a08"
+            },
+            "cycle_key": "2026-12-30",
+            "early_rehearsal": false,
+            "reasons": [
+              "ru_asn_ip"
+            ],
+            "research": {
+              "evidence": "{\"domain\":\"api.dev31.startru.tech\",\"source\":\"discover-apk\",\"app_id\":\"ru.start.androidmobile\",\"evidence\":\"rule_hint=full source_kind=asset ru_ip_ratio=1.00 apps=ru.start.androidmobile\"}",
+              "first_seen_at": "2026-12-30T04:46:12Z",
+              "first_seen_quality": "observed",
+              "first_source": "external_import",
+              "last_seen_at": "2026-12-30T06:58:17Z",
+              "reasons": [],
+              "seeds": [],
+              "signals": [
+                "external_import"
+              ]
+            },
+            "run_id": "52698436517",
+            "source_sha": "75fd2f509a7240439b8a274551c8637743a6a24e",
+            "verdict": "UNKNOWN"
+          }
+        ],
+        "first_seen_at": "2026-12-30T04:46:12+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_import",
+        "last_asns": [
+          "34533",
+          "39593"
+        ],
+        "last_checked_at": "2026-12-30T07:00:17Z",
+        "last_run_id": "52698436517",
+        "last_status": "UNKNOWN",
+        "next_check_after": "2027-01-01",
+        "previous_daily_cycle": {},
+        "quarantine_status": "quarantined",
+        "rule_type": "full:",
+        "source": "corporate_audit",
+        "vpn_failure_kind": "temporary",
+        "vpn_stability": 1
+      },
       "api.inappstory.com": {
         "consecutive_failure_cycles": 1,
         "consecutive_prohibited_cycles": 0,
@@ -18257,6 +18654,85 @@
             "research": null,
             "run_id": "51906301444",
             "source_sha": "eb3a7206b8b79fe42ecdf4697ed0e0f4c7148dd4",
+            "verdict": "ALIVE_RU"
+          }
+        ]
+      },
+      "autocomplete.diginetica.net": {
+        "consecutive_failure_cycles": 0,
+        "consecutive_prohibited_cycles": 0,
+        "consecutive_success_cycles": 1,
+        "cycle_key": "2026-12-30",
+        "domain": "autocomplete.diginetica.net",
+        "first_seen_at": "2026-12-30T04:46:12+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_import",
+        "last_asns": [
+          "34533",
+          "39593"
+        ],
+        "last_checked_at": "2026-12-30T07:00:17Z",
+        "last_run_id": "52698436517",
+        "last_status": "ALIVE_RU",
+        "previous_daily_cycle": {},
+        "quarantine_status": "active",
+        "rule_type": "full:",
+        "source": "corporate_audit",
+        "success_receipts": [
+          {
+            "asns": {
+              "34533": {
+                "dns": true,
+                "error": null,
+                "exit_ip": "5.164.191.28",
+                "final_host": "autocomplete.diginetica.net",
+                "first_tls_trust_store": "system",
+                "http": 200,
+                "ip": "51.250.77.236",
+                "reason": "verified_nonempty_content",
+                "ru_core": false,
+                "sha256": "55ff9665de344dfa92ad571e7e19682398454be46b642d1eb42b729085127c42",
+                "tls": true,
+                "tls_trust_store": "system",
+                "verdict": "ALIVE_RU"
+              },
+              "39593": {
+                "dns": true,
+                "error": null,
+                "exit_ip": "136.169.210.82",
+                "final_host": "autocomplete.diginetica.net",
+                "first_tls_trust_store": "system",
+                "http": 200,
+                "ip": "51.250.77.236",
+                "reason": "verified_nonempty_content",
+                "ru_core": false,
+                "sha256": "ce6475b6004377697391a7fb7849674b69f95b46ca1460df04ef3e2a5659c54d",
+                "tls": true,
+                "tls_trust_store": "system",
+                "verdict": "ALIVE_RU"
+              }
+            },
+            "checked_at": "2026-12-30T07:00:17Z",
+            "core_snapshot": {
+              "$core_snapshot_sha256": "0056fdfc3adc0fdec8edc45e6b4db800b980d0689979c0eba9316951227d3a08"
+            },
+            "cycle_key": "2026-12-30",
+            "early_rehearsal": false,
+            "reasons": [],
+            "research": {
+              "evidence": "{\"domain\":\"autocomplete.diginetica.net\",\"source\":\"discover-apk\",\"app_id\":\"goldapple.ru.goldapple.customers\",\"evidence\":\"rule_hint=full source_kind=nsc ru_ip_ratio=1.00 apps=goldapple.ru.goldapple.customers\"}",
+              "first_seen_at": "2026-12-30T04:46:12Z",
+              "first_seen_quality": "observed",
+              "first_source": "external_import",
+              "last_seen_at": "2026-12-30T06:58:17Z",
+              "reasons": [],
+              "seeds": [],
+              "signals": [
+                "external_import"
+              ]
+            },
+            "run_id": "52698436517",
+            "source_sha": "75fd2f509a7240439b8a274551c8637743a6a24e",
             "verdict": "ALIVE_RU"
           }
         ]
@@ -41678,6 +42154,88 @@
         "rule_type": "full:",
         "source": "corporate_audit"
       },
+      "exhibitors-itegroup.exhibitoronlinemanual.com": {
+        "consecutive_failure_cycles": 1,
+        "consecutive_prohibited_cycles": 0,
+        "consecutive_success_cycles": 0,
+        "cycle_key": "2026-12-30",
+        "domain": "exhibitors-itegroup.exhibitoronlinemanual.com",
+        "failure_receipts": [
+          {
+            "asns": {
+              "34205": {
+                "dns": true,
+                "error": null,
+                "exit_ip": "212.14.196.217",
+                "final_host": "exhibitors-itegroup.exhibitoronlinemanual.com",
+                "first_tls_trust_store": "system",
+                "http": 200,
+                "ip": "87.242.97.211",
+                "reason": "ambiguous_http",
+                "ru_core": false,
+                "sha256": "6050a5e40ce4f4e4dc6c764469109c6a68a3e90bd37b49a86817e1604bddd0f4",
+                "tls": true,
+                "tls_trust_store": "system",
+                "verdict": "UNKNOWN"
+              },
+              "42742": {
+                "dns": true,
+                "error": null,
+                "exit_ip": "78.157.232.47",
+                "final_host": "exhibitors-itegroup.exhibitoronlinemanual.com",
+                "first_tls_trust_store": "system",
+                "http": 200,
+                "ip": "87.242.97.211",
+                "reason": "ambiguous_http",
+                "ru_core": false,
+                "sha256": "76b6c717669f588281beb9d3162b146eab87ad4447af5cc8d76735595208314c",
+                "tls": true,
+                "tls_trust_store": "system",
+                "verdict": "UNKNOWN"
+              }
+            },
+            "checked_at": "2026-12-30T07:01:42Z",
+            "core_snapshot": {
+              "$core_snapshot_sha256": "0056fdfc3adc0fdec8edc45e6b4db800b980d0689979c0eba9316951227d3a08"
+            },
+            "cycle_key": "2026-12-30",
+            "early_rehearsal": false,
+            "reasons": [],
+            "research": {
+              "evidence": "{\"domain\":\"exhibitors-itegroup.exhibitoronlinemanual.com\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=yugagro.org source_kind=html ru_ip_ratio=1.00\"}",
+              "first_seen_at": "2026-12-29T05:46:38Z",
+              "first_seen_quality": "observed",
+              "first_source": "external_import",
+              "last_seen_at": "2026-12-30T06:58:17Z",
+              "reasons": [],
+              "seeds": [],
+              "signals": [
+                "external_import"
+              ]
+            },
+            "run_id": "52698436517",
+            "source_sha": "75fd2f509a7240439b8a274551c8637743a6a24e",
+            "verdict": "UNKNOWN"
+          }
+        ],
+        "first_seen_at": "2026-12-29T05:46:38+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_import",
+        "last_asns": [
+          "34205",
+          "42742"
+        ],
+        "last_checked_at": "2026-12-30T07:01:42Z",
+        "last_run_id": "52698436517",
+        "last_status": "UNKNOWN",
+        "next_check_after": "2027-01-02",
+        "previous_daily_cycle": {},
+        "quarantine_status": "quarantined",
+        "rule_type": "full:",
+        "source": "corporate_audit",
+        "vpn_failure_kind": "stable",
+        "vpn_stability": 1
+      },
       "f6.dev": {
         "consecutive_failure_cycles": 3,
         "consecutive_prohibited_cycles": 0,
@@ -55772,19 +56330,19 @@
       },
       "ip.api.skk.moe": {
         "consecutive_failure_cycles": 0,
-        "consecutive_prohibited_cycles": 1,
+        "consecutive_prohibited_cycles": 2,
         "consecutive_success_cycles": 0,
-        "cycle_key": "2026-12-29",
+        "cycle_key": "2026-12-30",
         "domain": "ip.api.skk.moe",
         "first_seen_at": "2026-12-05T15:18:16+00:00",
         "first_seen_quality": "retained_only",
         "first_source": "external_candidate",
         "last_asns": [
-          "21017",
+          "34205",
           "42742"
         ],
-        "last_checked_at": "2026-12-29T05:50:31Z",
-        "last_run_id": "52458486990",
+        "last_checked_at": "2026-12-30T07:01:42Z",
+        "last_run_id": "52698436517",
         "last_status": "GEO_OR_WAF_BLOCKED",
         "legacy_weekly": {
           "consecutive_failure_cycles": 0,
@@ -55807,57 +56365,10 @@
           "consecutive_failure_cycles": 0,
           "consecutive_prohibited_cycles": 1,
           "consecutive_success_cycles": 0,
-          "cycle_key": "2026-12-22",
-          "last_checked_at": "2026-12-22T05:25:21+00:00",
+          "cycle_key": "2026-12-29",
+          "last_checked_at": "2026-12-29T05:50:31Z",
           "last_status": "GEO_OR_WAF_BLOCKED",
-          "next_check_after": "2026-12-29",
           "prohibited_receipts": [
-            {
-              "asns": {
-                "34974": {
-                  "dns": true,
-                  "error": null,
-                  "exit_ip": "77.82.86.249",
-                  "final_host": "ip.api.skk.moe",
-                  "first_tls_trust_store": "system",
-                  "http": 403,
-                  "ip": "172.67.187.219",
-                  "reason": "explicit_block_or_challenge",
-                  "ru_core": false,
-                  "sha256": "e1d95d3a434cc911401bd1abaeb25221e1ed0e3c4c6f25c8aa4453eab8e50318",
-                  "tls": true,
-                  "tls_trust_store": "system",
-                  "verdict": "GEO_OR_WAF_BLOCKED"
-                },
-                "42742": {
-                  "dns": true,
-                  "error": "http_timeout",
-                  "exit_ip": "78.157.231.206",
-                  "final_host": "ip.api.skk.moe",
-                  "first_tls_trust_store": "system",
-                  "http": 403,
-                  "ip": "104.21.56.202",
-                  "reason": "http_timeout",
-                  "ru_core": false,
-                  "sha256": "b5b77196474151eeda08c5551422d3d42fd6c95cb6cf35fad0ef725c819e2c6a",
-                  "tls": true,
-                  "tls_trust_store": "system",
-                  "verdict": "UNKNOWN"
-                }
-              },
-              "checked_at": "2026-12-17T04:32:29+00:00",
-              "core_snapshot": {
-                "$core_snapshot_sha256": "188cfc5ba4046b5a7fd56497bc3d02e89676dcf64f33c70b4e5a71f8806fbce4"
-              },
-              "cycle_key": "2026-12-17",
-              "early_rehearsal": false,
-              "manual_hold": true,
-              "reasons": [],
-              "research": null,
-              "run_id": "49975508883",
-              "source_sha": "b9f0931533081d247d9de0e4824d6174de999290",
-              "verdict": "GEO_OR_WAF_BLOCKED"
-            },
             {
               "asns": {
                 "31430": {
@@ -55948,59 +56459,58 @@
               "run_id": "50979464481",
               "source_sha": "0514f9b773d12634ae6a4ebf1c1f75212c28e49d",
               "verdict": "GEO_OR_WAF_BLOCKED"
+            },
+            {
+              "asns": {
+                "21017": {
+                  "dns": true,
+                  "error": "http_timeout",
+                  "exit_ip": "80.82.48.172",
+                  "final_host": "ip.api.skk.moe",
+                  "first_tls_trust_store": "system",
+                  "http": 403,
+                  "ip": "172.67.187.219",
+                  "reason": "http_timeout",
+                  "ru_core": false,
+                  "sha256": "6c3666df185f102de73f5d678042bdc82b4078f99ec012c060aa523c3bdcfd53",
+                  "tls": true,
+                  "tls_trust_store": "system",
+                  "verdict": "UNKNOWN"
+                },
+                "42742": {
+                  "dns": true,
+                  "error": null,
+                  "exit_ip": "78.157.232.47",
+                  "final_host": "ip.api.skk.moe",
+                  "first_tls_trust_store": "system",
+                  "http": 403,
+                  "ip": "172.67.190.141",
+                  "reason": "explicit_block_or_challenge",
+                  "ru_core": false,
+                  "sha256": "80dc00758775e7cef03851da976010adb393f2f330d2141bc0d148a8b75f2208",
+                  "tls": true,
+                  "tls_trust_store": "system",
+                  "verdict": "GEO_OR_WAF_BLOCKED"
+                }
+              },
+              "checked_at": "2026-12-29T05:50:31Z",
+              "core_snapshot": {
+                "$core_snapshot_sha256": "edb9f590cce487dc9f9708636d9475e342dffc7dc2a8fa2b3a749937769f383d"
+              },
+              "cycle_key": "2026-12-29",
+              "early_rehearsal": false,
+              "manual_hold": true,
+              "reasons": [],
+              "research": null,
+              "run_id": "52458486990",
+              "source_sha": "7b7e84e44dd313f67f7af373a519977fb4313cd4",
+              "verdict": "GEO_OR_WAF_BLOCKED"
             }
           ],
           "rule_type": "domain:",
-          "source": "external_candidate",
-          "vpn_failure_kind": "stable",
-          "vpn_stability": 2
+          "source": "external_candidate"
         },
         "prohibited_receipts": [
-          {
-            "asns": {
-              "31430": {
-                "dns": true,
-                "error": null,
-                "exit_ip": "109.68.187.94",
-                "final_host": "ip.api.skk.moe",
-                "first_tls_trust_store": "system",
-                "http": 403,
-                "ip": "104.21.89.181",
-                "reason": "explicit_block_or_challenge",
-                "ru_core": false,
-                "sha256": "f96461948df5560679df9608631f0193e5d8a46ba4ce9866a764c57325fa8ab2",
-                "tls": true,
-                "tls_trust_store": "system",
-                "verdict": "GEO_OR_WAF_BLOCKED"
-              },
-              "34533": {
-                "dns": true,
-                "error": null,
-                "exit_ip": "46.0.113.74",
-                "final_host": "ip.api.skk.moe",
-                "first_tls_trust_store": "system",
-                "http": 403,
-                "ip": "172.67.190.141",
-                "reason": "explicit_block_or_challenge",
-                "ru_core": false,
-                "sha256": "55f6f094754bc5f19beaf3aa0d165c7852c956c4396f31d29321c7a5c069b753",
-                "tls": true,
-                "tls_trust_store": "system",
-                "verdict": "GEO_OR_WAF_BLOCKED"
-              }
-            },
-            "checked_at": "2026-12-19T16:23:22+00:00",
-            "core_snapshot": {
-              "$core_snapshot_sha256": "71bb3e00861d69b75b62be3937a57526b43b1be7bddc56b7753aac435a180f28"
-            },
-            "cycle_key": "2026-12-19",
-            "early_rehearsal": false,
-            "reasons": [],
-            "research": null,
-            "run_id": "50509905509",
-            "source_sha": "d5136fab037022f3027d7260ba3891fd23b1b4b2",
-            "verdict": "GEO_OR_WAF_BLOCKED"
-          },
           {
             "asns": {
               "12389": {
@@ -56092,6 +56602,51 @@
             "run_id": "52458486990",
             "source_sha": "7b7e84e44dd313f67f7af373a519977fb4313cd4",
             "verdict": "GEO_OR_WAF_BLOCKED"
+          },
+          {
+            "asns": {
+              "34205": {
+                "dns": true,
+                "error": "http_timeout",
+                "exit_ip": "212.14.196.217",
+                "final_host": "ip.api.skk.moe",
+                "first_tls_trust_store": "system",
+                "http": 403,
+                "ip": "172.67.174.37",
+                "reason": "http_timeout",
+                "ru_core": false,
+                "sha256": "72423f3d5be36e2682ba679788d66030e369c690c61974268f7122aaca09f2cd",
+                "tls": true,
+                "tls_trust_store": "system",
+                "verdict": "UNKNOWN"
+              },
+              "42742": {
+                "dns": true,
+                "error": null,
+                "exit_ip": "78.157.232.47",
+                "final_host": "ip.api.skk.moe",
+                "first_tls_trust_store": "system",
+                "http": 403,
+                "ip": "172.67.187.219",
+                "reason": "explicit_block_or_challenge",
+                "ru_core": false,
+                "sha256": "343ceab180c24f1d9e6e9851f7e05633ce6dd2bff2677b5d182d0cfb745cfc71",
+                "tls": true,
+                "tls_trust_store": "system",
+                "verdict": "GEO_OR_WAF_BLOCKED"
+              }
+            },
+            "checked_at": "2026-12-30T07:01:42Z",
+            "core_snapshot": {
+              "$core_snapshot_sha256": "0056fdfc3adc0fdec8edc45e6b4db800b980d0689979c0eba9316951227d3a08"
+            },
+            "cycle_key": "2026-12-30",
+            "early_rehearsal": false,
+            "reasons": [],
+            "research": null,
+            "run_id": "52698436517",
+            "source_sha": "75fd2f509a7240439b8a274551c8637743a6a24e",
+            "verdict": "GEO_OR_WAF_BLOCKED"
           }
         ],
         "quarantine_status": "quarantined",
@@ -56100,19 +56655,19 @@
       },
       "ip.teoh.io": {
         "consecutive_failure_cycles": 0,
-        "consecutive_prohibited_cycles": 1,
+        "consecutive_prohibited_cycles": 2,
         "consecutive_success_cycles": 0,
-        "cycle_key": "2026-12-29",
+        "cycle_key": "2026-12-30",
         "domain": "ip.teoh.io",
         "first_seen_at": "2026-12-05T15:18:16+00:00",
         "first_seen_quality": "retained_only",
         "first_source": "external_candidate",
         "last_asns": [
-          "21017",
+          "34205",
           "42742"
         ],
-        "last_checked_at": "2026-12-29T05:50:31Z",
-        "last_run_id": "52458486990",
+        "last_checked_at": "2026-12-30T07:01:42Z",
+        "last_run_id": "52698436517",
         "last_status": "GEO_OR_WAF_BLOCKED",
         "legacy_weekly": {
           "consecutive_failure_cycles": 1,
@@ -56169,57 +56724,10 @@
           "consecutive_failure_cycles": 0,
           "consecutive_prohibited_cycles": 1,
           "consecutive_success_cycles": 0,
-          "cycle_key": "2026-12-22",
-          "last_checked_at": "2026-12-22T05:25:21+00:00",
+          "cycle_key": "2026-12-29",
+          "last_checked_at": "2026-12-29T05:50:31Z",
           "last_status": "GEO_OR_WAF_BLOCKED",
-          "next_check_after": "2026-12-29",
           "prohibited_receipts": [
-            {
-              "asns": {
-                "34974": {
-                  "dns": true,
-                  "error": null,
-                  "exit_ip": "77.82.86.249",
-                  "final_host": "ip.teoh.io",
-                  "first_tls_trust_store": "system",
-                  "http": 403,
-                  "ip": "104.21.64.184",
-                  "reason": "explicit_block_or_challenge",
-                  "ru_core": false,
-                  "sha256": "c215ecd6d593f8a1cf48812e2c338537a9aecae8beba0781c8edcffbbb01b9d1",
-                  "tls": true,
-                  "tls_trust_store": "system",
-                  "verdict": "GEO_OR_WAF_BLOCKED"
-                },
-                "42742": {
-                  "dns": true,
-                  "error": "http_timeout",
-                  "exit_ip": "78.157.231.206",
-                  "final_host": "ip.teoh.io",
-                  "first_tls_trust_store": "system",
-                  "http": null,
-                  "ip": "172.67.154.78",
-                  "reason": "http_timeout",
-                  "ru_core": false,
-                  "sha256": "0245fa39f8880ce5c2b5214f02870e8ce4b9e04c29cae75399d39b8d8437c209",
-                  "tls": true,
-                  "tls_trust_store": "system",
-                  "verdict": "UNKNOWN"
-                }
-              },
-              "checked_at": "2026-12-17T04:32:29+00:00",
-              "core_snapshot": {
-                "$core_snapshot_sha256": "188cfc5ba4046b5a7fd56497bc3d02e89676dcf64f33c70b4e5a71f8806fbce4"
-              },
-              "cycle_key": "2026-12-17",
-              "early_rehearsal": false,
-              "manual_hold": true,
-              "reasons": [],
-              "research": null,
-              "run_id": "49975508883",
-              "source_sha": "b9f0931533081d247d9de0e4824d6174de999290",
-              "verdict": "GEO_OR_WAF_BLOCKED"
-            },
             {
               "asns": {
                 "31430": {
@@ -56310,59 +56818,58 @@
               "run_id": "50979464481",
               "source_sha": "0514f9b773d12634ae6a4ebf1c1f75212c28e49d",
               "verdict": "GEO_OR_WAF_BLOCKED"
+            },
+            {
+              "asns": {
+                "21017": {
+                  "dns": true,
+                  "error": "http_timeout",
+                  "exit_ip": "80.82.48.172",
+                  "final_host": "ip.teoh.io",
+                  "first_tls_trust_store": "system",
+                  "http": null,
+                  "ip": "104.21.64.184",
+                  "reason": "http_timeout",
+                  "ru_core": false,
+                  "sha256": "cbb7fc59988ad29e3e681c0015e8605a99d83c629053d1b215a06af386e69397",
+                  "tls": true,
+                  "tls_trust_store": "system",
+                  "verdict": "UNKNOWN"
+                },
+                "42742": {
+                  "dns": true,
+                  "error": null,
+                  "exit_ip": "78.157.232.47",
+                  "final_host": "ip.teoh.io",
+                  "first_tls_trust_store": "system",
+                  "http": 403,
+                  "ip": "104.21.64.184",
+                  "reason": "explicit_block_or_challenge",
+                  "ru_core": false,
+                  "sha256": "3a02c804e640504575e3064899a97f0777d29433a30e866b7da98c2fddc1503c",
+                  "tls": true,
+                  "tls_trust_store": "system",
+                  "verdict": "GEO_OR_WAF_BLOCKED"
+                }
+              },
+              "checked_at": "2026-12-29T05:50:31Z",
+              "core_snapshot": {
+                "$core_snapshot_sha256": "edb9f590cce487dc9f9708636d9475e342dffc7dc2a8fa2b3a749937769f383d"
+              },
+              "cycle_key": "2026-12-29",
+              "early_rehearsal": false,
+              "manual_hold": true,
+              "reasons": [],
+              "research": null,
+              "run_id": "52458486990",
+              "source_sha": "7b7e84e44dd313f67f7af373a519977fb4313cd4",
+              "verdict": "GEO_OR_WAF_BLOCKED"
             }
           ],
           "rule_type": "domain:",
-          "source": "external_candidate",
-          "vpn_failure_kind": "stable",
-          "vpn_stability": 2
+          "source": "external_candidate"
         },
         "prohibited_receipts": [
-          {
-            "asns": {
-              "31430": {
-                "dns": true,
-                "error": null,
-                "exit_ip": "109.68.187.94",
-                "final_host": "ip.teoh.io",
-                "first_tls_trust_store": "system",
-                "http": 403,
-                "ip": "172.67.154.78",
-                "reason": "explicit_block_or_challenge",
-                "ru_core": false,
-                "sha256": "6b3911de80068cd6f8fa447ce8d0c9dbc9ccc01b3d73aa01fb50373cfc7a3375",
-                "tls": true,
-                "tls_trust_store": "system",
-                "verdict": "GEO_OR_WAF_BLOCKED"
-              },
-              "34533": {
-                "dns": true,
-                "error": null,
-                "exit_ip": "46.0.113.74",
-                "final_host": "ip.teoh.io",
-                "first_tls_trust_store": "system",
-                "http": 403,
-                "ip": "104.21.64.184",
-                "reason": "explicit_block_or_challenge",
-                "ru_core": false,
-                "sha256": "36f09d51b626555d65090f0162803a4a7dc5d4ab16c2d2c980dc1bc2e5b329b8",
-                "tls": true,
-                "tls_trust_store": "system",
-                "verdict": "GEO_OR_WAF_BLOCKED"
-              }
-            },
-            "checked_at": "2026-12-19T16:23:22+00:00",
-            "core_snapshot": {
-              "$core_snapshot_sha256": "71bb3e00861d69b75b62be3937a57526b43b1be7bddc56b7753aac435a180f28"
-            },
-            "cycle_key": "2026-12-19",
-            "early_rehearsal": false,
-            "reasons": [],
-            "research": null,
-            "run_id": "50509905509",
-            "source_sha": "d5136fab037022f3027d7260ba3891fd23b1b4b2",
-            "verdict": "GEO_OR_WAF_BLOCKED"
-          },
           {
             "asns": {
               "12389": {
@@ -56453,6 +56960,51 @@
             "research": null,
             "run_id": "52458486990",
             "source_sha": "7b7e84e44dd313f67f7af373a519977fb4313cd4",
+            "verdict": "GEO_OR_WAF_BLOCKED"
+          },
+          {
+            "asns": {
+              "34205": {
+                "dns": true,
+                "error": "http_timeout",
+                "exit_ip": "212.14.196.217",
+                "final_host": "ip.teoh.io",
+                "first_tls_trust_store": "system",
+                "http": null,
+                "ip": "172.67.154.78",
+                "reason": "http_timeout",
+                "ru_core": false,
+                "sha256": "7ff3cf3c59d972dc15de01887a62ebbe43efcb0a06dfd3baa00f55f288ced0b9",
+                "tls": true,
+                "tls_trust_store": "system",
+                "verdict": "UNKNOWN"
+              },
+              "42742": {
+                "dns": true,
+                "error": null,
+                "exit_ip": "78.157.232.47",
+                "final_host": "ip.teoh.io",
+                "first_tls_trust_store": "system",
+                "http": 403,
+                "ip": "104.21.64.184",
+                "reason": "explicit_block_or_challenge",
+                "ru_core": false,
+                "sha256": "0f9d6bc92a7a082da82d1d5e0b3141124fc1cad133440386f8b0ab6599b5c74b",
+                "tls": true,
+                "tls_trust_store": "system",
+                "verdict": "GEO_OR_WAF_BLOCKED"
+              }
+            },
+            "checked_at": "2026-12-30T07:01:42Z",
+            "core_snapshot": {
+              "$core_snapshot_sha256": "0056fdfc3adc0fdec8edc45e6b4db800b980d0689979c0eba9316951227d3a08"
+            },
+            "cycle_key": "2026-12-30",
+            "early_rehearsal": false,
+            "reasons": [],
+            "research": null,
+            "run_id": "52698436517",
+            "source_sha": "75fd2f509a7240439b8a274551c8637743a6a24e",
             "verdict": "GEO_OR_WAF_BLOCKED"
           }
         ],
@@ -60405,53 +60957,52 @@
         "consecutive_failure_cycles": 1,
         "consecutive_prohibited_cycles": 0,
         "consecutive_success_cycles": 0,
-        "cycle_key": "2026-12-23",
+        "cycle_key": "2026-12-30",
         "domain": "ipwho.io",
         "failure_receipts": [
           {
             "asns": {
-              "12389": {
+              "34205": {
                 "dns": true,
                 "error": "redirect_unverified",
-                "exit_ip": "31.23.72.35",
+                "exit_ip": "212.14.196.217",
                 "final_host": "ipwho.io",
                 "first_tls_trust_store": "system",
                 "http": 301,
-                "ip": "104.21.16.1",
+                "ip": "104.21.32.1",
                 "reason": "redirect_unverified",
                 "ru_core": false,
-                "sha256": "317bd274c43d4a9e36aabda70a2c57b0cce07a5724c293a6f5d0c97c54f1bfe8",
+                "sha256": "2a8d55a078c9571ff8605b87bf8733c9df9cd47ed8184dbe5d478ad4e7c79ad6",
                 "tls": true,
                 "tls_trust_store": "system",
                 "verdict": "UNKNOWN"
               },
-              "34896": {
+              "42742": {
                 "dns": true,
                 "error": "redirect_unverified",
-                "exit_ip": "85.15.111.99",
+                "exit_ip": "78.157.232.47",
                 "final_host": "ipwho.io",
                 "first_tls_trust_store": "system",
                 "http": 301,
                 "ip": "104.21.16.1",
                 "reason": "redirect_unverified",
                 "ru_core": false,
-                "sha256": "74c6f92008c6d7f01a543e722d8ce4c2adee91d2497b549329243e1d698a4989",
+                "sha256": "03ea2c9368757b685e06b48fe5f1c3ee0b38cf19601517ccef1602e7d28152b9",
                 "tls": true,
                 "tls_trust_store": "system",
                 "verdict": "UNKNOWN"
               }
             },
-            "checked_at": "2026-12-23T04:44:06+00:00",
+            "checked_at": "2026-12-30T07:01:42Z",
             "core_snapshot": {
-              "$core_snapshot_sha256": "ec468a1051065957124753c1c49c41e9a47bee43818739bc0595a86ef3713727"
+              "$core_snapshot_sha256": "0056fdfc3adc0fdec8edc45e6b4db800b980d0689979c0eba9316951227d3a08"
             },
-            "cycle_key": "2026-12-23",
+            "cycle_key": "2026-12-30",
             "early_rehearsal": false,
-            "manual_hold": true,
             "reasons": [],
             "research": null,
-            "run_id": "51248031518",
-            "source_sha": "0514f9b773d12634ae6a4ebf1c1f75212c28e49d",
+            "run_id": "52698436517",
+            "source_sha": "75fd2f509a7240439b8a274551c8637743a6a24e",
             "verdict": "UNKNOWN"
           }
         ],
@@ -60459,11 +61010,11 @@
         "first_seen_quality": "retained_only",
         "first_source": "external_candidate",
         "last_asns": [
-          "12389",
-          "34896"
+          "34205",
+          "42742"
         ],
-        "last_checked_at": "2026-12-23T04:44:06+00:00",
-        "last_run_id": "51248031518",
+        "last_checked_at": "2026-12-30T07:01:42Z",
+        "last_run_id": "52698436517",
         "last_status": "UNKNOWN",
         "legacy_weekly": {
           "consecutive_failure_cycles": 1,
@@ -60516,72 +61067,74 @@
           "rule_type": "domain:",
           "source": "external_candidate"
         },
-        "next_check_after": "2026-12-30",
+        "next_check_after": "2027-01-13",
         "previous_daily_cycle": {
           "consecutive_failure_cycles": 1,
           "consecutive_prohibited_cycles": 0,
           "consecutive_success_cycles": 0,
-          "cycle_key": "2026-12-20",
+          "cycle_key": "2026-12-23",
           "failure_receipts": [
             {
               "asns": {
                 "12389": {
                   "dns": true,
                   "error": "redirect_unverified",
-                  "exit_ip": "94.245.134.74",
+                  "exit_ip": "31.23.72.35",
                   "final_host": "ipwho.io",
                   "first_tls_trust_store": "system",
                   "http": 301,
-                  "ip": "104.21.32.1",
+                  "ip": "104.21.16.1",
                   "reason": "redirect_unverified",
                   "ru_core": false,
-                  "sha256": "c874fb7923dfe2a0a449820b7ee1b48be50acde0871c7bbcbd9f18be4837c608",
+                  "sha256": "317bd274c43d4a9e36aabda70a2c57b0cce07a5724c293a6f5d0c97c54f1bfe8",
                   "tls": true,
                   "tls_trust_store": "system",
                   "verdict": "UNKNOWN"
                 },
-                "42610": {
+                "34896": {
                   "dns": true,
                   "error": "redirect_unverified",
-                  "exit_ip": "5.228.117.106",
+                  "exit_ip": "85.15.111.99",
                   "final_host": "ipwho.io",
                   "first_tls_trust_store": "system",
                   "http": 301,
-                  "ip": "104.21.32.1",
+                  "ip": "104.21.16.1",
                   "reason": "redirect_unverified",
                   "ru_core": false,
-                  "sha256": "374ca08096c3aad5cb20824932a1e4302c80b56f39070f92b89a02cc40e961ea",
+                  "sha256": "74c6f92008c6d7f01a543e722d8ce4c2adee91d2497b549329243e1d698a4989",
                   "tls": true,
                   "tls_trust_store": "system",
                   "verdict": "UNKNOWN"
                 }
               },
-              "checked_at": "2026-12-20T06:13:40+00:00",
+              "checked_at": "2026-12-23T04:44:06+00:00",
               "core_snapshot": {
-                "$core_snapshot_sha256": "68aeb607bcaf93f258df1ed85d14d02c547f5e015a84fdefa3f9ac0d55c113ee"
+                "$core_snapshot_sha256": "ec468a1051065957124753c1c49c41e9a47bee43818739bc0595a86ef3713727"
               },
-              "cycle_key": "2026-12-20",
+              "cycle_key": "2026-12-23",
               "early_rehearsal": false,
+              "manual_hold": true,
               "reasons": [],
               "research": null,
-              "run_id": "50589311004",
-              "source_sha": "2a9a167f8d10570e84dccc4fefd24eb9fa135aeb",
+              "run_id": "51248031518",
+              "source_sha": "0514f9b773d12634ae6a4ebf1c1f75212c28e49d",
               "verdict": "UNKNOWN"
             }
           ],
-          "last_checked_at": "2026-12-20T06:13:40+00:00",
+          "last_checked_at": "2026-12-23T04:44:06+00:00",
           "last_status": "UNKNOWN",
-          "next_check_after": "2026-12-23",
+          "next_check_after": "2026-12-30",
           "rule_type": "domain:",
           "source": "external_candidate",
           "vpn_failure_kind": "stable",
-          "vpn_stability": 1
+          "vpn_stability": 2
         },
         "quarantine_status": "quarantined",
         "rule_type": "domain:",
         "source": "external_candidate",
         "vpn_failure_kind": "stable",
-        "vpn_stability": 2
+        "vpn_stability": 3,
+        "vpn_suspended": true
       },
       "ipwho.org": {
         "consecutive_failure_cycles": 0,
@@ -61545,6 +62098,83 @@
         "source": "unknown_rotation",
         "vpn_failure_kind": "stable",
         "vpn_stability": 1
+      },
+      "journal.theater": {
+        "consecutive_failure_cycles": 0,
+        "consecutive_prohibited_cycles": 0,
+        "consecutive_success_cycles": 0,
+        "cycle_key": "2026-12-30",
+        "domain": "journal.theater",
+        "first_seen_at": "2026-12-29T05:46:38+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_import",
+        "last_asns": [
+          "34205",
+          "42742"
+        ],
+        "last_checked_at": "2026-12-30T07:01:42Z",
+        "last_cycle_evidence": {
+          "asns": {
+            "34205": {
+              "dns": true,
+              "error": "http_timeout",
+              "exit_ip": "212.14.196.217",
+              "final_host": "journal.theater",
+              "first_tls_trust_store": "system",
+              "http": null,
+              "ip": "188.127.254.68",
+              "reason": "http_timeout",
+              "ru_core": false,
+              "sha256": "b6212e397924b2538a59944f5692bd600c1bbd94c26c5c4047b8b62529b306de",
+              "tls": true,
+              "tls_trust_store": "system",
+              "verdict": "UNKNOWN"
+            },
+            "42742": {
+              "dns": true,
+              "error": null,
+              "exit_ip": "78.157.232.47",
+              "final_host": "journal.theater",
+              "first_tls_trust_store": "system",
+              "http": 200,
+              "ip": "188.127.254.68",
+              "reason": "verified_nonempty_content",
+              "ru_core": false,
+              "sha256": "70696d43cbc4ec49ef9e64051816364e2954ffefe9b462f1764ae7f18c513f7f",
+              "tls": true,
+              "tls_trust_store": "system",
+              "verdict": "ALIVE_RU"
+            }
+          },
+          "checked_at": "2026-12-30T07:01:42Z",
+          "core_snapshot": {
+            "$core_snapshot_sha256": "0056fdfc3adc0fdec8edc45e6b4db800b980d0689979c0eba9316951227d3a08"
+          },
+          "cycle_key": "2026-12-30",
+          "early_rehearsal": false,
+          "reasons": [],
+          "research": {
+            "evidence": "{\"domain\":\"journal.theater\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=www.gitis.net source_kind=html ru_ip_ratio=1.00\"}",
+            "first_seen_at": "2026-12-29T05:46:38Z",
+            "first_seen_quality": "observed",
+            "first_source": "external_import",
+            "last_seen_at": "2026-12-30T06:58:17Z",
+            "reasons": [],
+            "seeds": [],
+            "signals": [
+              "external_import"
+            ]
+          },
+          "run_id": "52698436517",
+          "source_sha": "75fd2f509a7240439b8a274551c8637743a6a24e",
+          "verdict": "UNKNOWN"
+        },
+        "last_run_id": "52698436517",
+        "last_status": "UNKNOWN",
+        "previous_daily_cycle": {},
+        "quarantine_status": "quarantined",
+        "rule_type": "full:",
+        "source": "corporate_audit"
       },
       "jsperf-mobile.amocrm.com": {
         "consecutive_failure_cycles": 1,
@@ -70973,6 +71603,86 @@
           }
         ]
       },
+      "media2.as50464.net": {
+        "consecutive_failure_cycles": 0,
+        "consecutive_prohibited_cycles": 1,
+        "consecutive_success_cycles": 0,
+        "cycle_key": "2026-12-30",
+        "domain": "media2.as50464.net",
+        "first_seen_at": "2026-12-30T04:46:12+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_import",
+        "last_asns": [
+          "34205",
+          "42742"
+        ],
+        "last_checked_at": "2026-12-30T07:01:42Z",
+        "last_run_id": "52698436517",
+        "last_status": "HTTPS_INVALID",
+        "next_check_after": "2027-01-02",
+        "previous_daily_cycle": {},
+        "prohibited_receipts": [
+          {
+            "asns": {
+              "34205": {
+                "dns": true,
+                "error": "tls_cert_invalid",
+                "exit_ip": "212.14.196.217",
+                "final_host": "media2.as50464.net",
+                "http": null,
+                "ip": "195.191.76.145",
+                "reason": "tls_cert_invalid",
+                "ru_core": false,
+                "sha256": "e3fdc61f1fc430d44fabfa20007a740c78e01261d96ec82f9c12c9cbf7a304e6",
+                "tls": false,
+                "tls_trust_store": null,
+                "verdict": "HTTPS_INVALID"
+              },
+              "42742": {
+                "dns": true,
+                "error": "tls_cert_invalid",
+                "exit_ip": "78.157.232.47",
+                "final_host": "media2.as50464.net",
+                "http": null,
+                "ip": "195.191.76.145",
+                "reason": "tls_cert_invalid",
+                "ru_core": false,
+                "sha256": "ad40e72d359c06661b59679ed2a6cff6404b21607d27c516be0a5fa787e9bccb",
+                "tls": false,
+                "tls_trust_store": null,
+                "verdict": "HTTPS_INVALID"
+              }
+            },
+            "checked_at": "2026-12-30T07:01:42Z",
+            "core_snapshot": {
+              "$core_snapshot_sha256": "0056fdfc3adc0fdec8edc45e6b4db800b980d0689979c0eba9316951227d3a08"
+            },
+            "cycle_key": "2026-12-30",
+            "early_rehearsal": false,
+            "reasons": [],
+            "research": {
+              "evidence": "{\"domain\":\"media2.as50464.net\",\"source\":\"discover-ip-leaks\",\"app_id\":\"ru.mkb.mobile\",\"evidence\":\"rule_hint=full ip_leak_cats=stun_turn confirmed_ip_echo=false confirmed_geo_json=false sources=dex app_count=1 apps=ru.mkb.mobile\"}",
+              "first_seen_at": "2026-12-30T04:46:12Z",
+              "first_seen_quality": "observed",
+              "first_source": "external_import",
+              "last_seen_at": "2026-12-30T06:58:17Z",
+              "reasons": [],
+              "seeds": [],
+              "signals": [
+                "external_import"
+              ]
+            },
+            "run_id": "52698436517",
+            "source_sha": "75fd2f509a7240439b8a274551c8637743a6a24e",
+            "verdict": "HTTPS_INVALID"
+          }
+        ],
+        "quarantine_status": "quarantined",
+        "rule_type": "full:",
+        "source": "corporate_audit",
+        "vpn_failure_kind": "stable",
+        "vpn_stability": 1
+      },
       "medicalbusinesschool.com": {
         "consecutive_failure_cycles": 0,
         "consecutive_prohibited_cycles": 0,
@@ -74069,6 +74779,76 @@
         "vpn_failure_kind": "stable",
         "vpn_stability": 2
       },
+      "mpstats.io": {
+        "consecutive_failure_cycles": 0,
+        "consecutive_prohibited_cycles": 0,
+        "consecutive_success_cycles": 1,
+        "cycle_key": "2026-12-30",
+        "domain": "mpstats.io",
+        "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate",
+        "last_asns": [
+          "41786",
+          "42742"
+        ],
+        "last_checked_at": "2026-12-30T07:00:57Z",
+        "last_run_id": "52698436517",
+        "last_status": "ALIVE_RU",
+        "previous_daily_cycle": {},
+        "quarantine_status": "active",
+        "rule_type": "domain:",
+        "source": "external_candidate",
+        "success_receipts": [
+          {
+            "asns": {
+              "41786": {
+                "dns": true,
+                "error": null,
+                "exit_ip": "188.187.188.138",
+                "final_host": "mpstats.io",
+                "first_tls_trust_store": "system",
+                "http": 200,
+                "ip": "81.161.98.115",
+                "reason": "verified_nonempty_content",
+                "ru_core": false,
+                "sha256": "959cccaf0fc101386d0576c9afc43d5f6ea200f343f75523a25adc68962ec7ff",
+                "tls": true,
+                "tls_trust_store": "system",
+                "verdict": "ALIVE_RU"
+              },
+              "42742": {
+                "dns": true,
+                "error": null,
+                "exit_ip": "78.157.232.47",
+                "final_host": "mpstats.io",
+                "first_tls_trust_store": "system",
+                "http": 200,
+                "ip": "81.161.98.115",
+                "reason": "verified_nonempty_content",
+                "ru_core": false,
+                "sha256": "a7f9cf826c3318ba267f9182648a51f20ef55ebd2eb7650c1775f2010f8236d8",
+                "tls": true,
+                "tls_trust_store": "system",
+                "verdict": "ALIVE_RU"
+              }
+            },
+            "checked_at": "2026-12-30T07:00:57Z",
+            "core_snapshot": {
+              "$core_snapshot_sha256": "0056fdfc3adc0fdec8edc45e6b4db800b980d0689979c0eba9316951227d3a08"
+            },
+            "cycle_key": "2026-12-30",
+            "early_rehearsal": false,
+            "reasons": [
+              "trusted_external_ru_feed"
+            ],
+            "research": null,
+            "run_id": "52698436517",
+            "source_sha": "75fd2f509a7240439b8a274551c8637743a6a24e",
+            "verdict": "ALIVE_RU"
+          }
+        ]
+      },
       "mradx.net": {
         "consecutive_failure_cycles": 3,
         "consecutive_prohibited_cycles": 0,
@@ -74406,10 +75186,10 @@
         ]
       },
       "msk-prod-gate.ntprog.com": {
-        "consecutive_failure_cycles": 2,
+        "consecutive_failure_cycles": 3,
         "consecutive_prohibited_cycles": 0,
         "consecutive_success_cycles": 0,
-        "cycle_key": "2026-12-21",
+        "cycle_key": "2026-12-30",
         "domain": "msk-prod-gate.ntprog.com",
         "failure_receipts": [
           {
@@ -74497,24 +75277,67 @@
             "run_id": "50723064787",
             "source_sha": "c5f0ceb5b4817a9c6e10ebdc9905ca43027b8ae6",
             "verdict": "UNKNOWN"
+          },
+          {
+            "asns": {
+              "41786": {
+                "dns": false,
+                "error": "tcp_timeout",
+                "exit_ip": "188.187.188.138",
+                "final_host": "msk-prod-gate.ntprog.com",
+                "http": null,
+                "ip": null,
+                "reason": "tcp_timeout",
+                "ru_core": false,
+                "sha256": "1be1a46cb9219479baff084c7a67577ac77c612358b70b676cbd75e9e22ebdd9",
+                "tls": false,
+                "tls_trust_store": null,
+                "verdict": "UNKNOWN"
+              },
+              "42742": {
+                "dns": false,
+                "error": "tcp_timeout",
+                "exit_ip": "78.157.232.47",
+                "final_host": "msk-prod-gate.ntprog.com",
+                "http": null,
+                "ip": null,
+                "reason": "tcp_timeout",
+                "ru_core": false,
+                "sha256": "7c08b0773fa2e7d6d97e34d4f4282607ddd141cd33cf3c21e83b6c18ffa9aca5",
+                "tls": false,
+                "tls_trust_store": null,
+                "verdict": "UNKNOWN"
+              }
+            },
+            "checked_at": "2026-12-30T07:00:57Z",
+            "core_snapshot": {
+              "$core_snapshot_sha256": "0056fdfc3adc0fdec8edc45e6b4db800b980d0689979c0eba9316951227d3a08"
+            },
+            "cycle_key": "2026-12-30",
+            "early_rehearsal": false,
+            "reasons": [],
+            "research": null,
+            "run_id": "52698436517",
+            "source_sha": "75fd2f509a7240439b8a274551c8637743a6a24e",
+            "verdict": "UNKNOWN"
           }
         ],
         "first_seen_at": "2026-12-12T13:33:29+00:00",
-        "first_seen_quality": "observed",
+        "first_seen_quality": "retained_only",
         "first_source": "unknown_rotation",
         "last_asns": [
-          "12389",
-          "3216"
+          "41786",
+          "42742"
         ],
-        "last_checked_at": "2026-12-21T03:50:58+00:00",
-        "last_run_id": "50723064787",
+        "last_checked_at": "2026-12-30T07:00:57Z",
+        "last_run_id": "52698436517",
         "last_status": "UNKNOWN",
-        "next_check_after": "2026-12-25",
+        "next_check_after": "2027-01-03",
         "previous_daily_cycle": {
-          "consecutive_failure_cycles": 1,
+          "consecutive_failure_cycles": 2,
           "consecutive_prohibited_cycles": 0,
           "consecutive_success_cycles": 0,
-          "cycle_key": "2026-12-12",
+          "cycle_key": "2026-12-21",
           "failure_receipts": [
             {
               "asns": {
@@ -74558,23 +75381,66 @@
               "run_id": "48979729442",
               "source_sha": "d0898ba83de95c3ddfb54673baae5a25722e1835",
               "verdict": "UNKNOWN"
+            },
+            {
+              "asns": {
+                "12389": {
+                  "dns": false,
+                  "error": "tcp_timeout",
+                  "exit_ip": "84.42.75.53",
+                  "final_host": "msk-prod-gate.ntprog.com",
+                  "http": null,
+                  "ip": null,
+                  "reason": "tcp_timeout",
+                  "ru_core": false,
+                  "sha256": "1b065e5d0c5d9f336717932fae723477e928ffb8e837b5ffd362e593679708b6",
+                  "tls": false,
+                  "tls_trust_store": null,
+                  "verdict": "UNKNOWN"
+                },
+                "3216": {
+                  "dns": false,
+                  "error": "tcp_timeout",
+                  "exit_ip": "95.25.149.132",
+                  "final_host": "msk-prod-gate.ntprog.com",
+                  "http": null,
+                  "ip": null,
+                  "reason": "tcp_timeout",
+                  "ru_core": false,
+                  "sha256": "e11f37dd057affa8f9422970ed2746aabed21b889618b3a5194bcef5d3d36cbe",
+                  "tls": false,
+                  "tls_trust_store": null,
+                  "verdict": "UNKNOWN"
+                }
+              },
+              "checked_at": "2026-12-21T03:50:58+00:00",
+              "core_snapshot": {
+                "$core_snapshot_sha256": "481b4da1a3fadb4f52a41cc962797e27ed075e988bee96132122017da243a59e"
+              },
+              "cycle_key": "2026-12-21",
+              "early_rehearsal": false,
+              "reasons": [],
+              "research": null,
+              "run_id": "50723064787",
+              "source_sha": "c5f0ceb5b4817a9c6e10ebdc9905ca43027b8ae6",
+              "verdict": "UNKNOWN"
             }
           ],
-          "last_checked_at": "2026-12-12T13:33:29+00:00",
+          "last_checked_at": "2026-12-21T03:50:58+00:00",
           "last_status": "UNKNOWN",
-          "next_check_after": "2026-12-14",
+          "next_check_after": "2026-12-25",
           "published_rule": true,
           "rule_type": "full:",
           "source": "unknown_rotation",
           "vpn_failure_kind": "temporary",
-          "vpn_stability": 1
+          "vpn_stability": 2
         },
         "published_rule": true,
         "quarantine_status": "quarantined",
         "rule_type": "full:",
         "source": "unknown_rotation",
         "vpn_failure_kind": "temporary",
-        "vpn_stability": 2
+        "vpn_stability": 3
       },
       "mts-ws.net": {
         "consecutive_failure_cycles": 2,
@@ -76686,66 +77552,67 @@
         ]
       },
       "myip.com.au": {
-        "consecutive_failure_cycles": 0,
+        "consecutive_failure_cycles": 1,
         "consecutive_prohibited_cycles": 0,
         "consecutive_success_cycles": 0,
-        "cycle_key": "2026-12-29",
+        "cycle_key": "2026-12-30",
         "domain": "myip.com.au",
+        "failure_receipts": [
+          {
+            "asns": {
+              "41786": {
+                "dns": true,
+                "error": "redirect_unverified",
+                "exit_ip": "188.187.188.138",
+                "final_host": "myip.com.au",
+                "first_tls_trust_store": "system",
+                "http": 301,
+                "ip": "103.127.163.172",
+                "reason": "redirect_unverified",
+                "ru_core": false,
+                "sha256": "72ae5c96335b07fe177fe1599cfe98fa5b105e0e37a366717236ee9b88c0f90d",
+                "tls": true,
+                "tls_trust_store": "system",
+                "verdict": "UNKNOWN"
+              },
+              "42742": {
+                "dns": true,
+                "error": "redirect_unverified",
+                "exit_ip": "78.157.232.47",
+                "final_host": "myip.com.au",
+                "first_tls_trust_store": "system",
+                "http": 301,
+                "ip": "103.127.163.172",
+                "reason": "redirect_unverified",
+                "ru_core": false,
+                "sha256": "1c23a14b10012f9a45bc3858e31efe5cc7f0adae009beee6d80fe8ee1922f28b",
+                "tls": true,
+                "tls_trust_store": "system",
+                "verdict": "UNKNOWN"
+              }
+            },
+            "checked_at": "2026-12-30T07:00:57Z",
+            "core_snapshot": {
+              "$core_snapshot_sha256": "0056fdfc3adc0fdec8edc45e6b4db800b980d0689979c0eba9316951227d3a08"
+            },
+            "cycle_key": "2026-12-30",
+            "early_rehearsal": false,
+            "reasons": [],
+            "research": null,
+            "run_id": "52698436517",
+            "source_sha": "75fd2f509a7240439b8a274551c8637743a6a24e",
+            "verdict": "UNKNOWN"
+          }
+        ],
         "first_seen_at": "2026-12-05T15:18:20+00:00",
         "first_seen_quality": "retained_only",
         "first_source": "external_candidate",
         "last_asns": [
-          "21017",
+          "41786",
           "42742"
         ],
-        "last_checked_at": "2026-12-29T05:49:36Z",
-        "last_cycle_evidence": {
-          "asns": {
-            "21017": {
-              "dns": true,
-              "error": "http_timeout",
-              "exit_ip": "80.82.48.172",
-              "final_host": "whatsmyip.com",
-              "first_tls_trust_store": "system",
-              "http": 200,
-              "ip": "103.127.163.172",
-              "reason": "http_timeout",
-              "ru_core": false,
-              "sha256": "57e572848d9628d957a73a36770dfd36ed6537817e958872093947122bbc8d11",
-              "tls": true,
-              "tls_trust_store": "system",
-              "verdict": "UNKNOWN"
-            },
-            "42742": {
-              "dns": true,
-              "error": null,
-              "exit_ip": "78.157.232.47",
-              "final_host": "whatsmyip.com",
-              "first_tls_trust_store": "system",
-              "http": 200,
-              "ip": "103.127.163.172",
-              "reason": "corporate_https_redirect",
-              "ru_core": false,
-              "sha256": "e8477ec0f9120046a9a09d8f220cc1e87e40f9c904a8f8fff4804ed001ddbd07",
-              "tls": true,
-              "tls_trust_store": "system",
-              "verdict": "INFRA_EXPECTED"
-            }
-          },
-          "checked_at": "2026-12-29T05:49:36Z",
-          "core_snapshot": {
-            "$core_snapshot_sha256": "edb9f590cce487dc9f9708636d9475e342dffc7dc2a8fa2b3a749937769f383d"
-          },
-          "cycle_key": "2026-12-29",
-          "early_rehearsal": false,
-          "manual_hold": true,
-          "reasons": [],
-          "research": null,
-          "run_id": "52458486990",
-          "source_sha": "7b7e84e44dd313f67f7af373a519977fb4313cd4",
-          "verdict": "UNKNOWN"
-        },
-        "last_run_id": "52458486990",
+        "last_checked_at": "2026-12-30T07:00:57Z",
+        "last_run_id": "52698436517",
         "last_status": "UNKNOWN",
         "legacy_weekly": {
           "consecutive_failure_cycles": 1,
@@ -76798,95 +77665,50 @@
           "rule_type": "domain:",
           "source": "external_candidate"
         },
+        "next_check_after": "2027-01-02",
         "previous_daily_cycle": {
           "consecutive_failure_cycles": 0,
           "consecutive_prohibited_cycles": 0,
-          "consecutive_success_cycles": 1,
-          "cycle_key": "2026-12-28",
-          "last_checked_at": "2026-12-28T04:34:40Z",
-          "last_status": "INFRA_EXPECTED",
+          "consecutive_success_cycles": 0,
+          "cycle_key": "2026-12-29",
+          "last_checked_at": "2026-12-29T05:49:36Z",
+          "last_status": "UNKNOWN",
           "rule_type": "domain:",
-          "source": "external_candidate",
-          "success_receipts": [
-            {
-              "asns": {
-                "39593": {
-                  "dns": true,
-                  "error": null,
-                  "exit_ip": "136.169.210.82",
-                  "final_host": "whatsmyip.com",
-                  "first_tls_trust_store": "system",
-                  "http": 200,
-                  "ip": "103.127.163.172",
-                  "reason": "corporate_https_redirect",
-                  "ru_core": false,
-                  "sha256": "aaf5c71d17b484cae1eebb0e0f2150802482611831d2d8f35fa8e7db596146f1",
-                  "tls": true,
-                  "tls_trust_store": "system",
-                  "verdict": "INFRA_EXPECTED"
-                },
-                "6856": {
-                  "dns": true,
-                  "error": null,
-                  "exit_ip": "217.25.228.130",
-                  "final_host": "whatsmyip.com",
-                  "first_tls_trust_store": "system",
-                  "http": 200,
-                  "ip": "103.127.163.172",
-                  "reason": "corporate_https_redirect",
-                  "ru_core": false,
-                  "sha256": "ec2213bbb33dcd5c2d0a451d19071651b0f3f94d4701270370f3b638f5dbcc00",
-                  "tls": true,
-                  "tls_trust_store": "system",
-                  "verdict": "INFRA_EXPECTED"
-                }
-              },
-              "checked_at": "2026-12-28T04:34:40Z",
-              "core_snapshot": {
-                "$core_snapshot_sha256": "48c2d1e533552c5807504c1f7cebc4a07d946ecdf01c17deb294dcb75a796e0a"
-              },
-              "cycle_key": "2026-12-28",
-              "early_rehearsal": false,
-              "manual_hold": true,
-              "reasons": [],
-              "research": null,
-              "run_id": "52224228772",
-              "source_sha": "1a59205ce2fe94144ff073fac400fa08da28cc34",
-              "verdict": "INFRA_EXPECTED"
-            }
-          ]
+          "source": "external_candidate"
         },
         "quarantine_status": "quarantined",
         "rule_type": "domain:",
-        "source": "external_candidate"
+        "source": "external_candidate",
+        "vpn_failure_kind": "stable",
+        "vpn_stability": 1
       },
       "myip.foo": {
         "consecutive_failure_cycles": 0,
         "consecutive_prohibited_cycles": 0,
         "consecutive_success_cycles": 0,
-        "cycle_key": "2026-12-29",
+        "cycle_key": "2026-12-30",
         "domain": "myip.foo",
         "first_seen_at": "2026-12-05T15:18:20+00:00",
         "first_seen_quality": "retained_only",
         "first_source": "external_candidate",
         "last_asns": [
-          "21017",
+          "41786",
           "42742"
         ],
-        "last_checked_at": "2026-12-29T05:49:36Z",
+        "last_checked_at": "2026-12-30T07:00:57Z",
         "last_cycle_evidence": {
           "asns": {
-            "21017": {
+            "41786": {
               "dns": true,
               "error": "http_timeout",
-              "exit_ip": "80.82.48.172",
+              "exit_ip": "188.187.188.138",
               "final_host": "myip.foo",
               "first_tls_trust_store": "system",
               "http": 200,
-              "ip": "172.67.148.157",
+              "ip": "188.114.97.3",
               "reason": "http_timeout",
               "ru_core": false,
-              "sha256": "db917d62762b393aa7067917aaff99a619fa1eb7f8b018f80f6ef09bde15dbf1",
+              "sha256": "ae9f7361fa33a556fa1ae3ecab244b8668404d6079d57759dfa72fd4fe8caa8e",
               "tls": true,
               "tls_trust_store": "system",
               "verdict": "UNKNOWN"
@@ -76898,29 +77720,28 @@
               "final_host": "myip.foo",
               "first_tls_trust_store": "system",
               "http": 200,
-              "ip": "188.114.96.3",
+              "ip": "188.114.97.3",
               "reason": "verified_nonempty_content",
               "ru_core": false,
-              "sha256": "f64ede046a83eb264a2b3b81035c0613565470a5070a6a8346f314d2a6d7ad6a",
+              "sha256": "9099a354ef86322dec8881a2866d66d4767fed83a3f1ce6aa3bf2b5cf0a33f33",
               "tls": true,
               "tls_trust_store": "system",
               "verdict": "ALIVE_RU"
             }
           },
-          "checked_at": "2026-12-29T05:49:36Z",
+          "checked_at": "2026-12-30T07:00:57Z",
           "core_snapshot": {
-            "$core_snapshot_sha256": "edb9f590cce487dc9f9708636d9475e342dffc7dc2a8fa2b3a749937769f383d"
+            "$core_snapshot_sha256": "0056fdfc3adc0fdec8edc45e6b4db800b980d0689979c0eba9316951227d3a08"
           },
-          "cycle_key": "2026-12-29",
+          "cycle_key": "2026-12-30",
           "early_rehearsal": false,
-          "manual_hold": true,
           "reasons": [],
           "research": null,
-          "run_id": "52458486990",
-          "source_sha": "7b7e84e44dd313f67f7af373a519977fb4313cd4",
+          "run_id": "52698436517",
+          "source_sha": "75fd2f509a7240439b8a274551c8637743a6a24e",
           "verdict": "UNKNOWN"
         },
-        "last_run_id": "52458486990",
+        "last_run_id": "52698436517",
         "last_status": "UNKNOWN",
         "legacy_weekly": {
           "consecutive_failure_cycles": 1,
@@ -76976,60 +77797,12 @@
         "previous_daily_cycle": {
           "consecutive_failure_cycles": 0,
           "consecutive_prohibited_cycles": 0,
-          "consecutive_success_cycles": 1,
-          "cycle_key": "2026-12-28",
-          "last_checked_at": "2026-12-28T04:34:40Z",
-          "last_status": "ALIVE_RU",
+          "consecutive_success_cycles": 0,
+          "cycle_key": "2026-12-29",
+          "last_checked_at": "2026-12-29T05:49:36Z",
+          "last_status": "UNKNOWN",
           "rule_type": "domain:",
-          "source": "external_candidate",
-          "success_receipts": [
-            {
-              "asns": {
-                "39593": {
-                  "dns": true,
-                  "error": null,
-                  "exit_ip": "136.169.210.82",
-                  "final_host": "myip.foo",
-                  "first_tls_trust_store": "system",
-                  "http": 200,
-                  "ip": "188.114.97.3",
-                  "reason": "verified_nonempty_content",
-                  "ru_core": false,
-                  "sha256": "e61d9ff311cc85619bbd0f5887b5cb2243a6f4c5fd0418f4135a19ae2bfd7628",
-                  "tls": true,
-                  "tls_trust_store": "system",
-                  "verdict": "ALIVE_RU"
-                },
-                "6856": {
-                  "dns": true,
-                  "error": null,
-                  "exit_ip": "217.25.228.130",
-                  "final_host": "myip.foo",
-                  "first_tls_trust_store": "system",
-                  "http": 200,
-                  "ip": "188.114.96.3",
-                  "reason": "verified_nonempty_content",
-                  "ru_core": false,
-                  "sha256": "c9e9ea82918310fa57520d8e6fa32d6f271f73c66e28082910c0cb9afdb151a8",
-                  "tls": true,
-                  "tls_trust_store": "system",
-                  "verdict": "ALIVE_RU"
-                }
-              },
-              "checked_at": "2026-12-28T04:34:40Z",
-              "core_snapshot": {
-                "$core_snapshot_sha256": "48c2d1e533552c5807504c1f7cebc4a07d946ecdf01c17deb294dcb75a796e0a"
-              },
-              "cycle_key": "2026-12-28",
-              "early_rehearsal": false,
-              "manual_hold": true,
-              "reasons": [],
-              "research": null,
-              "run_id": "52224228772",
-              "source_sha": "1a59205ce2fe94144ff073fac400fa08da28cc34",
-              "verdict": "ALIVE_RU"
-            }
-          ]
+          "source": "external_candidate"
         },
         "quarantine_status": "quarantined",
         "rule_type": "domain:",
@@ -78175,29 +78948,29 @@
         "consecutive_failure_cycles": 0,
         "consecutive_prohibited_cycles": 0,
         "consecutive_success_cycles": 0,
-        "cycle_key": "2026-12-29",
+        "cycle_key": "2026-12-30",
         "domain": "myip.world",
         "first_seen_at": "2026-12-05T15:18:20+00:00",
         "first_seen_quality": "retained_only",
         "first_source": "external_candidate",
         "last_asns": [
-          "21017",
+          "41786",
           "42742"
         ],
-        "last_checked_at": "2026-12-29T05:49:36Z",
+        "last_checked_at": "2026-12-30T07:00:57Z",
         "last_cycle_evidence": {
           "asns": {
-            "21017": {
+            "41786": {
               "dns": true,
               "error": "http_timeout",
-              "exit_ip": "80.82.48.172",
+              "exit_ip": "188.187.188.138",
               "final_host": "myip.world",
               "first_tls_trust_store": "system",
-              "http": 200,
+              "http": null,
               "ip": "104.21.8.142",
               "reason": "http_timeout",
               "ru_core": false,
-              "sha256": "cf4d86c05fb5fffe12125567b99ec0d30f5f37002d068fc83552e81d7f58cd6b",
+              "sha256": "e9a380d092eaa6e327f04bd11893bd674b9d50adb2aca80d3b71e7ae0ee235ad",
               "tls": true,
               "tls_trust_store": "system",
               "verdict": "UNKNOWN"
@@ -78212,26 +78985,25 @@
               "ip": "188.114.97.3",
               "reason": "verified_nonempty_content",
               "ru_core": false,
-              "sha256": "3186323bd26deb9f272c50f824937b742ce1f26a9e0770befaf176cd53070c76",
+              "sha256": "629c90a6945e6679d29368e713b987d8c719e129977547a4802d6a418ce4d653",
               "tls": true,
               "tls_trust_store": "system",
               "verdict": "ALIVE_RU"
             }
           },
-          "checked_at": "2026-12-29T05:49:36Z",
+          "checked_at": "2026-12-30T07:00:57Z",
           "core_snapshot": {
-            "$core_snapshot_sha256": "edb9f590cce487dc9f9708636d9475e342dffc7dc2a8fa2b3a749937769f383d"
+            "$core_snapshot_sha256": "0056fdfc3adc0fdec8edc45e6b4db800b980d0689979c0eba9316951227d3a08"
           },
-          "cycle_key": "2026-12-29",
+          "cycle_key": "2026-12-30",
           "early_rehearsal": false,
-          "manual_hold": true,
           "reasons": [],
           "research": null,
-          "run_id": "52458486990",
-          "source_sha": "7b7e84e44dd313f67f7af373a519977fb4313cd4",
+          "run_id": "52698436517",
+          "source_sha": "75fd2f509a7240439b8a274551c8637743a6a24e",
           "verdict": "UNKNOWN"
         },
-        "last_run_id": "52458486990",
+        "last_run_id": "52698436517",
         "last_status": "UNKNOWN",
         "legacy_weekly": {
           "consecutive_failure_cycles": 1,
@@ -78285,65 +79057,14 @@
           "source": "external_candidate"
         },
         "previous_daily_cycle": {
-          "consecutive_failure_cycles": 1,
+          "consecutive_failure_cycles": 0,
           "consecutive_prohibited_cycles": 0,
           "consecutive_success_cycles": 0,
-          "cycle_key": "2026-12-25",
-          "failure_receipts": [
-            {
-              "asns": {
-                "51004": {
-                  "dns": true,
-                  "error": "http_timeout",
-                  "exit_ip": "188.113.153.175",
-                  "final_host": "myip.world",
-                  "first_tls_trust_store": "system",
-                  "http": 200,
-                  "ip": "104.21.8.142",
-                  "reason": "http_timeout",
-                  "ru_core": false,
-                  "sha256": "0c6731e766bea5a12c43845a600bb871dd3ec539fd07b8902b0c1a82a9965323",
-                  "tls": true,
-                  "tls_trust_store": "system",
-                  "verdict": "UNKNOWN"
-                },
-                "57753": {
-                  "dns": true,
-                  "error": "http_timeout",
-                  "exit_ip": "91.197.106.190",
-                  "final_host": "myip.world",
-                  "first_tls_trust_store": "system",
-                  "http": 200,
-                  "ip": "188.114.96.3",
-                  "reason": "http_timeout",
-                  "ru_core": false,
-                  "sha256": "5c49ea5ada0022ac6b09f2fb26544aa0a408e1c7a12aa2f2f54473805438a519",
-                  "tls": true,
-                  "tls_trust_store": "system",
-                  "verdict": "UNKNOWN"
-                }
-              },
-              "checked_at": "2026-12-25T04:28:28Z",
-              "core_snapshot": {
-                "$core_snapshot_sha256": "d7a1eafe212b957c45e3a32be0ee981d442fde5525b082ca4d705dab1bad39f9"
-              },
-              "cycle_key": "2026-12-25",
-              "early_rehearsal": false,
-              "manual_hold": true,
-              "reasons": [],
-              "research": null,
-              "run_id": "51723684197",
-              "source_sha": "45cc20c590455ee012d28f91adb11047870ff649",
-              "verdict": "UNKNOWN"
-            }
-          ],
-          "last_checked_at": "2026-12-25T04:28:28Z",
+          "cycle_key": "2026-12-29",
+          "last_checked_at": "2026-12-29T05:49:36Z",
           "last_status": "UNKNOWN",
-          "next_check_after": "2026-12-29",
           "rule_type": "domain:",
-          "source": "external_candidate",
-          "vpn_failure_kind": "temporary",
-          "vpn_stability": 2
+          "source": "external_candidate"
         },
         "quarantine_status": "quarantined",
         "rule_type": "domain:",
@@ -78351,19 +79072,19 @@
       },
       "myip.ws": {
         "consecutive_failure_cycles": 0,
-        "consecutive_prohibited_cycles": 4,
+        "consecutive_prohibited_cycles": 5,
         "consecutive_success_cycles": 0,
-        "cycle_key": "2026-12-29",
+        "cycle_key": "2026-12-30",
         "domain": "myip.ws",
         "first_seen_at": "2026-12-05T15:20:26+00:00",
         "first_seen_quality": "retained_only",
         "first_source": "external_candidate",
         "last_asns": [
-          "21017",
+          "41786",
           "42742"
         ],
-        "last_checked_at": "2026-12-29T05:49:36Z",
-        "last_run_id": "52458486990",
+        "last_checked_at": "2026-12-30T07:00:57Z",
+        "last_run_id": "52698436517",
         "last_status": "HTTPS_DOWNGRADE",
         "legacy_weekly": {
           "consecutive_failure_cycles": 1,
@@ -78418,57 +79139,12 @@
         },
         "previous_daily_cycle": {
           "consecutive_failure_cycles": 0,
-          "consecutive_prohibited_cycles": 3,
+          "consecutive_prohibited_cycles": 4,
           "consecutive_success_cycles": 0,
-          "cycle_key": "2026-12-28",
-          "last_checked_at": "2026-12-28T04:34:40Z",
+          "cycle_key": "2026-12-29",
+          "last_checked_at": "2026-12-29T05:49:36Z",
           "last_status": "HTTPS_DOWNGRADE",
           "prohibited_receipts": [
-            {
-              "asns": {
-                "12389": {
-                  "dns": true,
-                  "error": "https_to_http_downgrade",
-                  "exit_ip": "94.245.150.53",
-                  "final_host": "myip.ws",
-                  "first_tls_trust_store": "system",
-                  "http": 301,
-                  "ip": "104.21.55.178",
-                  "reason": "https_to_http_downgrade",
-                  "ru_core": false,
-                  "sha256": "673be2be62fc8290fe70b641ebdfb6ffbdf6e5b9758d03db7d805706054fbdb3",
-                  "tls": true,
-                  "tls_trust_store": "system",
-                  "verdict": "HTTPS_DOWNGRADE"
-                },
-                "39593": {
-                  "dns": true,
-                  "error": "https_to_http_downgrade",
-                  "exit_ip": "136.169.210.82",
-                  "final_host": "myip.ws",
-                  "first_tls_trust_store": "system",
-                  "http": 301,
-                  "ip": "188.114.96.3",
-                  "reason": "https_to_http_downgrade",
-                  "ru_core": false,
-                  "sha256": "ec558cdfe2c0f1c4b994c8f5beb919e4b610249a4ce9291f85056077f259fc73",
-                  "tls": true,
-                  "tls_trust_store": "system",
-                  "verdict": "HTTPS_DOWNGRADE"
-                }
-              },
-              "checked_at": "2026-12-26T06:08:28Z",
-              "core_snapshot": {
-                "$core_snapshot_sha256": "beeb950508603a62251efddb48618b415cd89b7a06f4233f91e9c867489cfddc"
-              },
-              "cycle_key": "2026-12-26",
-              "early_rehearsal": false,
-              "reasons": [],
-              "research": null,
-              "run_id": "51906301444",
-              "source_sha": "eb3a7206b8b79fe42ecdf4697ed0e0f4c7148dd4",
-              "verdict": "HTTPS_DOWNGRADE"
-            },
             {
               "asns": {
                 "39593": {
@@ -78560,58 +79236,58 @@
               "run_id": "52224228772",
               "source_sha": "1a59205ce2fe94144ff073fac400fa08da28cc34",
               "verdict": "HTTPS_DOWNGRADE"
+            },
+            {
+              "asns": {
+                "21017": {
+                  "dns": true,
+                  "error": "http_timeout",
+                  "exit_ip": "80.82.48.172",
+                  "final_host": "myip.ws",
+                  "first_tls_trust_store": "system",
+                  "http": 301,
+                  "ip": "188.114.97.1",
+                  "reason": "https_to_http_downgrade",
+                  "ru_core": false,
+                  "sha256": "1f8e1ff4fd4d1447fa2d897216105aeede2211594ffab2380d48c187b9b86156",
+                  "tls": true,
+                  "tls_trust_store": "system",
+                  "verdict": "HTTPS_DOWNGRADE"
+                },
+                "42742": {
+                  "dns": true,
+                  "error": "https_to_http_downgrade",
+                  "exit_ip": "78.157.232.47",
+                  "final_host": "myip.ws",
+                  "first_tls_trust_store": "system",
+                  "http": 301,
+                  "ip": "188.114.96.3",
+                  "reason": "https_to_http_downgrade",
+                  "ru_core": false,
+                  "sha256": "4c5e65f6041f88ffdfbfe3fe35abe2a73d6960b1f718f3d69e29684499e16945",
+                  "tls": true,
+                  "tls_trust_store": "system",
+                  "verdict": "HTTPS_DOWNGRADE"
+                }
+              },
+              "checked_at": "2026-12-29T05:49:36Z",
+              "core_snapshot": {
+                "$core_snapshot_sha256": "edb9f590cce487dc9f9708636d9475e342dffc7dc2a8fa2b3a749937769f383d"
+              },
+              "cycle_key": "2026-12-29",
+              "early_rehearsal": false,
+              "manual_hold": true,
+              "reasons": [],
+              "research": null,
+              "run_id": "52458486990",
+              "source_sha": "7b7e84e44dd313f67f7af373a519977fb4313cd4",
+              "verdict": "HTTPS_DOWNGRADE"
             }
           ],
           "rule_type": "domain:",
           "source": "external_candidate"
         },
         "prohibited_receipts": [
-          {
-            "asns": {
-              "39593": {
-                "dns": true,
-                "error": "https_to_http_downgrade",
-                "exit_ip": "136.169.210.82",
-                "final_host": "myip.ws",
-                "first_tls_trust_store": "system",
-                "http": 301,
-                "ip": "188.114.97.3",
-                "reason": "https_to_http_downgrade",
-                "ru_core": false,
-                "sha256": "2fafff769cab7c93391842101b52615212d243945b2c7580b45fa7ee27ddd6f7",
-                "tls": true,
-                "tls_trust_store": "system",
-                "verdict": "HTTPS_DOWNGRADE"
-              },
-              "8359": {
-                "dns": true,
-                "error": "http_timeout",
-                "exit_ip": "94.77.164.89",
-                "final_host": "myip.ws",
-                "first_tls_trust_store": "system",
-                "http": null,
-                "ip": "104.21.55.178",
-                "reason": "http_timeout",
-                "ru_core": false,
-                "sha256": "941261847bb46f3a96984ba0e841c75a461bdef794a254a195d22dac8202b92c",
-                "tls": true,
-                "tls_trust_store": "system",
-                "verdict": "UNKNOWN"
-              }
-            },
-            "checked_at": "2026-12-27T04:04:40Z",
-            "core_snapshot": {
-              "$core_snapshot_sha256": "881d8de05ffb5d6d5dcbca75ffc9f5bafa62abc5dcfeeafb0102623b39459503"
-            },
-            "cycle_key": "2026-12-27",
-            "early_rehearsal": false,
-            "manual_hold": true,
-            "reasons": [],
-            "research": null,
-            "run_id": "52053719816",
-            "source_sha": "05474b7950fc68bfb7840548f67d0ffe895213c1",
-            "verdict": "HTTPS_DOWNGRADE"
-          },
           {
             "asns": {
               "39593": {
@@ -78702,6 +79378,51 @@
             "research": null,
             "run_id": "52458486990",
             "source_sha": "7b7e84e44dd313f67f7af373a519977fb4313cd4",
+            "verdict": "HTTPS_DOWNGRADE"
+          },
+          {
+            "asns": {
+              "41786": {
+                "dns": true,
+                "error": "http_timeout",
+                "exit_ip": "188.187.188.138",
+                "final_host": "myip.ws",
+                "first_tls_trust_store": "system",
+                "http": 301,
+                "ip": "188.114.97.3",
+                "reason": "https_to_http_downgrade",
+                "ru_core": false,
+                "sha256": "43ee469e21a2c0bf96ae1af3f0e9df5a1df147aefc45fd537deb1358ff79e3a6",
+                "tls": true,
+                "tls_trust_store": "system",
+                "verdict": "HTTPS_DOWNGRADE"
+              },
+              "42742": {
+                "dns": true,
+                "error": "https_to_http_downgrade",
+                "exit_ip": "78.157.232.47",
+                "final_host": "myip.ws",
+                "first_tls_trust_store": "system",
+                "http": 301,
+                "ip": "188.114.97.0",
+                "reason": "https_to_http_downgrade",
+                "ru_core": false,
+                "sha256": "451eb2424e076b53031dcec57242c6cfd9c4ea6cc940bd6220a65817b8865fb1",
+                "tls": true,
+                "tls_trust_store": "system",
+                "verdict": "HTTPS_DOWNGRADE"
+              }
+            },
+            "checked_at": "2026-12-30T07:00:57Z",
+            "core_snapshot": {
+              "$core_snapshot_sha256": "0056fdfc3adc0fdec8edc45e6b4db800b980d0689979c0eba9316951227d3a08"
+            },
+            "cycle_key": "2026-12-30",
+            "early_rehearsal": false,
+            "reasons": [],
+            "research": null,
+            "run_id": "52698436517",
+            "source_sha": "75fd2f509a7240439b8a274551c8637743a6a24e",
             "verdict": "HTTPS_DOWNGRADE"
           }
         ],
@@ -79091,6 +79812,76 @@
         "vpn_failure_kind": "stable",
         "vpn_stability": 1
       },
+      "na-avtobus.com": {
+        "consecutive_failure_cycles": 0,
+        "consecutive_prohibited_cycles": 0,
+        "consecutive_success_cycles": 1,
+        "cycle_key": "2026-12-30",
+        "domain": "na-avtobus.com",
+        "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate",
+        "last_asns": [
+          "34533",
+          "41786"
+        ],
+        "last_checked_at": "2026-12-30T07:01:18Z",
+        "last_run_id": "52698436517",
+        "last_status": "INFRA_EXPECTED",
+        "previous_daily_cycle": {},
+        "quarantine_status": "active",
+        "rule_type": "domain:",
+        "source": "external_candidate",
+        "success_receipts": [
+          {
+            "asns": {
+              "34533": {
+                "dns": true,
+                "error": null,
+                "exit_ip": "5.164.191.28",
+                "final_host": "na-avtobus.ru",
+                "first_tls_trust_store": "system",
+                "http": 200,
+                "ip": "135.106.213.149",
+                "reason": "corporate_https_redirect",
+                "ru_core": false,
+                "sha256": "9920a333e84871cefbc7616448ebab886d346c9949ed6991fe2cfa7f500b7495",
+                "tls": true,
+                "tls_trust_store": "system",
+                "verdict": "INFRA_EXPECTED"
+              },
+              "41786": {
+                "dns": true,
+                "error": null,
+                "exit_ip": "188.187.188.138",
+                "final_host": "na-avtobus.ru",
+                "first_tls_trust_store": "system",
+                "http": 200,
+                "ip": "135.106.213.149",
+                "reason": "corporate_https_redirect",
+                "ru_core": false,
+                "sha256": "2040974d3e4bb73ec5c0a202df15a3ef7abbe44c466a133463a3a59b175bf7a6",
+                "tls": true,
+                "tls_trust_store": "system",
+                "verdict": "INFRA_EXPECTED"
+              }
+            },
+            "checked_at": "2026-12-30T07:01:18Z",
+            "core_snapshot": {
+              "$core_snapshot_sha256": "0056fdfc3adc0fdec8edc45e6b4db800b980d0689979c0eba9316951227d3a08"
+            },
+            "cycle_key": "2026-12-30",
+            "early_rehearsal": false,
+            "reasons": [
+              "trusted_external_ru_feed"
+            ],
+            "research": null,
+            "run_id": "52698436517",
+            "source_sha": "75fd2f509a7240439b8a274551c8637743a6a24e",
+            "verdict": "INFRA_EXPECTED"
+          }
+        ]
+      },
       "nasporte.life": {
         "consecutive_failure_cycles": 1,
         "consecutive_success_cycles": 0,
@@ -79422,6 +80213,146 @@
           }
         ]
       },
+      "nekto.me": {
+        "consecutive_failure_cycles": 0,
+        "consecutive_prohibited_cycles": 1,
+        "consecutive_success_cycles": 0,
+        "cycle_key": "2026-12-30",
+        "domain": "nekto.me",
+        "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate",
+        "last_asns": [
+          "34533",
+          "41786"
+        ],
+        "last_checked_at": "2026-12-30T07:01:18Z",
+        "last_run_id": "52698436517",
+        "last_status": "GEO_OR_WAF_BLOCKED",
+        "next_check_after": "2027-01-02",
+        "previous_daily_cycle": {},
+        "prohibited_receipts": [
+          {
+            "asns": {
+              "34533": {
+                "dns": true,
+                "error": null,
+                "exit_ip": "5.164.191.28",
+                "final_host": "nekto.me",
+                "first_tls_trust_store": "system",
+                "http": 200,
+                "ip": "185.71.67.103",
+                "reason": "explicit_block_or_challenge",
+                "ru_core": false,
+                "sha256": "43bcadf6072515c2f7a46e8db3c375d5d3ebd3ada22beda2500434341cb80110",
+                "tls": true,
+                "tls_trust_store": "system",
+                "verdict": "GEO_OR_WAF_BLOCKED"
+              },
+              "41786": {
+                "dns": true,
+                "error": null,
+                "exit_ip": "188.187.188.138",
+                "final_host": "nekto.me",
+                "first_tls_trust_store": "system",
+                "http": 200,
+                "ip": "185.71.67.103",
+                "reason": "explicit_block_or_challenge",
+                "ru_core": false,
+                "sha256": "473dd7e8bb482adf624f2b48f0b8242089a8bcc3aba2233108533eca09259bb6",
+                "tls": true,
+                "tls_trust_store": "system",
+                "verdict": "GEO_OR_WAF_BLOCKED"
+              }
+            },
+            "checked_at": "2026-12-30T07:01:18Z",
+            "core_snapshot": {
+              "$core_snapshot_sha256": "0056fdfc3adc0fdec8edc45e6b4db800b980d0689979c0eba9316951227d3a08"
+            },
+            "cycle_key": "2026-12-30",
+            "early_rehearsal": false,
+            "reasons": [],
+            "research": null,
+            "run_id": "52698436517",
+            "source_sha": "75fd2f509a7240439b8a274551c8637743a6a24e",
+            "verdict": "GEO_OR_WAF_BLOCKED"
+          }
+        ],
+        "quarantine_status": "quarantined",
+        "rule_type": "domain:",
+        "source": "external_candidate",
+        "vpn_failure_kind": "stable",
+        "vpn_stability": 1
+      },
+      "nektome.online": {
+        "consecutive_failure_cycles": 1,
+        "consecutive_prohibited_cycles": 0,
+        "consecutive_success_cycles": 0,
+        "cycle_key": "2026-12-30",
+        "domain": "nektome.online",
+        "failure_receipts": [
+          {
+            "asns": {
+              "34533": {
+                "dns": false,
+                "error": "dns_no_answer",
+                "exit_ip": "5.164.191.28",
+                "final_host": "nektome.online",
+                "http": null,
+                "ip": null,
+                "reason": "dns_no_answer",
+                "ru_core": false,
+                "sha256": "6e3f0ca6be2818c28cd95ce8e03bad393dace8d8d4ef8f1bbbe6e09ae89102f0",
+                "tls": false,
+                "tls_trust_store": null,
+                "verdict": "UNKNOWN"
+              },
+              "41786": {
+                "dns": false,
+                "error": "dns_no_answer",
+                "exit_ip": "188.187.188.138",
+                "final_host": "nektome.online",
+                "http": null,
+                "ip": null,
+                "reason": "dns_no_answer",
+                "ru_core": false,
+                "sha256": "0debba4dc89f08e17e6533e17cd91eca6f5ddd0d59de121b47d4c524151e3ace",
+                "tls": false,
+                "tls_trust_store": null,
+                "verdict": "UNKNOWN"
+              }
+            },
+            "checked_at": "2026-12-30T07:01:18Z",
+            "core_snapshot": {
+              "$core_snapshot_sha256": "0056fdfc3adc0fdec8edc45e6b4db800b980d0689979c0eba9316951227d3a08"
+            },
+            "cycle_key": "2026-12-30",
+            "early_rehearsal": false,
+            "reasons": [],
+            "research": null,
+            "run_id": "52698436517",
+            "source_sha": "75fd2f509a7240439b8a274551c8637743a6a24e",
+            "verdict": "UNKNOWN"
+          }
+        ],
+        "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate",
+        "last_asns": [
+          "34533",
+          "41786"
+        ],
+        "last_checked_at": "2026-12-30T07:01:18Z",
+        "last_run_id": "52698436517",
+        "last_status": "UNKNOWN",
+        "next_check_after": "2027-01-02",
+        "previous_daily_cycle": {},
+        "quarantine_status": "quarantined",
+        "rule_type": "domain:",
+        "source": "external_candidate",
+        "vpn_failure_kind": "stable",
+        "vpn_stability": 1
+      },
       "nekudo.com": {
         "consecutive_failure_cycles": 1,
         "consecutive_prohibited_cycles": 0,
@@ -79604,6 +80535,82 @@
         "source": "external_candidate",
         "vpn_failure_kind": "temporary",
         "vpn_stability": 1
+      },
+      "neo.tildaapi.pro": {
+        "consecutive_failure_cycles": 0,
+        "consecutive_prohibited_cycles": 0,
+        "consecutive_success_cycles": 0,
+        "cycle_key": "2026-12-30",
+        "domain": "neo.tildaapi.pro",
+        "first_seen_at": "2026-12-29T05:46:38+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_import",
+        "last_asns": [
+          "34533",
+          "41786"
+        ],
+        "last_checked_at": "2026-12-30T07:01:18Z",
+        "last_cycle_evidence": {
+          "asns": {
+            "34533": {
+              "dns": false,
+              "error": "tcp_timeout",
+              "exit_ip": "5.164.191.28",
+              "final_host": "neo.tildaapi.pro",
+              "http": null,
+              "ip": null,
+              "reason": "tcp_timeout",
+              "ru_core": false,
+              "sha256": "68a4bafd047319591d8f313487a00beb5a8cc1705362af8dbe3282a5c639396a",
+              "tls": false,
+              "tls_trust_store": null,
+              "verdict": "UNKNOWN"
+            },
+            "41786": {
+              "dns": true,
+              "error": null,
+              "exit_ip": "188.187.188.138",
+              "final_host": "neo.tildaapi.pro",
+              "first_tls_trust_store": "system",
+              "http": 200,
+              "ip": "213.130.74.10",
+              "reason": "verified_nonempty_content",
+              "ru_core": false,
+              "sha256": "7c4d57e56ffdf78bbfe02bdd832e22b30dfc421ceeb362da1915d66965e147bc",
+              "tls": true,
+              "tls_trust_store": "system",
+              "verdict": "ALIVE_RU"
+            }
+          },
+          "checked_at": "2026-12-30T07:01:18Z",
+          "core_snapshot": {
+            "$core_snapshot_sha256": "0056fdfc3adc0fdec8edc45e6b4db800b980d0689979c0eba9316951227d3a08"
+          },
+          "cycle_key": "2026-12-30",
+          "early_rehearsal": false,
+          "reasons": [],
+          "research": {
+            "evidence": "{\"domain\":\"neo.tildaapi.pro\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=www.qansat.com source_kind=html ru_ip_ratio=1.00\"}",
+            "first_seen_at": "2026-12-29T05:46:38Z",
+            "first_seen_quality": "observed",
+            "first_source": "external_import",
+            "last_seen_at": "2026-12-30T06:58:17Z",
+            "reasons": [],
+            "seeds": [],
+            "signals": [
+              "external_import"
+            ]
+          },
+          "run_id": "52698436517",
+          "source_sha": "75fd2f509a7240439b8a274551c8637743a6a24e",
+          "verdict": "UNKNOWN"
+        },
+        "last_run_id": "52698436517",
+        "last_status": "UNKNOWN",
+        "previous_daily_cycle": {},
+        "quarantine_status": "quarantined",
+        "rule_type": "full:",
+        "source": "corporate_audit"
       },
       "neon.click": {
         "consecutive_failure_cycles": 3,
@@ -80003,6 +81010,76 @@
         "source": "corporate_audit",
         "vpn_failure_kind": "temporary",
         "vpn_stability": 1
+      },
+      "novabev.com": {
+        "consecutive_failure_cycles": 0,
+        "consecutive_prohibited_cycles": 0,
+        "consecutive_success_cycles": 1,
+        "cycle_key": "2026-12-30",
+        "domain": "novabev.com",
+        "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate",
+        "last_asns": [
+          "34533",
+          "41786"
+        ],
+        "last_checked_at": "2026-12-30T07:01:18Z",
+        "last_run_id": "52698436517",
+        "last_status": "ALIVE_RU",
+        "previous_daily_cycle": {},
+        "quarantine_status": "active",
+        "rule_type": "domain:",
+        "source": "external_candidate",
+        "success_receipts": [
+          {
+            "asns": {
+              "34533": {
+                "dns": true,
+                "error": null,
+                "exit_ip": "5.164.191.28",
+                "final_host": "novabev.com",
+                "first_tls_trust_store": "system",
+                "http": 200,
+                "ip": "89.111.133.188",
+                "reason": "verified_nonempty_content",
+                "ru_core": false,
+                "sha256": "1227983e4163349211b46f85664cf0452bb86f07a2998eda4f486995e1047c2d",
+                "tls": true,
+                "tls_trust_store": "system",
+                "verdict": "ALIVE_RU"
+              },
+              "41786": {
+                "dns": true,
+                "error": null,
+                "exit_ip": "188.187.188.138",
+                "final_host": "novabev.com",
+                "first_tls_trust_store": "system",
+                "http": 200,
+                "ip": "89.111.133.188",
+                "reason": "verified_nonempty_content",
+                "ru_core": false,
+                "sha256": "55bbe460ab253a20955b1718ccbe11b8e8e90c8196508bbccf7c2a35a94f4bda",
+                "tls": true,
+                "tls_trust_store": "system",
+                "verdict": "ALIVE_RU"
+              }
+            },
+            "checked_at": "2026-12-30T07:01:18Z",
+            "core_snapshot": {
+              "$core_snapshot_sha256": "0056fdfc3adc0fdec8edc45e6b4db800b980d0689979c0eba9316951227d3a08"
+            },
+            "cycle_key": "2026-12-30",
+            "early_rehearsal": false,
+            "reasons": [
+              "trusted_external_ru_feed"
+            ],
+            "research": null,
+            "run_id": "52698436517",
+            "source_sha": "75fd2f509a7240439b8a274551c8637743a6a24e",
+            "verdict": "ALIVE_RU"
+          }
+        ]
       },
       "nspk.com": {
         "applied_at": "2026-12-27T04:10:14Z",
@@ -81449,29 +82526,29 @@
       },
       "odnoklassniki.am": {
         "consecutive_failure_cycles": 0,
-        "consecutive_prohibited_cycles": 2,
+        "consecutive_prohibited_cycles": 3,
         "consecutive_success_cycles": 0,
-        "cycle_key": "2026-12-21",
+        "cycle_key": "2026-12-30",
         "domain": "odnoklassniki.am",
         "first_seen_at": "2026-12-12T13:33:29+00:00",
-        "first_seen_quality": "observed",
+        "first_seen_quality": "retained_only",
         "first_source": "unknown_rotation",
         "last_asns": [
-          "3216",
-          "8402"
+          "34533",
+          "41786"
         ],
-        "last_checked_at": "2026-12-21T03:51:45+00:00",
-        "last_run_id": "50723064787",
+        "last_checked_at": "2026-12-30T07:01:18Z",
+        "last_run_id": "52698436517",
         "last_status": "HTTPS_INVALID",
-        "next_check_after": "2026-12-28",
+        "next_check_after": "2027-01-13",
         "previous_daily_cycle": {
           "consecutive_failure_cycles": 0,
-          "consecutive_prohibited_cycles": 1,
+          "consecutive_prohibited_cycles": 2,
           "consecutive_success_cycles": 0,
-          "cycle_key": "2026-12-12",
-          "last_checked_at": "2026-12-12T13:33:29+00:00",
+          "cycle_key": "2026-12-21",
+          "last_checked_at": "2026-12-21T03:51:45+00:00",
           "last_status": "HTTPS_INVALID",
-          "next_check_after": "2026-12-15",
+          "next_check_after": "2026-12-28",
           "prohibited_receipts": [
             {
               "asns": {
@@ -81515,13 +82592,56 @@
               "run_id": "48979729442",
               "source_sha": "d0898ba83de95c3ddfb54673baae5a25722e1835",
               "verdict": "HTTPS_INVALID"
+            },
+            {
+              "asns": {
+                "3216": {
+                  "dns": true,
+                  "error": "tls_cert_invalid",
+                  "exit_ip": "95.25.149.132",
+                  "final_host": "odnoklassniki.am",
+                  "http": null,
+                  "ip": "217.20.157.145",
+                  "reason": "tls_cert_invalid",
+                  "ru_core": false,
+                  "sha256": "c43e465a355001cdfc7d2ffbdca5c23cc70c215eaaedb50172147e98ea9875b2",
+                  "tls": false,
+                  "tls_trust_store": null,
+                  "verdict": "HTTPS_INVALID"
+                },
+                "8402": {
+                  "dns": true,
+                  "error": "tls_cert_invalid",
+                  "exit_ip": "95.25.6.190",
+                  "final_host": "odnoklassniki.am",
+                  "http": null,
+                  "ip": "5.61.21.121",
+                  "reason": "tls_cert_invalid",
+                  "ru_core": false,
+                  "sha256": "4245cff06b1ecb8ad3cae841f50df4a6dc9ab25b0f86885b8f156a81cecca302",
+                  "tls": false,
+                  "tls_trust_store": null,
+                  "verdict": "HTTPS_INVALID"
+                }
+              },
+              "checked_at": "2026-12-21T03:51:45+00:00",
+              "core_snapshot": {
+                "$core_snapshot_sha256": "481b4da1a3fadb4f52a41cc962797e27ed075e988bee96132122017da243a59e"
+              },
+              "cycle_key": "2026-12-21",
+              "early_rehearsal": false,
+              "reasons": [],
+              "research": null,
+              "run_id": "50723064787",
+              "source_sha": "c5f0ceb5b4817a9c6e10ebdc9905ca43027b8ae6",
+              "verdict": "HTTPS_INVALID"
             }
           ],
           "published_rule": true,
           "rule_type": "domain:",
           "source": "unknown_rotation",
           "vpn_failure_kind": "stable",
-          "vpn_stability": 1
+          "vpn_stability": 2
         },
         "prohibited_receipts": [
           {
@@ -81609,6 +82729,49 @@
             "run_id": "50723064787",
             "source_sha": "c5f0ceb5b4817a9c6e10ebdc9905ca43027b8ae6",
             "verdict": "HTTPS_INVALID"
+          },
+          {
+            "asns": {
+              "34533": {
+                "dns": true,
+                "error": "tls_cert_invalid",
+                "exit_ip": "5.164.191.28",
+                "final_host": "odnoklassniki.am",
+                "http": null,
+                "ip": "5.61.21.121",
+                "reason": "tls_cert_invalid",
+                "ru_core": false,
+                "sha256": "e155276e476759e6f0b2ae9938a86b104add9d35b44f7836a82e64082862b039",
+                "tls": false,
+                "tls_trust_store": null,
+                "verdict": "HTTPS_INVALID"
+              },
+              "41786": {
+                "dns": true,
+                "error": "tls_cert_invalid",
+                "exit_ip": "188.187.188.138",
+                "final_host": "odnoklassniki.am",
+                "http": null,
+                "ip": "217.20.157.145",
+                "reason": "tls_cert_invalid",
+                "ru_core": false,
+                "sha256": "a2f131aa650d27442918049b53e1f9f78326cdb801271cf86bf5717f6c6b9f0a",
+                "tls": false,
+                "tls_trust_store": null,
+                "verdict": "HTTPS_INVALID"
+              }
+            },
+            "checked_at": "2026-12-30T07:01:18Z",
+            "core_snapshot": {
+              "$core_snapshot_sha256": "0056fdfc3adc0fdec8edc45e6b4db800b980d0689979c0eba9316951227d3a08"
+            },
+            "cycle_key": "2026-12-30",
+            "early_rehearsal": false,
+            "reasons": [],
+            "research": null,
+            "run_id": "52698436517",
+            "source_sha": "75fd2f509a7240439b8a274551c8637743a6a24e",
+            "verdict": "HTTPS_INVALID"
           }
         ],
         "published_rule": true,
@@ -81616,7 +82779,7 @@
         "rule_type": "domain:",
         "source": "unknown_rotation",
         "vpn_failure_kind": "stable",
-        "vpn_stability": 2
+        "vpn_stability": 3
       },
       "odnoklassniki.co.ee": {
         "consecutive_failure_cycles": 0,
@@ -82793,6 +83956,87 @@
         "vpn_failure_kind": "stable",
         "vpn_stability": 1
       },
+      "oklive.app": {
+        "consecutive_failure_cycles": 0,
+        "consecutive_prohibited_cycles": 0,
+        "consecutive_success_cycles": 1,
+        "cycle_key": "2026-12-30",
+        "domain": "oklive.app",
+        "first_seen_at": "2026-12-29T05:46:38+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_import",
+        "last_asns": [
+          "34205",
+          "41786"
+        ],
+        "last_checked_at": "2026-12-30T07:00:21Z",
+        "last_run_id": "52698436517",
+        "last_status": "ALIVE_RU",
+        "previous_daily_cycle": {},
+        "quarantine_status": "active",
+        "rule_type": "full:",
+        "source": "corporate_audit",
+        "success_receipts": [
+          {
+            "asns": {
+              "34205": {
+                "dns": true,
+                "error": null,
+                "exit_ip": "212.14.196.217",
+                "final_host": "oklive.app",
+                "first_tls_trust_store": "system",
+                "http": 200,
+                "ip": "217.20.156.16",
+                "reason": "verified_nonempty_content",
+                "ru_core": true,
+                "sha256": "7d3f85eacbb38371b234fbf114baa41bdf639683622669a6a272f0a443674e07",
+                "tls": true,
+                "tls_trust_store": "system",
+                "verdict": "ALIVE_RU"
+              },
+              "41786": {
+                "dns": true,
+                "error": null,
+                "exit_ip": "188.187.188.138",
+                "final_host": "oklive.app",
+                "first_tls_trust_store": "system",
+                "http": 200,
+                "ip": "217.20.152.254",
+                "reason": "verified_nonempty_content",
+                "ru_core": true,
+                "sha256": "06590c357d628163e80fd24819bef179ef2463197ccc5f8557902e1ab6067ed0",
+                "tls": true,
+                "tls_trust_store": "system",
+                "verdict": "ALIVE_RU"
+              }
+            },
+            "checked_at": "2026-12-30T07:00:21Z",
+            "core_snapshot": {
+              "$core_snapshot_sha256": "0056fdfc3adc0fdec8edc45e6b4db800b980d0689979c0eba9316951227d3a08"
+            },
+            "cycle_key": "2026-12-30",
+            "early_rehearsal": false,
+            "reasons": [
+              "ru_asn_ip"
+            ],
+            "research": {
+              "evidence": "{\"domain\":\"oklive.app\",\"source\":\"discover-san\",\"app_id\":\"\",\"evidence\":\"parent=odnoklassniki.ru cert_san_count=36 ru_ip_ratio=1.00 from_wildcard=false\"}",
+              "first_seen_at": "2026-12-29T05:46:38Z",
+              "first_seen_quality": "observed",
+              "first_source": "external_import",
+              "last_seen_at": "2026-12-30T06:58:17Z",
+              "reasons": [],
+              "seeds": [],
+              "signals": [
+                "external_import"
+              ]
+            },
+            "run_id": "52698436517",
+            "source_sha": "75fd2f509a7240439b8a274551c8637743a6a24e",
+            "verdict": "ALIVE_RU"
+          }
+        ]
+      },
       "old.softlab.tv": {
         "consecutive_failure_cycles": 0,
         "consecutive_prohibited_cycles": 0,
@@ -82875,21 +84119,90 @@
       "one.lv": {
         "consecutive_failure_cycles": 0,
         "consecutive_prohibited_cycles": 0,
-        "consecutive_success_cycles": 1,
-        "cycle_key": "2026-12-29",
+        "consecutive_success_cycles": 2,
+        "cycle_key": "2026-12-30",
         "domain": "one.lv",
         "first_seen_at": "2026-12-29T05:46:38+00:00",
         "first_seen_quality": "observed",
         "first_source": "external_import",
         "last_asns": [
-          "21017",
-          "42742"
+          "34205",
+          "41786"
         ],
-        "last_checked_at": "2026-12-29T05:49:36Z",
-        "last_run_id": "52458486990",
+        "last_checked_at": "2026-12-30T07:00:21Z",
+        "last_run_id": "52698436517",
         "last_status": "INFRA_EXPECTED",
-        "previous_daily_cycle": {},
-        "quarantine_status": "active",
+        "previous_daily_cycle": {
+          "consecutive_failure_cycles": 0,
+          "consecutive_prohibited_cycles": 0,
+          "consecutive_success_cycles": 1,
+          "cycle_key": "2026-12-29",
+          "last_checked_at": "2026-12-29T05:49:36Z",
+          "last_status": "INFRA_EXPECTED",
+          "rule_type": "full:",
+          "source": "corporate_audit",
+          "success_receipts": [
+            {
+              "asns": {
+                "21017": {
+                  "dns": true,
+                  "error": null,
+                  "exit_ip": "80.82.48.172",
+                  "final_host": "ok.ru",
+                  "first_tls_trust_store": "system",
+                  "http": 200,
+                  "ip": "217.20.157.145",
+                  "reason": "corporate_https_redirect",
+                  "ru_core": true,
+                  "sha256": "41e3f63fc80b3956cdefc9e4f4b0f4e0c8b290aa718c3bd32f4016ec75fe8b68",
+                  "tls": true,
+                  "tls_trust_store": "system",
+                  "verdict": "INFRA_EXPECTED"
+                },
+                "42742": {
+                  "dns": true,
+                  "error": null,
+                  "exit_ip": "78.157.232.47",
+                  "final_host": "ok.ru",
+                  "first_tls_trust_store": "system",
+                  "http": 200,
+                  "ip": "5.61.21.121",
+                  "reason": "corporate_https_redirect",
+                  "ru_core": true,
+                  "sha256": "c8e090b2cedf57ce2a20f66dac17584831e442a65dc03d25ab8392826f3dde9b",
+                  "tls": true,
+                  "tls_trust_store": "system",
+                  "verdict": "INFRA_EXPECTED"
+                }
+              },
+              "checked_at": "2026-12-29T05:49:36Z",
+              "core_snapshot": {
+                "$core_snapshot_sha256": "edb9f590cce487dc9f9708636d9475e342dffc7dc2a8fa2b3a749937769f383d"
+              },
+              "cycle_key": "2026-12-29",
+              "early_rehearsal": false,
+              "reasons": [
+                "ru_asn_ip"
+              ],
+              "research": {
+                "evidence": "{\"domain\":\"one.lv\",\"source\":\"discover-san\",\"app_id\":\"\",\"evidence\":\"parent=odnoklassniki.ru cert_san_count=36 ru_ip_ratio=1.00 from_wildcard=false\"}",
+                "first_seen_at": "2026-12-29T05:46:38Z",
+                "first_seen_quality": "observed",
+                "first_source": "external_import",
+                "last_seen_at": "2026-12-29T05:46:38Z",
+                "reasons": [],
+                "seeds": [],
+                "signals": [
+                  "external_import"
+                ]
+              },
+              "run_id": "52458486990",
+              "source_sha": "7b7e84e44dd313f67f7af373a519977fb4313cd4",
+              "verdict": "INFRA_EXPECTED"
+            }
+          ]
+        },
+        "quarantine_status": "ready_for_promotion",
         "rule_type": "full:",
         "source": "corporate_audit",
         "success_receipts": [
@@ -82949,6 +84262,64 @@
             },
             "run_id": "52458486990",
             "source_sha": "7b7e84e44dd313f67f7af373a519977fb4313cd4",
+            "verdict": "INFRA_EXPECTED"
+          },
+          {
+            "asns": {
+              "34205": {
+                "dns": true,
+                "error": null,
+                "exit_ip": "212.14.196.217",
+                "final_host": "ok.ru",
+                "first_tls_trust_store": "system",
+                "http": 200,
+                "ip": "5.61.21.121",
+                "reason": "corporate_https_redirect",
+                "ru_core": true,
+                "sha256": "64c61bef665c0f8d76c241c79bdb4dac49028cf6bb60471662f36390d7a2cefb",
+                "tls": true,
+                "tls_trust_store": "system",
+                "verdict": "INFRA_EXPECTED"
+              },
+              "41786": {
+                "dns": true,
+                "error": null,
+                "exit_ip": "188.187.188.138",
+                "final_host": "ok.ru",
+                "first_tls_trust_store": "system",
+                "http": 200,
+                "ip": "217.20.157.145",
+                "reason": "corporate_https_redirect",
+                "ru_core": true,
+                "sha256": "5ce96b2cf3d5b689417572200b0a5be0eb1d59e1b78dc88735c27eb4c2bcf9da",
+                "tls": true,
+                "tls_trust_store": "system",
+                "verdict": "INFRA_EXPECTED"
+              }
+            },
+            "checked_at": "2026-12-30T07:00:21Z",
+            "core_snapshot": {
+              "$core_snapshot_sha256": "0056fdfc3adc0fdec8edc45e6b4db800b980d0689979c0eba9316951227d3a08"
+            },
+            "cycle_key": "2026-12-30",
+            "early_rehearsal": false,
+            "reasons": [
+              "ru_asn_ip"
+            ],
+            "research": {
+              "evidence": "{\"domain\":\"one.lv\",\"source\":\"discover-san\",\"app_id\":\"\",\"evidence\":\"parent=odnoklassniki.ru cert_san_count=36 ru_ip_ratio=1.00 from_wildcard=false\"}",
+              "first_seen_at": "2026-12-29T05:46:38Z",
+              "first_seen_quality": "observed",
+              "first_source": "external_import",
+              "last_seen_at": "2026-12-29T05:46:38Z",
+              "reasons": [],
+              "seeds": [],
+              "signals": [
+                "external_import"
+              ]
+            },
+            "run_id": "52698436517",
+            "source_sha": "75fd2f509a7240439b8a274551c8637743a6a24e",
             "verdict": "INFRA_EXPECTED"
           }
         ]
@@ -83743,6 +85114,156 @@
           }
         ]
       },
+      "osmicards.com": {
+        "consecutive_failure_cycles": 0,
+        "consecutive_prohibited_cycles": 0,
+        "consecutive_success_cycles": 1,
+        "cycle_key": "2026-12-30",
+        "domain": "osmicards.com",
+        "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate",
+        "last_asns": [
+          "34205",
+          "41786"
+        ],
+        "last_checked_at": "2026-12-30T07:00:21Z",
+        "last_run_id": "52698436517",
+        "last_status": "ALIVE_RU",
+        "previous_daily_cycle": {},
+        "quarantine_status": "active",
+        "rule_type": "domain:",
+        "source": "external_candidate",
+        "success_receipts": [
+          {
+            "asns": {
+              "34205": {
+                "dns": true,
+                "error": null,
+                "exit_ip": "212.14.196.217",
+                "final_host": "osmicards.com",
+                "first_tls_trust_store": "system",
+                "http": 200,
+                "ip": "92.53.96.141",
+                "reason": "verified_nonempty_content",
+                "ru_core": false,
+                "sha256": "ae4b8b0ebe6462694be82a87c65693b12bbe0f4c0c6c40de3c3648f13ca51095",
+                "tls": true,
+                "tls_trust_store": "system",
+                "verdict": "ALIVE_RU"
+              },
+              "41786": {
+                "dns": true,
+                "error": null,
+                "exit_ip": "188.187.188.138",
+                "final_host": "osmicards.com",
+                "first_tls_trust_store": "system",
+                "http": 200,
+                "ip": "92.53.96.141",
+                "reason": "verified_nonempty_content",
+                "ru_core": false,
+                "sha256": "d81f46f3e82c829eccc50cf542c9194b9c3e0ca214189dce491f3b9cb833570a",
+                "tls": true,
+                "tls_trust_store": "system",
+                "verdict": "ALIVE_RU"
+              }
+            },
+            "checked_at": "2026-12-30T07:00:21Z",
+            "core_snapshot": {
+              "$core_snapshot_sha256": "0056fdfc3adc0fdec8edc45e6b4db800b980d0689979c0eba9316951227d3a08"
+            },
+            "cycle_key": "2026-12-30",
+            "early_rehearsal": false,
+            "reasons": [
+              "trusted_external_ru_feed"
+            ],
+            "research": null,
+            "run_id": "52698436517",
+            "source_sha": "75fd2f509a7240439b8a274551c8637743a6a24e",
+            "verdict": "ALIVE_RU"
+          }
+        ]
+      },
+      "otm-r.com": {
+        "consecutive_failure_cycles": 1,
+        "consecutive_prohibited_cycles": 0,
+        "consecutive_success_cycles": 0,
+        "cycle_key": "2026-12-30",
+        "domain": "otm-r.com",
+        "failure_receipts": [
+          {
+            "asns": {
+              "34205": {
+                "dns": false,
+                "error": "tcp_timeout",
+                "exit_ip": "212.14.196.217",
+                "final_host": "otm-r.com",
+                "http": null,
+                "ip": null,
+                "reason": "tcp_timeout",
+                "ru_core": false,
+                "sha256": "bc84fc511dc7f1e2c6a36ce4ae895c88d0976d1f052081c2f0505321540ed679",
+                "tls": false,
+                "tls_trust_store": null,
+                "verdict": "UNKNOWN"
+              },
+              "41786": {
+                "dns": false,
+                "error": "tcp_timeout",
+                "exit_ip": "188.187.188.138",
+                "final_host": "otm-r.com",
+                "http": null,
+                "ip": null,
+                "reason": "tcp_timeout",
+                "ru_core": false,
+                "sha256": "1256b32bad02e382d1c81645279804ae57f25079ca38725f07d843313e3d64f2",
+                "tls": false,
+                "tls_trust_store": null,
+                "verdict": "UNKNOWN"
+              }
+            },
+            "checked_at": "2026-12-30T07:00:21Z",
+            "core_snapshot": {
+              "$core_snapshot_sha256": "0056fdfc3adc0fdec8edc45e6b4db800b980d0689979c0eba9316951227d3a08"
+            },
+            "cycle_key": "2026-12-30",
+            "early_rehearsal": false,
+            "reasons": [],
+            "research": {
+              "evidence": "{\"domain\":\"otm-r.com\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=www.ivi.tv source_kind=csp ru_ip_ratio=1.00\"}; {\"domain\":\"otm-r.com\",\"source\":\"discover-crux\",\"app_id\":\"\",\"evidence\":\"score=5 rank=2699 ru_ip_ratio=1.00 tags=ru_ip_all,rank_top10k sources=tranco\"}",
+              "first_seen_at": "2026-12-29T05:46:38Z",
+              "first_seen_quality": "observed",
+              "first_source": "external_import",
+              "last_seen_at": "2026-12-30T06:58:17Z",
+              "reasons": [],
+              "seeds": [],
+              "signals": [
+                "external_import"
+              ]
+            },
+            "run_id": "52698436517",
+            "source_sha": "75fd2f509a7240439b8a274551c8637743a6a24e",
+            "verdict": "UNKNOWN"
+          }
+        ],
+        "first_seen_at": "2026-12-29T05:46:38+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_import",
+        "last_asns": [
+          "34205",
+          "41786"
+        ],
+        "last_checked_at": "2026-12-30T07:00:21Z",
+        "last_run_id": "52698436517",
+        "last_status": "UNKNOWN",
+        "next_check_after": "2027-01-01",
+        "previous_daily_cycle": {},
+        "quarantine_status": "quarantined",
+        "rule_type": "full:",
+        "source": "corporate_audit",
+        "vpn_failure_kind": "temporary",
+        "vpn_stability": 1
+      },
       "ozon.cn": {
         "consecutive_failure_cycles": 2,
         "consecutive_prohibited_cycles": 0,
@@ -84172,10 +85693,10 @@
         "vpn_stability": 3
       },
       "ozon.kg": {
-        "consecutive_failure_cycles": 2,
+        "consecutive_failure_cycles": 3,
         "consecutive_prohibited_cycles": 0,
         "consecutive_success_cycles": 0,
-        "cycle_key": "2026-12-21",
+        "cycle_key": "2026-12-30",
         "domain": "ozon.kg",
         "failure_receipts": [
           {
@@ -84263,24 +85784,67 @@
             "run_id": "50723064787",
             "source_sha": "c5f0ceb5b4817a9c6e10ebdc9905ca43027b8ae6",
             "verdict": "UNKNOWN"
+          },
+          {
+            "asns": {
+              "34205": {
+                "dns": false,
+                "error": "dns_no_answer",
+                "exit_ip": "212.14.196.217",
+                "final_host": "ozon.kg",
+                "http": null,
+                "ip": null,
+                "reason": "dns_no_answer",
+                "ru_core": false,
+                "sha256": "9a45c016e89499f9e799213fd99b331a3e7ab90e2513ff65411130098b8f86d3",
+                "tls": false,
+                "tls_trust_store": null,
+                "verdict": "UNKNOWN"
+              },
+              "41786": {
+                "dns": false,
+                "error": "dns_no_answer",
+                "exit_ip": "188.187.188.138",
+                "final_host": "ozon.kg",
+                "http": null,
+                "ip": null,
+                "reason": "dns_no_answer",
+                "ru_core": false,
+                "sha256": "3770a05adec647d94b9f7f84be1df58bf59813a0863e97424f97023b4afd918e",
+                "tls": false,
+                "tls_trust_store": null,
+                "verdict": "UNKNOWN"
+              }
+            },
+            "checked_at": "2026-12-30T07:00:21Z",
+            "core_snapshot": {
+              "$core_snapshot_sha256": "0056fdfc3adc0fdec8edc45e6b4db800b980d0689979c0eba9316951227d3a08"
+            },
+            "cycle_key": "2026-12-30",
+            "early_rehearsal": false,
+            "reasons": [],
+            "research": null,
+            "run_id": "52698436517",
+            "source_sha": "75fd2f509a7240439b8a274551c8637743a6a24e",
+            "verdict": "UNKNOWN"
           }
         ],
         "first_seen_at": "2026-12-12T13:33:29+00:00",
-        "first_seen_quality": "observed",
+        "first_seen_quality": "retained_only",
         "first_source": "unknown_rotation",
         "last_asns": [
-          "3216",
-          "8402"
+          "34205",
+          "41786"
         ],
-        "last_checked_at": "2026-12-21T03:51:45+00:00",
-        "last_run_id": "50723064787",
+        "last_checked_at": "2026-12-30T07:00:21Z",
+        "last_run_id": "52698436517",
         "last_status": "UNKNOWN",
-        "next_check_after": "2026-12-28",
+        "next_check_after": "2027-01-13",
         "previous_daily_cycle": {
-          "consecutive_failure_cycles": 1,
+          "consecutive_failure_cycles": 2,
           "consecutive_prohibited_cycles": 0,
           "consecutive_success_cycles": 0,
-          "cycle_key": "2026-12-12",
+          "cycle_key": "2026-12-21",
           "failure_receipts": [
             {
               "asns": {
@@ -84324,23 +85888,66 @@
               "run_id": "48979729442",
               "source_sha": "d0898ba83de95c3ddfb54673baae5a25722e1835",
               "verdict": "UNKNOWN"
+            },
+            {
+              "asns": {
+                "3216": {
+                  "dns": false,
+                  "error": "dns_no_answer",
+                  "exit_ip": "95.25.149.132",
+                  "final_host": "ozon.kg",
+                  "http": null,
+                  "ip": null,
+                  "reason": "dns_no_answer",
+                  "ru_core": false,
+                  "sha256": "edd81feeb1a8a1fa692bd6fe3113a3cf6915f266ff1ddfe032fc7540e588afba",
+                  "tls": false,
+                  "tls_trust_store": null,
+                  "verdict": "UNKNOWN"
+                },
+                "8402": {
+                  "dns": false,
+                  "error": "dns_no_answer",
+                  "exit_ip": "95.25.6.190",
+                  "final_host": "ozon.kg",
+                  "http": null,
+                  "ip": null,
+                  "reason": "dns_no_answer",
+                  "ru_core": false,
+                  "sha256": "3de53497aafc40af937561b106f6e9f316274d16d344ab8504a2937aa6cfd94d",
+                  "tls": false,
+                  "tls_trust_store": null,
+                  "verdict": "UNKNOWN"
+                }
+              },
+              "checked_at": "2026-12-21T03:51:45+00:00",
+              "core_snapshot": {
+                "$core_snapshot_sha256": "481b4da1a3fadb4f52a41cc962797e27ed075e988bee96132122017da243a59e"
+              },
+              "cycle_key": "2026-12-21",
+              "early_rehearsal": false,
+              "reasons": [],
+              "research": null,
+              "run_id": "50723064787",
+              "source_sha": "c5f0ceb5b4817a9c6e10ebdc9905ca43027b8ae6",
+              "verdict": "UNKNOWN"
             }
           ],
-          "last_checked_at": "2026-12-12T13:33:29+00:00",
+          "last_checked_at": "2026-12-21T03:51:45+00:00",
           "last_status": "UNKNOWN",
-          "next_check_after": "2026-12-15",
+          "next_check_after": "2026-12-28",
           "published_rule": true,
           "rule_type": "domain:",
           "source": "unknown_rotation",
           "vpn_failure_kind": "stable",
-          "vpn_stability": 1
+          "vpn_stability": 2
         },
         "published_rule": true,
         "quarantine_status": "quarantined",
         "rule_type": "domain:",
         "source": "unknown_rotation",
         "vpn_failure_kind": "stable",
-        "vpn_stability": 2
+        "vpn_stability": 3
       },
       "ozon.market": {
         "consecutive_failure_cycles": 2,
@@ -85221,6 +86828,85 @@
         "vpn_failure_kind": "stable",
         "vpn_stability": 2
       },
+      "paluba.media": {
+        "consecutive_failure_cycles": 0,
+        "consecutive_prohibited_cycles": 0,
+        "consecutive_success_cycles": 1,
+        "cycle_key": "2026-12-30",
+        "domain": "paluba.media",
+        "first_seen_at": "2026-12-29T05:46:38+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_import",
+        "last_asns": [
+          "34205",
+          "41786"
+        ],
+        "last_checked_at": "2026-12-30T07:00:21Z",
+        "last_run_id": "52698436517",
+        "last_status": "ALIVE_RU",
+        "previous_daily_cycle": {},
+        "quarantine_status": "active",
+        "rule_type": "full:",
+        "source": "corporate_audit",
+        "success_receipts": [
+          {
+            "asns": {
+              "34205": {
+                "dns": true,
+                "error": null,
+                "exit_ip": "212.14.196.217",
+                "final_host": "paluba.media",
+                "first_tls_trust_store": "system",
+                "http": 200,
+                "ip": "185.178.208.163",
+                "reason": "verified_nonempty_content",
+                "ru_core": false,
+                "sha256": "1d2d5bbb4c41f555249639681e54d8923a9eb6062ed8930d2104ec895d6e244c",
+                "tls": true,
+                "tls_trust_store": "system",
+                "verdict": "ALIVE_RU"
+              },
+              "41786": {
+                "dns": true,
+                "error": null,
+                "exit_ip": "188.187.188.138",
+                "final_host": "paluba.media",
+                "first_tls_trust_store": "system",
+                "http": 200,
+                "ip": "185.178.208.163",
+                "reason": "verified_nonempty_content",
+                "ru_core": false,
+                "sha256": "1e319679bdf499b4ea5873e333dea40b3ca53f8e7a83a4836cc6b0549e1c2bf5",
+                "tls": true,
+                "tls_trust_store": "system",
+                "verdict": "ALIVE_RU"
+              }
+            },
+            "checked_at": "2026-12-30T07:00:21Z",
+            "core_snapshot": {
+              "$core_snapshot_sha256": "0056fdfc3adc0fdec8edc45e6b4db800b980d0689979c0eba9316951227d3a08"
+            },
+            "cycle_key": "2026-12-30",
+            "early_rehearsal": false,
+            "reasons": [],
+            "research": {
+              "evidence": "{\"domain\":\"paluba.media\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=www.seafoodexporussia.com source_kind=html ru_ip_ratio=1.00\"}",
+              "first_seen_at": "2026-12-29T05:46:38Z",
+              "first_seen_quality": "observed",
+              "first_source": "external_import",
+              "last_seen_at": "2026-12-30T06:58:17Z",
+              "reasons": [],
+              "seeds": [],
+              "signals": [
+                "external_import"
+              ]
+            },
+            "run_id": "52698436517",
+            "source_sha": "75fd2f509a7240439b8a274551c8637743a6a24e",
+            "verdict": "ALIVE_RU"
+          }
+        ]
+      },
       "partners.yadro.com": {
         "consecutive_failure_cycles": 0,
         "consecutive_prohibited_cycles": 0,
@@ -85286,6 +86972,77 @@
             "research": null,
             "run_id": "48791275718",
             "source_sha": "d0898ba83de95c3ddfb54673baae5a25722e1835",
+            "verdict": "ALIVE_RU"
+          }
+        ]
+      },
+      "paysecurepayment.com": {
+        "consecutive_failure_cycles": 0,
+        "consecutive_prohibited_cycles": 0,
+        "consecutive_success_cycles": 1,
+        "cycle_key": "2026-12-30",
+        "domain": "paysecurepayment.com",
+        "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate",
+        "last_asns": [
+          "12389",
+          "42742"
+        ],
+        "last_checked_at": "2026-12-30T07:03:15Z",
+        "last_run_id": "52698436517",
+        "last_status": "ALIVE_RU",
+        "previous_daily_cycle": {},
+        "quarantine_status": "active",
+        "rule_type": "domain:",
+        "source": "external_candidate",
+        "success_receipts": [
+          {
+            "asns": {
+              "12389": {
+                "dns": true,
+                "error": null,
+                "exit_ip": "79.105.116.219",
+                "final_host": "paysecurepayment.com",
+                "first_tls_trust_store": "system",
+                "http": 200,
+                "ip": "217.12.101.19",
+                "reason": "verified_nonempty_content",
+                "ru_core": true,
+                "sha256": "c24ba76a1e7a2cfed9eddf8bbdcc71ea02248c91a34f76dd50427c35401ebe27",
+                "tls": true,
+                "tls_trust_store": "system",
+                "verdict": "ALIVE_RU"
+              },
+              "42742": {
+                "dns": true,
+                "error": null,
+                "exit_ip": "78.157.232.47",
+                "final_host": "paysecurepayment.com",
+                "first_tls_trust_store": "system",
+                "http": 200,
+                "ip": "217.12.101.19",
+                "reason": "verified_nonempty_content",
+                "ru_core": true,
+                "sha256": "88bf8850b27dbb34540614546d186e73171ef5add50a76363bd6b85b25ccbb21",
+                "tls": true,
+                "tls_trust_store": "system",
+                "verdict": "ALIVE_RU"
+              }
+            },
+            "checked_at": "2026-12-30T07:03:15Z",
+            "core_snapshot": {
+              "$core_snapshot_sha256": "0056fdfc3adc0fdec8edc45e6b4db800b980d0689979c0eba9316951227d3a08"
+            },
+            "cycle_key": "2026-12-30",
+            "early_rehearsal": false,
+            "reasons": [
+              "ru_asn_ip",
+              "trusted_external_ru_feed"
+            ],
+            "research": null,
+            "run_id": "52698436517",
+            "source_sha": "75fd2f509a7240439b8a274551c8637743a6a24e",
             "verdict": "ALIVE_RU"
           }
         ]
@@ -86568,6 +88325,147 @@
           }
         ]
       },
+      "platform24.tv": {
+        "consecutive_failure_cycles": 0,
+        "consecutive_prohibited_cycles": 0,
+        "consecutive_success_cycles": 1,
+        "cycle_key": "2026-12-30",
+        "domain": "platform24.tv",
+        "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate",
+        "last_asns": [
+          "12389",
+          "42742"
+        ],
+        "last_checked_at": "2026-12-30T07:03:15Z",
+        "last_run_id": "52698436517",
+        "last_status": "ALIVE_RU",
+        "previous_daily_cycle": {},
+        "quarantine_status": "active",
+        "rule_type": "domain:",
+        "source": "external_candidate",
+        "success_receipts": [
+          {
+            "asns": {
+              "12389": {
+                "dns": true,
+                "error": null,
+                "exit_ip": "79.105.116.219",
+                "final_host": "platform24.tv",
+                "first_tls_trust_store": "system",
+                "http": 200,
+                "ip": "172.67.70.230",
+                "reason": "verified_nonempty_content",
+                "ru_core": false,
+                "sha256": "365808e091f47c4c3e58ed525549f3e3fad6fb3d51726fbb9befb402541edac3",
+                "tls": true,
+                "tls_trust_store": "system",
+                "verdict": "ALIVE_RU"
+              },
+              "42742": {
+                "dns": true,
+                "error": null,
+                "exit_ip": "78.157.232.47",
+                "final_host": "platform24.tv",
+                "first_tls_trust_store": "system",
+                "http": 200,
+                "ip": "104.26.10.3",
+                "reason": "verified_nonempty_content",
+                "ru_core": false,
+                "sha256": "e6be348bbd1eb6c4401e8ec1ab2746e7491c5b85ab3faec0aead182b4830dfef",
+                "tls": true,
+                "tls_trust_store": "system",
+                "verdict": "ALIVE_RU"
+              }
+            },
+            "checked_at": "2026-12-30T07:03:15Z",
+            "core_snapshot": {
+              "$core_snapshot_sha256": "0056fdfc3adc0fdec8edc45e6b4db800b980d0689979c0eba9316951227d3a08"
+            },
+            "cycle_key": "2026-12-30",
+            "early_rehearsal": false,
+            "reasons": [
+              "trusted_external_ru_feed"
+            ],
+            "research": null,
+            "run_id": "52698436517",
+            "source_sha": "75fd2f509a7240439b8a274551c8637743a6a24e",
+            "verdict": "ALIVE_RU"
+          }
+        ]
+      },
+      "plati.market": {
+        "consecutive_failure_cycles": 1,
+        "consecutive_prohibited_cycles": 0,
+        "consecutive_success_cycles": 0,
+        "cycle_key": "2026-12-30",
+        "domain": "plati.market",
+        "failure_receipts": [
+          {
+            "asns": {
+              "12389": {
+                "dns": true,
+                "error": null,
+                "exit_ip": "79.105.116.219",
+                "final_host": "plati.market",
+                "first_tls_trust_store": "system",
+                "http": 200,
+                "ip": "91.215.42.185",
+                "reason": "ambiguous_http",
+                "ru_core": false,
+                "sha256": "de85170569fc61142eccdecd2c503319b92014f5bf545d8b218118fe3aa9f888",
+                "tls": true,
+                "tls_trust_store": "system",
+                "verdict": "UNKNOWN"
+              },
+              "42742": {
+                "dns": true,
+                "error": null,
+                "exit_ip": "78.157.232.47",
+                "final_host": "plati.market",
+                "first_tls_trust_store": "system",
+                "http": 200,
+                "ip": "91.215.42.185",
+                "reason": "ambiguous_http",
+                "ru_core": false,
+                "sha256": "b9075b32c1c6fd3a3fa87dfca7636f2b66f890f2870d7ef29083ddaa6775a982",
+                "tls": true,
+                "tls_trust_store": "system",
+                "verdict": "UNKNOWN"
+              }
+            },
+            "checked_at": "2026-12-30T07:03:15Z",
+            "core_snapshot": {
+              "$core_snapshot_sha256": "0056fdfc3adc0fdec8edc45e6b4db800b980d0689979c0eba9316951227d3a08"
+            },
+            "cycle_key": "2026-12-30",
+            "early_rehearsal": false,
+            "reasons": [],
+            "research": null,
+            "run_id": "52698436517",
+            "source_sha": "75fd2f509a7240439b8a274551c8637743a6a24e",
+            "verdict": "UNKNOWN"
+          }
+        ],
+        "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate",
+        "last_asns": [
+          "12389",
+          "42742"
+        ],
+        "last_checked_at": "2026-12-30T07:03:15Z",
+        "last_run_id": "52698436517",
+        "last_status": "UNKNOWN",
+        "next_check_after": "2027-01-02",
+        "previous_daily_cycle": {},
+        "quarantine_status": "quarantined",
+        "rule_type": "domain:",
+        "source": "external_candidate",
+        "vpn_failure_kind": "stable",
+        "vpn_stability": 1
+      },
       "playcaliber.com": {
         "consecutive_failure_cycles": 0,
         "consecutive_prohibited_cycles": 0,
@@ -86726,6 +88624,77 @@
           }
         ]
       },
+      "polaris-iot.com": {
+        "consecutive_failure_cycles": 1,
+        "consecutive_prohibited_cycles": 0,
+        "consecutive_success_cycles": 0,
+        "cycle_key": "2026-12-30",
+        "domain": "polaris-iot.com",
+        "failure_receipts": [
+          {
+            "asns": {
+              "12389": {
+                "dns": true,
+                "error": "tls_timeout",
+                "exit_ip": "79.105.116.219",
+                "final_host": "www.polaris.ru",
+                "first_tls_trust_store": "system",
+                "http": null,
+                "ip": "3.167.212.55",
+                "reason": "tls_timeout",
+                "ru_core": false,
+                "sha256": "f8d0895f918caebd7b7d6291a4f1c96f82836aa67aabc023aee7478f0efde5be",
+                "tls": true,
+                "tls_trust_store": null,
+                "verdict": "UNKNOWN"
+              },
+              "42742": {
+                "dns": true,
+                "error": "tls_timeout",
+                "exit_ip": "78.157.232.47",
+                "final_host": "polaris.ru",
+                "first_tls_trust_store": "system",
+                "http": null,
+                "ip": "3.163.24.39",
+                "reason": "tls_timeout",
+                "ru_core": false,
+                "sha256": "21644af2bf4b936c275ceb0c249ebe543ff103426ac8b7678a5c9ef263549e48",
+                "tls": true,
+                "tls_trust_store": null,
+                "verdict": "UNKNOWN"
+              }
+            },
+            "checked_at": "2026-12-30T07:03:15Z",
+            "core_snapshot": {
+              "$core_snapshot_sha256": "0056fdfc3adc0fdec8edc45e6b4db800b980d0689979c0eba9316951227d3a08"
+            },
+            "cycle_key": "2026-12-30",
+            "early_rehearsal": false,
+            "reasons": [],
+            "research": null,
+            "run_id": "52698436517",
+            "source_sha": "75fd2f509a7240439b8a274551c8637743a6a24e",
+            "verdict": "UNKNOWN"
+          }
+        ],
+        "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate",
+        "last_asns": [
+          "12389",
+          "42742"
+        ],
+        "last_checked_at": "2026-12-30T07:03:15Z",
+        "last_run_id": "52698436517",
+        "last_status": "UNKNOWN",
+        "next_check_after": "2027-01-01",
+        "previous_daily_cycle": {},
+        "quarantine_status": "quarantined",
+        "rule_type": "domain:",
+        "source": "external_candidate",
+        "vpn_failure_kind": "temporary",
+        "vpn_stability": 1
+      },
       "portal.s7cdn.online": {
         "consecutive_failure_cycles": 1,
         "consecutive_prohibited_cycles": 0,
@@ -86855,6 +88824,77 @@
         "source": "external_candidate",
         "vpn_failure_kind": "stable",
         "vpn_stability": 2
+      },
+      "posiflora.com": {
+        "consecutive_failure_cycles": 1,
+        "consecutive_prohibited_cycles": 0,
+        "consecutive_success_cycles": 0,
+        "cycle_key": "2026-12-30",
+        "domain": "posiflora.com",
+        "failure_receipts": [
+          {
+            "asns": {
+              "12389": {
+                "dns": true,
+                "error": null,
+                "exit_ip": "79.105.116.219",
+                "final_host": "www.posiflora.com",
+                "first_tls_trust_store": "system",
+                "http": 200,
+                "ip": "158.160.148.236",
+                "reason": "ambiguous_http",
+                "ru_core": false,
+                "sha256": "fdaae69e43128cff69e0e0cb6d4d94e5666189b01ae02efb0c1b5874ee698f3d",
+                "tls": true,
+                "tls_trust_store": "system",
+                "verdict": "UNKNOWN"
+              },
+              "42742": {
+                "dns": true,
+                "error": "tls_timeout",
+                "exit_ip": "78.157.232.47",
+                "final_host": "www.posiflora.com",
+                "first_tls_trust_store": "system",
+                "http": null,
+                "ip": "158.160.148.236",
+                "reason": "tls_timeout",
+                "ru_core": false,
+                "sha256": "c8e1e0dce27dc1885a9e18f871a56679cdee92acd6c115ca206b5a9dfa5de25a",
+                "tls": true,
+                "tls_trust_store": null,
+                "verdict": "UNKNOWN"
+              }
+            },
+            "checked_at": "2026-12-30T07:03:15Z",
+            "core_snapshot": {
+              "$core_snapshot_sha256": "0056fdfc3adc0fdec8edc45e6b4db800b980d0689979c0eba9316951227d3a08"
+            },
+            "cycle_key": "2026-12-30",
+            "early_rehearsal": false,
+            "reasons": [],
+            "research": null,
+            "run_id": "52698436517",
+            "source_sha": "75fd2f509a7240439b8a274551c8637743a6a24e",
+            "verdict": "UNKNOWN"
+          }
+        ],
+        "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate",
+        "last_asns": [
+          "12389",
+          "42742"
+        ],
+        "last_checked_at": "2026-12-30T07:03:15Z",
+        "last_run_id": "52698436517",
+        "last_status": "UNKNOWN",
+        "next_check_after": "2027-01-01",
+        "previous_daily_cycle": {},
+        "quarantine_status": "quarantined",
+        "rule_type": "domain:",
+        "source": "external_candidate",
+        "vpn_failure_kind": "temporary",
+        "vpn_stability": 1
       },
       "ppmotion.com": {
         "consecutive_failure_cycles": 1,
@@ -127868,65 +129908,19 @@
       "webbrowsertools.com": {
         "consecutive_failure_cycles": 0,
         "consecutive_prohibited_cycles": 0,
-        "consecutive_success_cycles": 0,
-        "cycle_key": "2026-12-29",
+        "consecutive_success_cycles": 1,
+        "cycle_key": "2026-12-30",
         "domain": "webbrowsertools.com",
         "first_seen_at": "2026-12-05T15:20:18+00:00",
         "first_seen_quality": "retained_only",
         "first_source": "external_candidate",
         "last_asns": [
-          "34205",
+          "12389",
           "42742"
         ],
-        "last_checked_at": "2026-12-29T05:52:22Z",
-        "last_cycle_evidence": {
-          "asns": {
-            "34205": {
-              "dns": true,
-              "error": "http_timeout",
-              "exit_ip": "212.14.196.217",
-              "final_host": "webbrowsertools.com",
-              "first_tls_trust_store": "system",
-              "http": 200,
-              "ip": "104.21.91.218",
-              "reason": "http_timeout",
-              "ru_core": false,
-              "sha256": "f356a0296ee520e5b9f8fc68a088cb2ddcca5d1beacfc40e81a3b10fabbd54a0",
-              "tls": true,
-              "tls_trust_store": "system",
-              "verdict": "UNKNOWN"
-            },
-            "42742": {
-              "dns": true,
-              "error": null,
-              "exit_ip": "78.157.232.47",
-              "final_host": "webbrowsertools.com",
-              "first_tls_trust_store": "system",
-              "http": 200,
-              "ip": "104.21.91.218",
-              "reason": "verified_nonempty_content",
-              "ru_core": false,
-              "sha256": "f46549b03ef62649ef5d3a4fd1312cfbc8f929ba9f8ad729ae9cd87bde1046a2",
-              "tls": true,
-              "tls_trust_store": "system",
-              "verdict": "ALIVE_RU"
-            }
-          },
-          "checked_at": "2026-12-29T05:52:22Z",
-          "core_snapshot": {
-            "$core_snapshot_sha256": "edb9f590cce487dc9f9708636d9475e342dffc7dc2a8fa2b3a749937769f383d"
-          },
-          "cycle_key": "2026-12-29",
-          "early_rehearsal": false,
-          "manual_hold": true,
-          "reasons": [],
-          "research": null,
-          "run_id": "52458486990",
-          "source_sha": "7b7e84e44dd313f67f7af373a519977fb4313cd4",
-          "verdict": "UNKNOWN"
-        },
-        "last_run_id": "52458486990",
-        "last_status": "UNKNOWN",
+        "last_checked_at": "2026-12-30T07:03:15Z",
+        "last_run_id": "52698436517",
+        "last_status": "ALIVE_RU",
         "legacy_weekly": {
           "consecutive_failure_cycles": 1,
           "consecutive_success_cycles": 0,
@@ -127984,64 +129978,63 @@
         "previous_daily_cycle": {
           "consecutive_failure_cycles": 0,
           "consecutive_prohibited_cycles": 0,
-          "consecutive_success_cycles": 1,
-          "cycle_key": "2026-12-28",
-          "last_checked_at": "2026-12-28T04:34:26Z",
-          "last_status": "ALIVE_RU",
+          "consecutive_success_cycles": 0,
+          "cycle_key": "2026-12-29",
+          "last_checked_at": "2026-12-29T05:52:22Z",
+          "last_status": "UNKNOWN",
           "rule_type": "domain:",
-          "source": "external_candidate",
-          "success_receipts": [
-            {
-              "asns": {
-                "29124": {
-                  "dns": true,
-                  "error": null,
-                  "exit_ip": "84.51.84.128",
-                  "final_host": "webbrowsertools.com",
-                  "first_tls_trust_store": "system",
-                  "http": 200,
-                  "ip": "188.114.96.3",
-                  "reason": "verified_nonempty_content",
-                  "ru_core": false,
-                  "sha256": "bf64e282921ba293d3644556322aaf75cef3d9345d67814f2c7115434fbcbe17",
-                  "tls": true,
-                  "tls_trust_store": "system",
-                  "verdict": "ALIVE_RU"
-                },
-                "39593": {
-                  "dns": true,
-                  "error": null,
-                  "exit_ip": "136.169.210.82",
-                  "final_host": "webbrowsertools.com",
-                  "first_tls_trust_store": "system",
-                  "http": 200,
-                  "ip": "188.114.96.0",
-                  "reason": "verified_nonempty_content",
-                  "ru_core": false,
-                  "sha256": "7b86903c380a997f1eb99246594e0f823da1584a4efef01abe6ff09843c5d82a",
-                  "tls": true,
-                  "tls_trust_store": "system",
-                  "verdict": "ALIVE_RU"
-                }
-              },
-              "checked_at": "2026-12-28T04:34:26Z",
-              "core_snapshot": {
-                "$core_snapshot_sha256": "48c2d1e533552c5807504c1f7cebc4a07d946ecdf01c17deb294dcb75a796e0a"
-              },
-              "cycle_key": "2026-12-28",
-              "early_rehearsal": false,
-              "manual_hold": true,
-              "reasons": [],
-              "research": null,
-              "run_id": "52224228772",
-              "source_sha": "1a59205ce2fe94144ff073fac400fa08da28cc34",
-              "verdict": "ALIVE_RU"
-            }
-          ]
+          "source": "external_candidate"
         },
-        "quarantine_status": "quarantined",
+        "quarantine_status": "active",
         "rule_type": "domain:",
-        "source": "external_candidate"
+        "source": "external_candidate",
+        "success_receipts": [
+          {
+            "asns": {
+              "12389": {
+                "dns": true,
+                "error": null,
+                "exit_ip": "79.105.116.219",
+                "final_host": "webbrowsertools.com",
+                "first_tls_trust_store": "system",
+                "http": 200,
+                "ip": "104.21.91.218",
+                "reason": "verified_nonempty_content",
+                "ru_core": false,
+                "sha256": "8af5a3250fdbb65e6dc07a161ffacde6909dd1753ab9ad4fe84ef6f90351f310",
+                "tls": true,
+                "tls_trust_store": "system",
+                "verdict": "ALIVE_RU"
+              },
+              "42742": {
+                "dns": true,
+                "error": null,
+                "exit_ip": "78.157.232.47",
+                "final_host": "webbrowsertools.com",
+                "first_tls_trust_store": "system",
+                "http": 200,
+                "ip": "172.67.180.197",
+                "reason": "verified_nonempty_content",
+                "ru_core": false,
+                "sha256": "993c4ac76efd535d9f838453a00ad0e273bdb914de0ad3d76cb7038f54b34528",
+                "tls": true,
+                "tls_trust_store": "system",
+                "verdict": "ALIVE_RU"
+              }
+            },
+            "checked_at": "2026-12-30T07:03:15Z",
+            "core_snapshot": {
+              "$core_snapshot_sha256": "0056fdfc3adc0fdec8edc45e6b4db800b980d0689979c0eba9316951227d3a08"
+            },
+            "cycle_key": "2026-12-30",
+            "early_rehearsal": false,
+            "reasons": [],
+            "research": null,
+            "run_id": "52698436517",
+            "source_sha": "75fd2f509a7240439b8a274551c8637743a6a24e",
+            "verdict": "ALIVE_RU"
+          }
+        ]
       },
       "webcaster.pro": {
         "consecutive_failure_cycles": 0,
@@ -139518,62 +141511,7 @@
         "first_seen_quality": "observed",
         "first_source": "external_candidate"
       },
-      "mpstats.io": {
-        "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
-        "first_seen_quality": "observed",
-        "first_source": "external_candidate"
-      },
-      "na-avtobus.com": {
-        "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
-        "first_seen_quality": "observed",
-        "first_source": "external_candidate"
-      },
-      "nekto.me": {
-        "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
-        "first_seen_quality": "observed",
-        "first_source": "external_candidate"
-      },
-      "nektome.online": {
-        "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
-        "first_seen_quality": "observed",
-        "first_source": "external_candidate"
-      },
-      "novabev.com": {
-        "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
-        "first_seen_quality": "observed",
-        "first_source": "external_candidate"
-      },
-      "osmicards.com": {
-        "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
-        "first_seen_quality": "observed",
-        "first_source": "external_candidate"
-      },
       "osnova.io": {
-        "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
-        "first_seen_quality": "observed",
-        "first_source": "external_candidate"
-      },
-      "paysecurepayment.com": {
-        "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
-        "first_seen_quality": "observed",
-        "first_source": "external_candidate"
-      },
-      "platform24.tv": {
-        "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
-        "first_seen_quality": "observed",
-        "first_source": "external_candidate"
-      },
-      "plati.market": {
-        "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
-        "first_seen_quality": "observed",
-        "first_source": "external_candidate"
-      },
-      "polaris-iot.com": {
-        "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
-        "first_seen_quality": "observed",
-        "first_source": "external_candidate"
-      },
-      "posiflora.com": {
         "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
         "first_seen_quality": "observed",
         "first_source": "external_candidate"
@@ -139999,138 +141937,7 @@
       "zsttk.net": "2026-12-07"
     },
     "schema_version": 2,
-    "vpn_pending": {
-      "a.d-cd.net": {
-        "cohort": "corporate_audit",
-        "since": "2026-12-30",
-        "type": "full"
-      },
-      "ak-d.tripcdn.com": {
-        "cohort": "corporate_audit",
-        "since": "2026-12-30",
-        "type": "full"
-      },
-      "api.dev15.startru.tech": {
-        "cohort": "corporate_audit",
-        "since": "2026-12-30",
-        "type": "full"
-      },
-      "api.dev24.startru.tech": {
-        "cohort": "corporate_audit",
-        "since": "2026-12-30",
-        "type": "full"
-      },
-      "api.dev30.startru.tech": {
-        "cohort": "corporate_audit",
-        "since": "2026-12-30",
-        "type": "full"
-      },
-      "api.dev31.startru.tech": {
-        "cohort": "corporate_audit",
-        "since": "2026-12-30",
-        "type": "full"
-      },
-      "autocomplete.diginetica.net": {
-        "cohort": "corporate_audit",
-        "since": "2026-12-30",
-        "type": "full"
-      },
-      "exhibitors-itegroup.exhibitoronlinemanual.com": {
-        "cohort": "corporate_audit",
-        "since": "2026-12-30",
-        "type": "full"
-      },
-      "journal.theater": {
-        "cohort": "corporate_audit",
-        "since": "2026-12-30",
-        "type": "full"
-      },
-      "media2.as50464.net": {
-        "cohort": "corporate_audit",
-        "since": "2026-12-30",
-        "type": "full"
-      },
-      "mpstats.io": {
-        "cohort": "weekly_delta",
-        "since": "2026-12-30",
-        "type": "domain"
-      },
-      "na-avtobus.com": {
-        "cohort": "weekly_delta",
-        "since": "2026-12-30",
-        "type": "domain"
-      },
-      "nekto.me": {
-        "cohort": "weekly_delta",
-        "since": "2026-12-30",
-        "type": "domain"
-      },
-      "nektome.online": {
-        "cohort": "weekly_delta",
-        "since": "2026-12-30",
-        "type": "domain"
-      },
-      "neo.tildaapi.pro": {
-        "cohort": "corporate_audit",
-        "since": "2026-12-30",
-        "type": "full"
-      },
-      "novabev.com": {
-        "cohort": "weekly_delta",
-        "since": "2026-12-30",
-        "type": "domain"
-      },
-      "oklive.app": {
-        "cohort": "corporate_audit",
-        "since": "2026-12-30",
-        "type": "full"
-      },
-      "one.lv": {
-        "cohort": "corporate_audit",
-        "since": "2026-12-30",
-        "type": "full"
-      },
-      "osmicards.com": {
-        "cohort": "weekly_delta",
-        "since": "2026-12-30",
-        "type": "domain"
-      },
-      "otm-r.com": {
-        "cohort": "corporate_audit",
-        "since": "2026-12-30",
-        "type": "full"
-      },
-      "paluba.media": {
-        "cohort": "corporate_audit",
-        "since": "2026-12-30",
-        "type": "full"
-      },
-      "paysecurepayment.com": {
-        "cohort": "weekly_delta",
-        "since": "2026-12-30",
-        "type": "domain"
-      },
-      "platform24.tv": {
-        "cohort": "weekly_delta",
-        "since": "2026-12-30",
-        "type": "domain"
-      },
-      "plati.market": {
-        "cohort": "weekly_delta",
-        "since": "2026-12-30",
-        "type": "domain"
-      },
-      "polaris-iot.com": {
-        "cohort": "weekly_delta",
-        "since": "2026-12-30",
-        "type": "domain"
-      },
-      "posiflora.com": {
-        "cohort": "weekly_delta",
-        "since": "2026-12-30",
-        "type": "domain"
-      }
-    },
+    "vpn_pending": {},
     "vpn_plan_binding": {
       "attempt": "1",
       "base": "75fd2f509a7240439b8a274551c8637743a6a24e",
