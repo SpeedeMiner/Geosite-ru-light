@@ -114,7 +114,7 @@ func vpnHistoryBackoff(r vpnHistoryRequest) (vpnAdmissionRow, error) {
 	row, old := r.Current, r.Previous
 	kind := "stable"
 	switch vpnAdmissionString(row["last_status"]) {
-	case "UNKNOWN", "DEAD", "HTTPS_INVALID", "GEO_OR_WAF_BLOCKED":
+	case "UNKNOWN", "DEAD", "HTTPS_INVALID", "GEO_OR_WAF_BLOCKED", "PARKED", "HTTP_ONLY", "HTTPS_DOWNGRADE":
 	default:
 		return vpnAdmissionRow{}, nil
 	}
