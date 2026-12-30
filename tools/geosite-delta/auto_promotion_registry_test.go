@@ -137,6 +137,14 @@ func TestAutoPromotionRegistryHistory(t *testing.T) {
 	if err := autoPromotionReconcileRegistry(auditBase, history); err != nil {
 		t.Fatalf("audit-dead entry without receipt: %v", err)
 	}
+	journalObject(journalObject(expected["domains"])[host])["original_sources"] = []any{"audit-dead"}
+	changedReceipt, err := json.Marshal(expected)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := autoPromotionReconcileRegistry(write(changedReceipt), history); err == nil {
+		t.Fatal("accepted changed receipt-backed audit-sourced entry")
+	}
 	if err := autoPromotionReconcileRegistry(base, map[string]any{"generations": map[string][]any{}, "recoveries": map[string]any{}}); err == nil {
 		t.Fatal("accepted divergent registry")
 	}
