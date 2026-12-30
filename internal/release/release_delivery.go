@@ -284,29 +284,41 @@ func deliveryVerify(entries []deliveryEntry, repo, summary string, repair bool, 
 	rawDone := make(chan struct{})
 	go func() {
 		defer close(rawDone)
-		rawFailed = deliveryChannel(raw, releaseOffsets, check, now, sleep, "GitHub Raw Release", nil)
+		rawFailed = deliveryChannel(raw, cdnOffsets, check, now, sleep, "GitHub Raw Release", nil)
 	}()
 	cdnFailed := deliveryChannel(cdn, cdnOffsets, check, now, sleep, "jsDelivr CDN", repairPending)
 	<-done
 	<-rawDone
-	originFailed := append(append([]deliveryJob(nil), releaseFailed...), rawFailed...)
 	var report strings.Builder
-	originMessage := fmt.Sprintf("Origin delivery verified: %d/80 (%d/43 GitHub Releases + %d/37 GitHub Raw Release).", 80-len(originFailed), 43-len(releaseFailed), 37-len(rawFailed))
-	if len(originFailed) == 0 {
+	if len(releaseFailed) == 0 {
+		originMessage := "GitHub Releases delivery verified: 43/43 GitHub Releases matched sealed SHA-256."
 		fmt.Println(originMessage)
 		fmt.Fprintln(&report, originMessage)
 	} else {
-		for _, job := range originFailed {
+		for _, job := range releaseFailed {
 			message := "Delivery final failure: " + job.URL
 			fmt.Println(message)
 			fmt.Fprintln(&report, message)
 		}
 	}
+	if len(rawFailed) > 0 {
+		message := fmt.Sprintf("GitHub Raw cache lag warning: %d/37 raw.githubusercontent.com URLs still serving stale Fastly cache:", len(rawFailed))
+		fmt.Println(message)
+		fmt.Fprintln(&report, message)
+		for _, job := range rawFailed {
+			fmt.Println(" -", job.URL)
+			fmt.Fprintln(&report, "-", job.URL)
+		}
+	} else if len(releaseFailed) == 0 {
+		message := "GitHub Raw delivery verified: 37/37 raw.githubusercontent.com URLs matched sealed SHA-256."
+		fmt.Println(message)
+		fmt.Fprintln(&report, message)
+	}
 	if len(cdnFailed) > 0 {
 		message := fmt.Sprintf("CDN cache lag warning: %d/37 jsDelivr URLs still serving stale cache after targeted purge:", len(cdnFailed))
 		fmt.Println(message)
 		fmt.Fprintln(&report, message)
-	} else if len(originFailed) == 0 {
+	} else if len(releaseFailed) == 0 {
 		message := "CDN delivery verified: 37/37 jsDelivr URLs matched sealed SHA-256."
 		fmt.Println(message)
 		fmt.Fprintln(&report, message)
@@ -318,7 +330,7 @@ func deliveryVerify(entries []deliveryEntry, repo, summary string, repair bool, 
 	if err := deliveryAppend(summary, report.String()); err != nil {
 		return err
 	}
-	if len(originFailed) > 0 || repairErr != nil {
+	if len(releaseFailed) > 0 || repairErr != nil {
 		if repairErr != nil {
 			message := "Delivery final failure: " + repairErr.Error()
 			fmt.Println(message)

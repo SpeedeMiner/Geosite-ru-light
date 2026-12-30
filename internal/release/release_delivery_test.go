@@ -82,7 +82,29 @@ func TestDeliveryManifest(t *testing.T) {
 
 func TestDeliveryOriginFailuresAreHardGate(t *testing.T) {
 	entries, _, _ := deliveryFixture(t)
-	release, cdn, err := deliveryJobs(entries, "fixture/repo")
+	release, _, err := deliveryJobs(entries, "fixture/repo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, failed := range release {
+		t.Run(failed.URL, func(t *testing.T) {
+			summary := filepath.Join(t.TempDir(), "summary")
+			check := func(job deliveryJob) bool { return job.URL != failed.URL }
+			err := deliveryVerify(entries, "fixture/repo", summary, false, nil, check, nil, time.Now, func(time.Duration) {})
+			if err == nil || !strings.Contains(err.Error(), "incomplete origin delivery verification") {
+				t.Fatalf("origin failure was not rejected: %v", err)
+			}
+			contents, readErr := os.ReadFile(summary)
+			if readErr != nil || !strings.Contains(string(contents), failed.URL) {
+				t.Fatalf("failed origin missing from summary: %v %s", readErr, contents)
+			}
+		})
+	}
+}
+
+func TestDeliveryRawAndCDNLagAreWarnings(t *testing.T) {
+	entries, _, _ := deliveryFixture(t)
+	_, cdn, err := deliveryJobs(entries, "fixture/repo")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -90,23 +112,54 @@ func TestDeliveryOriginFailuresAreHardGate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, jobs := range [][]deliveryJob{release, raw} {
-		for _, failed := range jobs {
-			t.Run(failed.URL, func(t *testing.T) {
-				summary := filepath.Join(t.TempDir(), "summary")
-				check := func(job deliveryJob) bool { return job.URL != failed.URL }
-				err := deliveryVerify(entries, "fixture/repo", summary, false, nil, check, nil, time.Now, func(time.Duration) {})
-				if err == nil || !strings.Contains(err.Error(), "incomplete origin delivery verification") {
-					t.Fatalf("origin failure was not rejected: %v", err)
+	for _, tc := range []struct {
+		name     string
+		staleCDN bool
+	}{
+		{name: "raw lag"},
+		{name: "raw and jsDelivr lag", staleCDN: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			summary := filepath.Join(t.TempDir(), "summary")
+			purges := 0
+			check := func(job deliveryJob) bool {
+				if strings.HasPrefix(job.URL, "https://raw.githubusercontent.com/") {
+					return false
 				}
-				contents, readErr := os.ReadFile(summary)
-				if readErr != nil || !strings.Contains(string(contents), failed.URL) {
-					t.Fatalf("failed origin missing from summary: %v %s", readErr, contents)
+				if tc.staleCDN && job == cdn[0] {
+					return false
 				}
-			})
-		}
+				return true
+			}
+			purge := func(job deliveryJob) bool {
+				if job.URL != strings.Replace(cdn[0].URL, "cdn.jsdelivr.net", "purge.jsdelivr.net", 1) {
+					t.Errorf("unexpected purge target: %s", job.URL)
+				}
+				purges++
+				return true
+			}
+			err := deliveryVerify(entries, "fixture/repo", summary, tc.staleCDN, nil, check, purge, time.Now, func(time.Duration) {})
+			if err != nil {
+				t.Fatalf("cache lag should not fail verified release origin: %v", err)
+			}
+			contents, readErr := os.ReadFile(summary)
+			if readErr != nil {
+				t.Fatal(readErr)
+			}
+			if !strings.Contains(string(contents), "43/43 GitHub Releases") ||
+				!strings.Contains(string(contents), "GitHub Raw cache lag warning: 37/37 raw.githubusercontent.com URLs still serving stale Fastly cache:") ||
+				!strings.Contains(string(contents), raw[0].URL) {
+				t.Fatalf("missing origin/raw report: %s", contents)
+			}
+			if tc.staleCDN {
+				if !strings.Contains(string(contents), "CDN cache lag warning: 1/37 jsDelivr URLs still serving stale cache after targeted purge:") || purges != 3 {
+					t.Fatalf("missing CDN lag warning or targeted purge rounds: purges=%d summary=%s", purges, contents)
+				}
+			} else if strings.Contains(string(contents), "CDN cache lag warning") {
+				t.Fatalf("unexpected CDN warning: %s", contents)
+			}
+		})
 	}
-	_ = cdn
 }
 
 func TestDeliveryRetry(t *testing.T) {
@@ -189,7 +242,7 @@ func TestDeliveryFullVerification(t *testing.T) {
 			if len(purged) != 1 || purged[0] != strings.Replace(changed.URL, "cdn.jsdelivr.net", "purge.jsdelivr.net", 1) || attempts[changed.URL] != 2 || len(attempts) != 117 {
 				t.Fatal(purged, attempts)
 			}
-			want := "80/80"
+			want := "43/43 GitHub Releases"
 			if failUnchanged {
 				want = "CDN cache lag warning: 1/37"
 				if attempts[unchanged.URL] != len(cdnOffsets) {
@@ -198,6 +251,9 @@ func TestDeliveryFullVerification(t *testing.T) {
 			}
 			raw, _ := os.ReadFile(summary)
 			if !strings.Contains(string(raw), want) {
+				t.Fatal(string(raw))
+			}
+			if !strings.Contains(string(raw), "37/37 raw.githubusercontent.com") {
 				t.Fatal(string(raw))
 			}
 		})
