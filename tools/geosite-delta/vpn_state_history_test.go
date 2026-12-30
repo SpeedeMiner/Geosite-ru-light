@@ -85,6 +85,10 @@ func TestVPNHistoryUnpublishedProhibitedBackoff(t *testing.T) {
 					t.Fatalf("day 4: candidate not suspended: %v", got)
 				}
 			}
+			got, err := vpnHistoryBackoff(vpnHistoryRequest{Current: current, Day: "2026-12-17", Proof: map[string]vpnAdmissionRow{"1": {"http": json.Number("503")}}})
+			if err != nil || got["vpn_failure_kind"] != "stable" {
+				t.Fatalf("prohibited status must retain stable backoff: %v %v", got, err)
+			}
 		})
 	}
 }
