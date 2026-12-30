@@ -24,17 +24,15 @@ const (
 )
 
 var (
-	vpnToolkitFiles  = []string{"utls-probe", "vpn-inventory", "geosite-delta", "inventory.tsv"}
-	vpnToolkitBins   = []string{"utls-probe", "vpn-inventory", "geosite-delta"}
+	vpnToolkitFiles  = []string{"utls-probe", "geosite-delta"}
+	vpnToolkitBins   = []string{"utls-probe", "geosite-delta"}
 	vpnToolkitInputs = []string{
 		"geoip_RU.dat",
 		"geoip_RU.dat.sha256sum",
 		"geoip_RU_company_asn_core_bgp_prefixes.txt",
 		"geoip_RU_BY_KZ_asn_bgp_prefixes.txt",
 	}
-	vpnToolkitPins = map[string]string{
-		".vpn-pilot/upstream": "30e797f05ddb8e38ccc2c44938b64846b4fce2fb",
-	}
+	vpnToolkitPins              = map[string]string{}
 	vpnToolkitSHA               = regexp.MustCompile(`^[0-9a-f]{64}$`)
 	vpnToolkitGit               = regexp.MustCompile(`^[0-9a-f]{40}$`)
 	vpnToolkitPositive          = regexp.MustCompile(`^[1-9][0-9]*$`)
