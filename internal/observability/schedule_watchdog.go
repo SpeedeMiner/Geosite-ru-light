@@ -216,10 +216,12 @@ func scheduleInspectRun(raw any, now time.Time, firstDay time.Time) (map[string]
 		return nil, fmt.Errorf("missing run start timestamp")
 	}
 	expected := time.Date(created.Year(), created.Month(), created.Day(), scheduleHour, scheduleMinute, 0, 0, time.UTC)
-	delay := int64(created.Sub(expected).Seconds())
-	if delay < 0 {
-		return nil, fmt.Errorf("run creation before configured daily slot")
+	// A scheduled run can be queued past midnight. Attribute an early creation
+	// timestamp to the prior day's slot instead of rejecting the run as malformed.
+	if created.Before(expected) {
+		expected = expected.AddDate(0, 0, -1)
 	}
+	delay := int64(created.Sub(expected).Seconds())
 	queueAge := int64(now.Sub(created).Seconds())
 	var elapsed any
 	var elapsedVal int64

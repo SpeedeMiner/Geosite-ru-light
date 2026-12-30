@@ -141,6 +141,21 @@ func TestScheduleWatchdogHistoryAndThresholds(t *testing.T) {
 	}
 }
 
+func TestScheduleWatchdogAttributesPastMidnightToPreviousSlot(t *testing.T) {
+	run := makeTestScheduleRun(50000000001, 10, 0, 1, "completed", "success")
+	run["created_at"] = "2026-12-10T00:05:00Z"
+	run["run_started_at"] = "2026-12-10T00:05:10Z"
+	run["updated_at"] = "2026-12-10T00:08:00Z"
+	now := time.Date(2026, 12, 10, 1, 0, 0, 0, time.UTC)
+	got, err := scheduleInspectRun(run, now, time.Date(2026, 12, 8, 0, 0, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got["creation_delay_seconds"].(int64) != int64((22*time.Hour + 48*time.Minute).Seconds()) {
+		t.Fatalf("creation delay=%v", got["creation_delay_seconds"])
+	}
+}
+
 func TestScheduleWatchdogValidationAndOverdue(t *testing.T) {
 	for _, tc := range []struct{ status, want string }{
 		{"queued", "queued_overdue"},

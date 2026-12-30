@@ -102,6 +102,7 @@ func TestWave1RecoveryWorkflowContract(t *testing.T) {
 	weekly := wave1WorkflowJob(t, wf, "weekly-review")
 	for _, want := range []string{
 		"needs.build.outputs.upstream_drift != 'true' || needs.build.outputs.review_pending == 'true'",
+		"needs.build.outputs.review_pending != 'true'",
 		"if: needs.build.outputs.upstream_drift == 'true'",
 		"Close stale weekly review when upstream is stable",
 		"No upstream drift detected; RU additions are handled by auto-promotion.",
@@ -232,5 +233,46 @@ func TestWave1CheckedInRoutingAssertions(t *testing.T) {
 	broken := rules{roots: map[string]bool{"com": true}, full: map[string]bool{}, opaque: map[string]bool{}}
 	if err := checkFormatAssertions(path, broken, "broken"); err == nil {
 		t.Fatalf("expected checkFormatAssertions to reject broken RU rules")
+	}
+}
+
+func TestLoadRoutingAssertionsFileRequiresMustMatchRU(t *testing.T) {
+	root := wave1RepoRoot(t)
+	doc, err := loadRoutingAssertionsFile(filepath.Join(root, "tests", "routing_assertions.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(doc.MustMatchRU) == 0 {
+		t.Fatal("checked-in routing assertions have no must_match_ru entries")
+	}
+	empty := filepath.Join(t.TempDir(), "empty.json")
+	if err := os.WriteFile(empty, []byte(`{"must_match_ru":[],"must_not_match_ru":[]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := loadRoutingAssertionsFile(empty); err == nil {
+		t.Fatal("empty must_match_ru should be rejected")
+	}
+}
+
+func TestBlankWorkflowNeedsBuildOutputsAreDeclared(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join(wave1RepoRoot(t), ".github", "workflows", "blank.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(raw)
+	job := wave1WorkflowJob(t, s, "build")
+	outputsStart := strings.Index(job, "    outputs:\n")
+	if outputsStart < 0 {
+		t.Fatal("build outputs not found")
+	}
+	outputsEnd := regexp.MustCompile(`(?m)^    [A-Za-z_-]+:`).FindStringIndex(job[outputsStart+len("    outputs:\n"):])
+	if len(outputsEnd) == 0 {
+		t.Fatal("build outputs end not found")
+	}
+	outputs := job[outputsStart : outputsStart+len("    outputs:\n")+outputsEnd[0]]
+	for _, match := range regexp.MustCompile(`needs\.build\.outputs\.([A-Za-z_][A-Za-z0-9_]*)`).FindAllStringSubmatch(s, -1) {
+		if !regexp.MustCompile(`(?m)^      ` + regexp.QuoteMeta(match[1]) + `:`).MatchString(outputs) {
+			t.Errorf("needs.build.outputs.%s is not declared", match[1])
+		}
 	}
 }

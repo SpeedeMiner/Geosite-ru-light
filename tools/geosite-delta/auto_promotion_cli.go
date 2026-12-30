@@ -29,8 +29,8 @@ const (
 )
 
 type routingAssertionsDoc struct {
-	MustMatchRU    []string
-	MustNotMatchRU []string
+	MustMatchRU    []string `json:"must_match_ru"`
+	MustNotMatchRU []string `json:"must_not_match_ru"`
 }
 
 func loadRoutingAssertionsFile(path string) (routingAssertionsDoc, error) {
@@ -39,29 +39,11 @@ func loadRoutingAssertionsFile(path string) (routingAssertionsDoc, error) {
 		return routingAssertionsDoc{}, err
 	}
 	var doc routingAssertionsDoc
-	section := ""
-	for _, line := range strings.Split(string(raw), "\n") {
-		if idx := strings.Index(line, "#"); idx >= 0 {
-			line = line[:idx]
-		}
-		trimmed := strings.TrimSpace(line)
-		if trimmed == "" {
-			continue
-		}
-		if strings.HasSuffix(trimmed, ":") && !strings.HasPrefix(trimmed, "-") {
-			section = strings.TrimSuffix(trimmed, ":")
-			continue
-		}
-		if strings.HasPrefix(trimmed, "- ") {
-			val := strings.TrimSpace(strings.TrimPrefix(trimmed, "- "))
-			val = strings.Trim(val, `"'`)
-			switch section {
-			case "must_match_ru":
-				doc.MustMatchRU = append(doc.MustMatchRU, val)
-			case "must_not_match_ru":
-				doc.MustNotMatchRU = append(doc.MustNotMatchRU, val)
-			}
-		}
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		return routingAssertionsDoc{}, fmt.Errorf("decode routing assertions %s: %w", path, err)
+	}
+	if len(doc.MustMatchRU) == 0 {
+		return routingAssertionsDoc{}, fmt.Errorf("routing assertions %s has no must_match_ru entries", path)
 	}
 	return doc, nil
 }
