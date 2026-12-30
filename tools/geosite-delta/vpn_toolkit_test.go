@@ -16,7 +16,6 @@ func vpnToolkitFixture(t *testing.T) (string, string, map[string]string, vpnTool
 		"tools/geosite-delta",
 		"tools",
 		"data",
-		".vpn-pilot/research",
 		".vpn-pilot/upstream",
 		".vpn-pilot/geoip-release",
 	} {
@@ -109,6 +108,43 @@ func TestVPNToolkitManifestRoundTripRestoresOnlyVerifiedExecutables(t *testing.T
 	}
 	if got := vpnToolkitMode(t, filepath.Join(kit, "inventory.tsv")); got != 0o600 {
 		t.Errorf("inventory mode = %04o, want 0600", got)
+	}
+}
+
+func TestVPNToolkitBindsManifestToDynamicGeoIPReleaseHead(t *testing.T) {
+	root, kit, env, dependencies := vpnToolkitFixture(t)
+	geoipSHA := strings.Repeat("b", 40)
+	dependencies.revision = func(path string) (string, error) {
+		if strings.HasSuffix(path, filepath.FromSlash(".vpn-pilot/geoip-release")) {
+			return geoipSHA, nil
+		}
+		for pinnedPath, revision := range vpnToolkitPins {
+			if strings.HasSuffix(path, filepath.FromSlash(pinnedPath)) {
+				return revision, nil
+			}
+		}
+		return env["GITHUB_SHA"], nil
+	}
+	digest, err := vpnToolkitCreate(root, kit, env, dependencies)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := vpnToolkitVerifyFull(root, kit, digest, env, dependencies); err != nil {
+		t.Fatal(err)
+	}
+	dependencies.revision = func(path string) (string, error) {
+		if strings.HasSuffix(path, filepath.FromSlash(".vpn-pilot/geoip-release")) {
+			return strings.Repeat("c", 40), nil
+		}
+		for pinnedPath, revision := range vpnToolkitPins {
+			if strings.HasSuffix(path, filepath.FromSlash(pinnedPath)) {
+				return revision, nil
+			}
+		}
+		return env["GITHUB_SHA"], nil
+	}
+	if err := vpnToolkitVerifyFull(root, kit, digest, env, dependencies); err == nil || !strings.Contains(err.Error(), "source mismatch") {
+		t.Fatalf("verify error = %v, want dynamic GeoIP checkout mismatch", err)
 	}
 }
 

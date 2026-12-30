@@ -21,7 +21,6 @@ const (
 	vpnToolkitSchema       = 3
 	vpnToolkitMaxFileBytes = int64(64 << 20)
 	vpnToolkitMaxManifest  = int64(64 << 10)
-	vpnToolkitGoVersion    = "1.26.10"
 )
 
 var (
@@ -34,9 +33,7 @@ var (
 		"geoip_RU_BY_KZ_asn_bgp_prefixes.txt",
 	}
 	vpnToolkitPins = map[string]string{
-		".vpn-pilot/research":      "c84fc559733525194da3f899cc5b10bc8a1bdebf",
-		".vpn-pilot/upstream":      "30e797f05ddb8e38ccc2c44938b64846b4fce2fb",
-		".vpn-pilot/geoip-release": "7eef1efcaafbdbe259f3aa4e56a07c38979afbfb",
+		".vpn-pilot/upstream": "30e797f05ddb8e38ccc2c44938b64846b4fce2fb",
 	}
 	vpnToolkitSHA               = regexp.MustCompile(`^[0-9a-f]{64}$`)
 	vpnToolkitGit               = regexp.MustCompile(`^[0-9a-f]{40}$`)
@@ -191,6 +188,7 @@ func vpnToolkitBuildContext(root string, env map[string]string, dependencies vpn
 	if head != result.GitHubSHA {
 		return vpnToolkitRunContext{}, errors.New("toolkit checkout mismatch")
 	}
+	pins := make(map[string]string, len(vpnToolkitPins)+1)
 	for path, expected := range vpnToolkitPins {
 		revision, err := dependencies.revision(vpnToolkitGitPath(root, path))
 		if err != nil {
@@ -199,7 +197,17 @@ func vpnToolkitBuildContext(root string, env map[string]string, dependencies vpn
 		if revision != expected {
 			return vpnToolkitRunContext{}, errors.New("pinned checkout mismatch")
 		}
+		pins[path] = revision
 	}
+	geoipPath := ".vpn-pilot/geoip-release"
+	geoipRevision, err := dependencies.revision(vpnToolkitGitPath(root, geoipPath))
+	if err != nil {
+		return vpnToolkitRunContext{}, err
+	}
+	if !vpnToolkitGit.MatchString(geoipRevision) {
+		return vpnToolkitRunContext{}, errors.New("invalid GeoIP release checkout revision")
+	}
+	pins[geoipPath] = geoipRevision
 	if runtime.GOOS != "linux" || runtime.GOARCH != "amd64" {
 		return vpnToolkitRunContext{}, errors.New("unsupported toolkit platform")
 	}
@@ -245,9 +253,9 @@ func vpnToolkitBuildContext(root string, env map[string]string, dependencies vpn
 		*item.dest = identity
 	}
 
-	result.Go = vpnToolkitGoVersion
+	result.Go = runtime.Version()
 	result.Inputs = inputs
-	result.Pins = vpnToolkitPins
+	result.Pins = pins
 	result.Platform = "linux-amd64"
 	result.PSLLicense = pslLicense
 	result.PSLSnapshot = pslSnapshot
@@ -415,19 +423,16 @@ func vpnToolkitVerifyRuntime(root, directory, expected string, executeDelta bool
 	if err != nil {
 		return err
 	}
-	context, err := vpnToolkitEnvironment(env)
+	context, err := vpnToolkitBuildContext(root, env, dependencies)
 	if err != nil {
 		return err
 	}
-	head, err := dependencies.revision(root)
-	if err != nil {
-		return err
-	}
-	if head != context.GitHubSHA || manifest.Context.GitHubSHA != context.GitHubSHA ||
+	context.GitHubRunAttempt = expectedAttempt
+	if !reflect.DeepEqual(manifest.Context, context) ||
+		manifest.Context.GitHubSHA != context.GitHubSHA ||
 		manifest.Context.GitHubRunID != context.GitHubRunID ||
 		manifest.Context.GitHubRunAttempt != expectedAttempt ||
-		manifest.Context.GitHubEventName != context.GitHubEventName ||
-		!reflect.DeepEqual(manifest.Context.Pins, vpnToolkitPins) {
+		manifest.Context.GitHubEventName != context.GitHubEventName {
 		return errors.New("toolkit run or source mismatch")
 	}
 	pslSnapshot, err := vpnToolkitFileIdentity(root, "tools/geosite-delta/public_suffix_list_idna2003.dat.gz.b64.manifest")
@@ -451,7 +456,7 @@ func vpnToolkitVerifyRuntime(root, directory, expected string, executeDelta bool
 		return errors.New("toolkit bytes mismatch")
 	}
 	if executeDelta {
-		if runtime.GOOS != "linux" || runtime.GOARCH != "amd64" || manifest.Context.Platform != "linux-amd64" || manifest.Context.Go != vpnToolkitGoVersion {
+		if runtime.GOOS != "linux" || runtime.GOARCH != "amd64" || manifest.Context.Platform != "linux-amd64" || manifest.Context.Go != runtime.Version() {
 			return errors.New("toolkit native classifier platform or Go version mismatch")
 		}
 		parkingRegistry, err := vpnToolkitFileIdentity(root, "data/parking-fingerprints.json")
