@@ -791,7 +791,7 @@
     }
   },
   "encoding": "core-snapshot-sha256-v1",
-  "logical_sha256": "56a97c7a49462fcfad4f35a8a2af45dea221d28b59211d636666b221568fedd7",
+  "logical_sha256": "825d7f9cbeeb1272a16276e0985d6ddcd6b3eb79296dc03347d5ae7b73837ed7",
   "schema_version": 3,
   "state": {
     "daily_plan": {
@@ -129463,48 +129463,12 @@
     },
     "last_registration_cycle": "2026-12-08",
     "research_queue": {
-      "1c.link": {
-        "evidence": "{\"domain\":\"1c.link\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=1c.ru source_kind=html ru_ip_ratio=1.00\"}",
-        "first_seen_at": "2026-12-29T05:46:38Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
-      "1cdn-portalchat.1c.ai": {
-        "evidence": "{\"domain\":\"1cdn-portalchat.1c.ai\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=1c-dn.com source_kind=html ru_ip_ratio=1.00\"}",
-        "first_seen_at": "2026-12-29T05:46:38Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
-      "24smi.org": {
-        "evidence": "{\"domain\":\"24smi.org\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=www.rzdtour.com source_kind=html ru_ip_ratio=1.00\"}",
-        "first_seen_at": "2026-12-29T05:46:38Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
       "5f586bbd6331bfcd16a10a53.ticketscloud.org": {
         "evidence": "{\"domain\":\"5f586bbd6331bfcd16a10a53.ticketscloud.org\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=www.skorohod.me source_kind=html ru_ip_ratio=1.00\"}",
         "first_seen_at": "2026-12-29T05:46:38Z",
         "first_seen_quality": "observed",
         "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
+        "last_seen_at": "2026-12-30T04:46:12Z",
         "reasons": [],
         "seeds": [],
         "signals": [
@@ -129516,115 +129480,79 @@
         "first_seen_at": "2026-12-29T05:46:38Z",
         "first_seen_quality": "observed",
         "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
+        "last_seen_at": "2026-12-30T04:46:12Z",
         "reasons": [],
         "seeds": [],
         "signals": [
           "external_import"
         ]
       },
-      "64e8837e15f46d5aa95853ca.ticketscloud.org": {
-        "evidence": "{\"domain\":\"64e8837e15f46d5aa95853ca.ticketscloud.org\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=www.skorohod.me source_kind=html ru_ip_ratio=1.00\"}",
-        "first_seen_at": "2026-12-29T05:46:38Z",
+      "a.d-cd.net": {
+        "evidence": "{\"domain\":\"a.d-cd.net\",\"source\":\"discover-apk\",\"app_id\":\"ru.sportmaster.app\",\"evidence\":\"rule_hint=full source_kind=dex ru_ip_ratio=1.00 apps=ru.sportmaster.app\"}",
+        "first_seen_at": "2026-12-30T04:46:12Z",
         "first_seen_quality": "observed",
         "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
+        "last_seen_at": "2026-12-30T04:46:12Z",
         "reasons": [],
         "seeds": [],
         "signals": [
           "external_import"
         ]
       },
-      "a4-wow.com": {
-        "evidence": "{\"domain\":\"a4-wow.com\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=43brands.com source_kind=html ru_ip_ratio=1.00\"}",
-        "first_seen_at": "2026-12-29T05:46:38Z",
+      "ak-d.tripcdn.com": {
+        "evidence": "{\"domain\":\"ak-d.tripcdn.com\",\"source\":\"discover-apk\",\"app_id\":\"ru.yandex.travel\",\"evidence\":\"rule_hint=full source_kind=dex ru_ip_ratio=1.00 apps=ru.yandex.travel\"}",
+        "first_seen_at": "2026-12-30T04:46:12Z",
         "first_seen_quality": "observed",
         "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
+        "last_seen_at": "2026-12-30T04:46:12Z",
         "reasons": [],
         "seeds": [],
         "signals": [
           "external_import"
         ]
       },
-      "abcp.online": {
-        "evidence": "{\"domain\":\"abcp.online\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=abcp.ru source_kind=html ru_ip_ratio=1.00\"}",
-        "first_seen_at": "2026-12-29T05:46:38Z",
+      "api.dev15.startru.tech": {
+        "evidence": "{\"domain\":\"api.dev15.startru.tech\",\"source\":\"discover-apk\",\"app_id\":\"ru.start.androidmobile\",\"evidence\":\"rule_hint=full source_kind=asset ru_ip_ratio=1.00 apps=ru.start.androidmobile\"}",
+        "first_seen_at": "2026-12-30T04:46:12Z",
         "first_seen_quality": "observed",
         "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
+        "last_seen_at": "2026-12-30T04:46:12Z",
         "reasons": [],
         "seeds": [],
         "signals": [
           "external_import"
         ]
       },
-      "acint.net": {
-        "evidence": "{\"domain\":\"acint.net\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=www.ivi.tv source_kind=csp ru_ip_ratio=1.00\"}; {\"domain\":\"acint.net\",\"source\":\"discover-crux\",\"app_id\":\"\",\"evidence\":\"score=5 rank=4475 ru_ip_ratio=1.00 tags=ru_ip_all,rank_top10k sources=tranco\"}",
-        "first_seen_at": "2026-12-29T05:46:38Z",
+      "api.dev24.startru.tech": {
+        "evidence": "{\"domain\":\"api.dev24.startru.tech\",\"source\":\"discover-apk\",\"app_id\":\"ru.start.androidmobile\",\"evidence\":\"rule_hint=full source_kind=asset ru_ip_ratio=1.00 apps=ru.start.androidmobile\"}",
+        "first_seen_at": "2026-12-30T04:46:12Z",
         "first_seen_quality": "observed",
         "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
+        "last_seen_at": "2026-12-30T04:46:12Z",
         "reasons": [],
         "seeds": [],
         "signals": [
           "external_import"
         ]
       },
-      "admon.pro": {
-        "evidence": "{\"domain\":\"admon.pro\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=www.ivi.tv source_kind=csp ru_ip_ratio=1.00\"}; {\"domain\":\"admon.pro\",\"source\":\"discover-crux\",\"app_id\":\"\",\"evidence\":\"score=4 rank=18500 ru_ip_ratio=1.00 tags=ru_ip_all,rank_top100k sources=tranco\"}",
-        "first_seen_at": "2026-12-29T05:46:38Z",
+      "api.dev30.startru.tech": {
+        "evidence": "{\"domain\":\"api.dev30.startru.tech\",\"source\":\"discover-apk\",\"app_id\":\"ru.start.androidmobile\",\"evidence\":\"rule_hint=full source_kind=asset ru_ip_ratio=1.00 apps=ru.start.androidmobile\"}",
+        "first_seen_at": "2026-12-30T04:46:12Z",
         "first_seen_quality": "observed",
         "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
+        "last_seen_at": "2026-12-30T04:46:12Z",
         "reasons": [],
         "seeds": [],
         "signals": [
           "external_import"
         ]
       },
-      "agrobiz.academy": {
-        "evidence": "{\"domain\":\"agrobiz.academy\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=yugagro.org source_kind=html ru_ip_ratio=1.00\"}",
-        "first_seen_at": "2026-12-29T05:46:38Z",
+      "api.dev31.startru.tech": {
+        "evidence": "{\"domain\":\"api.dev31.startru.tech\",\"source\":\"discover-apk\",\"app_id\":\"ru.start.androidmobile\",\"evidence\":\"rule_hint=full source_kind=asset ru_ip_ratio=1.00 apps=ru.start.androidmobile\"}",
+        "first_seen_at": "2026-12-30T04:46:12Z",
         "first_seen_quality": "observed",
         "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
-      "aif.kg": {
-        "evidence": "{\"domain\":\"aif.kg\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=aif.ru source_kind=html ru_ip_ratio=1.00\"}",
-        "first_seen_at": "2026-12-29T05:46:38Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
-      "alfaonline.org": {
-        "evidence": "{\"domain\":\"alfaonline.org\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=alfabank.sale source_kind=csp ru_ip_ratio=1.00\"}",
-        "first_seen_at": "2026-12-29T05:46:38Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
-      "api.inappstory.com": {
-        "evidence": "{\"domain\":\"api.inappstory.com\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=zt.ru source_kind=csp ru_ip_ratio=1.00\"}",
-        "first_seen_at": "2026-12-29T05:46:38Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
+        "last_seen_at": "2026-12-30T04:46:12Z",
         "reasons": [],
         "seeds": [],
         "signals": [
@@ -129636,79 +129564,19 @@
         "first_seen_at": "2026-12-29T05:46:38Z",
         "first_seen_quality": "observed",
         "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
+        "last_seen_at": "2026-12-30T04:46:12Z",
         "reasons": [],
         "seeds": [],
         "signals": [
           "external_import"
         ]
       },
-      "app.yugagro-connect.com": {
-        "evidence": "{\"domain\":\"app.yugagro-connect.com\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=yugagro.org source_kind=html ru_ip_ratio=1.00\"}",
-        "first_seen_at": "2026-12-29T05:46:38Z",
+      "autocomplete.diginetica.net": {
+        "evidence": "{\"domain\":\"autocomplete.diginetica.net\",\"source\":\"discover-apk\",\"app_id\":\"goldapple.ru.goldapple.customers\",\"evidence\":\"rule_hint=full source_kind=nsc ru_ip_ratio=1.00 apps=goldapple.ru.goldapple.customers\"}",
+        "first_seen_at": "2026-12-30T04:46:12Z",
         "first_seen_quality": "observed",
         "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
-      "aquafarmglobal.com": {
-        "evidence": "{\"domain\":\"aquafarmglobal.com\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=www.seafoodexporussia.com source_kind=html ru_ip_ratio=1.00\"}",
-        "first_seen_at": "2026-12-29T05:46:38Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
-      "astatic.nodacdn.net": {
-        "evidence": "{\"domain\":\"astatic.nodacdn.net\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=abcp.ru source_kind=html ru_ip_ratio=1.00\"}",
-        "first_seen_at": "2026-12-29T05:46:38Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
-      "auz.clinic": {
-        "evidence": "{\"domain\":\"auz.clinic\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=www.nauz.org source_kind=html ru_ip_ratio=1.00\"}",
-        "first_seen_at": "2026-12-29T05:46:38Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
-      "azimut-st.com": {
-        "evidence": "{\"domain\":\"azimut-st.com\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=www.robopro.pro source_kind=html ru_ip_ratio=1.00\"}",
-        "first_seen_at": "2026-12-29T05:46:38Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
-      "bidvol.com": {
-        "evidence": "{\"domain\":\"bidvol.com\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=www.ivi.tv source_kind=csp ru_ip_ratio=1.00\"}; {\"domain\":\"bidvol.com\",\"source\":\"discover-crux\",\"app_id\":\"\",\"evidence\":\"score=6 rank=4491 ru_ip_ratio=1.00 tags=ru_ip_all,ru_dns_ns,rank_top10k sources=tranco\"}",
-        "first_seen_at": "2026-12-29T05:46:38Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
+        "last_seen_at": "2026-12-30T04:46:12Z",
         "reasons": [],
         "seeds": [],
         "signals": [
@@ -129720,31 +129588,7 @@
         "first_seen_at": "2026-12-29T05:46:38Z",
         "first_seen_quality": "observed",
         "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
-      "budibasa.com": {
-        "evidence": "{\"domain\":\"budibasa.com\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=www.parovoz.tv source_kind=html ru_ip_ratio=1.00\"}",
-        "first_seen_at": "2026-12-29T05:46:38Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
-      "bybasta.store": {
-        "evidence": "{\"domain\":\"bybasta.store\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=43brands.com source_kind=html ru_ip_ratio=1.00\"}",
-        "first_seen_at": "2026-12-29T05:46:38Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
+        "last_seen_at": "2026-12-30T04:46:12Z",
         "reasons": [],
         "seeds": [],
         "signals": [
@@ -129756,163 +129600,7 @@
         "first_seen_at": "2026-12-29T05:46:38Z",
         "first_seen_quality": "observed",
         "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
-      "cdn.al-adtech.com": {
-        "evidence": "{\"domain\":\"cdn.al-adtech.com\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=2 parents=72.ru,www.ivi.tv source_kind=csp,html ru_ip_ratio=1.00\"}",
-        "first_seen_at": "2026-12-29T05:46:38Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
-      "cdn.diginetica.net": {
-        "evidence": "{\"domain\":\"cdn.diginetica.net\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=5element.by source_kind=html ru_ip_ratio=1.00\"}",
-        "first_seen_at": "2026-12-29T05:46:38Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
-      "cdn.hotbot.ai": {
-        "evidence": "{\"domain\":\"cdn.hotbot.ai\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=yesapart.com source_kind=html ru_ip_ratio=1.00\"}",
-        "first_seen_at": "2026-12-29T05:46:38Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
-      "cdn.rocketdata.io": {
-        "evidence": "{\"domain\":\"cdn.rocketdata.io\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=www.tk-kit.com source_kind=html ru_ip_ratio=1.00\"}",
-        "first_seen_at": "2026-12-29T05:46:38Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
-      "cdn.skcrtxr.com": {
-        "evidence": "{\"domain\":\"cdn.skcrtxr.com\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=2 parents=72.ru,aif.ru source_kind=html ru_ip_ratio=1.00\"}",
-        "first_seen_at": "2026-12-29T05:46:38Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
-      "cdn.stepik.net": {
-        "evidence": "{\"domain\":\"cdn.stepik.net\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=www.stepic.org source_kind=html ru_ip_ratio=1.00 ru_cdn_cname=true cname=f82d875f839c06ba.topology.gslb.yccdn.ru\"}",
-        "first_seen_at": "2026-12-29T05:46:38Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
-      "cmr.bidderstack.com": {
-        "evidence": "{\"domain\":\"cmr.bidderstack.com\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=72.ru source_kind=html ru_ip_ratio=1.00\"}",
-        "first_seen_at": "2026-12-29T05:46:38Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
-      "cms.albatros-bct.com": {
-        "evidence": "{\"domain\":\"cms.albatros-bct.com\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=albion-tbt.com source_kind=html ru_ip_ratio=1.00\"}",
-        "first_seen_at": "2026-12-29T05:46:38Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
-      "cncmuseum.com": {
-        "evidence": "{\"domain\":\"cncmuseum.com\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=www.stankomach.com source_kind=html ru_ip_ratio=1.00\"}",
-        "first_seen_at": "2026-12-29T05:46:38Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
-      "content-foundation.org": {
-        "evidence": "{\"domain\":\"content-foundation.org\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=www.nauz.org source_kind=html ru_ip_ratio=1.00\"}",
-        "first_seen_at": "2026-12-29T05:46:38Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
-      "coub.com": {
-        "evidence": "{\"domain\":\"coub.com\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=adfox.ru source_kind=csp ru_ip_ratio=1.00\"}; {\"domain\":\"coub.com\",\"source\":\"discover-crux\",\"app_id\":\"\",\"evidence\":\"score=4 rank=10706 ru_ip_ratio=1.00 tags=ru_ip_all,rank_top100k sources=tranco\"}",
-        "first_seen_at": "2026-12-29T05:46:38Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
-      "creatives.afp.ai": {
-        "evidence": "{\"domain\":\"creatives.afp.ai\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=www.ivi.tv source_kind=csp ru_ip_ratio=1.00\"}",
-        "first_seen_at": "2026-12-29T05:46:38Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
-      "cruiselines.pro": {
-        "evidence": "{\"domain\":\"cruiselines.pro\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=www.infoflot.com source_kind=html ru_ip_ratio=1.00\"}",
-        "first_seen_at": "2026-12-29T05:46:38Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
+        "last_seen_at": "2026-12-30T04:46:12Z",
         "reasons": [],
         "seeds": [],
         "signals": [
@@ -129924,91 +129612,7 @@
         "first_seen_at": "2026-12-29T05:46:38Z",
         "first_seen_quality": "observed",
         "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
-      "design-b2b.com": {
-        "evidence": "{\"domain\":\"design-b2b.com\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=zavodstroyprom.com source_kind=html ru_ip_ratio=1.00\"}",
-        "first_seen_at": "2026-12-29T05:46:38Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
-      "digitalrussia.tv": {
-        "evidence": "{\"domain\":\"digitalrussia.tv\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=www.parovoz.tv source_kind=html ru_ip_ratio=1.00\"}",
-        "first_seen_at": "2026-12-29T05:46:38Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
-      "dikidi.tech": {
-        "evidence": "{\"domain\":\"dikidi.tech\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=zoon.ru source_kind=csp ru_ip_ratio=1.00\"}",
-        "first_seen_at": "2026-12-29T05:46:38Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
-      "dycont.com": {
-        "evidence": "{\"domain\":\"dycont.com\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=aktitek.com source_kind=html ru_ip_ratio=1.00\"}",
-        "first_seen_at": "2026-12-29T05:46:38Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
-      "eburet.studio": {
-        "evidence": "{\"domain\":\"eburet.studio\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=www.skorohod.me source_kind=html ru_ip_ratio=1.00\"}",
-        "first_seen_at": "2026-12-29T05:46:38Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
-      "education.auz.clinic": {
-        "evidence": "{\"domain\":\"education.auz.clinic\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=www.nauz.org source_kind=html ru_ip_ratio=1.00\"}",
-        "first_seen_at": "2026-12-29T05:46:38Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
-      "events.auz.clinic": {
-        "evidence": "{\"domain\":\"events.auz.clinic\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=www.nauz.org source_kind=html ru_ip_ratio=1.00\"}",
-        "first_seen_at": "2026-12-29T05:46:38Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
+        "last_seen_at": "2026-12-30T04:46:12Z",
         "reasons": [],
         "seeds": [],
         "signals": [
@@ -130020,31 +129624,7 @@
         "first_seen_at": "2026-12-29T05:46:38Z",
         "first_seen_quality": "observed",
         "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
-      "flaidt.com": {
-        "evidence": "{\"domain\":\"flaidt.com\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=airee.ru source_kind=html ru_ip_ratio=1.00\"}",
-        "first_seen_at": "2026-12-29T05:46:38Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
-      "foodsmi.com": {
-        "evidence": "{\"domain\":\"foodsmi.com\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=www.seafoodexporussia.com source_kind=html ru_ip_ratio=1.00\"}",
-        "first_seen_at": "2026-12-29T05:46:38Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
+        "last_seen_at": "2026-12-30T04:46:12Z",
         "reasons": [],
         "seeds": [],
         "signals": [
@@ -130056,7 +129636,7 @@
         "first_seen_at": "2026-12-29T05:46:38Z",
         "first_seen_quality": "observed",
         "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
+        "last_seen_at": "2026-12-30T04:46:12Z",
         "reasons": [],
         "seeds": [],
         "signals": [
@@ -130068,31 +129648,7 @@
         "first_seen_at": "2026-12-29T05:46:38Z",
         "first_seen_quality": "observed",
         "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
-      "getshop.tv": {
-        "evidence": "{\"domain\":\"getshop.tv\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=www.ivi.tv source_kind=csp ru_ip_ratio=1.00\"}",
-        "first_seen_at": "2026-12-29T05:46:38Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
-      "globalcity.info": {
-        "evidence": "{\"domain\":\"globalcity.info\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=www.teatron.pro source_kind=html ru_ip_ratio=1.00\"}",
-        "first_seen_at": "2026-12-29T05:46:38Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
+        "last_seen_at": "2026-12-30T04:46:12Z",
         "reasons": [],
         "seeds": [],
         "signals": [
@@ -130116,36 +129672,12 @@
           "ASN_PTR_FORWARD"
         ]
       },
-      "hardi.pro": {
-        "evidence": "{\"domain\":\"hardi.pro\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=www.grandis.pro source_kind=html ru_ip_ratio=1.00\"}",
-        "first_seen_at": "2026-12-29T05:46:38Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
-      "i.amediateka.tech": {
-        "evidence": "{\"domain\":\"i.amediateka.tech\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=1tv.ru source_kind=html ru_ip_ratio=1.00 ru_cdn_cname=true cname=s82296.cdn.ngenix.net\"}",
-        "first_seen_at": "2026-12-29T05:46:38Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
       "ibe.behopenapi.com": {
         "evidence": "{\"domain\":\"ibe.behopenapi.com\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=wyndhamgardenastana.com source_kind=html ru_ip_ratio=1.00\"}",
         "first_seen_at": "2026-12-29T05:46:38Z",
         "first_seen_quality": "observed",
         "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
+        "last_seen_at": "2026-12-30T04:46:12Z",
         "reasons": [],
         "seeds": [],
         "signals": [
@@ -130157,19 +129689,7 @@
         "first_seen_at": "2026-12-29T05:46:38Z",
         "first_seen_quality": "observed",
         "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
-      "img.zaycev.net": {
-        "evidence": "{\"domain\":\"img.zaycev.net\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=2 parents=www.zaycev.fm,zaycev.fm source_kind=html ru_ip_ratio=1.00\"}",
-        "first_seen_at": "2026-12-29T05:46:38Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
+        "last_seen_at": "2026-12-30T04:46:12Z",
         "reasons": [],
         "seeds": [],
         "signals": [
@@ -130181,43 +129701,7 @@
         "first_seen_at": "2026-12-29T05:46:38Z",
         "first_seen_quality": "observed",
         "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
-      "insales.com.ua": {
-        "evidence": "{\"domain\":\"insales.com.ua\",\"source\":\"discover-san\",\"app_id\":\"\",\"evidence\":\"parent=myinsales.ru cert_san_count=18 ru_ip_ratio=1.00 from_wildcard=false\"}",
-        "first_seen_at": "2026-12-29T05:46:38Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
-      "iqstudio.online": {
-        "evidence": "{\"domain\":\"iqstudio.online\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=www.slavyanka.com source_kind=html ru_ip_ratio=1.00\"}",
-        "first_seen_at": "2026-12-29T05:46:38Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
-      "itegroup.exhibitoronlinemanual.com": {
-        "evidence": "{\"domain\":\"itegroup.exhibitoronlinemanual.com\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=yugagro.org source_kind=html ru_ip_ratio=1.00\"}",
-        "first_seen_at": "2026-12-29T05:46:38Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
+        "last_seen_at": "2026-12-30T04:46:12Z",
         "reasons": [],
         "seeds": [],
         "signals": [
@@ -130229,19 +129713,7 @@
         "first_seen_at": "2026-12-29T05:46:38Z",
         "first_seen_quality": "observed",
         "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
-      "juster.me": {
-        "evidence": "{\"domain\":\"juster.me\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=43brands.com source_kind=html ru_ip_ratio=1.00\"}",
-        "first_seen_at": "2026-12-29T05:46:38Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
+        "last_seen_at": "2026-12-30T04:46:12Z",
         "reasons": [],
         "seeds": [],
         "signals": [
@@ -130253,7 +129725,7 @@
         "first_seen_at": "2026-12-29T05:46:38Z",
         "first_seen_quality": "observed",
         "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
+        "last_seen_at": "2026-12-30T04:46:12Z",
         "reasons": [],
         "seeds": [],
         "signals": [
@@ -130265,7 +129737,7 @@
         "first_seen_at": "2026-12-29T05:46:38Z",
         "first_seen_quality": "observed",
         "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
+        "last_seen_at": "2026-12-30T04:46:12Z",
         "reasons": [],
         "seeds": [],
         "signals": [
@@ -130277,19 +129749,7 @@
         "first_seen_at": "2026-12-29T05:46:38Z",
         "first_seen_quality": "observed",
         "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
-      "kimberlite.io": {
-        "evidence": "{\"domain\":\"kimberlite.io\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=72.ru source_kind=html ru_ip_ratio=1.00\"}; {\"domain\":\"kimberlite.io\",\"source\":\"discover-crux\",\"app_id\":\"\",\"evidence\":\"score=4 rank=12935 ru_ip_ratio=1.00 tags=ru_ip_all,rank_top100k sources=tranco\"}",
-        "first_seen_at": "2026-12-29T05:46:38Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
+        "last_seen_at": "2026-12-30T04:46:12Z",
         "reasons": [],
         "seeds": [],
         "signals": [
@@ -130301,43 +129761,7 @@
         "first_seen_at": "2026-12-29T05:46:38Z",
         "first_seen_quality": "observed",
         "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
-      "kuban24.tv": {
-        "evidence": "{\"domain\":\"kuban24.tv\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=yugagro.org source_kind=html ru_ip_ratio=1.00\"}",
-        "first_seen_at": "2026-12-29T05:46:38Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
-      "lesqa.com": {
-        "evidence": "{\"domain\":\"lesqa.com\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=www.phortis.com source_kind=html ru_ip_ratio=1.00\"}",
-        "first_seen_at": "2026-12-29T05:46:38Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
-      "linkory.io": {
-        "evidence": "{\"domain\":\"linkory.io\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=www.simbirsoft.com source_kind=html ru_ip_ratio=1.00\"}",
-        "first_seen_at": "2026-12-29T05:46:38Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
+        "last_seen_at": "2026-12-30T04:46:12Z",
         "reasons": [],
         "seeds": [],
         "signals": [
@@ -130349,31 +129773,7 @@
         "first_seen_at": "2026-12-29T05:46:38Z",
         "first_seen_quality": "observed",
         "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
-      "m-files.cdn1.cc": {
-        "evidence": "{\"domain\":\"m-files.cdn1.cc\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=www.stanki.group source_kind=html ru_ip_ratio=1.00\"}",
-        "first_seen_at": "2026-12-29T05:46:38Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
-      "m-g.group": {
-        "evidence": "{\"domain\":\"m-g.group\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=www.medgrade.pro source_kind=csp ru_ip_ratio=1.00\"}",
-        "first_seen_at": "2026-12-29T05:46:38Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
+        "last_seen_at": "2026-12-30T04:46:12Z",
         "reasons": [],
         "seeds": [],
         "signals": [
@@ -130402,19 +129802,19 @@
         "first_seen_at": "2026-12-29T05:46:38Z",
         "first_seen_quality": "observed",
         "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
+        "last_seen_at": "2026-12-30T04:46:12Z",
         "reasons": [],
         "seeds": [],
         "signals": [
           "external_import"
         ]
       },
-      "medicalbusinesschool.com": {
-        "evidence": "{\"domain\":\"medicalbusinesschool.com\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=www.nauz.org source_kind=html ru_ip_ratio=1.00\"}",
-        "first_seen_at": "2026-12-29T05:46:38Z",
+      "media2.as50464.net": {
+        "evidence": "{\"domain\":\"media2.as50464.net\",\"source\":\"discover-ip-leaks\",\"app_id\":\"ru.mkb.mobile\",\"evidence\":\"rule_hint=full ip_leak_cats=stun_turn confirmed_ip_echo=false confirmed_geo_json=false sources=dex app_count=1 apps=ru.mkb.mobile\"}",
+        "first_seen_at": "2026-12-30T04:46:12Z",
         "first_seen_quality": "observed",
         "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
+        "last_seen_at": "2026-12-30T04:46:12Z",
         "reasons": [],
         "seeds": [],
         "signals": [
@@ -130426,19 +129826,7 @@
         "first_seen_at": "2026-12-29T05:46:38Z",
         "first_seen_quality": "observed",
         "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
-      "mgservice.pro": {
-        "evidence": "{\"domain\":\"mgservice.pro\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=www.medgrade.pro source_kind=html ru_ip_ratio=1.00\"}",
-        "first_seen_at": "2026-12-29T05:46:38Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
+        "last_seen_at": "2026-12-30T04:46:12Z",
         "reasons": [],
         "seeds": [],
         "signals": [
@@ -130450,19 +129838,7 @@
         "first_seen_at": "2026-12-29T05:46:38Z",
         "first_seen_quality": "observed",
         "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
-      "moe.video": {
-        "evidence": "{\"domain\":\"moe.video\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=www.ivi.tv source_kind=csp ru_ip_ratio=1.00\"}; {\"domain\":\"moe.video\",\"source\":\"discover-crux\",\"app_id\":\"\",\"evidence\":\"score=5 rank=2035 ru_ip_ratio=1.00 tags=ru_ip_all,rank_top10k sources=tranco\"}",
-        "first_seen_at": "2026-12-29T05:46:38Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
+        "last_seen_at": "2026-12-30T04:46:12Z",
         "reasons": [],
         "seeds": [],
         "signals": [
@@ -130474,31 +129850,7 @@
         "first_seen_at": "2026-12-29T05:46:38Z",
         "first_seen_quality": "observed",
         "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
-      "murman.org": {
-        "evidence": "{\"domain\":\"murman.org\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=www.seafoodexporussia.com source_kind=html ru_ip_ratio=1.00\"}",
-        "first_seen_at": "2026-12-29T05:46:38Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
-      "nautic-rus.com": {
-        "evidence": "{\"domain\":\"nautic-rus.com\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=www.seafoodexporussia.com source_kind=html ru_ip_ratio=1.00\"}",
-        "first_seen_at": "2026-12-29T05:46:38Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
+        "last_seen_at": "2026-12-30T04:46:12Z",
         "reasons": [],
         "seeds": [],
         "signals": [
@@ -130510,31 +129862,7 @@
         "first_seen_at": "2026-12-29T05:46:38Z",
         "first_seen_quality": "observed",
         "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
-      "odkb-csto.org": {
-        "evidence": "{\"domain\":\"odkb-csto.org\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=www.kaspiysk.org source_kind=html ru_ip_ratio=1.00\"}",
-        "first_seen_at": "2026-12-29T05:46:38Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
-      "ohmy.bid": {
-        "evidence": "{\"domain\":\"ohmy.bid\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=www.ivi.tv source_kind=csp ru_ip_ratio=1.00\"}; {\"domain\":\"ohmy.bid\",\"source\":\"discover-crux\",\"app_id\":\"\",\"evidence\":\"score=6 rank=3474 ru_ip_ratio=1.00 tags=ru_ip_all,ru_dns_ns,rank_top10k sources=tranco\"}",
-        "first_seen_at": "2026-12-29T05:46:38Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
+        "last_seen_at": "2026-12-30T04:46:12Z",
         "reasons": [],
         "seeds": [],
         "signals": [
@@ -130546,7 +129874,7 @@
         "first_seen_at": "2026-12-29T05:46:38Z",
         "first_seen_quality": "observed",
         "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
+        "last_seen_at": "2026-12-30T04:46:12Z",
         "reasons": [],
         "seeds": [],
         "signals": [
@@ -130565,24 +129893,12 @@
           "external_import"
         ]
       },
-      "only.digital": {
-        "evidence": "{\"domain\":\"only.digital\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=www.kvarta.io source_kind=html ru_ip_ratio=1.00\"}",
-        "first_seen_at": "2026-12-29T05:46:38Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
       "openreplay-ingest.infra.konsol.team": {
         "evidence": "{\"domain\":\"openreplay-ingest.infra.konsol.team\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=app.konsol.pro source_kind=csp ru_ip_ratio=1.00\"}",
         "first_seen_at": "2026-12-26T04:23:29Z",
         "first_seen_quality": "observed",
         "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
+        "last_seen_at": "2026-12-30T04:46:12Z",
         "reasons": [],
         "seeds": [],
         "signals": [
@@ -130594,7 +129910,7 @@
         "first_seen_at": "2026-12-29T05:46:38Z",
         "first_seen_quality": "observed",
         "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
+        "last_seen_at": "2026-12-30T04:46:12Z",
         "reasons": [],
         "seeds": [],
         "signals": [
@@ -130606,31 +129922,7 @@
         "first_seen_at": "2026-12-29T05:46:38Z",
         "first_seen_quality": "observed",
         "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
-      "pharmmedpolis.com": {
-        "evidence": "{\"domain\":\"pharmmedpolis.com\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=www.nauz.org source_kind=html ru_ip_ratio=1.00\"}",
-        "first_seen_at": "2026-12-29T05:46:38Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
-      "playcaliber.com": {
-        "evidence": "{\"domain\":\"playcaliber.com\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=1cgs.net source_kind=html ru_ip_ratio=1.00\"}",
-        "first_seen_at": "2026-12-29T05:46:38Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
+        "last_seen_at": "2026-12-30T04:46:12Z",
         "reasons": [],
         "seeds": [],
         "signals": [
@@ -130642,103 +129934,7 @@
         "first_seen_at": "2026-12-29T05:46:38Z",
         "first_seen_quality": "observed",
         "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
-      "promebel.com": {
-        "evidence": "{\"domain\":\"promebel.com\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=www.grandis.pro source_kind=html ru_ip_ratio=1.00\"}",
-        "first_seen_at": "2026-12-29T05:46:38Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
-      "redbridge-crm.com": {
-        "evidence": "{\"domain\":\"redbridge-crm.com\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=yugagro.org source_kind=html ru_ip_ratio=1.00\"}",
-        "first_seen_at": "2026-12-29T05:46:38Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
-      "republer.com": {
-        "evidence": "{\"domain\":\"republer.com\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=www.ivi.tv source_kind=csp ru_ip_ratio=1.00\"}",
-        "first_seen_at": "2026-12-29T05:46:38Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
-      "rostselmash.com": {
-        "evidence": "{\"domain\":\"rostselmash.com\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=yugagro.org source_kind=html ru_ip_ratio=1.00\"}",
-        "first_seen_at": "2026-12-29T05:46:38Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
-      "rozum.com": {
-        "evidence": "{\"domain\":\"rozum.com\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=www.robopro.pro source_kind=html ru_ip_ratio=1.00\"}",
-        "first_seen_at": "2026-12-29T05:46:38Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
-      "ru.hostings.info": {
-        "evidence": "{\"domain\":\"ru.hostings.info\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=adminvps.ru source_kind=html ru_ip_ratio=1.00\"}",
-        "first_seen_at": "2026-12-29T05:46:38Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
-      "ru.tophosts.net": {
-        "evidence": "{\"domain\":\"ru.tophosts.net\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=adminvps.ru source_kind=html ru_ip_ratio=1.00\"}",
-        "first_seen_at": "2026-12-29T05:46:38Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
-      "rubattle.net": {
-        "evidence": "{\"domain\":\"rubattle.net\",\"source\":\"discover-san\",\"app_id\":\"\",\"evidence\":\"parent=playground.ru cert_san_count=2 ru_ip_ratio=1.00 from_wildcard=false\"}",
-        "first_seen_at": "2026-12-29T05:46:38Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
+        "last_seen_at": "2026-12-30T04:46:12Z",
         "reasons": [],
         "seeds": [],
         "signals": [
@@ -130750,43 +129946,7 @@
         "first_seen_at": "2026-12-29T05:46:38Z",
         "first_seen_quality": "observed",
         "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
-      "s3.action.group": {
-        "evidence": "{\"domain\":\"s3.action.group\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=action-media.ru source_kind=html ru_ip_ratio=1.00\"}",
-        "first_seen_at": "2026-12-29T05:46:38Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
-      "saferegion.net": {
-        "evidence": "{\"domain\":\"saferegion.net\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=yarnet.ru source_kind=html ru_ip_ratio=1.00\"}",
-        "first_seen_at": "2026-12-29T05:46:38Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
-      "sayb.me": {
-        "evidence": "{\"domain\":\"sayb.me\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=www.hitewell.net source_kind=html ru_ip_ratio=1.00\"}",
-        "first_seen_at": "2026-12-29T05:46:38Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
+        "last_seen_at": "2026-12-30T04:46:12Z",
         "reasons": [],
         "seeds": [],
         "signals": [
@@ -130798,79 +129958,7 @@
         "first_seen_at": "2026-12-29T05:46:38Z",
         "first_seen_quality": "observed",
         "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
-      "shans-group.com": {
-        "evidence": "{\"domain\":\"shans-group.com\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=yugagro.org source_kind=html ru_ip_ratio=1.00\"}",
-        "first_seen_at": "2026-12-29T05:46:38Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
-      "shiptechglobal.com": {
-        "evidence": "{\"domain\":\"shiptechglobal.com\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=www.seafoodexporussia.com source_kind=html ru_ip_ratio=1.00\"}",
-        "first_seen_at": "2026-12-29T05:46:38Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
-      "siko-print.com": {
-        "evidence": "{\"domain\":\"siko-print.com\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=www.siko-group.com source_kind=html ru_ip_ratio=1.00\"}",
-        "first_seen_at": "2026-12-29T05:46:38Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
-      "simbad.pro": {
-        "evidence": "{\"domain\":\"simbad.pro\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=www.ivi.tv source_kind=csp ru_ip_ratio=1.00\"}",
-        "first_seen_at": "2026-12-29T05:46:38Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
-      "slavyanka-group.com": {
-        "evidence": "{\"domain\":\"slavyanka-group.com\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=www.slavyanka.com source_kind=html ru_ip_ratio=1.00\"}",
-        "first_seen_at": "2026-12-29T05:46:38Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
-      "smi24.news": {
-        "evidence": "{\"domain\":\"smi24.news\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=www.stratonet.net source_kind=html ru_ip_ratio=1.00\"}",
-        "first_seen_at": "2026-12-29T05:46:38Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
+        "last_seen_at": "2026-12-30T04:46:12Z",
         "reasons": [],
         "seeds": [],
         "signals": [
@@ -130882,31 +129970,7 @@
         "first_seen_at": "2026-12-29T05:46:38Z",
         "first_seen_quality": "observed",
         "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
-      "spacecds.com": {
-        "evidence": "{\"domain\":\"spacecds.com\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=www.labinvent.com source_kind=html ru_ip_ratio=1.00\"}",
-        "first_seen_at": "2026-12-29T05:46:38Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
-      "spb.qtickets.events": {
-        "evidence": "{\"domain\":\"spb.qtickets.events\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=www.skorohod.me source_kind=html ru_ip_ratio=1.00\"}",
-        "first_seen_at": "2026-12-29T05:46:38Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
+        "last_seen_at": "2026-12-30T04:46:12Z",
         "reasons": [],
         "seeds": [],
         "signals": [
@@ -130918,55 +129982,7 @@
         "first_seen_at": "2026-12-29T05:46:38Z",
         "first_seen_quality": "observed",
         "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
-      "stepform.io": {
-        "evidence": "{\"domain\":\"stepform.io\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=3dn.ru source_kind=html ru_ip_ratio=1.00\"}",
-        "first_seen_at": "2026-12-29T05:46:38Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
-      "sudostroenie.info": {
-        "evidence": "{\"domain\":\"sudostroenie.info\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=www.seafoodexporussia.com source_kind=html ru_ip_ratio=1.00\"}",
-        "first_seen_at": "2026-12-29T05:46:38Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
-      "svc.team": {
-        "evidence": "{\"domain\":\"svc.team\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=zt.ru source_kind=csp ru_ip_ratio=1.00\"}",
-        "first_seen_at": "2026-12-29T05:46:38Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
-      "svetdeti.org": {
-        "evidence": "{\"domain\":\"svetdeti.org\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=www.skorohod.me source_kind=html ru_ip_ratio=1.00\"}",
-        "first_seen_at": "2026-12-29T05:46:38Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
+        "last_seen_at": "2026-12-30T04:46:12Z",
         "reasons": [],
         "seeds": [],
         "signals": [
@@ -130978,19 +129994,7 @@
         "first_seen_at": "2026-12-29T05:46:38Z",
         "first_seen_quality": "observed",
         "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
-      "sync.republer.com": {
-        "evidence": "{\"domain\":\"sync.republer.com\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=www.ivi.tv source_kind=csp ru_ip_ratio=1.00\"}",
-        "first_seen_at": "2026-12-29T05:46:38Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
+        "last_seen_at": "2026-12-30T04:46:12Z",
         "reasons": [],
         "seeds": [],
         "signals": [
@@ -131002,103 +130006,7 @@
         "first_seen_at": "2026-12-29T05:46:38Z",
         "first_seen_quality": "observed",
         "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
-      "taplink.cc": {
-        "evidence": "{\"domain\":\"taplink.cc\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=www.salnikova-art.com source_kind=html ru_ip_ratio=1.00\"}; {\"domain\":\"taplink.cc\",\"source\":\"discover-crux\",\"app_id\":\"\",\"evidence\":\"score=4 rank=10253 ru_ip_ratio=1.00 tags=ru_ip_all,rank_top100k sources=crux_global,tranco\"}",
-        "first_seen_at": "2026-12-29T05:46:38Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
-      "tavrida.art": {
-        "evidence": "{\"domain\":\"tavrida.art\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=www.mgik.org source_kind=html ru_ip_ratio=1.00\"}",
-        "first_seen_at": "2026-12-29T05:46:38Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
-      "teko.helpdeskeddy.com": {
-        "evidence": "{\"domain\":\"teko.helpdeskeddy.com\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=www.teko.biz source_kind=html ru_ip_ratio=1.00\"}",
-        "first_seen_at": "2026-12-29T05:46:38Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
-      "theartsmuseum.store": {
-        "evidence": "{\"domain\":\"theartsmuseum.store\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=www.pushkinmuseum.art source_kind=html ru_ip_ratio=1.00\"}",
-        "first_seen_at": "2026-12-29T05:46:38Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
-      "ticketscloud.org": {
-        "evidence": "{\"domain\":\"ticketscloud.org\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=www.skorohod.me source_kind=html ru_ip_ratio=1.00\"}",
-        "first_seen_at": "2026-12-29T05:46:38Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
-      "tk-kit.uz": {
-        "evidence": "{\"domain\":\"tk-kit.uz\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=www.tk-kit.com source_kind=html ru_ip_ratio=1.00\"}",
-        "first_seen_at": "2026-12-29T05:46:38Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
-      "togsys.com": {
-        "evidence": "{\"domain\":\"togsys.com\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=www.labinvent.com source_kind=html ru_ip_ratio=1.00\"}",
-        "first_seen_at": "2026-12-29T05:46:38Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
-      "tracking.diginetica.net": {
-        "evidence": "{\"domain\":\"tracking.diginetica.net\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=5element.by source_kind=html ru_ip_ratio=1.00\"}",
-        "first_seen_at": "2026-12-29T05:46:38Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
+        "last_seen_at": "2026-12-30T04:46:12Z",
         "reasons": [],
         "seeds": [],
         "signals": [
@@ -131110,31 +130018,7 @@
         "first_seen_at": "2026-12-29T05:46:38Z",
         "first_seen_quality": "observed",
         "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
-      "tvbrics.com": {
-        "evidence": "{\"domain\":\"tvbrics.com\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=www.gitis.net source_kind=html ru_ip_ratio=1.00\"}",
-        "first_seen_at": "2026-12-29T05:46:38Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
-      "ucalc.pro": {
-        "evidence": "{\"domain\":\"ucalc.pro\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=3dn.ru source_kind=html ru_ip_ratio=1.00\"}",
-        "first_seen_at": "2026-12-29T05:46:38Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
+        "last_seen_at": "2026-12-30T04:46:12Z",
         "reasons": [],
         "seeds": [],
         "signals": [
@@ -131146,19 +130030,7 @@
         "first_seen_at": "2026-12-29T05:46:38Z",
         "first_seen_quality": "observed",
         "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
-      "vdg.3ebra.com": {
-        "evidence": "{\"domain\":\"vdg.3ebra.com\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=www.volga-dnepr.com source_kind=html ru_ip_ratio=1.00\"}",
-        "first_seen_at": "2026-12-29T05:46:38Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
+        "last_seen_at": "2026-12-30T04:46:12Z",
         "reasons": [],
         "seeds": [],
         "signals": [
@@ -131170,7 +130042,7 @@
         "first_seen_at": "2026-12-29T05:46:38Z",
         "first_seen_quality": "observed",
         "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
+        "last_seen_at": "2026-12-30T04:46:12Z",
         "reasons": [],
         "seeds": [],
         "signals": [
@@ -131182,7 +130054,7 @@
         "first_seen_at": "2026-12-29T05:46:38Z",
         "first_seen_quality": "observed",
         "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
+        "last_seen_at": "2026-12-30T04:46:12Z",
         "reasons": [],
         "seeds": [],
         "signals": [
@@ -131194,19 +130066,7 @@
         "first_seen_at": "2026-12-29T05:46:38Z",
         "first_seen_quality": "observed",
         "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
-      "webask.io": {
-        "evidence": "{\"domain\":\"webask.io\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=3dn.ru source_kind=html ru_ip_ratio=1.00\"}",
-        "first_seen_at": "2026-12-29T05:46:38Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
+        "last_seen_at": "2026-12-30T04:46:12Z",
         "reasons": [],
         "seeds": [],
         "signals": [
@@ -131218,43 +130078,7 @@
         "first_seen_at": "2026-12-29T05:46:38Z",
         "first_seen_quality": "observed",
         "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
-      "www.1tv.com": {
-        "evidence": "{\"domain\":\"www.1tv.com\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=1tv.ru source_kind=html ru_ip_ratio=1.00\"}",
-        "first_seen_at": "2026-12-29T05:46:38Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
-      "www.21vk.biz": {
-        "evidence": "{\"domain\":\"www.21vk.biz\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=www.koydanova.com source_kind=html ru_ip_ratio=1.00\"}",
-        "first_seen_at": "2026-12-29T05:46:38Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
-      "www.avgust.com": {
-        "evidence": "{\"domain\":\"www.avgust.com\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=yugagro.org source_kind=html ru_ip_ratio=1.00\"}",
-        "first_seen_at": "2026-12-29T05:46:38Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
+        "last_seen_at": "2026-12-30T04:46:12Z",
         "reasons": [],
         "seeds": [],
         "signals": [
@@ -131266,31 +130090,7 @@
         "first_seen_at": "2026-12-29T05:46:38Z",
         "first_seen_quality": "observed",
         "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
-      "www.bpltech.pro": {
-        "evidence": "{\"domain\":\"www.bpltech.pro\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=yesapart.com source_kind=html ru_ip_ratio=1.00\"}",
-        "first_seen_at": "2026-12-29T05:46:38Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
-      "zameroff3d.com": {
-        "evidence": "{\"domain\":\"zameroff3d.com\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=2 parents=www.zameroff.com,zameroff.com source_kind=html ru_ip_ratio=1.00\"}",
-        "first_seen_at": "2026-12-29T05:46:38Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
+        "last_seen_at": "2026-12-30T04:46:12Z",
         "reasons": [],
         "seeds": [],
         "signals": [
@@ -131298,15 +130098,454 @@
         ]
       }
     },
-    "scheduler_first_observation": {},
+    "scheduler_first_observation": {
+      "1c-connect.com": {
+        "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "1c.fitness": {
+        "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "1cdialog.com": {
+        "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "585.cloud": {
+        "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "alfapartners.tech": {
+        "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "amalgama-lab.com": {
+        "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "aplaut.io": {
+        "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "as50464.net": {
+        "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "astrum.team": {
+        "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "astrum.top": {
+        "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "atisu.tech": {
+        "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "blackrussia.online": {
+        "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "chatium.io": {
+        "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "coolclever.tech": {
+        "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "ctc.media": {
+        "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "ctcru.tech": {
+        "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "dashamail.com": {
+        "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "dikidi.app": {
+        "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "dikidi.net": {
+        "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "dion.vc": {
+        "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "eaglecdn.com": {
+        "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "ecom4pay.com": {
+        "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "foodpicasso.com": {
+        "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "gdebenz.org": {
+        "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "gdetoplivo.app": {
+        "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "ggsel.com": {
+        "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "ggsel.net": {
+        "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "gta5rp.com": {
+        "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "helpdeskeddy.com": {
+        "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "holst.so": {
+        "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "iiko.cards": {
+        "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "iiko.it": {
+        "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "iiko.pro": {
+        "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "imshop.io": {
+        "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "insales-cdn.com": {
+        "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "iptv2021.com": {
+        "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "iptv2022.com": {
+        "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "k2.cloud": {
+        "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "kontur.tools": {
+        "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "kpcdn.net": {
+        "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "litres.io": {
+        "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "livejournal.com": {
+        "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "livejournal.net": {
+        "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "loymax.tech": {
+        "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "matreshka.gg": {
+        "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "maxma.com": {
+        "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "moedelo.org": {
+        "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "mpstats.io": {
+        "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "na-avtobus.com": {
+        "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "nekto.me": {
+        "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "nektome.online": {
+        "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "novabev.com": {
+        "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "osmicards.com": {
+        "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "osnova.io": {
+        "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "paysecurepayment.com": {
+        "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "platform24.tv": {
+        "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "plati.market": {
+        "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "polaris-iot.com": {
+        "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "posiflora.com": {
+        "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "qtickets.tech": {
+        "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "quickresto.org": {
+        "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "restoplace.cc": {
+        "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "retailcrm.tech": {
+        "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "russianfood.com": {
+        "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "securepaymentacs.com": {
+        "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "skyeng.tech": {
+        "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "sprosivracha.com": {
+        "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "taplink.st": {
+        "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "taplink.ws": {
+        "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "tb-online.com": {
+        "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "tb-online.site": {
+        "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "tb.online": {
+        "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "tbank-online.site": {
+        "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "telmed.tech": {
+        "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "threads.im": {
+        "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "tildaapi.one": {
+        "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "tildacdn.pub": {
+        "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "uds.app": {
+        "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "vhcdn.com": {
+        "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "vsezapravki.com": {
+        "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "wambacdn.net": {
+        "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "webbankir.team": {
+        "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "webcaster.pro": {
+        "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "wmbcdn.com": {
+        "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "yantp.net": {
+        "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "yndx-static.net": {
+        "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "zont.online": {
+        "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      }
+    },
     "scheduler_seen": {
-      "1c.link": "2026-12-29",
-      "1cdn-portalchat.1c.ai": "2026-12-29",
+      "1c-connect.com": "2026-12-30",
+      "1c.fitness": "2026-12-30",
+      "1cdialog.com": "2026-12-30",
       "24smi.org": "2026-12-29",
+      "585.cloud": "2026-12-30",
       "5f586bbd6331bfcd16a10a53.ticketscloud.org": "2026-12-29",
       "5visions.com": "2026-12-29",
       "64e8837e15f46d5aa95853ca.ticketscloud.org": "2026-12-29",
       "6r.webskyx.com": "2026-12-26",
+      "a.d-cd.net": "2026-12-30",
       "a4-wow.com": "2026-12-29",
       "abcp.online": "2026-12-29",
       "acint.net": "2026-12-29",
@@ -131314,23 +130553,33 @@
       "admon.pro": "2026-12-29",
       "agrobiz.academy": "2026-12-29",
       "aif.kg": "2026-12-29",
+      "ak-d.tripcdn.com": "2026-12-30",
       "alem.ai": "2026-12-26",
-      "alfaonline.org": "2026-12-29",
-      "altlinux.space": "2026-12-26",
+      "alfapartners.tech": "2026-12-30",
+      "amalgama-lab.com": "2026-12-30",
       "amediateka.tech": "2026-12-08",
       "amocrm.com": "2026-12-08",
       "api.beacondb.net": "2026-12-17",
+      "api.dev15.startru.tech": "2026-12-30",
+      "api.dev24.startru.tech": "2026-12-30",
+      "api.dev30.startru.tech": "2026-12-30",
+      "api.dev31.startru.tech": "2026-12-30",
       "api.inappstory.com": "2026-12-29",
-      "api.payselection.com": "2026-12-15",
+      "aplaut.io": "2026-12-30",
       "app.birgetv.platform24.tv": "2026-12-26",
       "app.daily-grow.com": "2026-12-29",
       "app.getreview.io": "2026-12-26",
       "app.yugagro-connect.com": "2026-12-29",
       "appgallery.huawei.com": "2026-12-26",
       "aquafarmglobal.com": "2026-12-29",
+      "as50464.net": "2026-12-30",
       "astatic.nodacdn.net": "2026-12-29",
+      "astrum.team": "2026-12-30",
+      "astrum.top": "2026-12-30",
+      "atisu.tech": "2026-12-30",
       "atom-s.com": "2026-12-26",
       "ator.media": "2026-12-26",
+      "autocomplete.diginetica.net": "2026-12-30",
       "auz.clinic": "2026-12-29",
       "aviagifts.com": "2026-12-26",
       "avito.io": "2026-12-08",
@@ -131340,13 +130589,13 @@
       "b2c.cavs.online": "2026-12-26",
       "baikal-s.com": "2026-12-26",
       "baikalpearl.com": "2026-12-26",
-      "bandlink.media": "2026-12-26",
       "barnaul.org": "2026-12-15",
       "belarustractors.com": "2026-12-26",
       "belhard.academy": "2026-12-26",
       "bidvol.com": "2026-12-29",
       "birgetv.platform24.tv": "2026-12-26",
       "biz-idea.pro": "2026-12-29",
+      "blackrussia.online": "2026-12-30",
       "blackterminal.com": "2026-12-26",
       "budibasa.com": "2026-12-29",
       "buginholding.com": "2026-12-26",
@@ -131354,12 +130603,9 @@
       "career.reksoft.com": "2026-12-26",
       "cdek-abkhazia.com": "2026-12-26",
       "cdek-ae.com": "2026-12-26",
-      "cdek-am.com": "2026-12-26",
-      "cdek-az.com": "2026-12-26",
       "cdek-bd.com": "2026-12-26",
       "cdek-express.cn": "2026-12-26",
       "cdek-express.in": "2026-12-26",
-      "cdek-express.uz": "2026-12-26",
       "cdek-hk.com": "2026-12-26",
       "cdek-il.com": "2026-12-26",
       "cdek-rs.com": "2026-12-26",
@@ -131367,22 +130613,19 @@
       "cdek-tm.com": "2026-12-26",
       "cdek.com": "2026-12-08",
       "cdek.dooh.one": "2026-12-26",
-      "cdek.ge": "2026-12-26",
       "cdek.id": "2026-12-26",
-      "cdek.kg": "2026-12-26",
       "cdek.vn": "2026-12-26",
       "cdektr.com": "2026-12-26",
       "cdn.adfinity.pro": "2026-12-29",
       "cdn.al-adtech.com": "2026-12-29",
-      "cdn.diginetica.net": "2026-12-29",
       "cdn.hotbot.ai": "2026-12-29",
       "cdn.postnikovmd.com": "2026-12-26",
       "cdn.rocketdata.io": "2026-12-29",
       "cdn.sales-ninja.me": "2026-12-26",
       "cdn.skcrtxr.com": "2026-12-29",
-      "cdn.stepik.net": "2026-12-29",
       "cdn2.craftum.com": "2026-12-26",
       "chat.autofaq.ai": "2026-12-26",
+      "chatium.io": "2026-12-30",
       "chechentour.com": "2026-12-26",
       "clickservice.com": "2026-12-26",
       "cloudpayments.com": "2026-12-08",
@@ -131391,69 +130634,75 @@
       "cncmuseum.com": "2026-12-29",
       "coddyintensive.com": "2026-12-26",
       "content-foundation.org": "2026-12-29",
-      "coub.com": "2026-12-29",
-      "cp.unisender.com": "2026-12-26",
+      "coolclever.tech": "2026-12-30",
       "creatives.afp.ai": "2026-12-29",
       "creditclub.tech": "2026-12-26",
       "cruiselines.pro": "2026-12-29",
       "cs-0.moevideo.biz": "2026-12-29",
+      "ctc.media": "2026-12-30",
+      "ctcru.tech": "2026-12-30",
       "d8n.uz": "2026-12-26",
+      "dashamail.com": "2026-12-30",
       "ddos-guard.com": "2026-12-08",
       "deep-one.online": "2026-12-26",
       "design-b2b.com": "2026-12-29",
-      "digitalrussia.tv": "2026-12-29",
+      "dikidi.app": "2026-12-30",
+      "dikidi.net": "2026-12-30",
       "dikidi.tech": "2026-12-29",
       "dinamica.agency": "2026-12-26",
+      "dion.vc": "2026-12-30",
       "direct.farm": "2026-12-26",
       "dl-ru.hasslecdn.com": "2026-12-08",
       "dl.hasslecdn.com": "2026-12-08",
       "docs.prebook.pro": "2026-12-26",
-      "downloads.eduson.tv": "2026-12-26",
       "dreams-moscow.com": "2026-12-26",
       "drweb.net": "2026-12-08",
       "dycont.com": "2026-12-29",
       "dymet.info": "2026-12-26",
       "dzen.com": "2026-12-08",
       "e-queo.academy": "2026-12-26",
+      "eaglecdn.com": "2026-12-30",
       "eburet.studio": "2026-12-29",
+      "ecom4pay.com": "2026-12-30",
       "education.auz.clinic": "2026-12-29",
-      "eduson.tv": "2026-12-26",
       "ek-m.com": "2026-12-26",
-      "elma-academy.com": "2026-12-26",
       "eltex.vn": "2026-12-26",
       "en.textile-collection.com": "2026-12-26",
       "event.truckradar.com": "2026-12-26",
       "events.auz.clinic": "2026-12-29",
       "exhibitors-itegroup.exhibitoronlinemanual.com": "2026-12-29",
-      "fallback-cdn.online-service-account.com": "2026-12-26",
-      "fallback-cdn.service-account-online.com": "2026-12-26",
-      "fallback-cdn.web-cabinet-online.com": "2026-12-26",
-      "fallback-cdn.web-cabinet-service.com": "2026-12-26",
       "faq.handswork.pro": "2026-12-26",
       "fcm-xmpp.googleapis.com": "2026-12-08",
-      "fingerprint.t-static-online.com": "2026-12-26",
       "flaidt.com": "2026-12-29",
+      "foodpicasso.com": "2026-12-30",
       "foodsmi.com": "2026-12-29",
       "frocush.livejournal.com": "2026-12-29",
       "gamestores.app": "2026-12-08",
+      "gdebenz.org": "2026-12-30",
+      "gdetoplivo.app": "2026-12-30",
       "geomyip.com": "2026-12-08",
       "getcampus.tech": "2026-12-29",
       "getshop.tv": "2026-12-29",
+      "ggsel.com": "2026-12-30",
+      "ggsel.net": "2026-12-30",
       "globalcity.info": "2026-12-29",
       "goodline.info": "2026-12-15",
-      "gw.payselection.com": "2026-12-15",
+      "gta5rp.com": "2026-12-30",
       "gw2.atlantm.com": "2026-12-21",
       "hardi.pro": "2026-12-29",
       "hassle.online": "2026-12-08",
-      "hightech.fm": "2026-12-26",
-      "i.amediateka.tech": "2026-12-29",
+      "helpdeskeddy.com": "2026-12-30",
+      "holst.so": "2026-12-30",
       "ibe.behopenapi.com": "2026-12-29",
       "ibe.hopenapi.com": "2026-12-29",
       "icom-russia.com": "2026-12-26",
+      "iiko.cards": "2026-12-30",
+      "iiko.it": "2026-12-30",
+      "iiko.pro": "2026-12-30",
       "ilartech.com": "2026-12-26",
-      "img.zaycev.net": "2026-12-29",
+      "imshop.io": "2026-12-30",
       "in4security.com": "2026-12-26",
-      "innopolis.college": "2026-12-26",
+      "insales-cdn.com": "2026-12-30",
       "insales.com": "2026-12-29",
       "insales.com.ua": "2026-12-29",
       "instarcom.org": "2026-12-26",
@@ -131462,6 +130711,8 @@
       "ip.teoh.io": "2026-12-08",
       "ip6.admin.io.vn": "2026-12-09",
       "ipshu.com": "2026-12-09",
+      "iptv2021.com": "2026-12-30",
+      "iptv2022.com": "2026-12-30",
       "ipv6-ip.hetzner.com": "2026-12-09",
       "ipwho.io": "2026-12-09",
       "ipwho.org": "2026-12-09",
@@ -131471,6 +130722,7 @@
       "iterium.digital": "2026-12-26",
       "journal.theater": "2026-12-29",
       "juster.me": "2026-12-29",
+      "k2.cloud": "2026-12-30",
       "kalibr.tech": "2026-12-29",
       "kalina.fm": "2026-12-26",
       "kategonchar.com": "2026-12-29",
@@ -131479,21 +130731,29 @@
       "khural.org": "2026-12-09",
       "kimberlite.io": "2026-12-29",
       "kitgruz.ge": "2026-12-29",
-      "kuban24.tv": "2026-12-29",
+      "kontur.tools": "2026-12-30",
+      "kpcdn.net": "2026-12-30",
       "kz.polymya.com": "2026-12-26",
       "l1.okkam.group": "2026-12-26",
       "launcher.hassle-games.com": "2026-12-09",
       "lesqa.com": "2026-12-29",
       "lewel.tech": "2026-12-26",
       "linkory.io": "2026-12-29",
+      "litres.io": "2026-12-30",
+      "livejournal.com": "2026-12-30",
+      "livejournal.net": "2026-12-30",
       "liza.fund": "2026-12-29",
+      "loymax.tech": "2026-12-30",
       "lugaport.com": "2026-12-26",
       "m-files.cdn1.cc": "2026-12-29",
       "m-g.group": "2026-12-29",
       "mail.atlantm.com": "2026-12-20",
       "mail.novoshakhtinsk.org": "2026-12-26",
       "marinad.agency": "2026-12-26",
+      "matreshka.gg": "2026-12-30",
+      "maxma.com": "2026-12-30",
       "mdsvt.pro": "2026-12-29",
+      "media2.as50464.net": "2026-12-30",
       "medicalbusinesschool.com": "2026-12-29",
       "megafon.cloud": "2026-12-09",
       "membership.auz.clinic": "2026-12-29",
@@ -131502,8 +130762,10 @@
       "mng.tl": "2026-12-09",
       "moclients.com": "2026-12-26",
       "moe.video": "2026-12-29",
+      "moedelo.org": "2026-12-30",
       "moevideo.biz": "2026-12-29",
       "moscow.ovh": "2026-12-09",
+      "mpstats.io": "2026-12-30",
       "mrqz.me": "2026-12-26",
       "mts.digital": "2026-12-09",
       "murman.org": "2026-12-29",
@@ -131516,11 +130778,15 @@
       "myip.world": "2026-12-09",
       "myip.ws": "2026-12-09",
       "myip.xyz": "2026-12-09",
+      "na-avtobus.com": "2026-12-30",
       "nautic-rus.com": "2026-12-29",
+      "nekto.me": "2026-12-30",
+      "nektome.online": "2026-12-30",
       "nekudo.com": "2026-12-09",
       "neo.tildaapi.pro": "2026-12-29",
       "new.utgrus.com": "2026-12-26",
       "nexign-systems.com": "2026-12-26",
+      "novabev.com": "2026-12-30",
       "ntprogress.com": "2026-12-26",
       "numira.ai": "2026-12-26",
       "o7.com": "2026-12-09",
@@ -131531,41 +130797,49 @@
       "one.lv": "2026-12-29",
       "only.digital": "2026-12-29",
       "openreplay-ingest.infra.konsol.team": "2026-12-26",
-      "order.atom.auto": "2026-12-26",
       "oskol.city": "2026-12-09",
+      "osmicards.com": "2026-12-30",
+      "osnova.io": "2026-12-30",
       "otm-r.com": "2026-12-29",
       "paluba.media": "2026-12-29",
+      "paysecurepayment.com": "2026-12-30",
       "payselection.com": "2026-12-09",
       "pharmmedpolis.com": "2026-12-29",
       "planplace.online": "2026-12-26",
-      "playcaliber.com": "2026-12-29",
+      "platform24.tv": "2026-12-30",
+      "plati.market": "2026-12-30",
       "podarokangelu.com": "2026-12-26",
+      "polaris-iot.com": "2026-12-30",
+      "posiflora.com": "2026-12-30",
       "ppmotion.com": "2026-12-29",
       "proaltay.com": "2026-12-26",
       "profit-agency.com": "2026-12-26",
       "promebel.com": "2026-12-29",
+      "qtickets.tech": "2026-12-30",
+      "quickresto.org": "2026-12-30",
       "rap.skcrtxr.com": "2026-12-26",
       "redbridge-crm.com": "2026-12-29",
       "redcom.net": "2026-12-09",
       "religions-congress.org": "2026-12-26",
       "republer.com": "2026-12-29",
+      "restoplace.cc": "2026-12-30",
+      "retailcrm.tech": "2026-12-30",
       "rizz.market": "2026-12-26",
-      "rostselmash.com": "2026-12-29",
       "rozum.com": "2026-12-29",
       "ru.altkraft.com": "2026-12-26",
       "ru.hostings.info": "2026-12-29",
       "ru.tophosts.net": "2026-12-29",
-      "rubattle.net": "2026-12-29",
       "rusfishexpo.com": "2026-12-29",
+      "russianfood.com": "2026-12-30",
       "rustore.app": "2026-12-09",
       "rutube.tv": "2026-12-09",
       "rvkinfo.com": "2026-12-26",
       "rzd.com": "2026-12-09",
-      "s3.action.group": "2026-12-29",
       "saferegion.net": "2026-12-29",
       "sayanyeco.com": "2026-12-26",
       "sayb.me": "2026-12-29",
       "sber.cloud": "2026-12-09",
+      "securepaymentacs.com": "2026-12-30",
       "service-account-online.com": "2026-12-07",
       "sfera.fm": "2026-12-29",
       "shans-group.com": "2026-12-29",
@@ -131573,6 +130847,7 @@
       "siko-print.com": "2026-12-29",
       "simbad.pro": "2026-12-29",
       "sinonim.org": "2026-12-07",
+      "skyeng.tech": "2026-12-30",
       "slavyanka-group.com": "2026-12-29",
       "smarent.com": "2026-12-26",
       "smi24.news": "2026-12-29",
@@ -131580,7 +130855,7 @@
       "sodrujestvo.org": "2026-12-29",
       "spacecds.com": "2026-12-29",
       "sparta-crimea.com": "2026-12-26",
-      "spb.qtickets.events": "2026-12-29",
+      "sprosivracha.com": "2026-12-30",
       "sr.ticketscloud.org": "2026-12-29",
       "sta-logistic.lt": "2026-12-26",
       "stalogistic.de": "2026-12-26",
@@ -131596,14 +130871,21 @@
       "sync.republer.com": "2026-12-29",
       "sync.viadata.store": "2026-12-29",
       "t-static-online.com": "2026-12-07",
-      "taplink.cc": "2026-12-29",
+      "taplink.st": "2026-12-30",
+      "taplink.ws": "2026-12-30",
       "tavrida.art": "2026-12-29",
+      "tb-online.com": "2026-12-30",
+      "tb-online.site": "2026-12-30",
+      "tb.online": "2026-12-30",
+      "tbank-online.site": "2026-12-30",
       "teko.helpdeskeddy.com": "2026-12-29",
+      "telmed.tech": "2026-12-30",
       "temp.smolensk.ws": "2026-12-26",
       "terminalnovotrans.com": "2026-12-26",
       "terms.alicdn.com": "2026-12-25",
-      "theartsmuseum.store": "2026-12-29",
-      "ticketscloud.org": "2026-12-29",
+      "threads.im": "2026-12-30",
+      "tildaapi.one": "2026-12-30",
+      "tildacdn.pub": "2026-12-30",
       "tk-kit.uz": "2026-12-29",
       "togsys.com": "2026-12-29",
       "tpay.me": "2026-12-07",
@@ -131617,6 +130899,7 @@
       "twc1.net": "2026-12-15",
       "ubic.tech": "2026-12-26",
       "ucalc.pro": "2026-12-29",
+      "uds.app": "2026-12-30",
       "unicont.cloud": "2026-12-26",
       "unikont.com": "2026-12-26",
       "usedocs.com": "2026-12-26",
@@ -131624,22 +130907,26 @@
       "variti.io": "2026-12-07",
       "variti.net": "2026-12-07",
       "vdg.3ebra.com": "2026-12-29",
+      "vhcdn.com": "2026-12-30",
       "viadata.store": "2026-12-29",
       "vk-cdn.com": "2026-12-07",
       "vpbx842201267.domru.biz": "2026-12-29",
       "vpnmentor.com": "2026-12-07",
+      "vsezapravki.com": "2026-12-30",
       "wa.clck.bar": "2026-12-29",
+      "wambacdn.net": "2026-12-30",
       "wb.tech": "2026-12-07",
       "wcao.fund": "2026-12-26",
       "wcm-ru.frontend.weborama.fr": "2026-12-26",
       "web2web.diginetica.net": "2026-12-26",
       "webask.io": "2026-12-29",
+      "webbankir.team": "2026-12-30",
       "webbrowsertools.com": "2026-12-07",
-      "webform.payselection.com": "2026-12-15",
+      "webcaster.pro": "2026-12-30",
       "webgl.elarbis.com": "2026-12-29",
       "widgets01.nbcrs.org": "2026-12-26",
       "wildberries.tech": "2026-12-07",
-      "www.1tv.com": "2026-12-29",
+      "wmbcdn.com": "2026-12-30",
       "www.21vk.biz": "2026-12-29",
       "www.a-mobile.biz": "2026-12-26",
       "www.altera-media.com": "2026-12-26",
@@ -131662,21 +130949,635 @@
       "yandex.am": "2026-12-07",
       "yandex.ge": "2026-12-07",
       "yandex.team": "2026-12-07",
+      "yantp.net": "2026-12-30",
+      "yndx-static.net": "2026-12-30",
       "zameroff3d.com": "2026-12-29",
+      "zont.online": "2026-12-30",
       "zsttk.net": "2026-12-07"
     },
     "schema_version": 2,
-    "vpn_pending": {},
+    "vpn_pending": {
+      "1c-connect.com": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-30",
+        "type": "domain"
+      },
+      "1c.fitness": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-30",
+        "type": "domain"
+      },
+      "1cdialog.com": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-30",
+        "type": "domain"
+      },
+      "585.cloud": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-30",
+        "type": "domain"
+      },
+      "5f586bbd6331bfcd16a10a53.ticketscloud.org": {
+        "cohort": "corporate_audit",
+        "since": "2026-12-30",
+        "type": "full"
+      },
+      "5visions.com": {
+        "cohort": "corporate_audit",
+        "since": "2026-12-30",
+        "type": "full"
+      },
+      "alfapartners.tech": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-30",
+        "type": "domain"
+      },
+      "amalgama-lab.com": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-30",
+        "type": "domain"
+      },
+      "aplaut.io": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-30",
+        "type": "domain"
+      },
+      "app.daily-grow.com": {
+        "cohort": "corporate_audit",
+        "since": "2026-12-30",
+        "type": "full"
+      },
+      "as50464.net": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-30",
+        "type": "domain"
+      },
+      "astrum.team": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-30",
+        "type": "domain"
+      },
+      "astrum.top": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-30",
+        "type": "domain"
+      },
+      "atisu.tech": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-30",
+        "type": "domain"
+      },
+      "biz-idea.pro": {
+        "cohort": "corporate_audit",
+        "since": "2026-12-30",
+        "type": "full"
+      },
+      "blackrussia.online": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-30",
+        "type": "domain"
+      },
+      "cdn.adfinity.pro": {
+        "cohort": "corporate_audit",
+        "since": "2026-12-30",
+        "type": "full"
+      },
+      "chatium.io": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-30",
+        "type": "domain"
+      },
+      "coolclever.tech": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-30",
+        "type": "domain"
+      },
+      "cs-0.moevideo.biz": {
+        "cohort": "corporate_audit",
+        "since": "2026-12-30",
+        "type": "full"
+      },
+      "ctc.media": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-30",
+        "type": "domain"
+      },
+      "ctcru.tech": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-30",
+        "type": "domain"
+      },
+      "dashamail.com": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-30",
+        "type": "domain"
+      },
+      "dikidi.app": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-30",
+        "type": "domain"
+      },
+      "dikidi.net": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-30",
+        "type": "domain"
+      },
+      "dion.vc": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-30",
+        "type": "domain"
+      },
+      "eaglecdn.com": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-30",
+        "type": "domain"
+      },
+      "ecom4pay.com": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-30",
+        "type": "domain"
+      },
+      "foodpicasso.com": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-30",
+        "type": "domain"
+      },
+      "gdebenz.org": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-30",
+        "type": "domain"
+      },
+      "gdetoplivo.app": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-30",
+        "type": "domain"
+      },
+      "getcampus.tech": {
+        "cohort": "corporate_audit",
+        "since": "2026-12-30",
+        "type": "full"
+      },
+      "ggsel.com": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-30",
+        "type": "domain"
+      },
+      "ggsel.net": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-30",
+        "type": "domain"
+      },
+      "gta5rp.com": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-30",
+        "type": "domain"
+      },
+      "helpdeskeddy.com": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-30",
+        "type": "domain"
+      },
+      "holst.so": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-30",
+        "type": "domain"
+      },
+      "ibe.behopenapi.com": {
+        "cohort": "corporate_audit",
+        "since": "2026-12-30",
+        "type": "full"
+      },
+      "ibe.hopenapi.com": {
+        "cohort": "corporate_audit",
+        "since": "2026-12-30",
+        "type": "full"
+      },
+      "iiko.cards": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-30",
+        "type": "domain"
+      },
+      "iiko.it": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-30",
+        "type": "domain"
+      },
+      "iiko.pro": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-30",
+        "type": "domain"
+      },
+      "imshop.io": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-30",
+        "type": "domain"
+      },
+      "insales-cdn.com": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-30",
+        "type": "domain"
+      },
+      "insales.com": {
+        "cohort": "corporate_audit",
+        "since": "2026-12-30",
+        "type": "full"
+      },
+      "iptv2022.com": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-30",
+        "type": "domain"
+      },
+      "k2.cloud": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-30",
+        "type": "domain"
+      },
+      "kalibr.tech": {
+        "cohort": "corporate_audit",
+        "since": "2026-12-30",
+        "type": "full"
+      },
+      "kategonchar.com": {
+        "cohort": "corporate_audit",
+        "since": "2026-12-30",
+        "type": "full"
+      },
+      "kemstom.com": {
+        "cohort": "corporate_audit",
+        "since": "2026-12-30",
+        "type": "full"
+      },
+      "kitgruz.ge": {
+        "cohort": "corporate_audit",
+        "since": "2026-12-30",
+        "type": "full"
+      },
+      "kontur.tools": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-30",
+        "type": "domain"
+      },
+      "kpcdn.net": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-30",
+        "type": "domain"
+      },
+      "litres.io": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-30",
+        "type": "domain"
+      },
+      "livejournal.com": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-30",
+        "type": "domain"
+      },
+      "livejournal.net": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-30",
+        "type": "domain"
+      },
+      "liza.fund": {
+        "cohort": "corporate_audit",
+        "since": "2026-12-30",
+        "type": "full"
+      },
+      "loymax.tech": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-30",
+        "type": "domain"
+      },
+      "matreshka.gg": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-30",
+        "type": "domain"
+      },
+      "maxma.com": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-30",
+        "type": "domain"
+      },
+      "mdsvt.pro": {
+        "cohort": "corporate_audit",
+        "since": "2026-12-30",
+        "type": "full"
+      },
+      "membership.auz.clinic": {
+        "cohort": "corporate_audit",
+        "since": "2026-12-30",
+        "type": "full"
+      },
+      "mik.2035.university": {
+        "cohort": "corporate_audit",
+        "since": "2026-12-30",
+        "type": "full"
+      },
+      "moedelo.org": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-30",
+        "type": "domain"
+      },
+      "moevideo.biz": {
+        "cohort": "corporate_audit",
+        "since": "2026-12-30",
+        "type": "full"
+      },
+      "mpstats.io": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-30",
+        "type": "domain"
+      },
+      "na-avtobus.com": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-30",
+        "type": "domain"
+      },
+      "nekto.me": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-30",
+        "type": "domain"
+      },
+      "nektome.online": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-30",
+        "type": "domain"
+      },
+      "neo.tildaapi.pro": {
+        "cohort": "corporate_audit",
+        "since": "2026-12-30",
+        "type": "full"
+      },
+      "novabev.com": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-30",
+        "type": "domain"
+      },
+      "oklive.app": {
+        "cohort": "corporate_audit",
+        "since": "2026-12-30",
+        "type": "full"
+      },
+      "osmicards.com": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-30",
+        "type": "domain"
+      },
+      "otm-r.com": {
+        "cohort": "corporate_audit",
+        "since": "2026-12-30",
+        "type": "full"
+      },
+      "paluba.media": {
+        "cohort": "corporate_audit",
+        "since": "2026-12-30",
+        "type": "full"
+      },
+      "paysecurepayment.com": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-30",
+        "type": "domain"
+      },
+      "platform24.tv": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-30",
+        "type": "domain"
+      },
+      "plati.market": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-30",
+        "type": "domain"
+      },
+      "polaris-iot.com": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-30",
+        "type": "domain"
+      },
+      "posiflora.com": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-30",
+        "type": "domain"
+      },
+      "ppmotion.com": {
+        "cohort": "corporate_audit",
+        "since": "2026-12-30",
+        "type": "full"
+      },
+      "qtickets.tech": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-30",
+        "type": "domain"
+      },
+      "quickresto.org": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-30",
+        "type": "domain"
+      },
+      "restoplace.cc": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-30",
+        "type": "domain"
+      },
+      "retailcrm.tech": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-30",
+        "type": "domain"
+      },
+      "rusfishexpo.com": {
+        "cohort": "corporate_audit",
+        "since": "2026-12-30",
+        "type": "full"
+      },
+      "russianfood.com": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-30",
+        "type": "domain"
+      },
+      "securepaymentacs.com": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-30",
+        "type": "domain"
+      },
+      "sfera.fm": {
+        "cohort": "corporate_audit",
+        "since": "2026-12-30",
+        "type": "full"
+      },
+      "skyeng.tech": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-30",
+        "type": "domain"
+      },
+      "sodrujestvo.org": {
+        "cohort": "corporate_audit",
+        "since": "2026-12-30",
+        "type": "full"
+      },
+      "sprosivracha.com": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-30",
+        "type": "domain"
+      },
+      "sr.ticketscloud.org": {
+        "cohort": "corporate_audit",
+        "since": "2026-12-30",
+        "type": "full"
+      },
+      "sync.adspend.space": {
+        "cohort": "corporate_audit",
+        "since": "2026-12-30",
+        "type": "full"
+      },
+      "sync.viadata.store": {
+        "cohort": "corporate_audit",
+        "since": "2026-12-30",
+        "type": "full"
+      },
+      "taplink.st": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-30",
+        "type": "domain"
+      },
+      "taplink.ws": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-30",
+        "type": "domain"
+      },
+      "tb-online.com": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-30",
+        "type": "domain"
+      },
+      "tb-online.site": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-30",
+        "type": "domain"
+      },
+      "tb.online": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-30",
+        "type": "domain"
+      },
+      "tbank-online.site": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-30",
+        "type": "domain"
+      },
+      "telmed.tech": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-30",
+        "type": "domain"
+      },
+      "threads.im": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-30",
+        "type": "domain"
+      },
+      "tildaapi.one": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-30",
+        "type": "domain"
+      },
+      "tildacdn.pub": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-30",
+        "type": "domain"
+      },
+      "transfers.e-trans.me": {
+        "cohort": "corporate_audit",
+        "since": "2026-12-30",
+        "type": "full"
+      },
+      "uds.app": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-30",
+        "type": "domain"
+      },
+      "utraff.com": {
+        "cohort": "corporate_audit",
+        "since": "2026-12-30",
+        "type": "full"
+      },
+      "vhcdn.com": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-30",
+        "type": "domain"
+      },
+      "viadata.store": {
+        "cohort": "corporate_audit",
+        "since": "2026-12-30",
+        "type": "full"
+      },
+      "vpbx842201267.domru.biz": {
+        "cohort": "corporate_audit",
+        "since": "2026-12-30",
+        "type": "full"
+      },
+      "vsezapravki.com": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-30",
+        "type": "domain"
+      },
+      "wa.clck.bar": {
+        "cohort": "corporate_audit",
+        "since": "2026-12-30",
+        "type": "full"
+      },
+      "wambacdn.net": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-30",
+        "type": "domain"
+      },
+      "webbankir.team": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-30",
+        "type": "domain"
+      },
+      "webcaster.pro": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-30",
+        "type": "domain"
+      },
+      "webgl.elarbis.com": {
+        "cohort": "corporate_audit",
+        "since": "2026-12-30",
+        "type": "full"
+      },
+      "wmbcdn.com": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-30",
+        "type": "domain"
+      },
+      "www.blackbookgame.com": {
+        "cohort": "corporate_audit",
+        "since": "2026-12-30",
+        "type": "full"
+      },
+      "yantp.net": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-30",
+        "type": "domain"
+      },
+      "yndx-static.net": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-30",
+        "type": "domain"
+      },
+      "zont.online": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-30",
+        "type": "domain"
+      }
+    },
     "vpn_plan_binding": {
       "attempt": "1",
-      "base": "7b7e84e44dd313f67f7af373a519977fb4313cd4",
+      "base": "e1a3adcc1c0685c0ef523230e7c8b2b5f83f3d39",
       "batches": 8,
-      "candidates": 121,
-      "cycle_key": "2026-12-29",
-      "hosts": 151,
-      "plan_sha256": "88aa10b5c8982f4afbafb90bc10793b845699981cd1e721827aeb36fe9b508f9",
-      "prior_tip": "393015f2ff1179ab4774e10dcf9762f38cc17b2c",
-      "run": "52458486990"
+      "candidates": 125,
+      "cycle_key": "2026-12-30",
+      "hosts": 150,
+      "plan_sha256": "3970b47d1c4fcb7610a33b943fb91d709876ba0471c69dc6bd60d05ec3b462b0",
+      "prior_tip": "776caf90d5a0a3ac9e05450162590c46483f5058",
+      "run": "52680948654"
     }
   }
 }
