@@ -20,7 +20,7 @@ const (
 	vpnObratnoListURL         = "https://vpnobratno.info/russia_server_list.html"
 	vpnObratnoListMaxBytes    = 2 * 1024 * 1024
 	vpnObratnoProfileMaxBytes = 64000
-	vpnObratnoDownloadLimit   = 24
+	vpnObratnoDownloadLimit   = 48
 )
 
 var (
@@ -257,6 +257,10 @@ func vpnMeasureDiscoverVPNObratnoWith(
 
 	var servers []vpnTunnelServer
 	seenHost := map[string]bool{}
+	linksByHost := map[string][]vpnObratnoLink{}
+	for _, link := range links {
+		linksByHost[link.Hostname] = append(linksByHost[link.Hostname], link)
+	}
 	downloads := 0
 	for _, link := range links {
 		if len(seenHost) >= maxUniqueHosts || downloads >= vpnObratnoDownloadLimit {
@@ -284,14 +288,54 @@ func vpnMeasureDiscoverVPNObratnoWith(
 			continue
 		}
 		seenHost[link.Hostname] = true
-		servers = append(servers, vpnTunnelServer{
+		server := vpnTunnelServer{
 			Hostname:     link.Hostname,
 			ServerIP:     serverIP,
 			CountryLong:  "Russian Federation",
 			CountryShort: "RU",
 			Config:       string(raw),
 			Profile:      profile,
-		})
+		}
+		fallbackTransport := ""
+		if link.Transport == "udp" {
+			fallbackTransport = "tcp"
+		}
+		if fallbackTransport != "" && downloads < vpnObratnoDownloadLimit && ctx.Err() == nil {
+			fallbackLinks := make([]vpnObratnoLink, 0, 2)
+			for _, candidate := range linksByHost[link.Hostname] {
+				if candidate.Transport == fallbackTransport {
+					fallbackLinks = append(fallbackLinks, candidate)
+				}
+			}
+			sort.SliceStable(fallbackLinks, func(i, j int) bool {
+				return vpnObratnoVariantOrder[fallbackLinks[i].Variant] < vpnObratnoVariantOrder[fallbackLinks[j].Variant]
+			})
+			for _, fallback := range fallbackLinks {
+				if downloads >= vpnObratnoDownloadLimit || ctx.Err() != nil {
+					break
+				}
+				downloads++
+				fctx, fcancel := context.WithTimeout(ctx, 8*time.Second)
+				fraw, ferr := fetch(fctx, fallback.URL, vpnObratnoProfileMaxBytes)
+				fcancel()
+				if ferr != nil || len(fraw) == 0 || !utf8.Valid(fraw) {
+					continue
+				}
+				fprofile, ferr := vpnTunnelInspect(string(fraw))
+				if ferr != nil {
+					continue
+				}
+				fip, ferr := vpnObratnoResolveServerIP(ctx, fallback.Hostname, fprofile.RemoteHost, fallback.AddressMode, lookup)
+				if ferr != nil {
+					continue
+				}
+				server.FallbackConfig = string(fraw)
+				server.FallbackProfile = &fprofile
+				server.FallbackServerIP = fip
+				break
+			}
+		}
+		servers = append(servers, server)
 	}
 	return servers, nil
 }

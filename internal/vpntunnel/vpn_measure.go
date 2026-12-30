@@ -969,13 +969,41 @@ func vpnMeasureRun(args []string, deps vpnMeasureDeps) error {
 		defer cancel()
 		tun, stopTunnel, err := deps.startTunnel(ctx, cfgPath, logPath, readyPath, time.Duration(*connectTimeout)*time.Second)
 		if err != nil {
-			if logRaw, rerr := os.ReadFile(logPath); rerr == nil {
-				prov.Diagnostics = strings.Join(vpnTunnelDiagnostics(logRaw), ",")
+			fallbackProfile, fallbackErr := vpnTunnelInspect(server.FallbackConfig)
+			fallbackValid := server.FallbackConfig != "" && server.FallbackProfile != nil && fallbackErr == nil &&
+				fallbackProfile.Proto != profile.Proto && vpnPublicExit(server.FallbackServerIP)
+			if fallbackValid && deps.now().Before(attemptDeadline) && deps.now().Before(runDeadline) && ctx.Err() == nil {
+				if logRaw, rerr := os.ReadFile(logPath); rerr == nil {
+					prov.Diagnostics = strings.Join(vpnTunnelDiagnostics(logRaw), ",")
+				}
+				if restoreErr := deps.firewallRestore(fwDir); restoreErr != nil {
+					prov.Status = "firewall_restore_failed"
+					return vpnAttemptResult{}
+				}
+				renderedFallback, renderErr := vpnTunnelConfig(fallbackProfile, server.FallbackServerIP, authPath)
+				if renderErr != nil || os.WriteFile(cfgPath, []byte(renderedFallback), 0600) != nil {
+					prov.Status = "invalid_config"
+					return vpnAttemptResult{}
+				}
+				if err := deps.firewallEnter(fwDir, server.FallbackServerIP, fallbackProfile.Proto, fallbackProfile.Port); err != nil {
+					prov.Status = "firewall_enter_failed"
+					return vpnAttemptResult{}
+				}
+				tun, stopTunnel, err = deps.startTunnel(ctx, cfgPath, logPath, readyPath, time.Duration(*connectTimeout)*time.Second)
+				if err == nil {
+					defer stopTunnel()
+				}
 			}
-			prov.Status = "tunnel_connect_failed"
-			return vpnAttemptResult{}
+			if err != nil {
+				if logRaw, rerr := os.ReadFile(logPath); rerr == nil {
+					prov.Diagnostics = strings.Join(vpnTunnelDiagnostics(logRaw), ",")
+				}
+				prov.Status = "tunnel_connect_failed"
+				return vpnAttemptResult{}
+			}
+		} else {
+			defer stopTunnel()
 		}
-		defer stopTunnel()
 
 		exitInfo, err := deps.verifyExit(ctx, tun)
 		prov.ExitIP = exitInfo.IP

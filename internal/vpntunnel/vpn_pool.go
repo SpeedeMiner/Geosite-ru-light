@@ -16,7 +16,7 @@ import (
 	"time"
 )
 
-const vpnPoolSkipCap = 10
+const vpnPoolSkipCap = 26
 
 type vpnPoolServer struct {
 	IP     string  `json:"server_ip"`

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -78,6 +79,40 @@ func TestVPNObratnoDiscoverIPAndDDNS(t *testing.T) {
 	}
 	if servers[0].ServerIP != "91.200.14.1" || servers[1].ServerIP != "91.200.15.2" {
 		t.Fatalf("unexpected server IPs: %q, %q", servers[0].ServerIP, servers[1].ServerIP)
+	}
+}
+
+func TestVPNObratnoDiscoverAttachesOppositeTransportOncePerHost(t *testing.T) {
+	listing := `<a href="/servers/vpn201.opengw.net/vpn201.opengw.net_ddns_tcp.ovpn">ddns tcp</a>
+<a href="/servers/vpn201.opengw.net/vpn201.opengw.net_ip_tcp.ovpn">ip tcp</a>
+<a href="/servers/vpn201.opengw.net/vpn201.opengw.net_ip_udp.ovpn">ip udp</a>`
+	files := map[string]string{
+		vpnObratnoListURL: listing,
+		"https://vpnobratno.info/servers/vpn201.opengw.net/vpn201.opengw.net_ip_udp.ovpn":   vpnObratnoTestOVPN("91.201.1.1", "udp", 1194),
+		"https://vpnobratno.info/servers/vpn201.opengw.net/vpn201.opengw.net_ip_tcp.ovpn":   vpnObratnoTestOVPN("91.201.1.1", "tcp-client", 443),
+		"https://vpnobratno.info/servers/vpn201.opengw.net/vpn201.opengw.net_ddns_tcp.ovpn": vpnObratnoTestOVPN("vpn201.opengw.net", "tcp-client", 443),
+	}
+	var fetched []string
+	fetch := func(_ context.Context, rawURL string, _ int64) ([]byte, error) {
+		fetched = append(fetched, rawURL)
+		body, ok := files[rawURL]
+		if !ok {
+			return nil, errors.New("not found")
+		}
+		return []byte(body), nil
+	}
+	servers, err := vpnMeasureDiscoverVPNObratnoWith(context.Background(), 5, fetch, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(servers) != 1 || servers[0].Hostname != "vpn201.opengw.net" {
+		t.Fatalf("expected one host entry, got %+v", servers)
+	}
+	if servers[0].FallbackProfile == nil || servers[0].FallbackProfile.Proto != "tcp-client" || servers[0].FallbackServerIP != "91.201.1.1" {
+		t.Fatalf("missing resolved TCP fallback: %+v", servers[0])
+	}
+	if len(fetched) != 3 || !strings.HasSuffix(fetched[2], "_ip_tcp.ovpn") {
+		t.Fatalf("did not prefer ip_tcp fallback: %v", fetched)
 	}
 }
 
