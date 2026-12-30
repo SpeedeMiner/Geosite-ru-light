@@ -327,7 +327,6 @@ var subcommands = map[string]commandHandler{
 	"p03-state-replay":      p03StateReplayCommand,
 	"publish-weekly-review": publishWeeklyReviewCommand,
 	"auto-promotion":        autoPromotionCLICommand,
-	"maintenance-prs":       maintenancePRsCommand,
 	"maintenance-rehearse":  maintenanceRehearseCommand,
 	"research-feed":         runResearchFeed,
 	"project-release": func(a []string) error {

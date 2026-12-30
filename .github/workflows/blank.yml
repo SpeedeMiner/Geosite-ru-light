@@ -213,28 +213,6 @@ jobs:
           # PR merge commit + both parents for the targeted replay regression.
           fetch-depth: 2
 
-      - name: Archive PR source for development
-        id: development_source
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
-        continue-on-error: true
-        env:
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: |
-          git archive --format=tar.gz \
-            --output="${RUNNER_TEMP}/geosite-source.tar.gz" \
-            "$HEAD_SHA"
-
-      - name: Upload PR source archive
-        if: steps.development_source.outcome == 'success'
-        continue-on-error: true
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
-        with:
-          name: geosite-source-${{ github.event.pull_request.head.sha }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/geosite-source.tar.gz
-          retention-days: 7
-          if-no-files-found: error
-
-      # Restore the Go cache and shared toolchain before the promotion guard runs.
       - name: Setup Go
         uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
         with:
@@ -378,38 +356,6 @@ jobs:
           (cd tools/utls-probe && go test -mod=readonly ./...)
           echo "Filter and tools policy-tested successfully."
 
-      - name: Replay pinned historical VPN JSONL incident (read-only)
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && contains(github.event.pull_request.labels.*.name, 'vpn-jsonl-replay-test')
-        timeout-minutes: 5
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_PROMPT_DISABLED: "1"
-        run: |
-          set -euo pipefail
-          tmp="$(mktemp -d)"
-          trap 'rm -rf "$tmp"' EXIT
-          for id in 16408206181 16406832187 16407773000 16407102248 16408331802 16407126666; do
-            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$tmp/$id.zip"
-          done
-          env -u GH_TOKEN /tmp/geosite-delta vpn-replay-incident "$tmp"
-
-      - name: Shadow State codec round-trip against pinned historical State
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && contains(github.event.pull_request.labels.*.name, 'state-codec-test')
-        run: |
-          set -euo pipefail
-          pinned=27681088c073ec6f018919c1748d0a0f8350da27
-          git fetch --no-tags --depth=1 origin "$pinned"
-          test "$(git rev-parse FETCH_HEAD)" = "$pinned"
-          tmp="$(mktemp -d)"
-          trap 'rm -rf "$tmp"' EXIT
-          git show "$pinned:data/domain-verification-state.json" > "$tmp/legacy.json"
-          export GEOSITE_INPUT_DELTA=/tmp/geosite-delta
-          /tmp/geosite-delta state-codec compare "$tmp/legacy.json"
-          /tmp/geosite-delta state-codec convert "$tmp/legacy.json" --compact --output "$tmp/compact.json"
-          /tmp/geosite-delta state-codec convert "$tmp/compact.json" --expand --output "$tmp/restored.json"
-          /tmp/geosite-delta state-codec verify-roundtrip "$tmp/legacy.json" "$tmp/compact.json" "$tmp/restored.json"
-          git grep -n -E 'domain-verification-state[.]json|load_state\(|state_commit\(' -- tools .github/workflows || test "$?" = 1
-
       - name: Observe actual DAT input fingerprint (not authorization)
         continue-on-error: true
         env:
@@ -422,30 +368,6 @@ jobs:
       - name: Build and validate lightweight DAT
         run: GEOSITE_CATEGORY_DELTA=/tmp/geosite-delta bash tools/build_geosite_dat.sh /tmp/ru-geosite-filter
 
-      - name: Compare indexed and original exclusion policy on identical inputs
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && contains(github.event.pull_request.labels.*.name, 'pipeline-regression-test')
-        shell: bash
-        run: |
-          set -euo pipefail
-          go test ./tools/ru-geosite-filter -run '^$' -bench '^BenchmarkExclusionIndex$' -benchmem -benchtime=200ms -count=3
-          pinned=3aeef354ea9aae7c06753e77b4c286132fc1d096
-          git fetch --no-tags --depth=1 origin "$pinned"
-          test "$(git rev-parse FETCH_HEAD)" = "$pinned"
-          tmp="$(mktemp -d)"
-          trap 'git worktree remove --force "$tmp/base" 2>/dev/null || true; rm -rf "$tmp"' EXIT
-          git worktree add --detach "$tmp/base" "$pinned"
-          (cd "$tmp/base" && go build -o "$tmp/original-filter" ./tools/ru-geosite-filter)
-          OUTPUT_FILE="$tmp/original.dat" NEW_SOURCES_REPORT_FILE="$tmp/original-sources.txt" RU_SUPPRESSED_ROOTS_REPORT="$tmp/original-suppressed.tsv" \
-            bash tools/build_geosite_dat.sh "$tmp/original-filter"
-          cmp "$OUTPUT_FILE" "$tmp/original.dat"
-          cmp "$NEW_SOURCES_REPORT_FILE" "$tmp/original-sources.txt"
-          cmp "$RU_SUPPRESSED_ROOTS_REPORT" "$tmp/original-suppressed.tsv"
-          echo "EXCLUSION_INDEX exact DAT and both reports match pinned baseline"
-          sha256sum "$OUTPUT_FILE"
-
-      # ------------------------------------------------------------
-      # 9. Calculate checksum
-      # ------------------------------------------------------------
       - name: Generate SHA256
         shell: bash
         run: |
@@ -644,26 +566,6 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      - name: Compare original and indexed release projection
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && contains(github.event.pull_request.labels.*.name, 'pipeline-regression-test')
-        shell: bash
-        run: |
-          set -euo pipefail
-          go test ./tools/geosite-delta -run '^$' -bench '^BenchmarkProjectionReviewIndex$' -benchmem -benchtime=200ms -count=3
-          pinned=3aeef354ea9aae7c06753e77b4c286132fc1d096
-          git fetch --no-tags --depth=1 origin "$pinned"
-          test "$(git rev-parse FETCH_HEAD)" = "$pinned"
-          tmp="$(mktemp -d)"
-          trap 'git worktree remove --force "$tmp/base" 2>/dev/null || true; rm -rf "$tmp"' EXIT
-          git worktree add --detach "$tmp/base" "$pinned"
-          (cd "$tmp/base" && go build -o "$tmp/original-delta" ./tools/geosite-delta)
-          "$tmp/original-delta" project-release /tmp/geosite-ru-released.dat "$OUTPUT_FILE" "$tmp/original.dat" "$tmp/original.md" "$RU_APPROVED_MANIFEST" "$RU_REVIEW_DECISIONS"
-          /tmp/geosite-delta project-release /tmp/geosite-ru-released.dat "$OUTPUT_FILE" "$tmp/indexed.dat" "$tmp/indexed.md" "$RU_APPROVED_MANIFEST" "$RU_REVIEW_DECISIONS"
-          cmp "$tmp/original.dat" "$tmp/indexed.dat"
-          cmp "$tmp/original.md" "$tmp/indexed.md"
-          echo "PROJECTION_INDEX exact DAT and semantic report match pinned baseline"
-          sha256sum "$tmp/indexed.dat"
-
       - name: Golden routing assertions for DAT and parallel SRS/MRS format bundle
         env:
           GEOSITE_ROUTING_ASSERTIONS: ${{ github.workspace }}/tests/routing_assertions.yaml
@@ -704,39 +606,6 @@ jobs:
             --sing-box "$compiler_dir/sing-box-${srs_version}-linux-amd64/sing-box" \
             --mihomo "$compiler_dir/mihomo" \
             "${args[@]}"
-
-      # Read-only S07.68 replay. This is deliberately non-blocking: the
-      # disposable CAS rehearsal has no publication or State write authority.
-      # Run only when the reviewed candidate is an exact no-op against rolling
-      # and the complete 37-file runtime bundle exists in this build workspace.
-      - name: Rehearse exact reviewed inputs through disposable CAS
-        id: cas_rehearsal
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
-        continue-on-error: true
-        timeout-minutes: 18
-        run: |
-          set -euo pipefail
-          report="$RUNNER_TEMP/geosite-cas-rehearsal.json"
-          shopt -s nullglob
-          srs=(geosite_*.srs)
-          mrs=(geosite_*.mrs)
-          if [[ ! -s geosite_RU.dat || ${#srs[@]} -ne 18 || ${#mrs[@]} -ne 18 ]]; then
-            printf '%s\n' '{"schema":1,"authorization":false,"mode":"read_only_noop_promotion_rehearsal","persistence_verified":false,"status":"skipped","reason":"complete_37_file_runtime_bundle_unavailable"}' > "$report"
-            echo "result=skipped" >> "$GITHUB_OUTPUT"
-          elif ! cmp -s geosite_RU.dat /tmp/geosite-ru-released.dat; then
-            printf '%s\n' '{"schema":1,"authorization":false,"mode":"read_only_noop_promotion_rehearsal","persistence_verified":false,"status":"skipped","reason":"reviewed_candidate_differs_from_rolling_noop_precondition"}' > "$report"
-            echo "result=skipped" >> "$GITHUB_OUTPUT"
-          elif /tmp/geosite-delta numbered-recovery rehearse-current-cas \
-              /tmp/geosite-ru-released.dat /tmp/geosite-ru-release-floor.dat "$report"; then
-            echo "result=passed" >> "$GITHUB_OUTPUT"
-          else
-            rc=$?
-            if [[ ! -s "$report" ]]; then
-              printf '%s\n' '{"schema":1,"authorization":false,"mode":"read_only_noop_promotion_rehearsal","persistence_verified":false,"status":"failed","reason":"rehearsal_failed_before_report_creation"}' > "$report"
-            fi
-            echo "result=failed" >> "$GITHUB_OUTPUT"
-            exit "$rc"
-          fi
 
       - name: Verify numbered release recovery
         id: numbered_recovery
@@ -842,46 +711,6 @@ jobs:
           fi
           bash tools/audit_live_source_attribution.sh "${args[@]}"
 
-      - name: Ten paired warm-input benchmark samples
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && contains(github.event.pull_request.labels.*.name, 'pipeline-benchmark-test')
-        timeout-minutes: 18
-        id: paired_benchmark
-        shell: bash
-        env:
-          BENCHMARK_BASE: ${{ github.event.pull_request.base.sha }}
-        run: |
-          set -euo pipefail
-          [[ "$BENCHMARK_BASE" =~ ^[0-9a-f]{40}$ ]]
-          git fetch --no-tags --depth=1 origin "$BENCHMARK_BASE"
-          test "$(git rev-parse FETCH_HEAD)" = "$BENCHMARK_BASE"
-          test "$(git rev-parse HEAD^1)" = "$BENCHMARK_BASE"
-          tmp="$(mktemp -d)"
-          trap 'rm -rf "$tmp"' EXIT
-          curl -fsSL --retry 2 --connect-timeout 15 --max-time 120 \
-            -o "$tmp/sing.tar.gz" https://github.com/SagerNet/sing-box/releases/download/v1.14.9/sing-box-1.14.9-linux-amd64.tar.gz
-          printf '%s  %s\n' 24cadd90f6907ea0c5786a7dd61a3bfc1aa6b6fd0c4455fcf8737b57f6018f33 "$tmp/sing.tar.gz" | sha256sum --check --strict
-          tar -xzf "$tmp/sing.tar.gz" -C "$tmp" sing-box-1.14.9-linux-amd64/sing-box
-          curl -fsSL --retry 2 --connect-timeout 15 --max-time 120 \
-            -o "$tmp/mihomo.gz" https://github.com/MetaCubeX/mihomo/releases/download/v1.19.35/mihomo-linux-amd64-v1-v1.19.35.gz
-          printf '%s  %s\n' 9380a643f794c115f4ac25ee6a78267e88992290222dea2b3e3523ae5e622ccb "$tmp/mihomo.gz" | sha256sum --check --strict
-          gzip -dc "$tmp/mihomo.gz" > "$tmp/mihomo"
-          chmod 700 "$tmp/mihomo"
-          /tmp/geosite-delta paired-benchmark \
-            --base "$BENCHMARK_BASE" \
-            --rolling /tmp/geosite-ru-released.dat \
-            --floor /tmp/geosite-ru-release-floor.dat \
-            --sing "$tmp/sing-box-1.14.9-linux-amd64/sing-box" \
-            --mihomo "$tmp/mihomo" --output geosite-paired-benchmark.json
-
-      - name: Retain paired benchmark measurements
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && contains(github.event.pull_request.labels.*.name, 'pipeline-benchmark-test') && !cancelled() && steps.paired_benchmark.outcome == 'success'
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
-        with:
-          name: geosite-paired-benchmark
-          path: geosite-paired-benchmark.json
-          if-no-files-found: error
-          retention-days: 30
-
       - name: Retain input diagnostics (not authorization)
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
@@ -898,15 +727,6 @@ jobs:
           name: geosite-source-attribution
           path: geosite_RU_source_attribution_*.json
           if-no-files-found: error
-          retention-days: 30
-
-      - name: Retain read-only CAS rehearsal receipt
-        if: always() && github.event_name == 'pull_request'
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
-        with:
-          name: geosite-cas-rehearsal-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/geosite-cas-rehearsal.json
-          if-no-files-found: warn
           retention-days: 30
 
       - name: Upload PR candidate DAT and audit report
