@@ -655,24 +655,57 @@ func TestVPNMeasureRetriesOnlyConnectFailureWithFallbackTransport(t *testing.T) 
 		Config: primaryConfig, Profile: primaryProfile, FallbackConfig: fallbackConfig,
 		FallbackProfile: &fallbackProfile, FallbackServerIP: "91.200.30.1"}
 
-	runCase := func(t *testing.T, primaryConnectFails bool) (starts, enters, restores int, runErr error) {
+	runCase := func(t *testing.T, primaryConnectFails bool) (starts, enters int, restoreDirs []string, runErr error) {
 		t.Helper()
 		baseTime := time.Now().UTC()
 		var tick int64
 		nextTime := func() time.Time { return baseTime.Add(time.Duration(atomic.AddInt64(&tick, 1)) * time.Second) }
 		var currentProto string
+		var primaryFwDir string
+		var primaryLogPath, primaryReadyPath string
 		deps := vpnMeasureDeps{
 			requireNamespace: func() error { return nil },
 			fetchCatalog:     func(context.Context) (string, error) { return vpnMeasureTestCatalog(t, nil), nil },
 			fetchVPNObratno:  func(context.Context, int) ([]vpnTunnelServer, error) { return []vpnTunnelServer{server}, nil },
-			firewallEnter: func(_, _, proto string, _ int) error {
+			firewallEnter: func(dir, _, proto string, _ int) error {
 				enters++
+				if proto == "udp" {
+					primaryFwDir = dir
+				} else {
+					if dir == primaryFwDir {
+						return fmt.Errorf("fallback reused primary firewall directory %q", dir)
+					}
+					if len(restoreDirs) != 1 || restoreDirs[0] != primaryFwDir {
+						return fmt.Errorf("primary firewall was not restored before fallback: %v", restoreDirs)
+					}
+				}
+				marker := filepath.Join(dir, "exclusive")
+				f, err := os.OpenFile(marker, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+				if err != nil {
+					return err
+				}
+				_ = f.Close()
+				if err := os.WriteFile(filepath.Join(dir, "snapshots-ready"), nil, 0600); err != nil {
+					return err
+				}
 				currentProto = proto
 				return nil
 			},
-			firewallRestore: func(string) error { restores++; return nil },
-			startTunnel: func(_ context.Context, _, _, _ string, _ time.Duration) (string, func(), error) {
+			firewallRestore: func(dir string) error {
+				restoreDirs = append(restoreDirs, dir)
+				_ = os.Remove(filepath.Join(dir, "exclusive"))
+				_ = os.Remove(filepath.Join(dir, "snapshots-ready"))
+				return nil
+			},
+			startTunnel: func(_ context.Context, _, logPath, readyPath string, _ time.Duration) (string, func(), error) {
 				starts++
+				if starts == 1 {
+					primaryLogPath, primaryReadyPath = logPath, readyPath
+				} else if starts == 2 {
+					if logPath == primaryLogPath || readyPath == primaryReadyPath || logPath == readyPath {
+						return "", nil, errors.New("fallback log and ready paths were not fresh")
+					}
+				}
 				if starts == 1 && primaryConnectFails {
 					return "", nil, errors.New("udp connect failed")
 				}
@@ -706,15 +739,15 @@ func TestVPNMeasureRetriesOnlyConnectFailureWithFallbackTransport(t *testing.T) 
 	}
 
 	t.Run("connect failure retries TCP", func(t *testing.T) {
-		starts, enters, restores, err := runCase(t, true)
-		if err != nil || starts != 2 || enters != 2 || restores != 2 {
-			t.Fatalf("run error=%v starts=%d firewall enters=%d restores=%d", err, starts, enters, restores)
+		starts, enters, restoreDirs, err := runCase(t, true)
+		if err != nil || starts != 2 || enters != 2 || len(restoreDirs) != 2 || restoreDirs[0] == restoreDirs[1] {
+			t.Fatalf("run error=%v starts=%d firewall enters=%d restores=%v", err, starts, enters, restoreDirs)
 		}
 	})
 	t.Run("post-connect verification failure does not retry", func(t *testing.T) {
-		starts, enters, restores, err := runCase(t, false)
-		if err == nil || starts != 1 || enters != 1 || restores != 1 {
-			t.Fatalf("run error=%v starts=%d firewall enters=%d restores=%d", err, starts, enters, restores)
+		starts, enters, restoreDirs, err := runCase(t, false)
+		if err == nil || starts != 1 || enters != 1 || len(restoreDirs) != 1 {
+			t.Fatalf("run error=%v starts=%d firewall enters=%d restores=%v", err, starts, enters, restoreDirs)
 		}
 	})
 }

@@ -955,8 +955,11 @@ func vpnMeasureRun(args []string, deps vpnMeasureDeps) error {
 			prov.Status = "firewall_enter_failed"
 			return vpnAttemptResult{}
 		}
+		activeFwDir := fwDir
 		defer func() {
-			_ = deps.firewallRestore(fwDir)
+			if activeFwDir != "" {
+				_ = deps.firewallRestore(activeFwDir)
+			}
 		}()
 
 		logPath := filepath.Join(tmpDir, "openvpn.log")
@@ -980,16 +983,28 @@ func vpnMeasureRun(args []string, deps vpnMeasureDeps) error {
 					prov.Status = "firewall_restore_failed"
 					return vpnAttemptResult{}
 				}
+				activeFwDir = ""
 				renderedFallback, renderErr := vpnTunnelConfig(fallbackProfile, server.FallbackServerIP, authPath)
 				if renderErr != nil || os.WriteFile(cfgPath, []byte(renderedFallback), 0600) != nil {
 					prov.Status = "invalid_config"
 					return vpnAttemptResult{}
 				}
-				if err := deps.firewallEnter(fwDir, server.FallbackServerIP, fallbackProfile.Proto, fallbackProfile.Port); err != nil {
+				fallbackFwDir := filepath.Join(tmpDir, "firewall-fallback")
+				if err := os.Mkdir(fallbackFwDir, 0700); err != nil {
+					prov.Status = "firewall_dir_error"
+					return vpnAttemptResult{}
+				}
+				if err := deps.firewallEnter(fallbackFwDir, server.FallbackServerIP, fallbackProfile.Proto, fallbackProfile.Port); err != nil {
+					if _, statErr := os.Stat(filepath.Join(fallbackFwDir, "snapshots-ready")); statErr == nil {
+						_ = deps.firewallRestore(fallbackFwDir)
+					}
 					prov.Status = "firewall_enter_failed"
 					return vpnAttemptResult{}
 				}
-				tun, stopTunnel, err = deps.startTunnel(ctx, cfgPath, logPath, readyPath, time.Duration(*connectTimeout)*time.Second)
+				activeFwDir = fallbackFwDir
+				fallbackLogPath := filepath.Join(tmpDir, "openvpn-fallback.log")
+				fallbackReadyPath := filepath.Join(tmpDir, "openvpn-fallback.ready")
+				tun, stopTunnel, err = deps.startTunnel(ctx, cfgPath, fallbackLogPath, fallbackReadyPath, time.Duration(*connectTimeout)*time.Second)
 				if err == nil {
 					defer stopTunnel()
 				}
