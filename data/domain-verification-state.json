@@ -834,7 +834,7 @@
     }
   },
   "encoding": "core-snapshot-sha256-v1",
-  "logical_sha256": "4313677ad58eb84fceaed57dc1b19a7c1aa21ed438048f222474814b268c37b0",
+  "logical_sha256": "7dd6b27e07a3ad1de5e148d0f0353ea24182a553d15ca6dbd9a5668971143573",
   "schema_version": 3,
   "state": {
     "daily_plan": {
@@ -141280,30 +141280,6 @@
     },
     "last_registration_cycle": "2026-12-08",
     "research_queue": {
-      "a.d-cd.net": {
-        "evidence": "{\"domain\":\"a.d-cd.net\",\"source\":\"discover-apk\",\"app_id\":\"ru.sportmaster.app\",\"evidence\":\"rule_hint=full source_kind=dex ru_ip_ratio=1.00 apps=ru.sportmaster.app\"}",
-        "first_seen_at": "2026-12-30T04:46:12Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-30T06:58:17Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
-      "ak-d.tripcdn.com": {
-        "evidence": "{\"domain\":\"ak-d.tripcdn.com\",\"source\":\"discover-apk\",\"app_id\":\"ru.yandex.travel\",\"evidence\":\"rule_hint=full source_kind=dex ru_ip_ratio=1.00 apps=ru.yandex.travel\"}",
-        "first_seen_at": "2026-12-30T04:46:12Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-30T06:58:17Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
       "api.dev15.startru.tech": {
         "evidence": "{\"domain\":\"api.dev15.startru.tech\",\"source\":\"discover-apk\",\"app_id\":\"ru.start.androidmobile\",\"evidence\":\"rule_hint=full source_kind=asset ru_ip_ratio=1.00 apps=ru.start.androidmobile\"}",
         "first_seen_at": "2026-12-30T04:46:12Z",
@@ -141319,54 +141295,6 @@
       "api.dev24.startru.tech": {
         "evidence": "{\"domain\":\"api.dev24.startru.tech\",\"source\":\"discover-apk\",\"app_id\":\"ru.start.androidmobile\",\"evidence\":\"rule_hint=full source_kind=asset ru_ip_ratio=1.00 apps=ru.start.androidmobile\"}",
         "first_seen_at": "2026-12-30T04:46:12Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-30T06:58:17Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
-      "api.dev30.startru.tech": {
-        "evidence": "{\"domain\":\"api.dev30.startru.tech\",\"source\":\"discover-apk\",\"app_id\":\"ru.start.androidmobile\",\"evidence\":\"rule_hint=full source_kind=asset ru_ip_ratio=1.00 apps=ru.start.androidmobile\"}",
-        "first_seen_at": "2026-12-30T04:46:12Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-30T06:58:17Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
-      "api.dev31.startru.tech": {
-        "evidence": "{\"domain\":\"api.dev31.startru.tech\",\"source\":\"discover-apk\",\"app_id\":\"ru.start.androidmobile\",\"evidence\":\"rule_hint=full source_kind=asset ru_ip_ratio=1.00 apps=ru.start.androidmobile\"}",
-        "first_seen_at": "2026-12-30T04:46:12Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-30T06:58:17Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
-      "autocomplete.diginetica.net": {
-        "evidence": "{\"domain\":\"autocomplete.diginetica.net\",\"source\":\"discover-apk\",\"app_id\":\"goldapple.ru.goldapple.customers\",\"evidence\":\"rule_hint=full source_kind=nsc ru_ip_ratio=1.00 apps=goldapple.ru.goldapple.customers\"}",
-        "first_seen_at": "2026-12-30T04:46:12Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-30T06:58:17Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
-      "exhibitors-itegroup.exhibitoronlinemanual.com": {
-        "evidence": "{\"domain\":\"exhibitors-itegroup.exhibitoronlinemanual.com\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=yugagro.org source_kind=html ru_ip_ratio=1.00\"}",
-        "first_seen_at": "2026-12-29T05:46:38Z",
         "first_seen_quality": "observed",
         "first_source": "external_import",
         "last_seen_at": "2026-12-30T06:58:17Z",
@@ -141393,18 +141321,6 @@
           "ASN_PTR_FORWARD"
         ]
       },
-      "journal.theater": {
-        "evidence": "{\"domain\":\"journal.theater\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=www.gitis.net source_kind=html ru_ip_ratio=1.00\"}",
-        "first_seen_at": "2026-12-29T05:46:38Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-30T06:58:17Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
       "mail.atlantm.com": {
         "evidence": "PTR + matching forward DNS: 185.15.156.5 (AS211487, 185.15.156.0/24)",
         "first_seen_at": "2026-12-20T15:53:59.745629+00:00",
@@ -141422,48 +141338,12 @@
           "ASN_PTR_FORWARD"
         ]
       },
-      "media2.as50464.net": {
-        "evidence": "{\"domain\":\"media2.as50464.net\",\"source\":\"discover-ip-leaks\",\"app_id\":\"ru.mkb.mobile\",\"evidence\":\"rule_hint=full ip_leak_cats=stun_turn confirmed_ip_echo=false confirmed_geo_json=false sources=dex app_count=1 apps=ru.mkb.mobile\"}",
-        "first_seen_at": "2026-12-30T04:46:12Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-30T06:58:17Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
-      "neo.tildaapi.pro": {
-        "evidence": "{\"domain\":\"neo.tildaapi.pro\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=www.qansat.com source_kind=html ru_ip_ratio=1.00\"}",
-        "first_seen_at": "2026-12-29T05:46:38Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-30T06:58:17Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
       "oklive.app": {
         "evidence": "{\"domain\":\"oklive.app\",\"source\":\"discover-san\",\"app_id\":\"\",\"evidence\":\"parent=odnoklassniki.ru cert_san_count=36 ru_ip_ratio=1.00 from_wildcard=false\"}",
         "first_seen_at": "2026-12-29T05:46:38Z",
         "first_seen_quality": "observed",
         "first_source": "external_import",
         "last_seen_at": "2026-12-30T06:58:17Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
-      "one.lv": {
-        "evidence": "{\"domain\":\"one.lv\",\"source\":\"discover-san\",\"app_id\":\"\",\"evidence\":\"parent=odnoklassniki.ru cert_san_count=36 ru_ip_ratio=1.00 from_wildcard=false\"}",
-        "first_seen_at": "2026-12-29T05:46:38Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-29T05:46:38Z",
         "reasons": [],
         "seeds": [],
         "signals": [
@@ -141481,33 +141361,14 @@
         "signals": [
           "external_import"
         ]
-      },
-      "otm-r.com": {
-        "evidence": "{\"domain\":\"otm-r.com\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=www.ivi.tv source_kind=csp ru_ip_ratio=1.00\"}; {\"domain\":\"otm-r.com\",\"source\":\"discover-crux\",\"app_id\":\"\",\"evidence\":\"score=5 rank=2699 ru_ip_ratio=1.00 tags=ru_ip_all,rank_top10k sources=tranco\"}",
-        "first_seen_at": "2026-12-29T05:46:38Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-30T06:58:17Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
-      },
-      "paluba.media": {
-        "evidence": "{\"domain\":\"paluba.media\",\"source\":\"discover-deps\",\"app_id\":\"\",\"evidence\":\"rule_hint=full parent_count=1 parents=www.seafoodexporussia.com source_kind=html ru_ip_ratio=1.00\"}",
-        "first_seen_at": "2026-12-29T05:46:38Z",
-        "first_seen_quality": "observed",
-        "first_source": "external_import",
-        "last_seen_at": "2026-12-30T06:58:17Z",
-        "reasons": [],
-        "seeds": [],
-        "signals": [
-          "external_import"
-        ]
       }
     },
     "scheduler_first_observation": {
+      "cdn-vk.svoygame.com": {
+        "first_seen_at": "2026-12-30T18:44:36.067732+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
       "iptv2021.com": {
         "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
         "first_seen_quality": "observed",
@@ -141515,6 +141376,11 @@
       },
       "osnova.io": {
         "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "pc.svoygame.com": {
+        "first_seen_at": "2026-12-30T18:44:36.067732+00:00",
         "first_seen_quality": "observed",
         "first_source": "external_candidate"
       }
@@ -141600,6 +141466,7 @@
       "cdek.id": "2026-12-26",
       "cdek.vn": "2026-12-26",
       "cdektr.com": "2026-12-26",
+      "cdn-vk.svoygame.com": "2026-12-30",
       "cdn.adfinity.pro": "2026-12-29",
       "cdn.al-adtech.com": "2026-12-29",
       "cdn.hotbot.ai": "2026-12-29",
@@ -141777,7 +141644,6 @@
       "ohmy.bid": "2026-12-29",
       "oklive.app": "2026-12-29",
       "old.softlab.tv": "2026-12-26",
-      "one.lv": "2026-12-29",
       "only.digital": "2026-12-29",
       "openreplay-ingest.infra.konsol.team": "2026-12-26",
       "oskol.city": "2026-12-09",
@@ -141787,6 +141653,7 @@
       "paluba.media": "2026-12-29",
       "paysecurepayment.com": "2026-12-30",
       "payselection.com": "2026-12-09",
+      "pc.svoygame.com": "2026-12-30",
       "pharmmedpolis.com": "2026-12-29",
       "planplace.online": "2026-12-26",
       "platform24.tv": "2026-12-30",
@@ -141939,17 +141806,29 @@
       "zsttk.net": "2026-12-07"
     },
     "schema_version": 2,
-    "vpn_pending": {},
+    "vpn_pending": {
+      "cdn-vk.svoygame.com": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-30",
+        "type": "domain"
+      },
+      "pc.svoygame.com": {
+        "cohort": "weekly_delta",
+        "since": "2026-12-30",
+        "type": "domain"
+      }
+    },
     "vpn_plan_binding": {
       "attempt": "1",
-      "base": "75fd2f509a7240439b8a274551c8637743a6a24e",
+      "base": "e9c5551a36ed9eed269da4e6a301ef70e55a7532",
       "batches": 6,
-      "candidates": 34,
+      "candidates": 2,
       "cycle_key": "2026-12-30",
-      "hosts": 37,
-      "plan_sha256": "724c9519b799f0bc16be26bfc3da6d6d487c7d6126735ce46e4e239a745c0f86",
-      "prior_tip": "6ff9685cd5233331ffd0cd24af1cc805a4371240",
-      "run": "52698436517"
+      "hosts": 42,
+      "plan_sha256": "06613193e50a886645ab0e352baf96723cf9a0e7e6e512a78c8540d59ec024b6",
+      "prior_tip": "b690293e5a0c22f944101453e9c30a829e9bbc29",
+      "rotation_days": 75,
+      "run": "52815683955"
     }
   }
 }
