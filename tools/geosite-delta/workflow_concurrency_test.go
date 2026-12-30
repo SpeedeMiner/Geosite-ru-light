@@ -130,3 +130,37 @@ func TestWorkflowConcurrencyContract(t *testing.T) {
 		}
 	}
 }
+
+func TestScheduleWorkflowIssuePolicies(t *testing.T) {
+	blank := readWorkflowPolicyFile(t, "blank.yml")
+	for _, want := range []string{
+		"- cron: \"17 1 * * *\"",
+		"gh issue close \"$issue\" --repo \"$GITHUB_REPOSITORY\"",
+		"Green run: $run_url",
+	} {
+		if !strings.Contains(blank, want) {
+			t.Fatalf("blank.yml missing %q", want)
+		}
+	}
+	watchdog := readWorkflowPolicyFile(t, "schedule-watchdog.yml")
+	for _, want := range []string{
+		"select(.kind == \"late\")",
+		"select(.kind != \"late\")",
+		"Schedule healthy (0 actionable incidents).",
+		"gh issue close \"$issue\" --repo \"$GITHUB_REPOSITORY\"",
+	} {
+		if !strings.Contains(watchdog, want) {
+			t.Fatalf("schedule-watchdog.yml missing %q", want)
+		}
+	}
+}
+
+func readWorkflowPolicyFile(t *testing.T, name string) string {
+	t.Helper()
+	path := filepath.Join(wave1RepoRoot(t), ".github", "workflows", name)
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.ReplaceAll(string(raw), "\r\n", "\n")
+}

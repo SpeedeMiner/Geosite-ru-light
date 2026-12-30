@@ -495,7 +495,10 @@ func vpnCollectRun(planDir, resultsDir string, requireCurrent, strictAllShards b
 				emptyObs = true
 			}
 		}
-		if strict && !strictAllShards && len(receipts) == 0 && len(errorsList) == errorStart && emptyObs {
+		// A failed matrix job can still upload one of its two receipts, or only
+		// an empty observations file. With no usable observations and no failed
+		// integrity checks, treat the shard as absent and retain the other shards.
+		if strict && !strictAllShards && len(receipts) < 2 && len(errorsList) == errorStart && emptyObs {
 			hostsSorted := sortedMapKeys(batchSet)
 			incTargets := make([]map[string]any, 0, len(hostsSorted))
 			for _, h := range hostsSorted {
@@ -678,8 +681,10 @@ func vpnCollectRun(planDir, resultsDir string, requireCurrent, strictAllShards b
 	if len(partition) != len(expected) {
 		return nil, fmt.Errorf("batch partition mismatch")
 	}
-	if strict && len(incompleteShards) == batchCount {
-		errorsList = append(errorsList, "no complete VPN shards")
+	if strict {
+		if err := vpnPartialShardError(strictAllShards, batchCount, len(incompleteShards)); err != nil {
+			errorsList = append(errorsList, err.Error())
+		}
 	}
 
 	var coreProof any
@@ -885,6 +890,16 @@ func vpnCollectRun(planDir, resultsDir string, requireCurrent, strictAllShards b
 		out["scheduler_first_observation"] = v
 	}
 	return out, nil
+}
+
+func vpnPartialShardError(strictAll bool, batchCount, incomplete int) error {
+	if batchCount < 0 || incomplete < 0 || incomplete > batchCount {
+		return fmt.Errorf("invalid VPN shard accounting")
+	}
+	if incomplete == 0 || (!strictAll && incomplete < batchCount) {
+		return nil
+	}
+	return fmt.Errorf("no complete VPN shards")
 }
 
 func vpnCollectRunCommand(args []string) error {

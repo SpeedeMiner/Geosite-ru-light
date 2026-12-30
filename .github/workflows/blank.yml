@@ -36,8 +36,8 @@ on:
       - "go.mod"
       - "go.sum"
   schedule:
-    # Ежедневно в 00:00 UTC / 05:00 UTC+5
-    - cron: "0 0 * * *"
+    # Ежедневно в 01:17 UTC / 06:17 UTC+5
+    - cron: "17 1 * * *"
   push:
     branches:
       - main
@@ -2075,7 +2075,7 @@ jobs:
 
   schedule-alert:
     needs: [build-toolchain, recovery, build, publish, post-publish, publication-check, corporate-audit, weekly-vpn-plan, weekly-vpn-reserve, weekly-vpn-kit, weekly-vpn-measure, weekly-vpn-collect, weekly-vpn-quarantine, weekly-review, auto-promotion, official-endpoints]
-    if: ${{ always() && !(github.event_name == 'workflow_dispatch' && inputs.recovery_transaction != '') && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && github.ref == 'refs/heads/main')) && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || (needs.official-endpoints.result == 'success' && needs.official-endpoints.outputs.collect_outcome != 'success')) }}
+    if: ${{ always() && !(github.event_name == 'workflow_dispatch' && inputs.recovery_transaction != '') && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && github.ref == 'refs/heads/main')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -2101,11 +2101,25 @@ jobs:
           PROMOTION_RESULT: ${{ needs.auto-promotion.result }}
           OFFICIAL_RESULT: ${{ needs.official-endpoints.result }}
           OFFICIAL_OUTCOME: ${{ needs.official-endpoints.outputs.collect_outcome }}
+          TOOLCHAIN_RESULT: ${{ needs.build-toolchain.result }}
         run: |
           set -euo pipefail
           title="Scheduled GeoSite pipeline failure"
-          body="$(printf 'Run: %s/%s/actions/runs/%s (attempt %s)\n\nRecovery: %s\nBuild: %s\nPublish: %s\nDelivery: %s\nPublication check: %s\nCorporate: %s\nWeekly review: %s\nVPN plan: %s\nVPN reservation: %s\nVPN toolkit: %s\nVPN: %s\nCollector: %s\nQuarantine: %s\nAuto-promotion: %s\nOfficial endpoints: %s (%s)\n' "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$RECOVERY_RESULT" "$BUILD_RESULT" "$PUBLISH_RESULT" "$DELIVERY_RESULT" "$PUBLICATION_CHECK_RESULT" "$CORPORATE_RESULT" "$REVIEW_RESULT" "$PLAN_RESULT" "$RESERVATION_RESULT" "$KIT_RESULT" "$VPN_RESULT" "$COLLECT_RESULT" "$QUARANTINE_RESULT" "$PROMOTION_RESULT" "$OFFICIAL_RESULT" "$OFFICIAL_OUTCOME")"
+          run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
           issue="$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues?state=open&per_page=100" --jq '.[] | select(.pull_request == null and .title == "Scheduled GeoSite pipeline failure") | .number' | sed -n '1p')"
+          failed=false
+          for result in "$TOOLCHAIN_RESULT" "$RECOVERY_RESULT" "$BUILD_RESULT" "$PUBLISH_RESULT" "$DELIVERY_RESULT" "$PUBLICATION_CHECK_RESULT" "$CORPORATE_RESULT" "$REVIEW_RESULT" "$PLAN_RESULT" "$RESERVATION_RESULT" "$KIT_RESULT" "$VPN_RESULT" "$COLLECT_RESULT" "$QUARANTINE_RESULT" "$PROMOTION_RESULT" "$OFFICIAL_RESULT"; do
+            if [[ "$result" == failure || "$result" == cancelled ]]; then failed=true; fi
+          done
+          if [[ "$OFFICIAL_RESULT" == success && "$OFFICIAL_OUTCOME" != success ]]; then failed=true; fi
+          if [[ "$failed" == false ]]; then
+            if [[ -n "$issue" ]]; then
+              gh issue comment "$issue" --repo "$GITHUB_REPOSITORY" --body "Schedule healthy. Green run: $run_url"
+              gh issue close "$issue" --repo "$GITHUB_REPOSITORY"
+            fi
+            exit 0
+          fi
+          body="$(printf 'Run: %s (attempt %s)\n\nRecovery: %s\nBuild: %s\nPublish: %s\nDelivery: %s\nPublication check: %s\nCorporate: %s\nWeekly review: %s\nVPN plan: %s\nVPN reservation: %s\nVPN toolkit: %s\nVPN: %s\nCollector: %s\nQuarantine: %s\nAuto-promotion: %s\nOfficial endpoints: %s (%s)\n' "$run_url" "$GITHUB_RUN_ATTEMPT" "$RECOVERY_RESULT" "$BUILD_RESULT" "$PUBLISH_RESULT" "$DELIVERY_RESULT" "$PUBLICATION_CHECK_RESULT" "$CORPORATE_RESULT" "$REVIEW_RESULT" "$PLAN_RESULT" "$RESERVATION_RESULT" "$KIT_RESULT" "$VPN_RESULT" "$COLLECT_RESULT" "$QUARANTINE_RESULT" "$PROMOTION_RESULT" "$OFFICIAL_RESULT" "$OFFICIAL_OUTCOME")"
           if [[ -n "$issue" ]]; then
             gh issue comment "$issue" --repo "$GITHUB_REPOSITORY" --body "$body"
           else

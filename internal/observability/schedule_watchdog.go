@@ -27,8 +27,8 @@ const (
 	scheduleRepository         = "SpeedeMiner/Geosite-ru-light"
 	scheduleMaxRuns            = 100
 	scheduleHistoryDays        = 3
-	scheduleHour               = 0
-	scheduleMinute             = 0
+	scheduleHour               = 1
+	scheduleMinute             = 17
 	scheduleLateAfter          = int64(2 * 3600)
 	scheduleMissingAfter       = int64(12 * 3600)
 	scheduleQueueAfter         = int64(3600)
