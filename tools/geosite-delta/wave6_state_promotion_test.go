@@ -149,4 +149,10 @@ func TestWave6StatePublicIPAndReport(t *testing.T) {
 	if !strings.Contains(rep, "No new cycles (idempotent)") || !strings.Contains(rep, "Deferred registration checks: 0") {
 		t.Fatalf("unexpected empty state report:\n%s", rep)
 	}
+	state := stateEmpty()
+	state["scheduler_seen"] = map[string]any{"a.example": "2026-12-17"}
+	state["vpn_pending"] = map[string]any{"b.example": map[string]any{}, "c.example": map[string]any{}}
+	if got := stateReportText(state, nil); !strings.Contains(got, "scheduler_seen: 1 / 4000; vpn_pending: 2 / 4000") {
+		t.Fatalf("missing queue sizes: %s", got)
+	}
 }

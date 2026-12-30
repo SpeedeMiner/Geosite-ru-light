@@ -963,11 +963,17 @@ func stateUpdate(
 	return out, changed, nil
 }
 
+func stateQueueSummary(state map[string]any) string {
+	return fmt.Sprintf("scheduler_seen: %d / 4000; vpn_pending: %d / 4000", len(journalObject(state["scheduler_seen"])), len(journalObject(state["vpn_pending"])))
+}
+
 func stateReportText(state map[string]any, changed []string) string {
 	lines := []string{
 		"# Daily domain verification quarantine",
 		"",
 		"Evidence only \u2014 no routing rules or exclusions have been changed.",
+		"",
+		stateQueueSummary(state),
 		"",
 		"| Domain | Source | Status | Success cycles | Failure cycles | Decision |",
 		"|---|---|---|---:|---:|---|",
@@ -1274,6 +1280,7 @@ func statePersistCLICommand(args []string) error {
 			if reserve {
 				summary = "# Durable VPN plan binding and backlog\n\nNo VPN evidence or verdicts; no daily quota.\n"
 			}
+			summary += "\n" + stateQueueSummary(nextState) + "\n"
 			if err := os.WriteFile(summaryPath, []byte(summary), 0644); err != nil {
 				return err
 			}
