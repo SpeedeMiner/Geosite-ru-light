@@ -13,17 +13,20 @@ import (
 )
 
 type vpnTunnelServer struct {
-	Hostname     string           `json:"hostname"`
-	ServerIP     string           `json:"server_ip"`
-	CountryLong  string           `json:"country_long"`
-	CountryShort string           `json:"country_short"`
-	Score        int              `json:"score"`
-	Ping         int              `json:"ping_ms"`
-	Speed        int              `json:"speed_bps"`
-	Sessions     int              `json:"vpn_sessions"`
-	Uptime       string           `json:"uptime"`
-	Config       string           `json:"config"`
-	Profile      vpnTunnelProfile `json:"profile"`
+	Hostname         string            `json:"hostname"`
+	ServerIP         string            `json:"server_ip"`
+	CountryLong      string            `json:"country_long"`
+	CountryShort     string            `json:"country_short"`
+	Score            int               `json:"score"`
+	Ping             int               `json:"ping_ms"`
+	Speed            int               `json:"speed_bps"`
+	Sessions         int               `json:"vpn_sessions"`
+	Uptime           string            `json:"uptime"`
+	Config           string            `json:"config"`
+	Profile          vpnTunnelProfile  `json:"profile"`
+	FallbackConfig   string            `json:"fallback_config,omitempty"`
+	FallbackProfile  *vpnTunnelProfile `json:"fallback_profile,omitempty"`
+	FallbackServerIP string            `json:"fallback_server_ip,omitempty"`
 }
 
 var vpnTunnelCatalogHost = regexp.MustCompile(`^[A-Za-z0-9.-]{1,253}$`)

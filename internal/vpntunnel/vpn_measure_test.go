@@ -631,3 +631,90 @@ func TestVPNMeasureFetchesLiveCatalogWhenInventoryIsGeoIPTSV(t *testing.T) {
 		t.Fatalf("expected fetchCatalog to be called when inventory.tsv has no VPN catalog header")
 	}
 }
+
+func TestVPNMeasureRetriesOnlyConnectFailureWithFallbackTransport(t *testing.T) {
+	root := wave1RepoRoot(t)
+	_, batchPath, _ := vpnMeasureTestPlan(t, []string{"service-one.example.com"})
+	invPath := filepath.Join(t.TempDir(), "inventory.tsv")
+	if err := os.WriteFile(invPath, []byte("category\tprefix\nru\t91.200.12.0/24\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("UTLS_PROBE", "/mock/utls-probe")
+	t.Setenv("UTLS_RU_PREFIXES", "/mock/prefixes.txt")
+	primaryConfig := vpnObratnoTestOVPN("91.200.30.1", "udp", 1194)
+	fallbackConfig := vpnObratnoTestOVPN("91.200.30.1", "tcp-client", 443)
+	primaryProfile, err := vpnTunnelInspect(primaryConfig)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fallbackProfile, err := vpnTunnelInspect(fallbackConfig)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := vpnTunnelServer{Hostname: "vpn301.opengw.net", ServerIP: "91.200.30.1", CountryShort: "RU",
+		Config: primaryConfig, Profile: primaryProfile, FallbackConfig: fallbackConfig,
+		FallbackProfile: &fallbackProfile, FallbackServerIP: "91.200.30.1"}
+
+	runCase := func(t *testing.T, primaryConnectFails bool) (starts, enters, restores int, runErr error) {
+		t.Helper()
+		baseTime := time.Now().UTC()
+		var tick int64
+		nextTime := func() time.Time { return baseTime.Add(time.Duration(atomic.AddInt64(&tick, 1)) * time.Second) }
+		var currentProto string
+		deps := vpnMeasureDeps{
+			requireNamespace: func() error { return nil },
+			fetchCatalog:     func(context.Context) (string, error) { return vpnMeasureTestCatalog(t, nil), nil },
+			fetchVPNObratno:  func(context.Context, int) ([]vpnTunnelServer, error) { return []vpnTunnelServer{server}, nil },
+			firewallEnter: func(_, _, proto string, _ int) error {
+				enters++
+				currentProto = proto
+				return nil
+			},
+			firewallRestore: func(string) error { restores++; return nil },
+			startTunnel: func(_ context.Context, _, _, _ string, _ time.Duration) (string, func(), error) {
+				starts++
+				if starts == 1 && primaryConnectFails {
+					return "", nil, errors.New("udp connect failed")
+				}
+				if currentProto != "tcp-client" && primaryConnectFails {
+					return "", nil, fmt.Errorf("fallback did not enter TCP firewall: %s", currentProto)
+				}
+				return "tun0", func() {}, nil
+			},
+			verifyExit: func(context.Context, string) (vpnMeasureExitInfo, error) {
+				if !primaryConnectFails {
+					return vpnMeasureExitInfo{}, errors.New("exit verification failed")
+				}
+				return vpnMeasureExitInfo{IP: "91.200.30.1", ASN: 30301, Country: "RU", VerifiedBySources: 2}, nil
+			},
+			probeHealth: func(context.Context, string, string) (bool, map[string]any) {
+				return true, map[string]any{"healthy": true, "ru_https": true, "global_https": true, "doh": true}
+			},
+			probeNames: func(_ context.Context, _, _, _, _ string, names []string, _ bool) (map[string]map[string]any, map[string]any, error) {
+				observations := make(map[string]map[string]any, len(names))
+				for _, name := range names {
+					observations[name] = vpnMeasureMockObs(name, nextTime())
+				}
+				return observations, nil, nil
+			},
+			parkingRegPath: filepath.Join(root, "data", "parking-fingerprints.json"),
+			now:            nextTime,
+		}
+		outDir := filepath.Join(t.TempDir(), "out")
+		runErr = vpnMeasureRun([]string{batchPath, invPath, "/unused", outDir, "--exits", "1", "--attempts", "1"}, testMeasureDeps(deps))
+		return
+	}
+
+	t.Run("connect failure retries TCP", func(t *testing.T) {
+		starts, enters, restores, err := runCase(t, true)
+		if err != nil || starts != 2 || enters != 2 || restores != 2 {
+			t.Fatalf("run error=%v starts=%d firewall enters=%d restores=%d", err, starts, enters, restores)
+		}
+	})
+	t.Run("post-connect verification failure does not retry", func(t *testing.T) {
+		starts, enters, restores, err := runCase(t, false)
+		if err == nil || starts != 1 || enters != 1 || restores != 1 {
+			t.Fatalf("run error=%v starts=%d firewall enters=%d restores=%d", err, starts, enters, restores)
+		}
+	})
+}
