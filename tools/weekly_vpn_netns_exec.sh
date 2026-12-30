@@ -79,7 +79,15 @@ cleanup() {
 
 forward_signal() {
   sig=$1; code=$2; trap - INT TERM
-  if [[ -n "$child" ]]; then echo "[vpn-netns] child_signal_forwarded signal=$sig pid=$child"; kill -"$sig" "$child" 2>/dev/null || true; fi
+  if [[ -n "$child" ]]; then
+    echo "[vpn-netns] child_signal_forwarded signal=$sig pid=$child"
+    kill -"$sig" "$child" 2>/dev/null || true
+    ( sleep 10; kill -KILL "$child" 2>/dev/null || true ) >/dev/null 2>&1 & watchdog=$!
+    wait "$child" 2>/dev/null || true
+    kill "$watchdog" 2>/dev/null || true
+    wait "$watchdog" 2>/dev/null || true
+    child=""
+  fi
   exit "$code"
 }
 trap cleanup EXIT
