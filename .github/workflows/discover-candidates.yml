@@ -95,8 +95,12 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p /tmp/discovered
+          if [[ ! -s /tmp/geoip_RU.dat ]]; then
+            echo "::warning::discover-crux requires geoip_RU.dat; skipping this discovery module because the file is unavailable."
+            exit 0
+          fi
           geoip_args=()
-          if [[ -s /tmp/geoip_RU.dat ]]; then geoip_args=(--geoip /tmp/geoip_RU.dat); fi
+          geoip_args=(--geoip /tmp/geoip_RU.dat)
           /tmp/geosite-delta discover-crux \
             --default-sources \
             --denylist-feed https://raw.githubusercontent.com/itdoginfo/allow-domains/main/Russia/inside-raw.lst \

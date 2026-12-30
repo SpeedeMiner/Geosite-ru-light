@@ -65,14 +65,6 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          late="$(jq -r '[.incidents[] | select(.kind == "late")] | length' schedule-incidents.json)"
-          actionable="$(jq -r '[.incidents[] | select(.kind != "late")] | length' schedule-incidents.json)"
-          if [[ "$late" != 0 ]]; then
-            {
-              echo "### Schedule watchdog warning"
-              jq -r '.incidents[] | select(.kind == "late") | "- ⚠️ `\(.key)` was late; no issue opened."' schedule-incidents.json
-            } >> "$GITHUB_STEP_SUMMARY"
-          fi
           title="Schedule watchdog alert"
           issue="$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues?state=open&per_page=100" --jq '.[] | select(.pull_request == null and .title == "Schedule watchdog alert") | .number' | sed -n '1p')"
           if [[ ! -s schedule-incidents.json ]]; then
@@ -83,6 +75,14 @@ jobs:
               gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body "$body"
             fi
             exit 0
+          fi
+          late="$(jq -r '[.incidents[] | select(.kind == "late")] | length' schedule-incidents.json)"
+          actionable="$(jq -r '[.incidents[] | select(.kind != "late")] | length' schedule-incidents.json)"
+          if [[ "$late" != 0 ]]; then
+            {
+              echo "### Schedule watchdog warning"
+              jq -r '.incidents[] | select(.kind == "late") | "- ⚠️ `\(.key)` was late; no issue opened."' schedule-incidents.json
+            } >> "$GITHUB_STEP_SUMMARY"
           fi
           if [[ "$actionable" == 0 ]]; then
             echo "Schedule healthy (0 actionable incidents)."

@@ -565,6 +565,9 @@ func runDiscoverFeeds(deps Deps, ctx context.Context, client *http.Client, feeds
 	}
 	sort.Strings(hosts)
 	summary.FinalUnique = len(hosts)
+	if len(feeds) > 0 && len(summary.Feeds) == 0 {
+		return summary, fmt.Errorf("all configured feeds failed")
+	}
 
 	if err := writeDiscoverFeedsJSONL(outJSONL, hosts, candidates); err != nil {
 		return discoverFeedsSummary{}, err

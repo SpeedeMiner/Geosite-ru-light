@@ -367,3 +367,20 @@ func TestDiscoverFeedsSkipsFailedFeedAndContinues(t *testing.T) {
 		t.Fatalf("report did not include per-feed warning: %s", md)
 	}
 }
+
+func TestDiscoverFeedsReturnsErrorWhenAllFeedsFail(t *testing.T) {
+	dir := t.TempDir()
+	coverage := filepath.Join(dir, "ru.txt")
+	if err := os.WriteFile(coverage, []byte("domain:existing.ru\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	err := testDiscoverFeedsCommand([]string{
+		"--feed", "missing_a=" + filepath.Join(dir, "missing-a.txt"),
+		"--feed", "missing_b=" + filepath.Join(dir, "missing-b.txt"),
+		"--current-geosite", coverage,
+		"--out-jsonl", filepath.Join(dir, "out.jsonl"),
+	})
+	if err == nil || !strings.Contains(err.Error(), "all configured feeds failed") {
+		t.Fatalf("expected explicit all-feeds-failed error, got %v", err)
+	}
+}
