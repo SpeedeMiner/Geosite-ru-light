@@ -458,7 +458,7 @@ func stateUpdate(
 
 	// Build admission request.
 	reportKeys := []string{"schema_version", "event", "full_weekly_run", "errors", "skipped", "targets",
-		"utls_complete", "source_run", "source_sha", "cycle_key", "week_key", "evidence_contract", "plan_sha256"}
+		"utls_complete", "source_run", "source_sha", "cycle_key", "week_key", "evidence_contract", "plan_sha256", "rotation_days"}
 	projReport := vpnAdmissionRow{}
 	for _, k := range reportKeys {
 		if v, ok := report[k]; ok {

@@ -35,6 +35,14 @@ var vpnStateCohorts = map[string]string{
 
 func vpnStateAdmit(r vpnStateAdmitRequest) ([]vpnStateAdmitted, error) {
 	report := r.Report
+	rotationDays := 0
+	if raw, exists := report["rotation_days"]; exists {
+		n, ok := vpnEvidenceInt(raw)
+		if !ok || n < 1 || n > 25000 {
+			return nil, fmt.Errorf("invalid rotation period")
+		}
+		rotationDays = int(n)
+	}
 	event := vpnAdmissionString(report["event"])
 	daily := vpnAdmissionTruthy(report["cycle_key"])
 	_, targetsAreInt := report["targets"].(json.Number)
@@ -148,7 +156,7 @@ func vpnStateAdmit(r vpnStateAdmitRequest) ([]vpnStateAdmitted, error) {
 			Published: a.Published, Checked: checked, Day: day, Run: vpnAdmissionText(report["source_run"]),
 			Daily: daily, Scheduled: event == "schedule",
 			EarlyAllowed: event == "workflow_dispatch" && vpnAdmissionTrue(report["full_weekly_run"]),
-			Prior:        previous, Values: sorted, Contradictory: vpnAdmissionTrue(row["contradictory"])})
+			Prior:        previous, Values: sorted, Contradictory: vpnAdmissionTrue(row["contradictory"]), RotationDays: rotationDays})
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", host, err)
 		}

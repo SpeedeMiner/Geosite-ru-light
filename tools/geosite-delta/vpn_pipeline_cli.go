@@ -883,6 +883,9 @@ func vpnCollectRun(planDir, resultsDir string, requireCurrent, strictAllShards b
 		out["evidence_contract"] = vpnEvidenceVersion
 		out["plan_sha256"] = verifiedPlan.SHA
 	}
+	if rotation := journalObject(manifest["rotation"]); rotation != nil {
+		out["rotation_days"] = rotation["partitions"]
+	}
 	if v, ok := manifest["scheduler_seen"]; ok {
 		out["scheduler_seen"] = v
 	}

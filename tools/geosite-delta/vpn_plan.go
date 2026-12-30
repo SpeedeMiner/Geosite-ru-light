@@ -113,6 +113,17 @@ type vpnRotationInfo struct {
 func vpnRotation(snapshot string, published rules, cycle time.Time) ([]vpnTarget, []string, *vpnRotationInfo, error) {
 	hosts := []string{}
 	seen := map[string]bool{}
+	dynamic := snapshot == ""
+	if dynamic {
+		for _, set := range []map[string]bool{published.full, published.roots} {
+			for host, enabled := range set {
+				if enabled && vpnValidHost(host) && !compactDiscoveryTarget(host) && !seen[host] {
+					seen[host] = true
+					hosts = append(hosts, host)
+				}
+			}
+		}
+	}
 	for _, line := range strings.Split(snapshot, "\n") {
 		host := strings.TrimSpace(line)
 		if host == "" || strings.HasPrefix(host, "#") {
@@ -155,10 +166,17 @@ func vpnRotation(snapshot string, published rules, cycle time.Time) ([]vpnTarget
 			info.Absent = append(info.Absent, host)
 			continue
 		}
-		targets = append(targets, vpnRow(host, kind, "weekly_unknown", "archived UNKNOWN rotation"))
+		source := "archived UNKNOWN rotation"
+		if dynamic {
+			source = "current published rotation"
+		}
+		targets = append(targets, vpnRow(host, kind, "weekly_unknown", source))
 	}
 	info.NominalQuota = (info.ActiveUnknown + count - 1) / count
 	info.ActualQuota = len(targets)
+	if dynamic {
+		return targets, info.Selected, info, nil
+	}
 	return targets, hosts, info, nil
 }
 
@@ -315,7 +333,7 @@ func vpnWritePlan(out string, m vpnBaseManifest) error {
 
 func vpnPlanCommand(args []string) error {
 	if len(args) < 3 {
-		return fmt.Errorf("usage: geosite-delta vpn-plan REPORT HELD OUTPUT [--unknown SNAPSHOT --published-dat DAT --cycle-date DATE] [--pilot-limit N]")
+		return fmt.Errorf("usage: geosite-delta vpn-plan REPORT HELD OUTPUT [--published-dat DAT --cycle-date DATE [--unknown SNAPSHOT]] [--pilot-limit N]")
 	}
 	fs := flag.NewFlagSet("vpn-plan", flag.ContinueOnError)
 	snapshot := fs.String("unknown", "", "")
@@ -338,16 +356,19 @@ func vpnPlanCommand(args []string) error {
 	var archive []string
 	var info *vpnRotationInfo
 	if *snapshot != "" || *dat != "" || *cycle != "" {
-		if *snapshot == "" || *dat == "" || *cycle == "" {
-			return fmt.Errorf("UNKNOWN rotation requires snapshot, published DAT and cycle date")
+		if *dat == "" || *cycle == "" {
+			return fmt.Errorf("published rotation requires published DAT and cycle date")
 		}
 		day, err := time.Parse("2006-01-02", *cycle)
 		if err != nil {
 			return err
 		}
-		raw, err := os.ReadFile(*snapshot)
-		if err != nil {
-			return err
+		var raw []byte
+		if *snapshot != "" {
+			raw, err = os.ReadFile(*snapshot)
+			if err != nil {
+				return err
+			}
 		}
 		cats, err := formatCategories(*dat)
 		if err != nil {

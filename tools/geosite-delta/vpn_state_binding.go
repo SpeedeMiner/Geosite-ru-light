@@ -46,6 +46,13 @@ func vpnBindingRow(row map[string]any, legacy bool) bool {
 	keys := []string{"run", "attempt", "base", "plan_sha256", "prior_tip", "hosts", "candidates", "batches"}
 	if !legacy {
 		keys = append(keys, "cycle_key")
+		if _, exists := row["rotation_days"]; exists {
+			keys = append(keys, "rotation_days")
+			period, ok := vpnEvidenceInt(row["rotation_days"])
+			if !ok || period < 1 || period > 25000 {
+				return false
+			}
+		}
 	}
 	if !vpnBindingKeys(row, keys...) || !vpnBindingMatches(row["run"], vpnBindingNumber) ||
 		!vpnBindingMatches(row["attempt"], vpnBindingNumber) || !vpnBindingMatches(row["base"], vpnCommitID) ||
@@ -147,6 +154,14 @@ func vpnBindingPlan(plan map[string]any, digest any) (map[string]any, error) {
 	row := map[string]any{"cycle_key": plan["cycle_key"], "run": plan["source_run"], "attempt": plan["source_attempt"],
 		"base": plan["source_sha"], "plan_sha256": digest, "prior_tip": plan["state_tip"],
 		"hosts": json.Number(fmt.Sprint(len(rows))), "candidates": json.Number(fmt.Sprint(candidates)), "batches": json.Number(fmt.Sprint(batches))}
+	if rotation := journalObject(plan["rotation"]); rotation != nil {
+		size, sizeOK := vpnEvidenceInt(rotation["snapshot_size"])
+		period, periodOK := vpnEvidenceInt(rotation["partitions"])
+		if !sizeOK || !periodOK || size < 1 || size > 1000000 || period != (size+vpnRotationMax-1)/vpnRotationMax {
+			return nil, fmt.Errorf("invalid VPN rotation period")
+		}
+		row["rotation_days"] = rotation["partitions"]
+	}
 	if !vpnBindingRow(row, false) {
 		return nil, fmt.Errorf("invalid current VPN plan binding")
 	}
@@ -289,6 +304,11 @@ func vpnVerifyBinding(state, report map[string]any, missing []any) error {
 	expected := map[string]any{"cycle_key": report["cycle_key"], "run": report["source_run"], "attempt": report["source_attempt"],
 		"base": report["source_sha"], "plan_sha256": report["plan_sha256"], "prior_tip": report["state_tip"],
 		"hosts": report["targets"], "candidates": json.Number(fmt.Sprint(candidates)), "batches": report["batch_count"]}
+	if _, exists := journalObject(state[vpnBindingKey])["rotation_days"]; exists {
+		expected["rotation_days"] = report["rotation_days"]
+	} else if _, exists := report["rotation_days"]; exists {
+		return fmt.Errorf("VPN evidence does not match durable plan binding")
+	}
 	if !reflect.DeepEqual(expected, state[vpnBindingKey]) {
 		return fmt.Errorf("VPN evidence does not match durable plan binding")
 	}
