@@ -82,7 +82,7 @@ func TestWave1RecoveryWorkflowContract(t *testing.T) {
 	recovery := wave1WorkflowJob(t, wf, "recovery")
 	for _, want := range []string{
 		"needs: build-toolchain",
-		"if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.recovery_transaction != ''))",
+		"if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')",
 		"recover-scheduled",
 		"id: recover",
 		"contents: write",
@@ -95,6 +95,23 @@ func TestWave1RecoveryWorkflowContract(t *testing.T) {
 	}
 	if strings.Contains(recovery, "needs: build\n") || strings.Contains(recovery, "needs: [build") {
 		t.Fatalf("recovery job must not depend on build")
+	}
+	if !strings.Contains(build, "github.event_name == 'workflow_dispatch' && inputs.recovery_transaction == '' && needs.recovery.result == 'success' && needs.recovery.outputs.disposition == 'idle'") {
+		t.Fatal("ordinary workflow_dispatch builds must wait for idle scheduled recovery")
+	}
+	weekly := wave1WorkflowJob(t, wf, "weekly-review")
+	for _, want := range []string{
+		"needs.build.outputs.upstream_drift != 'true' || needs.build.outputs.review_pending == 'true'",
+		"if: needs.build.outputs.upstream_drift == 'true'",
+		"Close stale weekly review when upstream is stable",
+		"No upstream drift detected; RU additions are handled by auto-promotion.",
+	} {
+		if !strings.Contains(weekly, want) {
+			t.Fatalf("weekly-review contract missing %q", want)
+		}
+	}
+	if !strings.Contains(wf, "promotion-transactions/") || !strings.Contains(wf, "sha\" != \"$active_sha\"") {
+		t.Fatal("promotion transaction GC must protect the active transaction SHA")
 	}
 
 	reachable := map[string]bool{"build": true}

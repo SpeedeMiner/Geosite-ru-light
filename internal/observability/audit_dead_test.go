@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/SpeedeMiner/Geosite-ru-light/data"
 )
 
 type mockDeadDNSRecord struct {
@@ -514,5 +516,43 @@ func TestAuditDeadSameDayIdempotent(t *testing.T) {
 	third, err := runAuditDead(context.Background(), opts, resolver, day.AddDate(0, 0, 1))
 	if err != nil || third.State.Domains["zombie.example"].Strikes != 2 || third.Summary.Incremented != 1 {
 		t.Fatalf("third: %+v %v", third, err)
+	}
+}
+
+func TestAuditDeadRetirementRegistryEntryValidatesAndProtectedTLDStays(t *testing.T) {
+	dir := t.TempDir()
+	registry := filepath.Join(dir, "retired-domains.json")
+	if err := os.WriteFile(registry, []byte("{\"schema_version\":1,\"domains\":{}}\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := addRetiredDomain(registry, "gone.example", "full:gone.example", "2026-12-24"); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(registry)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := data.Parse(raw); err != nil {
+		t.Fatalf("audit entry rejected by retirement validator: %v", err)
+	}
+
+	input := filepath.Join(dir, "ru.txt")
+	if err := os.WriteFile(input, []byte("domain:example.ru\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	candidates := []deadDomainCandidate{{Domain: "example.ru", Strikes: 3}}
+	kinds, err := deadAuditRuleKinds(input, candidates)
+	if err != nil {
+		t.Fatal(err)
+	}
+	retired, protected, err := applyDeadRetirements(input, candidates, nil, 10, kinds)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(retired) != 0 || len(protected) != 1 || protected[0] != "example.ru" {
+		t.Fatalf("retired=%v protected=%v", retired, protected)
+	}
+	if err := addRetiredDomain(registry, "example.ru", "domain:example.ru", "2026-12-24"); err == nil {
+		t.Fatal("protected TLD was accepted into retirement registry")
 	}
 }

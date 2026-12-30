@@ -341,3 +341,30 @@ func TestAuditCollapseApplyProtectsAssertionsAndEnforcesCap(t *testing.T) {
 		t.Fatalf("expected ten full rules to remain, got %d", strings.Count(string(got), "full:"))
 	}
 }
+
+func TestAuditCollapseSynchronizesApprovedManifest(t *testing.T) {
+	dir := t.TempDir()
+	input := filepath.Join(dir, "ru.txt")
+	manifest := filepath.Join(dir, "approved.txt")
+	lines := []string{"# approved rules", "full:a.example.com", "full:b.example.com", "full:c.example.com", "full:d.example.com", "full:e.example.com"}
+	if err := os.WriteFile(input, []byte(strings.Join(lines, "\n")+"\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(manifest, []byte("# manifest\nfull:a.example.com\nfull:b.example.com\nfull:c.example.com\nfull:d.example.com\nfull:e.example.com\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	report, err := runAuditCollapse(auditCollapseOptions{Input: input, MinSubdomains: 5, Apply: true, Assertions: "", MaxCollapse: 1, ApprovedManifest: manifest})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if report.Summary.AppliedRoots != 1 {
+		t.Fatalf("applied roots=%d", report.Summary.AppliedRoots)
+	}
+	got, err := os.ReadFile(manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != "# manifest\ndomain:example.com\n" {
+		t.Fatalf("unexpected approved manifest:\n%s", got)
+	}
+}
