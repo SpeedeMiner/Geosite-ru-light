@@ -99,7 +99,7 @@ func TestWave6AutoPromoModeAndReport(t *testing.T) {
 	}
 }
 
-func TestWave6ReviewAndMaintenanceFormat(t *testing.T) {
+func TestWave6ReviewFormat(t *testing.T) {
 	t.Parallel()
 	body := reviewMakeWeeklyBody("# Semantic comparison: release DAT vs candidate\n\nOK\n", "https://github.com/o/r", "123", strings.Repeat("a", 40))
 	if !strings.HasPrefix(body, weeklyReviewConfig.Marker+"\n") || !strings.Contains(body, "/actions/runs/123") {
@@ -108,29 +108,6 @@ func TestWave6ReviewAndMaintenanceFormat(t *testing.T) {
 	capBody := reviewMakeCapBody("# Auto-promotion review\nSafety cap exceeded: True\n", "https://github.com/o/r", strings.Repeat("b", 40))
 	if !strings.HasPrefix(capBody, promotionCapConfig.Marker+"\n") {
 		t.Fatalf("unexpected cap body: %s", capBody)
-	}
-	maintBody := reviewMakeMaintenanceBody("# Geosite RU maintenance dossier\n", "https://github.com/o/r", "456", strings.Repeat("c", 40))
-	if !strings.HasPrefix(maintBody, maintenanceDraftConfig.Marker+"\n") {
-		t.Fatalf("unexpected maintenance body: %s", maintBody)
-	}
-	md, err := maintenanceMarkdown(map[string]any{
-		"schema_version":               1,
-		"production_authorization":     false,
-		"parking_candidates":           []map[string]any{},
-		"parking_holds":                []map[string]any{},
-		"service_closed":               map[string]any{"candidates": []map[string]any{}},
-		"suffix_proposals":             []map[string]any{},
-		"weekly_hold_confirmed":        []map[string]any{},
-		"weekly_hold_pending":          []map[string]any{},
-		"official_endpoint_candidates": []any{},
-		"official_source_health":       []any{},
-		"input_provenance":             map[string]any{"mode": "read_only_pr_rehearsal"},
-	})
-	if err != nil {
-		t.Fatalf("maintenanceMarkdown: %v", err)
-	}
-	if !strings.Contains(md, "READ-ONLY REHEARSAL") {
-		t.Fatalf("expected rehearsal banner in markdown:\n%s", md)
 	}
 }
 

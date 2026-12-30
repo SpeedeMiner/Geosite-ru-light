@@ -2,18 +2,13 @@ package corporate
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
 	"net/netip"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/SpeedeMiner/Geosite-ru-light/internal/common"
 )
 
 func shodanTestInventory() (map[string][2]string, []asnPrefix) {
