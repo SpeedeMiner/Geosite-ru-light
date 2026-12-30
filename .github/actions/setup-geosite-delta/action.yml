@@ -24,7 +24,7 @@ runs:
       run: |
         set -euo pipefail
         (cd "$RUNNER_TEMP/geosite-toolchain" && sha256sum -c toolchain.sha256)
-        chmod +x "$RUNNER_TEMP/geosite-toolchain/geosite-delta"
+        chmod +x "$RUNNER_TEMP/geosite-toolchain/geosite-delta" "$RUNNER_TEMP/geosite-toolchain/ru-geosite-filter" "$RUNNER_TEMP/geosite-toolchain/utls-probe"
         mkdir -p "$(dirname "$DEST")"
         cp "$RUNNER_TEMP/geosite-toolchain/geosite-delta" "$DEST"
     - name: Export geosite-delta SHA-256

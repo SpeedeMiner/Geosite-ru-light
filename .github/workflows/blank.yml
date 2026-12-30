@@ -84,7 +84,8 @@ jobs:
           mkdir -p "$RUNNER_TEMP/geosite-toolchain"
           go build -mod=readonly -o "$RUNNER_TEMP/geosite-toolchain/geosite-delta" ./tools/geosite-delta
           go build -mod=readonly -o "$RUNNER_TEMP/geosite-toolchain/ru-geosite-filter" ./tools/ru-geosite-filter
-          (cd "$RUNNER_TEMP/geosite-toolchain" && sha256sum geosite-delta ru-geosite-filter > toolchain.sha256)
+          go -C tools/utls-probe build -mod=readonly -o "$RUNNER_TEMP/geosite-toolchain/utls-probe" .
+          (cd "$RUNNER_TEMP/geosite-toolchain" && sha256sum geosite-delta ru-geosite-filter utls-probe > toolchain.sha256)
       - name: Upload Go toolchain artifact
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
@@ -929,17 +930,9 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - name: Setup Go
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
-        with:
-          go-version-file: go.mod
-          cache: true
-          cache-dependency-path: go.sum
       - uses: ./.github/actions/setup-geosite-delta
         with:
           dest: ${{ runner.temp }}/geosite-delta
-      - name: Compile runner DNS prefilter
-        run: go -C tools/utls-probe build -mod=readonly -o "$RUNNER_TEMP/utls-dns-prefilter" .
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: weekly-vpn-plan
@@ -965,7 +958,7 @@ jobs:
         id: plan
         env:
           GEOSITE_INPUT_DELTA: ${{ runner.temp }}/geosite-delta
-          UTLS_DNS_PREFILTER_PROBE: ${{ runner.temp }}/utls-dns-prefilter
+          UTLS_DNS_PREFILTER_PROBE: ${{ runner.temp }}/geosite-toolchain/utls-probe
           GH_TOKEN: ${{ github.token }}
           LIVE_FRESH: ${{ needs.build.outputs.live_fresh }}
           OFFICIAL_ROLLING_SHA: ${{ needs.build.outputs.rolling_sha }}
@@ -1064,11 +1057,15 @@ jobs:
       - name: Record GeoIP release checkout SHA
         id: geoip_release
         run: echo "sha=$(git -C .vpn-pilot/geoip-release rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e
+      - name: Setup Go for adapter unit tests
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
         with:
           go-version-file: go.mod
           cache: true
           cache-dependency-path: go.sum
+      - uses: ./.github/actions/setup-geosite-delta
+        with:
+          dest: ${{ runner.temp }}/geosite-delta
       - name: Compile pinned VPN toolkit without network measurements
         run: |
           set -euo pipefail
@@ -1076,8 +1073,7 @@ jobs:
           (cd .vpn-pilot/geoip-release && sha256sum -c geoip_RU.dat.sha256sum)
           (cd .vpn-pilot/upstream/.github/reachability/inventory && GOTOOLCHAIN=local go build -mod=mod -o "$RUNNER_TEMP/vpn-kit/vpn-inventory" .)
           "$RUNNER_TEMP/vpn-kit/vpn-inventory" .vpn-pilot/geoip-release/geoip_RU.dat "$RUNNER_TEMP/vpn-kit/inventory.tsv"
-          (cd tools/utls-probe && GOTOOLCHAIN=local go build -mod=readonly -o "$RUNNER_TEMP/vpn-kit/utls-probe" .)
-          GOTOOLCHAIN=local go build -mod=readonly -o "$RUNNER_TEMP/geosite-delta" ./tools/geosite-delta
+          cp "$RUNNER_TEMP/geosite-toolchain/utls-probe" "$RUNNER_TEMP/vpn-kit/utls-probe"
           cp "$RUNNER_TEMP/geosite-delta" "$RUNNER_TEMP/vpn-kit/geosite-delta"
       - name: Seal exact toolkit with native verifier
         id: seal
@@ -1096,40 +1092,8 @@ jobs:
           ARTIFACT_ID: ${{ steps.toolkit_upload.outputs.artifact-id }}
         run: |
           [[ "$ARTIFACT_ID" =~ ^[1-9][0-9]*$ ]]
-          # Allow GitHub Actions artifact index to converge before round-trip download.
-          sleep 5
-      - name: Check uploaded toolkit round-trip on offline CI
-        id: toolkit_download_first
+      - name: Download exact toolkit artifact for single round-trip verification
         if: github.event_name == 'pull_request'
-        continue-on-error: true
-        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
-        with:
-          artifact-ids: ${{ steps.toolkit_upload.outputs.artifact-id }}
-          path: ${{ runner.temp }}/vpn-kit-roundtrip
-          merge-multiple: true
-      - name: Clear partial download and allow artifact visibility to converge
-        if: github.event_name == 'pull_request' && steps.toolkit_download_first.outcome == 'failure'
-        run: |
-          set -euo pipefail
-          rm -rf -- "$RUNNER_TEMP/vpn-kit-roundtrip"
-          sleep 5
-      - name: Retry exact toolkit artifact
-        id: toolkit_download_second
-        if: github.event_name == 'pull_request' && steps.toolkit_download_first.outcome == 'failure'
-        continue-on-error: true
-        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
-        with:
-          artifact-ids: ${{ steps.toolkit_upload.outputs.artifact-id }}
-          path: ${{ runner.temp }}/vpn-kit-roundtrip
-          merge-multiple: true
-      - name: Clear partial retry and wait for final attempt
-        if: github.event_name == 'pull_request' && steps.toolkit_download_second.outcome == 'failure'
-        run: |
-          set -euo pipefail
-          rm -rf -- "$RUNNER_TEMP/vpn-kit-roundtrip"
-          sleep 15
-      - name: Final exact toolkit artifact download
-        if: github.event_name == 'pull_request' && steps.toolkit_download_second.outcome == 'failure'
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           artifact-ids: ${{ steps.toolkit_upload.outputs.artifact-id }}
@@ -1178,14 +1142,9 @@ jobs:
           ref: ${{ needs.weekly-vpn-kit.outputs.geoip_release_sha }}
           path: .vpn-pilot/geoip-release
           persist-credentials: false
-      - name: Setup Go for trusted toolkit verification
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
+      - uses: ./.github/actions/setup-geosite-delta
         with:
-          go-version-file: go.mod
-          cache: true
-          cache-dependency-path: go.sum
-      - name: Build trusted toolkit verifier
-        run: go build -mod=readonly -o "$RUNNER_TEMP/geosite-delta-verifier" ./tools/geosite-delta
+          dest: ${{ runner.temp }}/geosite-delta-verifier
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: weekly-vpn-effective-plan

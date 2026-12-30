@@ -23,7 +23,7 @@ const (
 func requireReleaseCASWriter(env func(string) string) error {
 	if env("GITHUB_ACTIONS") != "true" || env("GITHUB_REPOSITORY") != releaseCASRepo ||
 		env("GITHUB_REF") != "refs/heads/main" || env("GITHUB_EVENT_NAME") != "workflow_dispatch" ||
-		env("GITHUB_WORKFLOW_REF") != releaseCASRepo+"/.github/workflows/locked-inputs-cas.yml@refs/heads/main" || env("GH_TOKEN") == "" {
+		env("GITHUB_WORKFLOW_REF") != releaseCASRepo+"/.github/workflows/source-lock-proposal.yml@refs/heads/main" || env("GH_TOKEN") == "" {
 		return fmt.Errorf("Release CAS writes require trusted main workflow_dispatch")
 	}
 	return nil

@@ -98,7 +98,7 @@ func isSourceProposalSeed(env func(string) string, lock, candidate string) bool 
 		env("GITHUB_WORKFLOW_REF") == releaseCASRepo+"/.github/workflows/source-lock-proposal.yml@refs/heads/main" &&
 		(event == "schedule" || event == "workflow_dispatch") &&
 		env("GH_TOKEN") != "" &&
-		lock == "data/geosite-inputs.lock.json" && candidate == ""
+		lock == "data/geosite-inputs.lock.json"
 }
 
 // The seed CLI owns its private workspace. Only the resolver needs a working
