@@ -1178,8 +1178,8 @@ func vpnAugmentPlanCommand(args []string) error {
 			}
 			return ""
 		}
-		intake, err := vpnResearchQueueIntake(*researchQueuePath, classify, vpnAdmissionMap(state["domains"]), cycleKey,
-			len(vpnAdmissionMap(state["research_queue"])), time.Now().UTC().Format(time.RFC3339))
+		intake, err := vpnResearchQueueIntake(*researchQueuePath, classify, vpnAdmissionMap(state["domains"]),
+			vpnAdmissionMap(state["research_queue"]), cycleKey, time.Now().UTC().Format(time.RFC3339))
 		if err != nil {
 			return err
 		}

@@ -530,12 +530,22 @@ func probeIpLeakURL(ctx context.Context, client *http.Client, rawURL, myIP strin
 		return false, false
 	}
 	req.Header.Set("User-Agent", "Mozilla/5.0 (Linux; Android 14)")
-	resp, err := client.Do(req)
+	probeClient := *client
+	probeClient.CheckRedirect = func(*http.Request, []*http.Request) error {
+		return http.ErrUseLastResponse
+	}
+	resp, err := probeClient.Do(req)
 	if err != nil {
 		return false, false
 	}
-	body, _ := io.ReadAll(io.LimitReader(resp.Body, discoverIpLeaksMaxProbeBodyBytes))
-	resp.Body.Close()
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK || resp.ContentLength > discoverIpLeaksMaxProbeBodyBytes {
+		return false, false
+	}
+	body, err := io.ReadAll(io.LimitReader(resp.Body, discoverIpLeaksMaxProbeBodyBytes+1))
+	if err != nil || len(body) > discoverIpLeaksMaxProbeBodyBytes {
+		return false, false
+	}
 
 	text := string(body)
 	if myIP != "" && strings.Contains(text, myIP) {
@@ -1134,6 +1144,12 @@ func formatIpLeakEvidence(c ipLeakVerifiedCandidate) string {
 		catsStr, c.ConfirmedIPEcho, c.ConfirmedGeoJSON, srcsStr, c.AppCount, appsStr)
 }
 
+// DedicatedIPEchoHost identifies hosts eligible for automatic block review.
+// Generic echo paths and subdomain names are only discovery signals.
+func DedicatedIPEchoHost(host string) bool {
+	return ipLeakEchoHostRe.MatchString(host)
+}
+
 func writeDiscoverIpLeaksJSONL(path string, candidates []ipLeakVerifiedCandidate) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
 		return err
@@ -1147,11 +1163,17 @@ func writeDiscoverIpLeaksJSONL(path string, candidates []ipLeakVerifiedCandidate
 
 	bw := bufio.NewWriter(f)
 	for _, c := range candidates {
-		rec := importedCandidate{
-			Domain:   c.Domain,
-			Source:   "discover-ip-leaks",
-			AppID:    c.PrimaryApp,
-			Evidence: formatIpLeakEvidence(c),
+		rec := struct {
+			importedCandidate
+			ConfirmedIPEcho bool `json:"confirmed_ip_echo"`
+		}{
+			importedCandidate: importedCandidate{
+				Domain:   c.Domain,
+				Source:   "discover-ip-leaks",
+				AppID:    c.PrimaryApp,
+				Evidence: formatIpLeakEvidence(c),
+			},
+			ConfirmedIPEcho: c.ConfirmedIPEcho,
 		}
 		line, err := json.Marshal(rec)
 		if err != nil {

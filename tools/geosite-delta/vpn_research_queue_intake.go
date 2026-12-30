@@ -10,7 +10,7 @@ import (
 
 const vpnResearchQueueLimit = 2000
 
-func vpnResearchQueueIntake(path string, classify func(string) string, domains map[string]any, cycle string, existing int, stamp string) (map[string]vpnAdmissionRow, error) {
+func vpnResearchQueueIntake(path string, classify func(string) string, domains, existing map[string]any, cycle, stamp string) (map[string]vpnAdmissionRow, error) {
 	out := map[string]vpnAdmissionRow{}
 	if path == "" {
 		return out, nil
@@ -37,7 +37,7 @@ func vpnResearchQueueIntake(path string, classify func(string) string, domains m
 			return nil, fmt.Errorf("research queue missing %q column", name)
 		}
 	}
-	capacity := vpnResearchQueueLimit - existing
+	capacity := vpnResearchQueueLimit - len(existing)
 	if capacity <= 0 {
 		return out, nil
 	}
@@ -60,15 +60,18 @@ func vpnResearchQueueIntake(path string, classify func(string) string, domains m
 		if host == "" || classify(host) != "" {
 			continue
 		}
+		if _, queued := existing[host]; queued {
+			continue
+		}
+		if _, duplicate := out[host]; duplicate {
+			continue
+		}
 		prior := vpnAdmissionMap(domains[host])
 		status := vpnAdmissionString(prior["quarantine_status"])
 		if status == "promoted" || status == "excluded" || status == "evicted" || vpnAdmissionTruthy(prior["vpn_suspended"]) {
 			continue
 		}
 		if next := vpnAdmissionString(prior["next_check_after"]); next != "" && cycle != "" && next > cycle {
-			continue
-		}
-		if _, exists := out[host]; exists {
 			continue
 		}
 		out[host] = vpnAdmissionRow{
