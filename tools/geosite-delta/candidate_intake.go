@@ -539,7 +539,7 @@ func candidateIntakeCommand(command string, args []string) error {
 		denied = asnDenylist(string(raw))
 	}
 	eligible := func(host string) bool {
-		if host == "" || candidateHost(host) != host || pruned(host) || compactDiscoveryTarget(host) || excludedDiscoveryPolicy(host) || asnDenied(host, denied) {
+		if pruned(host) || compactDiscoveryTarget(host) || excludedDiscoveryPolicy(host) || asnDenied(host, denied) {
 			if host != "" && pruned(host) {
 				prunedHosts[host] = true
 			}
@@ -551,7 +551,7 @@ func candidateIntakeCommand(command string, args []string) error {
 		return true
 	}
 	eligibleForIntake := func(host string) bool {
-		if !eligible(host) {
+		if host == "" || candidateHost(host) != host || !eligible(host) {
 			return false
 		}
 		for _, r := range cats {
