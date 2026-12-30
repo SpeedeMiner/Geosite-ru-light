@@ -834,7 +834,7 @@
     }
   },
   "encoding": "core-snapshot-sha256-v1",
-  "logical_sha256": "6c5366892ed7f142da45760ec20d22019fbf8b81fcd94a94298023837fb50b23",
+  "logical_sha256": "4313677ad58eb84fceaed57dc1b19a7c1aa21ed438048f222474814b268c37b0",
   "schema_version": 3,
   "state": {
     "daily_plan": {
@@ -84117,6 +84117,8 @@
         ]
       },
       "one.lv": {
+        "applied_at": "2026-12-30T07:05:55Z",
+        "applied_commit": "22fec250a8db1992cb06f9cdbd36ff3a52ad54e0",
         "consecutive_failure_cycles": 0,
         "consecutive_prohibited_cycles": 0,
         "consecutive_success_cycles": 2,
@@ -84202,7 +84204,7 @@
             }
           ]
         },
-        "quarantine_status": "ready_for_promotion",
+        "quarantine_status": "promoted",
         "rule_type": "full:",
         "source": "corporate_audit",
         "success_receipts": [
