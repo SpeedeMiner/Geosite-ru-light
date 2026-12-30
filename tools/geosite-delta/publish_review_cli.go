@@ -52,14 +52,6 @@ var promotionCapConfig = reviewDraftConfig{
 	Marker:        "<!-- geosite-auto-promotion-cap -->",
 }
 
-var maintenanceDraftConfig = reviewDraftConfig{
-	Branch:        "auto/maintenance-review",
-	ReportPath:    "reviews/maintenance.md",
-	Title:         "Review Geosite RU maintenance dossier",
-	CommitMessage: "chore: refresh Geosite RU maintenance dossier",
-	Marker:        "<!-- geosite-maintenance-review -->",
-}
-
 func reviewRunCmd(env []string, input string, allowMissing bool, stripOutput bool, name string, args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
@@ -262,23 +254,6 @@ func reviewMakeCapBody(report, repoURL, commit string) string {
 		report = report[:room]
 	}
 	return body + report
-}
-
-func reviewMakeMaintenanceBody(report, repoURL, runID, commit string) string {
-	header := fmt.Sprintf("%s\n"+
-		"Manual maintenance review only; no routing or State change is authorized.\n\n"+
-		"- [Workflow evidence](%s/actions/runs/%s)\n"+
-		"- [Complete dossier](%s/blob/%s/%s)\n\n",
-		maintenanceDraftConfig.Marker, repoURL, runID, repoURL, commit, maintenanceDraftConfig.ReportPath)
-	room := reviewMaxBodyChars - len(header)
-	if len(report) > room {
-		cut := report[:room-100]
-		if idx := strings.LastIndex(cut, "\n"); idx >= 0 {
-			cut = cut[:idx]
-		}
-		report = cut + "\n\nSee the full linked dossier for the remaining evidence."
-	}
-	return header + report
 }
 
 func reviewVerifyBody(repoURL string, pr *reviewPRInfo, tip string, cfg reviewDraftConfig, bodyFn func(report, runID, commit string) (string, error)) (string, error) {

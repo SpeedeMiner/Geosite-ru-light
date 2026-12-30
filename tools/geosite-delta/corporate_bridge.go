@@ -79,9 +79,6 @@ func corporateSourceCommand(args []string) error {
 func corporateCTCommand(args []string) error {
 	return corporate.CorporateCTCommand(args, corporateDeps())
 }
-func corporateShodanCommand(args []string) error {
-	return corporate.CorporateShodanCommand(args, corporateDeps())
-}
 func corporateDiscoverCommand(args []string) error {
 	return corporate.CorporateDiscoverCommand(args, corporateDeps())
 }

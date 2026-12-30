@@ -199,7 +199,7 @@ exit 99
 
 func (f *publishBoundaryFixture) run() (int, string, string) {
 	f.t.Helper()
-	cmd := exec.Command("bash", "tools/publish_geosite_release.sh", f.bundle)
+	cmd := exec.Command(publishTestBuiltDelta(f.t, f.repoRoot), "delivery", "publish", f.bundle, "--root", f.repoRoot)
 	cmd.Dir = f.repoRoot
 	envList := make([]string, 0, len(f.env))
 	for k, v := range f.env {
@@ -215,7 +215,7 @@ func (f *publishBoundaryFixture) run() (int, string, string) {
 		if ee, ok := err.(*exec.ExitError); ok {
 			rc = ee.ExitCode()
 		} else {
-			f.t.Fatalf("exec publish_geosite_release.sh: %v", err)
+			f.t.Fatalf("exec geosite-delta delivery publish: %v", err)
 		}
 	}
 	return rc, stdout.String(), stderr.String()
@@ -243,19 +243,6 @@ func (f *publishBoundaryFixture) assertNoRemoteCall() {
 
 func TestPublishBoundaryOriginDoesNotPurgeOrPollCDN(t *testing.T) {
 	t.Parallel()
-	shBytes, err := os.ReadFile(filepath.Join("..", "publish_geosite_release.sh"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	shSource := string(shBytes)
-	for _, forbidden := range []string{"purge.jsdelivr.net", "cdn.jsdelivr.net", "promotion_transaction_journal.py"} {
-		if strings.Contains(shSource, forbidden) {
-			t.Fatalf("unexpected %q in publish_geosite_release.sh", forbidden)
-		}
-	}
-	if !strings.Contains(shSource, "delivery publish") {
-		t.Fatalf("publish_geosite_release.sh must delegate to delivery publish")
-	}
 	goBytes, err := os.ReadFile(filepath.Join("..", "..", "internal", "release", "release_publish.go"))
 	if err != nil {
 		t.Fatal(err)
@@ -277,19 +264,6 @@ func TestPublishBoundaryOriginDoesNotPurgeOrPollCDN(t *testing.T) {
 			t.Fatalf("missing %q in release_publish.go", required)
 		}
 	}
-}
-
-func TestPublishBoundaryCompilerFailureStopsBeforeRemoteCall(t *testing.T) {
-	t.Parallel()
-	f := newPublishBoundaryFixture(t, false)
-	if err := os.WriteFile(filepath.Join(f.dir, "go"), []byte("#!/bin/sh\nexit 42\n"), 0700); err != nil {
-		t.Fatal(err)
-	}
-	rc, _, stderr := f.run()
-	if rc != 42 {
-		t.Fatalf("expected rc=42, got %d: %s", rc, stderr)
-	}
-	f.assertNoRemoteCall()
 }
 
 func TestPublishBoundaryVerifiedBundleReachesMainRevisionCheck(t *testing.T) {

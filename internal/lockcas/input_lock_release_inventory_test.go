@@ -77,7 +77,7 @@ func TestReleaseInventory(t *testing.T) {
 }
 
 func TestReleaseInventoryWriterGuard(t *testing.T) {
-	env := map[string]string{"GITHUB_ACTIONS": "true", "GITHUB_REPOSITORY": releaseCASRepo, "GITHUB_REF": "refs/heads/main", "GITHUB_EVENT_NAME": "workflow_dispatch", "GITHUB_WORKFLOW_REF": releaseCASRepo + "/.github/workflows/locked-inputs-cas.yml@refs/heads/main", "GH_TOKEN": "fixture"}
+	env := map[string]string{"GITHUB_ACTIONS": "true", "GITHUB_REPOSITORY": releaseCASRepo, "GITHUB_REF": "refs/heads/main", "GITHUB_EVENT_NAME": "workflow_dispatch", "GITHUB_WORKFLOW_REF": releaseCASRepo + "/.github/workflows/source-lock-proposal.yml@refs/heads/main", "GH_TOKEN": "fixture"}
 	get := func(key string) string { return env[key] }
 	if err := requireReleaseCASWriter(get); err != nil {
 		t.Fatal(err)
@@ -111,8 +111,8 @@ func TestSourceProposalSeedGuard(t *testing.T) {
 		if !isSourceProposalSeed(get, lock, "") {
 			t.Fatalf("source proposal rejected for %s", event)
 		}
-		if err := requireReleaseCASWriter(get); err == nil {
-			t.Fatalf("source proposal admitted to manual writer commands for %s", event)
+		if err := requireReleaseCASWriter(get); (event == "workflow_dispatch") != (err == nil) {
+			t.Fatalf("source proposal writer guard mismatch for %s: %v", event, err)
 		}
 	}
 	for key, value := range env {
@@ -122,8 +122,8 @@ func TestSourceProposalSeedGuard(t *testing.T) {
 		}
 		env[key] = value
 	}
-	if isSourceProposalSeed(get, lock, strings.Repeat("a", 40)) || isSourceProposalSeed(get, "other-lock.json", "") {
-		t.Fatal("source proposal admitted a different lock")
+	if !isSourceProposalSeed(get, lock, strings.Repeat("a", 40)) || isSourceProposalSeed(get, "other-lock.json", "") {
+		t.Fatal("source proposal did not admit an exact candidate lock seed")
 	}
 	env["GITHUB_EVENT_NAME"] = "pull_request"
 	if isSourceProposalSeed(get, lock, "") {

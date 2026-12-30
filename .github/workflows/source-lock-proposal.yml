@@ -5,6 +5,17 @@ on:
     # Independent weekly metadata observation; not a production prerequisite.
     - cron: "23 14 * * 1"
   workflow_dispatch:
+    inputs:
+      seed_only:
+        description: 'Seed and verify the release CAS without preparing a source lock proposal'
+        type: boolean
+        required: false
+        default: false
+      candidate:
+        description: 'Optional exact candidate commit SHA; empty uses the checked out lock'
+        type: string
+        required: false
+        default: ''
   pull_request:
     branches: [main]
     paths:
@@ -23,7 +34,7 @@ concurrency:
 
 jobs:
   proposal:
-    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
+    if: (github.event_name == 'pull_request' || github.ref == 'refs/heads/main') && !(github.event_name == 'workflow_dispatch' && inputs.seed_only)
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     outputs:
@@ -68,7 +79,7 @@ jobs:
           retention-days: 14
 
   publish:
-    if: (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' && github.repository == 'SpeedeMiner/Geosite-ru-light'
+    if: (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && !inputs.seed_only)) && github.ref == 'refs/heads/main' && github.repository == 'SpeedeMiner/Geosite-ru-light'
     needs: proposal
     permissions:
       contents: write
@@ -283,3 +294,56 @@ jobs:
           commit_sha="$(git rev-parse HEAD)"
           gh pr merge --auto --squash --delete-branch --match-head-commit "$commit_sha" "$pr_url" ||
             gh pr merge --squash --delete-branch --match-head-commit "$commit_sha" "$pr_url"
+
+  release-seed:
+    if: github.event_name == 'workflow_dispatch' && inputs.seed_only && github.ref == 'refs/heads/main' && github.repository == 'SpeedeMiner/Geosite-ru-light'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    concurrency:
+      group: locked-inputs-cas-writer
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
+        with:
+          go-version-file: go.mod
+          cache: true
+          cache-dependency-path: go.sum
+      - name: Seed exact lock into isolated public Release CAS and verify readback
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CANDIDATE: ${{ inputs.candidate }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          go run -mod=readonly ./tools/geosite-delta reviewed-tree release-seed data/geosite-inputs.lock.json "$CANDIDATE"
+
+  release-verify:
+    needs: release-seed
+    if: github.event_name == 'workflow_dispatch' && inputs.seed_only && github.ref == 'refs/heads/main' && github.repository == 'SpeedeMiner/Geosite-ru-light'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
+        with:
+          go-version-file: go.mod
+          cache: true
+          cache-dependency-path: go.sum
+      - name: Verify exact CAS from a separate runner without upstream fallback
+        env:
+          CANDIDATE: ${{ inputs.candidate }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          go run -mod=readonly ./tools/geosite-delta reviewed-tree release-verify data/geosite-inputs.lock.json "$CANDIDATE"

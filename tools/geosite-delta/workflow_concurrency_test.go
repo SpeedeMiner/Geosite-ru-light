@@ -55,7 +55,7 @@ func TestWorkflowConcurrencyContract(t *testing.T) {
 	sort.Strings(names)
 	wantFiles := []string{
 		"audit-health.yml", "blank.yml", "discover-candidates.yml", "discover-rustore.yml",
-		"domain-parking-audit.yml", "locked-inputs-cas.yml", "publication-guard-regression.yml",
+		"domain-parking-audit.yml",
 		"registration-regression.yml", "schedule-watchdog.yml", "source-lock-proposal.yml",
 	}
 	if !reflect.DeepEqual(names, wantFiles) {
@@ -64,7 +64,7 @@ func TestWorkflowConcurrencyContract(t *testing.T) {
 
 	readOnlyPermRe := regexp.MustCompile(`(?m)^permissions:\n  contents: read$`)
 	writePermRe := regexp.MustCompile(`(?m)^\s+\w[\w-]*: write$`)
-	for _, name := range []string{"schedule-watchdog.yml", "source-lock-proposal.yml", "publication-guard-regression.yml", "registration-regression.yml"} {
+	for _, name := range []string{"schedule-watchdog.yml", "source-lock-proposal.yml", "registration-regression.yml"} {
 		obs := readWF(name)
 		if !readOnlyPermRe.MatchString(obs) {
 			t.Fatalf("%s must default to read-only permissions", name)
@@ -79,14 +79,19 @@ func TestWorkflowConcurrencyContract(t *testing.T) {
 		}
 		if name == "source-lock-proposal.yml" {
 			publish := wave1WorkflowJob(t, obs, "publish")
-			const publishGuard = "    if: (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' && github.repository == 'SpeedeMiner/Geosite-ru-light'"
+			const publishGuard = "    if: (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && !inputs.seed_only)) && github.ref == 'refs/heads/main' && github.repository == 'SpeedeMiner/Geosite-ru-light'"
 			if !strings.Contains(publish, publishGuard+"\n") ||
 				!strings.Contains(publish, "    permissions:\n      contents: write\n") ||
 				!strings.Contains(publish, "    concurrency:\n      group: locked-inputs-cas-writer\n      cancel-in-progress: false\n") ||
 				len(writePermRe.FindAllString(publish, -1)) != 1 {
 				t.Fatal("source lock publishing must limit write access to the trusted, serialized CAS job")
 			}
-			readOnlyJobs = strings.Replace(obs, publish, "", 1)
+			seed := wave1WorkflowJob(t, obs, "release-seed")
+			if !strings.Contains(seed, "inputs.seed_only") || !strings.Contains(seed, "contents: write") ||
+				!strings.Contains(seed, "release-seed data/geosite-inputs.lock.json") {
+				t.Fatal("source proposal CAS seed must be dispatch-only and write-scoped")
+			}
+			readOnlyJobs = strings.Replace(strings.Replace(obs, publish, "", 1), seed, "", 1)
 		}
 		if writePermRe.MatchString(readOnlyJobs) {
 			t.Fatalf("%s must have read-only permissions", name)

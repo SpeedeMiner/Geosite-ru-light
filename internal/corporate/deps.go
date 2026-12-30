@@ -59,9 +59,6 @@ func CorporateDiscoverCommand(args []string, d Deps) error {
 func CorporateAuditReportCommand(args []string, d Deps) error {
 	return runWithDeps(d, func() error { return corporateAuditReportCommand(args) })
 }
-func CorporateShodanCommand(args []string, d Deps) error {
-	return runWithDeps(d, func() error { return corporateShodanCommand(args) })
-}
 func ASNDiscoveryCommand(args []string, d Deps) error {
 	return runWithDeps(d, func() error { return asnDiscoveryCommand(args) })
 }

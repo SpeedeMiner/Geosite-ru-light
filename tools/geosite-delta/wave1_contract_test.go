@@ -168,32 +168,19 @@ func TestWave1WorkflowPostPublishTargetedRepair(t *testing.T) {
 	}
 }
 
-func TestWave1PublishScriptDelegatesToGo(t *testing.T) {
-	raw, err := os.ReadFile(filepath.Join(wave1RepoRoot(t), "tools", "publish_geosite_release.sh"))
+func TestWave1RecoveryBuildPublishGraph(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join(wave1RepoRoot(t), ".github", "workflows", "blank.yml"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	src := string(raw)
-	for _, forbid := range []string{"purge.jsdelivr.net", "cdn.jsdelivr.net", "promotion_transaction_journal.py"} {
-		if strings.Contains(src, forbid) {
-			t.Fatalf("publish_geosite_release.sh must not contain %q", forbid)
-		}
-	}
-	if !strings.Contains(src, "delivery publish") {
-		t.Fatalf("publish_geosite_release.sh missing %q", "delivery publish")
-	}
-	pubGo, err := os.ReadFile(filepath.Join(wave1RepoRoot(t), "internal", "release", "release_publish.go"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	goSrc := string(pubGo)
-	for _, want := range []string{
-		"authorizePublication",
-		"recoveryCheck",
-		"raw.githubusercontent.com",
+	wf := string(raw)
+	for name, want := range map[string]string{
+		"build":        "needs: [build-toolchain, recovery]",
+		"publish":      "needs: build",
+		"post-publish": "needs: [build, publish]",
 	} {
-		if !strings.Contains(goSrc, want) {
-			t.Fatalf("release_publish.go missing %q", want)
+		if !strings.Contains(wave1WorkflowJob(t, wf, name), want) {
+			t.Fatalf("%s does not preserve recovery → build → publish → post-publish graph", name)
 		}
 	}
 }

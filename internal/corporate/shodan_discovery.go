@@ -3,7 +3,6 @@ package corporate
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -11,9 +10,7 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
-	"os"
 	"sort"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -382,136 +379,4 @@ func (r *shodanReplayResolver) LookupNetIP(_ context.Context, _, host string) ([
 		return nil, fmt.Errorf("no fixture forward DNS")
 	}
 	return ips, nil
-}
-
-func corporateShodanCommand(args []string) error {
-	if len(args) != 6 || (args[0] != "schedule" && args[0] != "schedule-replay") {
-		return fmt.Errorf("usage: geosite-delta corporate-shodan schedule|schedule-replay POLICY PREFIXES DAT REVIEWS DENYLIST")
-	}
-	policy, prefixes, err := readASNInventory(args[1], args[2])
-	if err != nil {
-		return err
-	}
-	cats, err := decode(args[3])
-	if err != nil {
-		return err
-	}
-	reviews, err := loadReviewDecisions(args[4])
-	if err != nil {
-		return err
-	}
-	b, err := os.ReadFile(args[5])
-	if err != nil {
-		return err
-	}
-	deny := asnDenylist(string(b))
-
-	var input struct {
-		shodanScheduleInput
-		Fixtures map[string]struct {
-			Hostnames  []string `json:"hostnames"`
-			Error      string   `json:"error"`
-			StatusCode int      `json:"status_code"`
-		} `json:"fixtures"`
-		ForwardDNS map[string][]string `json:"forward_dns"`
-	}
-	if err := ctDecode(io.LimitReader(os.Stdin, 4*1024*1024+1), &input); err != nil {
-		return fmt.Errorf("invalid Shodan request")
-	}
-	if input.Cursor != "" {
-		addr, err := netip.ParseAddr(input.Cursor)
-		if err != nil || !addr.Is4() || addr.String() != input.Cursor {
-			return fmt.Errorf("invalid Shodan IP cursor")
-		}
-	}
-	if input.BudgetSeconds < 0 || input.BudgetSeconds > 120 {
-		return fmt.Errorf("invalid Shodan schedule budget")
-	}
-	budget := time.Duration(input.BudgetSeconds * float64(time.Second))
-
-	eligible := func(host string) bool {
-		if compactDiscoveryTarget(host) || excludedDiscoveryPolicy(host) {
-			return false
-		}
-		if _, ok := reviews[host]; ok {
-			return false
-		}
-		for _, r := range cats {
-			if covered(r, host, false) {
-				return false
-			}
-		}
-		if asnDenied(host, deny) {
-			return false
-		}
-		last := host[strings.LastIndex(host, ".")+1:]
-		if _, err := strconv.ParseUint(last, 10, 64); err == nil {
-			return false
-		}
-		switch last {
-		case "local", "localhost", "internal", "invalid", "test", "example", "onion", "arpa":
-			return false
-		}
-		return true
-	}
-
-	ctx := context.Background()
-	cancel := func() {}
-	if budget > 0 {
-		ctx, cancel = context.WithTimeout(ctx, budget)
-	}
-	defer cancel()
-	var now func() time.Time
-	var queryShodan func(string) ([]string, error)
-	var resolver asnDNS
-	switch args[0] {
-	case "schedule":
-		if input.Fixtures != nil || input.ForwardDNS != nil || budget > shodanScheduleBudget {
-			return fmt.Errorf("invalid live Shodan schedule")
-		}
-		client := shodanClient()
-		defer client.CloseIdleConnections()
-		breaker := &shodanRunBreaker{}
-		now = time.Now
-		queryShodan = func(ip string) ([]string, error) {
-			return fetchShodanInternetDB(ctx, client, breaker, ip)
-		}
-		resolver = &net.Resolver{PreferGo: true, StrictErrors: true}
-	case "schedule-replay":
-		if input.Fixtures == nil {
-			return fmt.Errorf("missing offline Shodan fixtures")
-		}
-		now = func() time.Time { return time.Unix(0, 0) }
-		queryShodan = func(ip string) ([]string, error) {
-			row, ok := input.Fixtures[ip]
-			if !ok {
-				return nil, fmt.Errorf("missing offline Shodan fixture")
-			}
-			if row.StatusCode == http.StatusNotFound {
-				return []string{}, nil
-			}
-			if row.StatusCode >= 400 {
-				return nil, &shodanHTTPError{StatusCode: row.StatusCode}
-			}
-			if row.Error != "" {
-				return nil, fmt.Errorf("%s", row.Error)
-			}
-			return row.Hostnames, nil
-		}
-		fwd := map[string][]netip.Addr{}
-		for host, rawIPs := range input.ForwardDNS {
-			for _, raw := range rawIPs {
-				if addr, err := netip.ParseAddr(raw); err == nil {
-					fwd[host] = append(fwd[host], addr)
-				}
-			}
-		}
-		resolver = &shodanReplayResolver{forward: fwd}
-	}
-
-	out, err := runShodanDiscovery(ctx, input.shodanScheduleInput, policy, prefixes, budget, now, queryShodan, resolver, eligible)
-	if err != nil {
-		return err
-	}
-	return json.NewEncoder(os.Stdout).Encode(out)
 }

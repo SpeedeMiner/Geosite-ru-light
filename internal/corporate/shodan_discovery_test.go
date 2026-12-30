@@ -2,72 +2,14 @@ package corporate
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
 	"net/netip"
-	"os"
-	"os/exec"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/SpeedeMiner/Geosite-ru-light/internal/common"
-	"github.com/SpeedeMiner/Geosite-ru-light/internal/formats"
 )
-
-func TestShodanCLIHelper(t *testing.T) {
-	if os.Getenv("SHODAN_CLI_HELPER") != "1" {
-		return
-	}
-	for i, arg := range os.Args {
-		if arg == "--" {
-			deps := Deps{
-				ValidDomain:         common.IsValidHostname,
-				VPNValidHost:        common.IsValidHostname,
-				Decode:              formats.Decode,
-				LoadReviewDecisions: func(string) (map[string]string, error) { return map[string]string{}, nil },
-				Covered:             formats.Covered,
-			}
-			if err := runWithDeps(deps, func() error { return corporateShodanCommand(os.Args[i+1:]) }); err != nil {
-				t.Fatal(err)
-			}
-			os.Exit(0)
-		}
-	}
-	os.Exit(2)
-}
-
-func TestShodanScheduleReplayCLI(t *testing.T) {
-	dir := t.TempDir()
-	files := map[string][]byte{
-		"policy":   []byte("ASN\tEXCEPTION_CLASS\tCOMPANY_GROUP\tPOLICY_NOTE\nAS100\tCORE_CORPORATE\tA\tcore\n"),
-		"prefixes": []byte("8.8.8.0/24 # AS100\n"),
-		"dat":      {0x0a, 0x04, 0x0a, 0x02, 'R', 'U'},
-		"reviews":  {},
-		"deny":     {},
-	}
-	for name, data := range files {
-		if err := os.WriteFile(filepath.Join(dir, name), data, 0600); err != nil {
-			t.Fatal(err)
-		}
-	}
-	cmd := exec.Command(os.Args[0], "-test.run=^TestShodanCLIHelper$", "--", "schedule-replay",
-		filepath.Join(dir, "policy"), filepath.Join(dir, "prefixes"), filepath.Join(dir, "dat"),
-		filepath.Join(dir, "reviews"), filepath.Join(dir, "deny"))
-	cmd.Env = append(os.Environ(), "SHODAN_CLI_HELPER=1")
-	cmd.Stdin = strings.NewReader(`{"observed":{"seed.ru":["8.8.8.8"]},"limit":1,"fixtures":{"8.8.8.8":{"hostnames":["api.vendor.net"]}},"forward_dns":{"api.vendor.net":["8.8.8.8"]}}`)
-	out, err := cmd.Output()
-	if err != nil {
-		t.Fatal(err)
-	}
-	var result shodanScheduleResult
-	if err := json.Unmarshal(out, &result); err != nil || len(result.Candidates) != 1 {
-		t.Fatalf("result %s, error %v", out, err)
-	}
-}
 
 func shodanTestInventory() (map[string][2]string, []asnPrefix) {
 	return map[string][2]string{"AS1": {"CORE_CORPORATE", "A"}, "AS2": {"SHARED_INFRA", "B"}}, []asnPrefix{

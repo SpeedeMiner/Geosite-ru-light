@@ -285,7 +285,6 @@ var subcommands = map[string]commandHandler{
 	"corporate-discover":     corporateDiscoverCommand,
 	"corporate-audit-report": corporateAuditReportCommand,
 	"discovery-cursor":       discoveryCursorCommand,
-	"corporate-shodan":       corporateShodanCommand,
 	"vpn-evidence":           vpnEvidenceCommand,
 	"vpn-effective-plan":     vpnEffectiveCommand,
 	"vpn-plan":               vpnPlanCommand,
@@ -296,7 +295,6 @@ var subcommands = map[string]commandHandler{
 		return researchQueue(a[0], a[1])
 	},
 	"source-lock-review":    sourceLockReview,
-	"paired-benchmark":      pairedBenchmarkCommand,
 	"schedule-watchdog":     scheduleWatchdogCommand,
 	"schedule-incidents":    scheduleIncidentsCommand,
 	"cycle-metrics":         cycleMetricsCommand,
@@ -328,7 +326,6 @@ var subcommands = map[string]commandHandler{
 	"p03-state-replay":      p03StateReplayCommand,
 	"publish-weekly-review": publishWeeklyReviewCommand,
 	"auto-promotion":        autoPromotionCLICommand,
-	"maintenance-rehearse":  maintenanceRehearseCommand,
 	"research-feed":         runResearchFeed,
 	"project-release": func(a []string) error {
 		if len(a) != 6 {
