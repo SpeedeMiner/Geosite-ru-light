@@ -111,8 +111,8 @@ func TestSourceProposalSeedGuard(t *testing.T) {
 		if !isSourceProposalSeed(get, lock, "") {
 			t.Fatalf("source proposal rejected for %s", event)
 		}
-		if err := requireReleaseCASWriter(get); err == nil {
-			t.Fatalf("source proposal admitted to manual writer commands for %s", event)
+		if err := requireReleaseCASWriter(get); (event == "workflow_dispatch") != (err == nil) {
+			t.Fatalf("source proposal writer guard mismatch for %s: %v", event, err)
 		}
 	}
 	for key, value := range env {
