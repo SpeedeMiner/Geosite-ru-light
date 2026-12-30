@@ -98,7 +98,7 @@ jobs:
     needs: build-toolchain
     outputs:
       disposition: ${{ steps.recover.outputs.disposition }}
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.recovery_transaction != ''))
     runs-on: ubuntu-latest
     timeout-minutes: 35
     permissions:
@@ -124,7 +124,7 @@ jobs:
           GEOSITE_SCHEDULE_RECOVERY: ${{ github.event_name == 'schedule' }}
         run: |
           set -euo pipefail
-          if [[ "$GITHUB_EVENT_NAME" == schedule || -z "$RECOVERY_TRANSACTION_ID" ]]; then
+          if [[ "$GITHUB_EVENT_NAME" == schedule ]]; then
             /tmp/geosite-delta journal-release recover-scheduled
           else
             /tmp/geosite-delta journal-release recover --transaction-id "$RECOVERY_TRANSACTION_ID"
@@ -133,7 +133,7 @@ jobs:
   build:
     # PR builds run all tests but never publish production artifacts.
     needs: [build-toolchain, recovery]
-    if: ${{ !cancelled() && needs.build-toolchain.result == 'success' && (github.ref == 'refs/heads/main' || github.event_name == 'pull_request') && !(github.event_name == 'workflow_dispatch' && inputs.recovery_transaction != '') && ((github.event_name == 'schedule' && needs.recovery.result == 'success' && needs.recovery.outputs.disposition == 'idle') || (github.event_name == 'workflow_dispatch' && inputs.recovery_transaction == '' && needs.recovery.result == 'success' && needs.recovery.outputs.disposition == 'idle') || (github.event_name != 'schedule' && github.event_name != 'workflow_dispatch' && needs.recovery.result == 'skipped')) }}
+    if: ${{ !cancelled() && needs.build-toolchain.result == 'success' && (github.ref == 'refs/heads/main' || github.event_name == 'pull_request') && ((github.event_name == 'schedule' && needs.recovery.result == 'success' && needs.recovery.outputs.disposition == 'idle') || (github.event_name != 'schedule' && needs.recovery.result == 'skipped')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     outputs:

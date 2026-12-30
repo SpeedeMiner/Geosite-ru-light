@@ -82,7 +82,7 @@ func TestWave1RecoveryWorkflowContract(t *testing.T) {
 	recovery := wave1WorkflowJob(t, wf, "recovery")
 	for _, want := range []string{
 		"needs: build-toolchain",
-		"if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')",
+		"if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.recovery_transaction != ''))",
 		"recover-scheduled",
 		"id: recover",
 		"contents: write",
@@ -96,8 +96,8 @@ func TestWave1RecoveryWorkflowContract(t *testing.T) {
 	if strings.Contains(recovery, "needs: build\n") || strings.Contains(recovery, "needs: [build") {
 		t.Fatalf("recovery job must not depend on build")
 	}
-	if !strings.Contains(build, "github.event_name == 'workflow_dispatch' && inputs.recovery_transaction == '' && needs.recovery.result == 'success' && needs.recovery.outputs.disposition == 'idle'") {
-		t.Fatal("ordinary workflow_dispatch builds must wait for idle scheduled recovery")
+	if !strings.Contains(build, "github.event_name != 'schedule' && needs.recovery.result == 'skipped'") {
+		t.Fatal("ordinary workflow_dispatch builds must proceed when recovery is skipped")
 	}
 	weekly := wave1WorkflowJob(t, wf, "weekly-review")
 	for _, want := range []string{
