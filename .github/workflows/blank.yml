@@ -1879,9 +1879,10 @@ jobs:
           if [[ "$PUBLICATION_ALLOWED" == false ]]; then
             body+=$'\nPublication status: blocked by the freshness or semantic review gate. This is not a successful publication.'
           fi
-          if [[ "$VPN_RESULT" == failure || "$COLLECT_RESULT" == failure ]]; then
+          if [[ "$PLAN_RESULT" == failure || "$RESERVATION_RESULT" == failure || "$VPN_RESULT" == failure || "$COLLECT_RESULT" == failure || "$QUARANTINE_RESULT" == failure ]]; then
             body+=$'\nIf VPN evidence failed because its source attempt does not match this run attempt, re-running failed jobs is unsupported. Start workflow_dispatch with full_weekly_run enabled.'
           fi
+          printf '%s\n' "$body" >> "$GITHUB_STEP_SUMMARY"
           if [[ -n "$issue" ]]; then
             gh issue comment "$issue" --repo "$GITHUB_REPOSITORY" --body "$body"
           else
