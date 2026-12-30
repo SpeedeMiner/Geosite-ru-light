@@ -1668,3 +1668,6 @@ full:www.1tv.com
 
 # Verified automatic exact additions
 full:frocush.livejournal.com
+
+# Verified automatic exact additions
+full:one.lv

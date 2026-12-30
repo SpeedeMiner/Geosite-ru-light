@@ -2000,3 +2000,6 @@ full:webform.payselection.com
 
 # Verified automatic exact additions
 full:frocush.livejournal.com
+
+# Verified automatic exact additions
+full:one.lv
