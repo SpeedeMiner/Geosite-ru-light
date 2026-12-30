@@ -270,6 +270,7 @@ var subcommands = map[string]commandHandler{
 	"discover-deps":          discoverDepsCommand,
 	"discover-apk":           discoverApkCommand,
 	"discover-ip-leaks":      discoverIpLeaksCommand,
+	"ip-leak-block":          ipLeakBlockCommand,
 	"import-candidates":      func(a []string) error { return candidateIntakeCommand("import-candidates", a) },
 	"passive-probe":          func(a []string) error { return candidateIntakeCommand("passive-probe", a) },
 	"score-candidates":       func(a []string) error { return candidateIntakeCommand("score-candidates", a) },

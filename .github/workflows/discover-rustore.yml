@@ -134,48 +134,6 @@ jobs:
             --out-jsonl /tmp/rustore_ip_leaks_candidates.jsonl \
             --report-md /tmp/rustore_ip_leaks_report.md
 
-      - name: Record confirmed non-RU IP-echo block candidates
-        run: |
-          set -euo pipefail
-          tmp="$(mktemp)"
-          trap 'rm -f "$tmp"' EXIT
-          : > "$tmp"
-          covered() {
-            local candidate="$1"
-            awk -v candidate="$candidate" '
-              /^[[:space:]]*#/ || /^[[:space:]]*$/ { next }
-              {
-                rule=tolower($0)
-                sub(/^[[:space:]]+|[[:space:]]+$/, "", rule)
-                sub(/^(domain:|full:|domain-suffix,|domain-full,)/, "", rule)
-                gsub(/[[:space:]]/, "", rule)
-                if (candidate == rule || candidate ~ ("\\." rule "$")) found=1
-              }
-              END { exit !found }
-            ' local/block.txt local/ru.txt "$DENYLIST_FILE"
-          }
-          if [[ -s data/ip-leak-block-candidates.tsv ]]; then
-            while IFS=$'\t' read -r domain evidence; do
-              domain="${domain,,}"
-              [[ -n "$domain" && -n "$evidence" ]] || continue
-              [[ "$domain" =~ ^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)*[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$ ]] || continue
-              case "$domain" in *.ru|*.su|*.рф) continue ;; esac
-              if ! covered "$domain"; then printf '%s\t%s\n' "$domain" "$evidence" >> "$tmp"; fi
-            done < <(tail -n +2 data/ip-leak-block-candidates.tsv)
-          fi
-          if [[ -s /tmp/rustore_ip_leaks_candidates.jsonl ]]; then
-            while IFS=$'\t' read -r domain evidence; do
-              domain="${domain,,}"
-              [[ -n "$domain" ]] || continue
-              [[ "$domain" =~ ^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)*[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$ ]] || continue
-              case "$domain" in *.ru|*.su|*.рф) continue ;; esac
-              if ! covered "$domain"; then
-                printf '%s\t%s\n' "$domain" "$evidence" >> "$tmp"
-              fi
-            done < <(jq -r 'select(.evidence | contains("confirmed_ip_echo=true")) | [.domain, .evidence] | @tsv' /tmp/rustore_ip_leaks_candidates.jsonl)
-          fi
-          { printf 'domain\tevidence\n'; sort -t $'\t' -k1,1 -u "$tmp"; } > data/ip-leak-block-candidates.tsv
-
       - name: Publish RuStore discovery report to step summary
         if: always()
         run: |
@@ -202,9 +160,62 @@ jobs:
             /tmp/rustore_report.md
             /tmp/rustore_ip_leaks_candidates.jsonl
             /tmp/rustore_ip_leaks_report.md
-            data/ip-leak-block-candidates.tsv
           retention-days: 14
           if-no-files-found: warn
+
+      - name: Open or update IP-leak block PR
+        if: ${{ inputs.dry_run != true }}
+        env:
+          GH_TOKEN: ${{ secrets.MAINTENANCE_PR_TOKEN }}
+          GH_PROMPT_DISABLED: '1'
+          GIT_TERMINAL_PROMPT: '0'
+        run: |
+          set -euo pipefail
+          candidates=/tmp/rustore_ip_leaks_candidates.jsonl
+          [[ -s "$candidates" ]] || exit 0
+          git fetch origin main
+          work="$(mktemp -d)"
+          git worktree add --detach "$work" origin/main
+          trap 'git worktree remove --force "$work"' EXIT
+          (
+            cd "$work"
+            /tmp/geosite-delta ip-leak-block "$candidates" local/block.txt local/ru.txt "$DENYLIST_FILE" \
+              tests/routing_assertions.yaml "$RUNNER_TEMP/ip-leak-block-result"
+            git diff --quiet -- local/block.txt && exit 0
+            auto_merge="$(sed -n 's/^auto_merge=//p' "$RUNNER_TEMP/ip-leak-block-result")"
+            branch=auto/ip-leak-block-update
+            if [[ "$auto_merge" != true ]]; then
+              # Keep outstanding manual batches available across weekly scans.
+              batch="$(git diff -- local/block.txt | sed -n 's/^+full:/full:/p' | git hash-object --stdin)"
+              branch="auto/ip-leak-block-review-$batch"
+            fi
+            ref="refs/heads/$branch"
+            go test -mod=readonly ./tools/ru-geosite-filter ./tools/geosite-delta
+            git -c user.name=github-actions[bot] -c user.email=41898282+github-actions[bot]@users.noreply.github.com \
+              commit -m 'chore(blocklist): add confirmed IP-leak domains' -- local/block.txt
+            commit_sha="$(git rev-parse HEAD)"
+            pr_number="$(gh pr list --head "$branch" --base main --json number --jq '.[0].number // empty')"
+            if [[ -n "$pr_number" && "$auto_merge" != true ]] &&
+               [[ "$(gh pr view "$pr_number" --json autoMergeRequest --jq '.autoMergeRequest != null')" == true ]]; then
+              gh pr merge "$pr_number" --disable-auto
+            fi
+            remote_head="$(git ls-remote origin "$ref")"
+            git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push \
+              --force-with-lease="$ref:${remote_head%%$'\t'*}" origin "HEAD:$ref"
+            title='Block confirmed non-RU IP-echo hosts'
+            body='Adds exact-host rules for confirmed RuStore IP-echo candidates. Go tests and protected RU candidate filtering passed.'
+            if [[ "$auto_merge" != true ]]; then
+              body+=" Manual review required for hosts outside the dedicated IP-echo list."
+            fi
+            if [[ -z "$pr_number" ]]; then
+              pr_number="$(gh pr create --base main --head "$branch" --title "$title" --body "$body")"
+            else
+              gh pr edit "$pr_number" --title "$title" --body "$body"
+            fi
+            if [[ "$auto_merge" == true ]]; then
+              gh pr merge "$pr_number" --auto --squash --delete-branch --match-head-commit "$commit_sha"
+            fi
+          )
 
       - name: Import candidates and push state updates to main
         if: ${{ inputs.dry_run != true }}
@@ -247,7 +258,7 @@ jobs:
 
           status_output="$(git status --porcelain)"
           if [[ -z "$status_output" ]]; then
-            echo "No changes to ${QUEUE_FILE}, ${STATE_FILE}, ${IP_LEAKS_STATE_FILE}, or data/ip-leak-block-candidates.tsv; exiting cleanly."
+            echo "No changes to ${QUEUE_FILE}, ${STATE_FILE}, or ${IP_LEAKS_STATE_FILE}; exiting cleanly."
             echo "### No repository changes: nothing pushed to \`main\`." >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
@@ -256,12 +267,12 @@ jobs:
           files_to_stage=()
           for line in "${status_lines[@]}"; do
             changed_path="${line:3}"
-            if [[ "$changed_path" != "$QUEUE_FILE" && "$changed_path" != "$STATE_FILE" && "$changed_path" != "$IP_LEAKS_STATE_FILE" && "$changed_path" != "data/ip-leak-block-candidates.tsv" ]]; then
-              echo "::error::Safety check failed: unexpected modified file '${changed_path}'. Allowed: ${QUEUE_FILE}, ${STATE_FILE}, ${IP_LEAKS_STATE_FILE}, data/ip-leak-block-candidates.tsv."
+            if [[ "$changed_path" != "$QUEUE_FILE" && "$changed_path" != "$STATE_FILE" && "$changed_path" != "$IP_LEAKS_STATE_FILE" ]]; then
+              echo "::error::Safety check failed: unexpected modified file '${changed_path}'. Allowed: ${QUEUE_FILE}, ${STATE_FILE}, ${IP_LEAKS_STATE_FILE}."
               printf '%s\n' "${status_lines[@]}"
               {
                 echo "### Direct push aborted (safety check failed)"
-                echo "- Allowed files: \`${QUEUE_FILE}\`, \`${STATE_FILE}\`, \`${IP_LEAKS_STATE_FILE}\`, \`data/ip-leak-block-candidates.tsv\`"
+                echo "- Allowed files: \`${QUEUE_FILE}\`, \`${STATE_FILE}\`, \`${IP_LEAKS_STATE_FILE}\`"
                 echo "- Actual \`git status --porcelain\`:"
                 echo '```'
                 printf '%s\n' "${status_lines[@]}"
@@ -295,74 +306,3 @@ jobs:
             echo "- Files: \`${files_to_stage[*]}\`"
             echo "- Commit: \`${commit_sha}\` (${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/commit/${commit_sha})"
           } >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Open or update IP-leak block PR
-        if: ${{ inputs.dry_run != true }}
-        env:
-          GH_TOKEN: ${{ secrets.MAINTENANCE_PR_TOKEN }}
-          GH_PROMPT_DISABLED: '1'
-          GIT_TERMINAL_PROMPT: '0'
-        run: |
-          set -euo pipefail
-          candidates=data/ip-leak-block-candidates.tsv
-          [[ -s "$candidates" ]] || exit 0
-          mapfile -t domains < <(awk -F '\t' 'NR > 1 && NF >= 2 { print tolower($1) }' "$candidates" | awk '!/\.(ru|su|рф)$/ && /^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)*[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/' | sort -u)
-          ((${#domains[@]} > 0)) || exit 0
-
-          gh auth status >/dev/null
-          git fetch origin main
-          git checkout -B auto/ip-leak-block-update origin/main
-          block_tmp="$(mktemp)"
-          candidates_tmp="$(mktemp)"
-          trap 'rm -f "$block_tmp" "$candidates_tmp"' EXIT
-          cat local/block.txt > "$block_tmp"
-          for domain in "${domains[@]}"; do printf 'domain:%s\n' "$domain" >> "$block_tmp"; done
-          head -n 1 "$candidates" > "$candidates_tmp"
-          while IFS=$'\t' read -r domain evidence; do
-            [[ -n "$domain" ]] || continue
-            domain="${domain,,}"
-            case "$domain" in *.ru|*.su|*.рф) continue ;; esac
-            [[ "$domain" =~ ^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)*[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$ ]] || continue
-            [[ -n "$evidence" ]] || continue
-            accepted=false
-            for accepted_domain in "${domains[@]}"; do
-              if [[ "$domain" == "$accepted_domain" ]]; then accepted=true; break; fi
-            done
-            [[ "$accepted" == true ]] && continue
-            printf '%s\t%s\n' "$domain" "$evidence" >> "$candidates_tmp"
-          done < <(tail -n +2 "$candidates")
-          sort -u "$block_tmp" -o "$block_tmp"
-          { head -n 1 "$candidates"; tail -n +2 "$candidates_tmp" | sort -t $'\t' -k1,1 -u; } > "$candidates_tmp.next"
-          mv "$block_tmp" local/block.txt
-          mv "$candidates_tmp.next" "$candidates"
-
-          # A candidate suffix must not cover any protected RU routing assertion.
-          while IFS= read -r must_match; do
-            [[ -n "$must_match" ]] || continue
-            for domain in "${domains[@]}"; do
-              if [[ "$must_match" == "$domain" || "$must_match" == *".$domain" ]]; then
-                echo "::error::IP-leak candidate $domain would block must-match RU domain $must_match"
-                exit 1
-              fi
-            done
-          done < <(jq -r '.must_match_ru[]' tests/routing_assertions.yaml)
-
-          go test -mod=readonly ./tools/ru-geosite-filter ./tools/geosite-delta
-          if git diff --quiet -- local/block.txt "$candidates"; then
-            echo 'No IP-leak candidate changes remain after validation.'
-            exit 0
-          fi
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add local/block.txt "$candidates"
-          git commit -m 'chore(blocklist): add confirmed IP-leak domains'
-          commit_sha="$(git rev-parse HEAD)"
-          git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push --force origin HEAD:auto/ip-leak-block-update
-          pr_number="$(gh pr list --head auto/ip-leak-block-update --base main --json number --jq '.[0].number')"
-          if [[ -z "$pr_number" ]]; then
-            gh pr create --base main --head auto/ip-leak-block-update \
-              --title 'Block confirmed non-RU IP-echo domains' \
-              --body 'Automated update from confirmed RuStore IP-echo candidates. Go tests and protected RU routing assertions passed.'
-            pr_number="$(gh pr list --head auto/ip-leak-block-update --base main --json number --jq '.[0].number')"
-          fi
-          gh pr merge "$pr_number" --auto --squash --delete-branch --match-head-commit "$commit_sha"

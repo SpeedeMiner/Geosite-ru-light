@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -331,5 +332,36 @@ func TestDiscoverIpLeaksFiltersGlobalInfrastructure(t *testing.T) {
 	}
 	if !strings.Contains(strings.Join(got, ","), "api.juicyscore.com") {
 		t.Fatalf("real antifraud host was filtered: %v", got)
+	}
+}
+
+func TestProbeIpLeakURLRejectsRedirectStatusAndOversize(t *testing.T) {
+	const address = "8.8.8.8"
+	var redirectTargetHits atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/redirect":
+			w.Header().Set("Location", "/target")
+			w.WriteHeader(http.StatusFound)
+		case "/target":
+			redirectTargetHits.Add(1)
+		case "/unavailable":
+			w.WriteHeader(http.StatusServiceUnavailable)
+		case "/oversize":
+			w.(http.Flusher).Flush()
+			_, _ = w.Write([]byte(strings.Repeat("x", discoverIpLeaksMaxProbeBodyBytes)))
+		}
+		_, _ = w.Write([]byte(address))
+	}))
+	defer server.Close()
+
+	for _, path := range []string{"/redirect", "/unavailable", "/oversize", "/echo"} {
+		echo, geo := probeIpLeakURL(context.Background(), server.Client(), server.URL+path, address)
+		if echo != (path == "/echo") || geo {
+			t.Errorf("%s: echo=%t geo=%t", path, echo, geo)
+		}
+	}
+	if redirectTargetHits.Load() != 0 {
+		t.Fatal("probe followed a redirect")
 	}
 }
