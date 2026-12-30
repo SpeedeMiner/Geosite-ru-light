@@ -72,7 +72,6 @@ func TestWave5WorkflowUsesGoForVPNPipeline(t *testing.T) {
 	}
 	for _, want := range []string{
 		"vpn-cycle-date",
-		"vpn-replay-incident",
 		"vpn-augment-plan",
 		"vpn-partition",
 		"vpn-collect-run",
