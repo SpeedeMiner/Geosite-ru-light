@@ -1491,7 +1491,7 @@ func vpnAugmentPlanCommand(args []string) error {
 		for oid := range journalObject(state["retirement_archive"]) {
 			archive = append(archive, oid)
 		}
-		life, e := vpnLifecycleTargets(vpnLifecycleRequest{Day: cycleKey, Entries: entries, Domains: domainsMap, Observations: observations, Applied: applied, Exact: offCats["RU"].Full, Roots: offCats["RU"].Suffix, Archive: archive, Categories: offCats, Reviews: reviews, Excluded: excluded, Targets: admRes.Targets, New: newQueue, Health: health, Facts: admRes.Facts, Pending: vpnAdmissionRowKeys(pendingMap)})
+		life, e := vpnLifecycleTargets(vpnLifecycleRequest{Day: cycleKey, Limit: vpnLifecycleCap, Entries: entries, Domains: domainsMap, Observations: observations, Applied: applied, Exact: offCats["RU"].Full, Roots: offCats["RU"].Suffix, Archive: archive, Categories: offCats, Reviews: reviews, Excluded: excluded, Targets: admRes.Targets, New: newQueue, Health: health, Facts: admRes.Facts, Pending: vpnAdmissionRowKeys(pendingMap)})
 		if e != nil {
 			return e
 		}

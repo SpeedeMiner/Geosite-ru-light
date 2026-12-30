@@ -406,8 +406,8 @@ func vpnHistoryValidateState(q map[string]any) error {
 	}
 	cohorts := map[string]bool{
 		"weekly_unknown": true, "weekly_delta": true, "weekly_hold": true,
-		"corporate_audit": true, "published_parking": true,
-		"retired_recovery": true,
+		"corporate_audit": true, vpnMonitorCohort: true,
+		vpnRecoveryCohort: true,
 	}
 	for host, raw := range pending {
 		meta := journalObject(raw)

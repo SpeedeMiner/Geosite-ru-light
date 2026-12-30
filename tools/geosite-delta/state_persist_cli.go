@@ -492,7 +492,7 @@ func stateUpdate(
 		"weekly_delta":    "external_candidate",
 		"weekly_hold":     "external_candidate",
 		"corporate_audit": "corporate_audit",
-		"parking_monitor": "parking_monitor",
+		vpnMonitorCohort:  vpnMonitorCohort,
 	}
 
 	recoveryReqs := map[string]vpnRecoveryRecordRequest{}
@@ -520,7 +520,7 @@ func stateUpdate(
 	for i, r := range rows {
 		host := journalString(r["host"])
 		cohort := journalString(r["cohort"])
-		if cohort == "parking_recovery" {
+		if cohort == vpnRecoveryCohort {
 			if retirementRegistry == nil {
 				return nil, nil, fmt.Errorf("recovery requires checked-in registry")
 			}
@@ -561,7 +561,7 @@ func stateUpdate(
 			}
 			continue
 		}
-		if cohort == "parking_monitor" {
+		if cohort == vpnMonitorCohort {
 			origin := journalObject(outDomains[host])
 			if origin != nil {
 				qs := journalString(origin["quarantine_status"])
