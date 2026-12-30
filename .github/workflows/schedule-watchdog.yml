@@ -65,16 +65,27 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          incidents="$(jq -r '.incidents | length' schedule-incidents.json)"
-          if [[ "$incidents" == 0 ]]; then
-            echo "Schedule healthy (0 incidents)."
+          late="$(jq -r '[.incidents[] | select(.kind == "late")] | length' schedule-incidents.json)"
+          actionable="$(jq -r '[.incidents[] | select(.kind != "late")] | length' schedule-incidents.json)"
+          if [[ "$late" != 0 ]]; then
+            {
+              echo "### Schedule watchdog warning"
+              jq -r '.incidents[] | select(.kind == "late") | "- ⚠️ `\(.key)` was late; no issue opened."' schedule-incidents.json
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+          title="Schedule watchdog alert"
+          issue="$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues?state=open&per_page=100" --jq '.[] | select(.pull_request == null and .title == "Schedule watchdog alert") | .number' | sed -n '1p')"
+          if [[ "$actionable" == 0 ]]; then
+            echo "Schedule healthy (0 actionable incidents)."
+            if [[ -n "$issue" ]]; then
+              gh issue comment "$issue" --repo "$GITHUB_REPOSITORY" --body "Schedule healthy (0 actionable incidents)."
+              gh issue close "$issue" --repo "$GITHUB_REPOSITORY"
+            fi
             exit 0
           fi
           run_url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
-          incident_list="$(jq -r '.incidents[] | "- `\(.key)` (\(.kind // "unknown"))"' schedule-incidents.json)"
-          body="$(printf 'Schedule watchdog found %s incident(s).\n\nRun: %s\n\nIncidents:\n%s' "$incidents" "$run_url" "$incident_list")"
-          title="Schedule watchdog alert"
-          issue="$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "\"$title\" in:title" --json number,title --jq ".[] | select(.title == \"$title\") | .number" | head -n 1)"
+          incident_list="$(jq -r '.incidents[] | select(.kind != "late") | "- `\(.key)` (\(.kind // "unknown"))"' schedule-incidents.json)"
+          body="$(printf 'Schedule watchdog found %s actionable incident(s).\n\nRun: %s\n\nIncidents:\n%s' "$actionable" "$run_url" "$incident_list")"
           if [[ -n "$issue" ]]; then
             gh issue comment "$issue" --repo "$GITHUB_REPOSITORY" --body "$body"
           else

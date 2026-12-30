@@ -60,6 +60,20 @@ func TestVPNCollectRows(t *testing.T) {
 	}
 }
 
+func TestVPNCollectSevenVerifiedShardsAndOneMissing(t *testing.T) {
+	// Seven verified matrix shards plus one failed shard without an artifact is
+	// a valid partial collection. No verified shard remains a hard failure.
+	if err := vpnPartialShardError(false, 8, 1); err != nil {
+		t.Fatalf("7 verified shards and 1 missing shard must be accepted: %v", err)
+	}
+	if err := vpnPartialShardError(false, 8, 8); err == nil {
+		t.Fatal("collection with no verified shards must fail")
+	}
+	if err := vpnPartialShardError(true, 8, 1); err == nil {
+		t.Fatal("strict-all-shards must reject an incomplete collection")
+	}
+}
+
 func TestVPNCollectInfraSignatureConflict(t *testing.T) {
 	registry, err := readParkingRegistry("../../data/parking-fingerprints.json")
 	if err != nil {

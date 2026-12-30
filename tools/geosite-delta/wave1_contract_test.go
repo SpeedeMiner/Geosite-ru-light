@@ -54,8 +54,8 @@ func TestWave1WorkflowBundleIdentityOrder(t *testing.T) {
 	}
 	alert := wave1WorkflowJob(t, wf, "schedule-alert")
 	header, _, _ := strings.Cut(alert, "    runs-on:")
-	if !strings.Contains(header, "contains(needs.*.result, 'failure')") {
-		t.Fatalf("schedule-alert missing failure check")
+	if !strings.Contains(header, "always()") || !strings.Contains(alert, `[[ "$result" == failure || "$result" == cancelled ]]`) {
+		t.Fatalf("schedule-alert must check failures and run after successful schedules")
 	}
 	if strings.Contains(header, "'skipped'") {
 		t.Fatalf("schedule-alert must not trigger on skipped")

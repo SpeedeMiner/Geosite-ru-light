@@ -16,6 +16,12 @@ func TestWave4DomainParkingAuditWorkflowUsesGoOnly(t *testing.T) {
 	if strings.Contains(wf, "python3") || strings.Contains(wf, ".py") {
 		t.Fatalf("domain-parking-audit.yml must not reference Python")
 	}
+	if strings.Contains(wf, "schedule:") || strings.Contains(wf, "'schedule'") || strings.Contains(wf, "\"schedule\"") {
+		t.Fatalf("domain-parking-audit.yml must be workflow_dispatch-only for scheduled runs")
+	}
+	if !strings.Contains(wf, "workflow_dispatch:") {
+		t.Fatalf("domain-parking-audit.yml must retain workflow_dispatch")
+	}
 	for _, want := range []string{
 		"parking-audit audit-release.dat parking-evidence --state audit-state.json --locked-sources",
 		"parking-followup",

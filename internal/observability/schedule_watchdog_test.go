@@ -20,7 +20,7 @@ import (
 var testWatchdogNow = time.Date(2026, 12, 9, 13, 47, 0, 0, time.UTC)
 
 func makeTestScheduleRun(id int64, day, hour int, attempt int64, status string, conclusion any) map[string]any {
-	created := fmt.Sprintf("2026-12-%02dT%02d:14:04Z", day, hour)
+	created := fmt.Sprintf("2026-12-%02dT%02d:24:04Z", day, hour)
 	return map[string]any{
 		"id":             id,
 		"workflow_id":    scheduleWorkflowID,
@@ -31,7 +31,7 @@ func makeTestScheduleRun(id int64, day, hour int, attempt int64, status string, 
 		"run_attempt":    attempt,
 		"created_at":     created,
 		"run_started_at": created,
-		"updated_at":     fmt.Sprintf("2026-12-%02dT%02d:20:11Z", day, hour),
+		"updated_at":     fmt.Sprintf("2026-12-%02dT%02d:30:11Z", day, hour),
 		"status":         status,
 		"conclusion":     conclusion,
 	}
@@ -67,9 +67,9 @@ func makeTestJobPayload(jobs ...map[string]any) map[string]any {
 
 func TestScheduleWatchdogHistoryAndThresholds(t *testing.T) {
 	inv := makeTestInventory(
-		makeTestScheduleRun(48268629337, 9, 9, 1, "completed", "success"),
-		makeTestScheduleRun(48030688359, 8, 9, 1, "completed", "success"),
-		makeTestScheduleRun(47759479739, 7, 5, 1, "completed", "failure"),
+		makeTestScheduleRun(48268629337, 9, 1, 1, "completed", "success"),
+		makeTestScheduleRun(48030688359, 8, 1, 1, "completed", "success"),
+		makeTestScheduleRun(47759479739, 7, 1, 1, "completed", "failure"),
 	)
 	report, err := scheduleObserve(inv, testWatchdogNow)
 	if err != nil {
@@ -87,13 +87,13 @@ func TestScheduleWatchdogHistoryAndThresholds(t *testing.T) {
 	}
 	lastCycle := cycles[2].(map[string]any)
 	lastRun := lastCycle["runs"].([]any)[0].(map[string]any)
-	if lastRun["creation_delay_seconds"].(int64) != 33244 {
+	if lastRun["creation_delay_seconds"].(int64) != 424 {
 		t.Fatalf("delay=%v", lastRun["creation_delay_seconds"])
 	}
 	if lastRun["elapsed_seconds"].(int64) != 367 {
 		t.Fatalf("elapsed=%v", lastRun["elapsed_seconds"])
 	}
-	if !reflect.DeepEqual(lastCycle["alerts"], []string{"late_creation"}) {
+	if !reflect.DeepEqual(lastCycle["alerts"], []string{}) {
 		t.Fatalf("alerts=%v", lastCycle["alerts"])
 	}
 	if report["authorization"] != false || report["delivery_verified"] != false {
@@ -122,19 +122,19 @@ func TestScheduleWatchdogHistoryAndThresholds(t *testing.T) {
 	}
 
 	// Exact grace & late thresholds.
-	repExact, err := scheduleObserve(makeTestInventory(), time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC))
+	repExact, err := scheduleObserve(makeTestInventory(), time.Date(2026, 12, 9, 13, 17, 0, 0, time.UTC))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if repExact["cycles"].([]any)[2].(map[string]any)["observation"] != "not_observed" {
-		t.Fatalf("expected not_observed at 12:00")
+		t.Fatalf("expected not_observed at the grace boundary")
 	}
 	rEarly := makeTestScheduleRun(1, 9, 1, 1, "completed", "success")
 	repE, err := scheduleObserve(makeTestInventory(rEarly), testWatchdogNow)
 	if err != nil || repE["cycles"].([]any)[2].(map[string]any)["runs"].([]any)[0].(map[string]any)["late"] != false {
 		t.Fatalf("expected not late")
 	}
-	rLate := makeTestScheduleRun(1, 9, 2, 1, "completed", "success")
+	rLate := makeTestScheduleRun(1, 9, 4, 1, "completed", "success")
 	repL, err := scheduleObserve(makeTestInventory(rLate), testWatchdogNow)
 	if err != nil || repL["cycles"].([]any)[2].(map[string]any)["runs"].([]any)[0].(map[string]any)["late"] != true {
 		t.Fatalf("expected late")
