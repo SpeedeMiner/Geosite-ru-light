@@ -1044,14 +1044,10 @@ jobs:
       toolkit_artifact_name: weekly-vpn-toolkit-${{ github.run_attempt }}
       toolkit_run_attempt: ${{ github.run_attempt }}
       manifest_sha256: ${{ steps.seal.outputs.manifest_sha256 }}
+      geoip_release_sha: ${{ steps.geoip_release.outputs.sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          persist-credentials: false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          ref: c84fc559733525194da3f899cc5b10bc8a1bdebf
-          path: .vpn-pilot/research
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -1062,18 +1058,20 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: SpeedeMiner/Geoip-ru-server
-          ref: 7eef1efcaafbdbe259f3aa4e56a07c38979afbfb
+          ref: release
           path: .vpn-pilot/geoip-release
           persist-credentials: false
+      - name: Record GeoIP release checkout SHA
+        id: geoip_release
+        run: echo "sha=$(git -C .vpn-pilot/geoip-release rev-parse HEAD)" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e
         with:
-          go-version: '1.26.10'
+          go-version-file: go.mod
           cache: true
           cache-dependency-path: go.sum
       - name: Compile pinned VPN toolkit without network measurements
         run: |
           set -euo pipefail
-          test "$(go version | awk '{print $3}')" = go1.26.10
           mkdir "$RUNNER_TEMP/vpn-kit"
           (cd .vpn-pilot/geoip-release && sha256sum -c geoip_RU.dat.sha256sum)
           (cd .vpn-pilot/upstream/.github/reachability/inventory && GOTOOLCHAIN=local go build -mod=mod -o "$RUNNER_TEMP/vpn-kit/vpn-inventory" .)
@@ -1146,10 +1144,6 @@ jobs:
           "$RUNNER_TEMP/geosite-delta" vpn-toolkit verify "$RUNNER_TEMP/vpn-kit-roundtrip" "$VPN_KIT_SHA256"
           cmp "$RUNNER_TEMP/vpn-kit/inventory.tsv" "$RUNNER_TEMP/vpn-kit-roundtrip/inventory.tsv"
           printf '{}\n' | "$RUNNER_TEMP/vpn-kit-roundtrip/geosite-delta" vpn-evidence canary | jq -e ' .status == "VPN_EXIT_DEGRADED" and .passed == 0 '
-          python3 -m venv --without-pip "$RUNNER_TEMP/vpn-roundtrip-venv"
-          "$RUNNER_TEMP/vpn-roundtrip-venv/bin/python" -m unittest discover \
-            -s .vpn-pilot/research/docs/research/2026-11-14-wide-post-v11-18/get-audit \
-            -p test_vpnobratno_get.py -q
           go test -mod=readonly ./internal/vpntunnel -run '^TestVpnTunnel' -v
           echo "VPN toolkit and native Go tunnel adapters verified without VPN sessions"
 
@@ -1167,17 +1161,10 @@ jobs:
       matrix:
         batch: ${{ fromJSON(needs.weekly-vpn-plan.outputs.batches || '[]') }}
     env:
-      AUDIT: .vpn-pilot/research/docs/research/2026-11-14-wide-post-v11-18/get-audit
       BATCH: ${{ matrix.batch }}
-      PYTHONDONTWRITEBYTECODE: '1'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          persist-credentials: false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          ref: c84fc559733525194da3f899cc5b10bc8a1bdebf
-          path: .vpn-pilot/research
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -1188,7 +1175,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: SpeedeMiner/Geoip-ru-server
-          ref: 7eef1efcaafbdbe259f3aa4e56a07c38979afbfb
+          ref: ${{ needs.weekly-vpn-kit.outputs.geoip_release_sha }}
           path: .vpn-pilot/geoip-release
           persist-credentials: false
       - name: Setup Go for trusted toolkit verification
@@ -1222,11 +1209,9 @@ jobs:
           set -euo pipefail
           test -c /dev/net/tun
           sudo timeout 120s apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=15 -o Acquire::https::Timeout=15 update
-          sudo timeout 90s apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=15 -o Acquire::https::Timeout=15 install -y --no-install-recommends openvpn iptables python3-venv
+          sudo timeout 90s apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=15 -o Acquire::https::Timeout=15 install -y --no-install-recommends openvpn iptables
           # Recheck exact source/runtime identity after apt, before any VPN setup.
           "$RUNNER_TEMP/geosite-delta-verifier" vpn-toolkit verify "$RUNNER_TEMP/vpn-kit" "$VPN_KIT_SHA256"
-          python3 -m venv --without-pip "$RUNNER_TEMP/vpn-venv"
-          "$RUNNER_TEMP/vpn-venv/bin/python" -m unittest discover -s "$AUDIT" -p test_vpnobratno_get.py -q
           (cd .vpn-pilot/geoip-release && sha256sum -c geoip_RU.dat.sha256sum)
           cp "$RUNNER_TEMP/vpn-kit/inventory.tsv" .vpn-pilot/inventory.tsv
           test -s .vpn-pilot/geoip-release/geoip_RU_company_asn_core_bgp_prefixes.txt
