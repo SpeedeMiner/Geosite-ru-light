@@ -89,6 +89,27 @@ func stateDeepCopy(v map[string]any) (map[string]any, error) {
 	return stateParseRaw(raw)
 }
 
+// stateNormalizeRecoveryObservations migrates the pre-canonical recovery key
+// while preserving any canonical observation already present for a host.
+func stateNormalizeRecoveryObservations(state map[string]any) {
+	legacyRaw, exists := state["recovery"]
+	if !exists {
+		return
+	}
+	legacy := journalObject(legacyRaw)
+	observations := journalObject(state["recovery_observations"])
+	if observations == nil {
+		observations = map[string]any{}
+		state["recovery_observations"] = observations
+	}
+	for host, record := range legacy {
+		if _, exists := observations[host]; !exists {
+			observations[host] = record
+		}
+	}
+	delete(state, "recovery")
+}
+
 func stateValidateFull(state map[string]any) error {
 	if err := vpnValidateBinding(state); err != nil {
 		return err
@@ -121,7 +142,7 @@ func stateValidateFull(state map[string]any) error {
 		}
 	}
 	// Validate recovery entries if present.
-	if rec := journalObject(state["recovery"]); rec != nil {
+	if rec := journalObject(state["recovery_observations"]); rec != nil {
 		for host, raw := range rec {
 			entry := journalObject(raw)
 			if entry == nil {
@@ -342,6 +363,11 @@ func stateUpdate(
 	seeds, traffic map[string]bool,
 	parkingRegistryPath string,
 ) (map[string]any, []string, error) {
+	state, err := stateDeepCopy(state)
+	if err != nil {
+		return nil, nil, err
+	}
+	stateNormalizeRecoveryObservations(state)
 	if err := stateValidateFull(state); err != nil {
 		return nil, nil, err
 	}
@@ -529,7 +555,7 @@ func stateUpdate(
 			if entry == nil {
 				return nil, nil, fmt.Errorf("recovery host missing from retirement registry: %s", host)
 			}
-			prevRec := journalObject(journalObject(out["recovery"])[host])
+			prevRec := journalObject(journalObject(out["recovery_observations"])[host])
 			cycles := []any{map[string]any{"asns": r["cycle_evidence"]}}
 			if prevRec != nil {
 				if pr, ok := prevRec["receipts"].([]any); ok {
@@ -693,10 +719,10 @@ func stateUpdate(
 		switch tr.Admission.Action {
 		case "recover":
 			if tr.Recovery != nil {
-				recMap := journalObject(out["recovery"])
+				recMap := journalObject(out["recovery_observations"])
 				if recMap == nil {
 					recMap = map[string]any{}
-					out["recovery"] = recMap
+					out["recovery_observations"] = recMap
 				}
 				recMap[host] = tr.Recovery
 				delete(vpnPendingObj, host)
@@ -978,6 +1004,9 @@ func stateReportText(state map[string]any, changed []string) string {
 		"| Domain | Source | Status | Success cycles | Failure cycles | Decision |",
 		"|---|---|---|---:|---:|---|",
 	}
+	if len(changed) == 0 {
+		lines = append(lines, "| \u2014 | \u2014 | No new cycles (idempotent) | \u2014 | \u2014 | \u2014 |")
+	}
 	domains := journalObject(state["domains"])
 	sortedChanged := append([]string(nil), changed...)
 	sort.Strings(sortedChanged)
@@ -1013,12 +1042,6 @@ func stateReportText(state map[string]any, changed []string) string {
 		}
 	}
 	lines = append(lines, "", fmt.Sprintf("Deferred registration checks: %d", deferred))
-	if len(changed) == 0 {
-		// Insert empty-row notice after table header.
-		head := append([]string(nil), lines[:6]...)
-		head = append(head, "| \u2014 | \u2014 | No new cycles (idempotent) | \u2014 | \u2014 | \u2014 |")
-		lines = append(head, lines[6:]...)
-	}
 	return strings.Join(lines, "\n") + "\n"
 }
 
