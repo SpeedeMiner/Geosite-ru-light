@@ -287,7 +287,6 @@ var subcommands = map[string]commandHandler{
 	"corporate-audit-report": corporateAuditReportCommand,
 	"discovery-cursor":       discoveryCursorCommand,
 	"vpn-evidence":           vpnEvidenceCommand,
-	"vpn-effective-plan":     vpnEffectiveCommand,
 	"vpn-plan":               vpnPlanCommand,
 	"research-queue": func(a []string) error {
 		if len(a) != 2 {
