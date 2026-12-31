@@ -71,20 +71,39 @@ func TestSourceLockCandidateReleaseGate(t *testing.T) {
 	}
 	workflow := string(workflowRaw)
 	if strings.Count(workflow, "blocked=false") != 1 ||
-		!strings.Contains(workflow, "if bash tools/review_source_lock_candidate.sh \"$RUNNER_TEMP\" >> \"$report\" 2>&1; then\n              blocked=false") {
-		t.Fatal("workflow must only unblock a successful candidate review")
+		!strings.Contains(workflow, "bash tools/review_source_lock_candidate.sh \"$RUNNER_TEMP\" >> \"$report\" 2>&1 || review_status=$?") ||
+		!strings.Contains(workflow, `elif [[ "$review_status" != 20 ]]; then`) {
+		t.Fatal("workflow must distinguish semantic blocking from infrastructure failures")
+	}
+	commitStart := strings.Index(workflow, `commit -m 'chore(deps): update geosite-inputs.lock.json' --`)
+	commitEnd := -1
+	if commitStart >= 0 {
+		commitEnd = strings.Index(workflow[commitStart:], `>> "$GITHUB_OUTPUT"`)
+	}
+	if !strings.Contains(workflow, "git checkout -- data/v11-approved-effective-ru.txt data/research-queue.tsv") ||
+		!strings.Contains(workflow, `if [[ "$blocked" == true ]]; then`) || commitStart < 0 || commitEnd < 0 ||
+		!strings.Contains(workflow[commitStart:commitStart+commitEnd], `"$lock"`) ||
+		strings.Contains(workflow[commitStart:commitStart+commitEnd], "data/v11-approved-effective-ru.txt") ||
+		strings.Contains(workflow[commitStart:commitStart+commitEnd], "data/research-queue.tsv") {
+		t.Fatal("blocked candidate commits must roll back derived files and include only the source lock")
+	}
+	if !strings.Contains(workflow, `gh pr merge --auto --squash --delete-branch --match-head-commit "$CANDIDATE_COMMIT" "$pr_url" || gh pr merge --squash --delete-branch --match-head-commit "$CANDIDATE_COMMIT" "$pr_url"`) {
+		t.Fatal("workflow must retry the merge without auto-merge when GitHub rejects auto-merge")
 	}
 	if !strings.Contains(workflow, "git reset --hard origin/main\n            git clean -fdx") || strings.Contains(workflow, "git rebase") {
 		t.Fatal("workflow must rebuild the candidate from a clean current main on every attempt")
 	}
 
 	for _, tc := range []struct {
-		name, gateExit, prepareExit, wantReport string
+		name, gateExit, prepareExit, reviewExit, assertionExit, goExit, curlExit, wantReport string
 		wantExit                                int
 	}{
-		{"approved", "0", "0", "Candidate passed release-check", 0},
-		{"unapproved-external", "3", "0", "release-check against rolling and floor failed (exit 3)", 3},
-		{"prepare-error", "0", "7", "CAS input fixture unavailable", 7},
+		{"approved", "0", "0", "0", "0", "0", "0", "Candidate passed release-check", 0},
+		{"unapproved-external", "3", "0", "0", "0", "0", "0", "Gate report for exit 3", 20},
+		{"source-lock-blocked", "0", "0", "4", "0", "0", "0", "Candidate source-lock and routing assertion review failed (exit 20)", 20},
+		{"prepare-error", "0", "7", "0", "0", "0", "0", "CAS input fixture unavailable", 7},
+		{"build-error", "0", "0", "0", "0", "7", "0", "Candidate toolchain build failed (exit 7)", 7},
+		{"download-error", "0", "0", "0", "0", "0", "8", "Rolling and floor reference download and checksum verification failed (exit 8)", 8},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
@@ -98,11 +117,12 @@ func TestSourceLockCandidateReleaseGate(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			write("go", "#!/bin/bash\nexit 0\n")
+			write("go", "#!/bin/bash\nexit \"$GO_EXIT\"\n")
 			write("jq", "#!/bin/bash\nexit 0\n")
 			write("tools/build_geosite_dat.sh", "#!/bin/bash\n: > \"$OUTPUT_FILE\"\n")
 			write("curl", `#!/bin/bash
 set -eu
+if [[ "$CURL_EXIT" != 0 ]]; then exit "$CURL_EXIT"; fi
 while [[ "$1" != -o ]]; do
   url="$1"
   shift
@@ -122,7 +142,8 @@ case "$1" in
       echo 'CAS input fixture unavailable' >&2
     fi
     exit "$PREPARE_EXIT" ;;
-  source-lock-review | dat-assertions) ;;
+  source-lock-review) exit "$SOURCE_REVIEW_EXIT" ;;
+  dat-assertions) exit "$ASSERTION_EXIT" ;;
   release-check)
     [[ "$(cat "$2")" == rolling && "$(cat "$3")" == floor && -f "$4" &&
        "$6" == "$RU_APPROVED_MANIFEST" && "$7" == "$RU_REVIEW_DECISIONS" ]] || exit 91
@@ -140,6 +161,8 @@ esac
 				fmt.Sprintf("ROLLING_SHA=%x", sha256.Sum256([]byte("rolling"))),
 				fmt.Sprintf("RELEASE_FLOOR_SHA256=%x", sha256.Sum256([]byte("floor"))),
 				"GATE_EXIT="+tc.gateExit, "PREPARE_EXIT="+tc.prepareExit,
+				"SOURCE_REVIEW_EXIT="+tc.reviewExit, "ASSERTION_EXIT="+tc.assertionExit,
+				"GO_EXIT="+tc.goExit, "CURL_EXIT="+tc.curlExit,
 			)
 			output, err := cmd.CombinedOutput()
 			if cmd.ProcessState == nil || cmd.ProcessState.ExitCode() != tc.wantExit || !strings.Contains(string(output), tc.wantReport) {

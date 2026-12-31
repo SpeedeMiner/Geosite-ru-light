@@ -48,7 +48,7 @@ review_result=0
 assertion_result=0
 "$bin/geosite-delta" dat-assertions --dat "$candidate" --assertions tests/routing_assertions.yaml || assertion_result=$?
 if [[ "$review_result" != 0 || "$assertion_result" != 0 ]]; then
-  exit 1
+  exit 20
 fi
 
 stage='Approval manifest and research queue update'
@@ -70,7 +70,7 @@ stage='Protected TLD retirement invariant'
 retired="$(jq -r '.domains | keys[]' data/retired-domains.json)"
 if grep -E '(^|\.)(ru|su|рф|xn--p1ai)$' <<< "$retired" >/dev/null; then
   echo 'retired-domains.json contains a protected TLD.'
-  exit 1
+  exit 20
 fi
 
 stage='release-check against rolling and floor'
@@ -81,6 +81,6 @@ if [[ -s "$gate_report" ]]; then
   cat "$gate_report"
 fi
 if (( gate_result != 0 )); then
-  exit "$gate_result"
+  exit 20
 fi
 echo 'Candidate passed release-check against rolling and floor.'
