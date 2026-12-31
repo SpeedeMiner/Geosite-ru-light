@@ -28,6 +28,7 @@ permissions:
 
 jobs:
   discover-rustore:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
@@ -213,7 +214,7 @@ jobs:
               gh pr edit "$pr_number" --title "$title" --body "$body"
             fi
             if [[ "$auto_merge" == true ]]; then
-              gh pr merge "$pr_number" --auto --squash --delete-branch --match-head-commit "$commit_sha"
+              gh pr merge "$pr_number" --auto --squash --delete-branch --match-head-commit "$commit_sha" || gh pr merge "$pr_number" --squash --delete-branch --match-head-commit "$commit_sha"
             fi
           )
 
