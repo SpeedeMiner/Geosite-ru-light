@@ -100,9 +100,12 @@ func TestVPNPlanMembership(t *testing.T) {
 	if err = vpnWritePlan(out, m); err != nil {
 		t.Fatal(err)
 	}
-	raw, err := os.ReadFile(filepath.Join(out, "batch-000.tsv"))
-	if err != nil || !strings.Contains(string(raw), "weekly_unknown\tfull\tapi.example.net\tapi.example.net\thttps://api.example.net/\t\tarchived UNKNOWN rotation\r\n") {
-		t.Fatalf("TSV %q %v", raw, err)
+	raw, err := os.ReadFile(filepath.Join(out, "manifest.json"))
+	if err != nil || !strings.Contains(string(raw), "api.example.net") {
+		t.Fatalf("manifest %q %v", raw, err)
+	}
+	if _, err := os.Stat(filepath.Join(out, "batch-000.tsv")); !os.IsNotExist(err) {
+		t.Fatalf("base plan unexpectedly contains a batch: %v", err)
 	}
 	if err = vpnWritePlan(out, m); err == nil {
 		t.Fatal("overwrite")

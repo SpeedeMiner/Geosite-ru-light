@@ -56,7 +56,7 @@ func TestFingerprintObservation(t *testing.T) {
 	write("source.dat", "source-v1")
 	write("filter", "filter-v1")
 	write("delta", "delta-v1")
-	config := fingerprintConfig{Sources: []liveSource{{Name: "fixture", URL: "https://example.org/data", Output: "source.dat", Tier: 1}}, Python: "fixture"}
+	config := fingerprintConfig{Sources: []liveSource{{Name: "fixture", URL: "https://example.org/data", Output: "source.dat", Tier: 1}}}
 	observe := func(mode string) map[string]any {
 		t.Helper()
 		got, err := fingerprintObserve(config, "filter", "delta", mode)
@@ -255,11 +255,11 @@ func TestConfiguredFingerprint(t *testing.T) {
 	tree := t.TempDir()
 	check := func(mode, path, rev, digest string) {
 		t.Helper()
-		got, err := configuredFingerprint(mode, "python fixture\nversion", path, tree, lookup)
+		got, err := configuredFingerprint(mode, path, tree, lookup)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got.Python != "python fixture\nversion" || got.ArchivedRevision != rev || got.ArchivedDigest != digest || len(got.Sources) != 9 {
+		if got.ArchivedRevision != rev || got.ArchivedDigest != digest || len(got.Sources) != 9 {
 			t.Fatalf("unexpected fingerprint config: %+v", got)
 		}
 		for i, s := range got.Sources {
@@ -274,7 +274,7 @@ func TestConfiguredFingerprint(t *testing.T) {
 	if err := os.WriteFile(bad, []byte("{}"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := configuredFingerprint("locked", "python", bad, tree, lookup); err == nil {
+	if _, err := configuredFingerprint("locked", bad, tree, lookup); err == nil {
 		t.Fatal("accepted invalid archive lock")
 	}
 	check("live", bad, "", "")
@@ -283,7 +283,7 @@ func TestConfiguredFingerprint(t *testing.T) {
 	}
 	check("locked", bad, "", "")
 	delete(env, keys[0].URL)
-	if _, err := configuredFingerprint("live", "python", bad, tree, lookup); err == nil || !strings.Contains(err.Error(), keys[0].URL) {
+	if _, err := configuredFingerprint("live", bad, tree, lookup); err == nil || !strings.Contains(err.Error(), keys[0].URL) {
 		t.Fatalf("missing environment variable: %v", err)
 	}
 }
