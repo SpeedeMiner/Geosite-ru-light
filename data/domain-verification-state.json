@@ -877,7 +877,7 @@
     }
   },
   "encoding": "core-snapshot-sha256-v1",
-  "logical_sha256": "5f69fd53e5405407a7db6f68f0f116c673be6b34ae67d68b3d08297084a3e84c",
+  "logical_sha256": "2ee7b546b4c122c26308ec0bb1fc3b729a091bc87ef41300d224bce2cb4aa89b",
   "schema_version": 3,
   "state": {
     "daily_plan": {
@@ -143566,6 +143566,26 @@
       }
     },
     "scheduler_first_observation": {
+      "alfaonline.org": {
+        "first_seen_at": "2026-12-31T07:59:36.303193+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "published_parking"
+      },
+      "antilopay.com": {
+        "first_seen_at": "2026-12-31T07:59:36.303193+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "published_parking"
+      },
+      "apartx.co": {
+        "first_seen_at": "2026-12-31T07:59:36.303193+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "published_parking"
+      },
+      "api-eu.mixpanel.com": {
+        "first_seen_at": "2026-12-31T07:59:36.303193+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "published_parking"
+      },
       "iptv2021.com": {
         "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
         "first_seen_quality": "observed",
@@ -143575,6 +143595,21 @@
         "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
         "first_seen_quality": "observed",
         "first_source": "external_candidate"
+      },
+      "proton-electrotex.com": {
+        "first_seen_at": "2026-12-31T07:59:36.303193+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "published_parking"
+      },
+      "pruffme.com": {
+        "first_seen_at": "2026-12-31T07:59:36.303193+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "published_parking"
+      },
+      "pruffmelab.com": {
+        "first_seen_at": "2026-12-31T07:59:36.303193+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "published_parking"
       }
     },
     "scheduler_seen": {
@@ -143597,10 +143632,14 @@
       "aif.kg": "2026-12-29",
       "ak-d.tripcdn.com": "2026-12-30",
       "alem.ai": "2026-12-26",
+      "alfaonline.org": "2026-12-31",
       "alfapartners.tech": "2026-12-30",
       "amalgama-lab.com": "2026-12-30",
       "amediateka.tech": "2026-12-08",
       "amocrm.com": "2026-12-08",
+      "antilopay.com": "2026-12-31",
+      "apartx.co": "2026-12-31",
+      "api-eu.mixpanel.com": "2026-12-31",
       "api.beacondb.net": "2026-12-17",
       "api.dev15.startru.tech": "2026-12-30",
       "api.dev24.startru.tech": "2026-12-30",
@@ -143857,6 +143896,12 @@
       "proaltay.com": "2026-12-26",
       "profit-agency.com": "2026-12-26",
       "promebel.com": "2026-12-29",
+      "proton-electrotex.com": "2026-12-31",
+      "proway.tech": "2026-12-16",
+      "pruffme.com": "2026-12-31",
+      "pruffmelab.com": "2026-12-31",
+      "ps-vitrina.storage-object.pscloud.io": "2026-12-17",
+      "pub-ip.com": "2026-12-17",
       "qtickets.tech": "2026-12-30",
       "quickresto.org": "2026-12-30",
       "rap.skcrtxr.com": "2026-12-26",
@@ -144001,15 +144046,15 @@
     "vpn_pending": {},
     "vpn_plan_binding": {
       "attempt": "1",
-      "base": "4ef0b01d40c0ee5c17e3c9175dd5a630ebadb132",
+      "base": "936bd048850d4cfd06c6893eaa8291baf71cb70e",
       "batches": 6,
-      "candidates": 2,
-      "cycle_key": "2026-12-30",
-      "hosts": 42,
-      "plan_sha256": "745b8a5dc9433a0d452959f4c897082630397c61fb0a22160b3a5e9057396cbb",
-      "prior_tip": "c545b9032371f5e7e2d122971d17ec1a8bf7ec0a",
+      "candidates": 62,
+      "cycle_key": "2026-12-31",
+      "hosts": 101,
+      "plan_sha256": "a378d9b5f4d7f559032e19e46cbfa6616cb2dae8a1741dfde9cb23a89b3b8992",
+      "prior_tip": "f18c3217adec2ad821ba5c94a94f1e1e5b11df06",
       "rotation_days": 75,
-      "run": "52822335420"
+      "run": "52927336938"
     }
   }
 }
