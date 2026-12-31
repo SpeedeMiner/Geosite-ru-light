@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 )
 
 func lifecycleFixtures(t *testing.T, kind string) (map[string]any, *parkingRegistry) {
@@ -41,6 +42,55 @@ func lifecycleFixtures(t *testing.T, kind string) (map[string]any, *parkingRegis
 	}
 	row["last_status"] = kind
 	return map[string]any{"cycles": cycles, "host": row["domain"], "row": row, "current": true, "public_ips": []any{"1.1.1.1", "8.8.4.4", "8.8.8.8"}}, reg
+}
+
+func TestJournalLifecycleParkingIntervals(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		days []int
+		want bool
+	}{
+		{"seven", []int{0, 7}, false},
+		{"eight", []int{0, 8}, true},
+		{"nine", []int{0, 9}, true},
+		{"ten", []int{0, 10}, true},
+		{"eleven", []int{0, 11}, false},
+		{"three cycles", []int{0, 8, 18}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			q, reg := lifecycleFixtures(t, "PARKED")
+			original := vpnAdmissionList(q["cycles"])
+			cycles := make([]any, 0, len(tc.days))
+			start := time.Date(2026, 12, 8, 0, 0, 0, 0, time.UTC)
+			for i, offset := range tc.days {
+				cycle := make(map[string]any)
+				for key, value := range JournalObject(original[i%len(original)]) {
+					cycle[key] = value
+				}
+				day := start.AddDate(0, 0, offset).Format("2006-01-02")
+				cycle["cycle_key"], cycle["checked_at"] = day, day+"T12:00:00Z"
+				cycle["run_id"] = string(rune('1' + i))
+				cycles = append(cycles, cycle)
+			}
+			q["cycles"] = cycles
+			last := JournalObject(cycles[len(cycles)-1])
+			row := JournalObject(q["row"])
+			row["cycle_key"], row["last_run_id"] = last["cycle_key"], last["run_id"]
+			if got := JournalLifecycleEvidence("evidence-parking", q, reg); got != tc.want {
+				t.Fatalf("got %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestJournalLifecycleRecoveryRejectsTwoDayInterval(t *testing.T) {
+	q, reg := lifecycleFixtures(t, "ALIVE_RU")
+	last := JournalObject(vpnAdmissionList(q["cycles"])[1])
+	last["cycle_key"], last["checked_at"] = "2026-12-18", "2026-12-18T12:00:00Z"
+	JournalObject(q["row"])["cycle_key"] = last["cycle_key"]
+	if JournalLifecycleEvidence("evidence-recovery", q, reg) {
+		t.Fatal("two-day recovery interval credited")
+	}
 }
 
 func TestJournalLifecycleEvidence(t *testing.T) {

@@ -194,8 +194,12 @@ func JournalLifecycleEvidence(mode string, q map[string]any, r *ParkingRegistry)
 		day, e := time.Parse("2006-01-02", JournalString(c["cycle_key"]))
 		at, e2 := time.Parse(time.RFC3339Nano, JournalString(c["checked_at"]))
 		run := vpnAdmissionText(c["run_id"])
+		validDay := prevDay.AddDate(0, 0, interval).Equal(day)
+		if mode == "evidence-parking" {
+			validDay = !day.Before(prevDay.AddDate(0, 0, interval-1)) && !day.After(prevDay.AddDate(0, 0, interval+1))
+		}
 		if e != nil || e2 != nil || day.Year() < 1 || at.UTC().Format("2006-01-02") != JournalString(c["cycle_key"]) ||
-			runs[run] || (i > 0 && (!prevDay.AddDate(0, 0, interval).Equal(day) || at.Sub(prevAt) < 20*time.Hour)) {
+			runs[run] || (i > 0 && (!validDay || at.Sub(prevAt) < 20*time.Hour)) {
 			return false
 		}
 		runs[run] = true
