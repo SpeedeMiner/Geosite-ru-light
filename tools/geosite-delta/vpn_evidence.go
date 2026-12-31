@@ -500,73 +500,15 @@ func vpnOmittedTargets(report map[string]any) ([]map[string]any, error) {
 }
 
 func vpnEvidenceCommand(args []string) error {
-	if len(args) == 0 {
-		return fmt.Errorf("usage: vpn-evidence plan DIR [--current] | envelopes | omitted")
+	if len(args) == 0 || args[0] != "canary" {
+		return fmt.Errorf("usage: vpn-evidence canary [REGISTRY]")
 	}
-	switch args[0] {
-	case "observation-records":
-		if len(args) != 2 {
-			return fmt.Errorf("usage: vpn-evidence observation-records REGISTRY")
-		}
-		return vpnObservationRecordsCommand(args[1])
-	case "collect":
-		if len(args) != 2 {
-			return fmt.Errorf("usage: vpn-evidence collect REGISTRY")
-		}
-		return vpnCollectCommand(args[1])
-	case "shard":
-		if len(args) != 1 {
-			return fmt.Errorf("unexpected shard arguments")
-		}
-		return vpnShardCommand()
-	case "receipt-write", "receipt-read":
-		return vpnReceiptCommand(args)
-	case "parking":
-		return parkingFingerprintCommand(args[1:])
-	case "parking-audit":
-		return parkingAuditCommand(args[1:])
-	case "registration":
-		return registrationTransportCommand(args[1:])
-	case "classify", "canary":
-		if len(args) > 2 {
-			return fmt.Errorf("unexpected classification arguments")
-		}
-		path := "data/parking-fingerprints.json"
-		if len(args) == 2 {
-			path = args[1]
-		}
-		return vpnClassifyCommand(args[0], path)
-	case "plan":
-		if len(args) != 2 && (len(args) != 3 || args[2] != "--current") {
-			return fmt.Errorf("usage: vpn-evidence plan DIR [--current]")
-		}
-		p, err := vpnReadEvidencePlan(args[1], len(args) == 3)
-		if err != nil {
-			return err
-		}
-		return json.NewEncoder(os.Stdout).Encode(p)
-	case "envelopes":
-		if len(args) != 1 {
-			return fmt.Errorf("usage: vpn-evidence envelopes")
-		}
-		var r vpnEnvelopeRequest
-		if err := decodeStrictJSONReader(os.Stdin, &r); err != nil {
-			return err
-		}
-		return json.NewEncoder(os.Stdout).Encode(vpnEnvelopeErrors(r))
-	case "omitted":
-		if len(args) != 1 {
-			return fmt.Errorf("usage: vpn-evidence omitted")
-		}
-		var r map[string]any
-		if err := decodeStrictJSONReader(os.Stdin, &r); err != nil {
-			return err
-		}
-		out, err := vpnOmittedTargets(r)
-		if err != nil {
-			return err
-		}
-		return json.NewEncoder(os.Stdout).Encode(out)
+	if len(args) > 2 {
+		return fmt.Errorf("unexpected classification arguments")
 	}
-	return fmt.Errorf("unknown VPN evidence operation %s", strconv.Quote(args[0]))
+	path := "data/parking-fingerprints.json"
+	if len(args) == 2 {
+		path = args[1]
+	}
+	return vpnCanaryCommand(path)
 }

@@ -495,7 +495,7 @@ func vpnCanaryEvaluate(rows map[string]vpnClassificationInput) map[string]any {
 	}
 	return map[string]any{"status": status, "passed": passed, "controls": controls}
 }
-func vpnClassifyCommand(mode, registryPath string) error {
+func vpnCanaryCommand(registryPath string) error {
 	registry, err := readParkingRegistry(registryPath)
 	if err != nil {
 		return err
@@ -504,20 +504,6 @@ func vpnClassifyCommand(mode, registryPath string) error {
 	raw, err := io.ReadAll(io.LimitReader(os.Stdin, max+1))
 	if err != nil || len(raw) > max {
 		return fmt.Errorf("invalid classification input size")
-	}
-	if mode == "classify" {
-		var rows []vpnClassificationInput
-		if err := decodeStrictJSON(raw, &rows); err != nil {
-			return err
-		}
-		if len(rows) > 128 {
-			return fmt.Errorf("too many classification records")
-		}
-		out := make([]vpnClassification, 0, len(rows))
-		for _, row := range rows {
-			out = append(out, vpnClassify(registry.annotate(row)))
-		}
-		return json.NewEncoder(os.Stdout).Encode(out)
 	}
 	var rows map[string]vpnClassificationInput
 	if err := decodeStrictJSON(raw, &rows); err != nil {
