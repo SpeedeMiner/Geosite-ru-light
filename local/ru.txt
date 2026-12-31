@@ -2003,3 +2003,42 @@ full:frocush.livejournal.com
 
 # Verified automatic exact additions
 full:one.lv
+
+# Verified automatic exact additions
+full:1c-connect.com
+full:amalgama-lab.com
+full:api.dev15.startru.tech
+full:api.dev24.startru.tech
+full:ctc.media
+full:dikidi.app
+full:dikidi.net
+full:ecom4pay.com
+full:foodpicasso.com
+full:gdebenz.org
+full:gdetoplivo.app
+full:gta5rp.com
+full:helpdeskeddy.com
+full:holst.so
+full:iiko.cards
+full:imshop.io
+full:k2.cloud
+full:kontur.tools
+full:matreshka.gg
+full:maxma.com
+full:mpstats.io
+full:na-avtobus.com
+full:novabev.com
+full:oklive.app
+full:osmicards.com
+full:paysecurepayment.com
+full:restoplace.cc
+full:retailcrm.tech
+full:taplink.ws
+full:tb-online.com
+full:tb-online.site
+full:tb.online
+full:tbank-online.site
+full:vsezapravki.com
+full:wambacdn.net
+full:webcaster.pro
+full:zont.online
