@@ -1,0 +1,150 @@
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"strings"
+	"testing"
+)
+
+func collectParkingFixture(t *testing.T, code, body string) (map[string]any, *parkingRegistry) {
+	t.Helper()
+	reg, err := readParkingRegistry("../../data/parking-fingerprints.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const host = "old.example.net"
+	records := []vpnCollectRecord{}
+	for i, exit := range []string{"1.1.1.1", "8.8.4.4"} {
+		hop := map[string]any{"url": "https://" + host + "/", "http": json.Number(code), "tcp": true, "tls": true, "tls_verified": true, "tls_trust_store": "system", "ip": "8.8.8.8", "ipv4": []any{"8.8.8.8"}, "dns_ns": []any{"ns1.expired.reg.ru"}, "headers": map[string]any{}, "body_sample": body}
+		records = append(records, vpnCollectRecord{ASN: fmt.Sprint(i + 1), SHA: strings.Repeat("d", 64), Record: map[string]any{"engine": "utls-chrome", "vpn_exit_ip": exit, "observed_at": "2026-12-01T12:00:00Z", "evidence": map[string]any{"host": host, "hops": []any{hop}}}})
+	}
+	row, _, _, err := vpnCollectRow(vpnCollectInput{Target: map[string]any{"host": host, "type": "full", "cohort": "published_parking", "published_rule": true}, Records: records}, vpnCollectRequest{Strict: true}, reg, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return row, reg
+}
+
+func TestCollectedParkingLifecycleE2E(t *testing.T) {
+	raw, reg := collectParkingFixture(t, "200", "Срок регистрации домена истёк")
+	data, err := json.Marshal(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	obs, err := stateParseRaw(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var prior map[string]any
+	days := []string{"2026-12-01", "2026-12-09", "2026-12-19"}
+	for i, day := range days {
+		row, err := vpnObserve(vpnObserveRequest{Report: map[string]any{"cycle_key": day, "event": "schedule", "source_run": fmt.Sprint(i + 1), "source_sha": strings.Repeat("a", 40), "evidence_contract": "2", "plan_sha256": strings.Repeat("b", 64)}, Row: obs, Admission: vpnStateAdmitted{Action: "observe", Source: "published_parking", Published: true, ASNs: []string{"1", "2"}, Credit: creditResult{Continuous: i > 0, Status: "quarantined", Verdict: "PARKED"}}, Prior: prior, Checked: day + "T12:00:00Z", PublicAllowed: []string{"1.1.1.1", "8.8.4.4", "8.8.8.8"}, Seeds: []any{}, Traffic: []any{}}, reg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if row["consecutive_parking_cycles"] != i+1 {
+			t.Fatalf("cycle %d: %#v", i+1, row)
+		}
+		if (row["quarantine_status"] == "ready_for_parked_exclusion") != (i == 2) {
+			t.Fatalf("cycle %d status: %v", i+1, row["quarantine_status"])
+		}
+		encoded, err := json.Marshal(row)
+		if err != nil {
+			t.Fatal(err)
+		}
+		prior, err = stateParseRaw(encoded)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	host := "old.example.net"
+	_, _, _, scope := lifecycleScopeFixture()
+	scope["run_id"] = "3"
+	prior["parking_scope"] = scope
+	state := map[string]any{"domains": map[string]any{host: prior}}
+	registryBytes, err := os.ReadFile("../../data/retired-domains.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	registry, err := journalParseJSON(registryBytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := map[string]any{journalApproved: "full:" + host + "\n", journalLocal: "full:" + host + "\n", "data/retired-domains.json": string(registryBytes)}
+	cats := map[string]rules{"RU": {full: map[string]bool{host: true}}}
+	base := strings.Repeat("a", 40)
+	retire, recover := autoPromoParkingShadow(state, cats, nil, nil, nil, nil, days[2], base, func(string) string { return "example.net" }, nil, registry, reg, files)
+	if len(vpnAdmissionList(retire["proposals"])) != 1 {
+		t.Fatalf("retirement: %#v", retire)
+	}
+	receipt := map[string]any{"parking_retirement_shadow": retire, "parking_recovery_shadow": recover, "exclusions": []any{}, "promotions": []any{}, "blocked_by_cap": false, "cycle_key": days[2]}
+	if err := parkingValidateShadow(receipt, state, registry, reg, days[2], base, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	result, err := journalReceiptMutation(map[string]any{"receipt": receipt, "files": files, "registry": registry})
+	if err != nil {
+		t.Fatal(err)
+	}
+	mutated := result.(map[string]string)
+	for _, path := range []string{journalApproved, journalLocal} {
+		if strings.Contains(mutated[path], "full:"+host) {
+			t.Fatalf("rule remains in %s", path)
+		}
+	}
+	if !strings.Contains(mutated["data/retired-domains.json"], host) {
+		t.Fatal("retirement missing")
+	}
+}
+
+func TestCollectedServiceClosureProof(t *testing.T) {
+	row, reg := collectParkingFixture(t, "410", "сервис завершил свою работу")
+	for _, encoded := range []bool{false, true} {
+		obs := row
+		if encoded {
+			data, err := json.Marshal(row)
+			if err != nil {
+				t.Fatal(err)
+			}
+			obs, err = stateParseRaw(data)
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
+		q, _ := lifecycleFixtures(t, "UNKNOWN")
+		cycle := journalObject(vpnAdmissionList(q["cycles"])[0])
+		cycle["asns"] = obs["cycle_evidence"]
+		q["cycles"] = []any{cycle}
+		delete(q, "row")
+		if !journalLifecycleEvidence("evidence-parking", q, reg) {
+			t.Fatalf("closure rejected encoded=%v: %#v", encoded, obs["cycle_evidence"])
+		}
+	}
+}
+
+func TestCollectedRedirectParkingCannotCreateReceipt(t *testing.T) {
+	_, reg := collectParkingFixture(t, "200", "Срок регистрации домена истёк")
+	const host = "old.example.net"
+	records := []vpnCollectRecord{}
+	for i, exit := range []string{"1.1.1.1", "8.8.4.4"} {
+		hop := map[string]any{"url": "https://" + host, "http": json.Number("302"), "tcp": true, "tls": true, "tls_verified": true, "tls_trust_store": "system", "ip": "104.219.250.37", "ipv4": []any{"104.219.250.37"}, "headers": map[string]any{"location": "https://expired.reg.ru/"}}
+		records = append(records, vpnCollectRecord{ASN: fmt.Sprint(i + 1), SHA: strings.Repeat("d", 64), Record: map[string]any{"engine": "utls-chrome", "vpn_exit_ip": exit, "evidence": map[string]any{"host": host, "hops": []any{hop}}}})
+	}
+	obs, _, _, err := vpnCollectRow(vpnCollectInput{Target: map[string]any{"host": host, "type": "full", "published_rule": true}, Records: records}, vpnCollectRequest{Strict: true}, reg, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range journalObject(obs["cycle_evidence"]) {
+		if journalObject(a)["parking"] != nil {
+			t.Fatalf("redirect received proof: %#v", a)
+		}
+	}
+	row, err := vpnObserve(vpnObserveRequest{Report: map[string]any{"cycle_key": "2026-12-01", "event": "schedule", "source_run": "1", "source_sha": strings.Repeat("a", 40), "evidence_contract": "2", "plan_sha256": strings.Repeat("b", 64)}, Row: obs, Admission: vpnStateAdmitted{Action: "observe", Source: "published_parking", Published: true, ASNs: []string{"1", "2"}, Credit: creditResult{Status: "quarantined", Verdict: "PARKED"}}, Checked: "2026-12-01T12:00:00Z", PublicAllowed: []string{"1.1.1.1", "8.8.4.4", "104.219.250.37"}}, reg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(vpnAdmissionList(row["parking_receipts"])) != 0 {
+		t.Fatalf("redirect received receipts: %#v", row)
+	}
+}

@@ -69,7 +69,7 @@ func vpnCollectDiagnostic(obs map[string]any, result vpnClassification) map[stri
 		}
 	}
 	if n, ok := vpnEvidenceInt(last["http"]); ok && n >= 100 && n <= 599 {
-		http = n
+		http = json.Number(fmt.Sprint(n))
 	}
 	if s := vpnText(last, "tls_trust_store"); s == "system" || s == "russian_trusted_ca" {
 		store = s
