@@ -74,6 +74,33 @@ func TestRecoveryStateUpdateFlowsToLifecycleAndParkingShadow(t *testing.T) {
 	state := stateEmpty()
 	state["domains"] = map[string]any{host: prior}
 	state["recovery"] = map[string]any{host: priorRecovery}
+	for _, version := range []string{"1", "2", "3"} {
+		logical, err := stateDeepCopy(state)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if version != "1" {
+			logical["schema_version"] = json.Number("2")
+		}
+		var stored any = logical
+		if version == "3" {
+			stored, err = stateCodecEncode(logical)
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
+		raw, err := json.Marshal(stored)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := stateReadLogical(raw)
+		if err != nil {
+			t.Fatalf("schema %s: %v", version, err)
+		}
+		if _, ok := got["recovery"]; ok || journalObject(journalObject(got["recovery_observations"])[host])["status"] != "recovery_quarantine" {
+			t.Fatalf("schema %s: recovery not migrated", version)
+		}
+	}
 	registry := map[string]any{"domains": map[string]any{host: map[string]any{"status": "retired", "rule": "full:" + host,
 		"operation_id": operation, "next_review_on": "2026-12-17"}}}
 

@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 )
 
 func bindingFixture(n int) map[string]any {
@@ -286,5 +287,42 @@ func TestVPNPersistProof(t *testing.T) {
 	delete(proof, "tip")
 	if vpnPersistProof(proof, identity, sha) == nil {
 		t.Fatal("accepted missing tip")
+	}
+}
+
+func TestVPNReservationUTCRollover(t *testing.T) {
+	plan := bindingFixture(1)
+	plan["planned_at"] = "2026-12-19T23:55:00Z"
+	digest := strings.Repeat("a", 64)
+	parse := func(s string) time.Time {
+		v, err := time.Parse(time.RFC3339, s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	before, after := parse("2026-12-19T23:59:00Z"), parse("2026-12-20T00:05:00Z")
+	if _, err := vpnReserveBinding(map[string]any{}, plan, digest, after); err != nil {
+		t.Fatalf("fresh rollover: %v", err)
+	}
+	if _, err := vpnReserveBinding(map[string]any{}, plan, digest, parse("2026-12-20T02:00:01Z")); err == nil {
+		t.Fatal("accepted stale previous-day plan")
+	}
+	state := map[string]any{"schema_version": json.Number("1"), "domains": map[string]any{}}
+	plan["research_queue"] = map[string]any{}
+	plan["scheduler_seen"] = map[string]any{}
+	plan["scheduler_first_observation"] = map[string]any{}
+	prepared, err := vpnResearchBacklog(state, plan, true, digest, before)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stamp := before.Format(time.RFC3339Nano)
+	boundTime, err := time.Parse(time.RFC3339Nano, stamp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pushed, err := vpnResearchBacklog(state, plan, true, digest, boundTime)
+	if err != nil || !reflect.DeepEqual(prepared, pushed) {
+		t.Fatalf("reservation changed across midnight: %v", err)
 	}
 }

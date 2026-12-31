@@ -52,8 +52,25 @@ func TestWave1WorkflowBundleIdentityOrder(t *testing.T) {
 			t.Fatalf("blank.yml missing %q", want)
 		}
 	}
+	for _, want := range []string{
+		`rehearsal_skip: ${{ steps.semantic_gate.outputs.rehearsal_skip }}`,
+		`echo "rehearsal_skip=true" >> "$GITHUB_OUTPUT"`,
+	} {
+		if !strings.Contains(wf, want) {
+			t.Fatalf("rehearsal skip output missing %q", want)
+		}
+	}
 	alert := wave1WorkflowJob(t, wf, "schedule-alert")
 	header, _, _ := strings.Cut(alert, "    runs-on:")
+	for _, want := range []string{
+		`REHEARSAL_SKIP: ${{ needs.build.outputs.rehearsal_skip }}`,
+		`if [[ "$failed" == false && "$REHEARSAL_SKIP" == true ]]; then`,
+		`Rehearsal publication was skipped; any existing scheduled incident remains open.`,
+	} {
+		if !strings.Contains(alert, want) {
+			t.Fatalf("schedule-alert rehearsal contract missing %q", want)
+		}
+	}
 	if !strings.Contains(header, "always()") || !strings.Contains(alert, `[[ "$result" == failure || "$result" == cancelled ]]`) {
 		t.Fatalf("schedule-alert must check failures and run after successful schedules")
 	}

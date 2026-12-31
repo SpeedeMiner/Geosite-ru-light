@@ -1279,7 +1279,7 @@ func statePersistCLICommand(args []string) error {
 		if researchOnly || reserve {
 			today := any(nil)
 			if reserve {
-				today = time.Now().UTC().Format("2006-01-02")
+				today = time.Now().UTC()
 			}
 			nextState, err := vpnResearchBacklog(previous, report, reserve, identity["plan_sha256"], today)
 			if err != nil {
@@ -1317,6 +1317,9 @@ func statePersistCLICommand(args []string) error {
 			rcpt := map[string]any{}
 			for k, v := range identity {
 				rcpt[k] = v
+			}
+			if reserve {
+				rcpt["reserved_at"] = today.(time.Time).Format(time.RFC3339Nano)
 			}
 			rcpt["tip"] = tip
 			rcpt["sha256"] = hex.EncodeToString(outSum[:])
@@ -1435,6 +1438,15 @@ func statePersistCLICommand(args []string) error {
 	}
 	dataSum := sha256.Sum256(rawData)
 	dataSHA := hex.EncodeToString(dataSum[:])
+	var reservedAt time.Time
+	if reserve {
+		stamp, ok := proof["reserved_at"].(string)
+		reservedAt, err = time.Parse(time.RFC3339Nano, stamp)
+		if !ok || err != nil {
+			return fmt.Errorf("invalid reservation timestamp")
+		}
+		delete(proof, "reserved_at")
+	}
 	if err := vpnPersistProof(proof, identity, dataSHA); err != nil {
 		return err
 	}
@@ -1457,7 +1469,7 @@ func statePersistCLICommand(args []string) error {
 	candCanon, _ := stateCodecCanonical(candidate)
 	prevCanon, _ := stateCodecCanonical(previous)
 	if reserve {
-		exp, err := vpnResearchBacklog(previous, report, true, identity["plan_sha256"], time.Now().UTC().Format("2006-01-02"))
+		exp, err := vpnResearchBacklog(previous, report, true, identity["plan_sha256"], reservedAt)
 		if err != nil {
 			return err
 		}
