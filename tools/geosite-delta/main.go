@@ -294,8 +294,6 @@ var subcommands = map[string]commandHandler{
 	"source-lock-review":    sourceLockReview,
 	"schedule-watchdog":     scheduleWatchdogCommand,
 	"schedule-incidents":    scheduleIncidentsCommand,
-	"cycle-metrics":         cycleMetricsCommand,
-	"pipeline-metrics":      pipelineMetricsCommand,
 	"parking-audit":         parkingAuditCLICommand,
 	"parking-followup":      parkingFollowupCommand,
 	"registration-check":    registrationCheckCLICommand,
