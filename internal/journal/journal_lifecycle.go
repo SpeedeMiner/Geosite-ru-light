@@ -48,6 +48,9 @@ func lifecycleUniqueStrings(v any, min, max int, sorted bool) (map[string]bool, 
 }
 
 func lifecycleParkingProof(p map[string]any, r *ParkingRegistry, ids map[string]parkingSignal, current bool) bool {
+	if r == nil {
+		return false
+	}
 	hash := JournalString(p["registry_sha256"])
 	if !liveSHA.MatchString(hash) || (current && hash != r.Digest) || p["strong_page"] != true {
 		return false
@@ -83,6 +86,9 @@ func lifecycleParkingProof(p map[string]any, r *ParkingRegistry, ids map[string]
 }
 
 func lifecycleClosureProof(a map[string]any, r *ParkingRegistry, current bool) bool {
+	if r == nil {
+		return false
+	}
 	p := JournalObject(a["service_closed"])
 	hash := JournalString(p["registry_sha256"])
 	if !JournalExactFields(p, "registry_sha256", "http_status", "markers", "dns_categories", "dns_fingerprints") ||

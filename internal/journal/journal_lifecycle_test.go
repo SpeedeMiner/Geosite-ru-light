@@ -2,6 +2,7 @@ package journal
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -180,6 +181,20 @@ func TestJournalLifecycleRegistryAndClosure(t *testing.T) {
 		t.Fatal("closure rejected")
 	}
 }
+func TestJournalLifecycleMissingRegistry(t *testing.T) {
+	for _, kind := range []string{"PARKED", "UNKNOWN"} {
+		for _, current := range []bool{true, false} {
+			t.Run(kind+fmt.Sprint(current), func(t *testing.T) {
+				q, _ := lifecycleFixtures(t, kind)
+				q["current"] = current
+				if JournalLifecycleEvidence("evidence-parking", q, nil) {
+					t.Fatal("evidence without registry accepted")
+				}
+			})
+		}
+	}
+}
+
 func TestJournalLifecycleRecoveryContinuity(t *testing.T) {
 	q, reg := lifecycleFixtures(t, "ALIVE_RU")
 	last := JournalObject(vpnAdmissionList(q["cycles"])[1])

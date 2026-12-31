@@ -111,6 +111,10 @@ func stateNormalizeRecoveryObservations(state map[string]any) {
 }
 
 func stateValidateFull(state map[string]any) error {
+	return stateValidateFullWithRegistryPath(state, "")
+}
+
+func stateValidateFullWithRegistryPath(state map[string]any, registryPath string) error {
 	if err := vpnValidateBinding(state); err != nil {
 		return err
 	}
@@ -120,6 +124,8 @@ func stateValidateFull(state map[string]any) error {
 	if err := vpnHistoryValidateState(state); err != nil {
 		return err
 	}
+	// Load at most once and only when parking receipts require validation.
+	var registry *parkingRegistry
 	// Validate parking receipts and scope on active domains and retirement archive.
 	for _, sectionKey := range []string{"domains", "retirement_archive"} {
 		sec := journalObject(state[sectionKey])
@@ -129,13 +135,32 @@ func stateValidateFull(state map[string]any) error {
 				continue
 			}
 			if pr, ok := row["parking_receipts"].([]any); ok && len(pr) > 0 {
+				if registry == nil {
+					path := registryPath
+					if path == "" {
+						var err error
+						path, err = stateParkingRegistryPath()
+						if err != nil {
+							return err
+						}
+					}
+					var err error
+					registry, err = readParkingRegistry(path)
+					if err != nil {
+						return fmt.Errorf("load parking registry: %w", err)
+					}
+				}
 				ips := stateReceiptIPs(pr)
-				if !journalLifecycleEvidence("evidence-parking", map[string]any{"cycles": pr, "public_ips": toAnySlice(ips)}, nil) {
+				if !journalLifecycleEvidence("evidence-parking", map[string]any{"cycles": pr, "public_ips": toAnySlice(ips), "current": false}, registry) {
 					return fmt.Errorf("invalid parking receipts for %s", host)
 				}
 			}
 			if sc := journalObject(row["parking_scope"]); sc != nil {
-				if !journalParkingScopeEvidence(host, journalString(row["cycle_key"]), vpnAdmissionText(row["last_run_id"]), sc) {
+				scopeHost := host
+				if sectionKey == "retirement_archive" {
+					scopeHost = journalString(row["domain"])
+				}
+				if !vpnValidHost(scopeHost) || (sectionKey == "domains" && row["domain"] != host) || !journalParkingScopeEvidence(scopeHost, journalString(row["cycle_key"]), vpnAdmissionText(row["last_run_id"]), sc) {
 					return fmt.Errorf("invalid parking scope for %s", host)
 				}
 			}
@@ -157,6 +182,24 @@ func stateValidateFull(state map[string]any) error {
 		}
 	}
 	return nil
+}
+
+func stateParkingRegistryPath() (string, error) {
+	dir, err := os.Getwd()
+	if err != nil {
+		return "", err
+	}
+	for {
+		path := filepath.Join(dir, journalParkingReg)
+		if _, err := os.Stat(path); err == nil {
+			return path, nil
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return "", fmt.Errorf("cannot locate %s", journalParkingReg)
+		}
+		dir = parent
+	}
 }
 
 func toAnySlice(in []string) []any {
@@ -365,7 +408,7 @@ func stateUpdate(
 		return nil, nil, err
 	}
 	stateNormalizeRecoveryObservations(state)
-	if err := stateValidateFull(state); err != nil {
+	if err := stateValidateFullWithRegistryPath(state, parkingRegistryPath); err != nil {
 		return nil, nil, err
 	}
 	missingList, err := stateOmittedTargets(report)
@@ -983,7 +1026,7 @@ func stateUpdate(
 	if err != nil {
 		return nil, nil, err
 	}
-	if err := stateValidateFull(out); err != nil {
+	if err := stateValidateFullWithRegistryPath(out, parkingRegistryPath); err != nil {
 		return nil, nil, err
 	}
 	return out, changed, nil

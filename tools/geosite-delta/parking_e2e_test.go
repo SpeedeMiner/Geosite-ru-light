@@ -98,6 +98,54 @@ func TestCollectedParkingLifecycleE2E(t *testing.T) {
 	}
 }
 
+func TestCollectedParkingStateUpdateE2E(t *testing.T) {
+	raw, _ := collectParkingFixture(t, "200", "Срок регистрации домена истёк")
+	state := stateEmpty()
+	const host = "old.example.net"
+	for i, day := range []string{"2026-12-01", "2026-12-09", "2026-12-19"} {
+		row := map[string]any{}
+		for k, v := range raw {
+			row[k] = v
+		}
+		row["last_checked_at"] = day + "T12:00:00Z"
+		report := map[string]any{"schema_version": json.Number("2"), "event": "schedule", "cycle_key": day, "source_run": fmt.Sprint(i + 1), "source_sha": strings.Repeat("a", 40), "evidence_contract": json.Number("2"), "plan_sha256": strings.Repeat("b", 64), "targets": json.Number("1"), "utls_complete": json.Number("1"), "rows": []any{row}}
+		var err error
+		state, _, err = stateUpdate(state, report, func(hosts []string, scope bool, budget float64) map[string]map[string]any {
+			if !scope {
+				return nil
+			}
+			_, _, _, fixture := lifecycleScopeFixture()
+			return map[string]map[string]any{host: journalObject(fixture["registration"])}
+		}, nil, nil, nil, "../../data/parking-fingerprints.json")
+		if err != nil {
+			t.Fatalf("cycle %d: %v", i+1, err)
+		}
+		got := journalObject(journalObject(state["domains"])[host])
+		if len(vpnAdmissionList(got["parking_receipts"])) != i+1 {
+			t.Fatalf("cycle %d: %#v", i+1, got)
+		}
+		if i == 2 && journalObject(got["parking_scope"]) == nil {
+			t.Fatalf("missing scope: %#v", got)
+		}
+	}
+	row := journalObject(journalObject(state["domains"])[host])
+	archive, err := stateDeepCopy(row)
+	if err != nil {
+		t.Fatal(err)
+	}
+	oid := strings.Repeat("a", 64)
+	archive["retirement_operation_id"], archive["quarantine_status"], archive["parking_shadow_only"] = oid, "excluded", false
+	state["retirement_archive"] = map[string]any{oid: archive}
+	state["recovery_applied"] = map[string]any{oid: map[string]any{}}
+	if err := stateValidateFull(state); err != nil {
+		t.Fatalf("archive rejected: %v", err)
+	}
+	archive["domain"] = ""
+	if err := stateValidateFull(state); err == nil {
+		t.Fatal("archive with empty domain accepted")
+	}
+}
+
 func TestCollectedServiceClosureProof(t *testing.T) {
 	row, reg := collectParkingFixture(t, "410", "сервис завершил свою работу")
 	for _, encoded := range []bool{false, true} {
