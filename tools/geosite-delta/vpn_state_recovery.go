@@ -1,11 +1,7 @@
 package main
 
 import (
-	"bytes"
-	"encoding/json"
 	"fmt"
-	"io"
-	"os"
 	"sort"
 	"time"
 )
@@ -53,25 +49,4 @@ func vpnRecoveryPatch(q map[string]any, proof func([]any) bool, reasons func(map
 	}
 	return map[string]any{"operation_id": q["operation_id"], "status": statuses[len(receipts)],
 		"last_cycle": q["day"], "last_run_id": q["run"], "next_check_on": day.AddDate(0, 0, delay).Format("2006-01-02"), "receipts": receipts}, nil
-}
-
-func vpnRecoveryUpdateCommand(raw []byte) error {
-	var q map[string]any
-	d := json.NewDecoder(bytes.NewReader(raw))
-	d.UseNumber()
-	if err := d.Decode(&q); err != nil || d.Decode(new(any)) != io.EOF || q == nil {
-		return fmt.Errorf("invalid recovery update")
-	}
-	host := journalString(q["host"])
-	proof := func(cycles []any) bool {
-		return journalLifecycleEvidence("evidence-recovery", map[string]any{"cycles": cycles, "public_ips": q["public_ips"], "host": host}, nil)
-	}
-	reasons := func(c map[string]any) map[string]bool {
-		return journalReasonSet(host, c, "corporate_audit", journalAdmissionSet(q["seeds"]), journalAdmissionSet(q["traffic"]))
-	}
-	patch, err := vpnRecoveryPatch(q, proof, reasons)
-	if err != nil {
-		return err
-	}
-	return json.NewEncoder(os.Stdout).Encode(patch)
 }
