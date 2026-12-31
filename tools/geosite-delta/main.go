@@ -274,7 +274,6 @@ var subcommands = map[string]commandHandler{
 	"import-candidates":      func(a []string) error { return candidateIntakeCommand("import-candidates", a) },
 	"passive-probe":          func(a []string) error { return candidateIntakeCommand("passive-probe", a) },
 	"score-candidates":       func(a []string) error { return candidateIntakeCommand("score-candidates", a) },
-	"endpoint-audit":         endpointAuditCommand,
 	"audit-collapse":         auditCollapseCommand,
 	"audit-dead":             auditDeadCommand,
 	"vpn-toolkit":            vpnToolkitCommand,
