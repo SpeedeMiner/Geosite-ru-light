@@ -187,8 +187,14 @@ jobs:
             go test -mod=readonly ./internal/lockcas ./tools/ru-geosite-filter
             printf '# Source-lock candidate review\n\nBase commit: %s\n\n' "$base" > "$report"
             blocked=true
-            if bash tools/review_source_lock_candidate.sh "$RUNNER_TEMP" >> "$report" 2>&1; then
+            review_status=0
+            bash tools/review_source_lock_candidate.sh "$RUNNER_TEMP" >> "$report" 2>&1 || review_status=$?
+            if [[ "$review_status" == 0 ]]; then
               blocked=false
+            elif [[ "$review_status" != 20 ]]; then
+              echo "::error::Candidate review infrastructure failed with exit $review_status."
+              cat "$report" >> "$GITHUB_STEP_SUMMARY"
+              exit "$review_status"
             fi
             git fetch origin +refs/heads/main:refs/remotes/origin/main
             if [[ "$base" != "$(git rev-parse origin/main)" ]]; then
@@ -196,9 +202,12 @@ jobs:
               continue
             fi
             cat "$report" >> "$GITHUB_STEP_SUMMARY"
+            if [[ "$blocked" == true ]]; then
+              git checkout -- data/v11-approved-effective-ru.txt data/research-queue.tsv
+            fi
             git -c user.name=github-actions[bot] -c user.email=41898282+github-actions[bot]@users.noreply.github.com \
               commit -m 'chore(deps): update geosite-inputs.lock.json' -- \
-              "$lock" data/v11-approved-effective-ru.txt data/research-queue.tsv
+              "$lock"
             {
               echo "commit=$(git rev-parse HEAD)"
               echo "report=$report"
@@ -264,7 +273,7 @@ jobs:
             echo 'Source-lock PR is Draft; semantic candidate gate did not authorize auto-merge.'
             exit 0
           fi
-          gh pr merge --auto --squash --delete-branch --match-head-commit "$CANDIDATE_COMMIT" "$pr_url"
+          gh pr merge --auto --squash --delete-branch --match-head-commit "$CANDIDATE_COMMIT" "$pr_url" || gh pr merge --squash --delete-branch --match-head-commit "$CANDIDATE_COMMIT" "$pr_url"
 
   release-seed:
     if: github.event_name == 'workflow_dispatch' && inputs.seed_only && github.ref == 'refs/heads/main' && github.repository == 'SpeedeMiner/Geosite-ru-light'
