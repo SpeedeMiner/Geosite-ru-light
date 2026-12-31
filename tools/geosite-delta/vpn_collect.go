@@ -83,6 +83,75 @@ func vpnCollectDiagnostic(obs map[string]any, result vpnClassification) map[stri
 	}
 	return map[string]any{"reason": reason, "http": http, "error": errCode, "tls_trust_store": store, "final_host": host}
 }
+
+// vpnCollectLifecycleProof emits only evidence that the lifecycle validator
+// can independently bind to a direct, inspected HTTPS response.
+func vpnCollectLifecycleProof(p, obs vpnAdmissionRow, host, verdict string, registry *parkingRegistry) {
+	if registry == nil || obs["error"] != nil {
+		return
+	}
+	hops := vpnAdmissionList(obs["hops"])
+	if len(hops) != 1 {
+		return
+	}
+	h := vpnAdmissionMap(hops[0])
+	u, err := url.Parse(vpnText(h, "url"))
+	if err != nil || u.Scheme != "https" || u.User != nil || (u.Port() != "" && u.Port() != "443") ||
+		vpnCollectHost(vpnText(h, "url")) != host || h["error"] != nil ||
+		!vpnFlag(h, "tls_verified") || !vpnVerifiedTLS(h, true) || !vpnInspected(h, vpnAdmissionMap(h["headers"])) {
+		return
+	}
+	signals := registry.hop(h)
+	code := vpnCode(h, "http")
+	if verdict == "PARKED" && code >= 200 && code < 300 {
+		categories, fingerprints := map[string]bool{}, map[string]bool{}
+		strong := false
+		for _, s := range signals {
+			if !parkingWeak[s.ID] && (s.Category == "dns_ns" || s.Category == "dns_cname" || s.Category == "tls_cert" || s.Category == "html_content") {
+				categories[s.Category], fingerprints[s.ID] = true, true
+				strong = strong || (s.Category == "html_content" && s.Strength == "strong")
+			}
+		}
+		if len(categories) >= 2 && strong {
+			p["parking"] = map[string]any{"registry_sha256": registry.digest, "strong_page": true,
+				"categories": vpnCollectSortedSet(categories), "fingerprints": vpnCollectSortedSet(fingerprints)}
+		}
+	}
+	if verdict == "UNKNOWN" && code == 410 {
+		markers, categories, fingerprints := map[string]bool{}, map[string]bool{}, map[string]bool{}
+		for _, s := range registry.page(vpnText(h, "body_sample"), vpnText(h, "title")) {
+			if s.ID == "shutdown_ru" || s.ID == "icq_shutdown" {
+				markers[s.ID] = true
+			}
+		}
+		for _, s := range signals {
+			switch {
+			case s.Category == "dns_ns" && s.ID == "registrar_parking_dns":
+				categories[s.Category], fingerprints[s.ID] = true, true
+			case s.Category == "dns_cname" && s.ID == "parking_cname":
+				categories[s.Category], fingerprints[s.ID] = true, true
+			}
+		}
+		if len(markers) > 0 && len(categories) > 0 {
+			p["http"] = json.Number("410")
+			p["service_closed"] = map[string]any{"registry_sha256": registry.digest, "http_status": json.Number("410"),
+				"markers": vpnCollectSortedSet(markers), "dns_categories": vpnCollectSortedSet(categories), "dns_fingerprints": vpnCollectSortedSet(fingerprints)}
+		}
+	}
+}
+
+func vpnCollectSortedSet(set map[string]bool) []any {
+	keys := make([]string, 0, len(set))
+	for key := range set {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	out := make([]any, len(keys))
+	for i, key := range keys {
+		out[i] = key
+	}
+	return out
+}
 func vpnCollectRow(in vpnCollectInput, req vpnCollectRequest, registry *parkingRegistry, core map[string]bool) (map[string]any, map[string]int, map[string]int, error) {
 	t := in.Target
 	host := vpnText(t, "host")
@@ -200,6 +269,7 @@ func vpnCollectRow(in vpnCollectInput, req vpnCollectRequest, registry *parkingR
 			if req.Strict && tls && vpnVerifiedTLS(first, true) {
 				p["first_tls_trust_store"] = first["tls_trust_store"]
 			}
+			vpnCollectLifecycleProof(p, obs, host, verdicts[a], registry)
 			proof[a] = p
 			validProof = validProof && dns && tls
 		}
