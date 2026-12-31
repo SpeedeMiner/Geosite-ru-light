@@ -213,3 +213,30 @@ func TestParkingRecoveryShadowMaterialize(t *testing.T) {
 		t.Fatal("accepted wrong registry")
 	}
 }
+
+func TestParkingValidationReceipt(t *testing.T) {
+	for _, tc := range []struct {
+		name, promotion, parking string
+		wantAuthorization        bool
+	}{
+		{"shadow", "apply", "shadow", false},
+		{"validate", "apply", "validate", false},
+		{"apply", "apply", "apply", true},
+		{"inherited apply", "apply", "", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			parkingMode, err := autoPromoParkingMode(tc.promotion, tc.parking)
+			if err != nil {
+				t.Fatal(err)
+			}
+			effectiveMode, err := autoPromoEffectiveMode(tc.promotion, "schedule", autoPromoMainRef, true, tc.parking)
+			if err != nil {
+				t.Fatal(err)
+			}
+			receipt := autoPromoParkingValidation(parkingMode, effectiveMode == "apply", true)
+			if receipt["scheduled_evidence_ready"] != true || receipt["production_authorization"] != tc.wantAuthorization {
+				t.Fatalf("unexpected receipt: %#v", receipt)
+			}
+		})
+	}
+}
