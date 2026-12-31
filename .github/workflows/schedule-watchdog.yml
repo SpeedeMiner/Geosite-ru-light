@@ -51,7 +51,6 @@ jobs:
             -f event=schedule -f branch=main \
             -f created="$first..$day" -F per_page=100 > watchdog-inventory.json
           now="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-          test "$(date -u +%F)" = "$day"
           "$RUNNER_TEMP/geosite-delta" schedule-watchdog watchdog-inventory.json \
             --now "$now" --output schedule-watchdog.json --summary "$GITHUB_STEP_SUMMARY"
           "$RUNNER_TEMP/geosite-delta" schedule-incidents watchdog-inventory.json \

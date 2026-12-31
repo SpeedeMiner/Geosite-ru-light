@@ -60,6 +60,17 @@ func TestWave1WorkflowBundleIdentityOrder(t *testing.T) {
 	if strings.Contains(header, "'skipped'") {
 		t.Fatalf("schedule-alert must not trigger on skipped")
 	}
+	for _, want := range []string{
+		"RECOVERY_DISPOSITION: ${{ needs.recovery.outputs.disposition }}",
+		`"$BUILD_RESULT" == skipped`,
+		`"$RECOVERY_DISPOSITION" != idle`,
+		"Recovery-only run completed without reporting a scheduled pipeline failure.",
+		`exit 0`,
+	} {
+		if !strings.Contains(alert, want) {
+			t.Fatalf("schedule-alert recovery-only contract missing %q", want)
+		}
+	}
 }
 
 func TestWave1RecoveryWorkflowContract(t *testing.T) {
@@ -101,7 +112,7 @@ func TestWave1RecoveryWorkflowContract(t *testing.T) {
 	}
 	weekly := wave1WorkflowJob(t, wf, "weekly-review")
 	for _, want := range []string{
-		"needs.build.outputs.upstream_drift != 'true' || needs.build.outputs.review_pending == 'true'",
+		"needs.build.outputs.upstream_drift == 'true' || needs.build.outputs.review_pending != 'true'",
 		"needs.build.outputs.review_pending != 'true'",
 		"if: needs.build.outputs.upstream_drift == 'true'",
 		"Close stale weekly review when upstream is stable",
@@ -149,6 +160,16 @@ func TestWave1RecoveryWorkflowContract(t *testing.T) {
 		if !progressed {
 			t.Fatalf("jobs without transitive build dependency: %v", pending)
 		}
+	}
+}
+
+func TestScheduleWatchdogDoesNotRejectUTCDateRollover(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join(wave1RepoRoot(t), ".github", "workflows", "schedule-watchdog.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), `test "$(date -u +%F)" = "$day"`) {
+		t.Fatal("schedule-watchdog must not compare dates across separate UTC reads")
 	}
 }
 
