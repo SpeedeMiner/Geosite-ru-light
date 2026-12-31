@@ -69,7 +69,7 @@ func vpnCollectDiagnostic(obs map[string]any, result vpnClassification) map[stri
 		}
 	}
 	if n, ok := vpnEvidenceInt(last["http"]); ok && n >= 100 && n <= 599 {
-		http = json.Number(fmt.Sprint(n))
+		http = n
 	}
 	if s := vpnText(last, "tls_trust_store"); s == "system" || s == "russian_trusted_ca" {
 		store = s
@@ -133,6 +133,7 @@ func vpnCollectLifecycleProof(p, obs vpnAdmissionRow, host, verdict string, regi
 			}
 		}
 		if len(markers) > 0 && len(categories) > 0 {
+			p["http"] = json.Number("410")
 			p["service_closed"] = map[string]any{"registry_sha256": registry.digest, "http_status": json.Number("410"),
 				"markers": vpnCollectSortedSet(markers), "dns_categories": vpnCollectSortedSet(categories), "dns_fingerprints": vpnCollectSortedSet(fingerprints)}
 		}
