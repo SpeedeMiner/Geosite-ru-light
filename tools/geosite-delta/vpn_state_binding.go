@@ -171,8 +171,21 @@ func vpnReserveBinding(state, plan map[string]any, digest, today any) (map[strin
 	}
 	day, ok := vpnBindingDay(plan["cycle_key"])
 	now, valid := vpnBindingDay(today)
-	if !ok || !valid || !day.Equal(now) {
+	instant, hasInstant := today.(time.Time)
+	if hasInstant {
+		instant = instant.UTC()
+		now, valid = vpnBindingDay(instant.Format(vpnDayLayout))
+	}
+	if !ok || !valid {
 		return nil, fmt.Errorf("plan binding outside current UTC day")
+	}
+	if !day.Equal(now) {
+		planned, err := time.Parse(time.RFC3339, journalString(plan["planned_at"]))
+		age := instant.Sub(planned)
+		if !hasInstant || err != nil || !day.AddDate(0, 0, 1).Equal(now) ||
+			planned.UTC().Format(vpnDayLayout) != day.Format(vpnDayLayout) || age < 0 || age > 2*time.Hour {
+			return nil, fmt.Errorf("plan binding outside current UTC day")
+		}
 	}
 	row, err := vpnBindingPlan(plan, digest)
 	if err != nil {

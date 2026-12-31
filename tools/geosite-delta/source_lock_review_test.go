@@ -89,7 +89,7 @@ func TestSourceLockCandidateReleaseGate(t *testing.T) {
 
 	for _, tc := range []struct {
 		name, gateExit, prepareExit, reviewExit, assertionExit, goExit, curlExit, wantReport string
-		wantExit                                int
+		wantExit                                                                             int
 	}{
 		{"approved", "0", "0", "0", "0", "0", "0", "Candidate passed release-check", 0},
 		{"unapproved-external", "3", "0", "0", "0", "0", "0", "Gate report for exit 3", 20},
