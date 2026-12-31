@@ -1,11 +1,13 @@
 package release
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestPublishStagedChangesDistinguishesGitFailure(t *testing.T) {
@@ -80,6 +82,85 @@ func TestPublishRollingTagCAS(t *testing.T) {
 			patch, err := publishRollingTagCAS(tc.observed, tc.current, tc.target)
 			if patch != tc.patch || (err != nil) != tc.fail || (err != nil && !strings.Contains(err.Error(), "rolling tag changed since observation")) {
 				t.Fatalf("patch=%v err=%v", patch, err)
+			}
+		})
+	}
+}
+
+func TestPublishVerifyRollingTag(t *testing.T) {
+	readErr := errors.New("read failed")
+	for _, tc := range []struct {
+		name                  string
+		stale                 int
+		readErr               error
+		wantReads, wantSleeps int
+		wantError             string
+	}{
+		{"immediate", 0, nil, 1, 0, ""},
+		{"eventual", 3, nil, 4, 3, ""},
+		{"exhausted", 6, nil, 6, 5, `got "old", want "target"`},
+		{"read error", 0, readErr, 1, 0, "read failed"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			reads, sleeps := 0, 0
+			err := publishVerifyRollingTag(func() (string, error) {
+				reads++
+				if tc.readErr != nil {
+					return "", tc.readErr
+				}
+				if reads <= tc.stale {
+					return " old\n", nil
+				}
+				return " target\n", nil
+			}, func(time.Duration) { sleeps++ }, "target")
+			if reads != tc.wantReads || sleeps != tc.wantSleeps {
+				t.Fatalf("reads=%d sleeps=%d", reads, sleeps)
+			}
+			if tc.wantError == "" && err != nil || tc.wantError != "" && (err == nil || !strings.Contains(err.Error(), tc.wantError)) {
+				t.Fatalf("error: %v", err)
+			}
+			if tc.readErr != nil && !errors.Is(err, tc.readErr) {
+				t.Fatalf("read error not preserved: %v", err)
+			}
+		})
+	}
+}
+
+func TestPublishVerifyLatestRelease(t *testing.T) {
+	readErr := errors.New("read failed")
+	for _, tc := range []struct {
+		name                  string
+		stale                 int
+		readErr               error
+		wantReads, wantSleeps int
+		wantError             string
+	}{
+		{"immediate", 0, nil, 1, 0, ""},
+		{"eventual", 2, nil, 3, 2, ""},
+		{"exhausted", 6, nil, 6, 5, "rolling release metadata or Latest badge differs from the verified bundle"},
+		{"read error", 0, readErr, 1, 0, "read failed"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			reads, sleeps := 0, 0
+			err := publishVerifyLatestRelease(func() (publishReleaseJSON, error) {
+				reads++
+				if tc.readErr != nil {
+					return publishReleaseJSON{}, tc.readErr
+				}
+				rel := publishReleaseJSON{ID: 7, TagName: "rolling", Name: "title", Body: "body", Assets: []publishAssetEntry{{Name: "geosite_RU.dat", Digest: "sha256:candidate"}}}
+				if reads <= tc.stale {
+					rel.ID = 6
+				}
+				return rel, nil
+			}, func(time.Duration) { sleeps++ }, 7, "rolling", "title", "body", "candidate")
+			if reads != tc.wantReads || sleeps != tc.wantSleeps {
+				t.Fatalf("reads=%d sleeps=%d", reads, sleeps)
+			}
+			if tc.wantError == "" && err != nil || tc.wantError != "" && (err == nil || !strings.Contains(err.Error(), tc.wantError)) {
+				t.Fatalf("error: %v", err)
+			}
+			if tc.readErr != nil && !errors.Is(err, tc.readErr) {
+				t.Fatalf("read error not preserved: %v", err)
 			}
 		})
 	}
