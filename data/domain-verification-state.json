@@ -920,7 +920,7 @@
     }
   },
   "encoding": "core-snapshot-sha256-v1",
-  "logical_sha256": "f48413378ebab49406ec3089c5d3507a9de565460a966fedc1cf71bee1689367",
+  "logical_sha256": "401fead470a89c3a65fac2c6ba602341bfbc7c34da697e73b2718ce7a85da200",
   "schema_version": 3,
   "state": {
     "daily_plan": {
@@ -1424,6 +1424,8 @@
         "vpn_stability": 2
       },
       "1c-connect.com": {
+        "applied_at": "2026-12-31T08:30:13Z",
+        "applied_commit": "a17640b8cf7f77725a8accb1c04dc7bff1a2706c",
         "consecutive_failure_cycles": 0,
         "consecutive_prohibited_cycles": 0,
         "consecutive_success_cycles": 2,
@@ -1498,7 +1500,7 @@
             }
           ]
         },
-        "quarantine_status": "ready_for_promotion",
+        "quarantine_status": "promoted",
         "rule_type": "domain:",
         "source": "external_candidate",
         "success_receipts": [
@@ -13411,6 +13413,8 @@
         ]
       },
       "amalgama-lab.com": {
+        "applied_at": "2026-12-31T08:30:13Z",
+        "applied_commit": "a17640b8cf7f77725a8accb1c04dc7bff1a2706c",
         "consecutive_failure_cycles": 0,
         "consecutive_prohibited_cycles": 0,
         "consecutive_success_cycles": 2,
@@ -13485,7 +13489,7 @@
             }
           ]
         },
-        "quarantine_status": "ready_for_promotion",
+        "quarantine_status": "promoted",
         "rule_type": "domain:",
         "source": "external_candidate",
         "success_receipts": [
@@ -15806,6 +15810,8 @@
         "vpn_suspended": true
       },
       "api.dev15.startru.tech": {
+        "applied_at": "2026-12-31T08:30:13Z",
+        "applied_commit": "a17640b8cf7f77725a8accb1c04dc7bff1a2706c",
         "consecutive_failure_cycles": 0,
         "consecutive_prohibited_cycles": 0,
         "consecutive_success_cycles": 2,
@@ -15891,7 +15897,7 @@
             }
           ]
         },
-        "quarantine_status": "ready_for_promotion",
+        "quarantine_status": "promoted",
         "rule_type": "full:",
         "source": "corporate_audit",
         "success_receipts": [
@@ -16014,6 +16020,8 @@
         ]
       },
       "api.dev24.startru.tech": {
+        "applied_at": "2026-12-31T08:30:13Z",
+        "applied_commit": "a17640b8cf7f77725a8accb1c04dc7bff1a2706c",
         "consecutive_failure_cycles": 0,
         "consecutive_prohibited_cycles": 0,
         "consecutive_success_cycles": 2,
@@ -16099,7 +16107,7 @@
             }
           ]
         },
-        "quarantine_status": "ready_for_promotion",
+        "quarantine_status": "promoted",
         "rule_type": "full:",
         "source": "corporate_audit",
         "success_receipts": [
@@ -33317,6 +33325,8 @@
         ]
       },
       "ctc.media": {
+        "applied_at": "2026-12-31T08:30:13Z",
+        "applied_commit": "a17640b8cf7f77725a8accb1c04dc7bff1a2706c",
         "consecutive_failure_cycles": 0,
         "consecutive_prohibited_cycles": 0,
         "consecutive_success_cycles": 2,
@@ -33391,7 +33401,7 @@
             }
           ]
         },
-        "quarantine_status": "ready_for_promotion",
+        "quarantine_status": "promoted",
         "rule_type": "domain:",
         "source": "external_candidate",
         "success_receipts": [
@@ -36036,6 +36046,8 @@
         ]
       },
       "dikidi.app": {
+        "applied_at": "2026-12-31T08:30:13Z",
+        "applied_commit": "a17640b8cf7f77725a8accb1c04dc7bff1a2706c",
         "consecutive_failure_cycles": 0,
         "consecutive_prohibited_cycles": 0,
         "consecutive_success_cycles": 2,
@@ -36111,7 +36123,7 @@
             }
           ]
         },
-        "quarantine_status": "ready_for_promotion",
+        "quarantine_status": "promoted",
         "rule_type": "domain:",
         "source": "external_candidate",
         "success_receipts": [
@@ -36214,6 +36226,8 @@
         ]
       },
       "dikidi.net": {
+        "applied_at": "2026-12-31T08:30:13Z",
+        "applied_commit": "a17640b8cf7f77725a8accb1c04dc7bff1a2706c",
         "consecutive_failure_cycles": 0,
         "consecutive_prohibited_cycles": 0,
         "consecutive_success_cycles": 2,
@@ -36289,7 +36303,7 @@
             }
           ]
         },
-        "quarantine_status": "ready_for_promotion",
+        "quarantine_status": "promoted",
         "rule_type": "domain:",
         "source": "external_candidate",
         "success_receipts": [
@@ -40722,6 +40736,8 @@
         "vpn_stability": 1
       },
       "ecom4pay.com": {
+        "applied_at": "2026-12-31T08:30:13Z",
+        "applied_commit": "a17640b8cf7f77725a8accb1c04dc7bff1a2706c",
         "consecutive_failure_cycles": 0,
         "consecutive_prohibited_cycles": 0,
         "consecutive_success_cycles": 2,
@@ -40797,7 +40813,7 @@
             }
           ]
         },
-        "quarantine_status": "ready_for_promotion",
+        "quarantine_status": "promoted",
         "rule_type": "domain:",
         "source": "external_candidate",
         "success_receipts": [
@@ -47206,6 +47222,8 @@
         "source": "corporate_audit"
       },
       "foodpicasso.com": {
+        "applied_at": "2026-12-31T08:30:13Z",
+        "applied_commit": "a17640b8cf7f77725a8accb1c04dc7bff1a2706c",
         "consecutive_failure_cycles": 0,
         "consecutive_prohibited_cycles": 0,
         "consecutive_success_cycles": 2,
@@ -47280,7 +47298,7 @@
             }
           ]
         },
-        "quarantine_status": "ready_for_promotion",
+        "quarantine_status": "promoted",
         "rule_type": "domain:",
         "source": "external_candidate",
         "success_receipts": [
@@ -50191,6 +50209,8 @@
         "vpn_stability": 3
       },
       "gdebenz.org": {
+        "applied_at": "2026-12-31T08:30:13Z",
+        "applied_commit": "a17640b8cf7f77725a8accb1c04dc7bff1a2706c",
         "consecutive_failure_cycles": 0,
         "consecutive_prohibited_cycles": 0,
         "consecutive_success_cycles": 2,
@@ -50265,7 +50285,7 @@
             }
           ]
         },
-        "quarantine_status": "ready_for_promotion",
+        "quarantine_status": "promoted",
         "rule_type": "domain:",
         "source": "external_candidate",
         "success_receipts": [
@@ -50366,6 +50386,8 @@
         ]
       },
       "gdetoplivo.app": {
+        "applied_at": "2026-12-31T08:30:13Z",
+        "applied_commit": "a17640b8cf7f77725a8accb1c04dc7bff1a2706c",
         "consecutive_failure_cycles": 0,
         "consecutive_prohibited_cycles": 0,
         "consecutive_success_cycles": 2,
@@ -50440,7 +50462,7 @@
             }
           ]
         },
-        "quarantine_status": "ready_for_promotion",
+        "quarantine_status": "promoted",
         "rule_type": "domain:",
         "source": "external_candidate",
         "success_receipts": [
@@ -53459,6 +53481,8 @@
         "vpn_stability": 2
       },
       "gta5rp.com": {
+        "applied_at": "2026-12-31T08:30:13Z",
+        "applied_commit": "a17640b8cf7f77725a8accb1c04dc7bff1a2706c",
         "consecutive_failure_cycles": 0,
         "consecutive_prohibited_cycles": 0,
         "consecutive_success_cycles": 2,
@@ -53533,7 +53557,7 @@
             }
           ]
         },
-        "quarantine_status": "ready_for_promotion",
+        "quarantine_status": "promoted",
         "rule_type": "domain:",
         "source": "external_candidate",
         "success_receipts": [
@@ -54508,6 +54532,8 @@
         ]
       },
       "helpdeskeddy.com": {
+        "applied_at": "2026-12-31T08:30:13Z",
+        "applied_commit": "a17640b8cf7f77725a8accb1c04dc7bff1a2706c",
         "consecutive_failure_cycles": 0,
         "consecutive_prohibited_cycles": 0,
         "consecutive_success_cycles": 2,
@@ -54582,7 +54608,7 @@
             }
           ]
         },
-        "quarantine_status": "ready_for_promotion",
+        "quarantine_status": "promoted",
         "rule_type": "domain:",
         "source": "external_candidate",
         "success_receipts": [
@@ -55063,6 +55089,8 @@
         ]
       },
       "holst.so": {
+        "applied_at": "2026-12-31T08:30:13Z",
+        "applied_commit": "a17640b8cf7f77725a8accb1c04dc7bff1a2706c",
         "consecutive_failure_cycles": 0,
         "consecutive_prohibited_cycles": 0,
         "consecutive_success_cycles": 2,
@@ -55138,7 +55166,7 @@
             }
           ]
         },
-        "quarantine_status": "ready_for_promotion",
+        "quarantine_status": "promoted",
         "rule_type": "domain:",
         "source": "external_candidate",
         "success_receipts": [
@@ -57489,6 +57517,8 @@
         "vpn_stability": 2
       },
       "iiko.cards": {
+        "applied_at": "2026-12-31T08:30:13Z",
+        "applied_commit": "a17640b8cf7f77725a8accb1c04dc7bff1a2706c",
         "consecutive_failure_cycles": 0,
         "consecutive_prohibited_cycles": 0,
         "consecutive_success_cycles": 2,
@@ -57563,7 +57593,7 @@
             }
           ]
         },
-        "quarantine_status": "ready_for_promotion",
+        "quarantine_status": "promoted",
         "rule_type": "domain:",
         "source": "external_candidate",
         "success_receipts": [
@@ -58187,6 +58217,8 @@
         ]
       },
       "imshop.io": {
+        "applied_at": "2026-12-31T08:30:13Z",
+        "applied_commit": "a17640b8cf7f77725a8accb1c04dc7bff1a2706c",
         "consecutive_failure_cycles": 0,
         "consecutive_prohibited_cycles": 0,
         "consecutive_success_cycles": 2,
@@ -58261,7 +58293,7 @@
             }
           ]
         },
-        "quarantine_status": "ready_for_promotion",
+        "quarantine_status": "promoted",
         "rule_type": "domain:",
         "source": "external_candidate",
         "success_receipts": [
@@ -66796,6 +66828,8 @@
         "vpn_stability": 2
       },
       "k2.cloud": {
+        "applied_at": "2026-12-31T08:30:13Z",
+        "applied_commit": "a17640b8cf7f77725a8accb1c04dc7bff1a2706c",
         "consecutive_failure_cycles": 0,
         "consecutive_prohibited_cycles": 0,
         "consecutive_success_cycles": 2,
@@ -66870,7 +66904,7 @@
             }
           ]
         },
-        "quarantine_status": "ready_for_promotion",
+        "quarantine_status": "promoted",
         "rule_type": "domain:",
         "source": "external_candidate",
         "success_receipts": [
@@ -69456,6 +69490,8 @@
         "vpn_stability": 3
       },
       "kontur.tools": {
+        "applied_at": "2026-12-31T08:30:13Z",
+        "applied_commit": "a17640b8cf7f77725a8accb1c04dc7bff1a2706c",
         "consecutive_failure_cycles": 0,
         "consecutive_prohibited_cycles": 0,
         "consecutive_success_cycles": 2,
@@ -69531,7 +69567,7 @@
             }
           ]
         },
-        "quarantine_status": "ready_for_promotion",
+        "quarantine_status": "promoted",
         "rule_type": "domain:",
         "source": "external_candidate",
         "success_receipts": [
@@ -75434,6 +75470,8 @@
         "vpn_suspended": true
       },
       "matreshka.gg": {
+        "applied_at": "2026-12-31T08:30:13Z",
+        "applied_commit": "a17640b8cf7f77725a8accb1c04dc7bff1a2706c",
         "consecutive_failure_cycles": 0,
         "consecutive_prohibited_cycles": 0,
         "consecutive_success_cycles": 2,
@@ -75508,7 +75546,7 @@
             }
           ]
         },
-        "quarantine_status": "ready_for_promotion",
+        "quarantine_status": "promoted",
         "rule_type": "domain:",
         "source": "external_candidate",
         "success_receipts": [
@@ -75609,6 +75647,8 @@
         ]
       },
       "maxma.com": {
+        "applied_at": "2026-12-31T08:30:13Z",
+        "applied_commit": "a17640b8cf7f77725a8accb1c04dc7bff1a2706c",
         "consecutive_failure_cycles": 0,
         "consecutive_prohibited_cycles": 0,
         "consecutive_success_cycles": 2,
@@ -75683,7 +75723,7 @@
             }
           ]
         },
-        "quarantine_status": "ready_for_promotion",
+        "quarantine_status": "promoted",
         "rule_type": "domain:",
         "source": "external_candidate",
         "success_receipts": [
@@ -79828,6 +79868,8 @@
         "vpn_stability": 2
       },
       "mpstats.io": {
+        "applied_at": "2026-12-31T08:30:13Z",
+        "applied_commit": "a17640b8cf7f77725a8accb1c04dc7bff1a2706c",
         "consecutive_failure_cycles": 0,
         "consecutive_prohibited_cycles": 0,
         "consecutive_success_cycles": 2,
@@ -79902,7 +79944,7 @@
             }
           ]
         },
-        "quarantine_status": "ready_for_promotion",
+        "quarantine_status": "promoted",
         "rule_type": "domain:",
         "source": "external_candidate",
         "success_receipts": [
@@ -85108,6 +85150,8 @@
         "source": "unknown_rotation"
       },
       "na-avtobus.com": {
+        "applied_at": "2026-12-31T08:30:13Z",
+        "applied_commit": "a17640b8cf7f77725a8accb1c04dc7bff1a2706c",
         "consecutive_failure_cycles": 0,
         "consecutive_prohibited_cycles": 0,
         "consecutive_success_cycles": 2,
@@ -85182,7 +85226,7 @@
             }
           ]
         },
-        "quarantine_status": "ready_for_promotion",
+        "quarantine_status": "promoted",
         "rule_type": "domain:",
         "source": "external_candidate",
         "success_receipts": [
@@ -86412,6 +86456,8 @@
         "vpn_stability": 1
       },
       "novabev.com": {
+        "applied_at": "2026-12-31T08:30:13Z",
+        "applied_commit": "a17640b8cf7f77725a8accb1c04dc7bff1a2706c",
         "consecutive_failure_cycles": 0,
         "consecutive_prohibited_cycles": 0,
         "consecutive_success_cycles": 2,
@@ -86486,7 +86532,7 @@
             }
           ]
         },
-        "quarantine_status": "ready_for_promotion",
+        "quarantine_status": "promoted",
         "rule_type": "domain:",
         "source": "external_candidate",
         "success_receipts": [
@@ -89641,6 +89687,8 @@
         "vpn_stability": 1
       },
       "oklive.app": {
+        "applied_at": "2026-12-31T08:30:13Z",
+        "applied_commit": "a17640b8cf7f77725a8accb1c04dc7bff1a2706c",
         "consecutive_failure_cycles": 0,
         "consecutive_prohibited_cycles": 0,
         "consecutive_success_cycles": 2,
@@ -89726,7 +89774,7 @@
             }
           ]
         },
-        "quarantine_status": "ready_for_promotion",
+        "quarantine_status": "promoted",
         "rule_type": "full:",
         "source": "corporate_audit",
         "success_receipts": [
@@ -90928,6 +90976,8 @@
         ]
       },
       "osmicards.com": {
+        "applied_at": "2026-12-31T08:30:13Z",
+        "applied_commit": "a17640b8cf7f77725a8accb1c04dc7bff1a2706c",
         "consecutive_failure_cycles": 0,
         "consecutive_prohibited_cycles": 0,
         "consecutive_success_cycles": 2,
@@ -91002,7 +91052,7 @@
             }
           ]
         },
-        "quarantine_status": "ready_for_promotion",
+        "quarantine_status": "promoted",
         "rule_type": "domain:",
         "source": "external_candidate",
         "success_receipts": [
@@ -92895,6 +92945,8 @@
         ]
       },
       "paysecurepayment.com": {
+        "applied_at": "2026-12-31T08:30:13Z",
+        "applied_commit": "a17640b8cf7f77725a8accb1c04dc7bff1a2706c",
         "consecutive_failure_cycles": 0,
         "consecutive_prohibited_cycles": 0,
         "consecutive_success_cycles": 2,
@@ -92970,7 +93022,7 @@
             }
           ]
         },
-        "quarantine_status": "ready_for_promotion",
+        "quarantine_status": "promoted",
         "rule_type": "domain:",
         "source": "external_candidate",
         "success_receipts": [
@@ -98572,6 +98624,8 @@
         "vpn_stability": 1
       },
       "restoplace.cc": {
+        "applied_at": "2026-12-31T08:30:13Z",
+        "applied_commit": "a17640b8cf7f77725a8accb1c04dc7bff1a2706c",
         "consecutive_failure_cycles": 0,
         "consecutive_prohibited_cycles": 0,
         "consecutive_success_cycles": 2,
@@ -98646,7 +98700,7 @@
             }
           ]
         },
-        "quarantine_status": "ready_for_promotion",
+        "quarantine_status": "promoted",
         "rule_type": "domain:",
         "source": "external_candidate",
         "success_receipts": [
@@ -98747,6 +98801,8 @@
         ]
       },
       "retailcrm.tech": {
+        "applied_at": "2026-12-31T08:30:13Z",
+        "applied_commit": "a17640b8cf7f77725a8accb1c04dc7bff1a2706c",
         "consecutive_failure_cycles": 0,
         "consecutive_prohibited_cycles": 0,
         "consecutive_success_cycles": 2,
@@ -98821,7 +98877,7 @@
             }
           ]
         },
-        "quarantine_status": "ready_for_promotion",
+        "quarantine_status": "promoted",
         "rule_type": "domain:",
         "source": "external_candidate",
         "success_receipts": [
@@ -117058,6 +117114,8 @@
         "vpn_stability": 1
       },
       "taplink.ws": {
+        "applied_at": "2026-12-31T08:30:13Z",
+        "applied_commit": "a17640b8cf7f77725a8accb1c04dc7bff1a2706c",
         "consecutive_failure_cycles": 0,
         "consecutive_prohibited_cycles": 0,
         "consecutive_success_cycles": 2,
@@ -117132,7 +117190,7 @@
             }
           ]
         },
-        "quarantine_status": "ready_for_promotion",
+        "quarantine_status": "promoted",
         "rule_type": "domain:",
         "source": "external_candidate",
         "success_receipts": [
@@ -118039,6 +118097,8 @@
         "vpn_stability": 2
       },
       "tb-online.com": {
+        "applied_at": "2026-12-31T08:30:13Z",
+        "applied_commit": "a17640b8cf7f77725a8accb1c04dc7bff1a2706c",
         "consecutive_failure_cycles": 0,
         "consecutive_prohibited_cycles": 0,
         "consecutive_success_cycles": 2,
@@ -118114,7 +118174,7 @@
             }
           ]
         },
-        "quarantine_status": "ready_for_promotion",
+        "quarantine_status": "promoted",
         "rule_type": "domain:",
         "source": "external_candidate",
         "success_receipts": [
@@ -118217,6 +118277,8 @@
         ]
       },
       "tb-online.site": {
+        "applied_at": "2026-12-31T08:30:13Z",
+        "applied_commit": "a17640b8cf7f77725a8accb1c04dc7bff1a2706c",
         "consecutive_failure_cycles": 0,
         "consecutive_prohibited_cycles": 0,
         "consecutive_success_cycles": 2,
@@ -118292,7 +118354,7 @@
             }
           ]
         },
-        "quarantine_status": "ready_for_promotion",
+        "quarantine_status": "promoted",
         "rule_type": "domain:",
         "source": "external_candidate",
         "success_receipts": [
@@ -118395,6 +118457,8 @@
         ]
       },
       "tb.online": {
+        "applied_at": "2026-12-31T08:30:13Z",
+        "applied_commit": "a17640b8cf7f77725a8accb1c04dc7bff1a2706c",
         "consecutive_failure_cycles": 0,
         "consecutive_prohibited_cycles": 0,
         "consecutive_success_cycles": 2,
@@ -118470,7 +118534,7 @@
             }
           ]
         },
-        "quarantine_status": "ready_for_promotion",
+        "quarantine_status": "promoted",
         "rule_type": "domain:",
         "source": "external_candidate",
         "success_receipts": [
@@ -118573,6 +118637,8 @@
         ]
       },
       "tbank-online.site": {
+        "applied_at": "2026-12-31T08:30:13Z",
+        "applied_commit": "a17640b8cf7f77725a8accb1c04dc7bff1a2706c",
         "consecutive_failure_cycles": 0,
         "consecutive_prohibited_cycles": 0,
         "consecutive_success_cycles": 2,
@@ -118648,7 +118714,7 @@
             }
           ]
         },
-        "quarantine_status": "ready_for_promotion",
+        "quarantine_status": "promoted",
         "rule_type": "domain:",
         "source": "external_candidate",
         "success_receipts": [
@@ -134168,6 +134234,8 @@
         "vpn_stability": 1
       },
       "vsezapravki.com": {
+        "applied_at": "2026-12-31T08:30:13Z",
+        "applied_commit": "a17640b8cf7f77725a8accb1c04dc7bff1a2706c",
         "consecutive_failure_cycles": 0,
         "consecutive_prohibited_cycles": 0,
         "consecutive_success_cycles": 2,
@@ -134242,7 +134310,7 @@
             }
           ]
         },
-        "quarantine_status": "ready_for_promotion",
+        "quarantine_status": "promoted",
         "rule_type": "domain:",
         "source": "external_candidate",
         "success_receipts": [
@@ -136426,6 +136494,8 @@
         ]
       },
       "wambacdn.net": {
+        "applied_at": "2026-12-31T08:30:13Z",
+        "applied_commit": "a17640b8cf7f77725a8accb1c04dc7bff1a2706c",
         "consecutive_failure_cycles": 0,
         "consecutive_prohibited_cycles": 0,
         "consecutive_success_cycles": 2,
@@ -136500,7 +136570,7 @@
             }
           ]
         },
-        "quarantine_status": "ready_for_promotion",
+        "quarantine_status": "promoted",
         "rule_type": "domain:",
         "source": "external_candidate",
         "success_receipts": [
@@ -138334,6 +138404,8 @@
         "source": "external_candidate"
       },
       "webcaster.pro": {
+        "applied_at": "2026-12-31T08:30:13Z",
+        "applied_commit": "a17640b8cf7f77725a8accb1c04dc7bff1a2706c",
         "consecutive_failure_cycles": 0,
         "consecutive_prohibited_cycles": 0,
         "consecutive_success_cycles": 2,
@@ -138408,7 +138480,7 @@
             }
           ]
         },
-        "quarantine_status": "ready_for_promotion",
+        "quarantine_status": "promoted",
         "rule_type": "domain:",
         "source": "external_candidate",
         "success_receipts": [
@@ -150224,6 +150296,8 @@
         ]
       },
       "zont.online": {
+        "applied_at": "2026-12-31T08:30:13Z",
+        "applied_commit": "a17640b8cf7f77725a8accb1c04dc7bff1a2706c",
         "consecutive_failure_cycles": 0,
         "consecutive_prohibited_cycles": 0,
         "consecutive_success_cycles": 2,
@@ -150298,7 +150372,7 @@
             }
           ]
         },
-        "quarantine_status": "ready_for_promotion",
+        "quarantine_status": "promoted",
         "rule_type": "domain:",
         "source": "external_candidate",
         "success_receipts": [
