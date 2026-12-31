@@ -135,6 +135,9 @@ func TestCollectedRedirectParkingCannotCreateReceipt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if obs["verdict"] != "PARKED" {
+		t.Fatalf("expected redirect-only PARKED classification, got %v", obs["verdict"])
+	}
 	for _, a := range journalObject(obs["cycle_evidence"]) {
 		if journalObject(a)["parking"] != nil {
 			t.Fatalf("redirect received proof: %#v", a)
