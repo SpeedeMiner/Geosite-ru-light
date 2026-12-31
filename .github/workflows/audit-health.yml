@@ -142,8 +142,9 @@ jobs:
               break
             fi
             if ! git rebase origin/main; then
+              echo "::error::Rebase conflict against origin/main during health cleanup."
               git rebase --abort || true
-              continue
+              exit 1
             fi
             go test -mod=readonly ./data ./internal/observability ./tools/ru-geosite-filter
           done
