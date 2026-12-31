@@ -306,7 +306,6 @@ var subcommands = map[string]commandHandler{
 	"vpn-cycle-date":        vpnCycleDateCommand,
 	"vpn-partition":         vpnPartitionCommand,
 	"vpn-collect-run":       vpnCollectRunCommand,
-	"vpn-replay-incident":   vpnReplayIncidentCommand,
 	"vpn-augment-plan":      vpnAugmentPlanCommand,
 	"vpn-measure":           vpnMeasureCommand,
 	"numbered-recovery":     numberedRecoveryCommand,
