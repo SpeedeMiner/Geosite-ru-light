@@ -329,30 +329,27 @@ func stateCreditProjection(row map[string]any) map[string]any {
 	return res
 }
 
-func stateParkingScopeHosts(domains map[string]any, missing, pending map[string]bool, day, run string) []string {
-	var out []string
+func stateParkingScopeHosts(domains map[string]any, missing, pending map[string]bool, day, run string) ([]string, error) {
+	rows := map[string]vpnParkingScopeRow{}
 	for host, raw := range domains {
-		if missing[host] || pending[host] {
-			continue
-		}
 		row := journalObject(raw)
-		if row == nil {
+		if row == nil || row["parking_shadow_only"] != true {
 			continue
 		}
-		if row["quarantine_status"] != "ready_for_parked_exclusion" ||
-			row["parking_shadow_only"] != true ||
-			row["rule_type"] != "full:" ||
-			journalString(row["cycle_key"]) != day ||
-			vpnAdmissionText(row["last_run_id"]) != run {
-			continue
+		rows[host] = vpnParkingScopeRow{Status: row["quarantine_status"], Rule: row["rule_type"], Cycle: row["cycle_key"], Run: row["last_run_id"], HasScope: journalObject(row["parking_scope"]) != nil}
+	}
+	var missingHosts, pendingHosts []string
+	for host, excluded := range missing {
+		if excluded {
+			missingHosts = append(missingHosts, host)
 		}
-		out = append(out, host)
 	}
-	sort.Strings(out)
-	if len(out) > 40 {
-		out = out[:40]
+	for host, excluded := range pending {
+		if excluded {
+			pendingHosts = append(pendingHosts, host)
+		}
 	}
-	return out
+	return vpnParkingScopeSelect(vpnParkingScopeRequest{Day: day, Run: run, Limit: vpnLifecycleCap, Domains: rows, Missing: missingHosts, Pending: pendingHosts})
 }
 
 func stateUpdate(
@@ -904,7 +901,10 @@ func stateUpdate(
 	if daily && regBatch != nil && report["event"] == "schedule" {
 		rem := budgetDur - time.Since(start)
 		if rem >= stateRegistrationTimeout+2*time.Second {
-			scopeHosts := stateParkingScopeHosts(outDomains, missingHosts, pendingMap, dayStr, runID)
+			scopeHosts, err := stateParkingScopeHosts(outDomains, missingHosts, pendingMap, dayStr, runID)
+			if err != nil {
+				return nil, nil, fmt.Errorf("select parking scope hosts: %w", err)
+			}
 			if len(scopeHosts) > 0 {
 				res := regBatch(scopeHosts, true, rem.Seconds())
 				filtered := map[string]map[string]any{}

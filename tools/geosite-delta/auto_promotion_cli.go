@@ -656,6 +656,14 @@ func autoPromotionReadState(git journalGit) (stateTransactionSnapshot, error) {
 	return stateTransactionReadTip(git, tip, &tip, "")
 }
 
+func autoPromoParkingValidation(mode string, effectiveApply, scheduledEvidenceReady bool) map[string]any {
+	return map[string]any{
+		"mode":                     mode,
+		"scheduled_evidence_ready": scheduledEvidenceReady,
+		"production_authorization": mode == "apply" && effectiveApply,
+	}
+}
+
 func autoPromotionCLICommand(args []string) error {
 	var pos []string
 	dryRun := false
@@ -817,14 +825,11 @@ func autoPromotionCLICommand(args []string) error {
 	if err != nil {
 		return err
 	}
-	parkingReady := parkingMode == "validate" && os.Getenv("GITHUB_EVENT_NAME") == "schedule" &&
+	scheduledEvidenceReady := os.Getenv("GITHUB_EVENT_NAME") == "schedule" &&
 		os.Getenv("GITHUB_REF") == autoPromoMainRef && os.Getenv("PROMOTION_EVIDENCE_READY") == "true"
+	parkingReady := parkingMode == "validate" && scheduledEvidenceReady
 	parkingApply := parkingMode == "apply" && effectiveApply
-	receipt["parking_validation"] = map[string]any{
-		"mode":                     parkingMode,
-		"scheduled_evidence_ready": parkingReady,
-		"production_authorization": parkingApply,
-	}
+	receipt["parking_validation"] = autoPromoParkingValidation(parkingMode, effectiveApply, scheduledEvidenceReady)
 	// Reconciliation above permits an absent registry only when there is no
 	// historical retirement. Older replay bases predate the registry.
 	registry := map[string]any{"schema_version": json.Number("1"), "domains": map[string]any{}}
