@@ -386,8 +386,8 @@ jobs:
           if git diff --quiet HEAD^1 HEAD -- \
             .github/workflows/blank.yml go.mod go.sum internal/ data/ local/ \
             tools/ru-geosite-filter/ tools/build_geosite_dat.sh \
-            tools/geosite-delta/category_graph.go internal/formats/category_graph.go tools/geosite-delta/source_fetch*.go tools/geosite-delta/source_inventory.go \
-            internal/lockcas tools/geosite-delta/locked_materialize*.go tools/geosite-delta/input_lock*.go tools/geosite-delta/fingerprint*.go \
+            internal/formats/category_graph.go tools/geosite-delta/source_fetch*.go tools/geosite-delta/source_inventory.go \
+            internal/lockcas \
             tools/geosite-delta/numbered_recovery*.go; then
             echo "No recovery-relevant changes; offline replay not needed."
           else
@@ -1338,7 +1338,7 @@ jobs:
   weekly-review:
     # Only trusted scheduled builds can invoke this write-capable job.
     needs: build
-    if: ${{ !cancelled() && needs.build.result == 'success' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && github.ref == 'refs/heads/main')) && github.ref == 'refs/heads/main' && (needs.build.outputs.upstream_drift == 'true' || needs.build.outputs.review_pending != 'true') }}
+    if: ${{ !cancelled() && needs.build.result == 'success' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && github.ref == 'refs/heads/main')) && github.ref == 'refs/heads/main' && (needs.build.outputs.upstream_drift == 'true' || needs.build.outputs.publish_allowed == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -1374,7 +1374,7 @@ jobs:
           /tmp/geosite-delta publish-weekly-review "$report"
 
       - name: Close stale weekly review when upstream is stable
-        if: needs.build.outputs.upstream_drift != 'true' && needs.build.outputs.review_pending != 'true'
+        if: needs.build.outputs.upstream_drift != 'true' && needs.build.outputs.publish_allowed == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_PROMPT_DISABLED: "1"
@@ -1385,7 +1385,7 @@ jobs:
           while IFS= read -r pr; do
             [[ -n "$pr" ]] || continue
             gh pr close "$pr" --comment "$message" || true
-          done < <(gh pr list --state open --head "$branch" --json number --jq '.[].number')
+          done < <(gh pr list --state open --head "$branch" --base main --json number,isCrossRepository --jq '.[] | select(.isCrossRepository == false) | .number')
           gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/$branch" || true
 
   corporate-audit:

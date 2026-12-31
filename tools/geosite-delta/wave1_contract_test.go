@@ -129,8 +129,8 @@ func TestWave1RecoveryWorkflowContract(t *testing.T) {
 	}
 	weekly := wave1WorkflowJob(t, wf, "weekly-review")
 	for _, want := range []string{
-		"needs.build.outputs.upstream_drift == 'true' || needs.build.outputs.review_pending != 'true'",
-		"needs.build.outputs.review_pending != 'true'",
+		"needs.build.outputs.upstream_drift == 'true' || needs.build.outputs.publish_allowed == 'true'",
+		"needs.build.outputs.upstream_drift != 'true' && needs.build.outputs.publish_allowed == 'true'",
 		"if: needs.build.outputs.upstream_drift == 'true'",
 		"Close stale weekly review when upstream is stable",
 		"No upstream drift detected; RU additions are handled by auto-promotion.",

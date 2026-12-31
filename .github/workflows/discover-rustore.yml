@@ -196,7 +196,7 @@ jobs:
             git -c user.name=github-actions[bot] -c user.email=41898282+github-actions[bot]@users.noreply.github.com \
               commit -m 'chore(blocklist): add confirmed IP-leak domains' -- local/block.txt
             commit_sha="$(git rev-parse HEAD)"
-            pr_number="$(gh pr list --head "$branch" --base main --json number --jq '.[0].number // empty')"
+            pr_number="$(gh pr list --state open --head "$branch" --base main --json number,isCrossRepository --jq '[.[] | select(.isCrossRepository == false)][0].number // empty')"
             if [[ -n "$pr_number" && "$auto_merge" != true ]] &&
                [[ "$(gh pr view "$pr_number" --json autoMergeRequest --jq '.autoMergeRequest != null')" == true ]]; then
               gh pr merge "$pr_number" --disable-auto
