@@ -479,7 +479,7 @@ func (o *Orchestrator) validateTransitionEvidence(state, receipt, record map[str
 			return fmt.Errorf("parking operation missing current source-bound State proof")
 		}
 		cycles, ok := op["cycles"].([]any)
-		if !ok || len(cycles) == 0 {
+		if !ok || !journalParkingRequiredCycles(cycles) {
 			return fmt.Errorf("parking operation missing current source-bound State proof")
 		}
 		lastCycle := JournalObject(cycles[len(cycles)-1])

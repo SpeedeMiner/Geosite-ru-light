@@ -104,7 +104,7 @@ func TestParkingRetirementShadowMaterialize(t *testing.T) {
 	reg := map[string]any{"domains": map[string]any{}}
 	files := map[string]any{journalApproved: "full:" + host + "\n", journalLocal: "full:" + host + "\n"}
 	cats := map[string]rules{"RU": {full: map[string]bool{host: true}}}
-	base := journalString(journalObject(vpnAdmissionList(q["cycles"])[1])["source_sha"])
+	base := journalString(journalObject(vpnAdmissionList(q["cycles"])[2])["source_sha"])
 	retire, recover := autoPromoParkingShadow(state, cats, nil, nil, nil, nil, cycle, base,
 		func(string) string { return "example.net" }, nil, reg, fingerprints, files)
 	if len(vpnAdmissionList(retire["proposals"])) != 1 {
@@ -116,6 +116,23 @@ func TestParkingRetirementShadowMaterialize(t *testing.T) {
 		t.Fatal(err)
 	}
 	op := journalObject(vpnAdmissionList(receipt["exclusions"])[0])
+	for _, n := range []int{1, 2} {
+		shortRow := parkingFaultClone(row)
+		shortCycles := vpnAdmissionList(shortRow["parking_receipts"])[3-n:]
+		shortRow["parking_receipts"] = shortCycles
+		shortOp := parkingFaultClone(op)
+		shortOp["cycles"] = shortCycles
+		shortOp["state_row_sha256"], _ = journalLogicalDigest(shortRow)
+		if parkingValidateRetirement(shortOp, shortRow, cycle, base, fingerprints) == nil {
+			t.Errorf("accepted %d parked cycles", n)
+		}
+		shortState := map[string]any{"domains": map[string]any{host: shortRow}}
+		shortRetire, _ := autoPromoParkingShadow(shortState, cats, nil, nil, nil, nil, cycle, base,
+			func(string) string { return "example.net" }, nil, reg, fingerprints, files)
+		if len(vpnAdmissionList(shortRetire["proposals"])) != 0 || len(vpnAdmissionList(shortRetire["holds"])) != 1 {
+			t.Errorf("shadow accepted %d parked cycles: %v", n, shortRetire)
+		}
+	}
 	paths := autoPromoMutationPaths(receipt)
 	pathList := strings.Join(paths, "\n")
 	if len(paths) != 3 || !strings.Contains(pathList, autoPromoRetire) || !strings.Contains(pathList, autoPromoLocal) || !strings.Contains(pathList, autoPromoApproved) {

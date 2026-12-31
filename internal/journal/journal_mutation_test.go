@@ -119,3 +119,29 @@ func TestJournalMutationRegistryGeneration(t *testing.T) {
 		t.Fatal(result)
 	}
 }
+
+func TestParkingRetirementRejectsIncompleteCycles(t *testing.T) {
+	const host, day = "park.example", "2026-12-19"
+	for _, count := range []int{1, 2} {
+		cycles := make([]any, count)
+		for i := range cycles {
+			cycles[i] = map[string]any{"verdict": "PARKED", "cycle_key": day}
+		}
+		scope := map[string]any{"exact": true}
+		digest, _ := JournalLogicalDigest(map[string]any{"cycles": cycles, "scope": scope})
+		id, _ := JournalLogicalDigest(map[string]any{"host": host, "rule": "full:" + host, "excluded_on": day, "evidence_sha256": digest})
+		entry := map[string]any{"rule": "full:" + host, "reason": "confirmed_parked", "status": "retired", "excluded_on": day, "next_review_on": "2027-01-02", "evidence_sha256": digest, "operation_id": id, "original_sources": []any{JournalApproved, JournalLocal}, "history": []any{}}
+		row := map[string]any{"rule_type": "full:", "quarantine_status": "ready_for_parked_exclusion", "parking_shadow_only": true, "published_rule": true, "cycle_key": day, "parking_receipts": cycles, "parking_scope": scope}
+		rowHash, _ := JournalLogicalDigest(row)
+		op := map[string]any{"host": host, "rule": "full:" + host, "kind": JournalParkingKind, "state_row_sha256": rowHash, "registry_entry": entry, "cycles": cycles, "scope": scope}
+		receipt := map[string]any{"cycle_key": day, "blocked_by_cap": false, "promotions": []any{}, "exclusions": []any{op}}
+		files := map[string]any{JournalLocal: "full:" + host + "\n", JournalApproved: "full:" + host + "\n", JournalRegistry: `{"schema_version":1,"domains":{}}`}
+		reg := map[string]any{"schema_version": json.Number("1"), "domains": map[string]any{}}
+		if _, err := JournalReceiptMutation(map[string]any{"receipt": receipt, "files": files, "registry": reg}); err == nil {
+			t.Errorf("mutation accepted %d PARKED cycles", count)
+		}
+		if err := (&Orchestrator{}).validateTransitionEvidence(map[string]any{"domains": map[string]any{host: row}}, receipt, nil); err == nil {
+			t.Errorf("orchestrator accepted %d PARKED cycles", count)
+		}
+	}
+}
