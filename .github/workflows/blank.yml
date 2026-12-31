@@ -1336,7 +1336,7 @@ jobs:
   weekly-review:
     # Only trusted scheduled builds can invoke this write-capable job.
     needs: build
-    if: ${{ !cancelled() && needs.build.result == 'success' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && github.ref == 'refs/heads/main')) && github.ref == 'refs/heads/main' && (needs.build.outputs.upstream_drift != 'true' || needs.build.outputs.review_pending == 'true') }}
+    if: ${{ !cancelled() && needs.build.result == 'success' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && github.ref == 'refs/heads/main')) && github.ref == 'refs/heads/main' && (needs.build.outputs.upstream_drift == 'true' || needs.build.outputs.review_pending != 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -1789,6 +1789,7 @@ jobs:
           OFFICIAL_RESULT: ${{ needs.official-endpoints.result }}
           OFFICIAL_OUTCOME: ${{ needs.official-endpoints.outputs.collect_outcome }}
           TOOLCHAIN_RESULT: ${{ needs.build-toolchain.result }}
+          RECOVERY_DISPOSITION: ${{ needs.recovery.outputs.disposition }}
         run: |
           set -euo pipefail
           title="Scheduled GeoSite pipeline failure"
@@ -1799,6 +1800,10 @@ jobs:
             if [[ "$result" == failure || "$result" == cancelled ]]; then failed=true; fi
           done
           if [[ "$OFFICIAL_RESULT" == success && "$OFFICIAL_OUTCOME" != success ]]; then failed=true; fi
+          if [[ "$failed" == false && ( "$BUILD_RESULT" == skipped || ( "$GITHUB_EVENT_NAME" == schedule && "$RECOVERY_DISPOSITION" != idle ) ) ]]; then
+            printf 'Recovery-only run completed without reporting a scheduled pipeline failure. The existing issue remains open.\n' >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           if [[ "$failed" == false && "$PUBLICATION_ALLOWED" != false ]]; then
             if [[ -n "$issue" ]]; then
               gh issue comment "$issue" --repo "$GITHUB_REPOSITORY" --body "Schedule healthy. Green run: $run_url"

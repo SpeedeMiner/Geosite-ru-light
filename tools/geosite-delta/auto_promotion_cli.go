@@ -633,6 +633,14 @@ func autoPromoValidateSavedState(state map[string]any, tip *string, cycle string
 	return nil
 }
 
+func autoPromoManualWeekAllowed(week string, now time.Time, manualFull, effectiveApply bool) bool {
+	today := now.UTC().Format("2006-01-02")
+	if week == today {
+		return true
+	}
+	return manualFull && effectiveApply && week == now.UTC().AddDate(0, 0, -1).Format("2006-01-02")
+}
+
 func autoPromotionReadState(git journalGit) (stateTransactionSnapshot, error) {
 	obs, err := journalRemoteRead(git, journalStateRef)
 	if err != nil {
@@ -719,14 +727,15 @@ func autoPromotionCLICommand(args []string) error {
 	}
 	tip := snap.Tip
 
-	nowStr := time.Now().UTC().Format("2006-01-02")
+	now := time.Now().UTC()
+	nowStr := now.Format("2006-01-02")
 	week := os.Getenv("WEEKLY_CYCLE_DATE")
 	if week == "" {
 		week = nowStr
 	}
 	manualFull := os.Getenv("FULL_WEEKLY_RUN") == "true"
 	if os.Getenv("GITHUB_EVENT_NAME") == "workflow_dispatch" && (!manualFull || effectiveApply) {
-		if week != nowStr {
+		if !autoPromoManualWeekAllowed(week, now, manualFull, effectiveApply) {
 			return fmt.Errorf("manual promotion cannot override the current UTC cycle")
 		}
 		if err := autoPromoValidateSavedState(state, tip, week); err != nil {
