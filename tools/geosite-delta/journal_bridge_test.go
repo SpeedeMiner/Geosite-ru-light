@@ -33,11 +33,21 @@ func lifecycleFixtures(t *testing.T, kind string) (map[string]any, *parkingRegis
 	}
 	row, _ := admissionFixture()
 	cycles := vpnAdmissionList(row["success_receipts"])
+	if kind == "PARKED" {
+		extra, _ := admissionFixture()
+		first := journalObject(vpnAdmissionList(extra["success_receipts"])[0])
+		first["run_id"] = "0"
+		cycles = append([]any{first}, cycles...)
+	}
 	for i, raw := range cycles {
 		c := journalObject(raw)
 		c["verdict"] = kind
 		if kind != "ALIVE_RU" {
-			day := []string{"2026-12-08", "2026-12-17"}[i]
+			days := []string{"2026-12-08", "2026-12-17"}
+			if kind == "PARKED" {
+				days = []string{"2026-11-29", "2026-12-08", "2026-12-17"}
+			}
+			day := days[i]
 			c["cycle_key"] = day
 			c["checked_at"] = day + "T12:00:00Z"
 		}

@@ -128,13 +128,21 @@ func JournalMutationSources(files map[string]any, host string) ([]any, bool) {
 	}
 	return sources, len(sources) > 0 && sources[0] == JournalApproved
 }
+func journalParkingRequiredCycles(cycles []any) bool {
+	if len(cycles) == 0 {
+		return false
+	}
+	verdict := JournalObject(cycles[len(cycles)-1])["verdict"]
+	return (len(cycles) == 3 && verdict == "PARKED") || (len(cycles) == 1 && verdict == "UNKNOWN")
+}
+
 func journalRetire(reg, files, op map[string]any, cycle string) error {
 	host := JournalString(op["host"])
 	entry := JournalObject(op["registry_entry"])
 	sources, ok := JournalMutationSources(files, host)
 	rs, rok := op["cycles"].([]any)
 	day, e := time.Parse("2006-01-02", cycle)
-	if !ok || !rok || len(rs) == 0 || e != nil || day.Year() < 1 || len(JournalMutationConflicts(reg, host)) > 0 {
+	if !ok || !rok || !journalParkingRequiredCycles(rs) || e != nil || day.Year() < 1 || len(JournalMutationConflicts(reg, host)) > 0 {
 		return fmt.Errorf("retirement registry or original source conflict")
 	}
 	evidence, e := JournalLogicalDigest(map[string]any{"cycles": rs, "scope": op["scope"]})

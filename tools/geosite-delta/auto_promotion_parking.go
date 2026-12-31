@@ -12,6 +12,14 @@ func autoPromoCapExceeded(promotions, exclusions int, consumed map[string]int) b
 	return promotions+consumed["promotions"] > autoPromoCap || exclusions+consumed["exclusions"] > autoExcludeCap
 }
 
+func parkingRequiredCycles(cycles []any) bool {
+	if len(cycles) == 0 {
+		return false
+	}
+	verdict := journalObject(cycles[len(cycles)-1])["verdict"]
+	return (len(cycles) == 3 && verdict == "PARKED") || (len(cycles) == 1 && verdict == "UNKNOWN")
+}
+
 func parkingRetirementEntry(host, cycle string, cycles []any, scope any, sources []any) (map[string]any, error) {
 	day, err := time.Parse("2006-01-02", cycle)
 	if err != nil || day.Year() < 1 || len(cycles) == 0 || !vpnValidHost(host) {
@@ -74,7 +82,7 @@ func autoPromoParkingShadow(state map[string]any, cats map[string]rules, reviews
 		switch {
 		case row["cycle_key"] != cycle:
 			reason = "parking_stale_cycle"
-		case !journalAdmissionPublished(row) || row["parking_shadow_only"] != true || fingerprints == nil ||
+		case !journalAdmissionPublished(row) || row["parking_shadow_only"] != true || fingerprints == nil || !parkingRequiredCycles(cycles) ||
 			!journalLifecycleEvidence("evidence-parking", map[string]any{"cycles": cycles, "row": row, "public_ips": journalCollectCyclePublicIPs(cycles)}, fingerprints):
 			reason = "parking_missing_current_verified_receipts"
 		case row["rule_type"] != "full:":
@@ -225,7 +233,7 @@ func parkingValidateRetirement(op, row map[string]any, cycle, base string, finge
 		row["quarantine_status"] != "ready_for_parked_exclusion" || row["parking_shadow_only"] != true ||
 		!journalAdmissionPublished(row) || row["cycle_key"] != cycle || op["state_row_sha256"] != digest ||
 		!reflect.DeepEqual(op["cycles"], row["parking_receipts"]) || !reflect.DeepEqual(op["scope"], row["parking_scope"]) ||
-		len(cycles) == 0 || (base != "" && journalObject(cycles[len(cycles)-1])["source_sha"] != base) ||
+		!parkingRequiredCycles(cycles) || (base != "" && journalObject(cycles[len(cycles)-1])["source_sha"] != base) ||
 		!journalLifecycleEvidence("evidence-parking", map[string]any{"cycles": cycles, "row": row, "public_ips": journalCollectCyclePublicIPs(cycles)}, fingerprints) ||
 		!journalParkingScopeEvidence(host, cycle, vpnAdmissionText(row["last_run_id"]), journalObject(op["scope"])) {
 		return fmt.Errorf("parking operation missing current source-bound State proof")

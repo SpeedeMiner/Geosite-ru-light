@@ -21,7 +21,11 @@ func vpnParkingPatch(q map[string]any, proof func([]any) bool) map[string]any {
 		receipts = []any{cycle}
 	}
 	first := journalObject(receipts[0])
-	return map[string]any{"parking_receipts": receipts, "consecutive_parking_cycles": len(receipts),
+	patch := map[string]any{"parking_receipts": receipts, "consecutive_parking_cycles": len(receipts),
 		"parking_first_seen_at": first["checked_at"], "parking_last_seen_at": cycle["checked_at"],
-		"quarantine_status": "ready_for_parked_exclusion", "parking_shadow_only": true}
+		"parking_shadow_only": true}
+	if parkingRequiredCycles(receipts) {
+		patch["quarantine_status"] = "ready_for_parked_exclusion"
+	}
+	return patch
 }

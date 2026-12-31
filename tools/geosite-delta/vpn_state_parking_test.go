@@ -22,3 +22,21 @@ func TestParkingPatch(t *testing.T) {
 		t.Fatal("ineligible")
 	}
 }
+
+func TestParkingPatchRequiredCycles(t *testing.T) {
+	for _, tc := range []struct {
+		verdict string
+		count   int
+		ready   bool
+	}{{"PARKED", 1, false}, {"PARKED", 2, false}, {"PARKED", 3, true}, {"UNKNOWN", 1, true}, {"UNKNOWN", 2, false}} {
+		cycles := make([]any, tc.count)
+		for i := range cycles {
+			cycles[i] = map[string]any{"verdict": tc.verdict, "checked_at": "time"}
+		}
+		patch := vpnParkingPatch(map[string]any{"eligible": true, "continuous": true, "cycle": cycles[tc.count-1], "previous": map[string]any{"parking_receipts": cycles[:tc.count-1]}}, func([]any) bool { return true })
+		_, ready := patch["quarantine_status"]
+		if ready != tc.ready || (ready && patch["quarantine_status"] != "ready_for_parked_exclusion") {
+			t.Errorf("%s with %d cycles: %v", tc.verdict, tc.count, patch)
+		}
+	}
+}
