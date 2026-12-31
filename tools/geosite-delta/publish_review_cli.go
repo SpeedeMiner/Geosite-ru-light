@@ -425,10 +425,10 @@ func reviewFinishDraft(repo, base string, pr *reviewPRInfo, commit, body string,
 		}
 		url = out
 	}
-	cur, err := reviewLookupPR(repo, cfg)
-	if err != nil || cur == nil || (pr != nil && cur.Number != pr.Number) ||
-		cur.HeadRefOid != commit || strings.TrimSpace(cur.Body) != strings.TrimSpace(body) {
-		return "", fmt.Errorf("draft update not confirmed; inspect before retrying")
+	if err := reviewConfirmDraft(pr, commit, body, func() (*reviewPRInfo, error) {
+		return reviewLookupPR(repo, cfg)
+	}, time.Sleep); err != nil {
+		return "", err
 	}
 	if bNow, _ := reviewRemoteSHA(cfg.branchRef()); bNow != commit {
 		return "", fmt.Errorf("draft update not confirmed; inspect before retrying")
@@ -437,6 +437,24 @@ func reviewFinishDraft(repo, base string, pr *reviewPRInfo, commit, body string,
 		return "", fmt.Errorf("draft update not confirmed; inspect before retrying")
 	}
 	return url, nil
+}
+
+func reviewConfirmDraft(pr *reviewPRInfo, commit, body string, lookup func() (*reviewPRInfo, error), sleep func(time.Duration)) error {
+	backoff := []time.Duration{time.Second, 2 * time.Second, 2 * time.Second, 3 * time.Second, 4 * time.Second}
+	for attempt := 0; ; attempt++ {
+		cur, err := lookup()
+		if err != nil {
+			return err
+		}
+		if cur != nil && (pr == nil || cur.Number == pr.Number) &&
+			cur.HeadRefOid == commit && strings.TrimSpace(cur.Body) == strings.TrimSpace(body) {
+			return nil
+		}
+		if attempt == len(backoff) {
+			return fmt.Errorf("draft update not confirmed; inspect before retrying")
+		}
+		sleep(backoff[attempt])
+	}
 }
 
 func reviewReadBounded(path string) (string, error) {

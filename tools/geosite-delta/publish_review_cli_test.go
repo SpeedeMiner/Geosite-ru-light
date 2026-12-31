@@ -1,12 +1,14 @@
 package main
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestReviewPushArgs(t *testing.T) {
@@ -89,4 +91,50 @@ func gitTestRunEnv(t *testing.T, dir string, env []string, args ...string) strin
 		t.Fatalf("git %s: %v\n%s", strings.Join(args, " "), err, out)
 	}
 	return string(out)
+}
+
+func TestReviewConfirmDraft(t *testing.T) {
+	readErr := errors.New("lookup failed")
+	valid := &reviewPRInfo{Number: 7, HeadRefOid: "commit", Body: " body \n"}
+	for _, tc := range []struct {
+		name        string
+		reads       []*reviewPRInfo
+		lookupErr   error
+		wantCalls   int
+		wantErr     error
+		wantMessage string
+	}{
+		{name: "immediate", reads: []*reviewPRInfo{valid}, wantCalls: 1},
+		{name: "stale then current", reads: []*reviewPRInfo{nil, {Number: 8, HeadRefOid: "commit", Body: "body"}, {Number: 7, HeadRefOid: "old", Body: "body"}, valid}, wantCalls: 4},
+		{name: "body remains stale", reads: []*reviewPRInfo{{Number: 7, HeadRefOid: "commit", Body: "old"}}, wantCalls: 6, wantMessage: "draft update not confirmed; inspect before retrying"},
+		{name: "lookup error", lookupErr: readErr, wantCalls: 1, wantErr: readErr},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			calls := 0
+			var sleeps []time.Duration
+			err := reviewConfirmDraft(&reviewPRInfo{Number: 7}, "commit", "body", func() (*reviewPRInfo, error) {
+				calls++
+				if tc.lookupErr != nil {
+					return nil, tc.lookupErr
+				}
+				i := calls - 1
+				if i >= len(tc.reads) {
+					i = len(tc.reads) - 1
+				}
+				return tc.reads[i], nil
+			}, func(d time.Duration) { sleeps = append(sleeps, d) })
+			if calls != tc.wantCalls || len(sleeps) != calls-1 {
+				t.Fatalf("calls = %d, sleeps = %v", calls, sleeps)
+			}
+			if tc.wantErr != nil && !errors.Is(err, tc.wantErr) {
+				t.Fatalf("error = %v, want %v", err, tc.wantErr)
+			}
+			if tc.wantMessage != "" && (err == nil || err.Error() != tc.wantMessage) {
+				t.Fatalf("error = %v, want %q", err, tc.wantMessage)
+			}
+			if tc.wantErr == nil && tc.wantMessage == "" && err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
 }

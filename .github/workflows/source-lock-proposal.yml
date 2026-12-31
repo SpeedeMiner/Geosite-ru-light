@@ -22,8 +22,6 @@ on:
       - ".github/workflows/source-lock-proposal.yml"
       - "tools/review_source_lock_candidate.sh"
       - "tools/geosite-delta/source_lock_review*.go"
-      - "tools/geosite-delta/input_lock*.go"
-      - "tools/geosite-delta/fingerprint*.go"
       - "internal/lockcas/**"
       - "data/geosite-inputs.lock.json"
 
