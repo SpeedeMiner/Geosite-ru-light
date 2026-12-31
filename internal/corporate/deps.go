@@ -59,21 +59,7 @@ func CorporateDiscoverCommand(args []string, d Deps) error {
 func CorporateAuditReportCommand(args []string, d Deps) error {
 	return runWithDeps(d, func() error { return corporateAuditReportCommand(args) })
 }
-func ASNDiscoveryCommand(args []string, d Deps) error {
-	return runWithDeps(d, func() error { return asnDiscoveryCommand(args) })
-}
-func CorporateCoreCommand(args []string, d Deps) error {
-	return runWithDeps(d, func() error { return corporateCoreCommand(args) })
-}
-func CorporateSourceCommand(args []string, d Deps) error {
-	return runWithDeps(d, func() error { return corporateSourceCommand(args) })
-}
-func CorporateCTCommand(args []string, d Deps) error {
-	return runWithDeps(d, func() error { return corporateCTCommand(args) })
-}
-func CorporateCTScheduleCommand(args []string, d Deps) error {
-	return runWithDeps(d, func() error { return corporateCTScheduleCommand(args) })
-}
+
 func CorporateObservationCommand(operation string, d Deps) error {
 	return runWithDeps(d, func() error { return corporateObservationCommand(operation) })
 }

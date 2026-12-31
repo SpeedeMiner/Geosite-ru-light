@@ -70,27 +70,13 @@ func corporateDeps() corporate.Deps {
 	}
 }
 
-func corporateCoreCommand(args []string) error {
-	return corporate.CorporateCoreCommand(args, corporateDeps())
-}
-func corporateSourceCommand(args []string) error {
-	return corporate.CorporateSourceCommand(args, corporateDeps())
-}
-func corporateCTCommand(args []string) error {
-	return corporate.CorporateCTCommand(args, corporateDeps())
-}
 func corporateDiscoverCommand(args []string) error {
 	return corporate.CorporateDiscoverCommand(args, corporateDeps())
 }
 func corporateAuditReportCommand(args []string) error {
 	return corporate.CorporateAuditReportCommand(args, corporateDeps())
 }
-func asnDiscoveryCommand(args []string) error {
-	return corporate.ASNDiscoveryCommand(args, corporateDeps())
-}
-func corporateCTScheduleCommand(args []string) error {
-	return corporate.CorporateCTScheduleCommand(args, corporateDeps())
-}
+
 func corporateObservationCommand(operation string) error {
 	return corporate.CorporateObservationCommand(operation, corporateDeps())
 }

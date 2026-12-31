@@ -8,7 +8,6 @@ import (
 	"net"
 	"net/http"
 	"net/url"
-	"os"
 	"reflect"
 	"regexp"
 	"sort"
@@ -287,57 +286,4 @@ func ctQuery(client *http.Client, seed string) ([]any, error) {
 		return nil, fmt.Errorf("invalid CT response")
 	}
 	return rows, nil
-}
-
-func corporateCTCommand(args []string) error {
-	if len(args) == 1 && (args[0] == "schedule" || args[0] == "schedule-replay") {
-		return corporateCTScheduleCommand(args)
-	}
-	if len(args) != 1 {
-		return fmt.Errorf("usage: geosite-delta corporate-ct query|parse|incremental|oversized|shard")
-	}
-	var input struct {
-		Seed, Day string
-		Rows      []any
-		Names     []string
-		Previous  map[string]any
-		Limit     int
-	}
-	if err := ctDecode(io.LimitReader(os.Stdin, 16*1024*1024+1), &input); err != nil {
-		return fmt.Errorf("invalid CT request")
-	}
-	var output any
-	switch args[0] {
-	case "query":
-		rows, err := ctQuery(ctClient(), input.Seed)
-		if err != nil {
-			return err
-		}
-		output = rows
-	case "parse":
-		if input.Rows == nil {
-			return fmt.Errorf("invalid CT response")
-		}
-		output = ctParse(input.Rows, input.Seed)
-	case "incremental":
-		if input.Rows == nil {
-			return fmt.Errorf("invalid CT cursor or response")
-		}
-		names, cursor, err := ctIncremental(input.Rows, input.Seed, input.Previous, input.Limit)
-		if err != nil {
-			return err
-		}
-		output = []any{names, cursor}
-	case "oversized":
-		output = ctOversized(input.Names)
-	case "shard":
-		day, err := time.Parse(time.DateOnly, input.Day)
-		if err != nil {
-			return err
-		}
-		output = ctDailySeeds(input.Names, day)
-	default:
-		return fmt.Errorf("unknown CT operation")
-	}
-	return json.NewEncoder(os.Stdout).Encode(output)
 }
