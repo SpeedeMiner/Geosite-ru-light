@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/SpeedeMiner/Geosite-ru-light/internal/common"
 )
@@ -54,6 +55,57 @@ func (r *publishReleaseJSON) hasAsset(name string) bool {
 		}
 	}
 	return false
+}
+
+// publishRetryRead retries stale successful reads, but propagates read errors immediately.
+func publishRetryRead(read func() (bool, error), sleep func(time.Duration)) error {
+	backoff := [...]time.Duration{time.Second, 2 * time.Second, 2 * time.Second, 3 * time.Second, 4 * time.Second}
+	for attempt := 0; ; attempt++ {
+		matched, err := read()
+		if err != nil {
+			return err
+		}
+		if matched {
+			return nil
+		}
+		if attempt == len(backoff) {
+			return errPublishStaleRead
+		}
+		sleep(backoff[attempt])
+	}
+}
+
+var errPublishStaleRead = errors.New("publish read did not converge")
+
+func publishVerifyRollingTag(read func() (string, error), sleep func(time.Duration), want string) error {
+	var got string
+	err := publishRetryRead(func() (bool, error) {
+		sha, err := read()
+		if err != nil {
+			return false, err
+		}
+		got = strings.TrimSpace(sha)
+		return got == want, nil
+	}, sleep)
+	if err == errPublishStaleRead {
+		return fmt.Errorf("rolling tag SHA mismatch: got %q, want %q", got, want)
+	}
+	return err
+}
+
+func publishVerifyLatestRelease(read func() (publishReleaseJSON, error), sleep func(time.Duration), id int64, tag, title, body, candidateSHA string) error {
+	err := publishRetryRead(func() (bool, error) {
+		rel, err := read()
+		if err != nil {
+			return false, err
+		}
+		digest, hasDat := rel.assetDigest("geosite_RU.dat")
+		return rel.ID == id && rel.TagName == tag && rel.Name == title && rel.Body == body && hasDat && digest == "sha256:"+candidateSHA, nil
+	}, sleep)
+	if err == errPublishStaleRead {
+		return fmt.Errorf("rolling release metadata or Latest badge differs from the verified bundle")
+	}
+	return err
 }
 
 type publishHooks struct {
@@ -103,11 +155,15 @@ func publishDefaultHooks(root string, envMap map[string]string) publishHooks {
 	d := currentDeps()
 	return publishHooks{
 		authorizePublication: func(bundle string) error {
-			if d.AuthorizePublication == nil { return fmt.Errorf("publication authorization dependency unavailable") }
+			if d.AuthorizePublication == nil {
+				return fmt.Errorf("publication authorization dependency unavailable")
+			}
 			return d.AuthorizePublication(root, bundle, envMap)
 		},
 		recoveryCheck: func(bundle, metadataPath string) (string, error) {
-			if d.RecoveryCheck == nil { return "", fmt.Errorf("recovery dependency unavailable") }
+			if d.RecoveryCheck == nil {
+				return "", fmt.Errorf("recovery dependency unavailable")
+			}
 			return d.RecoveryCheck(root, bundle, metadataPath, envMap)
 		},
 	}
@@ -236,7 +292,9 @@ func deliveryPublishWithHooks(bundle, root string, envMap map[string]string, hoo
 		}
 		if candidateSHA == numberedDatSHA {
 			d := currentDeps()
-			if d.VerifyNumberedReceipt == nil { return fmt.Errorf("numbered receipt dependency unavailable") }
+			if d.VerifyNumberedReceipt == nil {
+				return fmt.Errorf("numbered receipt dependency unavailable")
+			}
 			if err := d.VerifyNumberedReceipt(
 				numberedRelease, numberedDatSHA, numberedBaseline, bundle, recoverySHA,
 				filepath.Join(bundle, numberedReceipt),
@@ -638,12 +696,11 @@ func deliveryPublishWithHooks(bundle, root string, envMap map[string]string, hoo
 			return err
 		}
 	}
-	tagOut, err := publishRunCmd(bundle, envSlice, "gh", "api", api+"/git/ref/tags/"+rolling, "--jq", ".object.sha")
-	if err != nil {
+	if err := publishVerifyRollingTag(func() (string, error) {
+		out, err := publishRunCmd(bundle, envSlice, "gh", "api", api+"/git/ref/tags/"+rolling, "--jq", ".object.sha")
+		return string(out), err
+	}, time.Sleep, githubSHA); err != nil {
 		return err
-	}
-	if strings.TrimSpace(string(tagOut)) != githubSHA {
-		return fmt.Errorf("rolling tag SHA mismatch")
 	}
 
 	// Keep GitHub's Latest badge and stable rolling metadata.
@@ -678,14 +735,10 @@ func deliveryPublishWithHooks(bundle, root string, envMap map[string]string, hoo
 			return err
 		}
 	}
-	latestRel, err = fetchRelease(api+"/releases/latest", latestJSONPath)
-	if err != nil {
+	if err := publishVerifyLatestRelease(func() (publishReleaseJSON, error) {
+		return fetchRelease(api+"/releases/latest", latestJSONPath)
+	}, time.Sleep, rollingRel.ID, rolling, rollingTitle, notes.String(), candidateSHA); err != nil {
 		return err
-	}
-	latestDat, hasDat := latestRel.assetDigest("geosite_RU.dat")
-	if latestRel.ID != rollingRel.ID || latestRel.TagName != rolling || latestRel.Name != rollingTitle ||
-		latestRel.Body != notes.String() || !hasDat || latestDat != "sha256:"+candidateSHA {
-		return fmt.Errorf("rolling release metadata or Latest badge differs from the verified bundle")
 	}
 
 	// Mutable CDN delivery is verified independently in post-publish or journal completion.
