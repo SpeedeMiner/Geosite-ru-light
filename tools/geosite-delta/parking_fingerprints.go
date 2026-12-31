@@ -2,7 +2,6 @@ package main
 
 import (
 	"crypto/sha256"
-	"encoding/json"
 	"fmt"
 	"io"
 	"net/url"
@@ -267,55 +266,4 @@ func (r *parkingRegistry) annotate(in vpnClassificationInput) vpnClassificationI
 		in.RegistryExpired = in.RegistryExpired || s.ID == "registry_expired"
 	}
 	return in
-}
-func parkingFingerprintCommand(args []string) error {
-	if len(args) != 1 {
-		return fmt.Errorf("usage: vpn-evidence parking REGISTRY")
-	}
-	r, err := readParkingRegistry(args[0])
-	if err != nil {
-		return err
-	}
-	raw, err := io.ReadAll(io.LimitReader(os.Stdin, 16*1024*1024+1))
-	if err != nil || len(raw) > 16*1024*1024 {
-		return fmt.Errorf("invalid parking input size")
-	}
-	var req struct {
-		Mode         string          `json:"mode"`
-		Category     string          `json:"category"`
-		Values       []any           `json:"values"`
-		Body         string          `json:"body"`
-		Title        string          `json:"title"`
-		URL          string          `json:"url"`
-		Hop          vpnAdmissionRow `json:"hop"`
-		Registration vpnAdmissionRow `json:"registration"`
-		Host         any             `json:"host"`
-		Signals      []parkingSignal `json:"signals"`
-	}
-	if err = decodeStrictJSON(raw, &req); err != nil {
-		return err
-	}
-	var out any
-	switch req.Mode {
-	case "matches":
-		if r.Categories[req.Category] == nil {
-			return fmt.Errorf("invalid parking category")
-		}
-		out = r.matches(req.Category, req.Values)
-	case "redirect":
-		out = r.redirect(req.URL)
-	case "page":
-		out = r.page(req.Body, req.Title)
-	case "hop":
-		out = r.hop(req.Hop)
-	case "registry":
-		out = r.registry(req.Registration, req.Host)
-	case "confirmed":
-		out = parkingConfirmed(req.Signals)
-	case "inspected":
-		out = vpnInspected(req.Hop, vpnAdmissionMap(req.Hop["headers"]))
-	default:
-		return fmt.Errorf("unknown parking operation")
-	}
-	return json.NewEncoder(os.Stdout).Encode(out)
 }

@@ -1,11 +1,6 @@
 package main
 
-import (
-	"encoding/json"
-	"fmt"
-	"io"
-	"os"
-)
+import ()
 
 // Shard reconciliation operates on identities from independently validated
 // records. It cannot turn an incomplete shard into evidence.
@@ -92,20 +87,4 @@ func reconcileVPNShard(req vpnShardRequest) vpnShardResult {
 		out.Status, out.Accepted = "invalid", []int{}
 	}
 	return out
-}
-
-func vpnShardCommand() error {
-	const limit = 16 * 1024 * 1024
-	raw, err := io.ReadAll(io.LimitReader(os.Stdin, limit+1))
-	if err != nil || len(raw) > limit {
-		return fmt.Errorf("invalid shard input size")
-	}
-	var req vpnShardRequest
-	if err := decodeStrictJSON(raw, &req); err != nil {
-		return err
-	}
-	if len(req.Records) > 250000 || len(req.Hosts) > 250000 || len(req.Receipts) > 2 {
-		return fmt.Errorf("invalid shard bounds")
-	}
-	return json.NewEncoder(os.Stdout).Encode(reconcileVPNShard(req))
 }

@@ -3,13 +3,11 @@ package main
 import (
 	"bufio"
 	"encoding/json"
-	"flag"
 	"fmt"
 	"io"
 	"net/netip"
 	"net/url"
 	"os"
-	"path/filepath"
 	"sort"
 	"strings"
 
@@ -268,151 +266,6 @@ func endpointReadRules(path string) (map[string]bool, []string, error) {
 		}
 	}
 	return full, deny, s.Err()
-}
-
-func endpointAuditCommand(args []string) error {
-	fs := flag.NewFlagSet("endpoint-audit", flag.ContinueOnError)
-	pairsPath := fs.String("pairs", "", "JSONL pairs of RU and runner probe results")
-	ruPath := fs.String("ru", "", "RU probe JSONL")
-	runnerPath := fs.String("runner", "", "runner probe JSONL")
-	rulesPath := fs.String("rules", "", "existing full:/domain: RU rules, for proposals only")
-	asnPath := fs.String("asn", "", "local JSON array of verified prefix/ASN/country/source records")
-	coreDir := fs.String("core-dir", "", "verified project corporate GeoIP receipt directory")
-	countries := fs.String("asn-countries", "", "local verified ASN country records for project CORE prefixes")
-	denyPath := fs.String("deny", "", "optional shared infrastructure suffixes, one per line")
-	if err := fs.Parse(args); err != nil {
-		return err
-	}
-	if fs.NArg() != 0 || (*pairsPath == "" && (*ruPath == "" || *runnerPath == "")) ||
-		(*pairsPath != "" && (*ruPath != "" || *runnerPath != "")) {
-		return fmt.Errorf("endpoint-audit requires -pairs or both -ru and -runner")
-	}
-	full, _, err := endpointReadRules(*rulesPath)
-	if err != nil {
-		return err
-	}
-	var deny []string
-	if *denyPath != "" {
-		b, err := endpointReadFile(*denyPath, 1<<20)
-		if err != nil {
-			return err
-		}
-		for _, line := range strings.Split(string(b), "\n") {
-			line = strings.TrimSpace(line)
-			if line == "" || strings.HasPrefix(line, "#") {
-				continue
-			}
-			if !vpnValidHost(line) {
-				return fmt.Errorf("invalid shared suffix %q", line)
-			}
-			deny = append(deny, line)
-		}
-	}
-	var table endpointASNTable
-	if (*coreDir == "") != (*countries == "") {
-		return fmt.Errorf("-core-dir and -asn-countries must be supplied together")
-	}
-	if *coreDir != "" {
-		read := func(name string) ([]byte, error) { return endpointReadFile(filepath.Join(*coreDir, name), 64<<20) }
-		receipt, err := read("geosite_RU_geoip_upstream.json")
-		if err != nil {
-			return err
-		}
-		policy, err := read("policy.tsv")
-		if err != nil {
-			return err
-		}
-		prefixes, err := read("core.txt")
-		if err != nil {
-			return err
-		}
-		inventory, err := verifyCorporateCoreReceipt(receipt, policy, prefixes)
-		if err != nil {
-			return err
-		}
-		b, err := endpointReadFile(*countries, 4<<20)
-		if err != nil {
-			return err
-		}
-		var metadata map[uint32]struct {
-			Country  string `json:"country"`
-			Verified bool   `json:"verified"`
-			Source   string `json:"source"`
-		}
-		if err := json.Unmarshal(b, &metadata); err != nil {
-			return err
-		}
-		for _, prefix := range inventory.Prefixes {
-			p, err := netip.ParsePrefix(prefix.Network)
-			if err != nil {
-				return err
-			}
-			for _, asn := range prefix.Origins {
-				m := metadata[asn]
-				valid := m.Verified && endpointCountryCode(m.Country) && strings.TrimSpace(m.Source) != ""
-				table = append(table, endpointASNEntry{p, endpointASNRow{prefix.Network, asn, m.Country, valid, m.Source}})
-			}
-		}
-	}
-	if *asnPath != "" {
-		b, err := endpointReadFile(*asnPath, 64<<20)
-		if err != nil {
-			return err
-		}
-		var rows []endpointASNRow
-		if err := json.Unmarshal(b, &rows); err != nil {
-			return err
-		}
-		for _, row := range rows {
-			p, err := netip.ParsePrefix(row.Prefix)
-			if err != nil || p != p.Masked() || p.Bits() == 0 || row.ASN == 0 ||
-				!endpointCountryCode(row.Country) ||
-				!row.Verified || strings.TrimSpace(row.Source) == "" {
-				return fmt.Errorf("invalid verified ASN record %q", row.Prefix)
-			}
-			table = append(table, endpointASNEntry{p, row})
-		}
-	}
-	var b []byte
-	if *pairsPath != "" {
-		b, err = endpointReadFile(*pairsPath, 64<<20)
-	} else {
-		b, err = endpointJoinProbes(*ruPath, *runnerPath)
-	}
-	if err != nil {
-		return err
-	}
-	dec := json.NewDecoder(strings.NewReader(string(b)))
-	type finding struct {
-		Host    string `json:"host"`
-		Verdict string `json:"verdict"`
-		Reason  string `json:"reason"`
-		Split   bool   `json:"split_horizon_ru_asn"`
-	}
-	var findings []finding
-	verdicts := map[string]string{}
-	for {
-		var p endpointPair
-		if err := dec.Decode(&p); err == io.EOF {
-			break
-		} else if err != nil {
-			return err
-		}
-		if !vpnValidHost(p.Host) || verdicts[p.Host] != "" {
-			return fmt.Errorf("invalid or duplicate audit host %q", p.Host)
-		}
-		v, reason := endpointVerdict(p)
-		verdicts[p.Host] = v
-		split := endpointSplitHorizon(p, table)
-		if split && v == "RU_ONLY" {
-			reason += "_with_split_horizon"
-		}
-		findings = append(findings, finding{p.Host, v, reason, split})
-	}
-	sort.Slice(findings, func(i, j int) bool { return findings[i].Host < findings[j].Host })
-	return json.NewEncoder(os.Stdout).Encode(map[string]any{
-		"mode": "audit", "findings": findings, "proposals": endpointProposals(verdicts, full, deny),
-	})
 }
 
 func endpointCountryCode(s string) bool {

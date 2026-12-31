@@ -1,11 +1,8 @@
 package main
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
-	"io"
-	"os"
 	"reflect"
 	"regexp"
 	"time"
@@ -313,47 +310,4 @@ func vpnVerifyBinding(state, report map[string]any, missing []any) error {
 		return fmt.Errorf("VPN evidence does not match durable plan binding")
 	}
 	return nil
-}
-
-func vpnStateBindingCommand(mode string, raw []byte) error {
-	var request map[string]any
-	d := json.NewDecoder(bytes.NewReader(raw))
-	d.UseNumber()
-	if err := d.Decode(&request); err != nil || d.Decode(new(any)) != io.EOF {
-		return fmt.Errorf("invalid State binding request")
-	}
-	state := journalObject(request["state"])
-	var result any
-	var err error
-	switch mode {
-	case "state-persist-proof":
-		err = vpnPersistProof(journalObject(request["proof"]), journalObject(request["identity"]), request["sha"])
-		result = true
-	case "state-persist-identity":
-		current, _ := request["current"].(bool)
-		mode, _ := request["mode"].(string)
-		result, err = vpnPersistIdentity(journalObject(request["report"]), request["sha"], mode, current)
-	case "state-binding-validate":
-		err = vpnValidateBinding(state)
-		result = true
-	case "state-binding-plan":
-		result, err = vpnBindingPlan(journalObject(request["plan"]), request["digest"])
-	case "state-binding-reserve":
-		result, err = vpnReserveBinding(state, journalObject(request["plan"]), request["digest"], request["today"])
-	case "state-binding-verify":
-		missing, _ := request["missing"].([]any)
-		report := journalObject(request["report"])
-		report["rows"] = request["rows"]
-		err = vpnVerifyBinding(state, report, missing)
-		result = true
-	case "state-research":
-		reserve, _ := request["reserve"].(bool)
-		result, err = vpnResearchBacklog(state, journalObject(request["plan"]), reserve, request["digest"], request["today"])
-	default:
-		return fmt.Errorf("invalid State binding mode")
-	}
-	if err != nil {
-		return err
-	}
-	return json.NewEncoder(os.Stdout).Encode(result)
 }

@@ -168,7 +168,6 @@ jobs:
       MVR_GEOSITE_URL: https://raw.githubusercontent.com/mvrvntn/routing/release/geosite.dat
       YULARZHI_GEOSITE_URL: https://github.com/Yularzhi/geosite_russia/releases/latest/download/geosite.dat
       KIRILL_GEOSITE_URL: https://github.com/kirilllavrov/RU-domain-list-for-whitelist/releases/latest/download/dlc.dat
-      DIGNE_GEOSITE_URL: https://raw.githubusercontent.com/DigneZzZ/routing/main/v2ray/geosite.dat
       DAVOYAN_LEGACY_URL: https://raw.githubusercontent.com/Davoyan/mihomo-rule-sets/main/domains/category-ru-legacy.txt
 
       # Positive-only RU allow-pool enrichments. These are NOT refilter/block feeds.
@@ -181,7 +180,6 @@ jobs:
       MVR_INPUT_FILE: mvrvntn-geosite.dat
       YULARZHI_INPUT_FILE: yularzhi-geosite.dat
       KIRILL_INPUT_FILE: kirill-geosite.dat
-      DIGNE_INPUT_FILE: digne-geosite.dat
       DAVOYAN_LEGACY_INPUT_FILE: davoyan-category-ru-legacy.txt
       W1ZARDZ_RU_DIRECT_INPUT_FILE: w1zardz-ru-direct-domains.txt
       KYORESUAS_RU_STANDARD_INPUT_FILE: kyoresuas-ru-standard-domains.txt
@@ -364,8 +362,7 @@ jobs:
           FINGERPRINT_MODE: ${{ (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && github.ref == 'refs/heads/main')) && 'live' || 'locked' }}
         run: |
           set -euo pipefail
-          python_version="$(python3 -c 'import sys; print(sys.version)')"
-          /tmp/geosite-delta fingerprint configured /tmp/ru-geosite-filter /tmp/geosite-delta "$FINGERPRINT_MODE" geosite_RU_build_fingerprint.json "$python_version"
+          /tmp/geosite-delta fingerprint configured /tmp/ru-geosite-filter /tmp/geosite-delta "$FINGERPRINT_MODE" geosite_RU_build_fingerprint.json
 
       - name: Build and validate lightweight DAT
         run: GEOSITE_CATEGORY_DELTA=/tmp/geosite-delta bash tools/build_geosite_dat.sh /tmp/ru-geosite-filter
@@ -1139,12 +1136,6 @@ jobs:
         with:
           name: ${{ needs.weekly-vpn-kit.outputs.toolkit_artifact_name }}
           path: ${{ runner.temp }}/vpn-kit
-      - name: Verify same-run toolkit before any privileged execution
-        env:
-          VPN_KIT_SHA256: ${{ needs.weekly-vpn-kit.outputs.manifest_sha256 }}
-          VPN_KIT_RUN_ATTEMPT: ${{ needs.weekly-vpn-kit.outputs.toolkit_run_attempt }}
-        run: |
-          "$RUNNER_TEMP/geosite-delta-verifier" vpn-toolkit verify "$RUNNER_TEMP/vpn-kit" "$VPN_KIT_SHA256"
       - name: Prepare existing verified VPN tools and inventory
         timeout-minutes: 8
         env:
@@ -1602,7 +1593,6 @@ jobs:
       MVR_GEOSITE_URL: https://raw.githubusercontent.com/mvrvntn/routing/release/geosite.dat
       YULARZHI_GEOSITE_URL: https://github.com/Yularzhi/geosite_russia/releases/latest/download/geosite.dat
       KIRILL_GEOSITE_URL: https://github.com/kirilllavrov/RU-domain-list-for-whitelist/releases/latest/download/dlc.dat
-      DIGNE_GEOSITE_URL: https://raw.githubusercontent.com/DigneZzZ/routing/main/v2ray/geosite.dat
       DAVOYAN_LEGACY_URL: https://raw.githubusercontent.com/Davoyan/mihomo-rule-sets/main/domains/category-ru-legacy.txt
 
       # Positive-only RU allow-pool enrichments. These are NOT refilter/block feeds.
@@ -1615,7 +1605,6 @@ jobs:
       MVR_INPUT_FILE: mvrvntn-geosite.dat
       YULARZHI_INPUT_FILE: yularzhi-geosite.dat
       KIRILL_INPUT_FILE: kirill-geosite.dat
-      DIGNE_INPUT_FILE: digne-geosite.dat
       DAVOYAN_LEGACY_INPUT_FILE: davoyan-category-ru-legacy.txt
       W1ZARDZ_RU_DIRECT_INPUT_FILE: w1zardz-ru-direct-domains.txt
       KYORESUAS_RU_STANDARD_INPUT_FILE: kyoresuas-ru-standard-domains.txt
@@ -1768,66 +1757,6 @@ jobs:
               fi
             done < <(gh api --paginate "repos/$GITHUB_REPOSITORY/git/matching-refs/heads/automation/promotion-transactions/" --jq '.[].ref')
           fi
-
-  pipeline-metrics:
-    # Observational only; no authorization, no production write permissions.
-    needs: [corporate-audit, weekly-vpn-plan, weekly-vpn-kit, weekly-vpn-measure, weekly-vpn-collect, weekly-vpn-quarantine, auto-promotion]
-    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run)) && needs.weekly-vpn-quarantine.result == 'success' && needs.auto-promotion.result == 'success' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    continue-on-error: true
-    permissions:
-      contents: read
-      actions: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/setup-geosite-delta
-        with:
-          dest: ${{ runner.temp }}/geosite-delta
-      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
-        with:
-          name: geosite-ru-corporate-domain-discovery
-          path: metrics-input/discovery
-      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
-        with:
-          name: weekly-vpn-effective-plan
-          path: metrics-input/plan
-      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
-        with:
-          name: weekly-vpn-report
-          path: metrics-input/vpn
-      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
-        with:
-          name: weekly-quarantine-report
-          path: metrics-input/quarantine
-      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
-        with:
-          name: auto-promotion-review
-          path: metrics-input/promotion
-      - name: Read committed State and current-attempt job metadata
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          git fetch --no-tags --depth=1 origin refs/heads/automation/domain-verification-state
-          git rev-parse FETCH_HEAD > metrics-input/state-tip.txt
-          git show FETCH_HEAD:data/domain-verification-state.json > metrics-input/state.json
-          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" > metrics-input/jobs-pages.json
-      - name: Produce non-authoritative cycle metrics
-        run: |
-          set -euo pipefail
-          mkdir -p metrics-output
-          "$RUNNER_TEMP/geosite-delta" cycle-metrics metrics-input metrics-output
-          cat metrics-output/metrics.md >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
-        with:
-          name: pipeline-effectiveness-metrics
-          overwrite: true
-          path: metrics-output/
-          if-no-files-found: error
-          retention-days: 90
 
   schedule-alert:
     needs: [build-toolchain, recovery, build, publish, post-publish, publication-check, corporate-audit, weekly-vpn-plan, weekly-vpn-reserve, weekly-vpn-kit, weekly-vpn-measure, weekly-vpn-collect, weekly-vpn-quarantine, weekly-review, auto-promotion, official-endpoints]

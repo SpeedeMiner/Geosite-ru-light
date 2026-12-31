@@ -1,10 +1,7 @@
 package corporate
 
 import (
-	"encoding/json"
 	"fmt"
-	"io"
-	"os"
 	"sort"
 	"sync"
 	"time"
@@ -139,60 +136,4 @@ func runCTSchedule(in ctScheduleInput, budget time.Duration, now func() time.Tim
 		offset += batchSize
 	}
 	return result, nil
-}
-
-func corporateCTScheduleCommand(args []string) error {
-	if len(args) != 1 {
-		return fmt.Errorf("usage: corporate-ct schedule|schedule-replay")
-	}
-	// Replay is explicitly offline and cannot fall back to the network. Used
-	// only by the existing isolated cursor rehearsal and offline integration tests.
-	var input struct {
-		ctScheduleInput
-		Fixtures map[string]struct {
-			Rows  []any  `json:"rows"`
-			Error string `json:"error"`
-		} `json:"fixtures"`
-	}
-	if err := ctDecode(io.LimitReader(os.Stdin, 16*1024*1024+1), &input); err != nil {
-		return err
-	}
-	if input.BudgetSeconds < 0 || input.BudgetSeconds > 360 {
-		return fmt.Errorf("invalid CT schedule budget")
-	}
-	budget := time.Duration(input.BudgetSeconds * float64(time.Second))
-	var now func() time.Time
-	var query func(string) ([]any, error)
-	switch args[0] {
-	case "schedule":
-		if input.Fixtures != nil || budget > ctScheduleBudget {
-			return fmt.Errorf("invalid live CT schedule")
-		}
-		client := ctClient()
-		defer client.CloseIdleConnections()
-		now = time.Now
-		query = func(seed string) ([]any, error) { return ctQuery(client, seed) }
-	case "schedule-replay":
-		if input.Fixtures == nil {
-			return fmt.Errorf("missing offline CT fixtures")
-		}
-		now = func() time.Time { return time.Unix(0, 0) }
-		query = func(seed string) ([]any, error) {
-			row, ok := input.Fixtures[seed]
-			if !ok {
-				return nil, fmt.Errorf("missing offline CT fixture")
-			}
-			if row.Error != "" {
-				return nil, fmt.Errorf("%s", row.Error)
-			}
-			return row.Rows, nil
-		}
-	default:
-		return fmt.Errorf("unknown CT scheduling operation")
-	}
-	result, err := runCTSchedule(input.ctScheduleInput, budget, now, query)
-	if err != nil {
-		return err
-	}
-	return json.NewEncoder(os.Stdout).Encode(result)
 }

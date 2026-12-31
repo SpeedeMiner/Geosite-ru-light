@@ -1,11 +1,7 @@
 package main
 
 import (
-	"bytes"
-	"encoding/json"
 	"fmt"
-	"io"
-	"os"
 )
 
 // Special transitions require independently validated registry bindings.
@@ -105,19 +101,4 @@ func vpnStateTransitions(r vpnStateTransitionsRequest) ([]vpnStateTransition, er
 		return nil, fmt.Errorf("unexpected VPN transition binding")
 	}
 	return out, nil
-}
-
-func vpnStateTransitionsCommand(raw []byte) error {
-	var request vpnStateTransitionsRequest
-	d := json.NewDecoder(bytes.NewReader(raw))
-	d.UseNumber()
-	d.DisallowUnknownFields()
-	if d.Decode(&request) != nil || d.Decode(new(any)) != io.EOF || request.Registry == "" || request.Observe == nil {
-		return fmt.Errorf("invalid VPN State transitions request")
-	}
-	result, err := vpnStateTransitions(request)
-	if err != nil {
-		return err
-	}
-	return json.NewEncoder(os.Stdout).Encode(result)
 }

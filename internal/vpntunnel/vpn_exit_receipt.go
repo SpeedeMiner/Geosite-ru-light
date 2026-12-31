@@ -4,12 +4,10 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
-	"strings"
 	"unicode/utf8"
 
 	"github.com/SpeedeMiner/Geosite-ru-light/internal/common"
@@ -123,38 +121,9 @@ func vpnReceiptWrite(dir string, raw []byte) (string, error) {
 	return digest, nil
 }
 
-func vpnReceiptCommand(args []string, evaluatorForRegistry func(string) (func(map[string]any) (map[string]any, error), error)) error {
-	if len(args) == 2 && args[0] == "receipt-write" {
-		raw, err := io.ReadAll(io.LimitReader(os.Stdin, 6*vpnExitReceiptMax+1))
-		if err != nil || len(raw) > 6*vpnExitReceiptMax {
-			return fmt.Errorf("invalid exit receipt input size")
-		}
-		digest, err := vpnReceiptWrite(args[1], raw)
-		if err != nil {
-			return err
-		}
-		return json.NewEncoder(os.Stdout).Encode(digest)
-	}
-	if len(args) == 3 && args[0] == "receipt-read" {
-		evaluate, err := evaluatorForRegistry(args[2])
-		if err != nil {
-			return err
-		}
-		digest, receipt, err := vpnReceiptRead(args[1], evaluate)
-		if err != nil {
-			return err
-		}
-		return json.NewEncoder(os.Stdout).Encode(map[string]any{"digest": digest, "receipt": receipt})
-	}
-	return fmt.Errorf("usage: vpn-evidence receipt-write DIR | receipt-read PATH REGISTRY (%s)", strings.Join(args, " "))
-}
-
 // ReceiptRead verifies a content-addressed receipt using the caller's canary rules.
 func ReceiptRead(path string, evaluate func(map[string]any) (map[string]any, error)) (string, map[string]any, error) {
 	return vpnReceiptRead(path, evaluate)
 }
 
 // ReceiptCommand runs receipt operations with an injected registry evaluator.
-func ReceiptCommand(args []string, evaluatorForRegistry func(string) (func(map[string]any) (map[string]any, error), error)) error {
-	return vpnReceiptCommand(args, evaluatorForRegistry)
-}

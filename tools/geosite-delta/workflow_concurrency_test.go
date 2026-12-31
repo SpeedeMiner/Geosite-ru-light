@@ -109,31 +109,6 @@ func TestWorkflowConcurrencyContract(t *testing.T) {
 		t.Fatalf("schedule-watchdog.yml must not invoke python3")
 	}
 
-	// Cycle metrics job is observational.
-	metricsBlock := wave1WorkflowJob(t, blank, "pipeline-metrics")
-	for _, want := range []string{
-		"github.ref == 'refs/heads/main'",
-		"github.event_name == 'schedule'",
-		"needs.weekly-vpn-quarantine.result == 'success'",
-		"needs.auto-promotion.result == 'success'",
-		"continue-on-error: true",
-		"persist-credentials: false",
-		"contents: read",
-		"actions: read",
-		"cycle-metrics metrics-input metrics-output",
-	} {
-		if !strings.Contains(metricsBlock, want) {
-			t.Fatalf("pipeline-metrics missing %q", want)
-		}
-	}
-	if writePermRe.MatchString(metricsBlock) {
-		t.Fatalf("pipeline-metrics must not have write permissions")
-	}
-	for _, forbid := range []string{"git push", "gh workflow run", "--apply", "publish_geosite"} {
-		if strings.Contains(metricsBlock, forbid) {
-			t.Fatalf("pipeline-metrics must not contain %q", forbid)
-		}
-	}
 }
 
 func TestScheduleWorkflowIssuePolicies(t *testing.T) {

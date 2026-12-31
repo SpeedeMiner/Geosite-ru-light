@@ -1,11 +1,7 @@
 package main
 
 import (
-	"bytes"
-	"encoding/json"
 	"fmt"
-	"io"
-	"os"
 	"sort"
 	"time"
 )
@@ -78,20 +74,6 @@ func vpnStateBegin(r vpnStateBeginRequest) (map[string]any, error) {
 	return out, nil
 }
 
-func vpnStateBeginCommand(raw []byte) error {
-	var request vpnStateBeginRequest
-	decoder := json.NewDecoder(bytes.NewReader(raw))
-	decoder.UseNumber()
-	if err := decoder.Decode(&request); err != nil || decoder.Decode(new(any)) != io.EOF {
-		return fmt.Errorf("invalid VPN State begin request")
-	}
-	result, err := vpnStateBegin(request)
-	if err != nil {
-		return err
-	}
-	return json.NewEncoder(os.Stdout).Encode(result)
-}
-
 // Finish only scheduler-owned fields. Evidence and routing authority remain
 // with the State validator and the protected publication path.
 type vpnStateFinishRequest struct {
@@ -140,18 +122,4 @@ func vpnStateFinish(r vpnStateFinishRequest) (map[string]any, error) {
 		out["schema_version"] = 2
 	}
 	return out, nil
-}
-
-func vpnStateFinishCommand(raw []byte) error {
-	var request vpnStateFinishRequest
-	decoder := json.NewDecoder(bytes.NewReader(raw))
-	decoder.UseNumber()
-	if err := decoder.Decode(&request); err != nil || decoder.Decode(new(any)) != io.EOF {
-		return fmt.Errorf("invalid VPN State finish request")
-	}
-	result, err := vpnStateFinish(request)
-	if err != nil {
-		return err
-	}
-	return json.NewEncoder(os.Stdout).Encode(result)
 }

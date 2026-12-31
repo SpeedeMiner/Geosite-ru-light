@@ -3,9 +3,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/url"
-	"os"
 	"sort"
 	"strings"
 )
@@ -254,40 +252,6 @@ func vpnCollectRow(in vpnCollectInput, req vpnCollectRequest, registry *parkingR
 		row["retirement_operation_id"] = t["retirement_operation_id"]
 	}
 	return row, protocols, stores, nil
-}
-func vpnCollectCommand(path string) error {
-	registry, err := readParkingRegistry(path)
-	if err != nil {
-		return err
-	}
-	const limit = 16 * 1024 * 1024
-	raw, err := io.ReadAll(io.LimitReader(os.Stdin, limit+1))
-	if err != nil || len(raw) > limit {
-		return fmt.Errorf("invalid collector input size")
-	}
-	var req vpnCollectRequest
-	if err = decodeStrictJSON(raw, &req); err != nil {
-		return err
-	}
-	if len(req.Rows) > 32 {
-		return fmt.Errorf("too many collector rows")
-	}
-	core := vpnAdmissionSet(req.CoreIPs)
-	rows, protocols, stores := []map[string]any{}, map[string]int{}, map[string]int{}
-	for _, in := range req.Rows {
-		row, p, s, err := vpnCollectRow(in, req, registry, core)
-		if err != nil {
-			return err
-		}
-		rows = append(rows, row)
-		for k, v := range p {
-			protocols[k] += v
-		}
-		for k, v := range s {
-			stores[k] += v
-		}
-	}
-	return json.NewEncoder(os.Stdout).Encode(map[string]any{"rows": rows, "protocols": protocols, "stores": stores})
 }
 
 func vpnCollectTrustValid(obs, record map[string]any) bool {

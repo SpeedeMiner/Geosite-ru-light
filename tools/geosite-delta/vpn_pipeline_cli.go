@@ -1,14 +1,11 @@
 package main
 
 import (
-	"archive/zip"
-	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"flag"
 	"fmt"
-	"io"
 	"io/fs"
 	"net/url"
 	"os"
@@ -953,111 +950,6 @@ func vpnCollectRunCommand(args []string) error {
 	sb, _ := json.Marshal(report["tls_verified_hop_trust_store"])
 	fmt.Println("VPN_PROTOCOLS " + string(pb))
 	fmt.Println("VPN_TLS_TRUST_STORES " + string(sb))
-	return nil
-}
-
-func vpnReplayIncidentCommand(args []string) error {
-	if len(args) != 1 {
-		return fmt.Errorf("usage: geosite-delta vpn-replay-incident ARCHIVES_DIR")
-	}
-	if os.Getenv("GITHUB_EVENT_NAME") != "pull_request" {
-		return fmt.Errorf("PR replay only")
-	}
-	archives := map[string][2]string{
-		"16408206181.zip": {"plan", "8c1984f5f3e15fb30c4f9098a582589dbe212a672a6d9b2af83b2c0f5cbb991e"},
-		"16406832187.zip": {"old", "49d3ed2e7d18c6dd2c1028f57b1493eb95992d708cdfed3b924296ae8edb1b0a"},
-		"16407773000.zip": {"results/weekly-vpn-shard-0", "f8998ad9bdcca01db15c78732a4c0aef67c600b099809719153d2a8085c3df4f"},
-		"16407102248.zip": {"results/weekly-vpn-shard-1", "cd003673fd4ab5c74f4e1bd1dc27b3207df7200e9c90f2f406ada686b308ca8a"},
-		"16408331802.zip": {"results/weekly-vpn-shard-2", "99a5cebdf0b73a036e335f0a543d491fa9cbe9fca4dbbab20cdbfb89a8145383"},
-		"16407126666.zip": {"results/weekly-vpn-shard-3", "5db2adfab55973d90a7a01e3287c9014e819d6ac348d2358d97823400c937ed2"},
-	}
-	work, err := os.MkdirTemp("", "vpn-jsonl-replay-*")
-	if err != nil {
-		return err
-	}
-	defer os.RemoveAll(work)
-	for name, spec := range archives {
-		src := filepath.Join(args[0], name)
-		raw, err := os.ReadFile(src)
-		if err != nil {
-			return err
-		}
-		if len(raw) > 2*1024*1024 {
-			return fmt.Errorf("archive exceeds limit")
-		}
-		sum := sha256.Sum256(raw)
-		if hex.EncodeToString(sum[:]) != spec[1] {
-			return fmt.Errorf("archive digest mismatch")
-		}
-		zr, err := zip.NewReader(bytes.NewReader(raw), int64(len(raw)))
-		if err != nil {
-			return err
-		}
-		dest := filepath.Join(work, filepath.FromSlash(spec[0]))
-		for _, f := range zr.File {
-			if f.FileInfo().IsDir() || strings.Contains(f.Name, "..") || strings.Contains(f.Name, "\\") || strings.HasPrefix(f.Name, "/") {
-				return fmt.Errorf("unexpected archive member")
-			}
-			rc, err := f.Open()
-			if err != nil {
-				return err
-			}
-			data, err := io.ReadAll(io.LimitReader(rc, 16*1024*1024+1))
-			rc.Close()
-			if err != nil {
-				return err
-			}
-			target := filepath.Join(dest, filepath.FromSlash(f.Name))
-			if err := os.MkdirAll(filepath.Dir(target), 0755); err != nil {
-				return err
-			}
-			if err := os.WriteFile(target, data, 0644); err != nil {
-				return err
-			}
-		}
-	}
-	planDir := filepath.Join(work, "plan")
-	resultsDir := filepath.Join(work, "results")
-	report, err := vpnCollectRun(planDir, resultsDir, false, false)
-	if err != nil {
-		return err
-	}
-	omitted, err := vpnOmittedTargets(report)
-	if err != nil {
-		return err
-	}
-	if report["status"] != "warning" || len(report["errors"].([]string)) != 0 ||
-		report["complete"].(int) != 49 || report["utls_complete"].(int) != 49 ||
-		report["targets"].(int) != 65 || len(omitted) != 16 {
-		return fmt.Errorf("unexpected replay result: status=%v complete=%v targets=%v omitted=%d",
-			report["status"], report["complete"], report["targets"], len(omitted))
-	}
-	strictRep, err := vpnCollectRun(planDir, resultsDir, false, true)
-	if err != nil {
-		return err
-	}
-	if strictRep["status"] != "error" || len(strictRep["errors"].([]string)) == 0 {
-		return fmt.Errorf("one-ASN shard passed strict mode")
-	}
-	verdicts := map[string]int{}
-	for _, r := range report["rows"].([]map[string]any) {
-		verdicts[fmt.Sprint(r["verdict"])]++
-	}
-	summary, _ := json.Marshal(map[string]any{
-		"complete":                 report["complete"],
-		"historical_run":           "48548118254",
-		"integrity_errors":         0,
-		"omitted":                  len(omitted),
-		"omitted_batches":          []int{2},
-		"original_complete":        32,
-		"production_authorization": false,
-		"strict_rejected":          true,
-		"tamper_rejected":          true,
-		"targets":                  report["targets"],
-		"unchanged_previous":       32,
-		"verdicts":                 verdicts,
-	})
-	fmt.Println("VPN_JSONL_REPLAY " + string(summary))
 	return nil
 }
 

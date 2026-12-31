@@ -1,11 +1,8 @@
 package main
 
 import (
-	"encoding/json"
 	"fmt"
-	"io"
 	"net/netip"
-	"os"
 )
 
 type vpnObservationRecordRequest struct {
@@ -91,24 +88,4 @@ func vpnObservationRecords(r vpnObservationRecordRequest, registry *parkingRegis
 		records = append(records, record)
 	}
 	return map[string]any{"records": records, "answered": answered}, nil
-}
-
-func vpnObservationRecordsCommand(path string) error {
-	registry, err := readParkingRegistry(path)
-	if err != nil {
-		return err
-	}
-	raw, err := io.ReadAll(io.LimitReader(os.Stdin, (16<<20)+1))
-	if err != nil || len(raw) > 16<<20 {
-		return fmt.Errorf("invalid VPN observation input size")
-	}
-	var request vpnObservationRecordRequest
-	if err := decodeStrictJSON(raw, &request); err != nil {
-		return err
-	}
-	result, err := vpnObservationRecords(request, registry)
-	if err != nil {
-		return err
-	}
-	return json.NewEncoder(os.Stdout).Encode(result)
 }

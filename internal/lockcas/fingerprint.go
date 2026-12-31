@@ -18,7 +18,6 @@ import (
 
 type fingerprintConfig struct {
 	Sources          []liveSource
-	Python           string
 	ArchivedRevision string
 	ArchivedDigest   string
 }
@@ -333,7 +332,7 @@ func fingerprintObserve(config fingerprintConfig, filter, delta, mode string) (m
 	if err != nil {
 		return nil, err
 	}
-	inputs := map[string]any{"schema": 1, "scope": "preprojection_dat_observation", "mode": mode, "tracked_projection": attributionProjection(rows), "v2fly_revision": revision, "v2fly_data_sha256": dataHash, "sources": inventory, "policy": policy, "minimum_ru": os.Getenv("MIN_RU_RULES"), "filter": filterIdentity, "comparator": deltaIdentity, "python": config.Python, "go": string(goEnv)}
+	inputs := map[string]any{"schema": 1, "scope": "preprojection_dat_observation", "mode": mode, "tracked_projection": attributionProjection(rows), "v2fly_revision": revision, "v2fly_data_sha256": dataHash, "sources": inventory, "policy": policy, "minimum_ru": os.Getenv("MIN_RU_RULES"), "filter": filterIdentity, "comparator": deltaIdentity, "go": string(goEnv)}
 	raw, err := fingerprintJSON(inputs)
 	if err != nil {
 		return nil, err
@@ -342,8 +341,8 @@ func fingerprintObserve(config fingerprintConfig, filter, delta, mode string) (m
 }
 
 // Build the observation config from the same inventory and reviewed lock as
-// source preparation. Python's version remains an explicit observed input.
-func configuredFingerprint(mode, python, lockPath, tree string, lookup func(string) (string, bool)) (fingerprintConfig, error) {
+// source preparation.
+func configuredFingerprint(mode, lockPath, tree string, lookup func(string) (string, bool)) (fingerprintConfig, error) {
 	if mode != "locked" && mode != "live" {
 		return fingerprintConfig{}, fmt.Errorf("invalid input mode")
 	}
@@ -354,7 +353,7 @@ func configuredFingerprint(mode, python, lockPath, tree string, lookup func(stri
 	for i := range sources {
 		sources[i].Output = liveOutputPath(sources[i].Output)
 	}
-	config := fingerprintConfig{Sources: sources, Python: python}
+	config := fingerprintConfig{Sources: sources}
 	if mode == "locked" {
 		_, err := os.Stat(filepath.Join(tree, ".git"))
 		if os.IsNotExist(err) {
@@ -381,16 +380,16 @@ func configuredFingerprint(mode, python, lockPath, tree string, lookup func(stri
 
 func FingerprintCommand(args []string) error {
 	var config fingerprintConfig
-	if len(args) == 6 && args[0] == "configured" {
+	if len(args) == 5 && args[0] == "configured" {
 		var err error
-		config, err = configuredFingerprint(args[3], args[5], "data/geosite-inputs.lock.json", "domain-list-community", os.LookupEnv)
+		config, err = configuredFingerprint(args[3], "data/geosite-inputs.lock.json", "domain-list-community", os.LookupEnv)
 		if err != nil {
 			return err
 		}
 		args = args[1:5]
 	} else {
 		if len(args) != 4 {
-			return fmt.Errorf("usage: geosite-delta fingerprint FILTER DELTA MODE OUTPUT < config.json, or fingerprint configured FILTER DELTA MODE OUTPUT PYTHON_VERSION")
+			return fmt.Errorf("usage: geosite-delta fingerprint FILTER DELTA MODE OUTPUT < config.json, or fingerprint configured FILTER DELTA MODE OUTPUT")
 		}
 		if err := json.NewDecoder(os.Stdin).Decode(&config); err != nil {
 			return err

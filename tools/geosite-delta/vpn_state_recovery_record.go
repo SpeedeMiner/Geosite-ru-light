@@ -1,11 +1,7 @@
 package main
 
 import (
-	"bytes"
-	"encoding/json"
 	"fmt"
-	"io"
-	"os"
 	"time"
 )
 
@@ -84,19 +80,4 @@ func vpnRecoveryRecord(r vpnRecoveryRecordRequest) (map[string]any, error) {
 		return journalReasonSet(r.Host, c, "corporate_audit", seeds, traffic)
 	}
 	return vpnRecoveryPatch(request, proof, reasons)
-}
-
-func vpnRecoveryRecordCommand(raw []byte) error {
-	var request vpnRecoveryRecordRequest
-	d := json.NewDecoder(bytes.NewReader(raw))
-	d.UseNumber()
-	d.DisallowUnknownFields()
-	if err := d.Decode(&request); err != nil || d.Decode(new(any)) != io.EOF {
-		return fmt.Errorf("invalid recovery record request")
-	}
-	patch, err := vpnRecoveryRecord(request)
-	if err != nil {
-		return err
-	}
-	return json.NewEncoder(os.Stdout).Encode(patch)
 }

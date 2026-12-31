@@ -1,11 +1,7 @@
 package main
 
 import (
-	"bytes"
-	"encoding/json"
 	"fmt"
-	"io"
-	"os"
 	"regexp"
 	"strings"
 	"time"
@@ -226,18 +222,4 @@ func vpnLogicalStateValidate(q map[string]any) error {
 		}
 	}
 	return nil
-}
-
-func vpnLogicalStateValidateCommand(raw []byte) error {
-	decoder := json.NewDecoder(bytes.NewReader(raw))
-	decoder.UseNumber()
-	var request map[string]any
-	if err := decoder.Decode(&request); err != nil || request == nil || decoder.Decode(new(any)) != io.EOF {
-		return fmt.Errorf("invalid logical State validation request")
-	}
-	if err := vpnLogicalStateValidate(request); err != nil {
-		return err
-	}
-	_, err := os.Stdout.Write([]byte("{}\n"))
-	return err
 }

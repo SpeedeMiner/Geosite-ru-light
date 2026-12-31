@@ -1,11 +1,8 @@
 package main
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
-	"io"
-	"os"
 )
 
 type vpnStateRegistrationPlan struct {
@@ -56,19 +53,4 @@ func vpnStateRegistrationSchedule(r vpnStateRegistrationPlan) (vpnRegistrationSc
 		rows[host] = vpnRegistrationScheduleRow{Published: published, Cycle: cycle, Retry: retry}
 	}
 	return vpnRegistrationSchedule(vpnRegistrationScheduleRequest{Day: r.Day, Daily: r.Daily, Rows: rows})
-}
-
-func vpnStateRegistrationPlanCommand(raw []byte) error {
-	var request vpnStateRegistrationPlan
-	d := json.NewDecoder(bytes.NewReader(raw))
-	d.UseNumber()
-	d.DisallowUnknownFields()
-	if err := d.Decode(&request); err != nil || d.Decode(new(any)) != io.EOF {
-		return fmt.Errorf("invalid State registration plan")
-	}
-	result, err := vpnStateRegistrationSchedule(request)
-	if err != nil {
-		return err
-	}
-	return json.NewEncoder(os.Stdout).Encode(result)
 }

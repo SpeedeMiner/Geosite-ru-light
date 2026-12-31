@@ -4,13 +4,10 @@ package corporate
 import (
 	"context"
 	"crypto/sha256"
-	"encoding/json"
 	"fmt"
-	"net"
 	"net/netip"
 	"os"
 	"sort"
-	"strconv"
 	"strings"
 	"time"
 
@@ -265,72 +262,6 @@ func discoverASNs(ctx context.Context, input asnInput, policy map[string][2]stri
 		}
 	}
 	return r
-}
-
-func asnDiscoveryCommand(args []string) error {
-	if len(args) != 5 {
-		return fmt.Errorf("usage: geosite-delta asn-discovery POLICY PREFIXES DAT REVIEWS DENYLIST")
-	}
-	policy, prefixes, err := readASNInventory(args[0], args[1])
-	if err != nil {
-		return err
-	}
-	cats, err := decode(args[2])
-	if err != nil {
-		return err
-	}
-	reviews, err := loadReviewDecisions(args[3])
-	if err != nil {
-		return err
-	}
-	b, err := os.ReadFile(args[4])
-	if err != nil {
-		return err
-	}
-	deny := asnDenylist(string(b))
-
-	var input asnInput
-	if err := json.NewDecoder(os.Stdin).Decode(&input); err != nil {
-		return err
-	}
-	if input.Cursor != "" {
-		n, e := strconv.ParseUint(strings.TrimPrefix(input.Cursor, "AS"), 10, 32)
-		if e != nil || n == 0 || input.Cursor != fmt.Sprintf("AS%d", n) {
-			return fmt.Errorf("invalid ASN cursor")
-		}
-	}
-	if _, err := time.Parse("2006-01-02", input.Day); err != nil {
-		return err
-	}
-	eligible := func(host string) bool {
-		if compactDiscoveryTarget(host) || excludedDiscoveryPolicy(host) {
-			return false
-		}
-		if _, ok := reviews[host]; ok {
-			return false
-		}
-		for _, r := range cats {
-			if covered(r, host, false) {
-				return false
-			}
-		}
-		if asnDenied(host, deny) {
-			return false
-		}
-
-		last := host[strings.LastIndex(host, ".")+1:]
-		if _, err := strconv.ParseUint(last, 10, 64); err == nil {
-			return false
-		}
-		switch last {
-		case "local", "localhost", "internal", "invalid", "test", "example", "onion", "arpa":
-			return false
-		}
-		return true
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Second)
-	defer cancel()
-	return json.NewEncoder(os.Stdout).Encode(discoverASNs(ctx, input, policy, prefixes, &net.Resolver{PreferGo: true, StrictErrors: true}, eligible))
 }
 
 func asnDenylist(raw string) []string {

@@ -4,7 +4,6 @@ package main
 // reachable from these commands.
 import (
 	"bufio"
-	"context"
 	"encoding/csv"
 	"encoding/json"
 	"flag"
@@ -242,27 +241,6 @@ func candidateScore(signals string) int {
 	return n
 }
 
-func candidateSANs(raw []string) []string {
-	roots := map[string]bool{}
-	var out []string
-	for _, s := range raw {
-		h := candidateHost(strings.TrimPrefix(strings.TrimSpace(s), "*."))
-		if h == "" {
-			continue
-		}
-		root, err := publicsuffix.EffectiveTLDPlusOne(h)
-		if err != nil {
-			continue
-		}
-		roots[root] = true
-		if len(roots) > 50 {
-			return nil
-		}
-		out = append(out, h)
-	}
-	return out
-}
-
 func addCandidateSignals(row *discoveredDomainRow, signals ...string) {
 	set := map[string]bool{}
 	for _, s := range strings.Split(row.Signals, ",") {
@@ -272,16 +250,6 @@ func addCandidateSignals(row *discoveredDomainRow, signals ...string) {
 		set[s] = true
 	}
 	row.Signals = strings.Join(sortedCandidateSet(set), ",")
-}
-
-func removeCandidateSignal(row *discoveredDomainRow, signal string) {
-	var keep []string
-	for _, s := range strings.Split(row.Signals, ",") {
-		if s = strings.TrimSpace(s); s != "" && s != signal {
-			keep = append(keep, s)
-		}
-	}
-	row.Signals = strings.Join(keep, ",")
 }
 
 func appendCandidateEvidence(old, next string) string {
@@ -365,13 +333,6 @@ type importedCandidate struct {
 	Evidence string `json:"evidence"`
 }
 
-type passiveCandidate struct {
-	Host     string   `json:"host"`
-	SANs     []string `json:"discovered_sans"`
-	CNAMEs   []string `json:"discovered_cnames"`
-	Redirect string   `json:"discovered_redirect_host"`
-}
-
 func readCandidateLines(r io.Reader, visit func([]byte) bool) (int, int, error) {
 	sc := bufio.NewScanner(r)
 	sc.Buffer(make([]byte, 65536), 4<<20)
@@ -388,29 +349,6 @@ func readCandidateLines(r io.Reader, visit func([]byte) bool) (int, int, error) 
 		}
 	}
 	return good, bad, sc.Err()
-}
-
-func readCandidateASN(path string) (endpointASNTable, error) {
-	if path == "" {
-		return nil, nil
-	}
-	raw, err := endpointReadFile(path, 64<<20)
-	if err != nil {
-		return nil, err
-	}
-	var rows []endpointASNRow
-	if err := json.Unmarshal(raw, &rows); err != nil || rows == nil {
-		return nil, fmt.Errorf("invalid ASN JSON")
-	}
-	var table endpointASNTable
-	for _, row := range rows {
-		p, err := netip.ParsePrefix(row.Prefix)
-		if err != nil || p != p.Masked() || p.Bits() == 0 || row.ASN == 0 || !endpointCountryCode(row.Country) {
-			return nil, fmt.Errorf("invalid ASN prefix %q", row.Prefix)
-		}
-		table = append(table, endpointASNEntry{p, row})
-	}
-	return table, nil
 }
 
 func writeCandidateQueue(path string, rows map[string]discoveredDomainRow) error {
@@ -461,7 +399,7 @@ func writeCandidateQueue(path string, rows map[string]discoveredDomainRow) error
 func candidateIntakeCommand(command string, args []string) error {
 	fs := flag.NewFlagSet(command, flag.ContinueOnError)
 	var inputs stringListFlag
-	fs.Var(&inputs, "input", "local JSONL input (repeatable for import-candidates or passive-probe)")
+	fs.Var(&inputs, "input", "local JSONL input (repeatable)")
 	queue := fs.String("queue", "", "discovery TSV queue to merge")
 	dat := fs.String("dat", "", "published GeoSite DAT for coverage checks")
 	review := fs.String("reviews", "", "existing review decisions TSV")
@@ -478,7 +416,7 @@ func candidateIntakeCommand(command string, args []string) error {
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
-	if fs.NArg() != 0 || *queue == "" || *dat == "" || *review == "" || (command != "score-candidates" && len(inputs) == 0) || (command == "score-candidates" && len(inputs) != 0) {
+	if fs.NArg() != 0 || *queue == "" || *dat == "" || *review == "" || len(inputs) == 0 {
 		return fmt.Errorf("usage: %s -queue FILE.tsv -dat FILE.dat -reviews FILE.tsv [-input FILE.jsonl ...] [options]", command)
 	}
 	if !strings.EqualFold(filepath.Ext(*queue), ".tsv") || *limit < 1 || *limit > 500 || *maxNew < 0 || *timeout < time.Second || *timeout > 30*time.Second {
@@ -576,162 +514,64 @@ func candidateIntakeCommand(command string, args []string) error {
 			}
 			rows[row.Domain] = row
 		}
-	} else if !os.IsNotExist(err) || command == "score-candidates" {
+	} else if !os.IsNotExist(err) {
 		return err
 	}
 	good, bad, added := 0, 0, 0
-	if command != "score-candidates" {
-		add := func(raw, signal, seed, evidence string) {
-			host := candidateHost(raw)
-			if host == "" && candidateNoiseHost(raw) {
-				prunedHosts[strings.ToLower(strings.TrimSuffix(strings.TrimSpace(raw), "."))] = true
+
+	add := func(raw, signal, seed, evidence string) {
+		host := candidateHost(raw)
+		if host == "" && candidateNoiseHost(raw) {
+			prunedHosts[strings.ToLower(strings.TrimSuffix(strings.TrimSpace(raw), "."))] = true
+			return
+		}
+		if !eligibleForIntake(host) || host == seed {
+			return
+		}
+		row, ok := rows[host]
+		if !ok {
+			if *maxNew > 0 && added >= *maxNew {
 				return
 			}
-			if !eligibleForIntake(host) || host == seed {
-				return
-			}
-			row, ok := rows[host]
-			if !ok {
-				if *maxNew > 0 && added >= *maxNew {
-					return
-				}
-				row = discoveredDomainRow{Domain: host, DNSChecked: "no"}
-				added++
-			}
-			addCandidateSignals(&row, signal)
-			if command == "passive-probe" {
-				addCandidateSignals(&row, "passive_probe")
-			}
-			row.Seeds = appendCandidateEvidence(row.Seeds, seed)
-			row.Evidence = appendCandidateEvidence(row.Evidence, evidence)
-			rows[host] = row
+			row = discoveredDomainRow{Domain: host, DNSChecked: "no"}
+			added++
 		}
-		for _, inputPath := range inputs {
-			f, err := os.Open(inputPath)
-			if err != nil {
-				return err
-			}
-			g, b, err := readCandidateLines(f, func(line []byte) bool {
-				if command == "import-candidates" {
-					var item importedCandidate
-					if json.Unmarshal(line, &item) != nil || candidateHost(item.Domain) == "" || strings.TrimSpace(item.Source) == "" || strings.TrimSpace(item.Evidence) == "" {
-						return false
-					}
-					item.Domain = candidateHost(item.Domain)
-					meta, _ := json.Marshal(item)
-					add(item.Domain, "external_import", "", string(meta))
-					return true
-				}
-				var item passiveCandidate
-				if json.Unmarshal(line, &item) != nil || candidateHost(item.Host) == "" {
-					return false
-				}
-				seed := candidateHost(item.Host)
-				for _, h := range candidateSANs(item.SANs) {
-					add(h, "TLS_SAN", seed, "passive_probe TLS SAN of "+seed)
-				}
-				for _, h := range item.CNAMEs {
-					add(h, "DNS_CNAME", seed, "passive_probe CNAME of "+seed)
-				}
-				if item.Redirect != "" {
-					add(item.Redirect, "HTTP_REDIRECT", seed, "passive_probe 301/302 of "+seed)
-				}
-				return true
-			})
-			closeErr := f.Close()
-			if err != nil {
-				return err
-			}
-			if closeErr != nil {
-				return closeErr
-			}
-			good += g
-			bad += b
-		}
+		addCandidateSignals(&row, signal)
+
+		row.Seeds = appendCandidateEvidence(row.Seeds, seed)
+		row.Evidence = appendCandidateEvidence(row.Evidence, evidence)
+		rows[host] = row
 	}
-	scored := 0
-	if command == "score-candidates" {
-		table, err := readCandidateASN(*asn)
+	for _, inputPath := range inputs {
+		f, err := os.Open(inputPath)
 		if err != nil {
 			return err
 		}
-		var pol map[string][2]string
-		var prefixes []asnPrefix
-		if (*policy == "") != (*prefix == "") {
-			return fmt.Errorf("asn-policy and asn-prefixes must be supplied together")
-		}
-		if *policy != "" {
-			pol, prefixes, err = readASNInventory(*policy, *prefix)
-			if err != nil {
-				return err
+		g, b, err := readCandidateLines(f, func(line []byte) bool {
+
+			var item importedCandidate
+			if json.Unmarshal(line, &item) != nil || candidateHost(item.Domain) == "" || strings.TrimSpace(item.Source) == "" || strings.TrimSpace(item.Evidence) == "" {
+				return false
 			}
-		}
-		names := make([]string, 0, len(rows))
-		for host := range rows {
-			if eligibleForIntake(host) {
-				names = append(names, host)
-			}
-		}
-		sort.Slice(names, func(i, j int) bool {
-			a, b := rows[names[i]], rows[names[j]]
-			if (a.DNSChecked == "no") != (b.DNSChecked == "no") {
-				return a.DNSChecked == "no"
-			}
-			if x, y := candidateScore(a.Signals), candidateScore(b.Signals); x != y {
-				return x > y
-			}
-			return names[i] < names[j]
+			item.Domain = candidateHost(item.Domain)
+			meta, _ := json.Marshal(item)
+			add(item.Domain, "external_import", "", string(meta))
+			return true
+
 		})
-		if len(names) > *limit {
-			names = names[:*limit]
+		closeErr := f.Close()
+		if err != nil {
+			return err
 		}
-		resolver := &net.Resolver{PreferGo: true}
-		for _, host := range names {
-			ctx, cancel := context.WithTimeout(context.Background(), *timeout)
-			cname, cnameErr := resolver.LookupCNAME(ctx, host+".")
-			var cnames []string
-			if cnameErr == nil && strings.TrimSuffix(strings.ToLower(cname), ".") != host {
-				cnames = append(cnames, cname)
-			}
-			root, _ := publicsuffix.EffectiveTLDPlusOne(host)
-			nsRows, _ := resolver.LookupNS(ctx, root+".")
-			ips, dnsErr := resolver.LookupNetIP(ctx, "ip", host+".")
-			cancel()
-			var ns, ipStrings []string
-			for _, n := range nsRows {
-				ns = append(ns, n.Host)
-			}
-			for _, ip := range ips {
-				ipStrings = append(ipStrings, ip.Unmap().String())
-			}
-			row := rows[host]
-			// Rebuild the score from this attempt. Earlier observations remain
-			// in the evidence column when a lookup fails.
-			removeCandidateSignal(&row, "ru_cdn_cname")
-			removeCandidateSignal(&row, "ru_dns_ns")
-			removeCandidateSignal(&row, "non_ru_tld_in_ru_asn")
-			tags := candidateTags(host, cnames, ns, ipStrings, table, pol, prefixes)
-			addCandidateSignals(&row, tags...)
-			if len(tags) > 0 {
-				detail, _ := json.Marshal(struct {
-					CNAME string   `json:"cname"`
-					NS    []string `json:"ns"`
-					IPs   []string `json:"ips"`
-					Tags  []string `json:"tags"`
-				}{cname, ns, ipStrings, tags})
-				row.Evidence = appendCandidateEvidence(row.Evidence, "DNS scoring "+string(detail))
-			}
-			if dnsErr == nil && len(ipStrings) > 0 {
-				row.IPs = strings.Join(ipStrings, ",")
-			} else {
-				row.IPs = ""
-				row.Evidence = appendCandidateEvidence(row.Evidence, "DNS scoring: no forward address observed")
-			}
-			row.DNSChecked = "yes"
-			rows[host] = row
-			scored++
+		if closeErr != nil {
+			return closeErr
 		}
+		good += g
+		bad += b
 	}
+
+	scored := 0
+
 	if err := writeCandidateQueue(*queue, rows); err != nil {
 		return err
 	}

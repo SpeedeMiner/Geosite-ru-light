@@ -1,7 +1,6 @@
 package main
 
 import (
-	"encoding/csv"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -301,28 +300,6 @@ func vpnWritePlan(out string, m vpnBaseManifest) error {
 	}
 	if err := os.Mkdir(out, 0755); err != nil {
 		return err
-	}
-	for i := 0; i < m.BatchCount; i++ {
-		f, err := os.Create(filepath.Join(out, fmt.Sprintf("batch-%03d.tsv", i)))
-		if err != nil {
-			return err
-		}
-		w := csv.NewWriter(f)
-		w.Comma = '\t'
-		w.UseCRLF = true
-		w.Write([]string{"cohort", "type", "rule", "host", "url", "markers", "source"})
-		for _, r := range m.Targets[i*vpnPlanBatchSize : min((i+1)*vpnPlanBatchSize, len(m.Targets))] {
-			w.Write([]string{r.Cohort, r.Type, r.Rule, r.Host, r.URL, r.Markers, r.Source})
-		}
-		w.Flush()
-		err = w.Error()
-		closeErr := f.Close()
-		if err != nil {
-			return err
-		}
-		if closeErr != nil {
-			return closeErr
-		}
 	}
 	raw, err := json.MarshalIndent(m, "", "  ")
 	if err != nil {

@@ -1,11 +1,7 @@
 package main
 
 import (
-	"bytes"
-	"encoding/json"
 	"fmt"
-	"io"
-	"os"
 	"reflect"
 	"sort"
 	"strings"
@@ -155,39 +151,6 @@ func vpnHistoryBackoff(r vpnHistoryRequest) (vpnAdmissionRow, error) {
 	}
 	return out, nil
 }
-func vpnHistoryCommand(raw []byte) error {
-	var requests []vpnHistoryRequest
-	d := json.NewDecoder(bytes.NewReader(raw))
-	d.UseNumber()
-	d.DisallowUnknownFields()
-	if err := d.Decode(&requests); err != nil {
-		return err
-	}
-	if d.Decode(new(any)) != io.EOF || requests == nil || len(requests) > 512 {
-		return fmt.Errorf("invalid VPN history batch")
-	}
-	out := make([]vpnAdmissionRow, 0, len(requests))
-	for _, r := range requests {
-		meta := vpnAdmissionRow{}
-		if len(r.Research) > 0 {
-			meta = vpnHistoryOrigin(r.Row, r.Research[0], r.Checked, r.Source)
-			for _, m := range r.Research[1:] {
-				meta = vpnHistoryOrigin(meta, m, "", r.Source)
-			}
-		}
-		if r.Backoff {
-			b, err := vpnHistoryBackoff(r)
-			if err != nil {
-				return err
-			}
-			for k, v := range b {
-				meta[k] = v
-			}
-		}
-		out = append(out, meta)
-	}
-	return json.NewEncoder(os.Stdout).Encode(out)
-}
 
 // Registry scheduling remains separate from registry proof and exclusion
 // authority. Rows have already passed State's independent eligibility checks.
@@ -258,22 +221,6 @@ func vpnRegistrationSchedule(r vpnRegistrationScheduleRequest) (vpnRegistrationS
 		}
 	}
 	return out, nil
-}
-func vpnRegistrationScheduleCommand(raw []byte) error {
-	var r vpnRegistrationScheduleRequest
-	d := json.NewDecoder(bytes.NewReader(raw))
-	d.DisallowUnknownFields()
-	if err := d.Decode(&r); err != nil {
-		return err
-	}
-	if d.Decode(new(any)) != io.EOF || r.Rows == nil {
-		return fmt.Errorf("invalid registration schedule request")
-	}
-	out, err := vpnRegistrationSchedule(r)
-	if err != nil {
-		return err
-	}
-	return json.NewEncoder(os.Stdout).Encode(out)
 }
 
 // Read-side validation for the scheduler-owned State metadata. This is kept
@@ -454,18 +401,4 @@ func vpnHistoryValidateState(q map[string]any) error {
 func seenHost(seen map[string]any, host string) bool {
 	_, ok := seen[host]
 	return ok
-}
-
-func vpnHistoryValidateCommand(raw []byte) error {
-	decoder := json.NewDecoder(bytes.NewReader(raw))
-	decoder.UseNumber()
-	var request map[string]any
-	if err := decoder.Decode(&request); err != nil || request == nil || decoder.Decode(new(any)) != io.EOF {
-		return fmt.Errorf("invalid VPN State validation request")
-	}
-	if err := vpnHistoryValidateState(request); err != nil {
-		return err
-	}
-	_, err := os.Stdout.Write([]byte("{}\n"))
-	return err
 }

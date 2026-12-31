@@ -50,7 +50,7 @@ func TestCandidateHostAndSignals(t *testing.T) {
 	}
 }
 
-func TestCandidateImportAndPassiveQueue(t *testing.T) {
+func TestCandidateImportQueue(t *testing.T) {
 	dir := t.TempDir()
 	path := func(s string) string { return filepath.Join(dir, s) }
 	write := func(name string, data []byte) {
@@ -95,27 +95,6 @@ func TestCandidateImportAndPassiveQueue(t *testing.T) {
 	if err != nil || len(rows) != 2 || rows[0].Domain != "blocked.net" || rows[1].Domain != "xn--bcher-kva.de" ||
 		!strings.Contains(rows[1].Evidence, "android_apk") || !strings.Contains(rows[1].Evidence, "capture") {
 		t.Fatalf("%+v %v", rows, err)
-	}
-	var sans []string
-	for i := range 51 {
-		sans = append(sans, fmt.Sprintf("tenant%d.com", i))
-	}
-	if len(candidateSANs(sans)) != 0 {
-		t.Fatal("oversized SAN accepted")
-	}
-	write("probe.jsonl", []byte(`{"host":"seed.example.com","discovered_sans":["*.fresh.net"],"discovered_cnames":["cdn.example.net"],"discovered_redirect_host":"redirect.example.net"}`+"\n"))
-	args[1] = path("probe.jsonl")
-	if err := candidateIntakeCommand("passive-probe", args); err != nil {
-		t.Fatal(err)
-	}
-	rows, err = readDiscoveryTSV(path("queue.tsv"))
-	if err != nil || len(rows) != 5 {
-		t.Fatalf("%+v %v", rows, err)
-	}
-	for _, r := range rows {
-		if r.Domain != "xn--bcher-kva.de" && r.Domain != "blocked.net" && !strings.Contains(r.Signals, "passive_probe") {
-			t.Fatal(r)
-		}
 	}
 	after, err := os.ReadFile(path("published.dat"))
 	if err != nil || !bytes.Equal(dat, after) {
