@@ -147,6 +147,7 @@ jobs:
       review_pending: ${{ steps.semantic_gate.outputs.review_pending }}
       upstream_drift: ${{ steps.semantic_gate.outputs.upstream_drift }}
       publish_allowed: ${{ steps.semantic_gate.outputs.publish_allowed }}
+      rehearsal_skip: ${{ steps.semantic_gate.outputs.rehearsal_skip }}
       release_identical: ${{ steps.bundle_identity.outputs.identical }}
       candidate_sha: ${{ steps.release_bundle.outputs.candidate_sha }}
       manifest_sha: ${{ steps.release_bundle.outputs.manifest_sha }}
@@ -470,6 +471,7 @@ jobs:
               echo "### Not all live sources were freshly verified. Publication skipped." >> "$GITHUB_STEP_SUMMARY"
             elif [ "${FULL_WEEKLY_RUN:-false}" = true ] && [ "$(sha256sum "$OUTPUT_FILE" | cut -d' ' -f1)" != "$ACTUAL_SHA" ]; then
               echo "publish_allowed=false" >> "$GITHUB_OUTPUT"
+              echo "rehearsal_skip=true" >> "$GITHUB_OUTPUT"
               echo "### Rehearsal DAT differs from published baseline. Publication skipped." >> "$GITHUB_STEP_SUMMARY"
             else
               echo "publish_allowed=true" >> "$GITHUB_OUTPUT"
@@ -1777,6 +1779,7 @@ jobs:
           DELIVERY_RESULT: ${{ needs.post-publish.result }}
           PUBLICATION_CHECK_RESULT: ${{ needs.publication-check.result }}
           PUBLICATION_ALLOWED: ${{ needs.build.outputs.publish_allowed }}
+          REHEARSAL_SKIP: ${{ needs.build.outputs.rehearsal_skip }}
           CORPORATE_RESULT: ${{ needs.corporate-audit.result }}
           REVIEW_RESULT: ${{ needs.weekly-review.result }}
           PLAN_RESULT: ${{ needs.weekly-vpn-plan.result }}
@@ -1802,6 +1805,10 @@ jobs:
           if [[ "$OFFICIAL_RESULT" == success && "$OFFICIAL_OUTCOME" != success ]]; then failed=true; fi
           if [[ "$failed" == false && ( "$BUILD_RESULT" == skipped || ( "$GITHUB_EVENT_NAME" == schedule && "$RECOVERY_DISPOSITION" != idle ) ) ]]; then
             printf 'Recovery-only run completed without reporting a scheduled pipeline failure. The existing issue remains open.\n' >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          if [[ "$failed" == false && "$REHEARSAL_SKIP" == true ]]; then
+            printf 'Rehearsal publication was skipped; any existing scheduled incident remains open.\n' >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
           if [[ "$failed" == false && "$PUBLICATION_ALLOWED" != false ]]; then

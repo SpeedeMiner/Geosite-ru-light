@@ -75,17 +75,10 @@ func TestSourceLockCandidateReleaseGate(t *testing.T) {
 		!strings.Contains(workflow, `elif [[ "$review_status" != 20 ]]; then`) {
 		t.Fatal("workflow must distinguish semantic blocking from infrastructure failures")
 	}
-	commitStart := strings.Index(workflow, `commit -m 'chore(deps): update geosite-inputs.lock.json' --`)
-	commitEnd := -1
-	if commitStart >= 0 {
-		commitEnd = strings.Index(workflow[commitStart:], `>> "$GITHUB_OUTPUT"`)
-	}
-	if !strings.Contains(workflow, "git checkout -- data/v11-approved-effective-ru.txt data/research-queue.tsv") ||
-		!strings.Contains(workflow, `if [[ "$blocked" == true ]]; then`) || commitStart < 0 || commitEnd < 0 ||
-		!strings.Contains(workflow[commitStart:commitStart+commitEnd], `"$lock"`) ||
-		strings.Contains(workflow[commitStart:commitStart+commitEnd], "data/v11-approved-effective-ru.txt") ||
-		strings.Contains(workflow[commitStart:commitStart+commitEnd], "data/research-queue.tsv") {
-		t.Fatal("blocked candidate commits must roll back derived files and include only the source lock")
+	if !strings.Contains(workflow, `commit_paths=("$lock")`) ||
+		!strings.Contains(workflow, "if [[ \"$blocked\" == true ]]; then\n              git checkout -- data/v11-approved-effective-ru.txt data/research-queue.tsv\n            else\n              commit_paths+=(data/v11-approved-effective-ru.txt data/research-queue.tsv)\n            fi") ||
+		!strings.Contains(workflow, `"${commit_paths[@]}"`) {
+		t.Fatal("candidate commit paths must reflect the release gate result")
 	}
 	if !strings.Contains(workflow, `gh pr merge --auto --squash --delete-branch --match-head-commit "$CANDIDATE_COMMIT" "$pr_url" || gh pr merge --squash --delete-branch --match-head-commit "$CANDIDATE_COMMIT" "$pr_url"`) {
 		t.Fatal("workflow must retry the merge without auto-merge when GitHub rejects auto-merge")

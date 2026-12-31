@@ -202,12 +202,15 @@ jobs:
               continue
             fi
             cat "$report" >> "$GITHUB_STEP_SUMMARY"
+            commit_paths=("$lock")
             if [[ "$blocked" == true ]]; then
               git checkout -- data/v11-approved-effective-ru.txt data/research-queue.tsv
+            else
+              commit_paths+=(data/v11-approved-effective-ru.txt data/research-queue.tsv)
             fi
             git -c user.name=github-actions[bot] -c user.email=41898282+github-actions[bot]@users.noreply.github.com \
               commit -m 'chore(deps): update geosite-inputs.lock.json' -- \
-              "$lock"
+              "${commit_paths[@]}"
             {
               echo "commit=$(git rev-parse HEAD)"
               echo "report=$report"

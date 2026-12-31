@@ -456,6 +456,7 @@ func stateReadLogical(raw []byte) (map[string]any, error) {
 	}
 	switch string(v) {
 	case "1", "2":
+		stateNormalizeRecoveryObservations(value)
 		if err := stateValidateFull(value); err != nil {
 			return nil, err
 		}
@@ -465,6 +466,7 @@ func stateReadLogical(raw []byte) (map[string]any, error) {
 		if err != nil {
 			return nil, err
 		}
+		stateNormalizeRecoveryObservations(decoded)
 		if err := stateValidateFull(decoded); err != nil {
 			return nil, err
 		}
