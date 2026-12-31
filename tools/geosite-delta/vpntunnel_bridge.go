@@ -47,16 +47,6 @@ func vpnReceiptRead(path string, registry *parkingRegistry) (string, map[string]
 	})
 }
 
-func vpnReceiptCommand(args []string) error {
-	return vpntunnel.ReceiptCommand(args, func(path string) (func(map[string]any) (map[string]any, error), error) {
-		registry, err := readParkingRegistry(path)
-		if err != nil {
-			return nil, err
-		}
-		return func(raw map[string]any) (map[string]any, error) { return vpnReceiptEvaluate(registry, raw) }, nil
-	})
-}
-
 func vpnMeasureRun(args []string) error {
 	return vpntunnel.MeasureRun(args, vpnMeasureRuntimeDeps())
 }

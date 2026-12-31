@@ -14,7 +14,6 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
-	"os"
 	"os/exec"
 	"sort"
 	"strconv"
@@ -573,80 +572,4 @@ func parkingAuditReviewedNXDOMAIN(row parkingAuditDNSRow, host string) bool {
 		}
 	}
 	return true
-}
-
-func parkingAuditCommand(args []string) error {
-	if len(args) != 2 {
-		return fmt.Errorf("usage: vpn-evidence parking-audit REGISTRY probe|examine|dns|inventory|signals|reuse|page|expiry-review")
-	}
-	registry, err := readParkingRegistry(args[0])
-	if err != nil {
-		return err
-	}
-	raw, err := io.ReadAll(io.LimitReader(os.Stdin, 4*1024*1024+1))
-	if err != nil || len(raw) > 4*1024*1024 {
-		return fmt.Errorf("invalid parking audit request")
-	}
-	var req struct {
-		Host       string               `json:"host"`
-		Retry      bool                 `json:"retry"`
-		IPs        []string             `json:"ips"`
-		Evidence   []parkingAuditDNSRow `json:"evidence"`
-		Previous   parkingAuditDNSRow   `json:"previous"`
-		Now        time.Time            `json:"now"`
-		Row        parkingAuditDNSRow   `json:"row"`
-		Diagnostic bool                 `json:"diagnostic"`
-		Body       []byte               `json:"body"`
-		Headers    parkingAuditDNSRow   `json:"headers"`
-		URL        string               `json:"url"`
-		Code       int                  `json:"code"`
-	}
-	if err = decodeStrictJSON(raw, &req); err != nil {
-		return err
-	}
-	if (args[1] == "dns" || args[1] == "inventory" || args[1] == "reuse" || args[1] == "probe" || args[1] == "examine") && !parkingAuditHost(req.Host) {
-		return fmt.Errorf("invalid audit host")
-	}
-	timeout := 4 * time.Minute
-	if args[1] == "probe" {
-		timeout = 7 * time.Minute
-	} else if args[1] == "examine" {
-		timeout = 19 * time.Minute
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), timeout)
-	defer cancel()
-	var out any
-	switch args[1] {
-	case "probe":
-		if req.Diagnostic && !parkingAuditExpiryHost(req.Host) {
-			return fmt.Errorf("not a reviewed expiry candidate")
-		}
-		out = registry.parkingAuditLiveProbe(ctx, req.Host, req.Retry, req.Diagnostic, req.Previous)
-	case "examine":
-		if !parkingAuditExpiryRoots[req.Host] {
-			return fmt.Errorf("not a reviewed expiry candidate")
-		}
-		out = registry.parkingAuditExamine(ctx, req.Host)
-	case "page":
-		if len(req.Body) > 1048576 {
-			return fmt.Errorf("oversized audit page")
-		}
-		out = registry.parkingAuditPage(req.Body, req.Headers, req.URL, req.Code)
-	case "dns":
-		out = parkingAuditResolve(ctx, req.Host, req.Retry, parkingAuditDig, parkingAuditDoH)
-	case "inventory":
-		if !parkingAuditExpiryRoots[req.Host] {
-			return fmt.Errorf("not a reviewed expiry candidate")
-		}
-		out = parkingAuditInventory(ctx, req.Host, parkingAuditDig, parkingAuditDoH)
-	case "signals":
-		out = registry.parkingAuditDNSSignals(req.IPs, req.Evidence, req.Host)
-	case "reuse":
-		out = parkingAuditReuse(req.Host, req.Previous, req.Evidence, req.Now)
-	case "expiry-review":
-		out = registry.parkingAuditExpiryReview(req.Row)
-	default:
-		return fmt.Errorf("unknown parking audit operation")
-	}
-	return json.NewEncoder(os.Stdout).Encode(out)
 }

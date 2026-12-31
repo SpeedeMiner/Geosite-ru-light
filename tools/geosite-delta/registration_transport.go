@@ -11,10 +11,8 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
-	"os"
 	"regexp"
 	"sort"
-	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -424,65 +422,4 @@ func registrationWHOISRead(conn net.Conn, name string) (any, error) {
 		return nil, fmt.Errorf("no complete public WHOIS response")
 	}
 	return strings.ToValidUTF8(string(body), "\uFFFD"), nil
-}
-func registrationTransportCommand(args []string) error {
-	if len(args) == 1 && args[0] == "psl" {
-		return registrationPSLCommand()
-	}
-	if len(args) == 1 && (args[0] == "check" || args[0] == "batch" || args[0] == "review") {
-		return registrationRegistryCommand(args[0])
-	}
-	if len(args) < 2 {
-		return fmt.Errorf("usage: vpn-evidence registration psl|check|batch|review|parent|expiry|children|rdap|whois ...")
-	}
-	counts := registrationCounts{}
-	timeout := 7 * time.Second
-	if args[0] == "parent" || args[0] == "expiry" {
-		timeout = 45 * time.Second
-	} else if args[0] == "children" {
-		timeout = 24 * time.Second
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), timeout)
-	defer cancel()
-	var value any
-	var err error
-	switch args[0] {
-	case "parent", "expiry":
-		root := args[1]
-		expiry := args[0] == "expiry"
-		if len(args) != 2 || !vpnValidHost(root) || compactDiscoveryTarget(root) || (expiry && root != "xn--90aifd0az.shop" && root != "xn--h1ao.site") {
-			return fmt.Errorf("invalid registration root")
-		}
-		value = registrationParent(ctx, root, expiry, registrationDNS{net.DefaultResolver.LookupNS, net.DefaultResolver.LookupIP, func(ctx context.Context, addr, root string) (dnsmessage.Message, error) {
-			return registrationDNSExchange(ctx, addr, root, dnsmessage.TypeNS, false, 3*time.Second, counts)
-		}}, counts)
-	case "children":
-		if len(args) != 2 || !vpnValidHost(args[1]) || compactDiscoveryTarget(args[1]) {
-			return fmt.Errorf("invalid child probe root")
-		}
-		value = registrationChildren(ctx, args[1], func(ctx context.Context, server, child string) (dnsmessage.Message, error) {
-			return registrationDNSExchange(ctx, server, child, dnsmessage.TypeA, true, 1500*time.Millisecond, counts)
-		})
-	case "rdap":
-		if len(args) != 3 {
-			return fmt.Errorf("invalid RDAP arguments")
-		}
-		limit, e := strconv.ParseInt(args[2], 10, 64)
-		if e != nil || limit < 1 || limit > 1048576 {
-			return fmt.Errorf("invalid RDAP size limit")
-		}
-		value, err = registrationHTTPS(ctx, args[1], limit, counts)
-	case "whois":
-		if len(args) != 3 {
-			return fmt.Errorf("invalid WHOIS arguments")
-		}
-		value, err = registrationWHOIS(ctx, args[1], args[2], counts)
-	default:
-		return fmt.Errorf("unknown registry transport")
-	}
-	out := registrationRow{"value": value, "counts": counts}
-	if err != nil {
-		out["error"] = err.Error()
-	}
-	return json.NewEncoder(os.Stdout).Encode(out)
 }
