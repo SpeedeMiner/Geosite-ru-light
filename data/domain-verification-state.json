@@ -963,7 +963,7 @@
     }
   },
   "encoding": "core-snapshot-sha256-v1",
-  "logical_sha256": "ae6ea44405fff2071bc3fdd10025cb8256c4fa6e6c041fc8b7163e03361b86da",
+  "logical_sha256": "3f27363a09c37b290f2081e9fa2af77bcb46c95516a41ae309ec805342f97461",
   "schema_version": 3,
   "state": {
     "daily_plan": {
@@ -152791,51 +152791,6 @@
       }
     },
     "scheduler_first_observation": {
-      "api-in.mixpanel.com": {
-        "first_seen_at": "2027-01-01T08:21:38.645783+00:00",
-        "first_seen_quality": "observed",
-        "first_source": "published_parking"
-      },
-      "api.arcproxy.cloud": {
-        "first_seen_at": "2027-01-01T08:21:38.645783+00:00",
-        "first_seen_quality": "observed",
-        "first_source": "published_parking"
-      },
-      "api.curator.pro": {
-        "first_seen_at": "2027-01-01T08:21:38.645783+00:00",
-        "first_seen_quality": "observed",
-        "first_source": "published_parking"
-      },
-      "api.dnswiz.app": {
-        "first_seen_at": "2027-01-01T08:21:38.645783+00:00",
-        "first_seen_quality": "observed",
-        "first_source": "published_parking"
-      },
-      "api.eltex-co.com": {
-        "first_seen_at": "2027-01-01T08:21:38.645783+00:00",
-        "first_seen_quality": "observed",
-        "first_source": "published_parking"
-      },
-      "api.f12.biz": {
-        "first_seen_at": "2027-01-01T08:21:38.645783+00:00",
-        "first_seen_quality": "observed",
-        "first_source": "published_parking"
-      },
-      "api.lab.amplitude.com": {
-        "first_seen_at": "2027-01-01T08:21:38.645783+00:00",
-        "first_seen_quality": "observed",
-        "first_source": "published_parking"
-      },
-      "api.lab.eu.amplitude.com": {
-        "first_seen_at": "2027-01-01T08:21:38.645783+00:00",
-        "first_seen_quality": "observed",
-        "first_source": "published_parking"
-      },
-      "api.networktools.dev": {
-        "first_seen_at": "2027-01-01T08:21:38.645783+00:00",
-        "first_seen_quality": "observed",
-        "first_source": "published_parking"
-      },
       "iptv2021.com": {
         "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
         "first_seen_quality": "observed",
@@ -152869,19 +152824,10 @@
       "alfapartners.tech": "2026-12-30",
       "amediateka.tech": "2026-12-08",
       "amocrm.com": "2026-12-08",
-      "api-in.mixpanel.com": "2027-01-01",
-      "api.arcproxy.cloud": "2027-01-01",
       "api.beacondb.net": "2026-12-17",
-      "api.curator.pro": "2027-01-01",
       "api.dev30.startru.tech": "2026-12-30",
       "api.dev31.startru.tech": "2026-12-30",
-      "api.dnswiz.app": "2027-01-01",
-      "api.eltex-co.com": "2027-01-01",
-      "api.f12.biz": "2027-01-01",
       "api.inappstory.com": "2026-12-29",
-      "api.lab.amplitude.com": "2027-01-01",
-      "api.lab.eu.amplitude.com": "2027-01-01",
-      "api.networktools.dev": "2027-01-01",
       "aplaut.io": "2026-12-30",
       "app.birgetv.platform24.tv": "2026-12-26",
       "app.daily-grow.com": "2026-12-29",
@@ -153198,7 +153144,6 @@
       "vhcdn.com": "2026-12-30",
       "viadata.store": "2026-12-29",
       "vk-cdn.com": "2026-12-07",
-      "voskhod.agency": "2027-01-01",
       "vpbx842201267.domru.biz": "2026-12-29",
       "vpnmentor.com": "2026-12-07",
       "wa.clck.bar": "2026-12-29",
@@ -153255,15 +153200,15 @@
     },
     "vpn_plan_binding": {
       "attempt": "1",
-      "base": "10cb52bff67b3b8ea8b458d783e6d45f19a7c05e",
-      "batches": 3,
-      "candidates": 24,
+      "base": "48d0066c7f58f289370be74e65a6658894184f99",
+      "batches": 1,
+      "candidates": 2,
       "cycle_key": "2027-01-01",
-      "hosts": 60,
-      "plan_sha256": "2050d80a6244f82a4ecb4431fba6b9648b996ea16967c86fcf9c082cf3de39d2",
-      "prior_tip": "4910a8593875bdf50f9a6e8a8583fe120a4408ab",
+      "hosts": 14,
+      "plan_sha256": "8eb34027a9d027e0ebd33b6d91cf15c58b65294b18a00984457da492ae2fd455",
+      "prior_tip": "0ac200da6193d32cddb22b0d1a7e19d786f6b727",
       "rotation_days": 76,
-      "run": "53112250636"
+      "run": "53118528556"
     }
   }
 }
