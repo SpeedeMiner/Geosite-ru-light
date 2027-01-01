@@ -1694,3 +1694,196 @@ func TestReconcileReceiptsFailsClosedOnListError(t *testing.T) {
 		t.Fatalf("got %v, %v", got, err)
 	}
 }
+
+func TestOrchestratorValidateTransitionEvidenceCarryover(t *testing.T) {
+	work := t.TempDir()
+	mustGit := func(args ...string) string {
+		t.Helper()
+		out, err := JournalGitInDir(work)(nil, nil, 64*1024, args...)
+		if err != nil {
+			t.Fatalf("git %v failed: %v (%s)", args, err, string(out))
+		}
+		return strings.TrimSpace(string(out))
+	}
+	mustGit("init", "-b", "main")
+	mustGit("config", "user.name", "fixture")
+	mustGit("config", "user.email", "fixture@example.net")
+	mustGit("config", "core.autocrlf", "false")
+
+	regRaw, err := os.ReadFile(filepath.Join("..", "..", "data", "parking-fingerprints.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	regDst := filepath.Join(work, JournalParkingReg)
+	if err := os.MkdirAll(filepath.Dir(regDst), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(regDst, regRaw, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	mustGit("add", JournalParkingReg)
+	mustGit("commit", "-m", "shifted base main")
+	shiftedBaseMain := mustGit("rev-parse", "HEAD")
+	oldBaseMain := strings.Repeat("a", 40)
+	if shiftedBaseMain == oldBaseMain {
+		t.Fatal("expected shifted base_main to differ from old source_sha")
+	}
+	orch := &Orchestrator{git: JournalGitInDir(work), cwd: work, root: work}
+
+	t.Run("parking_retirement_carryover", func(t *testing.T) {
+		q, _ := lifecycleFixtures(t, "PARKED")
+		baseCycles := vpnAdmissionList(q["cycles"])
+		days := []string{"2026-12-01", "2026-12-10", "2026-12-19"}
+		cycles := make([]any, 0, len(days))
+		for i, day := range days {
+			c := deepCopyMap(JournalObject(baseCycles[i%len(baseCycles)]))
+			c["cycle_key"] = day
+			c["checked_at"] = day + "T12:00:00Z"
+			c["run_id"] = strconv.Itoa(i + 1)
+			c["source_sha"] = oldBaseMain
+			cycles = append(cycles, c)
+		}
+		host := JournalString(q["host"])
+		scope := map[string]any{"exact": true}
+		row := map[string]any{
+			"domain":              host,
+			"rule_type":           "full:",
+			"quarantine_status":   "ready_for_parked_exclusion",
+			"parking_shadow_only": true,
+			"published_rule":      true,
+			"cycle_key":           "2026-12-19",
+			"last_status":         "PARKED",
+			"last_run_id":         "3",
+			"last_asns":           []any{"1", "2"},
+			"parking_receipts":    cycles,
+			"parking_scope":       scope,
+		}
+		rowDigest, err := JournalLogicalDigest(row)
+		if err != nil {
+			t.Fatal(err)
+		}
+		op := map[string]any{
+			"kind":             JournalParkingKind,
+			"host":             host,
+			"rule":             "full:" + host,
+			"state_row_sha256": rowDigest,
+			"cycles":           cycles,
+			"scope":            scope,
+			"registry_entry":   map[string]any{},
+		}
+		state := map[string]any{"domains": map[string]any{host: row}}
+
+		for _, tc := range []struct {
+			cycle   string
+			wantErr bool
+		}{
+			{"2026-12-20", false},
+			{"2026-12-26", false},
+			{"2026-12-27", true},
+		} {
+			receipt := map[string]any{
+				"cycle_key":  tc.cycle,
+				"base_main":  shiftedBaseMain,
+				"promotions": []any{},
+				"exclusions": []any{op},
+			}
+			err := orch.validateTransitionEvidence(state, receipt, nil)
+			if tc.wantErr {
+				assertErrContains(t, err, "parking operation missing current source-bound State proof")
+			} else if err != nil {
+				t.Fatalf("cycle %s: unexpected error: %v", tc.cycle, err)
+			}
+		}
+	})
+
+	t.Run("parking_recovery_carryover", func(t *testing.T) {
+		q, _ := lifecycleFixtures(t, "ALIVE_RU")
+		baseCycles := vpnAdmissionList(q["cycles"])
+		days := []string{"2026-12-16", "2026-12-17"}
+		cycles := make([]any, 0, len(days))
+		for i, day := range days {
+			c := deepCopyMap(JournalObject(baseCycles[i]))
+			c["cycle_key"] = day
+			c["checked_at"] = day + "T12:00:00Z"
+			c["run_id"] = strconv.Itoa(i + 1)
+			c["source_sha"] = oldBaseMain
+			cycles = append(cycles, c)
+		}
+		host := JournalString(q["host"])
+		opID := strings.Repeat("b", 64)
+		row := map[string]any{
+			"domain":                  host,
+			"rule_type":               "full:",
+			"quarantine_status":       "excluded",
+			"parking_shadow_only":     false,
+			"retirement_operation_id": opID,
+		}
+		obs := map[string]any{
+			"status":       "ready_for_recovery",
+			"operation_id": opID,
+			"last_cycle":   "2026-12-17",
+			"receipts":     cycles,
+		}
+		rowDigest, err := JournalLogicalDigest(row)
+		if err != nil {
+			t.Fatal(err)
+		}
+		obsDigest, err := JournalLogicalDigest(obs)
+		if err != nil {
+			t.Fatal(err)
+		}
+		reasons := []any{"trusted_external_ru_feed"}
+		evHash, err := JournalLogicalDigest(map[string]any{"cycles": cycles, "reasons": reasons})
+		if err != nil {
+			t.Fatal(err)
+		}
+		expectedEv := map[string]any{
+			"operation_id":    opID,
+			"restored_on":     "2026-12-17",
+			"evidence_sha256": evHash,
+		}
+		recID, err := JournalLogicalDigest(expectedEv)
+		if err != nil {
+			t.Fatal(err)
+		}
+		expectedEv["recovery_id"] = recID
+		op := map[string]any{
+			"kind":                  JournalRecoveryKind,
+			"host":                  host,
+			"rule":                  "full:" + host,
+			"operation_id":          opID,
+			"state_row_sha256":      rowDigest,
+			"recovery_state_sha256": obsDigest,
+			"registry_entry_sha256": strings.Repeat("c", 64),
+			"cycles":                cycles,
+			"reasons":               reasons,
+			"recovery_event":        expectedEv,
+		}
+		state := map[string]any{
+			"domains":               map[string]any{host: row},
+			"recovery_observations": map[string]any{host: obs},
+		}
+
+		for _, tc := range []struct {
+			cycle   string
+			wantErr bool
+		}{
+			{"2026-12-18", false},
+			{"2026-12-24", false},
+			{"2026-12-25", true},
+		} {
+			receipt := map[string]any{
+				"cycle_key":  tc.cycle,
+				"base_main":  shiftedBaseMain,
+				"promotions": []any{op},
+				"exclusions": []any{},
+			}
+			err := orch.validateTransitionEvidence(state, receipt, nil)
+			if tc.wantErr {
+				assertErrContains(t, err, "missing current recovery proof")
+			} else if err != nil {
+				t.Fatalf("cycle %s: unexpected error: %v", tc.cycle, err)
+			}
+		}
+	})
+}

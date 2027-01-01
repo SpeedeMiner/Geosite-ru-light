@@ -189,42 +189,40 @@ func FilterWatchdogIncidents(doc map[string]any) (WatchdogAlertDecision, error) 
 
 	// Determine the latest cycle with a clean green build_completed_observed run.
 	if rawInc, ok := doc["incidents"].([]any); ok {
-		// Track cycles that have execution incidents.
+		// Track cycles that have any non-late incident (execution, missing, multiple, etc.).
 		badCycles := map[string]bool{}
 		for _, raw := range rawInc {
 			inc, ok := raw.(map[string]any)
 			if !ok {
 				continue
 			}
-			if inc["kind"] == "execution" {
-				if c, ok := inc["cycle"].(string); ok {
+			kind, _ := inc["kind"].(string)
+			if kind != "late" {
+				if c, ok := inc["cycle"].(string); ok && c != "" {
 					badCycles[c] = true
 				}
+			}
+		}
+		// Only trust a cycle as green if an actual clean build_completed_observed
+		// run exists for that exact cycle.
+		confirmedGreenCycles := map[string]bool{}
+		for _, obs := range obsByRun {
+			failed, _ := obs["failed_jobs"].([]any)
+			obsCycle, _ := obs["cycle"].(string)
+			if obsCycle != "" && obs["run_kind"] == "build_completed_observed" && len(failed) == 0 {
+				confirmedGreenCycles[obsCycle] = true
 			}
 		}
 		if cycles, ok := doc["cycles"].([]any); ok {
 			for _, cRaw := range cycles {
 				c, ok := cRaw.(string)
-				if !ok || badCycles[c] {
+				if !ok || badCycles[c] || !confirmedGreenCycles[c] {
 					continue
 				}
 				if c > latestGreenCycle {
 					latestGreenCycle = c
 				}
 			}
-		}
-		// Only trust latestGreenCycle if an actual clean build_completed_observed
-		// run exists for that cycle.
-		hasConfirmedGreen := false
-		for _, obs := range obsByRun {
-			failed, _ := obs["failed_jobs"].([]any)
-			if obs["run_kind"] == "build_completed_observed" && len(failed) == 0 {
-				hasConfirmedGreen = true
-				break
-			}
-		}
-		if !hasConfirmedGreen {
-			latestGreenCycle = ""
 		}
 	}
 
