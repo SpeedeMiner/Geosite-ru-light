@@ -304,6 +304,9 @@ func TestScheduleIncidentsProposalsCompareAndFixture(t *testing.T) {
 	if byID[48268629337]["delivery"] != "skipped" || byID[48030688359]["delivery"] != "success" || byID[48030688359]["delivery_verified"] != false {
 		t.Fatalf("unexpected historical observations: %v", byID)
 	}
+	if byID[48268629337]["cycle"] != "2026-12-09" || byID[48030688359]["cycle"] != "2026-12-08" {
+		t.Fatalf("unexpected job_observation cycles: %v %v", byID[48268629337]["cycle"], byID[48030688359]["cycle"])
+	}
 	if len(byID[47759479739]["failed_jobs"].([]any)) != 2 || len(res["incidents"].([]any)) != 4 {
 		t.Fatalf("unexpected failed jobs or incident count")
 	}

@@ -775,6 +775,7 @@ func scheduleProposals(report map[string]any, jobPayloads map[string]map[string]
 				if err != nil {
 					return nil, err
 				}
+				jobs["cycle"] = day
 				observations = append(observations, jobs)
 			}
 			var failedJobs []any

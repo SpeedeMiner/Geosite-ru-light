@@ -1813,12 +1813,14 @@ jobs:
           reason=""
           suppressed=""
           if [[ -x /tmp/geosite-delta ]]; then
-            decision="$(/tmp/geosite-delta schedule-alert-eval --pipeline)"
-            action="$(jq -r '.action' <<< "$decision")"
-            reason="$(jq -r '.reason' <<< "$decision")"
-            suppressed="$(jq -r '(.suppressed // []) | join(", ")' <<< "$decision")"
-            if [[ -n "$suppressed" ]]; then
-              printf 'Suppressed routine/self-healed events: %s\n' "$suppressed" >> "$GITHUB_STEP_SUMMARY"
+            decision="$(/tmp/geosite-delta schedule-alert-eval --pipeline || true)"
+            if [[ -n "$decision" ]] && jq -e '.action | type == "string" and length > 0' <<< "$decision" >/dev/null 2>&1; then
+              action="$(jq -r '.action' <<< "$decision" || true)"
+              reason="$(jq -r '.reason // ""' <<< "$decision" || true)"
+              suppressed="$(jq -r '(.suppressed // []) | join(", ")' <<< "$decision" || true)"
+              if [[ -n "$suppressed" ]]; then
+                printf 'Suppressed routine/self-healed events: %s\n' "$suppressed" >> "$GITHUB_STEP_SUMMARY"
+              fi
             fi
           fi
           if [[ -z "$action" ]]; then
