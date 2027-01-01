@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/url"
+	"regexp"
 	"sort"
 	"strings"
 )
@@ -84,10 +85,63 @@ func vpnCollectDiagnostic(obs map[string]any, result vpnClassification) map[stri
 	return map[string]any{"reason": reason, "http": http, "error": errCode, "tls_trust_store": store, "final_host": host}
 }
 
+var vpnCollectStubDomainPatterns = []*regexp.Regexp{
+	regexp.MustCompile(`(?i)срок\s+(?:регистрации|действия)\s+домена\s+([a-z0-9-]+(?:\.[a-z0-9-]+)+)\s+ист[её]к`),
+	regexp.MustCompile(`(?i)\bdomain(?:\s+name)?\s+([a-z0-9-]+(?:\.[a-z0-9-]+)+)\s+(?:has\s+expired|is\s+parked|has\s+been\s+parked)\b`),
+	regexp.MustCompile(`(?i)сервис\s+([a-z0-9-]+(?:\.[a-z0-9-]+)+)\s+(?:завершил|прекратил)\s+(?:свою\s+)?работу`),
+}
+
+func vpnCollectSANCoversHost(san []any, host string) bool {
+	if len(san) == 0 {
+		return true
+	}
+	normHost := strings.TrimRight(strings.ToLower(host), ".")
+	for _, raw := range san {
+		s, ok := raw.(string)
+		if !ok {
+			continue
+		}
+		entry := strings.TrimRight(strings.ToLower(s), ".")
+		if entry == normHost {
+			return true
+		}
+		if strings.HasPrefix(entry, "*.") {
+			parent := entry[2:]
+			if parent != "" && strings.HasSuffix(normHost, "."+parent) {
+				prefix := strings.TrimSuffix(normHost, "."+parent)
+				if prefix != "" && !strings.Contains(prefix, ".") {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+func vpnCollectStubForeignDomain(body, title, host string) bool {
+	normHost := strings.TrimPrefix(strings.TrimRight(strings.ToLower(host), "."), "www.")
+	sample := vpnLimitRunes(title+" "+body, 65536)
+	for _, re := range vpnCollectStubDomainPatterns {
+		for _, m := range re.FindAllStringSubmatch(sample, -1) {
+			if len(m) < 2 {
+				continue
+			}
+			mentioned := strings.TrimPrefix(strings.TrimRight(strings.ToLower(m[1]), "."), "www.")
+			if mentioned != "" && mentioned != normHost {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // vpnCollectLifecycleProof emits only evidence that the lifecycle validator
 // can independently bind to a direct, inspected HTTPS response.
 func vpnCollectLifecycleProof(p, obs vpnAdmissionRow, host, verdict string, registry *parkingRegistry) {
 	if registry == nil || obs["error"] != nil {
+		return
+	}
+	if obsHost := vpnText(obs, "host"); obsHost != "" && obsHost != host {
 		return
 	}
 	hops := vpnAdmissionList(obs["hops"])
@@ -101,23 +155,44 @@ func vpnCollectLifecycleProof(p, obs vpnAdmissionRow, host, verdict string, regi
 		!vpnFlag(h, "tls_verified") || !vpnVerifiedTLS(h, true) || !vpnInspected(h, vpnAdmissionMap(h["headers"])) {
 		return
 	}
+	if finalURL := vpnText(obs, "final_url"); finalURL != "" && vpnCollectHost(finalURL) != host {
+		return
+	}
+	if vpnText(p, "final_host") != host {
+		return
+	}
+	if !vpnCollectSANCoversHost(vpnAdmissionList(h["san"]), host) {
+		return
+	}
+	if vpnCollectStubForeignDomain(vpnText(h, "body_sample"), vpnText(h, "title"), host) {
+		return
+	}
 	signals := registry.hop(h)
 	code := vpnCode(h, "http")
 	if verdict == "PARKED" && code >= 200 && code < 300 {
 		categories, fingerprints := map[string]bool{}, map[string]bool{}
-		strong := false
+		strong, hasExpiredPage, hasDNSProof := false, false, false
 		for _, s := range signals {
-			if !parkingWeak[s.ID] && (s.Category == "dns_ns" || s.Category == "dns_cname" || s.Category == "tls_cert" || s.Category == "html_content") {
+			if parkingWeak[s.ID] || s.ID == "for_sale_en" || s.ID == "for_sale_ru" {
+				continue
+			}
+			if s.Category == "dns_ns" || s.Category == "dns_cname" || s.Category == "tls_cert" || s.Category == "html_content" {
 				categories[s.Category], fingerprints[s.ID] = true, true
 				strong = strong || (s.Category == "html_content" && s.Strength == "strong")
+				hasExpiredPage = hasExpiredPage || s.ID == "expired_ru" || s.ID == "expired_en"
+				hasDNSProof = hasDNSProof || (s.Category == "dns_ns" && s.ID == "registrar_parking_dns") || (s.Category == "dns_cname" && s.ID == "parking_cname")
 			}
 		}
 		if len(categories) >= 2 && strong {
-			p["parking"] = map[string]any{"registry_sha256": registry.digest, "strong_page": true,
+			proof := map[string]any{"registry_sha256": registry.digest, "strong_page": true,
 				"categories": vpnCollectSortedSet(categories), "fingerprints": vpnCollectSortedSet(fingerprints)}
+			if hasExpiredPage && hasDNSProof && p["dns"] == true {
+				proof["registrar_expired"] = true
+			}
+			p["parking"] = proof
 		}
 	}
-	if verdict == "UNKNOWN" && code == 410 {
+	if verdict == "UNKNOWN" && code == 410 && p["dns"] == true {
 		markers, categories, fingerprints := map[string]bool{}, map[string]bool{}, map[string]bool{}
 		for _, s := range registry.page(vpnText(h, "body_sample"), vpnText(h, "title")) {
 			if s.ID == "shutdown_ru" || s.ID == "icq_shutdown" {

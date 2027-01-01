@@ -47,7 +47,7 @@ func lifecycleUniqueStrings(v any, min, max int, sorted bool) (map[string]bool, 
 	return out, true
 }
 
-func lifecycleParkingProof(p map[string]any, r *ParkingRegistry, ids map[string]parkingSignal, current bool) bool {
+func lifecycleParkingProof(a, p map[string]any, r *ParkingRegistry, ids map[string]parkingSignal, host string, current bool) bool {
 	if r == nil {
 		return false
 	}
@@ -68,6 +68,25 @@ func lifecycleParkingProof(p map[string]any, r *ParkingRegistry, ids map[string]
 	if !ok {
 		return false
 	}
+	if raw, exists := p["registrar_expired"]; exists {
+		flag, ok := raw.(bool)
+		if !ok {
+			return false
+		}
+		if flag {
+			if (!cats["dns_ns"] && !cats["dns_cname"]) ||
+				(!fingerprints["registrar_parking_dns"] && !fingerprints["parking_cname"]) ||
+				(!fingerprints["expired_ru"] && !fingerprints["expired_en"]) {
+				return false
+			}
+			if host != "" && JournalString(a["final_host"]) != host {
+				return false
+			}
+			if a["first_tls_trust_store"] != nil && !lifecycleTrustStores[JournalString(a["first_tls_trust_store"])] {
+				return false
+			}
+		}
+	}
 	mapped, strong := map[string]bool{}, false
 	for id := range fingerprints {
 		if utf8.RuneCountInString(id) > 100 {
@@ -79,14 +98,17 @@ func lifecycleParkingProof(p map[string]any, r *ParkingRegistry, ids map[string]
 				return false
 			}
 			mapped[f.Category] = true
-			strong = strong || (f.Category == "html_content" && f.Strength == "strong")
+			strong = strong || (f.Category == "html_content" && f.Strength == "strong" && id != "for_sale_en" && id != "for_sale_ru")
 		}
 	}
 	return !(current || hash == r.Digest) || (len(mapped) == len(cats) && strong)
 }
 
-func lifecycleClosureProof(a map[string]any, r *ParkingRegistry, current bool) bool {
+func lifecycleClosureProof(a map[string]any, r *ParkingRegistry, host string, current bool) bool {
 	if r == nil {
+		return false
+	}
+	if host != "" && JournalString(a["final_host"]) != host {
 		return false
 	}
 	p := JournalObject(a["service_closed"])
@@ -177,6 +199,9 @@ func JournalLifecycleEvidence(mode string, q map[string]any, r *ParkingRegistry)
 	public := JournalAdmissionSet(q["public_ips"])
 	current := q["current"] != false
 	host := JournalString(q["host"])
+	if host == "" && q["row"] != nil {
+		host = JournalString(JournalObject(q["row"])["domain"])
+	}
 	verdict, registryHash := "", ""
 	var ids map[string]parkingSignal
 	if r != nil {
@@ -226,10 +251,10 @@ func JournalLifecycleEvidence(mode string, q map[string]any, r *ParkingRegistry)
 			key := "parking"
 			if kind == "UNKNOWN" {
 				key = "service_closed"
-				if !lifecycleClosureProof(a, r, current) {
+				if !lifecycleClosureProof(a, r, host, current) {
 					return false
 				}
-			} else if !lifecycleParkingProof(JournalObject(a[key]), r, ids, current) {
+			} else if !lifecycleParkingProof(a, JournalObject(a[key]), r, ids, host, current) {
 				return false
 			}
 			h := JournalString(JournalObject(a[key])["registry_sha256"])

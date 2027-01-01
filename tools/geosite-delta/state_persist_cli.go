@@ -727,6 +727,7 @@ func stateUpdate(
 			Checked:       checkedTime.Format(time.RFC3339),
 			History:       histReq,
 			PublicAllowed: stateReceiptIPs(cycles),
+			ActiveChild:   parkingHasActiveChild(host, nil, outDomains),
 		}
 	}
 

@@ -128,12 +128,31 @@ func JournalMutationSources(files map[string]any, host string) ([]any, bool) {
 	}
 	return sources, len(sources) > 0 && sources[0] == JournalApproved
 }
+func journalParkingCycleConfirmedExpiration(c map[string]any) bool {
+	if c == nil || c["verdict"] != "PARKED" {
+		return false
+	}
+	asns := JournalObject(c["asns"])
+	if len(asns) < 2 {
+		return false
+	}
+	for _, raw := range asns {
+		if JournalObject(JournalObject(raw)["parking"])["registrar_expired"] != true {
+			return false
+		}
+	}
+	return true
+}
+
 func journalParkingRequiredCycles(cycles []any) bool {
 	if len(cycles) == 0 {
 		return false
 	}
-	verdict := JournalObject(cycles[len(cycles)-1])["verdict"]
-	return (len(cycles) == 3 && verdict == "PARKED") || (len(cycles) == 1 && verdict == "UNKNOWN")
+	last := JournalObject(cycles[len(cycles)-1])
+	verdict := last["verdict"]
+	return (len(cycles) == 3 && verdict == "PARKED") ||
+		(len(cycles) == 1 && verdict == "UNKNOWN") ||
+		(len(cycles) == 1 && journalParkingCycleConfirmedExpiration(last))
 }
 
 func journalRetire(reg, files, op map[string]any, cycle string) error {
