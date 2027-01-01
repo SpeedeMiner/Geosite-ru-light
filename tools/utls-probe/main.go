@@ -36,6 +36,8 @@ var canaryHosts = map[string]bool{"www.cbr.ru": true, "www.rambler.ru": true, "l
 
 // Explicit same-site canonical aliases only; never another registrable domain.
 var canaryAliases = map[string]bool{"cbr.ru": true, "rambler.ru": true, "www.lenta.ru": true, "interfax.ru": true, "nalog.gov.ru": true}
+var healthHosts = map[string]bool{"ya.ru": true, "www.cbr.ru": true, "stat.ripe.net": true, "www.iana.org": true, "example.com": true}
+var healthAliases = map[string]bool{"www.ya.ru": true, "cbr.ru": true, "iana.org": true, "www.example.com": true}
 var compact = strings.Fields("ru su by kz xn--90ais xn--80ao21a xn--p1ai moscow tatar xn--80adxhks xn--p1acf xn--d1acj3b xn--c1avg xn--j1aef xn--80aswg xn--80asehdb yandex sber local localhost internal arpa")
 var excluded = []netip.Prefix{netip.MustParsePrefix("0.0.0.0/8"), netip.MustParsePrefix("100.64.0.0/10"), netip.MustParsePrefix("192.0.0.0/24"), netip.MustParsePrefix("192.0.2.0/24"), netip.MustParsePrefix("198.18.0.0/15"), netip.MustParsePrefix("198.51.100.0/24"), netip.MustParsePrefix("203.0.113.0/24"), netip.MustParsePrefix("240.0.0.0/4"), netip.MustParsePrefix("2001:db8::/32"), netip.MustParsePrefix("64:ff9b::/96"), netip.MustParsePrefix("2002::/16")}
 
@@ -575,7 +577,7 @@ func (e engine) probeHTTPS(ctx context.Context, host string) Result {
 	r := Result{Host: host, ObservedAt: time.Now().UTC().Format(time.RFC3339), Hops: []Hop{}}
 	u := &url.URL{Scheme: "https", Host: host, Path: "/"}
 	root, err := publicsuffix.EffectiveTLDPlusOne(host)
-	if (!validHost(host) && !(e.canary && canaryHosts[host]) && !(e.health && host == "ya.ru")) || err != nil {
+	if (!validHost(host) && !(e.canary && canaryHosts[host]) && !(e.health && healthHosts[host])) || err != nil {
 		r.Error = "invalid_target"
 		return r
 	}
@@ -628,7 +630,7 @@ func (e engine) probeHTTPS(ctx context.Context, host string) Result {
 		cross := other != root
 		approved := redirectCovered(target, e.redirectRules)
 		if e.health {
-			if cross || (target != "ya.ru" && target != "www.ya.ru" && target != "stat.ripe.net") {
+			if cross || (!healthHosts[target] && !healthAliases[target]) {
 				r.Error = "redirect_unverified"
 				return r
 			}
@@ -699,7 +701,7 @@ func run() error {
 		}
 	}
 	if *health {
-		names = []string{"ya.ru", "stat.ripe.net"}
+		names = append(append([]string(nil), healthRUHosts...), healthGlobalHosts...)
 	}
 	limit := 20
 	if *prefilter {
