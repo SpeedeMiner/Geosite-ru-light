@@ -99,9 +99,11 @@ func vpnStateFinish(r vpnStateFinishRequest) (map[string]any, error) {
 			if !vpnValidHost(host) || compactDiscoveryTarget(host) {
 				return nil, fmt.Errorf("invalid durable research queue")
 			}
-			if r.Domains[host]["quarantine_status"] != "evicted" {
-				kept[host] = meta
+			switch vpnAdmissionString(r.Domains[host]["quarantine_status"]) {
+			case "evicted", "promoted", "excluded":
+				continue
 			}
+			kept[host] = meta
 		}
 		out["research_queue"] = kept
 	}

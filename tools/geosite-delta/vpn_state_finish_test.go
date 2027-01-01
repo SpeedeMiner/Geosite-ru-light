@@ -32,14 +32,26 @@ func TestVPNStateBeginPreservesPendingAndRejectsStale(t *testing.T) {
 
 func TestVPNStateFinishQueueAndFirst(t *testing.T) {
 	r := vpnStateFinishRequest{HasQueue: true, UpdateQueue: true, HasFirst: true, Daily: true, Changed: true,
-		Queue:   map[string]any{"a.example.net": "a", "b.example.net": "b"},
-		First:   map[string]any{"a.example.net": "a", "c.example.net": "c"},
-		Domains: map[string]vpnAdmissionRow{"a.example.net": {"quarantine_status": "evicted"}}}
+		Queue: map[string]any{
+			"evicted.example.net":  "e",
+			"promoted.example.net": "p",
+			"excluded.example.net": "x",
+			"active.example.net":   "a",
+			"unseen.example.net":   "u",
+		},
+		First: map[string]any{"evicted.example.net": "e", "c.example.net": "c"},
+		Domains: map[string]vpnAdmissionRow{
+			"evicted.example.net":  {"quarantine_status": "evicted"},
+			"promoted.example.net": {"quarantine_status": "promoted"},
+			"excluded.example.net": {"quarantine_status": "excluded"},
+			"active.example.net":   {"quarantine_status": "active"},
+		}}
 	got, err := vpnStateFinish(r)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(got["research_queue"], map[string]any{"b.example.net": "b"}) ||
+	wantQueue := map[string]any{"active.example.net": "a", "unseen.example.net": "u"}
+	if !reflect.DeepEqual(got["research_queue"], wantQueue) ||
 		!reflect.DeepEqual(got["scheduler_first_observation"], map[string]any{"c.example.net": "c"}) ||
 		got["schema_version"] != 2 {
 		t.Fatal(got)

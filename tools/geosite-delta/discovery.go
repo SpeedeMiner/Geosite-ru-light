@@ -127,6 +127,14 @@ func pendingDiscoveryInventory(inventoryPath, datPath, reviewPath, outPath strin
 }
 
 func readDiscoveryTSV(path string) ([]discoveredDomainRow, error) {
+	return readDiscoveryTSVMode(path, false)
+}
+
+func readDiscoveryTSVAllowDuplicates(path string) ([]discoveredDomainRow, error) {
+	return readDiscoveryTSVMode(path, true)
+}
+
+func readDiscoveryTSVMode(path string, allowDuplicates bool) ([]discoveredDomainRow, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, err
@@ -151,11 +159,11 @@ func readDiscoveryTSV(path string) ([]discoveredDomainRow, error) {
 	var result []discoveredDomainRow
 	seen := map[string]bool{}
 	for n, parts := range all[1:] {
-		domain := strings.ToLower(strings.TrimSpace(parts[0]))
+		domain := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(parts[0]), "."))
 		if !validDiscoveryDomain(domain) {
 			return nil, fmt.Errorf("invalid discovery domain row %d: %q", n+2, domain)
 		}
-		if seen[domain] {
+		if seen[domain] && !allowDuplicates {
 			return nil, fmt.Errorf("duplicate discovery domain: %s", domain)
 		}
 		if parts[7] != "yes" && parts[7] != "no" {

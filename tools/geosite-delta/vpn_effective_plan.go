@@ -20,9 +20,36 @@ type vpnSchedulerTarget struct {
 	DirectReasons []string `json:"direct_reasons"`
 	Degradation   bool     `json:"scheduler_degradation"`
 	Research      struct {
-		FirstSeenAt string `json:"first_seen_at"`
+		FirstSeenAt string   `json:"first_seen_at"`
+		FirstSource string   `json:"first_source"`
+		Signals     []string `json:"signals"`
+		Evidence    string   `json:"evidence"`
 	} `json:"research"`
 }
+
+func vpnTargetSourceTier(t vpnSchedulerTarget) (discoverySourceTier, bool) {
+	if t.Research.Evidence == "" && len(t.Research.Signals) == 0 && t.Research.FirstSource == "" {
+		return discoveryTierExternal, false
+	}
+	best := discoveryTierExternal
+	if t.Research.Evidence != "" || len(t.Research.Signals) > 0 {
+		row := discoveredDomainRow{
+			Signals:  strings.Join(t.Research.Signals, ","),
+			Evidence: t.Research.Evidence,
+		}
+		_, tier := discoveryRowPrimarySource(row)
+		if tier < best {
+			best = tier
+		}
+	}
+	if t.Research.FirstSource != "" {
+		if tier := discoverySourcePriority(t.Research.FirstSource); tier < best {
+			best = tier
+		}
+	}
+	return best, true
+}
+
 type vpnSchedulerPrior struct {
 	Cycle           string            `json:"cycle_key"`
 	Week            string            `json:"last_week_key"`
@@ -111,6 +138,7 @@ type vpnSchedulerResult struct {
 type vpnPriority struct {
 	first, due time.Time
 	score      int
+	sourceTier discoverySourceTier
 	hash       [32]byte
 }
 
@@ -181,7 +209,11 @@ func vpnSelectCandidates(r vpnSchedulerRequest) (vpnSchedulerResult, error) {
 		if r.Targets[h].Degradation {
 			score += 10
 		}
-		priority[h] = vpnPriority{first, due, score, sha256.Sum256([]byte(h))}
+		tier, hasTier := vpnTargetSourceTier(r.Targets[h])
+		if hasTier {
+			score += int(discoveryTierExternal-tier) * 5
+		}
+		priority[h] = vpnPriority{first, due, score, tier, sha256.Sum256([]byte(h))}
 	}
 	ordered := func(names map[string]bool) []string {
 		out := []string{}
@@ -197,6 +229,9 @@ func vpnSelectCandidates(r vpnSchedulerRequest) (vpnSchedulerResult, error) {
 			}
 			if a.score != b.score {
 				return a.score > b.score
+			}
+			if a.sourceTier != b.sourceTier {
+				return a.sourceTier < b.sourceTier
 			}
 			if !a.first.Equal(b.first) {
 				return a.first.Before(b.first)

@@ -125,7 +125,7 @@ jobs:
         run: |
           set -euo pipefail
           if [[ "$GITHUB_EVENT_NAME" == schedule ]]; then
-            /tmp/geosite-delta journal-release recover-scheduled
+            /tmp/geosite-delta journal-release recover-scheduled --auto-complete
           else
             /tmp/geosite-delta journal-release recover --transaction-id "$RECOVERY_TRANSACTION_ID"
           fi
@@ -353,7 +353,7 @@ jobs:
         run: |
           set -euo pipefail
 
-          go test ./...
+          go test -race ./...
           (cd tools/utls-probe && go test -mod=readonly ./...)
           echo "Filter and tools policy-tested successfully."
 
@@ -1769,6 +1769,15 @@ jobs:
       issues: write
       contents: read
     steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-geosite-delta
+        if: needs.build-toolchain.result == 'success'
+        continue-on-error: true
+        with:
+          dest: /tmp/geosite-delta
       - name: Create or update scheduled failure issue
         if: always()
         env:
@@ -1780,6 +1789,7 @@ jobs:
           PUBLICATION_CHECK_RESULT: ${{ needs.publication-check.result }}
           PUBLICATION_ALLOWED: ${{ needs.build.outputs.publish_allowed }}
           REHEARSAL_SKIP: ${{ needs.build.outputs.rehearsal_skip }}
+          UPSTREAM_DRIFT: ${{ needs.build.outputs.upstream_drift }}
           CORPORATE_RESULT: ${{ needs.corporate-audit.result }}
           REVIEW_RESULT: ${{ needs.weekly-review.result }}
           PLAN_RESULT: ${{ needs.weekly-vpn-plan.result }}
@@ -1787,6 +1797,7 @@ jobs:
           KIT_RESULT: ${{ needs.weekly-vpn-kit.result }}
           VPN_RESULT: ${{ needs.weekly-vpn-measure.result }}
           COLLECT_RESULT: ${{ needs.weekly-vpn-collect.result }}
+          PARTIAL_VERIFIED: ${{ needs.weekly-vpn-collect.outputs.partial_verified }}
           QUARANTINE_RESULT: ${{ needs.weekly-vpn-quarantine.result }}
           PROMOTION_RESULT: ${{ needs.auto-promotion.result }}
           OFFICIAL_RESULT: ${{ needs.official-endpoints.result }}
@@ -1798,29 +1809,66 @@ jobs:
           title="Scheduled GeoSite pipeline failure"
           run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
           issue="$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues?state=open&per_page=100" --jq '.[] | select(.pull_request == null and .title == "Scheduled GeoSite pipeline failure") | .number' | sed -n '1p')"
-          failed=false
-          for result in "$TOOLCHAIN_RESULT" "$RECOVERY_RESULT" "$BUILD_RESULT" "$PUBLISH_RESULT" "$DELIVERY_RESULT" "$PUBLICATION_CHECK_RESULT" "$CORPORATE_RESULT" "$REVIEW_RESULT" "$PLAN_RESULT" "$RESERVATION_RESULT" "$KIT_RESULT" "$VPN_RESULT" "$COLLECT_RESULT" "$QUARANTINE_RESULT" "$PROMOTION_RESULT" "$OFFICIAL_RESULT"; do
-            if [[ "$result" == failure || "$result" == cancelled ]]; then failed=true; fi
-          done
-          if [[ "$OFFICIAL_RESULT" == success && "$OFFICIAL_OUTCOME" != success ]]; then failed=true; fi
-          if [[ "$failed" == false && ( "$BUILD_RESULT" == skipped || ( "$GITHUB_EVENT_NAME" == schedule && "$RECOVERY_DISPOSITION" != idle ) ) ]]; then
-            printf 'Recovery-only run completed without reporting a scheduled pipeline failure. The existing issue remains open.\n' >> "$GITHUB_STEP_SUMMARY"
+          action=""
+          reason=""
+          suppressed=""
+          if [[ -x /tmp/geosite-delta ]]; then
+            decision="$(/tmp/geosite-delta schedule-alert-eval --pipeline)"
+            action="$(jq -r '.action' <<< "$decision")"
+            reason="$(jq -r '.reason' <<< "$decision")"
+            suppressed="$(jq -r '(.suppressed // []) | join(", ")' <<< "$decision")"
+            if [[ -n "$suppressed" ]]; then
+              printf 'Suppressed routine/self-healed events: %s\n' "$suppressed" >> "$GITHUB_STEP_SUMMARY"
+            fi
+          fi
+          if [[ -z "$action" ]]; then
+            failed=false
+            for result in "$TOOLCHAIN_RESULT" "$RECOVERY_RESULT" "$BUILD_RESULT" "$PUBLISH_RESULT" "$DELIVERY_RESULT" "$PUBLICATION_CHECK_RESULT" "$CORPORATE_RESULT" "$REVIEW_RESULT" "$PLAN_RESULT" "$RESERVATION_RESULT" "$KIT_RESULT" "$VPN_RESULT" "$COLLECT_RESULT" "$QUARANTINE_RESULT" "$PROMOTION_RESULT"; do
+              if [[ "$result" == failure || "$result" == cancelled ]]; then failed=true; fi
+            done
+            if [[ "$UPSTREAM_DRIFT" == true ]]; then failed=true; fi
+            if [[ "$failed" == false && ( "$BUILD_RESULT" == skipped || ( "$GITHUB_EVENT_NAME" == schedule && "$RECOVERY_DISPOSITION" != idle ) ) ]]; then
+              if [[ "$RECOVERY_DISPOSITION" == delivery_verified ]]; then
+                action=close
+                reason=self_healed_publication
+              else
+                action=noop
+                reason=recovery_only_run
+              fi
+            elif [[ "$failed" == false && "$REHEARSAL_SKIP" == true ]]; then
+              action=noop
+              reason=rehearsal_skip
+            elif [[ "$failed" == false && "$PUBLICATION_ALLOWED" == false ]]; then
+              action=noop
+              reason=routine_publication_gate
+            elif [[ "$failed" == false ]]; then
+              action=close
+              reason=healthy
+            else
+              action=alert
+              reason=unrecovered_failure
+            fi
+          fi
+          if [[ "$action" == noop ]]; then
+            if [[ "$reason" == rehearsal_skip ]]; then
+              printf 'Rehearsal publication was skipped; any existing scheduled incident remains open.\n' >> "$GITHUB_STEP_SUMMARY"
+            elif [[ "$reason" == recovery_only_run ]]; then
+              printf 'Recovery-only run completed without reporting a scheduled pipeline failure.\n' >> "$GITHUB_STEP_SUMMARY"
+            else
+              printf 'Alert suppressed (%s); no issue opened.\n' "$reason" >> "$GITHUB_STEP_SUMMARY"
+            fi
             exit 0
           fi
-          if [[ "$failed" == false && "$REHEARSAL_SKIP" == true ]]; then
-            printf 'Rehearsal publication was skipped; any existing scheduled incident remains open.\n' >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-          if [[ "$failed" == false && "$PUBLICATION_ALLOWED" != false ]]; then
+          if [[ "$action" == close ]]; then
             if [[ -n "$issue" ]]; then
-              gh issue comment "$issue" --repo "$GITHUB_REPOSITORY" --body "Schedule healthy. Green run: $run_url"
+              gh issue comment "$issue" --repo "$GITHUB_REPOSITORY" --body "Schedule healthy ($reason). Green run: $run_url"
               gh issue close "$issue" --repo "$GITHUB_REPOSITORY"
             fi
             exit 0
           fi
-          body="$(printf 'Run: %s (attempt %s)\n\nRecovery: %s\nBuild: %s\nPublish: %s\nDelivery: %s\nPublication check: %s\nCorporate: %s\nWeekly review: %s\nVPN plan: %s\nVPN reservation: %s\nVPN toolkit: %s\nVPN: %s\nCollector: %s\nQuarantine: %s\nAuto-promotion: %s\nOfficial endpoints: %s (%s)\n' "$run_url" "$GITHUB_RUN_ATTEMPT" "$RECOVERY_RESULT" "$BUILD_RESULT" "$PUBLISH_RESULT" "$DELIVERY_RESULT" "$PUBLICATION_CHECK_RESULT" "$CORPORATE_RESULT" "$REVIEW_RESULT" "$PLAN_RESULT" "$RESERVATION_RESULT" "$KIT_RESULT" "$VPN_RESULT" "$COLLECT_RESULT" "$QUARANTINE_RESULT" "$PROMOTION_RESULT" "$OFFICIAL_RESULT" "$OFFICIAL_OUTCOME")"
-          if [[ "$PUBLICATION_ALLOWED" == false ]]; then
-            body+=$'\nPublication status: blocked by the freshness or semantic review gate. This is not a successful publication.'
+          body="$(printf 'Run: %s (attempt %s)\n\nRecovery: %s (%s)\nBuild: %s\nPublish: %s\nDelivery: %s\nPublication check: %s\nCorporate: %s\nWeekly review: %s\nVPN plan: %s\nVPN reservation: %s\nVPN toolkit: %s\nVPN: %s\nCollector: %s (partial_verified=%s)\nQuarantine: %s\nAuto-promotion: %s\nOfficial endpoints: %s (%s)\n' "$run_url" "$GITHUB_RUN_ATTEMPT" "$RECOVERY_RESULT" "$RECOVERY_DISPOSITION" "$BUILD_RESULT" "$PUBLISH_RESULT" "$DELIVERY_RESULT" "$PUBLICATION_CHECK_RESULT" "$CORPORATE_RESULT" "$REVIEW_RESULT" "$PLAN_RESULT" "$RESERVATION_RESULT" "$KIT_RESULT" "$VPN_RESULT" "$COLLECT_RESULT" "$PARTIAL_VERIFIED" "$QUARANTINE_RESULT" "$PROMOTION_RESULT" "$OFFICIAL_RESULT" "$OFFICIAL_OUTCOME")"
+          if [[ "$UPSTREAM_DRIFT" == true ]]; then
+            body+=$'\nUpstream semantic drift detected; review required.'
           fi
           if [[ "$PLAN_RESULT" == failure || "$RESERVATION_RESULT" == failure || "$VPN_RESULT" == failure || "$COLLECT_RESULT" == failure || "$QUARANTINE_RESULT" == failure ]]; then
             body+=$'\nIf VPN evidence failed because its source attempt does not match this run attempt, re-running failed jobs is unsupported. Start workflow_dispatch with full_weekly_run enabled.'

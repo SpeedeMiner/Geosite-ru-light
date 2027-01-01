@@ -209,3 +209,37 @@ func TestVPNEffectiveWriter(t *testing.T) {
 		t.Fatal("invalid plan created output")
 	}
 }
+
+func TestVPNEffectiveSchedulerPriorityRechecks(t *testing.T) {
+	var r vpnSchedulerRequest
+	raw := `{
+		"day": "2027-02-08",
+		"cap": 10,
+		"targets": {
+			"crux.example.net": {"direct_reasons": ["ru_asn_ip"], "research": {"first_source": "discover-crux"}},
+			"rustore.example.net": {"direct_reasons": ["ru_asn_ip"], "research": {"first_source": "discover-apk"}},
+			"deps.example.net": {"direct_reasons": ["ru_asn_ip"], "research": {"first_source": "discover-deps"}},
+			"san.example.net": {"direct_reasons": ["ru_asn_ip"], "research": {"first_source": "discover-san"}},
+			"official.example.net": {"direct_reasons": ["ru_asn_ip"], "research": {"first_source": "official_endpoints"}},
+			"geoip.example.net": {"direct_reasons": ["ru_asn_ip"], "research": {"first_source": "geoip-ru-server"}}
+		}
+	}`
+	if err := json.Unmarshal([]byte(raw), &r); err != nil {
+		t.Fatal(err)
+	}
+	got, err := vpnSelectCandidates(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{
+		"geoip.example.net",
+		"official.example.net",
+		"san.example.net",
+		"deps.example.net",
+		"rustore.example.net",
+		"crux.example.net",
+	}
+	if !reflect.DeepEqual(got.Lanes[2], want) {
+		t.Fatalf("priority recheck order got=%v want=%v", got.Lanes[2], want)
+	}
+}

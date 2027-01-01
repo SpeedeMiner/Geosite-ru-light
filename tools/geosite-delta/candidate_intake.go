@@ -20,6 +20,7 @@ import (
 	"strings"
 	"time"
 
+	retirement "github.com/SpeedeMiner/Geosite-ru-light/data"
 	"golang.org/x/net/idna"
 	"golang.org/x/net/publicsuffix"
 )
@@ -355,6 +356,44 @@ func appendCandidateEvidence(old, next string) string {
 	return strings.Join(parts, "; ")
 }
 
+func mergeCSVUnique(a, b string) string {
+	set := map[string]bool{}
+	for _, raw := range []string{a, b} {
+		for _, part := range strings.Split(raw, ",") {
+			part = strings.TrimSpace(part)
+			if part != "" {
+				set[part] = true
+			}
+		}
+	}
+	return strings.Join(sortedCandidateSet(set), ",")
+}
+
+// mergeDiscoveredRows deduplicates two queue rows for the same canonical host
+// without losing signals, seeds, evidence, DNS metadata, or check status.
+func mergeDiscoveredRows(old, next discoveredDomainRow) discoveredDomainRow {
+	merged := old
+	host := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(old.Domain), "."))
+	if host == "" {
+		host = strings.ToLower(strings.TrimSuffix(strings.TrimSpace(next.Domain), "."))
+	}
+	merged.Domain = host
+	if next.Signals != "" {
+		addCandidateSignals(&merged, strings.Split(next.Signals, ",")...)
+	}
+	merged.Seeds = appendCandidateEvidence(merged.Seeds, next.Seeds)
+	merged.Evidence = appendCandidateEvidence(merged.Evidence, next.Evidence)
+	merged.IPs = mergeCSVUnique(old.IPs, next.IPs)
+	merged.ASNs = mergeCSVUnique(old.ASNs, next.ASNs)
+	merged.Groups = mergeCSVUnique(old.Groups, next.Groups)
+	if strings.EqualFold(strings.TrimSpace(old.DNSChecked), "yes") || strings.EqualFold(strings.TrimSpace(next.DNSChecked), "yes") {
+		merged.DNSChecked = "yes"
+	} else {
+		merged.DNSChecked = "no"
+	}
+	return merged
+}
+
 type stringListFlag []string
 
 func (s *stringListFlag) String() string {
@@ -461,12 +500,14 @@ func candidateIntakeCommand(command string, args []string) error {
 	localRU := fs.String("local-ru", "", "optional local/ru.txt rules used to prune covered queue hosts")
 	localBlock := fs.String("local-block", "", "optional local/block.txt rules used to prune covered queue hosts")
 	statePath := fs.String("state", "", "optional domain-verification-state.json used to prune resolved hosts")
+	retiredPath := fs.String("retired", "", "optional retired-domains.json used to block re-import of retired hosts")
+	pruneOnly := fs.Bool("prune-only", false, "allow 0 inputs to prune and deduplicate the existing queue")
 	timeout := fs.Duration("timeout", 5*time.Second, "DNS timeout per candidate")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
-	if fs.NArg() != 0 || *queue == "" || *dat == "" || *review == "" || len(inputs) == 0 {
-		return fmt.Errorf("usage: %s -queue FILE.tsv -dat FILE.dat -reviews FILE.tsv [-input FILE.jsonl ...] [options]", command)
+	if fs.NArg() != 0 || *queue == "" || *dat == "" || *review == "" || (!*pruneOnly && len(inputs) == 0) {
+		return fmt.Errorf("usage: %s -queue FILE.tsv -dat FILE.dat -reviews FILE.tsv [-input FILE.jsonl ...] [-prune-only] [options]", command)
 	}
 	if !strings.EqualFold(filepath.Ext(*queue), ".tsv") || *limit < 1 || *limit > 500 || *maxNew < 0 || *timeout < time.Second || *timeout > 30*time.Second {
 		return fmt.Errorf("invalid queue extension or bounds")
@@ -475,7 +516,7 @@ func candidateIntakeCommand(command string, args []string) error {
 	if err != nil {
 		return err
 	}
-	checkPaths := append([]string{*dat, *review, *deny, *asn, *policy, *prefix, *localRU, *localBlock, *statePath}, inputs...)
+	checkPaths := append([]string{*dat, *review, *deny, *asn, *policy, *prefix, *localRU, *localBlock, *statePath, *retiredPath}, inputs...)
 	for _, path := range checkPaths {
 		if path == "" {
 			continue
@@ -513,9 +554,28 @@ func candidateIntakeCommand(command string, args []string) error {
 	if err != nil {
 		return err
 	}
+	var retiredMatcher retirement.Matcher
+	hasRetiredMatcher := false
+	if *retiredPath != "" {
+		retiredEntries, err := readOptionalRetirementRegistry(*retiredPath, retirement.Parse)
+		if err != nil {
+			return err
+		}
+		if retiredEntries != nil {
+			// NewMatcher ignores status=="restored", preserving confirmed restoration return path.
+			retiredMatcher = retirement.NewMatcher(retiredEntries)
+			hasRetiredMatcher = true
+		}
+	}
 	prunedHosts := map[string]bool{}
 	pruned := func(host string) bool {
-		return candidateNoiseHost(host) || candidateRuleBlocked(host, localRURules) || candidateRuleBlocked(host, localBlockRules) || candidateStateBlocked(host, stateBlocked)
+		if candidateNoiseHost(host) || candidateRuleBlocked(host, localRURules) || candidateRuleBlocked(host, localBlockRules) || candidateStateBlocked(host, stateBlocked) {
+			return true
+		}
+		if hasRetiredMatcher && retiredMatcher.Match(host, false) != "" {
+			return true
+		}
+		return false
 	}
 	var denied []string
 	if *deny != "" {
@@ -550,18 +610,26 @@ func candidateIntakeCommand(command string, args []string) error {
 	}
 	rows := map[string]discoveredDomainRow{}
 	if _, err := os.Stat(*queue); err == nil {
-		existing, err := readDiscoveryTSV(*queue)
+		existing, err := readDiscoveryTSVAllowDuplicates(*queue)
 		if err != nil {
 			return err
 		}
 		for _, row := range existing {
+			host := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(row.Domain), "."))
 			// Keep the persisted queue in sync with published RU coverage.
 			// Coverage in BLOCK or another category must not remove candidates.
-			if !eligible(row.Domain) || covered(cats["RU"], row.Domain, false) {
-				prunedHosts[row.Domain] = true
+			if host == "" || !eligible(host) || covered(cats["RU"], host, false) {
+				if host != "" {
+					prunedHosts[host] = true
+				}
 				continue
 			}
-			rows[row.Domain] = row
+			row.Domain = host
+			if prev, dup := rows[host]; dup {
+				rows[host] = mergeDiscoveredRows(prev, row)
+			} else {
+				rows[host] = row
+			}
 		}
 	} else if !os.IsNotExist(err) {
 		return err
