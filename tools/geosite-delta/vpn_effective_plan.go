@@ -244,8 +244,16 @@ func vpnSelectCandidates(r vpnSchedulerRequest) (vpnSchedulerResult, error) {
 		specialSet[h] = true
 	}
 	special := ordered(specialSet)
-	critical := func(h string) bool { return recovery[h] || len(r.Domains[h].ParkingReceipts) > 0 }
-	sort.SliceStable(special, func(i, j int) bool { return critical(special[i]) && !critical(special[j]) })
+	specialRank := func(h string) int {
+		if recovery[h] || len(r.Domains[h].ParkingReceipts) > 0 {
+			return 0
+		}
+		if r.Targets[h].Degradation {
+			return 1
+		}
+		return 2
+	}
+	sort.SliceStable(special, func(i, j int) bool { return specialRank(special[i]) < specialRank(special[j]) })
 	for _, h := range special[:min(max(0, left), len(special))] {
 		lanes[3] = append(lanes[3], h)
 		delete(remaining, h)

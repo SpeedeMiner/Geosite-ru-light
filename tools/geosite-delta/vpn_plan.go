@@ -114,12 +114,20 @@ func vpnRotation(snapshot string, published rules, cycle time.Time) ([]vpnTarget
 	seen := map[string]bool{}
 	dynamic := snapshot == ""
 	if dynamic {
-		for _, set := range []map[string]bool{published.full, published.roots} {
-			for host, enabled := range set {
-				if enabled && vpnValidHost(host) && !compactDiscoveryTarget(host) && !seen[host] {
-					seen[host] = true
-					hosts = append(hosts, host)
+		rootRules := rules{roots: published.roots}
+		for host, enabled := range published.roots {
+			if enabled && vpnValidHost(host) && !compactDiscoveryTarget(host) && !seen[host] {
+				if dot := strings.IndexByte(host, '.'); dot >= 0 && covered(rootRules, host[dot+1:], false) {
+					continue
 				}
+				seen[host] = true
+				hosts = append(hosts, host)
+			}
+		}
+		for host, enabled := range published.full {
+			if enabled && vpnValidHost(host) && !compactDiscoveryTarget(host) && !covered(rootRules, host, false) && !seen[host] {
+				seen[host] = true
+				hosts = append(hosts, host)
 			}
 		}
 	}

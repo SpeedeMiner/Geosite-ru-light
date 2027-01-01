@@ -917,7 +917,7 @@ jobs:
     needs: [build, corporate-audit, official-endpoints]
     if: ${{ !cancelled() && needs.build.result == 'success' && needs.corporate-audit.result != 'failure' && needs.corporate-audit.result != 'cancelled' && needs.build.outputs.vpn_batches != '' && needs.build.outputs.vpn_research_enabled == 'true' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     permissions:
       contents: read
       actions: read

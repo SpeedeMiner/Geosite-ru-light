@@ -98,3 +98,136 @@ func TestVPNPrescreenIncompleteAndPrivate(t *testing.T) {
 		t.Fatalf("%+v", got)
 	}
 }
+
+func TestVPNPrescreenSevenCycleFullCoverage(t *testing.T) {
+	const total = 1487
+	hosts := make([]string, total)
+	for i := 0; i < total; i++ {
+		hosts[i] = fmt.Sprintf("svc-%04d.vendor.net", i)
+	}
+	start := time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)
+	covered := map[string]bool{}
+	for d := 0; d < PublishedAuditShards; d++ {
+		day := start.AddDate(0, 0, d).Format(time.DateOnly)
+		plan, err := PrescreenPlan(PrescreenRequest{Published: hosts, Day: day}, RuntimeDeps{})
+		if err != nil {
+			t.Fatalf("day %s: %v", day, err)
+		}
+		if len(plan) != 212 && len(plan) != 213 {
+			t.Fatalf("day %s: shard size=%d want 212 or 213", day, len(plan))
+		}
+		daySeen := map[string]bool{}
+		for _, h := range plan {
+			if daySeen[h] {
+				t.Fatalf("day %s: duplicate host %s", day, h)
+			}
+			daySeen[h] = true
+			if covered[h] {
+				t.Fatalf("day %s: host %s repeated across shards", day, h)
+			}
+			covered[h] = true
+		}
+	}
+	if len(covered) != total {
+		t.Fatalf("covered %d/%d hosts across %d cycles", len(covered), total, PublishedAuditShards)
+	}
+	reversed := make([]string, total)
+	for i := range hosts {
+		reversed[i] = hosts[total-1-i]
+	}
+	p1, err := PrescreenPlan(PrescreenRequest{Published: hosts, Day: "2027-01-01"}, RuntimeDeps{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p2, err := PrescreenPlan(PrescreenRequest{Published: reversed, Day: "2027-01-01"}, RuntimeDeps{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(p1, p2) {
+		t.Fatal("sharding must be independent of input ordering")
+	}
+}
+
+func TestVPNPrescreenPriorityAndRootDeduplication(t *testing.T) {
+	hosts := []string{}
+	for i := 0; i < 14; i++ {
+		hosts = append(hosts, fmt.Sprintf("h%02d.vendor.net", i))
+	}
+	hosts = append(hosts,
+		"covered.example.org",
+		"sub.covered.example.org",
+		"compact.ru",
+		"sub.compact.su",
+	)
+	priority := []string{"new-a.vendor.net", "new-b.vendor.net", "new-a.vendor.net", "sub.covered.example.org", "compact.ru"}
+	deps := RuntimeDeps{
+		CompactTarget: func(host string) bool {
+			return len(host) > 3 && (host[len(host)-3:] == ".ru" || host[len(host)-3:] == ".su")
+		},
+	}
+	plan, err := PrescreenPlan(PrescreenRequest{
+		Published: hosts,
+		Priority:  priority,
+		Roots:     []string{"covered.example.org"},
+		Day:       "2027-01-01",
+	}, deps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := map[string]bool{}
+	for _, h := range plan {
+		if seen[h] {
+			t.Fatalf("duplicate host in plan: %s", h)
+		}
+		seen[h] = true
+		if h == "covered.example.org" || h == "sub.covered.example.org" || h == "compact.ru" || h == "sub.compact.su" {
+			t.Fatalf("deduplicated host leaked into plan: %s", h)
+		}
+	}
+	if !reflect.DeepEqual(plan[:2], []string{"new-a.vendor.net", "new-b.vendor.net"}) {
+		t.Fatalf("priority hosts not scheduled first: %v", plan)
+	}
+	if len(plan) != 4 {
+		t.Fatalf("expected 2 priority + 2 shard hosts (14/7), got %d: %v", len(plan), plan)
+	}
+}
+
+func TestVPNPrescreenCatchUpMissedCycles(t *testing.T) {
+	hosts := make([]string, 70)
+	for i := range hosts {
+		hosts[i] = fmt.Sprintf("c%02d.vendor.net", i)
+	}
+	// 0 missed days: yesterday succeeded -> 1/7 shard (10 hosts)
+	got, err := PrescreenPlan(PrescreenRequest{Published: hosts, Day: "2027-01-08", LastSuccessfulDay: "2027-01-07"}, RuntimeDeps{})
+	if err != nil || len(got) != 10 {
+		t.Fatalf("0 missed: len=%d err=%v", len(got), err)
+	}
+	// 2 missed days (Jan 6 and Jan 7) -> 3/7 shards (30 hosts)
+	got, err = PrescreenPlan(PrescreenRequest{Published: hosts, Day: "2027-01-08", LastSuccessfulDay: "2027-01-05"}, RuntimeDeps{})
+	if err != nil || len(got) != 30 {
+		t.Fatalf("2 missed: len=%d err=%v", len(got), err)
+	}
+	// >= 6 missed days -> capped at full 7/7 (all 70 hosts, no duplicates)
+	got, err = PrescreenPlan(PrescreenRequest{Published: hosts, Day: "2027-01-20", LastSuccessfulDay: "2027-01-01"}, RuntimeDeps{})
+	if err != nil || len(got) != 70 {
+		t.Fatalf("many missed: len=%d err=%v", len(got), err)
+	}
+	seen := map[string]bool{}
+	for _, h := range got {
+		if seen[h] {
+			t.Fatalf("duplicate host during catch-up: %s", h)
+		}
+		seen[h] = true
+	}
+	// Empty, same-day, or future LastSuccessfulDay -> no catch-up (1/7 only)
+	for _, last := range []string{"", "2027-01-08", "2027-01-09"} {
+		got, err = PrescreenPlan(PrescreenRequest{Published: hosts, Day: "2027-01-08", LastSuccessfulDay: last}, RuntimeDeps{})
+		if err != nil || len(got) != 10 {
+			t.Fatalf("last=%q: len=%d err=%v", last, len(got), err)
+		}
+	}
+	// Invalid LastSuccessfulDay -> error
+	if _, err = PrescreenPlan(PrescreenRequest{Published: hosts, Day: "2027-01-08", LastSuccessfulDay: "not-a-date"}, RuntimeDeps{}); err == nil {
+		t.Fatal("expected error for invalid LastSuccessfulDay")
+	}
+}

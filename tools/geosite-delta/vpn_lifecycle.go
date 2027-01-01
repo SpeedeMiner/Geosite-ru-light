@@ -11,6 +11,7 @@ import (
 const vpnRecoveryCohort = "retired_recovery"
 const vpnMonitorCohort = "published_parking"
 const vpnLifecycleCap = 10
+const vpnMonitorAuditDays = 7
 
 // These are advisory scheduling fields, not State receipts or authorization.
 // The caller independently validates the complete retirement registry and State.
@@ -196,7 +197,7 @@ func vpnMonitorDue(r vpnLifecycleRequest, allowed func(string) bool) ([]string, 
 		case promoted:
 			due = promotionDay
 		case monitored:
-			days := 90
+			days := vpnMonitorAuditDays
 			if parking {
 				days = 9
 			}

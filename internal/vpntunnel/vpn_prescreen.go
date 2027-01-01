@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/netip"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -21,15 +22,23 @@ import (
 const vpnPrescreenHostLimit = 5 * time.Second
 const vpnPrescreenStageLimit = 2 * time.Second
 
+// PublishedAuditShards defines the number of consecutive successful daily
+// cycles required to audit every eligible published RU domain rule.
+const PublishedAuditShards = 7
+const vpnPrescreenConcurrency = 24
+
 var vpnPrescreenFields = []string{"dns", "tcp", "tls", "http", "ct", "shodan", "rdap", "whois", "canary", "cache_hits", "cache_lookups"}
 
 // PrescreenFields returns the operation counters included in prescreen results.
 func PrescreenFields() []string { return append([]string(nil), vpnPrescreenFields...) }
 
 type vpnPrescreenRequest struct {
-	Suspended []string `json:"suspended"`
-	Published []string `json:"published"`
-	Day       string   `json:"day"`
+	Suspended         []string `json:"suspended"`
+	Published         []string `json:"published"`
+	Priority          []string `json:"priority,omitempty"`
+	Roots             []string `json:"roots,omitempty"`
+	Day               string   `json:"day"`
+	LastSuccessfulDay string   `json:"last_successful_day,omitempty"`
 }
 type vpnPrescreenHealth struct {
 	DNS  bool `json:"dns"`
@@ -166,18 +175,157 @@ func vpnPrescreenProbe(parent context.Context, host string, lookup func(context.
 	return out
 }
 
-func vpnPrescreen(r vpnPrescreenRequest, deps RuntimeDeps) ([]vpnPrescreenObservation, error) {
+func vpnPrescreenRootCovered(host string, roots map[string]bool) bool {
+	if len(roots) == 0 {
+		return false
+	}
+	if roots[host] {
+		return true
+	}
+	for i := strings.IndexByte(host, '.'); i >= 0; {
+		if roots[host[i+1:]] {
+			return true
+		}
+		next := strings.IndexByte(host[i+1:], '.')
+		if next < 0 {
+			break
+		}
+		i += next + 1
+	}
+	return false
+}
+
+func vpnPrescreenEligible(host string, roots map[string]bool, deps RuntimeDeps) bool {
+	valid := vpnValidHost(host)
+	if deps.ValidHost != nil {
+		valid = deps.ValidHost(host)
+	}
+	if !valid {
+		return false
+	}
+	if deps.CompactTarget != nil && deps.CompactTarget(host) {
+		return false
+	}
+	return !vpnPrescreenRootCovered(host, roots)
+}
+
+func vpnPrescreenShard(sorted []string, day time.Time, shards int) []string {
+	if len(sorted) == 0 || shards <= 0 {
+		return nil
+	}
+	// Python date.toordinal(): 0001-01-01 is day 1. Unix days avoid
+	// time.Duration overflow for dates more than 290 years apart.
+	ordinal := day.Unix()/86400 + 719163
+	idx := int(((ordinal % int64(shards)) + int64(shards)) % int64(shards))
+	out := make([]string, 0, (len(sorted)+shards-1)/shards)
+	for i, h := range sorted {
+		if i%shards == idx {
+			out = append(out, h)
+		}
+	}
+	return out
+}
+
+func vpnPrescreenCatchUpDays(day time.Time, lastSuccess string, shards int) ([]time.Time, error) {
+	if lastSuccess == "" {
+		return []time.Time{day}, nil
+	}
+	last, err := time.Parse(time.DateOnly, lastSuccess)
+	if err != nil {
+		return nil, fmt.Errorf("invalid last successful audit date: %w", err)
+	}
+	if !last.Before(day) {
+		return []time.Time{day}, nil
+	}
+	missed := int(day.Sub(last)/(24*time.Hour)) - 1
+	if missed < 0 {
+		missed = 0
+	}
+	if missed > shards-1 {
+		missed = shards - 1
+	}
+	days := make([]time.Time, 0, missed+1)
+	for d := missed; d >= 0; d-- {
+		days = append(days, day.AddDate(0, 0, -d))
+	}
+	return days, nil
+}
+
+// PrescreenPlan returns the deterministic ordered list of hosts to prescreen
+// for the given cycle: suspended rotation, priority (new/changed) hosts, and
+// the 1/7 published shard (plus any catch-up shards for missed daily cycles),
+// deduplicated against compact roots and already-selected hosts.
+func PrescreenPlan(r PrescreenRequest, deps RuntimeDeps) ([]string, error) {
 	day, err := time.Parse(time.DateOnly, r.Day)
 	if err != nil {
 		return nil, fmt.Errorf("invalid VPN prescreen date: %w", err)
 	}
-	names := append(vpnPrescreenRotate(r.Suspended, day, 12), vpnPrescreenRotate(r.Published, day, 10)...)
+	roots := make(map[string]bool, len(r.Roots))
+	for _, root := range r.Roots {
+		norm := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(root), "."))
+		if norm != "" {
+			roots[norm] = true
+		}
+	}
+	seen := map[string]bool{}
+	out := []string{}
+	add := func(h string) {
+		if !seen[h] {
+			seen[h] = true
+			out = append(out, h)
+		}
+	}
+	for _, h := range vpnPrescreenRotate(r.Suspended, day, 12) {
+		add(h)
+	}
+	prioritySet := map[string]bool{}
+	for _, h := range r.Priority {
+		if vpnPrescreenEligible(h, roots, deps) {
+			prioritySet[h] = true
+		}
+	}
+	priorityList := make([]string, 0, len(prioritySet))
+	for h := range prioritySet {
+		priorityList = append(priorityList, h)
+	}
+	sort.Strings(priorityList)
+	for _, h := range priorityList {
+		add(h)
+	}
+	poolSet := map[string]bool{}
+	for _, h := range r.Published {
+		if vpnPrescreenEligible(h, roots, deps) {
+			poolSet[h] = true
+		}
+	}
+	pool := make([]string, 0, len(poolSet))
+	for h := range poolSet {
+		pool = append(pool, h)
+	}
+	sort.Strings(pool)
+	days, err := vpnPrescreenCatchUpDays(day, r.LastSuccessfulDay, PublishedAuditShards)
+	if err != nil {
+		return nil, err
+	}
+	for _, d := range days {
+		for _, h := range vpnPrescreenShard(pool, d, PublishedAuditShards) {
+			add(h)
+		}
+	}
+	return out, nil
+}
+
+func vpnPrescreen(r vpnPrescreenRequest, deps RuntimeDeps) ([]vpnPrescreenObservation, error) {
+	names, err := PrescreenPlan(r, deps)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]vpnPrescreenObservation, len(names))
 	jobs := make(chan int)
 	var wg sync.WaitGroup
 	dialer := &net.Dialer{}
 	cfg := &tls.Config{MinVersion: tls.VersionTLS12}
-	for i := 0; i < min(4, len(names)); i++ {
+	for i := 0; i < min(vpnPrescreenConcurrency, len(names)); i++ {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
