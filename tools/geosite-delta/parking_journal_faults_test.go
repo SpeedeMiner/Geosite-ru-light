@@ -55,6 +55,10 @@ func TestParkingJournalFaultRetireAndRestoreWithAtomicFailureAndDeliveryRetry(t 
 	if err != nil {
 		t.Fatal(err)
 	}
+	parkingReg, err := readParkingRegistry(filepath.Join("..", "..", journalParkingReg))
+	if err != nil {
+		t.Fatal(err)
+	}
 	f.writeFile(filepath.Join(f.work, journalParkingReg), parkingRegRaw)
 	f.mustGit("add", ".")
 	f.mustGit("commit", "-m", "parking source")
@@ -69,7 +73,7 @@ func TestParkingJournalFaultRetireAndRestoreWithAtomicFailureAndDeliveryRetry(t 
 				"parking": map[string]any{
 					"categories":      []any{"dns_ns", "html_content"},
 					"fingerprints":    []any{"expired_ru", "registrar_parking_dns"},
-					"registry_sha256": "605172a1ab8e465ae0cf83de7a777264ee5ba8034e6812e9a045daaf15fdf80c",
+					"registry_sha256": parkingReg.digest,
 					"strong_page":     true,
 				},
 			}
