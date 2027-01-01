@@ -88,6 +88,7 @@ func newJournalTestFixture(t *testing.T) *journalTestFixture {
 	f.mustGit("init", "-b", "main")
 	f.mustGit("config", "user.name", "fixture")
 	f.mustGit("config", "user.email", "fixture@example.net")
+	f.mustGit("config", "core.autocrlf", "false")
 
 	f.writeFile(filepath.Join(work, "seed"), []byte("base"))
 	f.writeFile(filepath.Join(work, JournalStatePath), []byte(`{"schema_version":1,"domains":{}}`))

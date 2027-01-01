@@ -357,6 +357,131 @@ func TestCandidateIntakePrunesExistingAndIncomingQueueHosts(t *testing.T) {
 	}
 }
 
+func TestCandidateIntakePruneOnlyDeduplicatesAndGuardsRetired(t *testing.T) {
+	dir := t.TempDir()
+	path := func(name string) string { return filepath.Join(dir, name) }
+	write := func(name, data string) {
+		t.Helper()
+		if err := os.WriteFile(path(name), []byte(data), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	dat, err := proto.Marshal(&router.GeoSiteList{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path("published.dat"), dat, 0600); err != nil {
+		t.Fatal(err)
+	}
+	write("reviews.tsv", "# empty\n")
+	ev1 := strings.Repeat("a", 64)
+	op1, _ := journalLogicalDigest(map[string]any{"host": "retired-exact.example.net", "rule": "full:retired-exact.example.net", "excluded_on": "2026-12-01", "evidence_sha256": ev1})
+	ev2 := strings.Repeat("c", 64)
+	op2, _ := journalLogicalDigest(map[string]any{"host": "retired-root.example.net", "rule": "domain:retired-root.example.net", "excluded_on": "2026-12-01", "evidence_sha256": ev2})
+	ev3 := strings.Repeat("e", 64)
+	op3, _ := journalLogicalDigest(map[string]any{"host": "restored-ok.example.net", "rule": "full:restored-ok.example.net", "excluded_on": "2026-12-01", "evidence_sha256": ev3})
+	recEv := strings.Repeat("2", 64)
+	recID, _ := journalLogicalDigest(map[string]any{"operation_id": op3, "restored_on": "2026-12-20", "evidence_sha256": recEv})
+	retiredDoc := map[string]any{
+		"schema_version": 1,
+		"domains": map[string]any{
+			"retired-exact.example.net": map[string]any{
+				"rule": "full:retired-exact.example.net", "reason": "confirmed_parked", "status": "retired",
+				"excluded_on": "2026-12-01", "next_review_on": "2026-12-15",
+				"evidence_sha256": ev1, "operation_id": op1, "original_sources": []string{"local/ru.txt"}, "history": []any{},
+			},
+			"retired-root.example.net": map[string]any{
+				"rule": "domain:retired-root.example.net", "reason": "confirmed_parked", "status": "retired",
+				"excluded_on": "2026-12-01", "next_review_on": "2026-12-15",
+				"evidence_sha256": ev2, "operation_id": op2, "original_sources": []string{"local/ru.txt"}, "history": []any{},
+			},
+			"restored-ok.example.net": map[string]any{
+				"rule": "full:restored-ok.example.net", "reason": "confirmed_parked", "status": "restored",
+				"excluded_on": "2026-12-01", "next_review_on": "2026-12-15",
+				"evidence_sha256": ev3, "operation_id": op3, "original_sources": []string{"local/ru.txt"},
+				"history": []any{map[string]any{
+					"operation_id": op3, "recovery_id": recID, "restored_on": "2026-12-20", "evidence_sha256": recEv,
+				}},
+			},
+		},
+	}
+	retiredBytes, err := json.Marshal(retiredDoc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	write("retired.json", string(retiredBytes))
+
+	queue := path("queue.tsv")
+	write("queue.tsv", strings.Join([]string{
+		"domain\tsignals\tseeds\tevidence\tpublic_dns_ips\tmatched_core_asns\tmatched_core_groups\tdns_checked",
+		"DUP.EXAMPLE.NET\texternal_import\tseed-a\t\"{\"\"domain\"\":\"\"dup.example.net\"\",\"\"source\"\":\"\"discover-crux\"\",\"\"evidence\"\":\"\"r1\"\"}\"\t1.1.1.1\t64500\tCORE\tno",
+		"dup.example.net\tru_cdn_cname\tseed-b\t\"{\"\"domain\"\":\"\"dup.example.net\"\",\"\"source\"\":\"\"discover-san\"\",\"\"evidence\"\":\"\"r2\"\"}\"\t2.2.2.2\t64501\tCORE2\tyes",
+		"retired-exact.example.net\texternal_import\t\tfixture\t\t\t\tno",
+		"sub.retired-root.example.net\texternal_import\t\tfixture\t\t\t\tno",
+		"restored-ok.example.net\texternal_import\t\tfixture\t\t\t\tno",
+	}, "\n")+"\n")
+
+	if err := candidateIntakeCommand("import-candidates", []string{
+		"-prune-only", "-queue", queue,
+		"-dat", path("published.dat"), "-reviews", path("reviews.tsv"),
+		"-retired", path("retired.json"),
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	rows, err := readDiscoveryTSV(queue)
+	if err != nil {
+		t.Fatal(err)
+	}
+	byHost := map[string]discoveredDomainRow{}
+	for _, r := range rows {
+		byHost[r.Domain] = r
+	}
+	if _, ok := byHost["retired-exact.example.net"]; ok {
+		t.Fatal("retired exact domain should be pruned")
+	}
+	if _, ok := byHost["sub.retired-root.example.net"]; ok {
+		t.Fatal("subdomain of retired root should be pruned")
+	}
+	if _, ok := byHost["restored-ok.example.net"]; !ok {
+		t.Fatal("restored domain should remain eligible")
+	}
+	dup, ok := byHost["dup.example.net"]
+	if !ok {
+		t.Fatal("deduplicated domain missing")
+	}
+	if dup.DNSChecked != "yes" || !strings.Contains(dup.Signals, "external_import") || !strings.Contains(dup.Signals, "ru_cdn_cname") {
+		t.Fatalf("dedup lost metadata: %+v", dup)
+	}
+	if !strings.Contains(dup.Evidence, "discover-san") || !strings.Contains(dup.Evidence, "discover-crux") {
+		t.Fatalf("dedup lost evidence: %+v", dup)
+	}
+	if strings.Index(dup.Evidence, "discover-san") > strings.Index(dup.Evidence, "discover-crux") {
+		t.Fatalf("expected higher-priority source first after dedup: %s", dup.Evidence)
+	}
+
+	// Re-import attempt of retired domain must be ignored without blocking restored domain.
+	write("reimport.jsonl", `{"domain":"retired-exact.example.net","source":"discover-crux","evidence":"again"}`+"\n"+
+		`{"domain":"sub.retired-root.example.net","source":"discover-san","evidence":"again"}`+"\n"+
+		`{"domain":"restored-ok.example.net","source":"discover-san","evidence":"restored"}`+"\n")
+	if err := candidateIntakeCommand("import-candidates", []string{
+		"-input", path("reimport.jsonl"), "-queue", queue,
+		"-dat", path("published.dat"), "-reviews", path("reviews.tsv"),
+		"-retired", path("retired.json"),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	rows, err = readDiscoveryTSV(queue)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range rows {
+		if r.Domain == "retired-exact.example.net" || r.Domain == "sub.retired-root.example.net" {
+			t.Fatalf("retired domain re-imported: %+v", r)
+		}
+	}
+}
+
 func TestDiscoverySourcePriorityOrder(t *testing.T) {
 	ordered := []struct {
 		source string

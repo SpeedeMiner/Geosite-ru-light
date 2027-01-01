@@ -109,9 +109,10 @@ func autoPromoParkingShadow(state map[string]any, cats map[string]rules, reviews
 		}
 		cycles := vpnAdmissionList(row["parking_receipts"])
 		scope := journalObject(row["parking_scope"])
+		rowCycle := journalString(row["cycle_key"])
 		reason := ""
 		switch {
-		case row["cycle_key"] != cycle:
+		case !autoPromoCarryoverCycleAllowed(rowCycle, cycle):
 			reason = "parking_stale_cycle"
 		case !journalAdmissionPublished(row) || row["parking_shadow_only"] != true || fingerprints == nil || !parkingRequiredCycles(cycles) ||
 			!journalLifecycleEvidence("evidence-parking", map[string]any{"host": host, "cycles": cycles, "row": row, "public_ips": journalCollectCyclePublicIPs(cycles)}, fingerprints):
@@ -132,7 +133,7 @@ func autoPromoParkingShadow(state map[string]any, cats map[string]rules, reviews
 				reason = "parking_registry_conflict"
 			} else if len(cycles) == 1 && parkingHasActiveChild(host, cats, domains) {
 				reason = "parking_active_child_service"
-			} else if !journalParkingScopeEvidence(host, cycle, vpnAdmissionText(row["last_run_id"]), scope) ||
+			} else if !journalParkingScopeEvidence(host, rowCycle, vpnAdmissionText(row["last_run_id"]), scope) ||
 				journalString(journalObject(scope["registration"])["registrable_domain"]) != rootFor(host) {
 				reason = "parking_scope_requires_fresh_dns_and_rdap"
 			}
@@ -179,9 +180,10 @@ func autoPromoParkingShadow(state map[string]any, cats map[string]rules, reviews
 		entry := journalObject(journalObject(reg["domains"])[host])
 		row := journalObject(domains[host])
 		cycles := vpnAdmissionList(obs["receipts"])
+		obsCycle := journalString(obs["last_cycle"])
 		reason := ""
 		switch {
-		case obs["last_cycle"] != cycle:
+		case !autoPromoCarryoverCycleAllowed(obsCycle, cycle):
 			reason = "recovery_stale_cycle"
 		case entry == nil || entry["status"] != "retired" || entry["rule"] != "full:"+host ||
 			row["quarantine_status"] != "excluded" || row["parking_shadow_only"] != false ||
@@ -260,15 +262,28 @@ func parkingMaterialize(candidate map[string]any) (map[string]any, error) {
 func parkingValidateRetirement(op, row map[string]any, cycle, base string, fingerprints *parkingRegistry) error {
 	host := journalString(op["host"])
 	cycles := vpnAdmissionList(op["cycles"])
+	rowCycle := journalString(row["cycle_key"])
 	digest, err := journalLogicalDigest(row)
+	lastSHA := ""
+	if len(cycles) > 0 {
+		lastSHA = journalString(journalObject(cycles[len(cycles)-1])["source_sha"])
+	}
+	sourceSHAOK := true
+	if base != "" {
+		if rowCycle == cycle {
+			sourceSHAOK = lastSHA == base
+		} else {
+			sourceSHAOK = stateOIDRe.MatchString(lastSHA)
+		}
+	}
 	if err != nil || fingerprints == nil || !journalExactFields(op, "kind", "host", "rule", "state_row_sha256", "cycles", "scope", "registry_entry") ||
 		op["kind"] != autoPromoParkKind || row["domain"] != host || op["rule"] != "full:"+host || row["rule_type"] != "full:" ||
 		row["quarantine_status"] != "ready_for_parked_exclusion" || row["parking_shadow_only"] != true ||
-		!journalAdmissionPublished(row) || row["cycle_key"] != cycle || op["state_row_sha256"] != digest ||
+		!journalAdmissionPublished(row) || !autoPromoCarryoverCycleAllowed(rowCycle, cycle) || op["state_row_sha256"] != digest ||
 		!reflect.DeepEqual(op["cycles"], row["parking_receipts"]) || !reflect.DeepEqual(op["scope"], row["parking_scope"]) ||
-		!parkingRequiredCycles(cycles) || (base != "" && journalObject(cycles[len(cycles)-1])["source_sha"] != base) ||
+		!parkingRequiredCycles(cycles) || !sourceSHAOK ||
 		!journalLifecycleEvidence("evidence-parking", map[string]any{"host": host, "cycles": cycles, "row": row, "public_ips": journalCollectCyclePublicIPs(cycles)}, fingerprints) ||
-		!journalParkingScopeEvidence(host, cycle, vpnAdmissionText(row["last_run_id"]), journalObject(op["scope"])) {
+		!journalParkingScopeEvidence(host, rowCycle, vpnAdmissionText(row["last_run_id"]), journalObject(op["scope"])) {
 		return fmt.Errorf("parking operation missing current source-bound State proof")
 	}
 	entry := journalObject(op["registry_entry"])
@@ -311,15 +326,28 @@ func parkingValidateRecovery(op, state, reg map[string]any, cycle, base string, 
 	obs := journalObject(journalObject(state["recovery_observations"])[host])
 	entry := journalObject(journalObject(reg["domains"])[host])
 	cycles := vpnAdmissionList(op["cycles"])
+	obsCycle := journalString(obs["last_cycle"])
+	lastSHA := ""
+	if len(cycles) > 0 {
+		lastSHA = journalString(journalObject(cycles[len(cycles)-1])["source_sha"])
+	}
+	sourceSHAOK := true
+	if base != "" {
+		if obsCycle == cycle {
+			sourceSHAOK = lastSHA == base
+		} else {
+			sourceSHAOK = stateOIDRe.MatchString(lastSHA)
+		}
+	}
 	if !journalExactFields(op, "kind", "host", "rule", "operation_id", "state_row_sha256",
 		"recovery_state_sha256", "registry_entry_sha256", "cycles", "reasons", "recovery_event") ||
 		op["kind"] != autoPromoRecKind || !vpnValidHost(host) || compactDiscoveryTarget(host) || op["rule"] != "full:"+host ||
 		row["quarantine_status"] != "excluded" || row["parking_shadow_only"] != false || row["rule_type"] != "full:" ||
 		row["retirement_operation_id"] != op["operation_id"] || entry["status"] != "retired" || entry["rule"] != "full:"+host ||
 		entry["operation_id"] != op["operation_id"] || journalObject(state["recovery_applied"])[journalString(op["operation_id"])] != nil ||
-		obs["status"] != "ready_for_recovery" || obs["operation_id"] != op["operation_id"] || obs["last_cycle"] != cycle ||
+		obs["status"] != "ready_for_recovery" || obs["operation_id"] != op["operation_id"] || !autoPromoCarryoverCycleAllowed(obsCycle, cycle) ||
 		!reflect.DeepEqual(obs["receipts"], op["cycles"]) || len(cycles) != 2 ||
-		(base != "" && journalObject(cycles[len(cycles)-1])["source_sha"] != base) ||
+		!sourceSHAOK ||
 		!journalLifecycleEvidence("evidence-recovery", map[string]any{"host": host, "cycles": cycles, "public_ips": journalCollectCyclePublicIPs(cycles)}, nil) {
 		return fmt.Errorf("missing current recovery proof")
 	}

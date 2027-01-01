@@ -74,13 +74,27 @@ jobs:
             fi
             exit 0
           fi
-          late="$(jq -r '[.incidents[] | select(.kind == "late")] | length' schedule-incidents.json)"
-          actionable="$(jq -r '[.incidents[] | select(.kind != "late")] | length' schedule-incidents.json)"
-          if [[ "$late" != 0 ]]; then
-            {
-              echo "### Schedule watchdog warning"
-              jq -r '.incidents[] | select(.kind == "late") | "- ⚠️ `\(.key)` was late; no issue opened."' schedule-incidents.json
-            } >> "$GITHUB_STEP_SUMMARY"
+          decision="$("$RUNNER_TEMP/geosite-delta" schedule-alert-eval --watchdog-incidents schedule-incidents.json || true)"
+          if [[ -n "$decision" ]]; then
+            suppressed_count="$(jq -r '.suppressed | length' <<< "$decision")"
+            actionable="$(jq -r '.actionable | length' <<< "$decision")"
+            if [[ "$suppressed_count" != 0 ]]; then
+              {
+                echo "### Schedule watchdog suppressed (non-actionable / self-healed)"
+                jq -r '.suppressed[] | "- ℹ️ `\(.key)` (\(.reason // .kind))"' <<< "$decision"
+              } >> "$GITHUB_STEP_SUMMARY"
+            fi
+            incident_list="$(jq -r '.actionable[] | "- `\(.key)` (\(.kind // "unknown"))"' <<< "$decision")"
+          else
+            late="$(jq -r '[.incidents[] | select(.kind == "late")] | length' schedule-incidents.json)"
+            actionable="$(jq -r '[.incidents[] | select(.kind != "late")] | length' schedule-incidents.json)"
+            if [[ "$late" != 0 ]]; then
+              {
+                echo "### Schedule watchdog warning"
+                jq -r '.incidents[] | select(.kind == "late") | "- ⚠️ `\(.key)` was late; no issue opened."' schedule-incidents.json
+              } >> "$GITHUB_STEP_SUMMARY"
+            fi
+            incident_list="$(jq -r '.incidents[] | select(.kind != "late") | "- `\(.key)` (\(.kind // "unknown"))"' schedule-incidents.json)"
           fi
           if [[ "$actionable" == 0 ]]; then
             echo "Schedule healthy (0 actionable incidents)."
@@ -91,7 +105,6 @@ jobs:
             exit 0
           fi
           run_url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
-          incident_list="$(jq -r '.incidents[] | select(.kind != "late") | "- `\(.key)` (\(.kind // "unknown"))"' schedule-incidents.json)"
           body="$(printf 'Schedule watchdog found %s actionable incident(s).\n\nRun: %s\n\nIncidents:\n%s' "$actionable" "$run_url" "$incident_list")"
           if [[ -n "$issue" ]]; then
             gh issue comment "$issue" --repo "$GITHUB_REPOSITORY" --body "$body"

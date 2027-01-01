@@ -235,21 +235,36 @@ jobs:
           done
 
           if [[ "$total_lines" -eq 0 || ${#input_args[@]} -eq 0 ]]; then
-            echo "No candidate records found in /tmp/discovered/*.jsonl; skipping import."
-            echo "### Queue import skipped: 0 candidate records discovered." >> "$GITHUB_STEP_SUMMARY"
-            exit 0
+            if [[ -f "$QUEUE_FILE" ]]; then
+              echo "No new candidates discovered; running --prune-only cleanup and deduplication."
+              /tmp/geosite-delta import-candidates \
+                --prune-only \
+                --queue "$QUEUE_FILE" \
+                --dat /tmp/geosite_RU.dat \
+                --reviews "$REVIEWS_FILE" \
+                --denylist "$DENYLIST_FILE" \
+                --local-ru local/ru.txt \
+                --local-block local/block.txt \
+                --retired data/retired-domains.json \
+                "${state_args[@]}"
+            else
+              echo "No candidate records found in /tmp/discovered/*.jsonl; skipping import."
+              echo "### Queue import skipped: 0 candidate records discovered." >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+          else
+            /tmp/geosite-delta import-candidates \
+              "${input_args[@]}" \
+              --queue "$QUEUE_FILE" \
+              --dat /tmp/geosite_RU.dat \
+              --reviews "$REVIEWS_FILE" \
+              --denylist "$DENYLIST_FILE" \
+              --local-ru local/ru.txt \
+              --local-block local/block.txt \
+              --retired data/retired-domains.json \
+              "${state_args[@]}" \
+              --max-new "$MAX_NEW"
           fi
-
-          /tmp/geosite-delta import-candidates \
-            "${input_args[@]}" \
-            --queue "$QUEUE_FILE" \
-            --dat /tmp/geosite_RU.dat \
-            --reviews "$REVIEWS_FILE" \
-            --denylist "$DENYLIST_FILE" \
-            --local-ru local/ru.txt \
-            --local-block local/block.txt \
-            "${state_args[@]}" \
-            --max-new "$MAX_NEW"
 
           if [[ "$DIRECT_PUSH" == "true" ]]; then
             status_output="$(git status --porcelain)"

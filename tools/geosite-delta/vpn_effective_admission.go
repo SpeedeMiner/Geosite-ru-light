@@ -427,20 +427,49 @@ func vpnAdmitEffective(r vpnAdmissionRequest) (vpnAdmissionResult, error) {
 			selected = append(selected, h)
 		}
 	}
-	rank := func(h string) (bool, string) {
+	admissionTier := func(h string) discoverySourceTier {
+		m := queue[h]
+		best := discoveryTierExternal
+		var sigs []string
+		for _, raw := range vpnAdmissionList(m["signals"]) {
+			if s := vpnAdmissionString(raw); s != "" {
+				sigs = append(sigs, s)
+			}
+		}
+		ev := vpnAdmissionString(m["evidence"])
+		if ev != "" || len(sigs) > 0 {
+			_, tier := discoveryRowPrimarySource(discoveredDomainRow{
+				Signals:  strings.Join(sigs, ","),
+				Evidence: ev,
+			})
+			if tier < best {
+				best = tier
+			}
+		}
+		if src := vpnAdmissionString(m["first_source"]); src != "" {
+			if tier := discoverySourcePriority(src); tier < best {
+				best = tier
+			}
+		}
+		return best
+	}
+	rank := func(h string) (bool, discoverySourceTier, string) {
 		p := r.Domains[h]
 		n, _ := vpnEvidenceInt(p["consecutive_success_cycles"])
 		d := vpnAdmissionString(p["cycle_key"])
 		if d == "" {
 			d = vpnAdmissionString(p["last_week_key"])
 		}
-		return n == 1, d
+		return n == 1, admissionTier(h), d
 	}
 	sort.Slice(selected, func(i, j int) bool {
-		a, ad := rank(selected[i])
-		b, bd := rank(selected[j])
+		a, at, ad := rank(selected[i])
+		b, bt, bd := rank(selected[j])
 		if a != b {
 			return a
+		}
+		if at != bt {
+			return at < bt
 		}
 		if ad != bd {
 			return ad < bd

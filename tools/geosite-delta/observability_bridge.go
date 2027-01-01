@@ -22,6 +22,9 @@ func scheduleWatchdogCommand(args []string) error { return observability.Schedul
 func scheduleIncidentsCommand(args []string) error {
 	return observability.ScheduleIncidentsCommand(args)
 }
+func scheduleAlertEvalCommand(args []string) error {
+	return observability.ScheduleAlertEvalCommand(args)
+}
 func auditCollapseCommand(args []string) error {
 	return observability.AuditCollapseCommand(args, observabilityDeps())
 }

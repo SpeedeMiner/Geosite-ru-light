@@ -1064,6 +1064,7 @@ func vpnAugmentPlanCommand(args []string) error {
 		}
 	}
 	retirementNames = vpnSortedUnique(retirementNames)
+	retirementMatcher := retirement.NewMatcher(registry)
 	if *researchQueuePath != "" {
 		baseClassify, err := officialLevel0(officialPolicy{Categories: offCats, Reviews: reviews, Banned: excluded, Holds: holds})
 		if err != nil {
@@ -1073,10 +1074,8 @@ func vpnAugmentPlanCommand(args []string) error {
 			if baseClassify(host) != "" {
 				return "forbidden_or_covered"
 			}
-			for _, name := range retirementNames {
-				if host == name || strings.HasSuffix(host, "."+name) {
-					return "retired"
-				}
+			if retirementMatcher.Match(host, false) != "" {
+				return "retired"
 			}
 			return ""
 		}
@@ -1211,7 +1210,11 @@ func vpnAugmentPlanCommand(args []string) error {
 		}
 	}
 	retired = vpnSortedUnique(retired)
-	vpnFilterRetiredQueue(queue, retirementNames)
+	for host := range queue {
+		if retirementMatcher.Match(host, false) != "" {
+			delete(queue, host)
+		}
+	}
 	targetsMap := map[string]vpnAdmissionRow{}
 	if tList, ok := manifest["targets"].([]any); ok {
 		for _, t := range tList {

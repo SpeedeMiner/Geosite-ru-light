@@ -288,7 +288,12 @@ func autoPromotionPlan(
 		if daily {
 			cycleField = "cycle_key"
 		}
-		if journalString(row[cycleField]) != week {
+		rowCycle := journalString(row[cycleField])
+		cycleOK := rowCycle == week
+		if daily {
+			cycleOK = autoPromoCarryoverCycleAllowed(rowCycle, week)
+		}
+		if !cycleOK {
 			holds = append(holds, map[string]any{"host": host, "reason": "stale_cycle"})
 			continue
 		}
@@ -296,7 +301,7 @@ func autoPromotionPlan(
 			holds = append(holds, map[string]any{"host": host, "reason": "policy_or_protected_conflict"})
 			continue
 		}
-		ev := autoPromoEvidencePlan(row, week, seeds, traffic, daily)
+		ev := autoPromoEvidencePlan(row, rowCycle, seeds, traffic, daily)
 		if hold := journalString(ev["hold"]); hold != "" {
 			holds = append(holds, map[string]any{"host": host, "reason": hold})
 			continue
@@ -493,6 +498,19 @@ func autoPromoReportText(receipt map[string]any) string {
 	for _, hRaw := range vpnAdmissionList(receipt["holds"]) {
 		h := journalObject(hRaw)
 		lines = append(lines, fmt.Sprintf("- %s: %s", journalString(h["host"]), journalString(h["reason"])))
+	}
+	if carried := journalObject(receipt["carried_over"]); carried != nil {
+		cp := vpnAdmissionList(carried["promotions"])
+		ce := vpnAdmissionList(carried["exclusions"])
+		if len(cp) > 0 || len(ce) > 0 {
+			lines = append(lines, "", "## Carried over to next cycle")
+			for _, h := range cp {
+				lines = append(lines, fmt.Sprintf("- Add deferred (daily cap): %s", journalString(h)))
+			}
+			for _, h := range ce {
+				lines = append(lines, fmt.Sprintf("- Exclude deferred (daily cap): %s", journalString(h)))
+			}
+		}
 	}
 	if val := journalObject(receipt["parking_validation"]); val != nil {
 		lines = append(lines, "", "## Parking validation mode",
@@ -893,10 +911,9 @@ func autoPromotionCLICommand(args []string) error {
 		consumed = map[string]int{"promotions": 0, "exclusions": 0}
 	}
 	receipt["previous_cycle_usage"] = consumed
+	autoPromoApplyDailyCap(receipt, consumed)
 	promos := vpnAdmissionList(receipt["promotions"])
 	excls := vpnAdmissionList(receipt["exclusions"])
-	blocked, _ := receipt["blocked_by_cap"].(bool)
-	receipt["blocked_by_cap"] = blocked || autoPromoCapExceeded(len(promos), len(excls), consumed)
 
 	rollingBytes, err := os.ReadFile(rollingPath)
 	if err != nil {

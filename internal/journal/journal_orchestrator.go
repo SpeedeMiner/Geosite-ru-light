@@ -353,6 +353,27 @@ func JournalMutationPaths(receipt map[string]any) ([]string, error) {
 	return paths, nil
 }
 
+const journalCarryoverMaxDays = 7
+
+func journalCarryoverCycleAllowed(evidenceCycle, currentCycle string) bool {
+	if evidenceCycle == "" || currentCycle == "" {
+		return false
+	}
+	if evidenceCycle == currentCycle {
+		return true
+	}
+	evDay, err := time.Parse("2006-01-02", evidenceCycle)
+	if err != nil {
+		return false
+	}
+	curDay, err := time.Parse("2006-01-02", currentCycle)
+	if err != nil {
+		return false
+	}
+	days := int(curDay.Sub(evDay).Hours() / 24)
+	return evDay.Before(curDay) && days > 0 && days <= journalCarryoverMaxDays
+}
+
 func (o *Orchestrator) validateTransitionEvidence(state, receipt, record map[string]any) error {
 	exclusions, ok := receipt["exclusions"].([]any)
 	if !ok {
@@ -409,17 +430,26 @@ func (o *Orchestrator) validateTransitionEvidence(state, receipt, record map[str
 			!okCycles || len(cycles) != 2 || !okReasons || len(reasons) == 0 || event == nil {
 			return fmt.Errorf("missing current recovery proof")
 		}
+		obsCycle := JournalString(obs["last_cycle"])
 		rowDigest, err := JournalLogicalDigest(row)
 		obsDigest, err2 := JournalLogicalDigest(obs)
 		if err != nil || err2 != nil || rowDigest != JournalString(op["state_row_sha256"]) ||
 			obsDigest != JournalString(op["recovery_state_sha256"]) ||
 			JournalString(obs["status"]) != "ready_for_recovery" || JournalString(obs["operation_id"]) != opID ||
-			JournalString(obs["last_cycle"]) != cycle || !reflect.DeepEqual(obs["receipts"], op["cycles"]) {
+			!journalCarryoverCycleAllowed(obsCycle, cycle) || !reflect.DeepEqual(obs["receipts"], op["cycles"]) {
 			return fmt.Errorf("missing current recovery proof")
 		}
 		lastCycle := JournalObject(cycles[len(cycles)-1])
-		if lastCycle == nil || JournalString(lastCycle["cycle_key"]) != cycle ||
-			(base != "" && JournalString(lastCycle["source_sha"]) != base) {
+		lastSHA := JournalString(lastCycle["source_sha"])
+		sourceSHAOK := true
+		if base != "" {
+			if obsCycle == cycle {
+				sourceSHAOK = lastSHA == base
+			} else {
+				sourceSHAOK = officialOID.MatchString(lastSHA)
+			}
+		}
+		if lastCycle == nil || JournalString(lastCycle["cycle_key"]) != obsCycle || !sourceSHAOK {
 			return fmt.Errorf("missing current recovery proof")
 		}
 		evOK, err := journalLifecycleRequest("evidence-recovery", map[string]any{
@@ -433,7 +463,7 @@ func (o *Orchestrator) validateTransitionEvidence(state, receipt, record map[str
 		if err != nil {
 			return err
 		}
-		expectedEv := map[string]any{"operation_id": opID, "restored_on": cycle, "evidence_sha256": evHash}
+		expectedEv := map[string]any{"operation_id": opID, "restored_on": obsCycle, "evidence_sha256": evHash}
 		recID, err := JournalLogicalDigest(expectedEv)
 		if err != nil {
 			return err
@@ -465,11 +495,12 @@ func (o *Orchestrator) validateTransitionEvidence(state, receipt, record map[str
 		}
 		host := JournalString(op["host"])
 		row := JournalObject(domains[host])
+		rowCycle := JournalString(row["cycle_key"])
 		if row == nil || !JournalExactFields(op, "kind", "host", "rule", "state_row_sha256", "cycles", "scope", "registry_entry") ||
 			JournalString(op["rule"]) != "full:"+host || JournalString(row["rule_type"]) != "full:" ||
 			JournalString(row["quarantine_status"]) != "ready_for_parked_exclusion" ||
 			row["parking_shadow_only"] != true || !JournalAdmissionPublished(row) ||
-			JournalString(row["cycle_key"]) != cycle {
+			!journalCarryoverCycleAllowed(rowCycle, cycle) {
 			return fmt.Errorf("parking operation missing current source-bound State proof")
 		}
 		rowDigest, err := JournalLogicalDigest(row)
@@ -483,7 +514,16 @@ func (o *Orchestrator) validateTransitionEvidence(state, receipt, record map[str
 			return fmt.Errorf("parking operation missing current source-bound State proof")
 		}
 		lastCycle := JournalObject(cycles[len(cycles)-1])
-		if lastCycle == nil || (base != "" && JournalString(lastCycle["source_sha"]) != base) {
+		lastSHA := JournalString(lastCycle["source_sha"])
+		sourceSHAOK := true
+		if base != "" {
+			if rowCycle == cycle {
+				sourceSHAOK = lastSHA == base
+			} else {
+				sourceSHAOK = officialOID.MatchString(lastSHA)
+			}
+		}
+		if lastCycle == nil || !sourceSHAOK {
 			return fmt.Errorf("parking operation missing current source-bound State proof")
 		}
 		regBytes, err := o.RegularBlob(base, JournalParkingReg)
@@ -2139,6 +2179,74 @@ func (o *Orchestrator) RecoverScheduled() (string, error) {
 	return "delivery_verified", nil
 }
 
+// RecoverScheduledAutoComplete performs idempotent single-cycle self-healing
+// for interrupted publications. When RecoverScheduled advances a PREPARED
+// transaction to BOTH_COMMITTED_UNVERIFIED ("refs_committed"), it immediately
+// restores the sealed bundle in an isolated detached worktree at target_main,
+// resumes publication/CDN verification, and marks the transaction completed.
+func (o *Orchestrator) RecoverScheduledAutoComplete() (string, error) {
+	disp, err := o.RecoverScheduled()
+	if err != nil || disp != "refs_committed" {
+		return disp, err
+	}
+	tx, commit, record, err := o.readActive()
+	if err != nil {
+		return "", err
+	}
+	targetMain := JournalString(record["target_main"])
+	if !officialOID.MatchString(targetMain) {
+		return "", fmt.Errorf("invalid target_main for auto-complete recovery")
+	}
+	tmp, err := os.MkdirTemp("", "promotion-recovery-auto-")
+	if err != nil {
+		return "", err
+	}
+	defer os.RemoveAll(tmp)
+	work := filepath.Join(tmp, "worktree")
+	if _, err := o.GitOut("worktree", "add", "--detach", work, targetMain); err != nil {
+		return "", fmt.Errorf("create recovery worktree: %w", err)
+	}
+	defer func() {
+		_, _ = o.GitOut("worktree", "remove", "--force", work)
+	}()
+	bundle := filepath.Join(tmp, "bundle")
+	if _, err := o.restoreBundle(commit, tx, bundle); err != nil {
+		return "", err
+	}
+	env := CloneEnvMap(o.env)
+	env["GITHUB_SHA"] = targetMain
+	env["RECOVERY_TRANSACTION_ID"] = tx
+	env["GEOSITE_PROMOTION_TRANSACTION"] = tx
+	env["GEOSITE_ROLLING_ONLY"] = "true"
+	env["BUNDLE_SHA"] = JournalString(record["bundle_sha256"])
+	env["CANDIDATE_SHA"] = JournalString(record["dat_sha256"])
+	env["ROLLING_SHA"] = JournalString(record["rolling_sha256"])
+
+	sub := *o
+	sub.env = env
+	sub.cwd = work
+	sub.root = work
+	sub.git = JournalGitInDir(work)
+
+	done, err := sub.resumeDelivery(tx, bundle, work, env)
+	if err != nil {
+		return "", err
+	}
+	_, activeStill, err := o.RemoteSHA(JournalActiveRef)
+	if err != nil {
+		return "", err
+	}
+	compAfter, compOK, err := o.RemoteSHA(JournalCompletedPrefix + tx)
+	if err != nil {
+		return "", err
+	}
+	if activeStill || !compOK || compAfter != done {
+		return "", fmt.Errorf("auto-complete recovery not confirmed")
+	}
+	fmt.Fprintf(o.stdout, "RECOVERY auto-completed %s completion=%s\n", tx, done)
+	return "delivery_verified", nil
+}
+
 // journalFlagsFirst preserves Python argparse compatibility: the legacy CLI
 // accepts options both before and after positional bundle paths. Go's flag
 // package stops at the first positional argument, so normalize recognized
@@ -2175,6 +2283,7 @@ func journalOrchestratorCLI(args []string) error {
 	txFlag := fs.String("transaction-id", "", "")
 	metaFlag := fs.String("metadata", "", "")
 	activateFlag := fs.Bool("activate", true, "")
+	autoCompleteFlag := fs.Bool("auto-complete", false, "")
 	if err := fs.Parse(journalFlagsFirst(args[1:])); err != nil {
 		return err
 	}
@@ -2239,7 +2348,12 @@ func journalOrchestratorCLI(args []string) error {
 		_, _, err := o.recoverActive(*txFlag)
 		return err
 	case "recover-scheduled":
-		disp, err := o.RecoverScheduled()
+		var disp string
+		if *autoCompleteFlag {
+			disp, err = o.RecoverScheduledAutoComplete()
+		} else {
+			disp, err = o.RecoverScheduled()
+		}
 		if err != nil {
 			return err
 		}
