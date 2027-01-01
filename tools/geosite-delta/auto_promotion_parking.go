@@ -12,22 +12,6 @@ func autoPromoCapExceeded(promotions, exclusions int, consumed map[string]int) b
 	return promotions+consumed["promotions"] > autoPromoCap || exclusions+consumed["exclusions"] > autoExcludeCap
 }
 
-func parkingCycleConfirmedExpiration(c map[string]any) bool {
-	if c == nil || c["verdict"] != "PARKED" {
-		return false
-	}
-	asns := journalObject(c["asns"])
-	if len(asns) < 2 {
-		return false
-	}
-	for _, raw := range asns {
-		if journalObject(journalObject(raw)["parking"])["registrar_expired"] != true {
-			return false
-		}
-	}
-	return true
-}
-
 func parkingRequiredCycles(cycles []any) bool {
 	if len(cycles) == 0 {
 		return false
@@ -36,7 +20,7 @@ func parkingRequiredCycles(cycles []any) bool {
 	verdict := last["verdict"]
 	return (len(cycles) == 3 && verdict == "PARKED") ||
 		(len(cycles) == 1 && verdict == "UNKNOWN") ||
-		(len(cycles) == 1 && parkingCycleConfirmedExpiration(last))
+		(len(cycles) == 1 && journalParkingCycleConfirmedExpiration(last))
 }
 
 func parkingHasActiveChild(host string, cats map[string]rules, domains map[string]any) bool {
@@ -352,7 +336,7 @@ func parkingValidateRecovery(op, state, reg map[string]any, cycle, base string, 
 	return nil
 }
 
-func parkingValidateShadow(receipt, state, reg map[string]any, fingerprints *parkingRegistry,
+func parkingValidateShadow(receipt, state, reg map[string]any, cats map[string]rules, fingerprints *parkingRegistry,
 	cycle, base string, seeds, traffic map[string]bool) error {
 	seen := map[string]bool{}
 	for _, raw := range vpnAdmissionList(journalObject(receipt["parking_retirement_shadow"])["proposals"]) {
@@ -368,7 +352,7 @@ func parkingValidateShadow(receipt, state, reg map[string]any, fingerprints *par
 		if err := parkingValidateRetirement(op, journalObject(journalObject(state["domains"])[host]), cycle, base, fingerprints); err != nil {
 			return err
 		}
-		if len(vpnAdmissionList(op["cycles"])) == 1 && parkingHasActiveChild(host, nil, journalObject(state["domains"])) {
+		if len(vpnAdmissionList(op["cycles"])) == 1 && parkingHasActiveChild(host, cats, journalObject(state["domains"])) {
 			return fmt.Errorf("1-cycle parking retirement blocked by active child service: %s", host)
 		}
 		receipt["exclusions"] = append(vpnAdmissionList(receipt["exclusions"]), op)

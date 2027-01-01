@@ -264,7 +264,7 @@
         {
           "id": "for_sale_en",
           "match": "regex",
-          "value": "\\b(?:this )?domain(?: name)? is for sale\\b|\\bbuy this domain\\b"
+          "value": "\\b(?:this )?domain(?: name)? is for sale\\b|\\bbuy this domain\\b|\\bdomain name for sale\\b"
         },
         {
           "id": "for_sale_ru",
@@ -274,7 +274,7 @@
         {
           "id": "parked_en",
           "match": "regex",
-          "value": "\\bthis domain (?:name )?is parked\\b|\\bthis domain has been parked\\b|\\bdomain parking\\b|\\bparked domain\\b|\\bdomain name for sale\\b"
+          "value": "\\bthis domain (?:name )?is parked\\b|\\bthis domain has been parked\\b|\\bdomain parking\\b|\\bparked domain\\b"
         },
         {
           "id": "parked_ru",

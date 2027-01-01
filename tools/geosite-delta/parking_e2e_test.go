@@ -80,7 +80,7 @@ func TestCollectedParkingLifecycleE2E(t *testing.T) {
 		t.Fatalf("retirement: %#v", retire)
 	}
 	receipt := map[string]any{"parking_retirement_shadow": retire, "parking_recovery_shadow": recover, "exclusions": []any{}, "promotions": []any{}, "blocked_by_cap": false, "cycle_key": days[2]}
-	if err := parkingValidateShadow(receipt, state, registry, reg, days[2], base, nil, nil); err != nil {
+	if err := parkingValidateShadow(receipt, state, registry, cats, reg, days[2], base, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	result, err := journalReceiptMutation(map[string]any{"receipt": receipt, "files": files, "registry": registry})
@@ -147,12 +147,13 @@ func TestCollectedParkingStateUpdateE2E(t *testing.T) {
 	}
 	files := map[string]any{journalApproved: "full:" + host + "\n", journalLocal: "full:" + host + "\n", "data/retired-domains.json": string(registryBytes)}
 	base := strings.Repeat("a", 40)
-	retire, recovery := autoPromoParkingShadow(state, map[string]rules{"RU": {full: map[string]bool{host: true}}}, nil, nil, nil, nil, "2026-12-19", base, func(string) string { return "example.net" }, nil, registry, reg, files)
+	cats := map[string]rules{"RU": {full: map[string]bool{host: true}}}
+	retire, recovery := autoPromoParkingShadow(state, cats, nil, nil, nil, nil, "2026-12-19", base, func(string) string { return "example.net" }, nil, registry, reg, files)
 	if len(vpnAdmissionList(retire["proposals"])) != 1 {
 		t.Fatalf("retirement: %#v", retire)
 	}
 	receipt := map[string]any{"parking_retirement_shadow": retire, "parking_recovery_shadow": recovery, "exclusions": []any{}, "promotions": []any{}, "blocked_by_cap": false, "cycle_key": "2026-12-19"}
-	if err := parkingValidateShadow(receipt, state, registry, reg, "2026-12-19", base, nil, nil); err != nil {
+	if err := parkingValidateShadow(receipt, state, registry, cats, reg, "2026-12-19", base, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	result, err := journalReceiptMutation(map[string]any{"receipt": receipt, "files": files, "registry": registry})

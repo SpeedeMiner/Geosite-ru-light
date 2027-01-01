@@ -151,7 +151,7 @@ func fastParkingRetireHost(t *testing.T, reg *parkingRegistry, host, day, run st
 		"blocked_by_cap":            false,
 		"cycle_key":                 day,
 	}
-	if err := parkingValidateShadow(receipt, state, registry, reg, day, base, nil, nil); err != nil {
+	if err := parkingValidateShadow(receipt, state, registry, cats, reg, day, base, nil, nil); err != nil {
 		t.Fatalf("parkingValidateShadow failed: %v", err)
 	}
 	result, err := journalReceiptMutation(map[string]any{"receipt": receipt, "files": files, "registry": registry})
@@ -263,6 +263,7 @@ func TestFastParkingRemovalSevenStatePolicy(t *testing.T) {
 			headers map[string]any
 		}{
 			{"for_sale_en", "200", "This domain is for sale", []any{"ns1.parkingcrew.net"}, nil},
+			{"domain_name_for_sale", "200", "Domain name for sale", []any{"ns1.parkingcrew.net"}, nil},
 			{"for_sale_ru", "200", "Этот домен продаётся", []any{"ns1.parkingcrew.net"}, nil},
 			{"redirect_expired", "302", "", []any{"ns1.example.net"}, map[string]any{"location": "https://expired.reg.ru/"}},
 			{"redirect_dan", "302", "", []any{"ns1.example.net"}, map[string]any{"location": "https://dan.com/buy-domain/" + host}},
@@ -507,6 +508,46 @@ func TestFastParkingRemovalFourGuardsBlockFalsePositives(t *testing.T) {
 		holds := vpnAdmissionList(retire["holds"])
 		if len(holds) != 1 || journalObject(holds[0])["reason"] != "parking_active_child_service" {
 			t.Fatalf("expected parking_active_child_service hold, got %#v", holds)
+		}
+
+		// Blocked independently at parkingValidateShadow when active child exists only in cats["RU"].
+		shadowRow := parkingFaultClone(readyRow)
+		_, _, _, scope := lifecycleScopeFixture()
+		scope["cycle_key"] = "2026-12-01"
+		scope["run_id"] = "1"
+		shadowRow["parking_scope"] = scope
+		state := map[string]any{"domains": map[string]any{host: shadowRow}}
+		registryBytes, err := os.ReadFile(filepath.Join("..", "..", "data", "retired-domains.json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		registry, err := journalParseJSON(registryBytes)
+		if err != nil {
+			t.Fatal(err)
+		}
+		files := map[string]any{
+			journalApproved:             "full:" + host + "\n",
+			journalLocal:                "full:" + host + "\n",
+			"data/retired-domains.json": string(registryBytes),
+		}
+		base := strings.Repeat("a", 40)
+		retireNoChild, recoverNoChild := autoPromoParkingShadow(state, cats, nil, nil, nil, nil, "2026-12-01", base, func(string) string { return "example.net" }, nil, registry, reg, files)
+		if len(vpnAdmissionList(retireNoChild["proposals"])) != 1 {
+			t.Fatalf("expected 1-cycle proposal without child, got %#v", retireNoChild)
+		}
+		receipt := map[string]any{
+			"parking_retirement_shadow": retireNoChild,
+			"parking_recovery_shadow":   recoverNoChild,
+			"exclusions":                []any{},
+			"promotions":                []any{},
+			"blocked_by_cap":            false,
+			"cycle_key":                 "2026-12-01",
+		}
+		if err := parkingValidateShadow(receipt, state, registry, catsWithChild, reg, "2026-12-01", base, nil, nil); err == nil {
+			falsePositives++
+			t.Fatalf("parkingValidateShadow must reject 1-cycle retirement when active child exists only in cats[RU]")
+		} else if !strings.Contains(err.Error(), "1-cycle parking retirement blocked by active child service") {
+			t.Fatalf("unexpected parkingValidateShadow error: %v", err)
 		}
 
 		// Suffix rule_type domain: is held.

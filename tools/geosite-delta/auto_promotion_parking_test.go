@@ -112,7 +112,7 @@ func TestParkingRetirementShadowMaterialize(t *testing.T) {
 	}
 	receipt := map[string]any{"parking_retirement_shadow": retire, "parking_recovery_shadow": recover,
 		"exclusions": []any{}, "promotions": []any{}}
-	if err := parkingValidateShadow(receipt, state, reg, fingerprints, cycle, base, nil, nil); err != nil {
+	if err := parkingValidateShadow(receipt, state, reg, cats, fingerprints, cycle, base, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	op := journalObject(vpnAdmissionList(receipt["exclusions"])[0])
