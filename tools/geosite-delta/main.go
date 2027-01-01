@@ -272,6 +272,7 @@ var subcommands = map[string]commandHandler{
 	"discover-ip-leaks":      discoverIpLeaksCommand,
 	"ip-leak-block":          ipLeakBlockCommand,
 	"import-candidates":      func(a []string) error { return candidateIntakeCommand("import-candidates", a) },
+	"triage-candidates":      triageCandidatesCommand,
 	"audit-collapse":         auditCollapseCommand,
 	"audit-dead":             auditDeadCommand,
 	"vpn-toolkit":            vpnToolkitCommand,

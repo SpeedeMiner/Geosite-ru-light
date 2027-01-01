@@ -210,8 +210,23 @@ jobs:
 
           shopt -s nullglob
           input_args=()
+          seen_inputs=()
           total_lines=0
-          for f in /tmp/discovered/*.jsonl; do
+          # Priority order: CT/TLS SAN (3) -> HTML/CSP (4) -> CrUX/Tranco & external feeds (6).
+          priority_files=(
+            /tmp/discovered/03_san.jsonl
+            /tmp/discovered/02_deps.jsonl
+            /tmp/discovered/04_crux.jsonl
+            /tmp/discovered/01_feeds.jsonl
+          )
+          for f in "${priority_files[@]}" /tmp/discovered/*.jsonl; do
+            [[ -f "$f" ]] || continue
+            already=false
+            for s in "${seen_inputs[@]+"${seen_inputs[@]}"}"; do
+              if [[ "$s" == "$f" ]]; then already=true; break; fi
+            done
+            if [[ "$already" == true ]]; then continue; fi
+            seen_inputs+=("$f")
             lines="$(grep -cve '^[[:space:]]*$' "$f" || true)"
             if [[ "$lines" -gt 0 ]]; then
               input_args+=(--input "$f")

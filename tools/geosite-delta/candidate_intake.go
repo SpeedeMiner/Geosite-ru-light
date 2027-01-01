@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -23,7 +24,10 @@ import (
 	"golang.org/x/net/publicsuffix"
 )
 
-// candidateNoiseHost identifies explicitly non-production host prefixes.
+var candidateNumberedNoiseLabelRE = regexp.MustCompile(`^(?:dev|test|stage|staging|qa|uat|preprod)[0-9]+$`)
+
+// candidateNoiseHost identifies explicitly non-production host prefixes and
+// numbered non-production environment labels (e.g. api.dev15.example.tech).
 func candidateNoiseHost(host string) bool {
 	host = strings.ToLower(strings.TrimSuffix(strings.TrimSpace(host), "."))
 	for _, prefix := range []string{"test.", "www.test.", "temp.", "old.", "www.old.", "l1-test.", "staging.", "dev."} {
@@ -31,11 +35,17 @@ func candidateNoiseHost(host string) bool {
 			return true
 		}
 	}
+	labels := strings.Split(host, ".")
+	for i := 0; i < len(labels)-1; i++ {
+		if candidateNumberedNoiseLabelRE.MatchString(labels[i]) {
+			return true
+		}
+	}
 	return false
 }
 
 func candidateHost(raw string) string {
-	s := strings.TrimSpace(raw)
+	s := strings.TrimSpace(strings.TrimPrefix(raw, "\uFEFF"))
 	if strings.Contains(s, "://") {
 		u, err := url.Parse(s)
 		if err != nil || u.User != nil || (u.Scheme != "http" && u.Scheme != "https" && u.Scheme != "ws" && u.Scheme != "wss") {
@@ -135,31 +145,61 @@ func candidateRuleBlocked(host string, rules map[string]bool) bool {
 	return false
 }
 
-func readCandidateState(path string) (map[string]bool, error) {
-	if path == "" {
-		return nil, nil
-	}
+func readCandidateStateDomains(path string) (map[string]struct {
+	QuarantineStatus string `json:"quarantine_status"`
+	VPNSuspended     bool   `json:"vpn_suspended"`
+}, error) {
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
 	}
-	var state struct {
-		Domains map[string]struct {
-			QuarantineStatus string `json:"quarantine_status"`
-			VPNSuspended     bool   `json:"vpn_suspended"`
-		} `json:"domains"`
+	type domainEntry struct {
+		QuarantineStatus string `json:"quarantine_status"`
+		VPNSuspended     bool   `json:"vpn_suspended"`
 	}
-	if err := json.Unmarshal(raw, &state); err != nil || state.Domains == nil {
+	var envelope struct {
+		Encoding string `json:"encoding"`
+		State    struct {
+			Domains map[string]domainEntry `json:"domains"`
+		} `json:"state"`
+		Domains map[string]domainEntry `json:"domains"`
+	}
+	if err := json.Unmarshal(raw, &envelope); err != nil {
 		return nil, fmt.Errorf("invalid domain verification state")
 	}
+	domains := envelope.Domains
+	if domains == nil && (envelope.Encoding == stateCodecEncoding || envelope.State.Domains != nil) {
+		domains = envelope.State.Domains
+	}
+	if domains == nil {
+		return nil, fmt.Errorf("invalid domain verification state")
+	}
+	out := make(map[string]struct {
+		QuarantineStatus string `json:"quarantine_status"`
+		VPNSuspended     bool   `json:"vpn_suspended"`
+	}, len(domains))
+	for host, domain := range domains {
+		out[strings.ToLower(strings.TrimSuffix(host, "."))] = domain
+	}
+	return out, nil
+}
+
+func readCandidateState(path string) (map[string]bool, error) {
+	if path == "" {
+		return nil, nil
+	}
+	domains, err := readCandidateStateDomains(path)
+	if err != nil {
+		return nil, err
+	}
 	blocked := make(map[string]bool)
-	for host, domain := range state.Domains {
+	for host, domain := range domains {
 		switch strings.ToLower(domain.QuarantineStatus) {
 		case "promoted", "excluded", "evicted":
-			blocked[strings.ToLower(strings.TrimSuffix(host, "."))] = true
+			blocked[host] = true
 		}
 		if domain.VPNSuspended {
-			blocked[strings.ToLower(strings.TrimSuffix(host, "."))] = true
+			blocked[host] = true
 		}
 	}
 	return blocked, nil
@@ -299,6 +339,10 @@ func appendCandidateEvidence(old, next string) string {
 		ordered = append(ordered, record)
 	}
 	sort.Slice(ordered, func(i, j int) bool {
+		pi, pj := discoverySourcePriority(ordered[i].item.Source), discoverySourcePriority(ordered[j].item.Source)
+		if pi != pj {
+			return pi < pj
+		}
 		if ordered[i].item.Source != ordered[j].item.Source {
 			return ordered[i].item.Source < ordered[j].item.Source
 		}
@@ -360,6 +404,11 @@ func writeCandidateQueue(path string, rows map[string]discoveredDomainRow) error
 		a, b := candidateScore(rows[names[i]].Signals), candidateScore(rows[names[j]].Signals)
 		if a != b {
 			return a > b
+		}
+		_, ta := discoveryRowPrimarySource(rows[names[i]])
+		_, tb := discoveryRowPrimarySource(rows[names[j]])
+		if ta != tb {
+			return ta < tb
 		}
 		return names[i] < names[j]
 	})
@@ -542,22 +591,51 @@ func candidateIntakeCommand(command string, args []string) error {
 		row.Evidence = appendCandidateEvidence(row.Evidence, evidence)
 		rows[host] = row
 	}
+	type pendingCandidate struct {
+		host      string
+		tier      discoverySourceTier
+		firstSeen int
+		records   []importedCandidate
+	}
+	pendingByHost := make(map[string]*pendingCandidate)
+	arrival := 0
+
 	for _, inputPath := range inputs {
 		f, err := os.Open(inputPath)
 		if err != nil {
 			return err
 		}
 		g, b, err := readCandidateLines(f, func(line []byte) bool {
-
 			var item importedCandidate
 			if json.Unmarshal(line, &item) != nil || candidateHost(item.Domain) == "" || strings.TrimSpace(item.Source) == "" || strings.TrimSpace(item.Evidence) == "" {
 				return false
 			}
-			item.Domain = candidateHost(item.Domain)
+			host := candidateHost(item.Domain)
+			item.Domain = host
 			meta, _ := json.Marshal(item)
-			add(item.Domain, "external_import", "", string(meta))
+			if existingRow, exists := rows[host]; exists {
+				addCandidateSignals(&existingRow, "external_import")
+				existingRow.Evidence = appendCandidateEvidence(existingRow.Evidence, string(meta))
+				rows[host] = existingRow
+				return true
+			}
+			if !eligibleForIntake(host) {
+				if candidateNoiseHost(item.Domain) {
+					prunedHosts[host] = true
+				}
+				return true
+			}
+			tier := discoverySourcePriority(item.Source)
+			rec, ok := pendingByHost[host]
+			if !ok {
+				rec = &pendingCandidate{host: host, tier: tier, firstSeen: arrival}
+				pendingByHost[host] = rec
+			} else if tier < rec.tier {
+				rec.tier = tier
+			}
+			rec.records = append(rec.records, item)
+			arrival++
 			return true
-
 		})
 		closeErr := f.Close()
 		if err != nil {
@@ -568,6 +646,26 @@ func candidateIntakeCommand(command string, args []string) error {
 		}
 		good += g
 		bad += b
+	}
+
+	pending := make([]*pendingCandidate, 0, len(pendingByHost))
+	for _, rec := range pendingByHost {
+		pending = append(pending, rec)
+	}
+	sort.SliceStable(pending, func(i, j int) bool {
+		if pending[i].tier != pending[j].tier {
+			return pending[i].tier < pending[j].tier
+		}
+		return pending[i].firstSeen < pending[j].firstSeen
+	})
+	for _, rec := range pending {
+		if *maxNew > 0 && added >= *maxNew {
+			break
+		}
+		for _, item := range rec.records {
+			meta, _ := json.Marshal(item)
+			add(item.Domain, "external_import", "", string(meta))
+		}
 	}
 
 	scored := 0
