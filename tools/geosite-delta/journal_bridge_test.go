@@ -56,8 +56,10 @@ func lifecycleFixtures(t *testing.T, kind string) (map[string]any, *parkingRegis
 			proof["verdict"] = kind
 			switch kind {
 			case "PARKED":
+				proof["final_host"] = row["domain"]
 				proof["parking"] = map[string]any{"registry_sha256": reg.digest, "categories": []any{"dns_ns", "html_content"}, "strong_page": true, "fingerprints": []any{"expired_ru", "registrar_parking_dns"}}
 			case "UNKNOWN":
+				proof["final_host"] = row["domain"]
 				proof["http"] = json.Number("410")
 				proof["first_tls_trust_store"] = "system"
 				proof["service_closed"] = map[string]any{"registry_sha256": reg.digest, "http_status": json.Number("410"), "markers": []any{"shutdown_ru"}, "dns_categories": []any{"dns_ns"}, "dns_fingerprints": []any{"registrar_parking_dns"}}

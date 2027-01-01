@@ -17,6 +17,7 @@ type vpnObserveRequest struct {
 	PublicAllowed []string          `json:"public_allowed"`
 	Seeds         any               `json:"seeds"`
 	Traffic       any               `json:"traffic"`
+	ActiveChild   bool              `json:"active_child,omitempty"`
 }
 
 // Restrict independently classified public addresses to the credited window.
@@ -145,9 +146,9 @@ func vpnObserve(r vpnObserveRequest, registry *parkingRegistry) (vpnAdmissionRow
 			ips[i] = ip
 		}
 		proof := func(cycles []any) bool {
-			return journalLifecycleEvidence("evidence-parking", map[string]any{"cycles": cycles, "public_ips": ips}, registry)
+			return journalLifecycleEvidence("evidence-parking", map[string]any{"host": host, "cycles": cycles, "public_ips": ips}, registry)
 		}
-		patch := vpnParkingPatch(map[string]any{"eligible": true, "continuous": a.Credit.Continuous, "cycle": cycle, "previous": previous}, proof)
+		patch := vpnParkingPatch(map[string]any{"eligible": true, "continuous": a.Credit.Continuous, "cycle": cycle, "previous": previous, "active_child": r.ActiveChild}, proof)
 		for k, v := range patch {
 			row[k] = v
 		}

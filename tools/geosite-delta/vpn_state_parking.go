@@ -10,21 +10,25 @@ func vpnParkingPatch(q map[string]any, proof func([]any) bool) map[string]any {
 		return nil
 	}
 	receipts := []any{}
-	if q["continuous"] == true {
-		receipts = append(receipts, vpnAdmissionList(journalObject(q["previous"])["parking_receipts"])...)
-	}
-	receipts = append(receipts, cycle)
-	if len(receipts) > 3 {
-		receipts = receipts[len(receipts)-3:]
-	}
-	if !proof(receipts) {
+	if parkingCycleConfirmedExpiration(cycle) && q["active_child"] != true {
 		receipts = []any{cycle}
+	} else {
+		if q["continuous"] == true {
+			receipts = append(receipts, vpnAdmissionList(journalObject(q["previous"])["parking_receipts"])...)
+		}
+		receipts = append(receipts, cycle)
+		if len(receipts) > 3 {
+			receipts = receipts[len(receipts)-3:]
+		}
+		if !proof(receipts) {
+			receipts = []any{cycle}
+		}
 	}
 	first := journalObject(receipts[0])
 	patch := map[string]any{"parking_receipts": receipts, "consecutive_parking_cycles": len(receipts),
 		"parking_first_seen_at": first["checked_at"], "parking_last_seen_at": cycle["checked_at"],
 		"parking_shadow_only": true}
-	if parkingRequiredCycles(receipts) {
+	if parkingRequiredCycles(receipts) && !(len(receipts) == 1 && q["active_child"] == true) {
 		patch["quarantine_status"] = "ready_for_parked_exclusion"
 	}
 	return patch

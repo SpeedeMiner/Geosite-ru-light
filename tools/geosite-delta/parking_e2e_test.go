@@ -28,7 +28,7 @@ func collectParkingFixture(t *testing.T, code, body string) (map[string]any, *pa
 }
 
 func TestCollectedParkingLifecycleE2E(t *testing.T) {
-	raw, reg := collectParkingFixture(t, "200", "Срок регистрации домена истёк")
+	raw, reg := collectParkingFixture(t, "200", "Домен припаркован")
 	data, err := json.Marshal(raw)
 	if err != nil {
 		t.Fatal(err)
@@ -99,7 +99,7 @@ func TestCollectedParkingLifecycleE2E(t *testing.T) {
 }
 
 func TestCollectedParkingStateUpdateE2E(t *testing.T) {
-	raw, _ := collectParkingFixture(t, "200", "Срок регистрации домена истёк")
+	raw, _ := collectParkingFixture(t, "200", "Домен припаркован")
 	state := stateEmpty()
 	const host = "old.example.net"
 	for i, day := range []string{"2026-12-01", "2026-12-09", "2026-12-19"} {
@@ -205,6 +205,7 @@ func TestCollectedServiceClosureProof(t *testing.T) {
 		cycle := journalObject(vpnAdmissionList(q["cycles"])[0])
 		cycle["asns"] = obs["cycle_evidence"]
 		q["cycles"] = []any{cycle}
+		q["host"] = "old.example.net"
 		delete(q, "row")
 		if !journalLifecycleEvidence("evidence-parking", q, reg) {
 			t.Fatalf("closure rejected encoded=%v: %#v", encoded, obs["cycle_evidence"])
