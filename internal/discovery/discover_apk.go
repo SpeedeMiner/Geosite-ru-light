@@ -83,7 +83,6 @@ var apkArtifactExtensions = map[string]bool{
 	"mp4":    true,
 	"wav":    true,
 	"gradle": true,
-	"pro":    true,
 	"zip":    true,
 }
 

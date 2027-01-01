@@ -856,3 +856,16 @@ func testDiscoverDNSState(t *testing.T, leaks bool) {
 		})
 	}
 }
+
+func TestIsApkArtifactOrSDKAllowsProTLD(t *testing.T) {
+	for _, host := range []string{"konsol.pro", "axenix.pro", "prebook.pro"} {
+		if isApkArtifactOrSDK(host) {
+			t.Errorf("valid .pro domain %q was falsely filtered as APK artifact", host)
+		}
+	}
+	for _, host := range []string{"MainActivity.java", "config.xml", "libnative.so", "firebaseio.com", "googleapis.com"} {
+		if !isApkArtifactOrSDK(host) {
+			t.Errorf("APK artifact/SDK %q should remain filtered", host)
+		}
+	}
+}

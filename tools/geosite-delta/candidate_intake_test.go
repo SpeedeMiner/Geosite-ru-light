@@ -92,8 +92,8 @@ func TestCandidateImportQueue(t *testing.T) {
 		t.Fatal(err)
 	}
 	rows, err := readDiscoveryTSV(path("queue.tsv"))
-	if err != nil || len(rows) != 2 || rows[0].Domain != "blocked.net" || rows[1].Domain != "xn--bcher-kva.de" ||
-		!strings.Contains(rows[1].Evidence, "android_apk") || !strings.Contains(rows[1].Evidence, "capture") {
+	if err != nil || len(rows) != 2 || rows[0].Domain != "xn--bcher-kva.de" || rows[1].Domain != "blocked.net" ||
+		!strings.Contains(rows[0].Evidence, "android_apk") || !strings.Contains(rows[0].Evidence, "capture") {
 		t.Fatalf("%+v %v", rows, err)
 	}
 	after, err := os.ReadFile(path("published.dat"))
@@ -252,6 +252,7 @@ func TestCandidateHostFiltersTestAndTemporaryNames(t *testing.T) {
 		"test.example.com", "www.test.example.com", "temp.example.com",
 		"old.example.com", "www.old.example.com", "l1-test.example.com",
 		"staging.example.com", "dev.example.com",
+		"api.dev15.startru.tech", "api.dev30.startru.tech", "api.stage2.example.com",
 		"https://www.google.com/search?q=l1-test.example.com",
 	} {
 		if got := candidateHost(raw); got != "" {
@@ -262,6 +263,9 @@ func TestCandidateHostFiltersTestAndTemporaryNames(t *testing.T) {
 		"example.com":                  "example.com",
 		"https://www.example.com/path": "www.example.com",
 		"contest.example.com":          "contest.example.com",
+		"developer.example.com":        "developer.example.com",
+		"konsol.pro":                   "konsol.pro",
+		"\uFEFFkonsol.pro":             "konsol.pro",
 	} {
 		if got := candidateHost(raw); got != want {
 			t.Errorf("%q: got %q, want %q", raw, got, want)
@@ -350,5 +354,100 @@ func TestCandidateIntakePrunesExistingAndIncomingQueueHosts(t *testing.T) {
 		if !got[host] {
 			t.Errorf("host %q should remain", host)
 		}
+	}
+}
+
+func TestDiscoverySourcePriorityOrder(t *testing.T) {
+	ordered := []struct {
+		source string
+		tier   discoverySourceTier
+	}{
+		{"geoip-ru-server", discoveryTierGeoIPRU},
+		{"official_endpoints", discoveryTierOfficialAPI},
+		{"discover-san", discoveryTierCTTLSSAN},
+		{"discover-deps", discoveryTierHTMLCSP},
+		{"discover-apk", discoveryTierRuStore},
+		{"discover-crux", discoveryTierExternal},
+	}
+	for i, tc := range ordered {
+		if got := discoverySourcePriority(tc.source); got != tc.tier {
+			t.Errorf("source %q: got tier %d, want %d", tc.source, got, tc.tier)
+		}
+		if i > 0 && discoverySourcePriority(ordered[i-1].source) >= discoverySourcePriority(tc.source) {
+			t.Errorf("expected %q to outrank %q", ordered[i-1].source, tc.source)
+		}
+	}
+	if got := discoverySourcePriority("discover-crux,discover-san"); got != discoveryTierCTTLSSAN {
+		t.Fatalf("comma-separated source should pick highest priority, got %d", got)
+	}
+
+	// Duplicate domain merge must place higher-priority source first in evidence.
+	cruxEv, _ := json.Marshal(importedCandidate{Domain: "shared.example.com", Source: "discover-crux", Evidence: "rank=10"})
+	sanEv, _ := json.Marshal(importedCandidate{Domain: "shared.example.com", Source: "discover-san", Evidence: "san=true"})
+	merged := appendCandidateEvidence(string(cruxEv), string(sanEv))
+	if strings.Index(merged, "discover-san") > strings.Index(merged, "discover-crux") {
+		t.Fatalf("expected discover-san before discover-crux in merged evidence: %s", merged)
+	}
+
+	// --max-new must admit higher-priority tiers ahead of lower-priority tiers
+	// regardless of CLI --input order.
+	dir := t.TempDir()
+	path := func(name string) string { return filepath.Join(dir, name) }
+	dat, err := proto.Marshal(&router.GeoSiteList{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path("published.dat"), dat, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path("reviews.tsv"), []byte("# empty\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path("low.jsonl"), []byte(
+		`{"domain":"tier6.example.com","source":"discover-crux","evidence":"rank=1"}`+"\n"+
+			`{"domain":"tier5.example.com","source":"discover-apk","evidence":"dex"}`+"\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path("high.jsonl"), []byte(
+		`{"domain":"tier3.example.com","source":"discover-san","evidence":"san"}`+"\n"+
+			`{"domain":"tier1.example.com","source":"geoip-ru-server","evidence":"asn"}`+"\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := candidateIntakeCommand("import-candidates", []string{
+		"-input", path("low.jsonl"),
+		"-input", path("high.jsonl"),
+		"-queue", path("queue.tsv"),
+		"-dat", path("published.dat"),
+		"-reviews", path("reviews.tsv"),
+		"-max-new", "2",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := readDiscoveryTSV(path("queue.tsv"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != 2 || rows[0].Domain != "tier1.example.com" || rows[1].Domain != "tier3.example.com" {
+		t.Fatalf("expected tier1 then tier3 admitted under max-new=2, got %+v", rows)
+	}
+}
+
+func TestReadCandidateStateSchemaV3Envelope(t *testing.T) {
+	dir := t.TempDir()
+	v3Path := filepath.Join(dir, "state-v3.json")
+	v3 := `{"schema_version":3,"encoding":"core-snapshot-sha256-v1","logical_sha256":"abc","core_snapshots":{},"state":{"domains":{
+		"promoted.example.com":{"quarantine_status":"promoted"},
+		"active.example.com":{"quarantine_status":"active"},
+		"suspended.example.com":{"quarantine_status":"quarantined","vpn_suspended":true}
+	}}}`
+	if err := os.WriteFile(v3Path, []byte(v3), 0600); err != nil {
+		t.Fatal(err)
+	}
+	blocked, err := readCandidateState(v3Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !blocked["promoted.example.com"] || !blocked["suspended.example.com"] || blocked["active.example.com"] {
+		t.Fatalf("unexpected v3 blocked set: %+v", blocked)
 	}
 }
