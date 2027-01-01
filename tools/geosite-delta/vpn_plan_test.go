@@ -79,6 +79,30 @@ func TestVPNPublishedRotationUsesCurrentRulesAndArchivesOnlySelected(t *testing.
 	}
 }
 
+func TestVPNPublishedRotationDeduplicatesCompactRoots(t *testing.T) {
+	published := rules{
+		full: map[string]bool{
+			"api.parent.example.net": true,
+			"standalone.example.net": true,
+		},
+		roots: map[string]bool{
+			"parent.example.net":     true,
+			"sub.parent.example.net": true,
+		},
+	}
+	day := time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)
+	_, archive, info, err := vpnRotation("", published, day)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.SnapshotSize != 2 || len(archive) != 2 {
+		t.Fatalf("expected deduplicated snapshot of 2, got size=%d archive=%v", info.SnapshotSize, archive)
+	}
+	if archive[0] != "parent.example.net" || archive[1] != "standalone.example.net" {
+		t.Fatalf("unexpected deduplicated archive=%v", archive)
+	}
+}
+
 func TestVPNPlanMembership(t *testing.T) {
 	now := time.Date(2026, 12, 7, 1, 2, 3, 123456000, time.UTC)
 	env := map[string]string{"GITHUB_EVENT_NAME": "pull_request"}

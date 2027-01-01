@@ -1273,14 +1273,16 @@ func vpnAugmentPlanCommand(args []string) error {
 			}
 		}
 		archiveSet := vpnAdmissionSet(archiveProbe)
-		for _, h := range offCats["RU"].Full {
-			row := domainsMap[h]
-			if archiveSet[h] || !allowed(h) || (len(row) > 0 && ((row["source"] != vpnMonitorCohort && row["source"] != "unknown_rotation") || vpnAdmissionTruthy(row["parking_receipts"]) || row["quarantine_status"] == "excluded" || row["quarantine_status"] == "promoted" || row["quarantine_status"] == "evicted")) {
-				continue
-			}
-			published = append(published, h)
-		}
-		observations, e := vpnPrescreen(vpnPrescreenRequest{Suspended: suspended, Published: published, Day: cycleKey})
+		var priorityPublished []string
+		published, priorityPublished = vpnPublishedPrescreenInput(offCats, domainsMap, registry, archiveSet, targetsMap, allowed)
+		observations, e := vpnPrescreen(vpnPrescreenRequest{
+			Suspended:         suspended,
+			Published:         published,
+			Priority:          priorityPublished,
+			Roots:             offCats["RU"].Suffix,
+			Day:               cycleKey,
+			LastSuccessfulDay: journalString(journalObject(state["daily_plan"])["cycle_key"]),
+		})
 		if e != nil {
 			return e
 		}
@@ -1517,6 +1519,32 @@ func vpnAugmentPlanCommand(args []string) error {
 
 func vpnMeasureCommand(args []string) error {
 	return vpnMeasureRun(args)
+}
+
+func vpnPublishedPrescreenInput(offCats map[string]officialCategory, domainsMap map[string]vpnAdmissionRow, registry map[string]retirement.Entry, archiveSet map[string]bool, baseTargets map[string]vpnAdmissionRow, allowed func(string) bool) (published []string, priority []string) {
+	ruRoots := rules{roots: vpnAdmissionSet(offCats["RU"].Suffix)}
+	for _, h := range offCats["RU"].Full {
+		if archiveSet[h] || !allowed(h) || covered(ruRoots, h, false) {
+			continue
+		}
+		entry := registry[h]
+		if entry.Status == "retired" {
+			continue
+		}
+		row := domainsMap[h]
+		isDelta := baseTargets[h] != nil && baseTargets[h]["cohort"] == "weekly_delta"
+		isPromoted := row["quarantine_status"] == "promoted"
+		isRestored := entry.Status == "restored"
+		ruleChanged := len(row) > 0 && row["rule_type"] != "full:"
+		if isDelta || isPromoted || isRestored || ruleChanged {
+			priority = append(priority, h)
+		}
+		if len(row) > 0 && ((row["source"] != vpnMonitorCohort && row["source"] != "unknown_rotation") || vpnAdmissionTruthy(row["parking_receipts"]) || row["quarantine_status"] == "excluded" || row["quarantine_status"] == "promoted" || row["quarantine_status"] == "evicted") {
+			continue
+		}
+		published = append(published, h)
+	}
+	return vpnSortedUnique(published), vpnSortedUnique(priority)
 }
 
 func vpnLifecycleFromRetirement(e retirement.Entry) vpnLifecycleEntry {

@@ -29,3 +29,56 @@ func TestVPNRestoredCooldown(t *testing.T) {
 		t.Fatal("unexpected restored date")
 	}
 }
+
+func TestVPNPublishedPrescreenInputPriorityAndDedup(t *testing.T) {
+	offCats := map[string]officialCategory{
+		"RU": {
+			Full: []string{
+				"normal.vendor.net",
+				"delta.vendor.net",
+				"promoted.vendor.net",
+				"restored.vendor.net",
+				"changed.vendor.net",
+				"retired.vendor.net",
+				"archived.vendor.net",
+				"sub.root.vendor.net",
+				"blocked.vendor.net",
+			},
+			Suffix: []string{"root.vendor.net"},
+		},
+	}
+	domains := map[string]vpnAdmissionRow{
+		"normal.vendor.net":   {"source": vpnMonitorCohort, "rule_type": "full:"},
+		"promoted.vendor.net": {"source": "corporate_audit", "rule_type": "full:", "quarantine_status": "promoted"},
+		"changed.vendor.net":  {"source": vpnMonitorCohort, "rule_type": "domain:"},
+	}
+	registry := map[string]retirement.Entry{
+		"restored.vendor.net": {Status: "restored"},
+		"retired.vendor.net":  {Status: "retired"},
+	}
+	archiveSet := map[string]bool{"archived.vendor.net": true}
+	baseTargets := map[string]vpnAdmissionRow{
+		"delta.vendor.net": {"cohort": "weekly_delta"},
+	}
+	allowed := func(h string) bool { return h != "blocked.vendor.net" }
+
+	published, priority := vpnPublishedPrescreenInput(offCats, domains, registry, archiveSet, baseTargets, allowed)
+	wantPriority := []string{"changed.vendor.net", "delta.vendor.net", "promoted.vendor.net", "restored.vendor.net"}
+	wantPublished := []string{"changed.vendor.net", "delta.vendor.net", "normal.vendor.net", "restored.vendor.net"}
+	if len(priority) != len(wantPriority) {
+		t.Fatalf("priority=%v want=%v", priority, wantPriority)
+	}
+	for i := range wantPriority {
+		if priority[i] != wantPriority[i] {
+			t.Fatalf("priority=%v want=%v", priority, wantPriority)
+		}
+	}
+	if len(published) != len(wantPublished) {
+		t.Fatalf("published=%v want=%v", published, wantPublished)
+	}
+	for i := range wantPublished {
+		if published[i] != wantPublished[i] {
+			t.Fatalf("published=%v want=%v", published, wantPublished)
+		}
+	}
+}

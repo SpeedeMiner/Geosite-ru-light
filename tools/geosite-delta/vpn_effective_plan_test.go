@@ -48,6 +48,22 @@ func TestVPNEffectiveScheduler(t *testing.T) {
 		t.Fatal("invalid date accepted")
 	}
 }
+
+func TestVPNEffectiveDegradedMonitorPrioritized(t *testing.T) {
+	var r vpnSchedulerRequest
+	raw := `{"day":"2027-02-08","cap":10,"targets":{"ordinary.vendor.net":{},"degraded.vendor.net":{"scheduler_degradation":true},"critical.vendor.net":{},"recover.vendor.net":{}},"recovery":["recover.vendor.net"],"monitor":["ordinary.vendor.net","degraded.vendor.net","critical.vendor.net"],"domains":{"critical.vendor.net":{"parking_receipts":[true]}}}`
+	if err := json.Unmarshal([]byte(raw), &r); err != nil {
+		t.Fatal(err)
+	}
+	got, err := vpnSelectCandidates(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"critical.vendor.net", "recover.vendor.net", "degraded.vendor.net", "ordinary.vendor.net"}
+	if !reflect.DeepEqual(got.Lanes[3], want) {
+		t.Fatalf("lanes[3]=%v want=%v", got.Lanes[3], want)
+	}
+}
 func TestVPNEffectivePartition(t *testing.T) {
 	for n := 0; n <= vpnPlanRunCap; n++ {
 		rows := []vpnTarget{}

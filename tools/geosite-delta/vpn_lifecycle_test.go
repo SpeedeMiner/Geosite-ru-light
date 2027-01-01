@@ -163,3 +163,42 @@ func TestVPNParkingScopeSelection(t *testing.T) {
 		t.Fatal("accepted empty run identity")
 	}
 }
+
+func TestVPNLifecycleSevenDayMonitorCadenceAndSuspiciousRouting(t *testing.T) {
+	dueHost := "due7.vendor.net"
+	notDueHost := "notdue6.vendor.net"
+	parkingHost := "parking8.vendor.net"
+	r := vpnLifecycleRequest{
+		Day:   "2027-02-08",
+		Limit: vpnLifecycleCap,
+		Exact: []string{dueHost, notDueHost, parkingHost},
+		Domains: map[string]vpnAdmissionRow{
+			dueHost:     {"source": vpnMonitorCohort, "cycle_key": "2027-02-01"},
+			notDueHost:  {"source": vpnMonitorCohort, "cycle_key": "2027-02-02"},
+			parkingHost: {"source": vpnMonitorCohort, "cycle_key": "2027-01-31", "parking_receipts": true},
+		},
+	}
+	got, err := vpnMonitorDue(r, func(string) bool { return true })
+	if err != nil || !reflect.DeepEqual(got, []string{dueHost}) {
+		t.Fatalf("7-day cadence due=%v want=[%s] err=%v", got, dueHost, err)
+	}
+	r.Day = "2027-02-09"
+	got, err = vpnMonitorDue(r, func(string) bool { return true })
+	if err != nil || !reflect.DeepEqual(got, []string{parkingHost, dueHost, notDueHost}) {
+		t.Fatalf("9-day parking + 7-day monitor due=%v err=%v", got, err)
+	}
+	// Suspicious host detected by prescreen health is routed to VPN checks immediately.
+	suspicious := "suspicious.vendor.net"
+	lt := vpnLifecycleRequest{
+		Day:        "2027-02-08",
+		Limit:      vpnLifecycleCap,
+		Categories: map[string]officialCategory{"RU": {Full: []string{suspicious, notDueHost}}},
+		Domains:    map[string]vpnAdmissionRow{notDueHost: {"source": vpnMonitorCohort, "cycle_key": "2027-02-07"}},
+		Health:     map[string]vpnAdmissionRow{suspicious: {"dns": false, "tls": false}},
+		Facts:      map[string]vpnAdmissionFact{suspicious: {Degraded: true}},
+	}
+	out, err := vpnLifecycleTargets(lt)
+	if err != nil || !reflect.DeepEqual(out.Monitor, []string{suspicious}) || out.Targets[suspicious]["scheduler_degradation"] != true {
+		t.Fatalf("suspicious host not routed to VPN monitor: %+v err=%v", out, err)
+	}
+}
