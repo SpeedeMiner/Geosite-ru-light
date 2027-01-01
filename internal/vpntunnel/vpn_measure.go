@@ -439,9 +439,9 @@ func vpnMeasureVerifyExit(ctx context.Context, tun string) (vpnMeasureExitInfo, 
 }
 
 func vpnMeasureProbeHealth(parent context.Context, probeBin, tun string) (bool, map[string]any) {
-	ctx, cancel := context.WithTimeout(parent, 12*time.Second)
+	ctx, cancel := context.WithTimeout(parent, 16*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, probeBin, "--interface", tun, "--timeout", "6s", "--canary-health")
+	cmd := exec.CommandContext(ctx, probeBin, "--interface", tun, "--timeout", "8s", "--canary-health")
 	out, err := cmd.Output()
 	report := map[string]any{}
 	healthy := false

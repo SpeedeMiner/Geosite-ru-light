@@ -7,6 +7,7 @@ import (
 	"net/netip"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"golang.org/x/net/dns/dnsmessage"
@@ -128,20 +129,50 @@ type healthReport struct {
 	DoH     bool `json:"doh"`
 }
 
+var (
+	healthRUHosts     = []string{"ya.ru", "www.cbr.ru"}
+	healthGlobalHosts = []string{"stat.ripe.net", "www.iana.org", "example.com"}
+)
+
+func canaryProbeOK(res Result) bool {
+	if res.Error != "" || len(res.Hops) == 0 {
+		return false
+	}
+	h := res.Hops[len(res.Hops)-1]
+	return h.Verified && h.Status >= 200 && h.Status < 400
+}
+
+func canaryProbeAny(ctx context.Context, probe func(context.Context, string) Result, hosts []string) bool {
+	groupCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	var ok atomic.Bool
+	var wg sync.WaitGroup
+	for _, host := range hosts {
+		wg.Add(1)
+		go func(h string) {
+			defer wg.Done()
+			if canaryProbeOK(probe(groupCtx, h)) {
+				ok.Store(true)
+				cancel()
+			}
+		}(host)
+	}
+	wg.Wait()
+	return ok.Load()
+}
+
 func canaryHealth(ctx context.Context, probe func(context.Context, string) Result, r *dohResolver) healthReport {
 	var report healthReport
 	var wg sync.WaitGroup
-	for host, result := range map[string]*bool{"ya.ru": &report.RU, "stat.ripe.net": &report.Global} {
-		wg.Add(1)
-		go func(host string, result *bool) {
-			defer wg.Done()
-			res := probe(ctx, host)
-			if res.Error == "" && len(res.Hops) > 0 {
-				h := res.Hops[len(res.Hops)-1]
-				*result = h.Verified && h.Status >= 200 && h.Status < 400
-			}
-		}(host, result)
-	}
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		report.RU = canaryProbeAny(ctx, probe, healthRUHosts)
+	}()
+	go func() {
+		defer wg.Done()
+		report.Global = canaryProbeAny(ctx, probe, healthGlobalHosts)
+	}()
 	if r != nil && len(r.endpoints) > 0 {
 		m, err := r.query(ctx, r.endpoints[0], "stat.ripe.net", dnsmessage.TypeA)
 		report.DoH = err == nil && m.RCode == dnsmessage.RCodeSuccess && len(addressRecords(m)) > 0

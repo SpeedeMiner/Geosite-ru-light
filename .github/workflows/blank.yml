@@ -1112,7 +1112,7 @@ jobs:
       contents: read
     strategy:
       fail-fast: false
-      max-parallel: 3
+      max-parallel: 1
       matrix:
         batch: ${{ fromJSON(needs.weekly-vpn-plan.outputs.batches || '[]') }}
     env:

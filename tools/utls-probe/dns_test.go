@@ -333,7 +333,7 @@ func TestRunnerScreenAndCanaryHealth(t *testing.T) {
 			if got := screenDNS(context.Background(), r, "example.com"); got != tc.want {
 				t.Fatalf("got %q", got)
 			}
-			probed := make(chan string, 2)
+			probed := make(chan string, 5)
 			probe := func(_ context.Context, host string) Result {
 				probed <- host
 				return Result{Hops: []Hop{{Verified: true, Status: 200}}}
@@ -342,9 +342,15 @@ func TestRunnerScreenAndCanaryHealth(t *testing.T) {
 			if report.Healthy != (tc.code == dnsmessage.RCodeSuccess) {
 				t.Fatalf("%+v", report)
 			}
-			hosts := map[string]bool{<-probed: true, <-probed: true}
-			if !hosts["ya.ru"] || !hosts["stat.ripe.net"] {
-				t.Fatalf("canary probed unexpected hosts: %v", hosts)
+			close(probed)
+			hosts := map[string]bool{}
+			for h := range probed {
+				hosts[h] = true
+			}
+			for _, want := range []string{"ya.ru", "www.cbr.ru", "stat.ripe.net", "www.iana.org", "example.com"} {
+				if !hosts[want] {
+					t.Fatalf("canary missed expected host %s: %v", want, hosts)
+				}
 			}
 		})
 	}
