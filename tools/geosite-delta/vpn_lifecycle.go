@@ -298,7 +298,7 @@ func vpnLifecycleTargets(r vpnLifecycleRequest) (vpnLifecycleResult, error) {
 	triggered := []string{}
 	for h := range r.Health {
 		p := r.Domains[h]
-		_, retired := r.Entries[h]
+		retired := r.Entries[h].Status == "retired"
 		if !r.Facts[h].Degraded || !ru.full[h] || archive[h] || retired || !allowed(h) || covered(rules{roots: ru.roots}, h, false) {
 			continue
 		}
@@ -323,27 +323,62 @@ func vpnLifecycleTargets(r vpnLifecycleRequest) (vpnLifecycleResult, error) {
 			critical = append(critical, h)
 		}
 	}
+	archivedCount := 0
+	for _, target := range out.Targets {
+		if target["cohort"] == "weekly_unknown" {
+			archivedCount++
+		}
+	}
 	seen := map[string]bool{}
-	for _, h := range append(append(critical, triggered...), due...) {
-		if seen[h] {
-			continue
-		}
-		if len(seen) == r.Limit {
-			break
-		}
+	admit := func(h string) {
 		seen[h] = true
 		parkingRotation := r.Domains[h]["source"] == "unknown_rotation" && vpnAdmissionTruthy(r.Domains[h]["parking_receipts"])
 		if out.Targets[h] != nil && !(parkingRotation && out.Targets[h]["cohort"] == "weekly_unknown") {
-			continue
+			return
 		}
+		wasArchived := out.Targets[h] != nil && out.Targets[h]["cohort"] == "weekly_unknown"
 		cohort, source := vpnMonitorCohort, "published exact parking monitor"
-		if r.Domains[h]["source"] == "unknown_rotation" && !parkingRotation {
+		if r.Domains[h]["source"] == "unknown_rotation" && !parkingRotation && (wasArchived || archivedCount < vpnPlanRunCap) {
 			cohort, source = "weekly_unknown", "published rotation degradation"
+			if !wasArchived {
+				archivedCount++
+			}
+		} else if wasArchived {
+			archivedCount--
 		}
 		row := newTarget(h, cohort, source, true)
 		row["scheduler_degradation"] = triggeredSet[h]
 		out.Targets[h] = row
 		out.Monitor = append(out.Monitor, h)
+	}
+	if r.Limit > 0 {
+		for _, h := range critical {
+			if seen[h] {
+				continue
+			}
+			if len(seen) == r.Limit {
+				break
+			}
+			admit(h)
+		}
+		for _, h := range triggered {
+			if seen[h] {
+				continue
+			}
+			if len(seen) >= vpnPlanRunCap {
+				break
+			}
+			admit(h)
+		}
+		for _, h := range due {
+			if seen[h] {
+				continue
+			}
+			if len(seen) >= r.Limit {
+				break
+			}
+			admit(h)
+		}
 	}
 	return out, nil
 }

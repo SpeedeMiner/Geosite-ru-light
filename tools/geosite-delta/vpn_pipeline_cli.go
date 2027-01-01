@@ -1532,15 +1532,23 @@ func vpnPublishedPrescreenInput(offCats map[string]officialCategory, domainsMap 
 			continue
 		}
 		row := domainsMap[h]
-		isDelta := baseTargets[h] != nil && baseTargets[h]["cohort"] == "weekly_delta"
-		isPromoted := row["quarantine_status"] == "promoted"
-		isRestored := entry.Status == "restored"
-		ruleChanged := len(row) > 0 && row["rule_type"] != "full:"
-		if isDelta || isPromoted || isRestored || ruleChanged {
-			priority = append(priority, h)
-		}
 		if len(row) > 0 && ((row["source"] != vpnMonitorCohort && row["source"] != "unknown_rotation") || vpnAdmissionTruthy(row["parking_receipts"]) || row["quarantine_status"] == "excluded" || row["quarantine_status"] == "promoted" || row["quarantine_status"] == "evicted") {
 			continue
+		}
+		isNew := len(row) == 0
+		isDelta := baseTargets[h] != nil && baseTargets[h]["cohort"] == "weekly_delta"
+		rt := vpnAdmissionString(row["rule_type"])
+		ruleChanged := len(row) > 0 && rt != "" && rt != "full:"
+		isRestoredUnmonitored := false
+		if entry.Status == "restored" && len(row) > 0 {
+			cycleKey := vpnAdmissionString(row["cycle_key"])
+			restoredOn := vpnLifecycleFromRetirement(entry).Restored
+			if cycleKey == "" || (restoredOn != "" && cycleKey < restoredOn) {
+				isRestoredUnmonitored = true
+			}
+		}
+		if isNew || isDelta || isRestoredUnmonitored || ruleChanged {
+			priority = append(priority, h)
 		}
 		published = append(published, h)
 	}

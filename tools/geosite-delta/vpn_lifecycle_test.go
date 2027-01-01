@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -200,5 +201,87 @@ func TestVPNLifecycleSevenDayMonitorCadenceAndSuspiciousRouting(t *testing.T) {
 	out, err := vpnLifecycleTargets(lt)
 	if err != nil || !reflect.DeepEqual(out.Monitor, []string{suspicious}) || out.Targets[suspicious]["scheduler_degradation"] != true {
 		t.Fatalf("suspicious host not routed to VPN monitor: %+v err=%v", out, err)
+	}
+}
+
+func TestVPNLifecycleRestoredTriggeredAndTailBeyondCap(t *testing.T) {
+	critical := "critical.vendor.net"
+	restored := "restored.vendor.net"
+	retired := "retired.vendor.net"
+	full := []string{critical, restored, retired}
+	domains := map[string]vpnAdmissionRow{
+		critical: {"source": vpnMonitorCohort, "cycle_key": "2027-01-23", "parking_receipts": true},
+		restored: {"source": vpnMonitorCohort, "cycle_key": "2027-01-31"},
+	}
+	entries := map[string]vpnLifecycleEntry{
+		restored: {Status: "restored", Rule: "full:" + restored, Operation: "op-restored", Restored: "2027-01-25"},
+		retired:  {Status: "retired", Rule: "full:" + retired, Operation: "op-retired", Review: "2027-03-01"},
+	}
+	health := map[string]vpnAdmissionRow{
+		restored: {"http": json.Number("503")},
+		retired:  {"http": json.Number("503")},
+	}
+	facts := map[string]vpnAdmissionFact{
+		restored: {Degraded: true},
+		retired:  {Degraded: true},
+	}
+	degraded := make([]string, 14)
+	for i := range degraded {
+		h := fmt.Sprintf("tail-%02d.vendor.net", i)
+		degraded[i] = h
+		full = append(full, h)
+		domains[h] = vpnAdmissionRow{"source": vpnMonitorCohort, "cycle_key": "2027-01-31"}
+		health[h] = vpnAdmissionRow{"dns": false, "tls": false}
+		facts[h] = vpnAdmissionFact{Degraded: true}
+	}
+	routine := make([]string, 5)
+	for i := range routine {
+		h := fmt.Sprintf("routine-%02d.vendor.net", i)
+		routine[i] = h
+		full = append(full, h)
+		domains[h] = vpnAdmissionRow{"source": vpnMonitorCohort, "cycle_key": "2027-01-20"}
+	}
+	req := vpnLifecycleRequest{
+		Day:        "2027-02-01",
+		Limit:      vpnLifecycleCap,
+		Entries:    entries,
+		Domains:    domains,
+		Categories: map[string]officialCategory{"RU": {Full: full}},
+		Health:     health,
+		Facts:      facts,
+	}
+	out, err := vpnLifecycleTargets(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.Targets[retired] != nil {
+		t.Fatalf("retired host admitted: %+v", out.Targets[retired])
+	}
+	if out.Monitor[0] != critical {
+		t.Fatalf("critical host not first: %v", out.Monitor)
+	}
+	// 1 critical + 1 restored (triggered) + 14 tail degraded = 16; no routine due overflow.
+	if len(out.Monitor) != 16 {
+		t.Fatalf("monitor len=%d want=16: %v", len(out.Monitor), out.Monitor)
+	}
+	monitorSet := vpnAdmissionSet(out.Monitor)
+	if !monitorSet[restored] {
+		t.Fatalf("restored degraded host dropped as retired: %v", out.Monitor)
+	}
+	for _, h := range degraded {
+		if !monitorSet[h] {
+			t.Fatalf("degraded tail host %s lost: %v", h, out.Monitor)
+		}
+	}
+	for _, h := range routine {
+		if monitorSet[h] {
+			t.Fatalf("routine due host %s overflowed past cap: %v", h, out.Monitor)
+		}
+	}
+	req.Limit = 0
+	req.Targets = map[string]vpnAdmissionRow{}
+	zero, err := vpnLifecycleTargets(req)
+	if err != nil || len(zero.Monitor) != 0 {
+		t.Fatalf("Limit=0 admitted monitors: %v err=%v", zero.Monitor, err)
 	}
 }
