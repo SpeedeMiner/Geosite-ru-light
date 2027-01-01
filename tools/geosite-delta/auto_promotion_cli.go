@@ -873,7 +873,7 @@ func autoPromotionCLICommand(args []string) error {
 	receipt["parking_retirement_shadow"] = retireShadow
 	receipt["parking_recovery_shadow"] = recoverShadow
 	if (parkingReady && !effectiveApply) || parkingApply {
-		if err := parkingValidateShadow(receipt, state, registry, fingerprints, week, base, seeds, traffic); err != nil {
+		if err := parkingValidateShadow(receipt, state, registry, cats, fingerprints, week, base, seeds, traffic); err != nil {
 			return err
 		}
 	}

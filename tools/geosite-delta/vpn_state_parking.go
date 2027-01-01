@@ -10,7 +10,7 @@ func vpnParkingPatch(q map[string]any, proof func([]any) bool) map[string]any {
 		return nil
 	}
 	receipts := []any{}
-	if parkingCycleConfirmedExpiration(cycle) && q["active_child"] != true {
+	if journalParkingCycleConfirmedExpiration(cycle) && q["active_child"] != true {
 		receipts = []any{cycle}
 	} else {
 		if q["continuous"] == true {
