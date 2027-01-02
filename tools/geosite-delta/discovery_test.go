@@ -306,3 +306,35 @@ func TestDiscoveryRetirementRegistryScopes(t *testing.T) {
 		}
 	}
 }
+
+func TestDiscoveryReviewQueueRanksASNAndShodanTier1(t *testing.T) {
+	for _, tc := range []struct {
+		row  discoveredDomainRow
+		want discoverySourceTier
+	}{
+		{discoveredDomainRow{Domain: "a.example.net", Signals: "ASN_PTR_FORWARD"}, discoveryTierGeoIPRU},
+		{discoveredDomainRow{Domain: "b.example.net", Signals: "SHODAN_IP_FORWARD"}, discoveryTierGeoIPRU},
+		{discoveredDomainRow{Domain: "c.example.net", Signals: "ASN_PTR_FORWARD,ru_asn_ip", Evidence: "geoip_ru_server: PTR + matching forward DNS"}, discoveryTierGeoIPRU},
+		{discoveredDomainRow{Domain: "d.example.net", Signals: "SHODAN_IP_FORWARD,ru_asn_ip", Evidence: "geoip_ru_server: Shodan InternetDB + matching forward DNS"}, discoveryTierGeoIPRU},
+		{discoveredDomainRow{Domain: "e.example.net", Evidence: `{"domain":"e.example.net","source":"geoip_ru_server","evidence":"asn"}`}, discoveryTierGeoIPRU},
+		{discoveredDomainRow{Domain: "f.example.net", Signals: "TLS_SAN"}, discoveryTierCTTLSSAN},
+	} {
+		if _, got := discoveryRowPrimarySource(tc.row); got != tc.want {
+			t.Errorf("%s: tier=%d want=%d", tc.row.Domain, got, tc.want)
+		}
+	}
+
+	rows := []discoveredDomainRow{
+		{Domain: "alpha-san.example.net", Signals: "TLS_SAN", Seeds: "seed.ru (A)", DNSChecked: "yes"},
+		{Domain: "zeta-shodan.example.net", Signals: "SHODAN_IP_FORWARD,ru_asn_ip", Evidence: "geoip_ru_server: Shodan InternetDB + matching forward DNS", ASNs: "AS200", DNSChecked: "yes"},
+		{Domain: "mid-asn.example.net", Signals: "ASN_PTR_FORWARD,ru_asn_ip", Evidence: "geoip_ru_server: PTR + matching forward DNS", ASNs: "AS100", DNSChecked: "yes"},
+		{Domain: "beta-ct.example.net", Signals: "CT_SAN", Seeds: "seed.ru (A)", DNSChecked: "yes"},
+	}
+	priority, weak, _ := filterDiscoveryCandidates(rows, rules{}, rules{}, nil)
+	if len(weak) != 0 || len(priority) != 4 {
+		t.Fatalf("unexpected filter split: priority=%d weak=%d", len(priority), len(weak))
+	}
+	if priority[0].Domain != "mid-asn.example.net" || priority[1].Domain != "zeta-shodan.example.net" {
+		t.Fatalf("expected Tier 1 ASN/Shodan candidates first, got %+v", []string{priority[0].Domain, priority[1].Domain, priority[2].Domain, priority[3].Domain})
+	}
+}

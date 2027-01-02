@@ -4,6 +4,7 @@ package corporate
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/binary"
 	"fmt"
 	"net/netip"
 	"os"
@@ -15,7 +16,10 @@ import (
 	"golang.org/x/net/idna"
 )
 
-const asnSampleLimit = 8
+const (
+	asnSampleLimit        = 24
+	asnUncoveredIPsPerASN = 3
+)
 
 type ASNPrefix struct {
 	Prefix  netip.Prefix
@@ -40,6 +44,7 @@ type asnResult struct {
 	NoUniqueCorePrefix []string            `json:"no_unique_core_prefix"`
 	Sampled            []string            `json:"selected_asns"`
 	Candidates         []asnObservation    `json:"candidates"`
+	NoPTRIPs           []string            `json:"no_ptr_ips"`
 	Cursor             string              `json:"cursor"`
 	DNS                int                 `json:"dns"`
 	Errors             int                 `json:"errors"`
@@ -131,8 +136,75 @@ func asnHost(raw string) string {
 	return host
 }
 
+func selectASNProbeIPs(day, asn string, ps []asnPrefix, allPrefixes []asnPrefix, maxIPs int) []netip.Addr {
+	if maxIPs <= 0 {
+		return nil
+	}
+	v4 := make([]asnPrefix, 0, len(ps))
+	for _, p := range ps {
+		if p.Prefix.Addr().Is4() {
+			v4 = append(v4, p)
+		}
+	}
+	if len(v4) == 0 {
+		return nil
+	}
+	h := sha256.Sum256([]byte(day + "/" + asn))
+	startIdx := (int(h[0])*256 + int(h[1])) % len(v4)
+	picked := map[netip.Addr]bool{}
+	out := make([]netip.Addr, 0, maxIPs)
+	for slot := 0; slot < maxIPs; slot++ {
+		p := v4[(startIdx+slot)%len(v4)].Prefix
+		bits := p.Bits()
+		a4 := p.Addr().As4()
+		base := binary.BigEndian.Uint32(a4[:])
+		size := uint64(1) << (32 - bits)
+		var step uint64
+		if slot == 0 {
+			step = uint64(1 + int(h[2]%8))
+			if step >= size {
+				step = size - 1
+			}
+		} else if bits == 32 {
+			step = 0
+		} else if bits == 31 {
+			step = uint64(h[2+slot]) % size
+		} else {
+			span := size - 2
+			step = 1 + (uint64(h[2+slot])+uint64(slot*8))%span
+		}
+		attempts := size
+		if attempts > 16 {
+			attempts = 16
+		}
+		for k := uint64(0); k < attempts; k++ {
+			var cand uint32
+			if bits == 32 {
+				cand = base
+			} else if bits == 31 || slot == 0 && k == 0 {
+				cand = base + uint32((step+k)%size)
+			} else {
+				span := size - 2
+				cand = base + uint32(1+((step+k)%span))
+			}
+			ip := netip.AddrFrom4([4]byte{byte(cand >> 24), byte(cand >> 16), byte(cand >> 8), byte(cand)})
+			if !p.Contains(ip) || !ip.Is4() || !publicASNIP(ip) || picked[ip] {
+				continue
+			}
+			origin := originFor(ip, allPrefixes)
+			if len(origin.Origins) != 1 || origin.Origins[0] != asn {
+				continue
+			}
+			picked[ip] = true
+			out = append(out, ip)
+			break
+		}
+	}
+	return out
+}
+
 func discoverASNs(ctx context.Context, input asnInput, policy map[string][2]string, prefixes []asnPrefix, dns asnDNS, eligible func(string) bool) asnResult {
-	r := asnResult{Observed: map[string][]string{}, Unobserved: []string{}, NoUniqueCorePrefix: []string{}, Sampled: []string{}, Candidates: []asnObservation{}, Cursor: input.Cursor}
+	r := asnResult{Observed: map[string][]string{}, Unobserved: []string{}, NoUniqueCorePrefix: []string{}, Sampled: []string{}, Candidates: []asnObservation{}, NoPTRIPs: []string{}, Cursor: input.Cursor}
 	// Classify the real DNS observations, including shared/multi-origin matches.
 	for host, ips := range input.Observed {
 		matched := map[string]bool{}
@@ -159,6 +231,7 @@ func discoverASNs(ctx context.Context, input asnInput, policy map[string][2]stri
 		}
 	}
 	var uncovered, covered []string
+	uncoveredSet := map[string]bool{}
 	for asn, role := range policy {
 		if len(r.Observed[asn]) == 0 {
 			r.Unobserved = append(r.Unobserved, asn)
@@ -172,6 +245,7 @@ func discoverASNs(ctx context.Context, input asnInput, policy map[string][2]stri
 		}
 		if len(r.Observed[asn]) == 0 {
 			uncovered = append(uncovered, asn)
+			uncoveredSet[asn] = true
 		} else {
 			covered = append(covered, asn)
 		}
@@ -195,70 +269,84 @@ func discoverASNs(ctx context.Context, input asnInput, policy map[string][2]stri
 		}
 		r.Sampled = append(r.Sampled, asn)
 		r.Cursor = asn
-		// One address in one deterministically rotating prefix per ASN/day. No IP sweep.
-		ps := byASN[asn]
-		h := sha256.Sum256([]byte(input.Day + "/" + asn))
-		p := ps[(int(h[0])*256+int(h[1]))%len(ps)].Prefix
-		ip := p.Addr()
-		for range 1 + int(h[2]%8) {
-			next := ip.Next()
-			if !p.Contains(next) {
+		isUncovered := uncoveredSet[asn]
+		maxIPs := 1
+		if isUncovered {
+			maxIPs = asnUncoveredIPsPerASN
+		}
+		// Deterministically sample up to 3 public IPv4s per uncovered ASN (1 for covered). No IP sweep.
+		probeIPs := selectASNProbeIPs(input.Day, asn, byASN[asn], prefixes, maxIPs)
+		asnFound := 0
+		var asnNoPTR []string
+		for _, ip := range probeIPs {
+			if ctx.Err() != nil || len(r.Candidates) >= asnSampleLimit {
 				break
 			}
-			ip = next
-		}
-		if !publicASNIP(ip) {
-			continue
-		}
-		origin := originFor(ip, prefixes)
-		if len(origin.Origins) != 1 || origin.Origins[0] != asn {
-			continue
-		}
-		q, cancel := context.WithTimeout(ctx, 2*time.Second)
-		r.DNS++
-		names, err := dns.LookupAddr(q, ip.String())
-		cancel()
-		if err != nil {
-			r.Errors++
-			continue
-		}
-		sort.Strings(names)
-		checked := 0
-		queried := map[string]bool{}
-		for _, raw := range names {
-			host := asnHost(raw)
-			if host == "" || seen[host] || queried[host] || !eligible(host) {
+			origin := originFor(ip, prefixes)
+			if len(origin.Origins) != 1 || origin.Origins[0] != asn {
 				continue
 			}
-			if checked >= 2 || len(r.Candidates) >= asnSampleLimit || ctx.Err() != nil {
-				break
-			}
-			checked++
-			queried[host] = true
 			q, cancel := context.WithTimeout(ctx, 2*time.Second)
 			r.DNS++
-			ips, err := dns.LookupNetIP(q, "ip", host+".")
+			names, err := dns.LookupAddr(q, ip.String())
 			cancel()
 			if err != nil {
 				r.Errors++
+				if isUncovered {
+					asnNoPTR = append(asnNoPTR, ip.String())
+				}
 				continue
 			}
-			confirmed, unique := false, true
-			for _, a := range ips {
-				match := originFor(a, prefixes)
-				if !publicASNIP(a) || len(match.Origins) != 1 || match.Origins[0] != asn {
-					unique = false
+			sort.Strings(names)
+			checked := 0
+			ipFound := 0
+			queried := map[string]bool{}
+			for _, raw := range names {
+				host := asnHost(raw)
+				if host == "" || seen[host] || queried[host] || !eligible(host) {
+					continue
+				}
+				if checked >= 2 || len(r.Candidates) >= asnSampleLimit || ctx.Err() != nil {
 					break
 				}
-				if a == ip {
-					confirmed = true
+				checked++
+				queried[host] = true
+				q, cancel := context.WithTimeout(ctx, 2*time.Second)
+				r.DNS++
+				ips, err := dns.LookupNetIP(q, "ip", host+".")
+				cancel()
+				if err != nil {
+					r.Errors++
+					continue
 				}
+				confirmed, unique := false, true
+				for _, a := range ips {
+					match := originFor(a, prefixes)
+					if !publicASNIP(a) || len(match.Origins) != 1 || match.Origins[0] != asn {
+						unique = false
+						break
+					}
+					if a == ip {
+						confirmed = true
+					}
+				}
+				if !confirmed || !unique {
+					continue
+				}
+				seen[host] = true
+				r.Candidates = append(r.Candidates, asnObservation{host, asn, ip.String(), policy[asn][1], origin.Prefix.String()})
+				ipFound++
 			}
-			if !confirmed || !unique {
-				continue
+			if ipFound > 0 {
+				asnFound += ipFound
+				break
 			}
-			seen[host] = true
-			r.Candidates = append(r.Candidates, asnObservation{host, asn, ip.String(), policy[asn][1], origin.Prefix.String()})
+			if isUncovered {
+				asnNoPTR = append(asnNoPTR, ip.String())
+			}
+		}
+		if isUncovered && asnFound == 0 && len(asnNoPTR) > 0 {
+			r.NoPTRIPs = append(r.NoPTRIPs, asnNoPTR...)
 		}
 	}
 	return r

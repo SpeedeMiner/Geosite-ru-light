@@ -69,7 +69,7 @@ type corporateIntakeInput struct {
 const (
 	corpMaxCTQueries     = 6
 	corpCTWallBudget     = 22 * time.Second
-	corpMaxShodanQueries = 12
+	corpMaxShodanQueries = 24
 	corpShodanWallBudget = 15 * time.Second
 )
 
@@ -912,8 +912,8 @@ func corporateDiscoverCommand(args []string) error {
 			graphOps = append(graphOps, graphOperation{Op: "infrastructure", Target: h, IPs: []string{item.IP}, ASNs: []string{item.ASN}})
 			rows = append(rows, tsvRow{
 				domain:     h,
-				signals:    "ASN_PTR_FORWARD",
-				evidence:   fmt.Sprintf("PTR + matching forward DNS: %s (%s, %s)", item.IP, item.ASN, item.Prefix),
+				signals:    "ASN_PTR_FORWARD,ru_asn_ip",
+				evidence:   fmt.Sprintf("geoip_ru_server: PTR + matching forward DNS: %s (%s, %s)", item.IP, item.ASN, item.Prefix),
 				ips:        item.IP,
 				asns:       item.ASN,
 				groups:     item.Group,
@@ -927,6 +927,7 @@ func corporateDiscoverCommand(args []string) error {
 			"observed_before_sampling": asnRes.Observed,
 			"unobserved":               asnRes.Unobserved,
 			"selected_asns":            asnRes.Sampled,
+			"no_ptr_ips":               asnRes.NoPTRIPs,
 			"cursor":                   asnRes.Cursor,
 			"dns":                      asnRes.DNS,
 			"errors":                   asnRes.Errors,
@@ -939,6 +940,7 @@ func corporateDiscoverCommand(args []string) error {
 			breaker := &shodanRunBreaker{}
 			sRes, sErr := runShodanDiscovery(context.Background(), shodanScheduleInput{
 				Observed:      observed,
+				FallbackIPs:   asnRes.NoPTRIPs,
 				Cursor:        shodanCursor,
 				Limit:         *maxShodan,
 				BudgetSeconds: corpShodanWallBudget.Seconds(),
@@ -964,8 +966,8 @@ func corporateDiscoverCommand(args []string) error {
 				graphOps = append(graphOps, graphOperation{Op: "infrastructure", Target: h, IPs: []string{item.IP}, ASNs: []string{item.ASN}})
 				rows = append(rows, tsvRow{
 					domain:     h,
-					signals:    "SHODAN_IP_FORWARD",
-					evidence:   fmt.Sprintf("Shodan InternetDB + matching forward DNS: %s (%s, %s)", item.IP, item.ASN, item.Prefix),
+					signals:    "SHODAN_IP_FORWARD,ru_asn_ip",
+					evidence:   fmt.Sprintf("geoip_ru_server: Shodan InternetDB + matching forward DNS: %s (%s, %s)", item.IP, item.ASN, item.Prefix),
 					ips:        item.IP,
 					asns:       item.ASN,
 					groups:     item.Group,

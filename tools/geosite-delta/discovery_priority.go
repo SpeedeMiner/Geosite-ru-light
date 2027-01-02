@@ -38,7 +38,9 @@ func discoveryTierName(tier discoverySourceTier) string {
 func discoverySingleSourcePriority(raw string) discoverySourceTier {
 	switch strings.ToLower(strings.TrimSpace(raw)) {
 	case "geoip-ru-server", "geoip_ru_server", "geoip-asn", "corporate-asn", "corporate_asn",
-		"core_asn", "core_corporate", "asn-discovery", "asn_discovery", "ru_asn_ip":
+		"core_asn", "core_corporate", "asn-discovery", "asn_discovery", "ru_asn_ip",
+		"asn_ptr_forward", "asn-ptr-forward", "shodan_ip_forward", "shodan-ip-forward",
+		"shodan_asn_fallback", "shodan-asn-fallback":
 		return discoveryTierGeoIPRU
 	case "official_endpoints", "official-endpoints", "official_api", "official-api",
 		"openapi", "openapi_json", "json_endpoints", "official_docs", "official_endpoint":
@@ -112,7 +114,7 @@ func discoveryRowPrimarySource(row discoveredDomainRow) (string, discoverySource
 			}
 			var tier discoverySourceTier
 			switch sig {
-			case "non_ru_tld_in_ru_asn", "ru_asn_ip":
+			case "non_ru_tld_in_ru_asn", "ru_asn_ip", "ASN_PTR_FORWARD", "SHODAN_IP_FORWARD":
 				tier = discoveryTierGeoIPRU
 			case "OFFICIAL_ENDPOINT":
 				tier = discoveryTierOfficialAPI
