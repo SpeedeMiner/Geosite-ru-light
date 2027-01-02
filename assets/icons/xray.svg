@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <defs>
+    <clipPath id="xr-clip">
+      <rect x="2" y="2" width="60" height="60" rx="15"/>
+    </clipPath>
+    <linearGradient id="xr-top" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#EC4899"/>
+      <stop offset="100%" stop-color="#831843"/>
+    </linearGradient>
+    <linearGradient id="xr-bot" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#F8FAFC"/>
+      <stop offset="100%" stop-color="#CBD5E1"/>
+    </linearGradient>
+  </defs>
+  <g clip-path="url(#xr-clip)">
+    <rect x="2" y="2" width="60" height="30" fill="url(#xr-top)"/>
+    <rect x="2" y="32" width="60" height="30" fill="url(#xr-bot)"/>
+    <!-- White rays on magenta top -->
+    <polygon points="62,32 32,2 25,8" fill="#F1F5F9"/>
+    <polygon points="62,32 19,14 13,22" fill="#F1F5F9"/>
+    <polygon points="62,32 9,26 2,32" fill="#F1F5F9"/>
+    <!-- Magenta rays on white bottom -->
+    <polygon points="62,32 2,32 9,38" fill="#9D174D"/>
+    <polygon points="62,32 13,42 19,50" fill="#BE185D"/>
+    <polygon points="62,32 25,56 32,62" fill="#DB2777"/>
+  </g>
+  <rect x="2" y="2" width="60" height="60" rx="15" fill="none" stroke="#9D174D" stroke-width="1.2" opacity="0.4"/>
+</svg>

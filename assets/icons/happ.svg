@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <defs>
+    <linearGradient id="happ-bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#374151"/>
+      <stop offset="50%" stop-color="#1F2937"/>
+      <stop offset="100%" stop-color="#111827"/>
+    </linearGradient>
+    <mask id="happ-slash">
+      <rect width="64" height="64" fill="white"/>
+      <line x1="10" y1="34" x2="36" y2="8" stroke="black" stroke-width="3.2"/>
+      <line x1="11" y1="53" x2="55" y2="9" stroke="black" stroke-width="3.2"/>
+      <line x1="30" y1="56" x2="56" y2="30" stroke="black" stroke-width="3.2"/>
+    </mask>
+  </defs>
+  <rect x="2" y="2" width="60" height="60" rx="15" fill="url(#happ-bg)" stroke="#4B5563" stroke-width="1.5"/>
+  <g mask="url(#happ-slash)">
+    <path d="M21 13 H30 L27.6 28 H38.2 L40.6 13 H49.6 L43 51 H34 L36.6 35.5 H26 L23.4 51 H14.4 Z" fill="#FFFFFF"/>
+  </g>
+</svg>

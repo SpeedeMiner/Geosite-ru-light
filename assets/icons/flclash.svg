@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <defs>
+    <linearGradient id="fl-bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F8FAFC"/>
+      <stop offset="100%" stop-color="#E2E8F0"/>
+    </linearGradient>
+    <linearGradient id="fl-top" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#6366F1"/>
+      <stop offset="100%" stop-color="#818CF8"/>
+    </linearGradient>
+    <linearGradient id="fl-mid" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#1D4ED8"/>
+      <stop offset="100%" stop-color="#3B82F6"/>
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="60" height="60" rx="15" fill="url(#fl-bg)" stroke="#CBD5E1" stroke-width="1.5"/>
+  <!-- Top slanted capsule -->
+  <line x1="19" y1="29" x2="45" y2="15" stroke="url(#fl-top)" stroke-width="10.5" stroke-linecap="round"/>
+  <!-- Middle slanted capsule -->
+  <line x1="25" y1="40" x2="39" y2="32.5" stroke="url(#fl-mid)" stroke-width="10.5" stroke-linecap="round"/>
+  <!-- Bottom dot -->
+  <circle cx="32" cy="50.5" r="5.3" fill="#38BDF8"/>
+</svg>

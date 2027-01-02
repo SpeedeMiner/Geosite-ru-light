@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <defs>
+    <linearGradient id="mih-bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1E293B"/>
+      <stop offset="100%" stop-color="#0F172A"/>
+    </linearGradient>
+    <linearGradient id="mih-cat" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="100%" stop-color="#2563EB"/>
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="60" height="60" rx="15" fill="url(#mih-bg)" stroke="#334155" stroke-width="1.5"/>
+  <!-- Tail -->
+  <path d="M20 48 C11 48 11 38 17 38" fill="none" stroke="url(#mih-cat)" stroke-width="4" stroke-linecap="round"/>
+  <!-- Body + Ears -->
+  <path d="M19 50 L23 15 L30 22 H38 L45 15 L49 50 Z" fill="url(#mih-cat)" stroke="url(#mih-cat)" stroke-width="2" stroke-linejoin="round"/>
+  <!-- Eyes -->
+  <circle cx="29" cy="31" r="2.6" fill="#0F172A"/>
+  <circle cx="39" cy="31" r="2.6" fill="#0F172A"/>
+  <!-- Mouth -->
+  <path d="M31.5 35 Q34 37.5 34 35 Q34 37.5 36.5 35" fill="none" stroke="#0F172A" stroke-width="1.8" stroke-linecap="round"/>
+</svg>
