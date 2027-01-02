@@ -237,5 +237,6 @@ func officialRunCommand(args []string) error {
 			fmt.Printf("Official endpoint candidate: %v sources: %s\n", row["rule"], strings.Join(sids, ","))
 		}
 	}
+	fmt.Println(officialSourcesSummary(report))
 	return nil
 }

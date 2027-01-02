@@ -120,13 +120,13 @@ func officialParseHosts(raw []byte, s officialSource) ([]string, error) {
 			}
 		}
 	}
+	if len(hosts) == 0 {
+		return nil, officialFailure("zero_hosts_extracted")
+	}
 	for _, h := range s.Anchors {
 		if !hosts[h] {
 			return nil, officialFailure("missing_endpoint_anchors")
 		}
-	}
-	if len(hosts) == 0 {
-		return nil, officialFailure("missing_endpoint_anchors")
 	}
 	out := make([]string, 0, len(hosts))
 	for h := range hosts {
@@ -432,6 +432,9 @@ func officialCollect(ctx context.Context, sources []officialSource, cache map[st
 						return nil, 0, err
 					}
 				}
+				if len(hosts) == 0 {
+					return nil, 0, officialFailure("zero_hosts_extracted")
+				}
 				values := make([]any, len(hosts))
 				for i, h := range hosts {
 					values[i] = h
@@ -486,6 +489,32 @@ func officialCollect(ctx context.Context, sources []officialSource, cache map[st
 		rows = append(rows, map[string]any{"host": h, "rule": "full:" + h, "provenance": p})
 	}
 	return map[string]any{"schema_version": 1, "production_authorization": false, "sources": reports, "observed_hosts": names, "candidates": rows}, next
+}
+
+func officialSourcesSummary(report map[string]any) string {
+	healthy, degraded, disabled := 0, 0, 0
+	var degradedItems []string
+	if sources, ok := report["sources"].([]map[string]any); ok {
+		for _, row := range sources {
+			switch row["source_health"] {
+			case "healthy":
+				healthy++
+			case "degraded":
+				degraded++
+				reason := "unknown"
+				if r, ok := row["reason"].(string); ok && r != "" {
+					reason = r
+				}
+				degradedItems = append(degradedItems, fmt.Sprintf("%v:%s", row["id"], reason))
+			case "disabled":
+				disabled++
+			}
+		}
+	}
+	if degraded == 0 {
+		return fmt.Sprintf("OFFICIAL_SOURCES healthy=%d degraded=0 disabled=%d", healthy, disabled)
+	}
+	return fmt.Sprintf("OFFICIAL_SOURCES healthy=%d degraded=%d disabled=%d degraded_sources=%s", healthy, degraded, disabled, strings.Join(degradedItems, ","))
 }
 
 func officialCollectCommand(raw io.Reader, output io.Writer) error {
