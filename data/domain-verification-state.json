@@ -963,7 +963,7 @@
     }
   },
   "encoding": "core-snapshot-sha256-v1",
-  "logical_sha256": "2b4d62dcfee26d642fbdcdd23702987795a7fddedbfceaf89ff980aa006d4450",
+  "logical_sha256": "38f63da1371823777b0cee3aa735eacf6eacdeed0328e3b96a2df663bdd2cad2",
   "schema_version": 3,
   "state": {
     "daily_plan": {
@@ -153250,6 +153250,20 @@
     },
     "last_registration_cycle": "2026-12-08",
     "research_queue": {
+      "glinka.app": {
+        "diagnostic_kind": "external_inventory",
+        "dns_checked": "yes",
+        "evidence": "Unreviewed upstream inventory (DNS only)",
+        "first_seen_at": "2027-01-02T08:02:52Z",
+        "first_seen_quality": "observed",
+        "first_source": "corporate_audit",
+        "last_seen_at": "2027-01-02T08:02:52Z",
+        "reasons": [],
+        "seeds": [],
+        "signals": [
+          "EXTERNAL_INVENTORY"
+        ]
+      },
       "gw2.atlantm.com": {
         "evidence": "PTR + matching forward DNS: 185.15.156.3 (AS211487, 185.15.156.0/24)",
         "first_seen_at": "2026-12-21T20:13:59.521124+00:00",
@@ -153448,6 +153462,7 @@
       "getshop.tv": "2026-12-29",
       "ggsel.com": "2026-12-30",
       "ggsel.net": "2026-12-30",
+      "glinka.app": "2027-01-02",
       "globalcity.info": "2026-12-29",
       "goodline.info": "2026-12-15",
       "gw2.atlantm.com": "2026-12-21",
@@ -153693,18 +153708,24 @@
       "zsttk.net": "2026-12-07"
     },
     "schema_version": 2,
-    "vpn_pending": {},
+    "vpn_pending": {
+      "glinka.app": {
+        "cohort": "weekly_delta",
+        "since": "2027-01-02",
+        "type": "domain"
+      }
+    },
     "vpn_plan_binding": {
       "attempt": "1",
-      "base": "48d0066c7f58f289370be74e65a6658894184f99",
-      "batches": 1,
-      "candidates": 2,
-      "cycle_key": "2027-01-01",
-      "hosts": 14,
-      "plan_sha256": "8eb34027a9d027e0ebd33b6d91cf15c58b65294b18a00984457da492ae2fd455",
-      "prior_tip": "0ac200da6193d32cddb22b0d1a7e19d786f6b727",
+      "base": "03201505258fe40db9da4dcd41715cae12f23b20",
+      "batches": 5,
+      "candidates": 50,
+      "cycle_key": "2027-01-02",
+      "hosts": 90,
+      "plan_sha256": "6aad1968ae9ab221d2fab07c37c3392fa6a0ad38b4b8b6fab2254bd19c096e37",
+      "prior_tip": "f0ab8f1f20569ed42fbd5f4b6ffbf00b06bd9b8b",
       "rotation_days": 76,
-      "run": "53118528556"
+      "run": "53269215973"
     }
   }
 }
