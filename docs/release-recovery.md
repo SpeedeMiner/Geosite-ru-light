@@ -11,19 +11,18 @@ them again offline; historical pins cannot be changed by this validation path. A
 independent trust anchor. The registry in a trusted checkout is.
 
 From the GeoSite repository root, stage the numbered release in a new
-directory. This downloads files without invoking Go, the build workflow or
-the publisher.
+directory using the Go `geosite-delta numbered-recovery` command (which
+replaced the removed Python script). This downloads files without invoking the
+build workflow or the publisher.
 
-```sh
-python3 tools/stage_geosite_rollback.py v11.5 /tmp/geosite-light-v11.5-verified
-(cd /tmp/geosite-light-v11.5-verified && sha256sum --check --strict geosite_RU.dat.sha256sum)
+```powershell
+go run ./tools/geosite-delta numbered-recovery stage data/geosite-recovery-releases.json v11.5 C:\temp\geosite-light-v11.5-verified ""
 ```
 
 To verify a previously backed-up release directory without using the network:
 
-```sh
-python3 tools/stage_geosite_rollback.py v11.5 /tmp/geosite-light-v11.5-verified-offline \
-  --from-directory /backup/geosite-light/v11.5
+```powershell
+go run ./tools/geosite-delta numbered-recovery stage data/geosite-recovery-releases.json v11.5 C:\temp\geosite-light-v11.5-verified-offline C:\backup\geosite-light\v11.5
 ```
 
 If any asset is missing or differs from its reviewed pin, the command fails
@@ -99,6 +98,6 @@ every rule-set by decompilation. When available, compare the resulting
 
 ## Derived mihomo rule-sets and rolling recovery
 
-The MRS compiler is pinned to v1.19.35; use `bash tools/build_geosite_mrs.sh --dat /path/to/staged/geosite_RU.dat --output-dir /path/to/mrs`. Compare the trusted MRS manifest. The numbered five-file receipt is not a byte-level archive of every SRS/MRS file; those are independently round-tripped and sealed for publishing. Current bundle 43 GitHub assets; 38 CDN files; verify actual downloads against the same-run seal.
+The MRS compiler is pinned to v1.19.35; use `bash tools/build_geosite_mrs.sh --dat /path/to/staged/geosite_RU.dat --output-dir /path/to/mrs`. Compare the trusted MRS manifest. The numbered five-file receipt is not a byte-level archive of every SRS/MRS file; those are independently round-tripped and sealed for publishing. Current bundle 43 GitHub assets; 37 CDN files (80 total; `geosite_mrs.sha256sum` is Release-only); verify actual downloads against the same-run seal.
 
-For interrupted Auto-Promotion, do not blindly rerun, force push or rollback. Scheduled recovery runs first; for an authorized explicit recovery select the exact active transaction using `recovery_transaction` on main with `full_weekly_run=false`. The journal binds the receipt, DAT and sealed bundle SHA-256, and exact refs. Recover the original bundle from Git, never a fresh locked build; recovery is rolling-only and completion requires verified delivery. Conflicting refs, journal or asset digests fail closed. See [operations](operations.md#4-частичная-транзакция) and [auto-promotion](auto-promotion.md). No production rollback is performed by the staging script.
+For interrupted Auto-Promotion, do not blindly rerun, force push or rollback. Scheduled recovery runs first via `journal-release recover-scheduled --auto-complete`; for an authorized explicit recovery select the exact active transaction using `recovery_transaction` on main with `full_weekly_run=false`. The journal binds the receipt, DAT and sealed bundle SHA-256, and exact refs. Recover the original bundle from Git, never a fresh locked build; recovery is rolling-only and completion requires verified delivery. Conflicting refs, journal or asset digests fail closed. See [operations](operations.md#4-частичная-транзакция) and [auto-promotion](auto-promotion.md). No production rollback is performed by the staging script.

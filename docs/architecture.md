@@ -44,24 +44,24 @@ Manual inputs: full_weekly_run, recovery_transaction. Обычный manual мо
 
 | Job | needs | Guard / права |
 | --- | --- | --- |
-| recovery | — | main schedule или explicit recovery; exact journal; contents write; 35 min |
-| build | recovery | main/PR; schedule только recovery idle; прочие только recovery skipped; read; 30 min |
+| recovery | — | main schedule (`journal-release recover-scheduled --auto-complete`) или explicit recovery (`journal-release recover`); exact journal; contents write; 35 min |
+| build | recovery | main/PR; schedule только recovery idle; прочие только recovery skipped; Pure Go checks (`go test -race ./...`); read; 30 min |
 | publish | build | main non-PR; allowed and not identical; contents write; 15 min |
 | post-publish | build,publish | both success; read; 15 min |
 | publication-check | build,publish,post-publish | main non-PR; explicit publication disposition; read; 5 min |
 | official-endpoints | build | schedule/full или same-repo PR; research only; read; 8 min |
 | corporate-audit | build | PR/schedule/full; read; 8 min |
 | weekly-review | build | main schedule/full, review_pending; contents/PR write; 5 min |
-| weekly-vpn-plan | build,corporate,official-endpoints | research enabled, batches, corporate not failed/cancelled; read; 5 min |
+| weekly-vpn-plan | build,corporate,official-endpoints | research enabled, batches, corporate not failed/cancelled; 7-цикловый обход `1/7` явных RU-правил (`PublishedAuditShards = 7`, `vpnPrescreenShard`, `vpnPrescreenCatchUpDays`, `vpnPrescreenRootCovered`), приоритетные новые/изменённые домены; read; 5 min |
 | weekly-vpn-reserve | build,plan | main schedule/full; exact plan binding and durable backlog before VPN; contents write; 5 min |
 | weekly-vpn-kit | build | offline toolkit; allowed research or PR kit test; read; 8 min |
 | weekly-vpn-measure | build,plan,reserve,kit | targets; successful plan binding on main or skipped reserve on PR; read; 25 min; max-parallel 4; up to 8 shards per run |
 | weekly-vpn-collect | build,plan,reserve,measure | targets; verified partial shards only under existing guard; read |
-| weekly-vpn-quarantine | build,plan,reserve,kit,measure,collect | main schedule/full; verified complete or allowed partial evidence; contents write; 20 min |
-| auto-promotion | build,publish,post,publication-check,plan,reserve,kit,measure,collect,quarantine | guard below; contents/PR write; 60 min |
-| schedule-alert | recovery,build,publish,post,publication-check,corporate,VPN jobs,review,promotion | schedule/full failure/cancelled; issues write; 5 min |
+| weekly-vpn-quarantine | build,plan,reserve,kit,measure,collect | main schedule/full; verified complete or allowed partial evidence; `prepare_state` `timeout-minutes: 10`; contents write; 20 min |
+| auto-promotion | build,publish,post,publication-check,plan,reserve,kit,measure,collect,quarantine | guard below; режимы через `vars.AUTOPROMOTION_MODE` и `vars.AUTOPARKING_MODE`, 7-состоянийная политика парковок, перенос сверх суточных лимитов до 7 UTC-суток (`auto_promotion_carryover.go`); contents/PR write; 60 min |
+| schedule-alert | recovery,build,publish,post,publication-check,corporate,VPN jobs,review,promotion | `geosite-delta schedule-alert-eval --pipeline` (подавляет штатные и самовосстановленные события); schedule/full; issues write; 5 min |
 
-Auto-promotion: !cancelled, main, build и publication-check success; publish/post оба success либо оба skipped при доказанном no-op или явной блокировке gate. Schedule/full требует plan/reserve/kit/collect/quarantine success и measure success либо failure с partial_verified=true; ordinary manual требует все шесть VPN jobs skipped. Empty plan сохраняет backlog, но не запускает measurement/promotion. Locked promotion повторяет strict validation. PR pilot только same repo и разрешённые ветки или label vpn-live-test; не ставить label на документационный PR. PR docs/** triggers, README alone нет; docs-only push main не запускает ordinary publish. Dated rehearsal launcher — исторический. `maintenance-rehearsal` — read-only same-repo PR; `maintenance-dossier`/`maintenance-draft` — schedule-only report lane, `pipeline-metrics` — наблюдение schedule/full. См. [maintenance](p2-2-maintenance.md).
+Auto-promotion: !cancelled, main, build и publication-check success; publish/post оба success либо оба skipped при доказанном no-op или явной блокировке gate. Schedule/full требует plan/reserve/kit/collect/quarantine success и measure success либо failure с partial_verified=true; ordinary manual требует все шесть VPN jobs skipped. Режимы `AUTOPROMOTION_MODE` и `AUTOPARKING_MODE` управляются через Repository Variables (`vars.AUTOPROMOTION_MODE`, `vars.AUTOPARKING_MODE`); пустой `vars.AUTOPARKING_MODE` наследует `apply`/`shadow` от `vars.AUTOPROMOTION_MODE`. Empty plan сохраняет backlog, но не запускает measurement/promotion. Locked promotion повторяет strict validation. PR pilot только same repo и разрешённые ветки или label vpn-live-test; не ставить label на документационный PR. PR с изменениями только `docs/**` и `README.md` не запускает build-workflow (docs-only push main также не запускает ordinary publish). Dated rehearsal launcher — исторический. `maintenance-rehearsal` — read-only same-repo PR; `maintenance-dossier`/`maintenance-draft` — schedule-only report lane, `pipeline-metrics` — наблюдение schedule/full. См. [maintenance](p2-2-maintenance.md). Отдельные workflows: [discover-candidates.yml](../.github/workflows/discover-candidates.yml) и [discover-rustore.yml](../.github/workflows/discover-rustore.yml) выполняют автономную очистку/дедупликацию очереди (`import-candidates --prune-only`) и защиту от повторного импорта (`--retired data/retired-domains.json`); [schedule-watchdog.yml](../.github/workflows/schedule-watchdog.yml) использует `schedule-alert-eval --watchdog-incidents` для подавления штатных и самовосстановленных инцидентов.
 
 ## Gate
 
@@ -72,6 +72,6 @@ Auto-promotion: !cancelled, main, build и publication-check success; publish/po
 
 ## Проверка и доставка
 
-DAT + per-category SRS/MRS (18 каждого), pinned compilers sing-box 1.14.9, mihomo v1.19.35; exact round-trip, 74 golden per format. 5 core files + 36 binaries + 2 checksums = 43 GitHub assets. CDN branch DAT + 36 binaries + MRS checksum = 38. Sealed manifest, publisher verifies names/hashes/current rolling, changed assets only, delivery verifies downloaded bytes. Retry release offsets 0/15/45/90s, CDN 0/15/45/105/195/315/435/555s, 16 workers, only pending. Не атомарно между каналами; failure требует диагностики. Numbered receipt — 5 core files и replay, derived assets отдельно. [Recovery](release-recovery.md).
+DAT + per-category SRS/MRS (18 каждого), pinned compilers sing-box 1.14.9, mihomo v1.19.35; exact round-trip, 74 golden per format. 5 core files + 36 binaries + 2 checksums = 43 GitHub assets. CDN branch DAT + 36 binaries = 37 (`geosite_mrs.sha256sum` публикуется только в GitHub Release), всего 80 артефактов. Sealed manifest, publisher verifies names/hashes/current rolling, changed assets only, delivery verifies downloaded bytes. Retry release offsets 0/15/45/90s, CDN 0/15/45/105/195/315/435/555s, 16 workers, only pending. Не атомарно между каналами; failure требует диагностики. Numbered receipt — 5 core files и replay, derived assets отдельно. [Recovery](release-recovery.md).
 
 [VPN](weekly-vpn-review.md) · [Auto-Promotion](auto-promotion.md) · [Runbook](operations.md) · [Тесты и результаты](audit/stage-3-architecture.md#7-test-coverage-and-observed-production).

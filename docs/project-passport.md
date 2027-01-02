@@ -1,10 +1,8 @@
 # Паспорт проекта Geosite-ru-light
 
-## Текущее состояние кода — 26 декабря 2026 UTC
+## Текущее состояние кода — 2 января 2027 UTC
 
-Проверенный GitHub `main` — [e4afb6c8](https://github.com/SpeedeMiner/Geosite-ru-light/commit/e4afb6c8b1e54890c3cc02997a77ad46dbc255fa), после PR #221. Локальная ветка на момент сверки — `0f91134c182747afb6cd62cf1a236e8471841b37`; она отстаёт от GitHub. Сведения ниже о структуре относятся к GitHub main. Исторические измерения далее сохраняют свои даты.
-
-Основная логика написана на Go. Версия в `go.mod` — 1.26.10. CLI `tools/geosite-delta` сохраняет совместимые точки входа через адаптеры к пакетам `internal`.
+Актуальный `origin/main` — [710ac4c9](https://github.com/SpeedeMiner/Geosite-ru-light/commit/710ac4c98dc2f4284ab528949e21ab0db2a5c8c0), после выполнения этапов 1–4 автоматизации (PR `#289`–`#296`). Кодовая база полностью на Pure Go (`go 1.26.10` в `go.mod`); Python-инструменты и тесты удалены, CI выполняет `go test -race ./...`. CLI `tools/geosite-delta` предоставляет единые точки входа поверх пакетов `internal`. Исторические измерения далее сохраняют свои даты.
 
 | Пакет | Ответственность |
 | --- | --- |
@@ -18,7 +16,15 @@
 | `internal/release`, `internal/journal` | Публикация, доставка, sealing и журнал транзакций |
 | `internal/ruretired`, `internal/ruunregistered` | Учёт вывода и исключения RU-правил |
 
-PR [#217](https://github.com/SpeedeMiner/Geosite-ru-light/pull/217) подключил research queue к VPN-планировщику и уточнил подтверждение RU ASN. [#218](https://github.com/SpeedeMiner/Geosite-ru-light/pull/218) разрешил parking apply через существующий write gate и общие лимиты. [#219](https://github.com/SpeedeMiner/Geosite-ru-light/pull/219) отделил 21-дневный daily cooldown от failure backoff. [#220](https://github.com/SpeedeMiner/Geosite-ru-light/pull/220) обновил VPN exit metadata и canary. [#221](https://github.com/SpeedeMiner/Geosite-ru-light/pull/221) ограничил повторные jsDelivr purge и оставил `geosite_mrs.sha256sum` только в GitHub Release. Ожидаются 43 Release assets и 37 CDN downloads.
+Этапы 1–4 автоматизации (`#289`–`#296`):
+- **Этап 1 (`#289`, `#291`):** 7-цикловый автоматический обход `1/7` явных RU-правил (`PublishedAuditShards = 7`, `vpnPrescreenShard`, `vpnPrescreenCatchUpDays`, `vpnPrescreenRootCovered`), приоритетная проверка новых/изменённых доменов и передача подозрительных на RU VPN-выходы (`timeout-minutes: 10`).
+- **Этап 2 (`#290`, `#292`):** 7-состоянийная политика быстрого удаления парковок и закрытых сервисов (1 подтверждённый цикл для подтверждённой заглушки истечения срока и `UNKNOWN` с 4 предохранителями, 3 цикла для обычной парковки `PARKED`, доппроверка для продажи/редиректов, проверка регистрации для `NXDOMAIN`, повтор для WAF/таймаута/TLS, автовозврат восстановившихся доменов).
+- **Этап 3 (`#293`):** 6-уровневый приоритет источников (`discovery_priority.go`), read-only `geosite-delta triage-candidates`, разбор 240 кандидатов (`0` без причины, 7 удалено, 233 отсортированы в `data/research-queue.tsv`) и исправления фильтров (`schema v3`, UTF-8 BOM, `devNN`, `.pro` в APK-экстракторе).
+- **Этап 4 (`#295`, `#296`):** автоочистка и дедупликация очереди (`import-candidates --prune-only`), приоритетные повторы, перенос решений сверх суточных лимитов до 7 UTC-суток (`auto_promotion_carryover.go`), защита от повторного импорта (`--retired data/retired-domains.json`, допуск `status == "restored"`), самовосстановление публикации (`journal-release recover-scheduled --auto-complete`), подавление штатных и самовосстановленных алертов (`schedule-alert-eval` в `blank.yml` и `schedule-watchdog.yml`), `go test -race ./...` в CI.
+
+Режимы `AUTOPROMOTION_MODE` и `AUTOPARKING_MODE` управляются через Repository Variables (`vars.*`). Ожидаются 43 Release assets и 37 CDN downloads (всего 80).
+
+PR [#217](https://github.com/SpeedeMiner/Geosite-ru-light/pull/217) подключил research queue к VPN-планировщику и уточнил подтверждение RU ASN. [#218](https://github.com/SpeedeMiner/Geosite-ru-light/pull/218) разрешил parking apply через существующий write gate и общие лимиты. [#219](https://github.com/SpeedeMiner/Geosite-ru-light/pull/219) отделил 21-дневный daily cooldown от failure backoff. [#220](https://github.com/SpeedeMiner/Geosite-ru-light/pull/220) обновил VPN exit metadata и canary. [#221](https://github.com/SpeedeMiner/Geosite-ru-light/pull/221) ограничил повторные jsDelivr purge и оставил `geosite_mrs.sha256sum` только в GitHub Release.
 
 CI исходных HEAD и merge SHA приведены в [журнале](../.github/PROJECT_CHECKPOINTS.md). Merge и успешный CI сами по себе не подтверждают публикацию или изменение покрытия IPv4/IPv6. Для проверки доставки нужны отдельные production run и receipts.
 
@@ -30,7 +36,7 @@ CI исходных HEAD и merge SHA приведены в [журнале](../
 
 GeoSite RU Light — управляемая доменная база раздельной маршрутизации российских сервисов с сохранением утверждённого покрытия и compact roots России, Беларуси и Казахстана. Приоритет развития — ASN-first discovery полезных доменов российских корпораций на основе актуального корпоративного inventory Geoip-ru-server, без собственной ручной копии ASN. BY/KZ — только возможное присутствие этих корпораций, не самостоятельное национальное discovery или отдельный VPN-контур. Сборка не задаёт выходы. Цель — обоснованное DIRECT-покрытие с ограничением scope, а не исчерпывающий список российских сайтов. Зарубежный endpoint может быть необходим инфраструктурному сервису; доступность, язык и ASN сами по себе не определяют политику. BLOCK не является дополнением RU.
 
-Go — основной язык; новая прикладная логика на Go, действующий Python заменяется по функциональным группам с доказанной эквивалентностью и удалением неиспользуемых реализаций. YAML и минимальный shell допустимы. Порядок работ и единственный checklist — [план развития](development-plan.md).
+Pure Go — основной язык проекта; миграция прикладной логики на Go завершена. YAML и минимальный shell используются для штатной CI-оркестрации. Порядок работ и исторический checklist — [план развития](development-plan.md).
 
 ## 2. Исторический срез production и релизы (9 декабря)
 
@@ -61,7 +67,7 @@ Locked attribution [CI artifact](https://github.com/SpeedeMiner/Geosite-ru-light
 
 ## 4. Сборка и исследование
 
-См. [граф и матрицу workflow](architecture.md). Daily cron `0 0 * * *` (00:00 UTC / 05:00 UTC+5), фактическое время запуска может задерживаться. `weekly-*`, `weekly_*` и `full_weekly_run` — исторические имена для совместимости. Locked build для PR/push/ordinary manual, live + projection для schedule (после idle recovery)/full manual (forced promotion dry-run); explicit recovery — exact journal без новой сборки. Gate сверяет rolling, независимый floor, approved manifest, review decisions и protected categories. Выходы DAT, SRS v1, MRS domain. 43 GitHub assets и 38 CDN files проверяются по sealed manifest.
+См. [граф и матрицу workflow](architecture.md). Daily cron `0 0 * * *` (00:00 UTC / 05:00 UTC+5), фактическое время запуска может задерживаться. `weekly-*`, `weekly_*` и `full_weekly_run` — исторические имена для совместимости. Locked build для PR/push/ordinary manual, live + projection для schedule (после idle recovery)/full manual (forced promotion dry-run); explicit recovery — exact journal без новой сборки. Gate сверяет rolling, независимый floor, approved manifest, review decisions и protected categories. Выходы DAT, SRS v1, MRS domain. 43 GitHub assets и 37 CDN files (всего 80; `geosite_mrs.sha256sum` только в Release) проверяются по sealed manifest.
 
 Corporate discovery: CORE policy/ASN, CT/SAN и seeds формируют исследовательские кандидаты. Без суточной квоты; до 160 VPN целей за запуск, 20/батч, максимум 4 батча одновременно, два проверенных RU ASN, uTLS Chrome, обязательный canary 3/5 до и после. Архив 327 UNKNOWN разбит на 9 стабильных групп. Подробнее [VPN evidence](weekly-vpn-review.md).
 
@@ -78,7 +84,7 @@ Corporate discovery: CORE policy/ASN, CT/SAN и seeds формируют исс�
 | promoted | 3 |
 | Всего | 215 |
 
-Ready не означает approval. Положительные кандидаты требуют два последовательных UTC дня, >=20h, двух ASN в каждом и пересечения разрешённых DIRECT reasons. Для автоматического исключения опубликованного UNKNOWN — 4 отрицательных 9-дневных цикла, >=27 elapsed days, актуальное registry proof и точный scope. Не удалять по parking/HTTP failure alone. Safety cap 50/20 с учётом уже применённых операций за цикл.
+Ready не означает approval. Положительные кандидаты требуют два последовательных UTC дня, >=20h, двух ASN в каждом и пересечения разрешённых DIRECT reasons. Для автоматического исключения опубликованного UNKNOWN — 4 отрицательных 9-дневных цикла, >=27 elapsed days, актуальное registry proof и точный scope; подтверждённые заглушки истечения срока и закрытия сервиса (`UNKNOWN`) обрабатываются по 7-состоянийной политике с 4 предохранителями (1 цикл; обычная парковка `PARKED` — 3 цикла). Не удалять по WAF/таймауту/TLS-ошибке alone. Safety cap 50/20 с учётом уже применённых операций за цикл; остаток сверх лимита переносится до 7 UTC-суток без потерь (`auto_promotion_carryover.go`).
 
 Первый фактический apply [run 47817025970](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/47817025970) записал три full правила: 1tv.com, band.link, cabinet-web-service.com. [Receipt и main commit](https://github.com/SpeedeMiner/Geosite-ru-light/commit/ac6687bfbb556def08cd96569cb39cad886406db), RU 4540→4543, доставка 81/81. Job success, весь исторический run failure из-за отдельного VPN job до P0.2. Последующий schedule 48030688359 полностью success, apply/no-op. Manual ordinary после PR70 проверен тестами, отдельного live run ещё нет в проверенных данных. [Политика Auto-Promotion](auto-promotion.md), [runbook](operations.md).
 

@@ -101,7 +101,7 @@ rules:
 
 ## 🔧 Сборка, проверки и обновления
 
-Проект собирается на Pure Go (`go 1.26.10`). Ежедневный pipeline запускается по расписанию 00:00 UTC, проверяет семантический gate и доставку 80 артефактов (43 в GitHub Release и 37 через CDN). Discovery использует ASN-first данные [Geoip-ru-server](https://github.com/SpeedeMiner/Geoip-ru-server); pipeline также проверяет RuStore APK и выполняет сканирование IP-leaks. Новые правила проходят проверку до публикации.
+Проект собирается на Pure Go (`go 1.26.10`); CI запускает `go test -race ./...`. Ежедневный pipeline запускается по расписанию 00:00 UTC, проверяет семантический gate и доставку 80 артефактов (43 в GitHub Release и 37 через CDN). Выполнены этапы 1–4 автоматизации (`#289`–`#296`): 7-цикловый автоматический аудит явных RU-правил, быстрое удаление подтверждённых заглушек истечения срока и закрытых сервисов с четырьмя предохранителями, 6-уровневый приоритет источников discovery ([Geoip-ru-server](https://github.com/SpeedeMiner/Geoip-ru-server), официальные API, CT/TLS SAN, HTML/CSP, RuStore, CrUX/Tranco и внешние списки) с автоочисткой и дедупликацией очереди, перенос решений сверх суточных лимитов до 7 UTC-суток и самовосстановление после сбоев публикации. Режимы `AUTOPROMOTION_MODE` и `AUTOPARKING_MODE` управляются через Repository Variables (`vars.*`). Новые правила проходят проверку до публикации.
 
 | Документ | Описание |
 | --- | --- |
@@ -109,6 +109,7 @@ rules:
 | [Политика маршрутизации](docs/routing-policy.md) | Типы правил и источники RU |
 | [Архитектура](docs/architecture.md) | Pipeline и защитные условия |
 | [Еженедельный VPN-review](docs/weekly-vpn-review.md) | Admission, evidence и классификация |
+| [Поиск и разбор кандидатов](docs/passive-candidate-discovery.md) | Приоритеты источников, triage очереди и защита от повторного импорта |
 | [Auto-Promotion](docs/auto-promotion.md) | Валидация и транзакции |
 | [Эксплуатация](docs/operations.md) | Диагностика и восстановление |
 | [Воспроизводимая сборка](docs/reproducible-build.md) | Форматы и offline build |
