@@ -993,7 +993,7 @@ jobs:
     outputs:
       state_tip: ${{ steps.reserve.outputs.state_tip }}
     env:
-      GEOSITE_STATE_STORAGE: ${{ vars.GEOSITE_STATE_STORAGE || 'expanded' }}
+      GEOSITE_STATE_STORAGE: ${{ vars.GEOSITE_STATE_STORAGE || 'compact' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -1255,7 +1255,7 @@ jobs:
 
   weekly-vpn-quarantine:
     env:
-      GEOSITE_STATE_STORAGE: ${{ vars.GEOSITE_STATE_STORAGE || 'expanded' }}
+      GEOSITE_STATE_STORAGE: ${{ vars.GEOSITE_STATE_STORAGE || 'compact' }}
     # Write only state to a separate fast-forward branch; never execute code from it.
     needs: [build, weekly-vpn-plan, weekly-vpn-reserve, weekly-vpn-kit, weekly-vpn-measure, weekly-vpn-collect]
     if: ${{ !cancelled() && needs.build.result == 'success' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_weekly_run && github.ref == 'refs/heads/main')) && github.ref == 'refs/heads/main' && needs.weekly-vpn-plan.result == 'success' && needs.weekly-vpn-reserve.result == 'success' && needs.build.outputs.vpn_research_enabled == 'true' && needs.weekly-vpn-plan.outputs.has_targets == 'true' && needs.weekly-vpn-kit.result == 'success' && (needs.weekly-vpn-measure.result == 'success' || (needs.weekly-vpn-measure.result == 'failure' && needs.weekly-vpn-collect.outputs.partial_verified == 'true')) && needs.weekly-vpn-collect.result == 'success' }}
@@ -1680,7 +1680,7 @@ jobs:
           GEOSITE_INPUT_DIAGNOSTICS: ${{ github.workspace }}/promotion-report/input-diagnostics.jsonl
           AUTOPROMOTION_MODE: ${{ vars.AUTOPROMOTION_MODE }}
           AUTOPARKING_MODE: ${{ vars.AUTOPARKING_MODE }}
-          GEOSITE_STATE_STORAGE: ${{ vars.GEOSITE_STATE_STORAGE || 'expanded' }}
+          GEOSITE_STATE_STORAGE: ${{ vars.GEOSITE_STATE_STORAGE || 'compact' }}
           WEEKLY_CYCLE_DATE: ${{ needs.build.outputs.cycle_date }}
           PROMOTION_EVIDENCE_READY: ${{ (github.event_name == 'workflow_dispatch' && !inputs.full_weekly_run) || needs.weekly-vpn-quarantine.result == 'success' || (needs.weekly-vpn-plan.result == 'success' && needs.weekly-vpn-plan.outputs.has_targets == 'false' && needs.weekly-vpn-reserve.result == 'skipped' && (needs.weekly-vpn-kit.result == 'success' || needs.weekly-vpn-kit.result == 'skipped') && needs.weekly-vpn-measure.result == 'skipped' && needs.weekly-vpn-collect.result == 'skipped' && needs.weekly-vpn-quarantine.result == 'skipped') }}
         run: |

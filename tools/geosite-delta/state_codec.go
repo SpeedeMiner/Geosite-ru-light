@@ -479,7 +479,7 @@ func stateReadLogical(raw []byte) (map[string]any, error) {
 func stateConfiguredStorage(state map[string]any) (int, error) {
 	mode := os.Getenv("GEOSITE_STATE_STORAGE")
 	if mode == "" {
-		mode = "expanded"
+		mode = "compact"
 	}
 	if mode != "expanded" && mode != "compact" {
 		return 0, fmt.Errorf("GEOSITE_STATE_STORAGE must be expanded or compact")
