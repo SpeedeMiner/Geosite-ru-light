@@ -1006,7 +1006,7 @@
     }
   },
   "encoding": "core-snapshot-sha256-v1",
-  "logical_sha256": "c33af5ab4383a1a13c6c87c29870170f009aaf23c531ea8bbb021c1b7395cdd2",
+  "logical_sha256": "35bd3006f94551a008371c60435d9b5b5c65349d190db991f6f7ae5fb30a2334",
   "schema_version": 3,
   "state": {
     "daily_plan": {
@@ -99644,6 +99644,8 @@
         ]
       },
       "platform24.tv": {
+        "applied_at": "2027-01-02T09:45:40Z",
+        "applied_commit": "8555047c1bb7bbbfdf5be9f3677bcdfd4f9db1f4",
         "consecutive_failure_cycles": 0,
         "consecutive_prohibited_cycles": 0,
         "consecutive_success_cycles": 2,
@@ -99718,7 +99720,7 @@
             }
           ]
         },
-        "quarantine_status": "ready_for_promotion",
+        "quarantine_status": "promoted",
         "rule_type": "domain:",
         "source": "external_candidate",
         "success_receipts": [
