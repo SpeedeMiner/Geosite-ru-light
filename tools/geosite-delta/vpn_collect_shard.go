@@ -12,18 +12,20 @@ type vpnShardRecord struct {
 }
 
 type vpnShardRequest struct {
-	Records   []vpnShardRecord `json:"records"`
-	Hosts     []string         `json:"hosts"`
-	Receipts  []string         `json:"receipts"`
-	Strict    bool             `json:"strict"`
-	StrictAll bool             `json:"strict_all"`
-	HadErrors bool             `json:"had_errors"`
+	Records         []vpnShardRecord `json:"records"`
+	Hosts           []string         `json:"hosts"`
+	Receipts        []string         `json:"receipts"`
+	Strict          bool             `json:"strict"`
+	StrictAll       bool             `json:"strict_all"`
+	AllowSingleExit bool             `json:"allow_single_exit,omitempty"`
+	HadErrors       bool             `json:"had_errors"`
 }
 
 type vpnShardResult struct {
-	Accepted []int    `json:"accepted"`
-	Errors   []string `json:"errors"`
-	Status   string   `json:"status"`
+	Accepted   []int    `json:"accepted"`
+	Errors     []string `json:"errors"`
+	Status     string   `json:"status"`
+	QuorumMode string   `json:"quorum_mode,omitempty"`
 }
 
 func reconcileVPNShard(req vpnShardRequest) vpnShardResult {
@@ -76,15 +78,23 @@ func reconcileVPNShard(req vpnShardRequest) vpnShardResult {
 			consistent = false
 		}
 	}
-	if !req.StrictAll && !req.HadErrors && len(out.Errors) == 0 && len(exits) == 1 && consistent {
-		out.Status, out.Accepted = "incomplete", []int{}
-		return out
+	if !req.HadErrors && len(out.Errors) == 0 && len(exits) == 1 && consistent {
+		if req.AllowSingleExit {
+			out.Status, out.QuorumMode = "complete", "single_ru_asn"
+			return out
+		}
+		if !req.StrictAll {
+			out.Status, out.Accepted = "incomplete", []int{}
+			return out
+		}
 	}
 	if len(exits) != 2 || !consistent {
 		out.Errors = append(out.Errors, "incomplete or inconsistent exit pair")
 	}
 	if req.HadErrors || len(out.Errors) > 0 {
 		out.Status, out.Accepted = "invalid", []int{}
+	} else if len(exits) == 2 && consistent {
+		out.QuorumMode = "dual_ru_asn"
 	}
 	return out
 }

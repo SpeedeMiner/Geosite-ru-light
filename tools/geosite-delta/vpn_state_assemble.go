@@ -35,9 +35,10 @@ type vpnAssemblyRequest struct {
 }
 
 func vpnAssemble(r vpnAssemblyRequest) (vpnAdmissionRow, error) {
+	singleRU := len(r.ASNs) == 1 && vpnAdmissionString(r.Cycle["quorum_mode"]) == "single_ru_asn"
 	if !vpnValidHost(r.Host) || compactDiscoveryTarget(r.Host) || r.Credit.Skip ||
 		(r.Rule != "full" && r.Rule != "domain") || !vpnStateSources[r.Source] ||
-		len(r.ASNs) < 2 || r.Cycle == nil || r.Credit.Good < 0 || r.Credit.Bad < 0 {
+		(len(r.ASNs) < 2 && !singleRU) || r.Cycle == nil || r.Credit.Good < 0 || r.Credit.Bad < 0 {
 		return nil, fmt.Errorf("invalid credited VPN observation")
 	}
 	c := r.Credit
@@ -49,6 +50,9 @@ func vpnAssemble(r vpnAssemblyRequest) (vpnAdmissionRow, error) {
 		"consecutive_success_cycles": json.Number(strconv.Itoa(c.Good)), "consecutive_failure_cycles": json.Number(strconv.Itoa(c.Bad)),
 		"last_run_id": r.Run, "last_status": c.Verdict, "last_asns": asns,
 		"last_checked_at": r.Checked, "quarantine_status": c.Status}
+	if singleRU {
+		row["quorum_mode"] = "single_ru_asn"
+	}
 	if r.ExplicitPublished {
 		row["published_rule"] = true
 	}

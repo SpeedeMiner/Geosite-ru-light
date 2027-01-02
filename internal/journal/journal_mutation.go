@@ -133,7 +133,14 @@ func JournalParkingCycleConfirmedExpiration(c map[string]any) bool {
 		return false
 	}
 	asns := JournalObject(c["asns"])
-	if len(asns) < 2 {
+	if len(asns) == 1 {
+		dc := JournalObject(c["direct_corroboration"])
+		if JournalString(c["quorum_mode"]) != "single_ru_asn" || dc == nil ||
+			dc["corroborated"] != true || dc["blocked_or_inconclusive"] == true ||
+			JournalString(dc["matched_category"]) != "registrar_expired" {
+			return false
+		}
+	} else if len(asns) < 2 {
 		return false
 	}
 	for _, raw := range asns {

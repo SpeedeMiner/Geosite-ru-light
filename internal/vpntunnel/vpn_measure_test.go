@@ -534,7 +534,8 @@ func TestVPNMeasureRequiresNamespaceAndHandlesIncomplete(t *testing.T) {
 		t.Fatalf("firewallEnter must not be called when namespace check fails")
 	}
 
-	// 2. Duplicate ASN across both servers yields 1/2 exits -> incomplete error + summary artifacts written.
+	// 2. Duplicate ASN across both servers yields 1/2 exits with candidate_pool_exhausted ->
+	// succeeds in single_ru_asn fallback mode and writes summary artifacts.
 	baseTime := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
 	var tick int64
 	nextTime := func() time.Time {
@@ -566,13 +567,53 @@ func TestVPNMeasureRequiresNamespaceAndHandlesIncomplete(t *testing.T) {
 		parkingRegPath: filepath.Join(root, "data", "parking-fingerprints.json"),
 		now:            nextTime,
 	}
-	outInc := filepath.Join(t.TempDir(), "out-inc")
-	err := vpnMeasureRun([]string{batchPath, invPath, "/unused", outInc, "--exits", "2", "--attempts", "2"}, testMeasureDeps(dupDeps))
-	if err == nil || !strings.Contains(err.Error(), "incomplete") {
-		t.Fatalf("expected incomplete error for duplicate ASN, got: %v", err)
+	outSingle := filepath.Join(t.TempDir(), "out-single")
+	if err := vpnMeasureRun([]string{batchPath, invPath, "/unused", outSingle, "--exits", "2", "--attempts", "2"}, testMeasureDeps(dupDeps)); err != nil {
+		t.Fatalf("expected single_ru_asn success for 1 healthy RU exit after pool exhaustion, got: %v", err)
 	}
-	if _, statErr := os.Stat(filepath.Join(outInc, "vpn_gate_summary.json")); statErr != nil {
-		t.Fatalf("expected vpn_gate_summary.json on incomplete run: %v", statErr)
+	singleSumRaw, err := os.ReadFile(filepath.Join(outSingle, "geosite-vpnobratno-summary.json"))
+	if err != nil {
+		t.Fatalf("expected geosite-vpnobratno-summary.json on single_ru_asn run: %v", err)
+	}
+	var singleSum map[string]any
+	if err := json.Unmarshal(singleSumRaw, &singleSum); err != nil {
+		t.Fatal(err)
+	}
+	if singleSum["upstream_state"] != "COMPLETE" || singleSum["quorum_mode"] != "single_ru_asn" || singleSum["quorum_reason"] != "candidate_pool_exhausted" {
+		t.Fatalf("unexpected single_ru_asn summary: %#v", singleSum)
+	}
+	gateSumRaw, err := os.ReadFile(filepath.Join(outSingle, "vpn_gate_summary.json"))
+	if err != nil {
+		t.Fatalf("expected vpn_gate_summary.json on single_ru_asn run: %v", err)
+	}
+	var gateSum map[string]any
+	if err := json.Unmarshal(gateSumRaw, &gateSum); err != nil {
+		t.Fatal(err)
+	}
+	if gateSum["state"] != "COMPLETE" || gateSum["quorum_mode"] != "single_ru_asn" {
+		t.Fatalf("unexpected single_ru_asn gate summary: %#v", gateSum)
+	}
+
+	// 3. Zero healthy RU exits must still fail closed with incomplete error.
+	zeroDeps := dupDeps
+	zeroDeps.startTunnel = func(_ context.Context, _, _, _ string, _ time.Duration) (string, func(), error) {
+		return "", nil, errors.New("tunnel failed")
+	}
+	outZero := filepath.Join(t.TempDir(), "out-zero")
+	err = vpnMeasureRun([]string{batchPath, invPath, "/unused", outZero, "--exits", "2", "--attempts", "2"}, testMeasureDeps(zeroDeps))
+	if err == nil || !strings.Contains(err.Error(), "incomplete") {
+		t.Fatalf("expected incomplete error for 0 healthy RU exits, got: %v", err)
+	}
+	zeroSumRaw, statErr := os.ReadFile(filepath.Join(outZero, "vpn_gate_summary.json"))
+	if statErr != nil {
+		t.Fatalf("expected vpn_gate_summary.json on 0-exit incomplete run: %v", statErr)
+	}
+	var zeroSum map[string]any
+	if err := json.Unmarshal(zeroSumRaw, &zeroSum); err != nil {
+		t.Fatal(err)
+	}
+	if zeroSum["state"] != "INCOMPLETE" || zeroSum["quorum_mode"] != "incomplete" {
+		t.Fatalf("unexpected 0-exit gate summary: %#v", zeroSum)
 	}
 }
 

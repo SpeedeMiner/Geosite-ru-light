@@ -246,6 +246,11 @@ func JournalLifecycleEvidence(mode string, q map[string]any, r *ParkingRegistry)
 			previousReasons = reasons
 			continue
 		}
+		if kind == "UNKNOWN" && len(JournalObject(c["asns"])) == 1 {
+			if JournalString(JournalObject(c["direct_corroboration"])["matched_category"]) != "service_closed" {
+				return false
+			}
+		}
 		for _, raw := range JournalObject(c["asns"]) {
 			a := JournalObject(raw)
 			key := "parking"

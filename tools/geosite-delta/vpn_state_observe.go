@@ -68,7 +68,8 @@ func vpnObserveBaseline(row vpnAdmissionRow) vpnAdmissionRow {
 
 func vpnObserve(r vpnObserveRequest, registry *parkingRegistry) (vpnAdmissionRow, error) {
 	a, obs, report := r.Admission, r.Row, r.Report
-	if (a.Action != "observe" && a.Action != "archive_observe") || len(a.ASNs) < 2 {
+	singleRU := len(a.ASNs) == 1 && a.QuorumMode == "single_ru_asn"
+	if (a.Action != "observe" && a.Action != "archive_observe") || (len(a.ASNs) < 2 && !singleRU) {
 		return nil, fmt.Errorf("invalid admitted observation")
 	}
 	host := vpnAdmissionString(obs["host"])
@@ -96,6 +97,14 @@ func vpnObserve(r vpnObserveRequest, registry *parkingRegistry) (vpnAdmissionRow
 	cycle := vpnAdmissionRow{"run_id": vpnAdmissionText(report["source_run"]), "source_sha": report["source_sha"],
 		"verdict": a.Credit.Verdict, "asns": proof, "reasons": obs["direct_reasons"],
 		"early_rehearsal": a.Credit.Early, "research": obs["research"], "core_snapshot": obs["core_snapshot"]}
+	if qm := vpnAdmissionString(obs["quorum_mode"]); qm != "" {
+		cycle["quorum_mode"] = qm
+	} else if a.QuorumMode != "" {
+		cycle["quorum_mode"] = a.QuorumMode
+	}
+	if dc := journalObject(obs["direct_corroboration"]); dc != nil {
+		cycle["direct_corroboration"] = dc
+	}
 	cycle["reasons"] = journalCycleReasons(cycle)
 	values := map[string]bool{}
 	prohibited := false
@@ -139,7 +148,8 @@ func vpnObserve(r vpnObserveRequest, registry *parkingRegistry) (vpnAdmissionRow
 	if err != nil {
 		return nil, err
 	}
-	eligible := daily && report["event"] == "schedule" && a.Published && !a.Credit.Early && len(values) == 1 && (values["PARKED"] || values["UNKNOWN"]) && !vpnAdmissionTrue(obs["contradictory"]) && vpnAdmissionText(report["evidence_contract"]) == "2" && vpnStateSHA.MatchString(vpnAdmissionString(report["plan_sha256"]))
+	hasQuorumForParking := len(a.ASNs) >= 2 || (len(a.ASNs) == 1 && vpnDirectParkingCorroborated(obs, a.Credit.Verdict))
+	eligible := daily && report["event"] == "schedule" && a.Published && !a.Credit.Early && hasQuorumForParking && len(values) == 1 && (values["PARKED"] || values["UNKNOWN"]) && !vpnAdmissionTrue(obs["contradictory"]) && vpnAdmissionText(report["evidence_contract"]) == "2" && vpnStateSHA.MatchString(vpnAdmissionString(report["plan_sha256"]))
 	if eligible {
 		ips := make([]any, len(parkingIPs))
 		for i, ip := range parkingIPs {

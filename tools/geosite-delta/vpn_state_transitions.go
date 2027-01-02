@@ -80,7 +80,7 @@ func vpnStateTransitions(r vpnStateTransitionsRequest) ([]vpnStateTransition, er
 			q.Admission, q.Report = a, r.Admission.Report
 			q.Seeds, q.Traffic = r.Seeds, r.Traffic
 			// Bind observation authority fields to the admitted report row.
-			for _, key := range []string{"host", "rule_type", "published_rule", "cohort", "asn_verdicts", "contradictory"} {
+			for _, key := range []string{"host", "rule_type", "published_rule", "cohort", "asn_verdicts", "contradictory", "quorum_mode", "direct_corroboration"} {
 				if value, ok := r.Admission.Rows[i][key]; ok {
 					q.Row[key] = value
 				} else {

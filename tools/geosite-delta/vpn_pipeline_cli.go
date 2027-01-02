@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -314,7 +315,55 @@ func vpnShardOpCounts(shardDir string, manifest map[string]any) any {
 	return telemetryCombine(reports)
 }
 
+type vpnDirectCorroboratorFunc func(ctx context.Context, host, expectedCategory string, reg *parkingRegistry) map[string]any
+
 func vpnCollectRun(planDir, resultsDir string, requireCurrent, strictAllShards bool) (map[string]any, error) {
+	return vpnCollectRunWithCorroborator(planDir, resultsDir, requireCurrent, strictAllShards, defaultDirectParkingCorroborator)
+}
+
+func vpnShardAllowsSingleExit(shardDir string, binding vpnEvidenceBinding, strict bool) bool {
+	var summaryPaths []string
+	_ = filepath.WalkDir(shardDir, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return nil
+		}
+		if d.Name() == "geosite-vpnobratno-summary.json" {
+			summaryPaths = append(summaryPaths, path)
+		}
+		return nil
+	})
+	if len(summaryPaths) != 1 {
+		return false
+	}
+	fi, err := os.Lstat(summaryPaths[0])
+	if err != nil || !fi.Mode().IsRegular() || fi.Size() > 1024*1024 {
+		return false
+	}
+	raw, err := os.ReadFile(summaryPaths[0])
+	if err != nil {
+		return false
+	}
+	v, err := scheduleDecodeJSON(raw)
+	if err != nil {
+		return false
+	}
+	m, ok := v.(map[string]any)
+	if !ok {
+		return false
+	}
+	if m["quorum_mode"] != "single_ru_asn" || m["upstream_state"] != "COMPLETE" || m["quorum_reason"] != "candidate_pool_exhausted" {
+		return false
+	}
+	if strict {
+		bi, biOK := scheduleJSONInt64(m["batch_index"])
+		if !biOK || int(bi) != binding.Batch || m["plan_sha256"] != binding.PlanSHA || m["batch_sha256"] != binding.BatchSHA {
+			return false
+		}
+	}
+	return true
+}
+
+func vpnCollectRunWithCorroborator(planDir, resultsDir string, requireCurrent, strictAllShards bool, corroborator vpnDirectCorroboratorFunc) (map[string]any, error) {
 	manifestRaw, err := os.ReadFile(filepath.Join(planDir, "manifest.json"))
 	if err != nil {
 		return nil, err
@@ -365,6 +414,7 @@ func vpnCollectRun(planDir, resultsDir string, requireCurrent, strictAllShards b
 	partition := map[string]bool{}
 	incompleteShards := []map[string]any{}
 	omitted := map[string]bool{}
+	hostQuorumMode := map[string]string{}
 	redirectRules := map[string]any{}
 	if strict {
 		doms := make([]any, len(verifiedPlan.RedirectRules["domain"]))
@@ -474,9 +524,11 @@ func vpnCollectRun(planDir, resultsDir string, requireCurrent, strictAllShards b
 			}
 			return nil
 		})
+		allowSingleExit := vpnShardAllowsSingleExit(shardDir, batchBinding, strict)
 		receipts := map[string]map[string]any{}
 		if strict {
-			if len(receiptPaths) > 2 || (strictAllShards && len(receiptPaths) != 2) {
+			tooFew := strictAllShards && len(receiptPaths) != 2 && !(allowSingleExit && len(receiptPaths) == 1)
+			if len(receiptPaths) > 2 || tooFew {
 				errorsList = append(errorsList, fmt.Sprintf("batch %d: expected exactly two exit receipt files", i))
 			} else {
 				for _, rp := range receiptPaths {
@@ -654,12 +706,13 @@ func vpnCollectRun(planDir, resultsDir string, requireCurrent, strictAllShards b
 			receiptKeys = append(receiptKeys, k)
 		}
 		shardRes := reconcileVPNShard(vpnShardRequest{
-			Records:   identities,
-			Hosts:     sortedMapKeys(batchSet),
-			Receipts:  receiptKeys,
-			Strict:    strict,
-			StrictAll: strictAllShards,
-			HadErrors: len(errorsList) != errorStart,
+			Records:         identities,
+			Hosts:           sortedMapKeys(batchSet),
+			Receipts:        receiptKeys,
+			Strict:          strict,
+			StrictAll:       strictAllShards,
+			AllowSingleExit: allowSingleExit,
+			HadErrors:       len(errorsList) != errorStart,
 		})
 		for _, se := range shardRes.Errors {
 			errorsList = append(errorsList, fmt.Sprintf("batch %d: %s", i, se))
@@ -678,6 +731,9 @@ func vpnCollectRun(planDir, resultsDir string, requireCurrent, strictAllShards b
 			for _, idx := range shardRes.Accepted {
 				c := candidates[idx]
 				evidence[c.host][c.asn] = c.rec
+				if shardRes.QuorumMode != "" {
+					hostQuorumMode[c.host] = shardRes.QuorumMode
+				}
 			}
 		}
 	}
@@ -726,7 +782,11 @@ func vpnCollectRun(planDir, resultsDir string, requireCurrent, strictAllShards b
 					}
 				}
 			}
-			if len(utlsRecs) < 2 || len(ips) < 2 {
+			minExits := 2
+			if hostQuorumMode[host] == "single_ru_asn" {
+				minExits = 1
+			}
+			if len(utlsRecs) < minExits || len(ips) < minExits {
 				continue
 			}
 			for _, r := range utlsRecs {
@@ -787,7 +847,21 @@ func vpnCollectRun(planDir, resultsDir string, requireCurrent, strictAllShards b
 				SHA:    fingerprintSHA(rawRec),
 			})
 		}
-		row, prot, st, err := vpnCollectRow(vpnCollectInput{Target: expected[host], Records: recs}, req, registry, coreIPSet)
+		qMode := hostQuorumMode[host]
+		var directCorr map[string]any
+		if qMode == "single_ru_asn" && len(recs) == 1 && recs[0].Record["engine"] == "utls-chrome" {
+			obs := vpnAdmissionMap(recs[0].Record["evidence"])
+			cls := vpnClassify(registry.annotate(vpnClassificationInput{Evidence: obs}))
+			if expectedCat, needed := vpnNeedsDirectCorroboration(obs, cls, registry); needed && corroborator != nil {
+				directCorr = corroborator(context.Background(), host, expectedCat, registry)
+			}
+		}
+		row, prot, st, err := vpnCollectRow(vpnCollectInput{
+			Target:              expected[host],
+			Records:             recs,
+			QuorumMode:          qMode,
+			DirectCorroboration: directCorr,
+		}, req, registry, coreIPSet)
 		if err != nil {
 			return nil, err
 		}
@@ -815,14 +889,22 @@ func vpnCollectRun(planDir, resultsDir string, requireCurrent, strictAllShards b
 
 	utlsComplete := 0
 	completeCount := 0
+	dualRUCount := 0
+	singleRUCount := 0
+	directCorroboratedCount := 0
 	for _, r := range rows {
 		if uc, _ := r["utls_complete"].(bool); uc {
 			utlsComplete++
+			completeCount++
 		}
-		if dasns, ok := r["distinct_asns"].([]string); ok && len(dasns) >= 2 {
-			completeCount++
-		} else if dasnsAny, ok := r["distinct_asns"].([]any); ok && len(dasnsAny) >= 2 {
-			completeCount++
+		switch r["quorum_mode"] {
+		case "dual_ru_asn":
+			dualRUCount++
+		case "single_ru_asn":
+			singleRUCount++
+		}
+		if dc := vpnAdmissionMap(r["direct_corroboration"]); dc != nil && dc["corroborated"] == true && dc["blocked_or_inconclusive"] != true {
+			directCorroboratedCount++
 		}
 	}
 	var repeated any
@@ -868,6 +950,9 @@ func vpnCollectRun(planDir, resultsDir string, requireCurrent, strictAllShards b
 		"source_attempt":               manifest["source_attempt"],
 		"targets":                      len(expected),
 		"complete":                     completeCount,
+		"dual_ru_asn_rows":             dualRUCount,
+		"single_ru_asn_rows":           singleRUCount,
+		"direct_corroborated_rows":     directCorroboratedCount,
 		"skipped":                      manifest["skipped"],
 		"pilot_omitted":                manifest["pilot_omitted"],
 		"errors":                       errorsList,
@@ -944,8 +1029,8 @@ func vpnCollectRunCommand(args []string) error {
 		skippedCount = len(sk)
 	}
 	errList, _ := report["errors"].([]string)
-	fmt.Printf("VPN evidence: %v/%v hosts with two verified distinct RU ASNs; skipped=%d integrity_errors=%d\n",
-		report["complete"], report["targets"], skippedCount, len(errList))
+	fmt.Printf("VPN evidence: %v/%v hosts verified (dual_ru_asn=%v single_ru_asn=%v direct_corroborated=%v); skipped=%d integrity_errors=%d\n",
+		report["complete"], report["targets"], report["dual_ru_asn_rows"], report["single_ru_asn_rows"], report["direct_corroborated_rows"], skippedCount, len(errList))
 	pb, _ := json.Marshal(report["tls_verified_hop_alpn"])
 	sb, _ := json.Marshal(report["tls_verified_hop_trust_store"])
 	fmt.Println("VPN_PROTOCOLS " + string(pb))

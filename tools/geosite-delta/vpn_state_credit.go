@@ -22,20 +22,21 @@ type creditCycle struct {
 }
 
 type creditRequest struct {
-	Host          string       `json:"host"`
-	Source        string       `json:"source"`
-	Rule          string       `json:"rule"`
-	Published     bool         `json:"published"`
-	Checked       string       `json:"checked"`
-	Day           string       `json:"day"`
-	Run           string       `json:"run"`
-	Daily         bool         `json:"daily"`
-	Scheduled     bool         `json:"scheduled"`
-	EarlyAllowed  bool         `json:"early_allowed"`
-	Prior         *creditCycle `json:"prior"`
-	Values        []string     `json:"values"`
-	Contradictory bool         `json:"contradictory"`
-	RotationDays  int          `json:"rotation_days,omitempty"`
+	Host                string       `json:"host"`
+	Source              string       `json:"source"`
+	Rule                string       `json:"rule"`
+	Published           bool         `json:"published"`
+	Checked             string       `json:"checked"`
+	Day                 string       `json:"day"`
+	Run                 string       `json:"run"`
+	Daily               bool         `json:"daily"`
+	Scheduled           bool         `json:"scheduled"`
+	EarlyAllowed        bool         `json:"early_allowed"`
+	Prior               *creditCycle `json:"prior"`
+	Values              []string     `json:"values"`
+	Contradictory       bool         `json:"contradictory"`
+	SingleRUUnconfirmed bool         `json:"single_ru_unconfirmed,omitempty"`
+	RotationDays        int          `json:"rotation_days,omitempty"`
 }
 
 type creditResult struct {
@@ -173,7 +174,11 @@ func decideCredit(r creditRequest) (creditResult, error) {
 			out.Verdict = v
 		}
 		out.Good = 0
-		out.Bad++
+		if r.SingleRUUnconfirmed {
+			out.Bad = 0
+		} else {
+			out.Bad++
+		}
 		out.Status = "quarantined"
 	} else {
 		out.Good = 0

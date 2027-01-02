@@ -17,15 +17,18 @@ type vpnCollectRecord struct {
 	SHA    string         `json:"sha256"`
 }
 type vpnCollectInput struct {
-	Target  map[string]any     `json:"target"`
-	Records []vpnCollectRecord `json:"records"`
+	Target              map[string]any     `json:"target"`
+	Records             []vpnCollectRecord `json:"records"`
+	QuorumMode          string             `json:"quorum_mode,omitempty"`
+	DirectCorroboration map[string]any     `json:"direct_corroboration,omitempty"`
 }
 type vpnCollectRequest struct {
-	Rows    []vpnCollectInput `json:"rows"`
-	CoreIPs []string          `json:"core_ips"`
-	Core    any               `json:"core"`
-	Strict  bool              `json:"strict"`
-	Event   string            `json:"event"`
+	Rows            []vpnCollectInput `json:"rows"`
+	CoreIPs         []string          `json:"core_ips"`
+	Core            any               `json:"core"`
+	Strict          bool              `json:"strict"`
+	AllowSingleExit bool              `json:"allow_single_exit,omitempty"`
+	Event           string            `json:"event"`
 }
 
 var vpnCollectErrors = vpnAdmissionSet(strings.Fields(`dns_timeout dns_nxdomain dns_no_answer dns_error dns_no_public_address
@@ -296,8 +299,16 @@ func vpnCollectRow(in vpnCollectInput, req vpnCollectRequest, registry *parkingR
 			signatures[fmt.Sprint(classified.Reason, "|", last["http"], "|", target)] = true
 		}
 	}
-	complete := len(verdicts) >= 2 && len(exits) >= 2
-	inconsistent := complete && len(values) == 1 && values["INFRA_EXPECTED"] && (len(signatures) > 1 || infraMissing)
+	dualRU := len(verdicts) >= 2 && len(exits) >= 2
+	singleRU := (req.AllowSingleExit || in.QuorumMode == "single_ru_asn") && len(verdicts) == 1 && len(exits) == 1
+	complete := dualRU || singleRU
+	quorumMode := "incomplete"
+	if dualRU {
+		quorumMode = "dual_ru_asn"
+	} else if singleRU {
+		quorumMode = "single_ru_asn"
+	}
+	inconsistent := dualRU && len(values) == 1 && values["INFRA_EXPECTED"] && (len(signatures) > 1 || infraMissing)
 	if inconsistent {
 		values["UNKNOWN"] = true
 	}
@@ -351,7 +362,13 @@ func vpnCollectRow(in vpnCollectInput, req vpnCollectRequest, registry *parkingR
 	}
 	sort.Strings(asns)
 	status := "REVIEW_NETWORK_OR_TLS"
-	if len(asns) < 2 {
+	if singleRU {
+		if len(available) >= 1 {
+			status = "SINGLE_RU_2XX"
+		} else if len(replies) >= 1 {
+			status = "SINGLE_RU_HTTP_RESPONSES"
+		}
+	} else if len(asns) < 2 {
 		status = "INCOMPLETE"
 	} else if len(available) >= 2 {
 		status = "TWO_RU_2XX"
@@ -389,7 +406,11 @@ func vpnCollectRow(in vpnCollectInput, req vpnCollectRequest, registry *parkingR
 		"direct_reasons": direct, "published_rule": t["published_rule"] == true, "research": t["research"], "core_snapshot": req.Core,
 		"distinct_asns": asns, "valid_http_asns": replies, "available_asns": available, "tls_trust_store": trusts,
 		"rule_type": t["type"], "verdict": verdict, "asn_reason_codes": codes, "legacy_verdict": legacy, "asn_verdicts": verdicts,
+		"quorum_mode":   quorumMode,
 		"utls_complete": complete, "contradictory": complete && (len(values) > 1 || inconsistent), "last_checked_at": lastChecked}
+	if in.DirectCorroboration != nil {
+		row["direct_corroboration"] = in.DirectCorroboration
+	}
 	if req.Strict && req.Event == "schedule" && t["cohort"] == "weekly_hold" && t["source"] == "manual hold review only" {
 		row["manual_hold"] = true
 	}
