@@ -58,7 +58,7 @@ func officialRegistry(raw []byte) (map[string]officialSource, error) {
 	if e := decodeStrictJSON(raw, &doc); e != nil {
 		return nil, e
 	}
-	if doc.Schema != 1 || len(doc.Sources) == 0 || len(doc.Sources) > 32 {
+	if doc.Schema != 1 || len(doc.Sources) == 0 || len(doc.Sources) > 64 {
 		return nil, fmt.Errorf("invalid registry")
 	}
 	out := map[string]officialSource{}

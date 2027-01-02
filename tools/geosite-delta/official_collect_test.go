@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"net/netip"
 	"os"
 	"path/filepath"
@@ -22,7 +23,7 @@ func officialFixtureSource(id string) officialSource {
 }
 
 func TestOfficialRegistrySourceLimit(t *testing.T) {
-	for _, count := range []int{0, 20, 32, 33} {
+	for _, count := range []int{0, 20, 64, 65} {
 		sources := make([]officialSource, count)
 		for i := range sources {
 			sources[i] = officialFixtureSource(fmt.Sprintf("vendor-%d", i))
@@ -35,7 +36,7 @@ func TestOfficialRegistrySourceLimit(t *testing.T) {
 			t.Fatal(err)
 		}
 		_, err = officialRegistry(raw)
-		if (err == nil) != (count > 0 && count <= 32) {
+		if (err == nil) != (count > 0 && count <= 64) {
 			t.Fatalf("count %d: unexpected error %v", count, err)
 		}
 	}
@@ -84,7 +85,7 @@ func TestOfficialCollectCacheAndPolicy(t *testing.T) {
 	report, cache := officialCollect(context.Background(), []officialSource{s, bad, disabled}, nil, func(string) string { return "" }, func(_ context.Context, s officialSource, _ officialCacheEntry) (officialFetchResult, error) {
 		body := raw
 		if s.ID == "bad" {
-			body = []byte("layout drift")
+			body = []byte("layout drift other.vendor.net")
 		}
 		return officialFetchResult{200, body, s.URL, `"v1"`, nil}, nil
 	})
@@ -219,5 +220,113 @@ func TestOfficialCollectTransport(t *testing.T) {
 	})
 	if err == nil || err.Error() != "transport_unavailable" {
 		t.Fatal(err)
+	}
+}
+
+func TestOfficialCollectZeroHostsDegraded(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		switch r.URL.Path {
+		case "/healthy":
+			_, _ = w.Write([]byte(`<p>api.vendor.net auth.vendor.net</p>`))
+		case "/zero":
+			_, _ = w.Write([]byte(`<p>no matching hosts here</p>`))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+
+	healthySrc := officialFixtureSource("healthy-src")
+	zeroSrc := officialFixtureSource("zero-src")
+	disabledSrc := officialFixtureSource("disabled-src")
+	off := false
+	disabledSrc.Enabled = &off
+
+	prior := officialCacheEntry{
+		"source_key": officialSourceKey(zeroSrc),
+		"sha256":     strings.Repeat("d", 64),
+		"hosts":      []any{"api.vendor.net"},
+		"final_url":  zeroSrc.URL,
+		"etag":       `"prev"`,
+	}
+	cache := map[string]officialCacheEntry{zeroSrc.ID: prior}
+
+	fetch := func(_ context.Context, s officialSource, _ officialCacheEntry) (officialFetchResult, error) {
+		path := "/healthy"
+		if s.ID == zeroSrc.ID {
+			path = "/zero"
+		}
+		resp, err := srv.Client().Get(srv.URL + path)
+		if err != nil {
+			return officialFetchResult{}, err
+		}
+		defer resp.Body.Close()
+		body, err := io.ReadAll(resp.Body)
+		if err != nil {
+			return officialFetchResult{}, err
+		}
+		return officialFetchResult{status: resp.StatusCode, raw: body, final: s.URL}, nil
+	}
+
+	report, next := officialCollect(context.Background(), []officialSource{healthySrc, zeroSrc, disabledSrc}, cache, func(string) string { return "" }, fetch)
+	rows := report["sources"].([]map[string]any)
+	if rows[0]["source_health"] != "healthy" {
+		t.Fatalf("expected healthy-src healthy, got %#v", rows[0])
+	}
+	if rows[1]["source_health"] != "degraded" || rows[1]["reason"] != "zero_hosts_extracted" {
+		t.Fatalf("expected zero-src degraded zero_hosts_extracted, got %#v", rows[1])
+	}
+	if rows[2]["source_health"] != "disabled" {
+		t.Fatalf("expected disabled-src disabled, got %#v", rows[2])
+	}
+	if !reflect.DeepEqual(next[zeroSrc.ID], prior) {
+		t.Fatalf("expected prior cache entry preserved, got %#v want %#v", next[zeroSrc.ID], prior)
+	}
+	wantSummary := "OFFICIAL_SOURCES healthy=1 degraded=1 disabled=1 degraded_sources=zero-src:zero_hosts_extracted"
+	if got := officialSourcesSummary(report); got != wantSummary {
+		t.Fatalf("summary mismatch: got %q want %q", got, wantSummary)
+	}
+
+	reportHealthy, _ := officialCollect(context.Background(), []officialSource{healthySrc, disabledSrc}, nil, func(string) string { return "" }, fetch)
+	wantClean := "OFFICIAL_SOURCES healthy=1 degraded=0 disabled=1"
+	if got := officialSourcesSummary(reportHealthy); got != wantClean {
+		t.Fatalf("clean summary mismatch: got %q want %q", got, wantClean)
+	}
+}
+
+func TestOfficialEndpointSourcesRegistryFile(t *testing.T) {
+	path := filepath.Join("..", "..", "data", "official-endpoint-sources.json")
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reg, err := officialRegistry(raw)
+	if err != nil {
+		t.Fatalf("officialRegistry failed: %v", err)
+	}
+	if len(reg) < 35 {
+		t.Fatalf("expected at least 35 sources, got %d", len(reg))
+	}
+	seen := map[string]bool{}
+	for id, s := range reg {
+		if seen[id] {
+			t.Fatalf("duplicate source id: %s", id)
+		}
+		seen[id] = true
+		if !officialURL(s.URL) {
+			t.Fatalf("invalid url for %s: %s", id, s.URL)
+		}
+		switch s.Parser {
+		case "html", "markdown", "json_endpoints", "openapi_json":
+		default:
+			t.Fatalf("invalid parser_type for %s: %s", id, s.Parser)
+		}
+		if s.MaxBytes < 1 || s.MaxBytes > 2*1024*1024 {
+			t.Fatalf("invalid max_bytes for %s: %d", id, s.MaxBytes)
+		}
+		if len(s.Suffixes) == 0 || len(s.Anchors) == 0 {
+			t.Fatalf("empty suffixes or required_hosts for %s", id)
+		}
 	}
 }
