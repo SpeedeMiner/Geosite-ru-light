@@ -2,6 +2,14 @@
 
 ## Current state / resume from
 
+- 2027-01-02 UTC, default compact state, F-ID unassigned, R2. Base and checked starting HEAD `eea3483b7df60ca9237fa871364acc0dce624ee3`. Candidate changes in branch chore/default-compact-state; exact candidate HEAD and CI require verification in PR.
+- Empty GEOSITE_STATE_STORAGE now selects schema 3; expanded remains schema 2, invalid values rejected. Workflow fallback updated; LF verified. IPv4/IPv6 policy unchanged; actual coverage not measured. Publication unverified.
+- Windows Go 1.26.10 focused race run FAIL in Git integration fixture: MSYS sh NtCreateDirectoryObject access denied. Codec-only race PASS. Full Windows race FAIL with platform and Git fixture failures. Next: verify Linux CI on exact HEAD, record results, merge SHA and publication in PR, then sync journal on next permitted update.
+- GitHub API confirmed merged PRs since last recorded snapshot (merge SHAs abbreviated): [#247](https://github.com/SpeedeMiner/Geosite-ru-light/pull/247) `e9c17361`, [#248](https://github.com/SpeedeMiner/Geosite-ru-light/pull/248) `b8f2ab6b`, [#249](https://github.com/SpeedeMiner/Geosite-ru-light/pull/249) `da4e4a26`, [#250](https://github.com/SpeedeMiner/Geosite-ru-light/pull/250) `a037f852`, [#251](https://github.com/SpeedeMiner/Geosite-ru-light/pull/251) `d99fa421`, [#252](https://github.com/SpeedeMiner/Geosite-ru-light/pull/252) `e1a3adcc`, [#256](https://github.com/SpeedeMiner/Geosite-ru-light/pull/256) `d2b85d50`, [#257](https://github.com/SpeedeMiner/Geosite-ru-light/pull/257) `75fd2f50`, [#259](https://github.com/SpeedeMiner/Geosite-ru-light/pull/259) `bbd2c273`, [#260](https://github.com/SpeedeMiner/Geosite-ru-light/pull/260) `b407e1ba`, [#261](https://github.com/SpeedeMiner/Geosite-ru-light/pull/261) `63b91292`, [#262](https://github.com/SpeedeMiner/Geosite-ru-light/pull/262) `4f1ad60c`, [#263](https://github.com/SpeedeMiner/Geosite-ru-light/pull/263) `d349364c`, [#264](https://github.com/SpeedeMiner/Geosite-ru-light/pull/264) `97c06f7f`, [#265](https://github.com/SpeedeMiner/Geosite-ru-light/pull/265) `1b2dd211`, [#266](https://github.com/SpeedeMiner/Geosite-ru-light/pull/266) `172c56c1`, [#267](https://github.com/SpeedeMiner/Geosite-ru-light/pull/267) `1cd19ce9`, [#268](https://github.com/SpeedeMiner/Geosite-ru-light/pull/268) `27e4a17c`, [#270](https://github.com/SpeedeMiner/Geosite-ru-light/pull/270) `e9c5551a`, [#271](https://github.com/SpeedeMiner/Geosite-ru-light/pull/271) `4ef0b01d`, [#272](https://github.com/SpeedeMiner/Geosite-ru-light/pull/272) `553cdad2`, [#273](https://github.com/SpeedeMiner/Geosite-ru-light/pull/273) `c1e5cced`, [#274](https://github.com/SpeedeMiner/Geosite-ru-light/pull/274) `fdce08a2`, [#275](https://github.com/SpeedeMiner/Geosite-ru-light/pull/275) `a362ffd8`, [#276](https://github.com/SpeedeMiner/Geosite-ru-light/pull/276) `9cc83291`, [#277](https://github.com/SpeedeMiner/Geosite-ru-light/pull/277) `936bd048`, [#279](https://github.com/SpeedeMiner/Geosite-ru-light/pull/279) `7432ad0f`, [#280](https://github.com/SpeedeMiner/Geosite-ru-light/pull/280) `f59c0d00`, [#281](https://github.com/SpeedeMiner/Geosite-ru-light/pull/281) `4892e371`, [#282](https://github.com/SpeedeMiner/Geosite-ru-light/pull/282) `caa97dab`, [#283](https://github.com/SpeedeMiner/Geosite-ru-light/pull/283) `15f08f02`, [#284](https://github.com/SpeedeMiner/Geosite-ru-light/pull/284) `7ea64f41`, [#285](https://github.com/SpeedeMiner/Geosite-ru-light/pull/285) `6495e596`, [#286](https://github.com/SpeedeMiner/Geosite-ru-light/pull/286) `10cb52bf`, [#288](https://github.com/SpeedeMiner/Geosite-ru-light/pull/288) `48d0066c`, [#289](https://github.com/SpeedeMiner/Geosite-ru-light/pull/289) `d5422416`, [#290](https://github.com/SpeedeMiner/Geosite-ru-light/pull/290) `18244eff`, [#291](https://github.com/SpeedeMiner/Geosite-ru-light/pull/291) `167b2f88`, [#292](https://github.com/SpeedeMiner/Geosite-ru-light/pull/292) `0f6d699f`, [#293](https://github.com/SpeedeMiner/Geosite-ru-light/pull/293) `9cb9b294`, [#295](https://github.com/SpeedeMiner/Geosite-ru-light/pull/295) `c9a98229`, [#296](https://github.com/SpeedeMiner/Geosite-ru-light/pull/296) `710ac4c9`, [#297](https://github.com/SpeedeMiner/Geosite-ru-light/pull/297) `03201505`, [#299](https://github.com/SpeedeMiner/Geosite-ru-light/pull/299) `eea3483b`. Their individual CI and publication status have not been verified in this reconciliation; consult each PR and Actions.
+
+### Previous state / resume from
+## Current state / resume from
+
 - 2026-12-29 UTC, Payselection и Ozon, F-ID не назначен, R2. Base и проверенный исходный HEAD `744a7f014365e3451c438468aa80c817633db803`. Candidate в рабочем дереве, точный HEAD и итог CI фиксируются в PR.
 - Добавлены три full-правила Payselection и записи в approved-effective для проекции релиза. В очереди и локальном BLOCK совпадений нет. В weekly HOLD находится только корень payselection.com, его политика сохранена.
 - Go official-intake подтвердил три исходных кандидата Payselection и redirect_limit Ozon. Проверенные официальные страницы Ozon и Swagger также зациклили редиректы, подходящий официальный Raw не подтверждён. Источник ozon-oauth отключён. На тестовом DAT с тремя правилами после project-release повторный intake показал disabled для Ozon и healthy для Payselection, 0 кандидатов, 3 already_covered. Это проекция, фактическую сборку проверяет CI.
@@ -15,6 +23,8 @@
 - [#246](https://github.com/SpeedeMiner/Geosite-ru-light/pull/246) HEAD `239a05772f48bea45d13058e377eb32b17e6343f`, squash `744a7f014365e3451c438468aa80c817633db803`, [Build](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/52492625475) SUCCESS. Публикация не подтверждена.
 
 ### Previous state / resume from
+
+## Current state / resume from
 
 ## Current state / resume from
 
@@ -71,6 +81,8 @@
 
 ## Previous state / resume from
 
+
+## Current state / resume from
 
 ## Current state / resume from
 
@@ -412,6 +424,7 @@ Source publication guard also succeeded for each. Publication and coverage gains
 
 | Task | Risk | State | Evidence / next step |
 |---|---|---|---|
+| Default compact state (F-ID unassigned) | R2 | Candidate | Schema 3 default; Linux exact-HEAD CI outstanding. |
 | Research queue promotion and intake (F-ID не назначен) | R2 | Candidate | 38 exact rules, 7 skipped; focused race/vet PASS, Linux CI pending. |
 | PR 3.2 lock/CAS (F-ID не назначен) | R2 | Candidate | Base `03269f3c`; vet and CLI PASS, Windows race FAIL on platform fixtures. Verify exact-HEAD Linux CI. |
 | PR 3.1 internal/common (F-ID не назначен) | R1 | Merged | [#208](https://github.com/SpeedeMiner/Geosite-ru-light/pull/208) merged as `03269f3c`; source [Build](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/51614551774) SUCCESS. Publication unverified. |

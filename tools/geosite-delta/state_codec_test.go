@@ -17,6 +17,26 @@ func codecFixture(t *testing.T) map[string]any {
 	return state
 }
 
+func TestStateCodecConfiguredStorage(t *testing.T) {
+	for _, tc := range []struct {
+		mode    string
+		want    int
+		invalid bool
+	}{
+		{"", 3, false},
+		{"compact", 3, false},
+		{"expanded", 2, false},
+		{"invalid", 0, true},
+	} {
+		t.Run("mode="+tc.mode, func(t *testing.T) {
+			t.Setenv("GEOSITE_STATE_STORAGE", tc.mode)
+			got, err := stateConfiguredStorage(codecFixture(t))
+			if (err != nil) != tc.invalid || got != tc.want {
+				t.Fatalf("stateConfiguredStorage() = %d, %v; want %d, invalid=%v", got, err, tc.want, tc.invalid)
+			}
+		})
+	}
+}
 func TestStateCodecRoundtrip(t *testing.T) {
 	state := codecFixture(t)
 	raw, _ := stateCodecCanonical(state)
