@@ -6,7 +6,7 @@
 
 Временный семидневный benchmark Контура 3 закрыт досрочно; календарный запрет merge отменён. История и открытые сценарии: [журнал проекта](audit/progress.md). Исправление → отдельная ветка → обязательные тесты и CI → merge по технической готовности → ближайший штатный schedule → read-only наблюдение. A/B на одинаковых входах и сопоставимых условиях только при изменениях производительности/ресурсов; не требовать новый календарный период.
 
-Единственный постоянный ChatGPT-монитор «Контроль Geosite RU» — ежедневно 21:00 UTC+5, без записи в репозиторий или запуска production. Cron 05:00 UTC+5; поздний/идущий запуск PENDING, оценивать watchdog и историю. Проверять jobs, источники, discovery, очередь/возраст, VPN resource limits/evidence/State, promotion и пропуски, semantic gate, publish/no-op, DAT/SRS/MRS и 81/81, journal/ACTIVE/recovery, wall/runner time и ресурсы по доступным receipts. Отсутствующие измерения — UNKNOWN, не ноль. Норма — краткий результат; отклонение — причина, последствия, evidence и минимальное исправление. Не создавать ежедневные записи об успехе. Ни один технический gate, независимые циклы/ASN, TLS/canary, VPN per-run resource limits, atomic CAS или fail-closed не отменён.
+Единственный постоянный ChatGPT-монитор «Контроль Geosite RU» — ежедневно 21:00 UTC+5, без записи в репозиторий или запуска production. Cron 05:00 UTC+5; поздний/идущий запуск PENDING, оценивать watchdog и историю. Проверять jobs, источники, discovery, очередь/возраст, VPN resource limits/evidence/State, promotion и пропуски, semantic gate, publish/no-op, DAT/SRS/MRS и 80/80 (43 Release + 37 CDN), journal/ACTIVE/recovery, wall/runner time и ресурсы по доступным receipts. Отсутствующие измерения — UNKNOWN, не ноль. Норма — краткий результат; отклонение — причина, последствия, evidence и минимальное исправление. Не создавать ежедневные записи об успехе. Ни один технический gate, независимые циклы/ASN, TLS/canary, VPN per-run resource limits, atomic CAS или fail-closed не отменён.
 
 ## 1. Проверка состояния и CI
 
@@ -39,9 +39,9 @@ RUN_ID заменить реальным ID. Отчёты: geosite-live-source-o
 | VPN failure | shard plan, budget summary, pre/post canary, ASN metadata, cleanup; не считать host dead по degraded/incomplete |
 | Collector incomplete | complete/utls_complete, expected partition, errors/skipped, source provenance; only independently verified complete shards may credit evidence under the partial guard; plan binding/backlog already persisted |
 | Stale state | logical schema 2 (storage schema 3), daily_plan.cycle_key UTC, row timestamps, state tip; не backdate |
-| Cap / hold | auto-promotion-review, prior usage, reasons, policy conflicts; не увеличивать caps автоматически |
+| Cap / hold | auto-promotion-review, prior usage, reasons, policy conflicts; решения сверх суточных лимитов переносятся на следующий цикл до 7 UTC-суток (`carried_over_daily_cap`) без потерь; не увеличивать caps автоматически |
 | Delivery failure | Seal, rolling asset digests, GitHub vs CDN actual bytes, retry history; не blind rollback |
-| Incident issue | schedule-alert only schedule/full failure/cancelled; ordinary manual и explicit recovery проверять отдельно; закрывать после подтверждения восстановления |
+| Incident issue | `schedule-alert-eval` в `blank.yml` и `schedule-watchdog.yml` подавляет штатные и самовосстановленные события; закрывать подтверждённо восстановленные инциденты |
 
 ## 3. Ручные режимы и пауза
 
@@ -54,13 +54,13 @@ RUN_ID заменить реальным ID. Отчёты: geosite-live-source-o
 | Exact recovery | false | точный ID ACTIVE | Exact journal, CAS и rolling-only delivery; без новой сборки |
 | Invalid | true | непусто | Recovery fails closed |
 
-Pause automatic apply: уполномоченный оператор может установить AUTOPROMOTION_MODE в dry-run (или иное значение, отличное от точного apply). Это не отменяет уже начавшийся run и не останавливает обычный publish/state update. Проверить сохранение переменной и отсутствие active applying run. Resume только после сверки receipts/state/release; восстановление прежнего значения — отдельное разрешённое действие. Не выполнять live verification с устаревшим snapshot или без явного разрешения.
+Pause automatic apply: уполномоченный оператор может установить Repository Variable `vars.AUTOPROMOTION_MODE` в `dry-run` (или иное значение, отличное от точного `apply`). Режим парковок управляется через `vars.AUTOPARKING_MODE`: если переменная пуста, наследуется `apply` или `shadow` из `vars.AUTOPROMOTION_MODE`. Это не отменяет уже начавшийся run и не останавливает обычный publish/state update. Проверить сохранение переменной и отсутствие active applying run. Resume только после сверки receipts/state/release; восстановление прежнего значения — отдельное разрешённое действие. Не выполнять live verification с устаревшим snapshot или без явного разрешения.
 
 ## 4. Частичная транзакция
 
-Действующий [transaction journal](../tools/promotion_transaction_journal.py) применяет подготовленные main/State refs атомарно с exact leases и ACTIVE; последовательного fallback нет. При неизвестном результате push сначала проверить refs и journal, не создавать новую транзакцию. Публикация REST/CDN не атомарна с Git; ACTIVE сохраняется до подтверждённой доставки. Не force push, не удалять receipt и не откатывать refs вручную.
+Действующий [transaction journal](../internal/journal/journal_orchestrator.go) применяет подготовленные main/State refs атомарно с exact leases и ACTIVE; последовательного fallback нет. При неизвестном результате push сначала проверить refs и journal, не создавать новую транзакцию. Публикация REST/CDN не атомарна с Git; ACTIVE сохраняется до подтверждённой доставки. Не force push, не удалять receipt и не откатывать refs вручную.
 
-- Незавершённая promotion: проверить ACTIVE, journal, exact main/State refs и receipt. При штатном восстановлении schedule сначала запускает recovery; для авторизованного ручного восстановления использовать только `recovery_transaction` с точным ID транзакции и `full_weekly_run=false`. Recovery восстанавливает исходный sealed bundle из Git, проверяет receipt, DAT/bundle SHA-256 и refs, выполняет только rolling publication и подтверждает 81/81 до completion. При конфликте или повреждении journal — fail closed; не очищать ACTIVE и не заменять recovery новой locked-сборкой.
+- Незавершённая promotion: проверить ACTIVE, journal, exact main/State refs и receipt. При штатном восстановлении schedule сначала запускает `journal-release recover-scheduled --auto-complete` (самовосстановление после сбоев публикации); для авторизованного ручного восстановления использовать только `recovery_transaction` с точным ID транзакции и `full_weekly_run=false`. Recovery восстанавливает исходный sealed bundle из Git, проверяет receipt, DAT/bundle SHA-256 и refs, выполняет только rolling publication и подтверждает 80/80 (43 Release + 37 CDN) до completion. При конфликте или повреждении journal — fail closed; не очищать ACTIVE и не заменять recovery новой locked-сборкой.
 - Recovery to older release: [stage numbered assets](release-recovery.md), inspect routing losses and independently pinned hashes. Staging is read-only for GitHub. Production rollback is separate authorization and cannot bypass semantic floor/gate.
 
 ## 5. Проверка файлов и воспроизводимость
@@ -73,19 +73,20 @@ gh release download latest-optimized --repo "$repo" \
 sha256sum --check --strict geosite_RU.dat.sha256sum
 ```
 
-Rolling sidecar проверяет согласованность, не является независимым trust anchor. Для проверки CDN использовать sealed manifest того же validated run; [delivery verifier](../tools/verify_geosite_distribution.py) требует BUNDLE_SHA, GITHUB_REPOSITORY и соответствующий контекст. Не скачивать mutable CDN manifest как независимое доказательство. [Reproducible build](reproducible-build.md), [numbered recovery](release-recovery.md).
+Rolling sidecar проверяет согласованность, не является независимым trust anchor. Для проверки CDN использовать sealed manifest того же validated run; команда `geosite-delta delivery` ([main.go](../tools/geosite-delta/main.go)) требует BUNDLE_SHA, GITHUB_REPOSITORY и соответствующий контекст. Не скачивать mutable CDN manifest как независимое доказательство. [Reproducible build](reproducible-build.md), [numbered recovery](release-recovery.md).
 
 ## 6. Проверки разработчика
 
-В отдельном checkout с Go из go.mod (1.26.10 на срезе), подготовленными Python dependencies, без production env и GH write credentials:
+В отдельном checkout с Go из go.mod (1.26.10 на срезе), без production env и GH write credentials:
 
 ```sh
-python3 -m unittest discover -s tools -p 'test_*.py'
-go test ./...
+go build ./...
+go vet ./...
+go test -race ./...
 (cd tools/utls-probe && go test -mod=readonly ./...)
 ```
 
-Это локальные unit tests, не полная release validation. Полный CI проверяет DAT/SRS/MRS golden и SRS/MRS round-trip, gate, input lock, receipts и publisher. Не запускать apply_auto_promotion.py с production env для тестирования документации. [Матрица тестов](audit/stage-3-architecture.md#7-test-coverage-and-observed-production).
+Это локальные unit/race tests, не полная release validation. Полный CI проверяет DAT/SRS/MRS golden и SRS/MRS round-trip, gate, input lock, receipts и publisher. Не запускать production apply-команды с боевыми переменными окружения для тестирования документации. [Матрица тестов](audit/stage-3-architecture.md#7-test-coverage-and-observed-production).
 
 ## 7. Ограничения и дальнейшее усиление
 

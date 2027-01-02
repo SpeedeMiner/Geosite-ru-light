@@ -51,5 +51,41 @@ The final tag excludes .ru, .рф and .su. DNS and hosting signals are hints for
 manual review. Use the existing `discovery-review` command to generate the
 review report from the eight-column TSV.
 
+## Discovery source priority (6-tier)
+
+Intake and triage order sources using the 6-tier priority defined in
+[discovery_priority.go](../tools/geosite-delta/discovery_priority.go):
+
+1. `Geoip-ru-server` (corporate ASN/prefixes)
+2. Official APIs (`official_endpoints`)
+3. CT / TLS SAN (`discover-san`, `corporate-ct`)
+4. HTML / CSP (`discover-deps`)
+5. RuStore (`discover-apk`, `discover-ip-leaks`)
+6. CrUX / Tranco and external feeds (`discover-crux`, `discover-feeds`)
+
+## Candidate triage and filter fixes (`#293`)
+
+The read-only `triage-candidates` command classifies queued candidates against
+current DAT coverage, local lists, review decisions, denylist, and State
+(`schema v3` envelope):
+
+```powershell
+go run ./tools/geosite-delta triage-candidates -queue data/research-queue.tsv -dat geosite_RU.dat -reviews data/v11-external-domain-review.tsv -denylist data/shared-infra-denylist.txt -state domain-verification-state.json
+```
+
+During the `#293` triage of 240 queued candidates, `0` remained without a
+reason, `7` stale/non-production hosts were removed, and `233` were prioritized
+and sorted into `data/research-queue.tsv`. Accompanying filter fixes handle
+State `schema v3`, UTF-8 BOM stripping, `devNN` non-prod host filtering, and
+preserving `.pro` domains in the APK extractor
+([discover_apk.go](../internal/discovery/discover_apk.go)).
+
+## Autonomous queue maintenance and re-import guard (`#295`)
+
+- `import-candidates --prune-only` runs automatic queue cleanup and
+  deduplication in `discover-candidates.yml` and `discover-rustore.yml`.
+- `--retired data/retired-domains.json` blocks re-importing previously retired
+  domains unless their registry entry has `status == "restored"`.
+
 The protected reviewed store requires Linux. On other platforms its write
 operations fail closed. Audit candidate commands run natively on Windows.
