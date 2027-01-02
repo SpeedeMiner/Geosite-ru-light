@@ -327,6 +327,11 @@ func filterDiscoveryCandidates(rows []discoveredDomainRow, ru, block rules, revi
 		if a != b {
 			return a > b
 		}
+		_, ta := discoveryRowPrimarySource(priority[i])
+		_, tb := discoveryRowPrimarySource(priority[j])
+		if ta != tb {
+			return ta < tb
+		}
 		return priority[i].Domain < priority[j].Domain
 	})
 	sort.Slice(weak, func(i, j int) bool { return weak[i].Domain < weak[j].Domain })

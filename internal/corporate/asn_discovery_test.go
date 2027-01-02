@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -65,7 +66,7 @@ func TestASNDiscoveryBoundedRotationAndAmbiguity(t *testing.T) {
 	policy := map[string][2]string{}
 	var prefixes []asnPrefix
 	f := &fixtureASNResolver{ptr: map[string][]string{}, forward: map[string][]netip.Addr{}}
-	for i := range 12 {
+	for i := range 30 {
 		asn := fmt.Sprintf("AS%d", 100+i)
 		ip := fmt.Sprintf("8.8.4.%d", i+1)
 		policy[asn] = [2]string{"CORE_CORPORATE", "A"}
@@ -78,7 +79,7 @@ func TestASNDiscoveryBoundedRotationAndAmbiguity(t *testing.T) {
 	seen := map[string]bool{}
 	for range 2 {
 		r := discoverASNs(context.Background(), input, policy, prefixes, f, func(string) bool { return true })
-		if len(r.Sampled) != 8 || r.DNS > 24 || len(r.Candidates) != 0 {
+		if len(r.Sampled) != asnSampleLimit || r.DNS > asnSampleLimit*3 || len(r.Candidates) != 0 {
 			t.Fatalf("bounds or ambiguous DNS: %+v", r)
 		}
 		for _, a := range r.Sampled {
@@ -86,8 +87,92 @@ func TestASNDiscoveryBoundedRotationAndAmbiguity(t *testing.T) {
 		}
 		input.Cursor = r.Cursor
 	}
-	if len(seen) != 12 {
+	if len(seen) != 30 {
 		t.Fatalf("rotation starved ASNs: %v", seen)
+	}
+}
+
+func TestASNDiscoveryUncoveredMultiIPAndEarlyExit(t *testing.T) {
+	policy := map[string][2]string{
+		"AS100": {"CORE_CORPORATE", "EarlyExit"},
+		"AS200": {"CORE_CORPORATE", "NoPTR"},
+		"AS300": {"CORE_CORPORATE", "SinglePrefixNoPTR"},
+		"AS400": {"SHARED_INFRA", "Shared"},
+		"AS500": {"CORE_CORPORATE", "MultiOrigin"},
+	}
+	prefixes := []asnPrefix{
+		{netip.MustParsePrefix("8.8.8.0/24"), []string{"AS100"}},
+		{netip.MustParsePrefix("8.8.4.1/32"), []string{"AS200"}},
+		{netip.MustParsePrefix("8.8.4.2/32"), []string{"AS200"}},
+		{netip.MustParsePrefix("8.8.4.3/32"), []string{"AS200"}},
+		{netip.MustParsePrefix("8.8.4.4/32"), []string{"AS200"}},
+		{netip.MustParsePrefix("4.2.2.0/24"), []string{"AS300"}},
+		{netip.MustParsePrefix("1.1.1.0/24"), []string{"AS400"}},
+		{netip.MustParsePrefix("9.9.9.0/24"), []string{"AS500", "AS400"}},
+	}
+
+	// Deterministic selection returns up to 3 distinct public IPv4s.
+	ips1 := selectASNProbeIPs("2026-12-16", "AS300", []asnPrefix{prefixes[5]}, prefixes, asnUncoveredIPsPerASN)
+	ips2 := selectASNProbeIPs("2026-12-16", "AS300", []asnPrefix{prefixes[5]}, prefixes, asnUncoveredIPsPerASN)
+	if len(ips1) != 3 || !reflect.DeepEqual(ips1, ips2) {
+		t.Fatalf("expected 3 deterministic IPs for single /24 prefix, got %v / %v", ips1, ips2)
+	}
+	if ips1[0] == ips1[1] || ips1[1] == ips1[2] || ips1[0] == ips1[2] {
+		t.Fatalf("expected distinct IPs, got %v", ips1)
+	}
+
+	as100IPs := selectASNProbeIPs("2026-12-16", "AS100", []asnPrefix{prefixes[0]}, prefixes, asnUncoveredIPsPerASN)
+	if len(as100IPs) != 3 {
+		t.Fatalf("expected 3 IPs for AS100, got %v", as100IPs)
+	}
+	as200Prefixes := prefixes[1:5]
+	as200IPs := selectASNProbeIPs("2026-12-16", "AS200", as200Prefixes, prefixes, asnUncoveredIPsPerASN)
+	if len(as200IPs) != 3 {
+		t.Fatalf("expected 3 IPs for AS200, got %v", as200IPs)
+	}
+
+	f := &fixtureASNResolver{
+		ptr: map[string][]string{
+			as100IPs[0].String(): {"hit.corporate-fixture.net."},
+			as100IPs[1].String(): {"should-not-query.corporate-fixture.net."},
+		},
+		forward: map[string][]netip.Addr{
+			"hit.corporate-fixture.net.": {as100IPs[0]},
+		},
+	}
+	r := discoverASNs(context.Background(), asnInput{Day: "2026-12-16"}, policy, prefixes, f, func(string) bool { return true })
+	if len(r.Candidates) != 1 || r.Candidates[0].Domain != "hit.corporate-fixture.net" || r.Candidates[0].ASN != "AS100" {
+		t.Fatalf("unexpected candidates: %+v", r.Candidates)
+	}
+
+	// Early exit: second/third IP for AS100 must not be queried.
+	queriedSet := map[string]bool{}
+	for _, q := range f.queries {
+		queriedSet[q] = true
+	}
+	if queriedSet[as100IPs[1].String()] || queriedSet[as100IPs[2].String()] {
+		t.Fatalf("expected early exit after first hit for AS100, queries=%v", f.queries)
+	}
+	// Shared and multi-origin must never be sampled.
+	for _, q := range f.queries {
+		if strings.HasPrefix(q, "1.1.1.") || strings.HasPrefix(q, "9.9.9.") {
+			t.Fatalf("sampled shared or multi-origin address: %s", q)
+		}
+	}
+
+	noPTRSet := map[string]bool{}
+	for _, ip := range r.NoPTRIPs {
+		noPTRSet[ip] = true
+	}
+	for _, ip := range as100IPs {
+		if noPTRSet[ip.String()] {
+			t.Fatalf("AS100 IP %s must not appear in NoPTRIPs after hit: %v", ip, r.NoPTRIPs)
+		}
+	}
+	for _, ip := range append(as200IPs, ips1...) {
+		if !noPTRSet[ip.String()] {
+			t.Fatalf("expected uncovered no-PTR IP %s in NoPTRIPs: %v", ip, r.NoPTRIPs)
+		}
 	}
 }
 func TestASNDiscoveryLongestPrefixAndCanonicalHost(t *testing.T) {

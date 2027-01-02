@@ -18,8 +18,8 @@ import (
 
 const (
 	shodanMaxBodyBytes    = 1 << 20
-	shodanMaxIPs          = 12
-	shodanMaxCandidates   = 8
+	shodanMaxIPs          = 24
+	shodanMaxCandidates   = 16
 	shodanMaxChecksPerIP  = 4
 	shodanParallelism     = 2
 	shodanRequestTimeout  = 5 * time.Second
@@ -67,6 +67,7 @@ func (b *shodanRunBreaker) Block() {
 
 type shodanScheduleInput struct {
 	Observed      map[string][]string `json:"observed"`
+	FallbackIPs   []string            `json:"fallback_ips,omitempty"`
 	Cursor        string              `json:"cursor"`
 	Limit         int                 `json:"limit"`
 	BudgetSeconds float64             `json:"budget_seconds"`
@@ -110,6 +111,10 @@ func shodanClient() *http.Client {
 }
 
 func fetchShodanInternetDB(ctx context.Context, client *http.Client, breaker *shodanRunBreaker, ip string) ([]string, error) {
+	return fetchShodanInternetDBFromBase(ctx, client, breaker, "https://internetdb.shodan.io", ip)
+}
+
+func fetchShodanInternetDBFromBase(ctx context.Context, client *http.Client, breaker *shodanRunBreaker, baseURL, ip string) ([]string, error) {
 	parsed, err := netip.ParseAddr(strings.TrimSpace(ip))
 	if err != nil || !parsed.Is4() || !publicASNIP(parsed) {
 		return nil, fmt.Errorf("invalid public IPv4")
@@ -121,7 +126,7 @@ func fetchShodanInternetDB(ctx context.Context, client *http.Client, breaker *sh
 	reqCtx, cancel := context.WithTimeout(ctx, shodanRequestTimeout)
 	defer cancel()
 
-	endpoint := "https://internetdb.shodan.io/" + url.PathEscape(parsed.String())
+	endpoint := strings.TrimRight(baseURL, "/") + "/" + url.PathEscape(parsed.String())
 	req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, endpoint, nil)
 	if err != nil {
 		return nil, fmt.Errorf("Shodan request build failed")
@@ -174,10 +179,82 @@ func fetchShodanInternetDB(ctx context.Context, client *http.Client, breaker *sh
 }
 
 type shodanIPTarget struct {
-	ip     netip.Addr
-	asn    string
-	group  string
-	prefix string
+	ip           netip.Addr
+	asn          string
+	group        string
+	prefix       string
+	fromFallback bool
+}
+
+func selectShodanTargets(observed map[string][]string, fallbackIPs []string, policy map[string][2]string, prefixes []asnPrefix, cursor string, limit int) []shodanIPTarget {
+	if limit <= 0 {
+		return []shodanIPTarget{}
+	}
+	seen := map[string]bool{}
+	var asnOrder []string
+	byASN := map[string][]shodanIPTarget{}
+	for _, raw := range fallbackIPs {
+		addr, err := netip.ParseAddr(strings.TrimSpace(raw))
+		if err != nil || !addr.Is4() || !publicASNIP(addr) {
+			continue
+		}
+		key := addr.String()
+		if seen[key] {
+			continue
+		}
+		origin := originFor(addr, prefixes)
+		if len(origin.Origins) != 1 {
+			continue
+		}
+		asn := origin.Origins[0]
+		role := policy[asn]
+		if role[0] != "CORE_CORPORATE" {
+			continue
+		}
+		seen[key] = true
+		if _, exists := byASN[asn]; !exists {
+			asnOrder = append(asnOrder, asn)
+		}
+		byASN[asn] = append(byASN[asn], shodanIPTarget{
+			ip:           addr,
+			asn:          asn,
+			group:        role[1],
+			prefix:       origin.Prefix.String(),
+			fromFallback: true,
+		})
+	}
+
+	out := make([]shodanIPTarget, 0, limit)
+	for round := 0; len(out) < limit; round++ {
+		added := false
+		for _, asn := range asnOrder {
+			list := byASN[asn]
+			if round < len(list) {
+				out = append(out, list[round])
+				added = true
+				if len(out) >= limit {
+					break
+				}
+			}
+		}
+		if !added {
+			break
+		}
+	}
+
+	if len(out) < limit {
+		for _, t := range selectShodanCoreIPs(observed, policy, prefixes, cursor, limit) {
+			if seen[t.ip.String()] {
+				continue
+			}
+			seen[t.ip.String()] = true
+			out = append(out, t)
+			if len(out) >= limit {
+				break
+			}
+		}
+	}
+	return out
 }
 
 func selectShodanCoreIPs(observed map[string][]string, policy map[string][2]string, prefixes []asnPrefix, cursor string, limit int) []shodanIPTarget {
@@ -247,7 +324,7 @@ func runShodanDiscovery(
 		return result, nil
 	}
 
-	targets := selectShodanCoreIPs(in.Observed, policy, prefixes, in.Cursor, in.Limit)
+	targets := selectShodanTargets(in.Observed, in.FallbackIPs, policy, prefixes, in.Cursor, in.Limit)
 	if len(targets) == 0 {
 		return result, nil
 	}
@@ -283,7 +360,9 @@ func runShodanDiscovery(
 		batchSize := min(shodanParallelism, len(targets)-offset)
 		wave := targets[offset : offset+batchSize]
 		for _, t := range wave {
-			result.Cursor = t.ip.String()
+			if !t.fromFallback {
+				result.Cursor = t.ip.String()
+			}
 			result.Attempted = append(result.Attempted, t.ip.String())
 		}
 
