@@ -1006,7 +1006,7 @@
     }
   },
   "encoding": "core-snapshot-sha256-v1",
-  "logical_sha256": "242d997d61af38f0dd03abea2b120ccc62efd385f70d2d0c5cd5433beb6668df",
+  "logical_sha256": "810fcd7ce6d6a71a3479a00e2ff02e8744d713305328416ab8e99636b733c38e",
   "schema_version": 3,
   "state": {
     "daily_plan": {
@@ -154467,7 +154467,7 @@
         "first_seen_at": "2027-01-02T08:02:52Z",
         "first_seen_quality": "observed",
         "first_source": "corporate_audit",
-        "last_seen_at": "2027-01-02T08:02:52Z",
+        "last_seen_at": "2027-01-02T09:33:49Z",
         "reasons": [],
         "seeds": [],
         "signals": [
@@ -154522,6 +154522,21 @@
       }
     },
     "scheduler_first_observation": {
+      "grand-mobile-ru.servers4.pro": {
+        "first_seen_at": "2027-01-02T09:31:57.884186+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "grand-mobile.servers4.pro": {
+        "first_seen_at": "2027-01-02T09:31:57.884186+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
+      "grand-mobile2.servers4.pro": {
+        "first_seen_at": "2027-01-02T09:31:57.884186+00:00",
+        "first_seen_quality": "observed",
+        "first_source": "external_candidate"
+      },
       "iptv2021.com": {
         "first_seen_at": "2026-12-30T04:44:04.015092+00:00",
         "first_seen_quality": "observed",
@@ -154675,6 +154690,9 @@
       "glinka.app": "2027-01-02",
       "globalcity.info": "2026-12-29",
       "goodline.info": "2026-12-15",
+      "grand-mobile-ru.servers4.pro": "2027-01-02",
+      "grand-mobile.servers4.pro": "2027-01-02",
+      "grand-mobile2.servers4.pro": "2027-01-02",
       "gw2.atlantm.com": "2026-12-21",
       "hardi.pro": "2026-12-29",
       "hassle.online": "2026-12-08",
@@ -155014,6 +155032,21 @@
         "since": "2027-01-02",
         "type": "domain"
       },
+      "grand-mobile-ru.servers4.pro": {
+        "cohort": "weekly_delta",
+        "since": "2027-01-02",
+        "type": "domain"
+      },
+      "grand-mobile.servers4.pro": {
+        "cohort": "weekly_delta",
+        "since": "2027-01-02",
+        "type": "domain"
+      },
+      "grand-mobile2.servers4.pro": {
+        "cohort": "weekly_delta",
+        "since": "2027-01-02",
+        "type": "domain"
+      },
       "iiko.it": {
         "cohort": "weekly_delta",
         "since": "2027-01-02",
@@ -155122,15 +155155,15 @@
     },
     "vpn_plan_binding": {
       "attempt": "1",
-      "base": "03201505258fe40db9da4dcd41715cae12f23b20",
-      "batches": 5,
-      "candidates": 50,
+      "base": "8be6068b6f5716c74ad93ec8f38764c13df87a98",
+      "batches": 4,
+      "candidates": 43,
       "cycle_key": "2027-01-02",
-      "hosts": 90,
-      "plan_sha256": "6aad1968ae9ab221d2fab07c37c3392fa6a0ad38b4b8b6fab2254bd19c096e37",
-      "prior_tip": "f0ab8f1f20569ed42fbd5f4b6ffbf00b06bd9b8b",
+      "hosts": 75,
+      "plan_sha256": "98ef6d2ec59e79a0e493e702b0c217251be013b1e00f6c1856ed4d093c29006b",
+      "prior_tip": "bc785ee94be5e3f9f18b92b0bc973ab47fdeeb48",
       "rotation_days": 76,
-      "run": "53269215973"
+      "run": "53278576516"
     }
   }
 }
