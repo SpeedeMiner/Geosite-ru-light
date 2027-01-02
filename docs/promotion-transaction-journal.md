@@ -124,7 +124,7 @@ journals remain readable, but cannot authorize recovery without this baseline.
 For diagnosis in a trusted checkout (read-only GitHub credentials are enough):
 
 ```sh
-python3 tools/promotion_transaction_journal.py recovery-preflight /new/bundle \\
+geosite-delta journal-release recovery-preflight /new/bundle \\
   --transaction-id <exact-active-transaction-sha256>
 ```
 

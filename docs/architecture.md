@@ -1,6 +1,6 @@
 # Действующая архитектура CI/CD
 
-Источник истины — [действующий workflow](../.github/workflows/blank.yml); [техническая сверка e281cb85](audit/stage-3-architecture.md) — историческая. Имена `weekly-*`, `weekly_*`, `full_weekly_run` и `FULL_WEEKLY_RUN` сохранены для совместимости: цикл ежедневный, cron `0 0 * * *` (00:00 UTC, 05:00 UTC+5); дата цикла UTC, не понедельник. Production concurrency: общий group, `queue: max`, `cancel-in-progress: false`; PR — отдельный group на PR. Очередь ограничена GitHub, фактический старт может задерживаться.
+Источник истины — [действующий workflow](../.github/workflows/blank.yml); [техническая сверка e281cb85](audit/stage-3-architecture.md) — историческая. Имена `weekly-*`, `weekly_*`, `full_weekly_run` и `FULL_WEEKLY_RUN` сохранены для совместимости: цикл ежедневный, cron `17 1 * * *` (01:17 UTC, 06:17 UTC+5); дата цикла UTC, не понедельник. Production concurrency: общий group, `queue: max`, `cancel-in-progress: false`; PR — отдельный group на PR. Очередь ограничена GitHub, фактический старт может задерживаться.
 
 ```mermaid
 flowchart TD
@@ -52,10 +52,10 @@ Manual inputs: full_weekly_run, recovery_transaction. Обычный manual мо
 | official-endpoints | build | schedule/full или same-repo PR; research only; read; 8 min |
 | corporate-audit | build | PR/schedule/full; read; 8 min |
 | weekly-review | build | main schedule/full, review_pending; contents/PR write; 5 min |
-| weekly-vpn-plan | build,corporate,official-endpoints | research enabled, batches, corporate not failed/cancelled; 7-цикловый обход `1/7` явных RU-правил (`PublishedAuditShards = 7`, `vpnPrescreenShard`, `vpnPrescreenCatchUpDays`, `vpnPrescreenRootCovered`), приоритетные новые/изменённые домены; read; 5 min |
+| weekly-vpn-plan | build,corporate,official-endpoints | research enabled, batches, corporate not failed/cancelled; 7-цикловый обход `1/7` явных RU-правил (`PublishedAuditShards = 7`, `vpnPrescreenShard`, `vpnPrescreenCatchUpDays`, `vpnPrescreenRootCovered`), приоритетные новые/изменённые домены; read; 10 min |
 | weekly-vpn-reserve | build,plan | main schedule/full; exact plan binding and durable backlog before VPN; contents write; 5 min |
 | weekly-vpn-kit | build | offline toolkit; allowed research or PR kit test; read; 8 min |
-| weekly-vpn-measure | build,plan,reserve,kit | targets; successful plan binding on main or skipped reserve on PR; read; 25 min; max-parallel 4; up to 8 shards per run |
+| weekly-vpn-measure | build,plan,reserve,kit | targets; successful plan binding on main or skipped reserve on PR; read; 30 min; max-parallel 4; up to 8 shards per run |
 | weekly-vpn-collect | build,plan,reserve,measure | targets; verified partial shards only under existing guard; read |
 | weekly-vpn-quarantine | build,plan,reserve,kit,measure,collect | main schedule/full; verified complete or allowed partial evidence; `prepare_state` `timeout-minutes: 10`; contents write; 20 min |
 | auto-promotion | build,publish,post,publication-check,plan,reserve,kit,measure,collect,quarantine | guard below; режимы через `vars.AUTOPROMOTION_MODE` и `vars.AUTOPARKING_MODE`, 7-состоянийная политика парковок, перенос сверх суточных лимитов до 7 UTC-суток (`auto_promotion_carryover.go`); contents/PR write; 60 min |

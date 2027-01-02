@@ -2,7 +2,7 @@
 
 ## Текущее состояние кода — 2 января 2027 UTC
 
-Актуальный `origin/main` — [710ac4c9](https://github.com/SpeedeMiner/Geosite-ru-light/commit/710ac4c98dc2f4284ab528949e21ab0db2a5c8c0), после выполнения этапов 1–4 автоматизации (PR `#289`–`#296`). Кодовая база полностью на Pure Go (`go 1.26.10` в `go.mod`); Python-инструменты и тесты удалены, CI выполняет `go test -race ./...`. CLI `tools/geosite-delta` предоставляет единые точки входа поверх пакетов `internal`. Исторические измерения далее сохраняют свои даты.
+Актуальный `origin/main` — [b8a837e7](https://github.com/SpeedeMiner/Geosite-ru-light/commit/b8a837e7065410f43adc58b1a0adbe96f80e9991), после выполнения этапов 1–4 автоматизации (PR `#289`–`#296`). Кодовая база полностью на Pure Go (`go 1.26.10` в `go.mod`); Python-инструменты и тесты удалены, CI выполняет `go test -race ./...`. CLI `tools/geosite-delta` предоставляет единые точки входа поверх пакетов `internal`. Исторические измерения далее сохраняют свои даты.
 
 | Пакет | Ответственность |
 | --- | --- |
@@ -61,13 +61,13 @@ Numbered v11.21 — не текущий rolling. Исторический live c
 
 ## 3. Входы и вклад
 
-Исторический срез 9 декабря: 10 загружаемых источников (2 Tier-1 + 8 Tier-2). P0 от 12 декабря: текущий набор — 9 загрузок (2 Tier-1 + 7 Tier-2), VPNyasha исключён без замены, отдельное закреплённое дерево v2fly. DigneZzZ исключён из активного импорта. 1734 непустых правила local/ru.txt и 1642 typed entries approved manifest — размеры входов, не уникальное покрытие.
+Исторический срез 9 декабря: 10 загружаемых источников (2 Tier-1 + 8 Tier-2). P0 от 12 декабря: текущий набор — 9 загрузок (2 Tier-1 + 7 Tier-2), VPNyasha исключён без замены, отдельное закреплённое дерево v2fly. DigneZzZ исключён из активного импорта. 1885 непустых правил local/ru.txt и 1633 typed entries approved manifest (1487 full); external review — 332 решения (60 reject, 63 hold, 209 confirmed) — размеры входов, не уникальное покрытие.
 
 Locked attribution [CI artifact](https://github.com/SpeedeMiner/Geosite-ru-light/actions/runs/47991274949/artifacts/16137001935) подтверждает потерю 1686 правил (37,11%) без local, включая 1575 full и 111 domain. 18 compact roots действуют независимо. Полная provenance partition Codex не подтверждена; individual ablations нельзя суммировать как доли рынка. [Политика и таблица источников](routing-policy.md), [полный отчёт](audit/stage-2-policy-sources-attribution.md).
 
 ## 4. Сборка и исследование
 
-См. [граф и матрицу workflow](architecture.md). Daily cron `0 0 * * *` (00:00 UTC / 05:00 UTC+5), фактическое время запуска может задерживаться. `weekly-*`, `weekly_*` и `full_weekly_run` — исторические имена для совместимости. Locked build для PR/push/ordinary manual, live + projection для schedule (после idle recovery)/full manual (forced promotion dry-run); explicit recovery — exact journal без новой сборки. Gate сверяет rolling, независимый floor, approved manifest, review decisions и protected categories. Выходы DAT, SRS v1, MRS domain. 43 GitHub assets и 37 CDN files (всего 80; `geosite_mrs.sha256sum` только в Release) проверяются по sealed manifest.
+См. [граф и матрицу workflow](architecture.md). Daily cron `17 1 * * *` (01:17 UTC / 06:17 UTC+5), фактическое время запуска может задерживаться. `weekly-*`, `weekly_*` и `full_weekly_run` — исторические имена для совместимости. Locked build для PR/push/ordinary manual, live + projection для schedule (после idle recovery)/full manual (forced promotion dry-run); explicit recovery — exact journal без новой сборки. Gate сверяет rolling, независимый floor, approved manifest, review decisions и protected categories. Выходы DAT, SRS v1, MRS domain. 43 GitHub assets и 37 CDN files (всего 80; `geosite_mrs.sha256sum` только в Release) проверяются по sealed manifest.
 
 Corporate discovery: CORE policy/ASN, CT/SAN и seeds формируют исследовательские кандидаты. Без суточной квоты; до 160 VPN целей за запуск, 20/батч, максимум 4 батча одновременно, два проверенных RU ASN, uTLS Chrome, обязательный canary 3/5 до и после. Архив 327 UNKNOWN разбит на 9 стабильных групп. Подробнее [VPN evidence](weekly-vpn-review.md).
 

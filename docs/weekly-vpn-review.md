@@ -1,6 +1,6 @@
 # Ежедневный VPN evidence pipeline
 
-Действующий daily-контракт; [исторический weekly документ](https://github.com/SpeedeMiner/Geosite-ru-light/blob/e281cb8529f845fec6aeb9e698ae310038610b68/docs/weekly-vpn-review.md). Имена `weekly-*` jobs/artifacts, `weekly_*` scripts и input `full_weekly_run` исторические и сохранены для совместимости. Cron ежедневно `0 0 * * *` (00:00 UTC); cycle_key — UTC-дата, а не неделя. VPN evidence не является прямым разрешением маршрутизации.
+Действующий daily-контракт; [исторический weekly документ](https://github.com/SpeedeMiner/Geosite-ru-light/blob/e281cb8529f845fec6aeb9e698ae310038610b68/docs/weekly-vpn-review.md). Имена `weekly-*` jobs/artifacts, `weekly_*` scripts и input `full_weekly_run` исторические и сохранены для совместимости. Cron ежедневно `17 1 * * *` (01:17 UTC / 06:17 UTC+5); cycle_key — UTC-дата, а не неделя. VPN evidence не является прямым разрешением маршрутизации.
 
 ## План
 
