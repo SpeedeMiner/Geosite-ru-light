@@ -1710,3 +1710,6 @@ full:vsezapravki.com
 full:wambacdn.net
 full:webcaster.pro
 full:zont.online
+
+# Verified automatic exact additions
+full:platform24.tv
