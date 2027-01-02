@@ -139,7 +139,11 @@ func vpnLogicalStateValidate(q map[string]any) error {
 			}
 			unique[strings.TrimLeft(value, "0")] = true
 		}
-		if len(unique) < 2 {
+		minUnique := 2
+		if journalString(row["quorum_mode"]) == "single_ru_asn" {
+			minUnique = 1
+		}
+		if len(unique) < minUnique {
 			return fmt.Errorf("invalid quarantine row: %s", host)
 		}
 		for _, key := range []string{"consecutive_success_cycles", "consecutive_failure_cycles"} {

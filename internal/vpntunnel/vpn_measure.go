@@ -1288,16 +1288,35 @@ func vpnMeasureRun(args []string, deps vpnMeasureDeps) error {
 	}
 
 	state := "INCOMPLETE"
+	quorumMode := "incomplete"
 	if len(verifiedExits) >= *exitsWanted {
 		state = "COMPLETE"
+		if *exitsWanted >= 2 {
+			quorumMode = "dual_ru_asn"
+		} else {
+			quorumMode = "single_ru_asn"
+		}
+	} else if len(verifiedExits) == 1 && *exitsWanted >= 2 && budgetState.Stop == "candidate_pool_exhausted" &&
+		totalMeasurements == len(rows) && verifiedExits[0].URLs == len(rows) {
+		state = "COMPLETE"
+		quorumMode = "single_ru_asn"
+	}
+	if quorumRaw, err := common.CanonicalJSONUTF8(map[string]any{
+		"exits_verified": len(verifiedExits),
+		"exits_wanted":   *exitsWanted,
+		"quorum_mode":    quorumMode,
+		"reason":         budgetState.Stop,
+	}); err == nil {
+		fmt.Printf("VPN_QUORUM %s\n", string(quorumRaw))
 	}
 
-	if err := vpnMeasureWriteArtifacts(outDir, batch, state, *exitsWanted, len(rows), attemptCount, connectedRU, totalMeasurements, verifiedExits, providerRows, measurementRows, budgetState, budgetLimit); err != nil {
+	if err := vpnMeasureWriteArtifacts(outDir, batch, state, quorumMode, *exitsWanted, len(rows), attemptCount, connectedRU, totalMeasurements, verifiedExits, providerRows, measurementRows, budgetState, budgetLimit); err != nil {
 		return err
 	}
 
 	compReq := vpnCompletionRequest{
 		State:        state,
+		QuorumMode:   quorumMode,
 		Measurements: totalMeasurements,
 		Attempted:    len(rows),
 		ExitsWanted:  *exitsWanted,
@@ -1319,7 +1338,7 @@ func vpnMeasureRun(args []string, deps vpnMeasureDeps) error {
 func vpnMeasureWriteArtifacts(
 	outDir string,
 	batch vpnMeasureBatch,
-	state string,
+	state, quorumMode string,
 	exitsWanted, urlsWanted, attempts, connectedRU, totalMeasurements int,
 	verifiedExits []vpnMeasureVerifiedExit,
 	providerRows []vpnMeasureProviderRow,
@@ -1338,6 +1357,8 @@ func vpnMeasureWriteArtifacts(
 	}
 	obratnoSummary := map[string]any{
 		"upstream_state": state,
+		"quorum_mode":    quorumMode,
+		"quorum_reason":  budget.Stop,
 		"measurements":   totalMeasurements,
 		"attempted_urls": urlsWanted,
 		"exits_wanted":   exitsWanted,
@@ -1358,6 +1379,8 @@ func vpnMeasureWriteArtifacts(
 	}
 	gateSummary := map[string]any{
 		"state":                          state,
+		"quorum_mode":                    quorumMode,
+		"quorum_reason":                  budget.Stop,
 		"attempts":                       attempts,
 		"connected_ru_exit":              connectedRU,
 		"exits_wanted":                   exitsWanted,

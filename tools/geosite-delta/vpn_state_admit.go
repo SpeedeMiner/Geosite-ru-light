@@ -20,11 +20,13 @@ type vpnStateAdmitRequest struct {
 }
 
 type vpnStateAdmitted struct {
-	Action    string       `json:"action"`
-	Source    string       `json:"source"`
-	Published bool         `json:"published"`
-	ASNs      []string     `json:"asns"`
-	Credit    creditResult `json:"credit"`
+	Action             string       `json:"action"`
+	Source             string       `json:"source"`
+	Published          bool         `json:"published"`
+	ASNs               []string     `json:"asns"`
+	QuorumMode         string       `json:"quorum_mode,omitempty"`
+	DirectCorroborated bool         `json:"direct_corroborated,omitempty"`
+	Credit             creditResult `json:"credit"`
 }
 
 var vpnStateCohorts = map[string]string{
@@ -99,9 +101,19 @@ func vpnStateAdmit(r vpnStateAdmitRequest) ([]vpnStateAdmitted, error) {
 		a.Source = vpnStateCohorts[cohort]
 		rule := vpnAdmissionString(row["rule_type"])
 		verdicts := vpnAdmissionMap(row["asn_verdicts"])
+		quorumMode := vpnAdmissionString(row["quorum_mode"])
+		minASNs := 2
+		if quorumMode == "single_ru_asn" {
+			minASNs = 1
+		}
 		if !vpnValidHost(host) || compactDiscoveryTarget(host) || a.Source == "" ||
-			(rule != "full" && rule != "domain") || !vpnAdmissionTrue(row["utls_complete"]) || len(verdicts) < 2 {
+			(rule != "full" && rule != "domain") || !vpnAdmissionTrue(row["utls_complete"]) || len(verdicts) < minASNs {
 			return nil, fmt.Errorf("invalid quarantine evidence: %s", host)
+		}
+		if quorumMode == "single_ru_asn" && len(verdicts) == 1 {
+			a.QuorumMode = "single_ru_asn"
+		} else if len(verdicts) >= 2 {
+			a.QuorumMode = "dual_ru_asn"
 		}
 		values := map[string]bool{}
 		for asn, value := range verdicts {
@@ -155,6 +167,9 @@ func vpnStateAdmit(r vpnStateAdmitRequest) ([]vpnStateAdmitted, error) {
 			sorted = append(sorted, v)
 		}
 		sort.Strings(sorted)
+		if len(a.ASNs) == 1 && len(sorted) == 1 {
+			a.DirectCorroborated = vpnDirectParkingCorroborated(row, sorted[0])
+		}
 		period := rotationDays
 		if cohort == vpnMonitorCohort {
 			period = 0 // Parking monitoring has its own nine-day cadence.
@@ -162,8 +177,9 @@ func vpnStateAdmit(r vpnStateAdmitRequest) ([]vpnStateAdmitted, error) {
 		a.Credit, err = decideCredit(creditRequest{Host: host, Source: a.Source, Rule: rule,
 			Published: a.Published, Checked: checked, Day: day, Run: vpnAdmissionText(report["source_run"]),
 			Daily: daily, Scheduled: event == "schedule",
-			EarlyAllowed: event == "workflow_dispatch" && vpnAdmissionTrue(report["full_weekly_run"]),
-			Prior:        previous, Values: sorted, Contradictory: vpnAdmissionTrue(row["contradictory"]), RotationDays: period})
+			EarlyAllowed:        event == "workflow_dispatch" && vpnAdmissionTrue(report["full_weekly_run"]),
+			SingleRUUnconfirmed: len(a.ASNs) == 1 && !a.DirectCorroborated,
+			Prior:               previous, Values: sorted, Contradictory: vpnAdmissionTrue(row["contradictory"]), RotationDays: period})
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", host, err)
 		}

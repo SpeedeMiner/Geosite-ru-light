@@ -57,13 +57,37 @@ func JournalAdmissionInt(v any) int {
 func JournalAdmissionPublished(row map[string]any) bool {
 	return row["source"] == "unknown_rotation" || row["published_rule"] == true
 }
+func journalSingleRUQuorumAllowed(c map[string]any, verdict string) bool {
+	if c == nil || JournalString(c["quorum_mode"]) != "single_ru_asn" {
+		return false
+	}
+	switch verdict {
+	case "ALIVE_RU", "INFRA_EXPECTED":
+		return true
+	case "PARKED":
+		dc := JournalObject(c["direct_corroboration"])
+		cat := JournalString(dc["matched_category"])
+		return dc != nil && dc["corroborated"] == true && dc["blocked_or_inconclusive"] != true && (cat == "parked" || cat == "registrar_expired")
+	case "UNKNOWN":
+		dc := JournalObject(c["direct_corroboration"])
+		cat := JournalString(dc["matched_category"])
+		return dc != nil && dc["corroborated"] == true && dc["blocked_or_inconclusive"] != true && (cat == "service_closed" || cat == "nxdomain")
+	default:
+		return false
+	}
+}
+
 func JournalVerifiedCycle(c map[string]any, allowed, public map[string]bool, positive bool) bool {
 	verdict := JournalString(c["verdict"])
 	if c == nil || c["early_rehearsal"] == true || !allowed[verdict] || !journalDecimal.MatchString(vpnAdmissionText(c["run_id"])) || !officialOID.MatchString(JournalString(c["source_sha"])) {
 		return false
 	}
 	asns := JournalObject(c["asns"])
-	if len(asns) < 2 {
+	minExits := 2
+	if journalSingleRUQuorumAllowed(c, verdict) {
+		minExits = 1
+	}
+	if len(asns) < minExits {
 		return false
 	}
 	ids, exits := map[string]bool{}, map[string]bool{}
@@ -77,7 +101,7 @@ func JournalVerifiedCycle(c map[string]any, allowed, public map[string]bool, pos
 		ids[normalized] = true
 		exits[exit] = true
 	}
-	return len(exits) >= 2
+	return len(exits) >= minExits
 }
 func JournalAdmissionStreak(row map[string]any, key string, count, interval int, allowed, public map[string]bool, positive, daily bool) bool {
 	cycles := vpnAdmissionList(row[key])

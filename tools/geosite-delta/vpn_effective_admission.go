@@ -163,7 +163,11 @@ func vpnAdmissionCredit(p vpnAdmissionRow) bool {
 		}
 		asns[s] = true
 	}
-	return len(asns) >= 2
+	minASNs := 2
+	if vpnAdmissionString(p["quorum_mode"]) == "single_ru_asn" {
+		minASNs = 1
+	}
+	return len(asns) >= minASNs
 }
 
 func vpnAdmissionPriorFacts(p, health vpnAdmissionRow) vpnAdmissionFact {

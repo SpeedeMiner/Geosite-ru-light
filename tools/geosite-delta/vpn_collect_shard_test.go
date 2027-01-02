@@ -24,9 +24,25 @@ func TestVPNShardReconciliation(t *testing.T) {
 		})
 	}
 	check("complete", base, "complete", []int{0, 1, 2, 3}, []string{})
+	if got := reconcileVPNShard(base); got.QuorumMode != "dual_ru_asn" {
+		t.Fatalf("expected dual_ru_asn, got %+v", got)
+	}
 	req := base
 	req.Records, req.Receipts = []vpnShardRecord{a, c}, []string{"r1"}
 	check("one exit", req, "incomplete", []int{}, []string{})
+	req.AllowSingleExit = true
+	req.StrictAll = true
+	check("one exit allowed", req, "complete", []int{0, 1}, []string{})
+	if got := reconcileVPNShard(req); got.QuorumMode != "single_ru_asn" {
+		t.Fatalf("expected single_ru_asn, got %+v", got)
+	}
+	reqMissing := req
+	reqMissing.Records = []vpnShardRecord{a}
+	check("one exit missing host", reqMissing, "invalid", []int{}, []string{"incomplete or inconsistent exit pair"})
+	reqZero := req
+	reqZero.Records, reqZero.Receipts = []vpnShardRecord{}, []string{}
+	check("zero exits", reqZero, "invalid", []int{}, []string{"incomplete or inconsistent exit pair"})
+	req.AllowSingleExit = false
 	req.StrictAll = true
 	check("required second exit", req, "invalid", []int{}, []string{"incomplete or inconsistent exit pair"})
 	req = base

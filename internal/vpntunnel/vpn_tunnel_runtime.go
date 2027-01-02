@@ -28,6 +28,7 @@ type vpnExitAdmissionRequest struct {
 
 type vpnCompletionRequest struct {
 	State        string `json:"state"`
+	QuorumMode   string `json:"quorum_mode,omitempty"`
 	Measurements int    `json:"measurements"`
 	Attempted    int    `json:"attempted"`
 	ExitsWanted  int    `json:"exits_wanted"`
@@ -45,9 +46,13 @@ type CompletionRequest = vpnCompletionRequest
 // A complete negative scan is valid evidence when every requested target
 // was measured over distinct verified exits. HTTP success is not required.
 func vpnComplete(req vpnCompletionRequest) bool {
+	requiredExits := req.ExitsWanted
+	if req.QuorumMode == "single_ru_asn" && req.ExitsWanted >= 2 {
+		requiredExits = 1
+	}
 	if req.State != "COMPLETE" || req.ExitsWanted < 1 || req.URLsWanted < 1 ||
-		req.Measurements != req.ExitsWanted*req.URLsWanted || req.Attempted != req.URLsWanted ||
-		len(req.Exits) != req.ExitsWanted {
+		req.Measurements != requiredExits*req.URLsWanted || req.Attempted != req.URLsWanted ||
+		len(req.Exits) != requiredExits {
 		return false
 	}
 	asns, ips := map[int64]bool{}, map[string]bool{}
